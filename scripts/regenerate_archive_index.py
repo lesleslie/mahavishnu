@@ -1,0 +1,394 @@
+"""Regenerate ``docs/archive-index.md`` from the archive directories.
+
+**Why this exists.** Every ``.archive/`` directory in this repo is
+gitignored (``.gitignore`` carries ``**/.archive/``), and
+``scripts/regenerate_plan_index.py`` deliberately skips archive
+directories. The consequence is that the archive is invisible in two
+directions at once:
+
+* it is not in ``git``, so a fresh clone has none of it; and
+* it is not in ``PLAN_INDEX.md``, so no index points at it either.
+
+Measured on 2026-11-22, mahavishnu carries **421** archived markdown
+documents across six archive directories. Without an index, the only way
+to find a historical document is ``ls`` — and the only way to find out
+whether an archived feature was ever implemented is to read all of them.
+
+This generator writes a **tracked** index that survives a clone. The
+archive itself stays untracked (that is the recorded policy, in
+``docs/decisions/2026-10-18-archive-completed-plans.md`` rule 3); the
+index is what makes the archive's *contents* reachable.
+
+Usage::
+
+    python scripts/regenerate_archive_index.py            # write the index
+    python scripts/regenerate_archive_index.py --check    # fail if stale
+    python scripts/regenerate_archive_index.py --out PATH
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+try:  # pragma: no cover - import guard for direct execution
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None  # type: ignore[assignment]
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DOCS_DIR = REPO_ROOT / "docs"
+DEFAULT_OUT = DOCS_DIR / "archive-index.md"
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+# The plan index already owns a line-anchored frontmatter parser, and
+# getting it subtly different is how a corpus ends up with two readings
+# of the same file. Reuse it.
+from scripts.regenerate_plan_index import extract_frontmatter as extract_frontmatter_shared  # noqa: E402
+
+# Archive directories, in the order they appear in the index. Each entry
+# is (path relative to docs/, human label).
+ARCHIVE_DIRS: tuple[tuple[str, str], ...] = (
+    ("plans/.archive", "Plans (`docs/plans/.archive/`)"),
+    ("specs/.archive", "Specs (`docs/specs/.archive/`)"),
+    ("adr/.archive", "ADRs (`docs/adr/.archive/`)"),
+    ("decisions/.archive", "Decisions (`docs/decisions/.archive/`)"),
+    ("followups/.archive", "Follow-ups (`docs/followups/.archive/`)"),
+    (
+        "decisions/workflows/.archive",
+        "Workflow decisions (`docs/decisions/workflows/.archive/`)",
+    ),
+    (".archive", "Legacy top-level archive (`docs/.archive/`)"),
+)
+
+# Statuses that mean "this document's work is finished". They are the
+# ones worth re-assessing, so the index marks them.
+CLOSED_STATUSES = frozenset({"shipped", "complete", "superseded"})
+
+# The canonical lifecycle vocabulary, from
+# ``docs/schemas/document-frontmatter-v1.md``. A status outside this set
+# is not merely "open" — it is not a status the schema defines.
+STATUS_VOCABULARY = frozenset({"draft", "active", "partial", "shipped", "complete"})
+
+# ``docs/decisions/2026-10-18-archive-completed-plans.md``:
+#   rule 2 -- "Plans being archived must have ``status: shipped`` first.
+#             This is the gate."
+#   rule 7 -- "Don't archive ``draft`` plans."
+STATUS_REQUIRED_FOR_ARCHIVE = "shipped"
+
+STATUS_ORDER = ("active", "partial", "draft", "shipped", "complete", "superseded")
+
+
+def extract_frontmatter(text: str) -> dict[str, Any] | None:
+    """Return the parsed YAML mapping from ``text``, or None.
+
+    Thin wrapper over the plan index's parser, so both generators read
+    frontmatter the same way.
+    """
+    if yaml is None:
+        return None
+    return extract_frontmatter_shared(text, yaml)
+
+
+def _first_heading(path: Path) -> str:
+    """Return the first Markdown H1 in ``path``, or an empty string."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("# "):
+            return stripped[2:].strip()
+    return ""
+
+
+def _title(meta: dict[str, Any], path: Path) -> str:
+    title = meta.get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    heading = _first_heading(path)
+    return heading or path.stem
+
+
+def _date_str(value: Any) -> str:
+    """Render a frontmatter date as a string.
+
+    PyYAML resolves an unquoted ``date: 2026-11-22`` to a
+    ``datetime.date``, not to a string. Comparing it against ``str``
+    silently yields an empty date for every document, so the value is
+    normalised here instead.
+    """
+    if isinstance(value, datetime.datetime):
+        return value.date().isoformat()
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return ""
+
+
+def collect() -> list[dict[str, Any]]:
+    """Collect every archived document's metadata."""
+    rows: list[dict[str, Any]] = []
+    for rel_dir, _label in ARCHIVE_DIRS:
+        directory = DOCS_DIR / rel_dir
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob("*.md")):
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            meta = extract_frontmatter(text) or {}
+            status = meta.get("status")
+            rows.append(
+                {
+                    "archive": rel_dir,
+                    "path": path.relative_to(REPO_ROOT).as_posix(),
+                    "link": path.relative_to(DOCS_DIR).as_posix(),
+                    "title": _title(meta, path),
+                    "status": status if isinstance(status, str) else "",
+                    "role": meta.get("role") if isinstance(meta.get("role"), str) else "",
+                    "kind": meta.get("kind") if isinstance(meta.get("kind"), str) else "plan",
+                    "date": _date_str(meta.get("date")),
+                    "topic": meta.get("topic") if isinstance(meta.get("topic"), str) else "",
+                    "superseded_by": (
+                        meta.get("superseded_by")
+                        if isinstance(meta.get("superseded_by"), str)
+                        else ""
+                    ),
+                }
+            )
+    return rows
+
+
+def _status_sort_key(row: dict[str, Any]) -> tuple[int, str, str]:
+    status = row["status"]
+    try:
+        rank = STATUS_ORDER.index(status)
+    except ValueError:
+        rank = len(STATUS_ORDER)
+    return (rank, row["date"], row["path"])
+
+
+def render(rows: list[dict[str, Any]]) -> str:
+    """Render the index markdown."""
+    by_archive: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_archive.setdefault(row["archive"], []).append(row)
+
+    closed = [r for r in rows if r["status"] in CLOSED_STATUSES]
+    undated = [r for r in rows if not r["date"]]
+    undated_status = [r for r in rows if not r["status"]]
+    off_vocabulary = [r for r in rows if r["status"] and r["status"] not in STATUS_VOCABULARY]
+    drafts = [r for r in rows if r["status"] == "draft"]
+    gate_violations = [
+        r for r in rows if r["status"] and r["status"] != STATUS_REQUIRED_FOR_ARCHIVE
+    ]
+    missing_gate = [r for r in rows if not r["status"]]
+
+    lines: list[str] = [
+        "---",
+        "status: active",
+        "role: canonical",
+        "kind: reference",
+        "date: " + date.today().isoformat(),
+        "last_reviewed: " + date.today().isoformat(),
+        "superseded_by: null",
+        "topic: archive-index",
+        "title: \"Archive Index — every archived document in this repo\"",
+        "---",
+        "",
+        "# Archive Index",
+        "",
+        "**Generated by** `scripts/regenerate_archive_index.py` — do not edit by hand.",
+        "",
+        "## Why this file exists",
+        "",
+        "Every `.archive/` directory in this repo is gitignored, and the plan",
+        "index deliberately skips archive directories. So the archive is invisible",
+        "twice over: it does not survive a clone, and no index points at it.",
+        "This file is the index into it, and it *is* tracked.",
+        "",
+        "The archive stays untracked by policy",
+        "(`docs/decisions/2026-10-18-archive-completed-plans.md` rule 3 —",
+        "`git rm --cached` plus an on-disk `mv`). This index changes nothing",
+        "about that policy; it makes the archive's contents reachable without",
+        "changing what git stores.",
+        "",
+        "## What is here",
+        "",
+        f"- **{len(rows)}** archived documents across **{len(by_archive)}** archive",
+        "  directories.",
+        f"- **{len(closed)}** carry a closed status (`shipped`, `complete` or",
+        "  `superseded`) — their work is finished, and they are the documents",
+        "  worth re-assessing when a feature is revived.",
+        f"- **{len(undated)}** carry no `date` in their frontmatter.",
+        "",
+        "The archived documents themselves are NOT in git. This index lists their",
+        "paths, titles and dispositions so a reader knows what exists, what",
+        "state it was in, and where to look for it in a working checkout.",
+        "",
+        "## Archive-policy check",
+        "",
+        "A measurement of the archived corpus against the policy recorded in",
+        "`docs/decisions/2026-10-18-archive-completed-plans.md` (rule 2: a",
+        "document is archived only once its status is `shipped`; rule 7: a",
+        "`draft` is not archived). This section reports what the corpus",
+        "currently looks like; it does not restate the policy, and it does",
+        "not prescribe what to do about any individual document.",
+        "",
+        "`scripts/audit_doc_frontmatter.py` does not see these documents — its",
+        "scan scope is the live stores, and `.archive/` is skipped — so the",
+        "numbers below come from this generator's own pass over the archive.",
+        "",
+        "| Condition | Count |",
+        "|---|---|",
+        f"| Archived with `status: {STATUS_REQUIRED_FOR_ARCHIVE}` | "
+        f"{len(rows) - len(gate_violations) - len(missing_gate)} |",
+        f"| Archived with a different status | {len(gate_violations)} |",
+        f"| ...of which `draft` | {len(drafts)} |",
+        f"| Archived with no `status` field | {len(missing_gate)} |",
+        f"| Carrying a status outside the schema's five-value vocabulary | "
+        f"{len(off_vocabulary)} |",
+        "",
+    ]
+    if off_vocabulary:
+        vocabularies = sorted({r["status"] for r in off_vocabulary})
+        lines.append(
+            "The out-of-vocabulary statuses present in the corpus are: "
+            f"{', '.join('`' + v + '`' for v in vocabularies)}. The schema's"
+            " lifecycle vocabulary is `draft | active | partial | shipped |"
+            " complete`; `superseded` appears in the schema as a **role**"
+            " value, not a lifecycle value."
+        )
+        lines.append("")
+
+    lines.extend(
+        [
+            "## Re-assessment candidates",
+            "",
+            "An archived plan whose feature was never implemented is a candidate for",
+            "revival. The `status` column is the first filter; the `superseded_by`",
+            "column is the second, because a superseded document's successor is",
+            "where the current truth lives.",
+            "",
+        ]
+    )
+
+    for rel_dir, label in ARCHIVE_DIRS:
+        group = by_archive.get(rel_dir)
+        if not group:
+            continue
+        group.sort(key=_status_sort_key)
+        lines.append(f"## {label}")
+        lines.append("")
+        lines.append("| Date | Status | Role | Kind | Topic | Document |")
+        lines.append("|---|---|---|---|---|---|")
+        for row in group:
+            superseded = row["superseded_by"]
+            title = row["title"].replace("|", "\\|")
+            if superseded:
+                title += f" → superseded by `{superseded}`"
+            lines.append(
+                "| {date} | {status} | {role} | {kind} | {topic} | [{title}]({path}) |".format(
+                    date=row["date"] or "—",
+                    status=row["status"] or "—",
+                    role=row["role"] or "—",
+                    kind=row["kind"] or "—",
+                    topic=row["topic"] or "—",
+                    title=title,
+                    path=row["link"],
+                )
+            )
+        lines.append("")
+
+    lines.extend(
+        [
+            "## Related",
+            "",
+            "- `docs/plans/PLAN_INDEX.md` — the index for the **live** documents.",
+            "  This file is the index for the archived ones.",
+            "- `docs/decisions/2026-10-18-archive-completed-plans.md` — the",
+            "  archive policy (what may be archived, and the `git rm --cached`",
+            "  rule that keeps the archive out of git).",
+            "- `docs/decisions/2026-10-15-archive-dir-canonical.md` — which",
+            "  directory is canonical for which document kind.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _normalize_dates(text: str) -> str:
+    """Blank out the frontmatter date fields for comparison.
+
+    The generated index carries the generation date, so a byte-exact
+    comparison would report staleness every time the calendar rolls
+    over rather than when the archive actually changes.
+    """
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("date: ") or line.startswith("last_reviewed: "):
+            key = line.split(":", 1)[0]
+            lines.append(f"{key}: <date>")
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def main() -> int:
+    """Entry point."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--out",
+        default=str(DEFAULT_OUT),
+        help="output path (default: docs/archive-index.md)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="exit non-zero if the index on disk is stale",
+    )
+    args = parser.parse_args()
+
+    if yaml is None:
+        print(
+            "regenerate_archive_index.py: PyYAML is required (pip install pyyaml)",
+            file=sys.stderr,
+        )
+        return 2
+
+    rows = collect()
+    content = render(rows)
+    out_path = Path(args.out)
+    if not out_path.is_absolute():
+        out_path = REPO_ROOT / out_path
+
+    if args.check:
+        current = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
+        if _normalize_dates(current) != _normalize_dates(content):
+            print(
+                f"archive index is stale: {out_path.relative_to(REPO_ROOT)} "
+                f"({len(rows)} documents on disk)",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"archive index is current: {len(rows)} documents")
+        return 0
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(content, encoding="utf-8")
+    print(f"wrote {out_path.relative_to(REPO_ROOT)} ({len(rows)} documents)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

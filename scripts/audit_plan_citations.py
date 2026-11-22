@@ -76,6 +76,21 @@ OPEN_STATUSES = {"active", "partial"}
 # Sibling repository names a citation may be prefixed with.
 SIBLING_REPOS = ("crackerjack", "session-buddy", "akosha", "oneiric", "mcp-common")
 
+# A plan may cite a sibling repo by its directory name or by the name of
+# the package inside it. ``session-buddy`` on disk holds a ``session_buddy``
+# package, so ``session_buddy/mcp/tools/tasks_tools.py`` is a citation of
+# the *package-relative* path, not of a missing file. Without this
+# mapping the audit reported a correct citation as a missing path.
+_SIBLING_ALIASES = {
+    "crackerjack": "crackerjack",
+    "session-buddy": "session-buddy",
+    "session_buddy": "session-buddy",
+    "akosha": "akosha",
+    "oneiric": "oneiric",
+    "mcp-common": "mcp-common",
+    "mcp_common": "mcp-common",
+}
+
 # Line-proximity bounds, per the wire-up contract.
 TIGHT_TOLERANCE = 2
 BOUNDARY_TOLERANCE = 5
@@ -91,14 +106,27 @@ class Violation:
     reference: str
     description: str
 
-    def key(self) -> tuple[str, int, str, str]:
+    def key(self) -> tuple[str, str, str]:
         """Stable identity for baseline matching.
 
-        The line number is part of the key because a citation that moves is
-        a different claim: the file may have changed since the baseline was
-        written, and the whole point of the gate is to notice new drift.
+        The key identifies the **drift**, not its location: which document
+        makes which broken claim about which reference. The line number is
+        deliberately NOT part of it.
+
+        An earlier version keyed on the line as well, on the reasoning that
+        "a citation that moves is a different claim". Measurement showed
+        that reasoning to be wrong in practice: editing a plan — which is
+        the normal thing to do — shifts every citation below the edit, so
+        every baseline entry for that plan goes stale and the gate reports
+        the *same* pre-existing drift as new. The gate's purpose is "notice
+        new drift"; a key that invalidates on an unrelated edit makes it
+        report noise, and a gate that cries wolf gets regenerated
+        reflexively until it stops gating anything.
+
+        The line is still carried in the report and in the baseline file's
+        payload — it is what a reader needs to find the claim.
         """
-        return (self.document, self.line, self.category, self.reference)
+        return (self.document, self.category, self.reference)
 
 
 def _parse_frontmatter(text: str) -> dict[str, str]:
@@ -164,13 +192,16 @@ def _resolve_path(raw: str, root: Path) -> tuple[Path | None, str]:
     if package_relative.exists():
         return package_relative, ""
     head = raw.split("/", 1)[0]
-    if head in SIBLING_REPOS:
-        sibling_root = root.parent / head
+    sibling_dir = _SIBLING_ALIASES.get(head)
+    if sibling_dir is not None:
+        sibling_root = root.parent / sibling_dir
+        if not sibling_root.is_dir():
+            return None, f"sibling repo '{sibling_dir}' is not cloned here"
         rest = raw.split("/", 1)[1]
         for candidate in (sibling_root / rest, sibling_root / head.replace("-", "_") / rest):
             if candidate.exists():
                 return candidate, ""
-        return None, f"sibling repo '{head}' is not cloned here"
+        return None, ""
     return None, ""
 
 
@@ -338,7 +369,12 @@ def _key(violation: Violation) -> str:
 
 
 def load_baseline(path: Path) -> set[str]:
-    """Read a baseline file into a set of finding keys."""
+    """Read a baseline file into a set of finding keys.
+
+    The key excludes the line number, matching ``Violation.key``. A
+    baseline written before a plan was edited still matches after the
+    edit, because the drift it recorded is the same drift.
+    """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -351,7 +387,6 @@ def load_baseline(path: Path) -> set[str]:
                     str(part)
                     for part in (
                         entry.get("document", ""),
-                        entry.get("line", 0),
                         entry.get("category", ""),
                         entry.get("reference", ""),
                     )

@@ -2,63 +2,63 @@
   "violations": [
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 148,
+      "line": 174,
       "category": "missing_path",
       "reference": "mahavishnu/automation/backends/pyautogui.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 149,
+      "line": 175,
       "category": "missing_path",
       "reference": "mahavishnu/automation/backends/pyautogui.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 181,
+      "line": 207,
       "category": "missing_path",
       "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 184,
+      "line": 210,
       "category": "missing_path",
       "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 382,
+      "line": 408,
       "category": "missing_path",
       "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 384,
+      "line": 410,
       "category": "missing_path",
       "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
-      "line": 385,
+      "line": 411,
       "category": "missing_path",
       "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md",
-      "line": 106,
+      "line": 109,
       "category": "symbol_off_target",
       "reference": "mahavishnu/bifrost/gateway.py:43",
       "description": "'NEEDED_KEYS' is defined in mahavishnu/bifrost/gateway.py but not within 2-5 lines of line 43"
     },
     {
       "document": "docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md",
-      "line": 163,
+      "line": 166,
       "category": "symbol_off_target",
       "reference": "mahavishnu/bifrost/lifecycle.py:251",
       "description": "'restart' is defined in mahavishnu/bifrost/lifecycle.py but not within 2-5 lines of line 251"
@@ -72,7 +72,7 @@
     },
     {
       "document": "docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md",
-      "line": 327,
+      "line": 330,
       "category": "symbol_missing",
       "reference": "mahavishnu/bifrost/lifecycle.py::sync_config",
       "description": "'sync_config' is not defined in mahavishnu/bifrost/lifecycle.py"
@@ -485,35 +485,28 @@
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 160,
+      "line": 163,
       "category": "missing_path",
       "reference": "fastmcp/server/server.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 160,
+      "line": 163,
       "category": "missing_path",
       "reference": "fastmcp/server/server.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 287,
+      "line": 290,
       "category": "missing_path",
       "reference": "mcpm/clients/base.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 289,
-      "category": "missing_path",
-      "reference": "mcpm/clients/managers/claude_code.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 290,
+      "line": 292,
       "category": "missing_path",
       "reference": "mcpm/clients/managers/claude_code.py",
       "description": "cited path does not exist"
@@ -522,155 +515,64 @@
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 293,
       "category": "missing_path",
-      "reference": "mcpm/commands/client.py",
+      "reference": "mcpm/clients/managers/claude_code.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 297,
+      "line": 296,
       "category": "missing_path",
       "reference": "mcpm/commands/client.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 302,
+      "line": 300,
+      "category": "missing_path",
+      "reference": "mcpm/commands/client.py",
+      "description": "cited path does not exist"
+    },
+    {
+      "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
+      "line": 305,
       "category": "missing_path",
       "reference": "mcpm/fastmcp_integration/proxy.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 306,
+      "line": 309,
       "category": "missing_path",
       "reference": "fastmcp/settings.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 683,
+      "line": 686,
       "category": "missing_path",
       "reference": "mcpm/clients/base.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "line": 683,
+      "line": 686,
       "category": "missing_path",
       "reference": "mcpm/clients/base.py",
       "description": "cited path does not exist"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 182,
+      "line": 184,
       "category": "symbol_off_target",
       "reference": "crackerjack/mcp/tools/pycharm_tools.py:345",
       "description": "'pycharm_health' is defined in crackerjack/mcp/tools/pycharm_tools.py but not within 2-5 lines of line 345"
     },
     {
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 184,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/tools/memory/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 184,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/tools/memory/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 190,
-      "category": "missing_path",
-      "reference": "session_buddy/tools/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 191,
-      "category": "missing_path",
-      "reference": "session_buddy/tools/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 192,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/tools/__init__.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 234,
-      "category": "missing_path",
-      "reference": "mcp_common/health/__init__.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 254,
+      "line": 256,
       "category": "symbol_off_target",
       "reference": "mahavishnu/mcp/auth.py:183",
       "description": "'require_mcp_auth' is defined in mahavishnu/mcp/auth.py but not within 2-5 lines of line 183"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 261,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/auth.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 338,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/tools/memory/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 344,
-      "category": "missing_path",
-      "reference": "session_buddy/tools/search_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 410,
-      "category": "missing_path",
-      "reference": "session_buddy/mcp/tools/memory/otel_trace_tools.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 471,
-      "category": "missing_path",
-      "reference": "mcp_common/health/__init__.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 472,
-      "category": "missing_path",
-      "reference": "mcp_common/health/__init__.py",
-      "description": "cited path does not exist"
-    },
-    {
-      "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 498,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/mcp/server_core.py:1496",
-      "description": "'discover_tools' is defined in mahavishnu/mcp/server_core.py but not within 2-5 lines of line 1496"
-    },
-    {
-      "document": "docs/plans/2026-11-22-fleet-green-baseline-repair.md",
-      "line": 132,
-      "category": "missing_path",
-      "reference": "mcp_common/config/base.py",
-      "description": "cited path does not exist"
     },
     {
       "document": "docs/specs/2026-10-30-task-workflow-backlink-design.md",
@@ -678,13 +580,6 @@
       "category": "symbol_missing",
       "reference": "mahavishnu/mcp/bodai_component_client.py::BodaiComponentClient",
       "description": "'BodaiComponentClient' is not defined in mahavishnu/mcp/bodai_component_client.py"
-    },
-    {
-      "document": "docs/specs/2026-10-30-task-workflow-backlink-design.md",
-      "line": 302,
-      "category": "missing_path",
-      "reference": "session_buddy/server_optimized.py",
-      "description": "cited path does not exist"
     }
   ]
 }

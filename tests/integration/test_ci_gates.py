@@ -156,3 +156,28 @@ class TestCIGates:
         payload = json.loads(result.stdout)
         assert "documents_scanned" in payload
         assert "findings" in payload
+
+    def test_archive_index_is_current(self) -> None:
+        """The archive index must match the archive it describes.
+
+        Every ``.archive/`` directory is gitignored, so the index is the
+        only tracked artifact that says what the archive holds. If it
+        drifts from the archive, it is worse than no index: it is a
+        confident list that is wrong.
+
+        # Implements: REQ-XSTAMP-003
+        """
+        result = subprocess.run(
+            [sys.executable, "scripts/regenerate_archive_index.py", "--check"],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f"archive index is stale (exit {result.returncode})\n"
+            f"stdout:\n{result.stdout}\n"
+            f"stderr:\n{result.stderr}\n"
+            f"Regenerate it with:\n"
+            f"  python scripts/regenerate_archive_index.py"
+        )

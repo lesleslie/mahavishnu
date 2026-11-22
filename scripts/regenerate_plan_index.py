@@ -523,6 +523,7 @@ def _authority_matrix(
 | Concern | Authority |
 |---|---|
 | Plan navigation and current ownership | `docs/plans/PLAN_INDEX.md` (this file, regenerated from frontmatter) |
+| Archived-plan navigation | `docs/archive-index.md` (regenerated from the `.archive/` directories, which this index skips) |
 | Frontmatter vocabulary and migration contract | `docs/schemas/document-frontmatter-v1.md` |
 | Cross-repo LLM provider defaults and Bifrost routing | `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` |
 | Legacy backlog item details | `docs/plans/2026-11-07-archived-requirements-registry.md` |

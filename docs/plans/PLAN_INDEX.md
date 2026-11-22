@@ -43,6 +43,7 @@ and reproduced here for index readability.
 | Concern | Authority |
 |---|---|
 | Plan navigation and current ownership | `docs/plans/PLAN_INDEX.md` (this file, regenerated from frontmatter) |
+| Archived-plan navigation | `docs/archive-index.md` (regenerated from the `.archive/` directories, which this index skips) |
 | Frontmatter vocabulary and migration contract | `docs/schemas/document-frontmatter-v1.md` |
 | Cross-repo LLM provider defaults and Bifrost routing | `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` |
 | Legacy backlog item details | `docs/plans/2026-11-07-archived-requirements-registry.md` |
@@ -202,7 +203,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/adr/0016-scapy-mcp-integration.md`](../../docs/adr/0016-scapy-mcp-integration.md) | 2026-09-06 | `complete` | `canonical` | `decision` | `mcp-enrichment-posture` | ADR 0016 scapy-mcp Client-Mode Enrichment Integration |
 | [`docs/adr/015-multi-agent-review.md`](../../docs/adr/015-multi-agent-review.md) | 2026-08-23 | `complete` | `historical` | `decision` | `storage-abstraction-review` | ADR 015 Multi-Agent Review — Findings |
 | [`docs/adr/015-worktree-and-cache-storage-v4.md`](../../docs/adr/015-worktree-and-cache-storage-v4.md) | 2026-08-23 | `complete` | `canonical` | `decision` | `storage-consolidation` | ADR 015: Worktree and Cache Storage Architecture (Revised v4) |
-| [`docs/adr/016-phase-4-streaming-tar-evolution.md`](../../docs/adr/016-phase-4-streaming-tar-evolution.md) | 2026-08-23 | `draft` | `canonical` | `decision` | `streaming-tar-evolution` | ADR 016: Phase 4 — Python 3.15 ecosystem migration + streaming tar evolution |
+| [`docs/adr/016-phase-4-streaming-tar-evolution.md`](../../docs/adr/016-phase-4-streaming-tar-evolution.md) | 2026-08-23 | `active` | `canonical` | `decision` | `streaming-tar-evolution` | ADR 016: Phase 4 — Python 3.15 ecosystem migration + streaming tar evolution |
 | [`docs/adr/001-use-oneiric.md`](../../docs/adr/001-use-oneiric.md) | 2026-07-16 | `complete` | `canonical` | `decision` | `oneiric-config` | ADR 001: Use Oneiric for Configuration and Logging |
 | [`docs/adr/002-mcp-first-design.md`](../../docs/adr/002-mcp-first-design.md) | 2026-07-16 | `complete` | `canonical` | `decision` | `mcp-design` | ADR 002: MCP-First Design with FastMCP + mcp-common |
 | [`docs/adr/003-error-handling-strategy.md`](../../docs/adr/003-error-handling-strategy.md) | 2026-07-16 | `complete` | `canonical` | `decision` | `error-handling` | ADR 003: Error Handling and Resilience Strategy |
@@ -322,6 +323,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/feature-tracking/2026-08-10-m-workflow-outcome.md`](../../docs/feature-tracking/2026-08-10-m-workflow-outcome.md) | 2026-08-10 | `wired` | `canonical` |  | `—` | Feature: workflow-outcome pipeline (validate-on-write + validate-on-read) |
 | [`docs/feature-tracking/tui.md`](../../docs/feature-tracking/tui.md) | 2026-07-26 | `wired` | `canonical` |  | `—` | In-House Textual TUI — feature tracking |
 | [`docs/feature-tracking/worktree-autoremove.md`](../../docs/feature-tracking/worktree-autoremove.md) | 2026-07-26 | `built` | `canonical` |  | `—` | Worktree Autoremove — feature tracking |
+| [`docs/feature-tracking/2026-07-11-dispatch-to-pool.md`](../../docs/feature-tracking/2026-07-11-dispatch-to-pool.md) | 2026-07-11 | `deferred` | `canonical` |  | `—` | Feature: dispatch-to-pool |
+| [`docs/feature-tracking/2026-07-11-loop-until-dry.md`](../../docs/feature-tracking/2026-07-11-loop-until-dry.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: loop-until-dry |
+| [`docs/feature-tracking/2026-07-11-verification-gate.md`](../../docs/feature-tracking/2026-07-11-verification-gate.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: verification-gate |
 | [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | `<built|wired|adopted>` | `canonical` |  | `—` | Feature: <feature-slug> |
 
 ### Follow-up Notes (`docs/followups/`)
@@ -387,8 +391,14 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `draft` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
+| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `draft` | `implementation` |  | `routing-composition` | Heal loop consolidation |
+| [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `draft` | `implementation` |  | `mcp-design` | MCP surface prefix and allowlist consistency |
+| [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `draft` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
+| [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `draft` | `implementation` |  | `dependency-management` | Python 3.15 migration |
+| [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `draft` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` |  | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
@@ -625,7 +635,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (199 entries)
+### `plan` (208 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -637,10 +647,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 73 | 6 | 2 | 22 | **109** |
-| `implementation` | 7 | 7 | 6 | 6 | 29 | **55** |
+| `canonical` | 5 | 74 | 6 | 2 | 22 | **109** |
+| `implementation` | 13 | 7 | 6 | 6 | 29 | **61** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **80** | **12** | **8** | **98** | **211** |
+| **Total** | **18** | **81** | **12** | **8** | **98** | **217** |

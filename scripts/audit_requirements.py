@@ -11,6 +11,13 @@ Exit codes:
     2 = --root not found
     3 = internal error (uncaught exception)
 
+A requirement declared here with ``implementation_repo: <name>`` lives in a
+sibling repository. The marker that says so lives there too, and the shape
+of that marker — and the rule that a requirement with no code site must not
+declare an ``implementation_repo`` at all — is in
+``docs/decisions/wire-up-contract.md`` §5. A missing clone and a missing
+marker are reported as separate buckets because the fixes differ.
+
 Inspired by ``scripts/audit_orphans.py`` (the symbol-discovery audit). Keeps
 the same flag surface and exit code semantics.
 """
@@ -159,10 +166,15 @@ class AuditReport:
     # separately: it is neither an orphan (it is implemented) nor a phantom
     # (it is declared).
     external: list[RequirementDecl] = field(default_factory=list)
-    # An external requirement whose sibling repo is not available locally, so
+    # An external requirement whose sibling repo is NOT cloned locally, so
     # the reference could not be confirmed. Non-fatal: the clone is missing,
     # not the implementation.
     unverified: list[RequirementDecl] = field(default_factory=list)
+    # An external requirement whose sibling repo IS cloned locally but whose
+    # ID is not stamped anywhere in that clone. Distinct from ``unverified``:
+    # here the implementation may well exist -- what is missing is the MARKER
+    # that lets the audit confirm it. See ``compute_diff``.
+    unstamped: list[RequirementDecl] = field(default_factory=list)
     # Declarations whose ID has no namespace (``REQ-001``). Fleet-wide these
     # collide across unrelated plans, so they cannot be traced to one owner.
     # Reported as a worklist, not as a failure.
@@ -345,12 +357,13 @@ def compute_diff(
     list[RequirementDecl],
     list[RequirementDecl],
     list[RequirementDecl],
+    list[RequirementDecl],
     list[RequirementRef],
 ]:
     """Split declarations and references into the categories the audit reports.
 
-    Returns ``(orphans, phantoms, external, unverified, unnamespaced,
-    informal)``.
+    Returns ``(orphans, phantoms, external, unverified, unstamped,
+    unnamespaced, informal)``.
 
     The ID grammar is what makes this more than a set difference:
 
@@ -392,6 +405,7 @@ def compute_diff(
     phantoms: list[RequirementRef] = []
     external: list[RequirementDecl] = []
     unverified: list[RequirementDecl] = []
+    unstamped: list[RequirementDecl] = []
     unnamespaced: list[RequirementDecl] = []
     informal: list[RequirementRef] = []
 
@@ -407,12 +421,19 @@ def compute_diff(
         if repo_names:
             if d.requirement_id in external_referenced:
                 external.append(d)
-            else:
+            elif set(repo_names) & available_repos:
                 # ``implementation_repo`` is the operator's assertion that
                 # the implementation lives in a sibling repo. The audit
-                # confirms it when it finds a marker there; a missing
-                # marker is a missing MARKER, not a missing implementation,
-                # so this is reported rather than failed.
+                # confirms it when it finds a marker there. Here the clone IS
+                # present and the marker is not: the implementation may
+                # well exist, and what is missing is the MARKER. Reported
+                # separately from ``unverified`` because the fix differs --
+                # this one needs a stamp in a repo you have, not a clone you
+                # are missing.
+                unstamped.append(d)
+            else:
+                # The clone is missing, so the marker cannot be looked for.
+                # Non-fatal: a missing clone is not a missing implementation.
                 unverified.append(d)
             continue
 
@@ -430,7 +451,7 @@ def compute_diff(
         else:
             informal.append(r)
 
-    return orphans, phantoms, external, unverified, unnamespaced, informal
+    return orphans, phantoms, external, unverified, unstamped, unnamespaced, informal
 
 
 def _matches_excluded(path: Path, exclude_globs: list[str]) -> bool:
@@ -583,9 +604,15 @@ def main(argv: list[str] | None = None) -> int:
             declared, root, overrides
         )
 
-        orphans, phantoms, external, unverified, unnamespaced, informal = compute_diff(
-            declared, referenced, external_found, available_repos, root
-        )
+        (
+            orphans,
+            phantoms,
+            external,
+            unverified,
+            unstamped,
+            unnamespaced,
+            informal,
+        ) = compute_diff(declared, referenced, external_found, available_repos, root)
 
         report = AuditReport(
             declared=declared,
@@ -594,6 +621,7 @@ def main(argv: list[str] | None = None) -> int:
             phantoms=phantoms,
             external=external,
             unverified=unverified,
+            unstamped=unstamped,
             unnamespaced=unnamespaced,
             informal=informal,
         )
@@ -626,6 +654,7 @@ def _report_to_dict(report: AuditReport) -> dict[str, Any]:
         "phantoms": [asdict(r) for r in report.phantoms],
         "external": [asdict(d) for d in report.external],
         "unverified": [asdict(d) for d in report.unverified],
+        "unstamped": [asdict(d) for d in report.unstamped],
         "unnamespaced": [asdict(d) for d in report.unnamespaced],
         "informal": [asdict(r) for r in report.informal],
         "summary": {
@@ -635,6 +664,7 @@ def _report_to_dict(report: AuditReport) -> dict[str, Any]:
             "phantom_count": len(report.phantoms),
             "external_count": len(report.external),
             "unverified_count": len(report.unverified),
+            "unstamped_count": len(report.unstamped),
             "unnamespaced_count": len(report.unnamespaced),
             "informal_count": len(report.informal),
         },
@@ -648,6 +678,7 @@ def _print_human_report(report: AuditReport) -> None:
     print(f"Phantoms:   {len(report.phantoms)}")
     print(f"External:   {len(report.external)}")
     print(f"Unverified: {len(report.unverified)}")
+    print(f"Unstamped:  {len(report.unstamped)}")
     print(f"Unnamespaced: {len(report.unnamespaced)}")
     print(f"Informal:   {len(report.informal)}")
     if report.orphans:
@@ -667,8 +698,18 @@ def _print_human_report(report: AuditReport) -> None:
         for d in report.external:
             print(f"  - {d.requirement_id}  -> {d.implementation_repo}  {d.title}")
     if report.unverified:
-        print("\n## Unverified External Requirements (sibling repo not available)")
+        print(
+            "\n## Unverified External Requirements "
+            "(named sibling repo is NOT cloned locally)"
+        )
         for d in report.unverified:
+            print(f"  - {d.requirement_id}  -> {d.implementation_repo}  {d.title}")
+    if report.unstamped:
+        print(
+            "\n## Unstamped External Requirements "
+            "(sibling repo IS cloned, but does not carry the REQ id)"
+        )
+        for d in report.unstamped:
             print(f"  - {d.requirement_id}  -> {d.implementation_repo}  {d.title}")
     if report.unnamespaced:
         print("\n## Unnamespaced Declarations (bare REQ-NNN -- migration worklist)")
