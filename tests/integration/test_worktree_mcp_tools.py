@@ -101,9 +101,11 @@ class TestWorktreeMCPTools:
             return_value={"success": True, "removed_path": "/worktrees/test/main"}
         )
 
+        # req: REQ-GREENBASE-001 — remove_worktree walks the fallback chain
+        # via provider_registry.all_providers(), not get_available_provider().
         app.worktree_coordinator.provider_registry = MagicMock()
-        app.worktree_coordinator.provider_registry.get_available_provider = AsyncMock(
-            return_value=mock_provider
+        app.worktree_coordinator.provider_registry.all_providers = MagicMock(
+            return_value=[mock_provider]
         )
 
         mock_repo = MagicMock()
@@ -266,9 +268,11 @@ class TestWorktreeMCPTools:
             return_value={"success": True, "removed_path": "/worktrees/test/main"}
         )
 
+        # req: REQ-GREENBASE-001 — remove_worktree walks the fallback chain
+        # via provider_registry.all_providers(), not get_available_provider().
         app.worktree_coordinator.provider_registry = MagicMock()
-        app.worktree_coordinator.provider_registry.get_available_provider = AsyncMock(
-            return_value=mock_provider
+        app.worktree_coordinator.provider_registry.all_providers = MagicMock(
+            return_value=[mock_provider]
         )
 
         mock_repo = MagicMock()

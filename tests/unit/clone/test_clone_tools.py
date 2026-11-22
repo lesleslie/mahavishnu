@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +13,27 @@ pytestmark = pytest.mark.unit
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+async def _drain_background_dags():
+    """Settle the fire-and-forget clone DAG tasks the tool schedules.
+
+    ``clone_refactor_group`` starts the DAG with ``asyncio.create_task`` and
+    returns immediately. Left running, the event loop closes with the task
+    still suspended inside a mocked backend await.
+
+    # req: REQ-GREENBASE-003
+    """
+    yield
+    from mahavishnu.mcp.tools import clone_tools as clone_tools_module
+
+    tasks = list(clone_tools_module._background_tasks)
+    if not tasks:
+        return
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @pytest.fixture
@@ -51,7 +73,10 @@ def mock_mcp_backend(monkeypatch):
 
     from mahavishnu.core.state_backends.mcp import MCPStateBackend
 
-    mock_backend = AsyncMock(spec=MCPStateBackend)
+    # req: REQ-GREENBASE-003 — the backend has synchronous helpers and
+    # asynchronous storage methods; AsyncMock(spec=...) made sync calls
+    # create unawaited coroutines.
+    mock_backend = MagicMock(spec=MCPStateBackend)
     mock_backend.dag_key = lambda x: f"workflow/v1/{x}"
     mock_backend.cluster_key = lambda x: f"cluster/v1/{x}"
     mock_backend.in_flight_key = lambda x: f"cluster/v1/{x}/in_flight"

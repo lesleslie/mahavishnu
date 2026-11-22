@@ -48,13 +48,19 @@ def shell(mock_app: MagicMock) -> MahavishnuShell:
     return MahavishnuShell(mock_app)
 
 
-def _drain(mock_async_fn) -> None:
-    """Close the coroutine produced by an AsyncMock to silence
-    RuntimeWarning('coroutine ... was never awaited')."""
-    try:
-        mock_async_fn.return_value.close()
-    except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-        pass
+def _close_awaitable(coro):
+    """Close the coroutine a mocked ``run_sync`` never awaited.
+
+    ``run_sync`` is patched in these tests, so the coroutine the async
+    helper produced stays suspended. Closing it keeps Python from
+    reporting "coroutine ... was never awaited".
+
+    # req: REQ-GREENBASE-003
+    """
+    close = getattr(coro, "close", None)
+    if callable(close):
+        close()
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +107,9 @@ def test_ps_helper_runs_via_run_sync(shell: MahavishnuShell) -> None:
     """
     with (
         patch("mahavishnu.shell.adapter.ps") as mock_ps,
-        patch("mahavishnu.shell.adapter.run_sync") as mock_run,
+        patch(
+            "mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable
+        ) as mock_run,
     ):
         shell.namespace["ps"]()
 
@@ -110,7 +118,6 @@ def test_ps_helper_runs_via_run_sync(shell: MahavishnuShell) -> None:
     run_arg = mock_run.call_args.args[0]
     # The argument to run_sync is the coroutine returned by ps(app).
     assert hasattr(run_arg, "__await__") or hasattr(run_arg, "send")
-    _drain(mock_ps)
 
 
 def test_errors_helper_passes_default_limit_through(
@@ -120,12 +127,11 @@ def test_errors_helper_passes_default_limit_through(
     closure forwards arguments verbatim to ``errors(shell.app, limit)``."""
     with (
         patch("mahavishnu.shell.adapter.errors") as mock_errors,
-        patch("mahavishnu.shell.adapter.run_sync"),
+        patch("mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable),
     ):
         shell.namespace["errors"]()
 
     mock_errors.assert_called_once_with(shell.app, 10)
-    _drain(mock_errors)
 
 
 def test_errors_helper_propagates_explicit_limit(
@@ -133,12 +139,11 @@ def test_errors_helper_propagates_explicit_limit(
 ) -> None:
     with (
         patch("mahavishnu.shell.adapter.errors") as mock_errors,
-        patch("mahavishnu.shell.adapter.run_sync"),
+        patch("mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable),
     ):
         shell.namespace["errors"](5)
 
     mock_errors.assert_called_once_with(shell.app, 5)
-    _drain(mock_errors)
 
 
 def test_top_and_sync_helpers_wrap_via_run_sync(
@@ -147,7 +152,9 @@ def test_top_and_sync_helpers_wrap_via_run_sync(
     with (
         patch("mahavishnu.shell.adapter.top") as mock_top,
         patch("mahavishnu.shell.adapter.sync") as mock_sync,
-        patch("mahavishnu.shell.adapter.run_sync") as mock_run,
+        patch(
+            "mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable
+        ) as mock_run,
     ):
         shell.namespace["top"]()
         shell.namespace["sync"]()
@@ -155,8 +162,6 @@ def test_top_and_sync_helpers_wrap_via_run_sync(
     mock_top.assert_called_once_with(shell.app)
     mock_sync.assert_called_once_with(shell.app)
     assert mock_run.call_count == 2
-    _drain(mock_top)
-    _drain(mock_sync)
 
 
 # ---------------------------------------------------------------------------

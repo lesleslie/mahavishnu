@@ -585,6 +585,15 @@ class TestWorktreeWorkflowIntegration:
 
         coordinator._branch_exists = mock_branch_exists
 
+        # req: REQ-GREENBASE-001 — prune_worktrees skips detached worktrees,
+        # which it detects via _get_worktree_branch. The fake paths here do
+        # not exist on disk, so the branch read has to be stubbed the same
+        # way the branch-existence check is.
+        async def mock_worktree_branch(worktree_path):
+            return "active-branch" if "active-branch" in worktree_path else "deleted-branch"
+
+        coordinator._get_worktree_branch = mock_worktree_branch
+
         # Prune worktrees
         result = await coordinator.prune_worktrees(repo_nickname="test")
 

@@ -365,7 +365,15 @@ class TestSessionBuddyDelegation:
             "mcp_common.clients.common_mcp_client.CommonMCPClient.call_tool",
             new_callable=AsyncMock,
         ) as mock_call:
-            mock_call.return_value = {"result": ["worker_1", "worker_2", "worker_3"]}
+            # req: REQ-GREENBASE-001 — session-buddy's create_pool contract
+            # is {"success": True, "pool_id": str, "status": str,
+            # "workers_count": int, ...}.
+            mock_call.return_value = {
+                "success": True,
+                "pool_id": "pool-1",
+                "status": "running",
+                "workers_count": 3,
+            }
 
             from mahavishnu.pools import PoolConfig
             from mahavishnu.pools.session_buddy_pool import SessionBuddyPool
@@ -389,16 +397,25 @@ class TestSessionBuddyDelegation:
             "mcp_common.clients.common_mcp_client.CommonMCPClient.call_tool",
             new_callable=AsyncMock,
         ) as mock_call:
-            # Phase 3 REQ-004: CommonMCPClient.call_tool returns the tool
-            # result payload directly. Spawn needs {"result": [worker_ids]};
-            # execute needs {"result": {"status": ..., "output": ...}}.
+            # req: REQ-GREENBASE-001 — CommonMCPClient.call_tool returns the
+            # tool payload directly. create_pool needs
+            # {"success": True, "pool_id": str, ...}; execute_on_pool needs
+            # {"success": True, "worker_id": str, "result": {...}}.
             mock_call.side_effect = [
-                {"result": ["worker_1", "worker_2", "worker_3"]},
                 {
+                    "success": True,
+                    "pool_id": "pool-1",
+                    "status": "running",
+                    "workers_count": 3,
+                },
+                {
+                    "success": True,
+                    "pool_id": "pool-1",
+                    "worker_id": "pool-1-worker-1",
                     "result": {
                         "status": "completed",
                         "output": "Task completed via Session-Buddy",
-                    }
+                    },
                 },
             ]
 

@@ -17,7 +17,7 @@ import shutil
 
 import pytest
 
-from mahavishnu.core.config import MahavishnuSettings
+from mahavishnu.core.config import get_settings
 from mahavishnu.mcp.protocols.message_bus import MessageBus
 from mahavishnu.pools import PoolConfig
 from mahavishnu.pools.manager import PoolManager
@@ -94,7 +94,9 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
 @pytest.mark.asyncio
 async def test_each_terminal_worker_spawns_functional_pane() -> None:
     """Every terminal-* worker type with available tools spawns a pane."""
-    settings = MahavishnuSettings()
+    # req: REQ-GREENBASE-001 — the bare pydantic constructor does NOT read
+    # settings/mahavishnu.yaml; get_settings() is the factory that does.
+    settings = get_settings()
     # Wire up mock terminal adapter + in-memory message bus so the pool's
     # `terminal_manager is not available` guard (mahavishnu_pool.py:125) passes
     # without spinning up a real tmux/crow backend.
