@@ -3,11 +3,30 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 pytestmark = pytest.mark.unit
+
+
+def _store_mock(consensus: str = "approve") -> MagicMock:
+    """A store whose ``persist`` returns a real verification result.
+
+    ``store.persist`` has to hand back something with a real ``model_dump``
+    and a real ``consensus``. An unconfigured ``AsyncMock`` returns another
+    ``AsyncMock``, and calling ``model_dump`` on that builds a coroutine that
+    nobody awaits — the "coroutine 'AsyncMockMixin._execute_mock_call' was
+    never awaited" warning.
+
+    req: REQ-GREENBASE-003
+    """
+    from mahavishnu.core.verification import Consensus
+
+    persisted = MagicMock()
+    persisted.consensus = Consensus(consensus)
+    persisted.model_dump.return_value = {"consensus": consensus}
+    return MagicMock(persist=AsyncMock(return_value=persisted))
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +165,7 @@ class TestCloneRefactorGroup:
             "mahavishnu.mcp.tools.clone_tools.verify_proposal",
             AsyncMock(return_value=None),
         ):
-            with patch.object(tools, "_store", MagicMock(persist=AsyncMock())):
+            with patch.object(tools, "_store", _store_mock()):
                 result = await tools.clone_refactor_group(
                     cluster_id="abc-123",
                     target_repo="/tmp/foo",
@@ -176,7 +195,7 @@ class TestCloneRefactorGroup:
             "mahavishnu.mcp.tools.clone_tools.verify_proposal",
             AsyncMock(return_value=None),
         ):
-            with patch.object(tools, "_store", MagicMock(persist=AsyncMock())):
+            with patch.object(tools, "_store", _store_mock()):
                 result = await tools.clone_refactor_group(
                     cluster_id="cross-repo-cluster",
                     target_repo="/tmp/foo",
@@ -197,7 +216,7 @@ class TestCloneRefactorGroup:
             "mahavishnu.mcp.tools.clone_tools.verify_proposal",
             AsyncMock(return_value=None),
         ):
-            with patch.object(tools, "_store", MagicMock(persist=AsyncMock())):
+            with patch.object(tools, "_store", _store_mock()):
                 result = await tools.clone_refactor_group(
                     cluster_id="v-1",
                     target_repo="/tmp/foo",
@@ -505,7 +524,7 @@ class TestCloneRefactorGroupVerification:
             "mahavishnu.mcp.tools.clone_tools.verify_proposal",
             AsyncMock(return_value=None),
         ):
-            with patch.object(tools, "_store", MagicMock(persist=AsyncMock())):
+            with patch.object(tools, "_store", _store_mock()):
                 result = await tools.clone_refactor_group(
                     cluster_id="task-1-6-cluster",
                     target_repo="/tmp/foo",
