@@ -166,6 +166,7 @@ def _load_all_pool_types() -> None:
         mahavishnu_pool,
         pi_pool,
         runpod_pool,
+        runpod_public_pool,
         session_buddy_pool,
     )
 
