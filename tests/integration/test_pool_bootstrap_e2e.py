@@ -160,8 +160,19 @@ def _session() -> Iterator[tuple[httpx.Client, str]]:
     not _is_mcp_reachable(),
     reason="MCP server not reachable; start it with `mahavishnu mcp start`",
 )
-def test_pool_bootstrap_e2e_empty_registry_spawns(_session) -> None:
-    """SessionStart with empty registry → pool_bootstrap spawns a default pool."""
+def test_pool_bootstrap_e2e_spawns_from_empty_then_is_a_no_op(_session) -> None:
+    """pool_bootstrap spawns from an empty registry and no-ops once populated.
+
+    Both halves assert on the same server-side pool registry — one expects
+    it empty, the other expects it populated — so they cannot be two
+    separate tests. The repo runs pytest with ``-n auto`` and the default
+    ``load`` scheduler, which ignores ``xdist_group`` markers, so two tests
+    landed on different workers and raced: one closed the pools the other
+    had just created. Keeping them in one test keeps them in one ordered
+    flow against one registry.
+
+    req: REQ-GREENBASE-001
+    """
     client, session_id = _session
     # 1. Close any existing pools to get a clean state (best-effort)
     try:
@@ -188,14 +199,7 @@ def test_pool_bootstrap_e2e_empty_registry_spawns(_session) -> None:
         f"bootstrap did not add a pool: {health_after}"
     )
 
-
-@pytest.mark.skipif(
-    not _is_mcp_reachable(),
-    reason="MCP server not reachable",
-)
-def test_pool_bootstrap_e2e_populated_registry_is_no_op(_session) -> None:
-    """SessionStart with non-empty registry → pool_bootstrap returns status='skipped'."""
-    client, session_id = _session
-    result = _call_tool(client, "mahavishnu_pool_bootstrap", session_id)
-    assert result["status"] == "skipped", f"expected skipped, got: {result}"
-    assert result["pools_active_before"] >= 1
+    # 5. With the registry populated, a second bootstrap is a no-op
+    again = _call_tool(client, "mahavishnu_pool_bootstrap", session_id)
+    assert again["status"] == "skipped", f"expected skipped, got: {again}"
+    assert again["pools_active_before"] >= 1
