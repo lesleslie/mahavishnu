@@ -153,9 +153,9 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
                 f"worktree={worktree_path}"
             )
 
-            # Call Session-Buddy's create_worktree tool
+            # Call Session-Buddy's session_buddy_create_worktree tool
             result = await client.call_tool(
-                "create_worktree",
+                "session_buddy_create_worktree",
                 arguments={
                     "repository_path": str(repository_path),
                     "branch": branch,
@@ -220,9 +220,9 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
                 f"repo={repository_path}, worktree={worktree_path}, force={force}"
             )
 
-            # Call Session-Buddy's remove_worktree tool
+            # Call Session-Buddy's session_buddy_remove_worktree tool
             result = await client.call_tool(
-                "remove_worktree",
+                "session_buddy_remove_worktree",
                 arguments={
                     "repository_path": str(repository_path),
                     "worktree_path": str(worktree_path),
@@ -262,15 +262,18 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
             error_msg = str(e)
             if "Unknown tool" in error_msg or "tool not found" in error_msg.lower():
                 logger.warning(
-                    "Session-Buddy MCP does not expose remove_worktree; "
+                    "Session-Buddy MCP does not expose session_buddy_remove_worktree; "
                     "coordinator will fall back to the next provider"
                 )
                 raise WorktreeToolNotAvailableError(
-                    message=(f"Session-Buddy MCP does not expose remove_worktree: {e}"),
+                    message=(
+                        "Session-Buddy MCP does not expose "
+                        f"session_buddy_remove_worktree: {e}"
+                    ),
                     details={
                         "repository_path": str(repository_path),
                         "worktree_path": str(worktree_path),
-                        "missing_tool": "remove_worktree",
+                        "missing_tool": "session_buddy_remove_worktree",
                     },
                 ) from e
             logger.exception("Session-Buddy remove_worktree failed")
@@ -299,9 +302,9 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
 
             logger.debug(f"Listing worktrees via Session-Buddy: repo={repository_path}")
 
-            # Call Session-Buddy's list_worktrees tool
+            # Call Session-Buddy's session_buddy_list_worktrees tool
             result = await client.call_tool(
-                "list_worktrees",
+                "session_buddy_list_worktrees",
                 arguments={"repository_path": str(repository_path)},
             )
             payload = _extract_tool_payload(result)
@@ -354,7 +357,7 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
 
         Returns:
             True only if the server is reachable AND
-            ``list_worktrees`` is in the registered tools list.
+            ``session_buddy_list_worktrees`` is in the registered tools list.
             Mere TCP reachability is not enough -- the server can
             respond on its port while still mid-startup (the
             wrapper's 60s health-check timeout fires before the
@@ -397,7 +400,7 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
 
             if not is_healthy:
                 logger.warning(
-                    "Session-Buddy MCP is up but 'list_worktrees' is "
+                    "Session-Buddy MCP is up but 'session_buddy_list_worktrees' is "
                     "not registered yet; reporting unhealthy so the "
                     "registry picks the local provider"
                 )
@@ -414,7 +417,7 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
 
     def _probe_list_worktrees_registered(self, host: str, port: int) -> bool:
         """One-shot MCP initialize + tools/list probe to verify
-        ``list_worktrees`` is in the registered tools. Returns
+        ``session_buddy_list_worktrees`` is in the registered tools. Returns
         False on any error (timeout, parse failure, missing tool).
         """
         import json
@@ -480,7 +483,9 @@ class SessionBuddyWorktreeProvider(WorktreeProvider):
             except json.JSONDecodeError:
                 continue
             tools = payload.get("result", {}).get("tools", [])
-            return bool(any(t.get("name") == "list_worktrees" for t in tools))
+            return bool(
+                any(t.get("name") == "session_buddy_list_worktrees" for t in tools)
+            )
         return False
 
     def provider_name(self) -> str:

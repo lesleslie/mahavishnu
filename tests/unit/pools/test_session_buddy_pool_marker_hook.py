@@ -67,15 +67,15 @@ def make_pool(config: PoolConfig):
 
         async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
             calls.append((name, arguments))
-            if name == "execute_on_pool" and worker_execute_raises is not None:
+            if name == "session_buddy_execute_on_pool" and worker_execute_raises is not None:
                 raise worker_execute_raises
             if name in responses:
                 return responses[name]
-            if name == "execute_on_pool":
+            if name == "session_buddy_execute_on_pool":
                 return default_worker_result
-            if name == "execute_batch_on_pool":
+            if name == "session_buddy_execute_batch_on_pool":
                 return default_batch_result
-            if name == "subagent_marker":
+            if name == "session_buddy_subagent_marker":
                 return {"success": True, "action": arguments.get("action")}
             return {"result": {}}
 
@@ -109,7 +109,7 @@ async def test_execute_task_with_working_dir_wraps_with_marker(make_pool) -> Non
     await pool.execute_task({"prompt": "do work", "working_dir": "/path/to/project"})
 
     names = _tool_names(calls)
-    assert names == ["subagent_marker", "execute_on_pool", "subagent_marker"], names
+    assert names == ["session_buddy_subagent_marker", "session_buddy_execute_on_pool", "session_buddy_subagent_marker"], names
 
     # mark args
     assert calls[0][1] == {"working_dir": "/path/to/project", "action": "mark"}
@@ -125,7 +125,7 @@ async def test_execute_task_without_working_dir_skips_marker(make_pool) -> None:
     await pool.execute_task({"prompt": "do work"})
 
     names = _tool_names(calls)
-    assert names == ["execute_on_pool"], names
+    assert names == ["session_buddy_execute_on_pool"], names
 
 
 @pytest.mark.asyncio
@@ -145,7 +145,7 @@ async def test_execute_task_clear_runs_when_worker_execute_raises(make_pool) -> 
 
     # But the marker was still cleared — consumer won't see a stale lockfile.
     names = _tool_names(calls)
-    assert names == ["subagent_marker", "execute_on_pool", "subagent_marker"], names
+    assert names == ["session_buddy_subagent_marker", "session_buddy_execute_on_pool", "session_buddy_subagent_marker"], names
     assert calls[2][1]["action"] == "clear"
 
 
@@ -157,15 +157,15 @@ async def test_execute_task_marker_clear_failure_does_not_propagate(
     import logging
 
     # Configure the mock so subagent_marker raises only on the second call (the clear).
-    call_count = {"subagent_marker": 0}
+    call_count = {"session_buddy_subagent_marker": 0}
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
-        if name == "subagent_marker":
-            call_count["subagent_marker"] += 1
-            if call_count["subagent_marker"] >= 2:
+        if name == "session_buddy_subagent_marker":
+            call_count["session_buddy_subagent_marker"] += 1
+            if call_count["session_buddy_subagent_marker"] >= 2:
                 raise RuntimeError("clear failed")
             return {"success": True, "action": arguments.get("action")}
-        if name == "execute_on_pool":
+        if name == "session_buddy_execute_on_pool":
             return {
                 "success": True,
                 "pool_id": "test-pool",
@@ -224,9 +224,9 @@ async def test_execute_batch_marks_each_working_dir_once(make_pool) -> None:
     names = _tool_names(calls)
     # Mark a, execute_batch_on_pool, clear a — in that order.
     assert names == [
-        "subagent_marker",
-        "execute_batch_on_pool",
-        "subagent_marker",
+        "session_buddy_subagent_marker",
+        "session_buddy_execute_batch_on_pool",
+        "session_buddy_subagent_marker",
     ], names
 
     # Mark args for the single working_dir.
@@ -244,7 +244,7 @@ async def test_execute_batch_without_working_dirs_skips_marker(make_pool) -> Non
     await pool.execute_batch([{"prompt": "a"}, {"prompt": "b"}])
 
     names = _tool_names(calls)
-    assert names == ["execute_batch_on_pool"], names
+    assert names == ["session_buddy_execute_batch_on_pool"], names
 
 
 @pytest.mark.asyncio
@@ -256,9 +256,9 @@ async def test_execute_batch_clears_when_batch_raises() -> None:
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         calls.append((name, arguments))
-        if name == "subagent_marker":
+        if name == "session_buddy_subagent_marker":
             return {"success": True, "action": arguments.get("action")}
-        if name == "execute_batch_on_pool":
+        if name == "session_buddy_execute_batch_on_pool":
             raise MCPServerError("batch boom")
         return {"result": {}}
 
@@ -288,8 +288,8 @@ async def test_execute_batch_clears_when_batch_raises() -> None:
     # But the marker was still cleared.
     names = [name for name, _ in calls]
     assert names == [
-        "subagent_marker",  # mark
-        "execute_batch_on_pool",  # raises
-        "subagent_marker",  # clear (in finally)
+        "session_buddy_subagent_marker",  # mark
+        "session_buddy_execute_batch_on_pool",  # raises
+        "session_buddy_subagent_marker",  # clear (in finally)
     ], names
     assert calls[2][1] == {"working_dir": "/path/a", "action": "clear"}

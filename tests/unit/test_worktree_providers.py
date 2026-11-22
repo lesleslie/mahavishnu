@@ -148,7 +148,7 @@ class TestSessionBuddyCreateWorktree:
         assert result["branch"] == "main"
         assert result["provider"] == "session-buddy"
         mock_client.call_tool.assert_called_once_with(
-            "create_worktree",
+            "session_buddy_create_worktree",
             arguments={
                 "repository_path": "/repo",
                 "branch": "main",
@@ -193,7 +193,7 @@ class TestSessionBuddyRemoveWorktree:
         assert result["removed_path"] == "/wt/main"
         assert result["provider"] == "session-buddy"
         mock_client.call_tool.assert_called_once_with(
-            "remove_worktree",
+            "session_buddy_remove_worktree",
             arguments={
                 "repository_path": "/repo",
                 "worktree_path": "/wt/main",
@@ -238,7 +238,10 @@ class TestSessionBuddyRemoveWorktree:
 
         with pytest.raises(WorktreeToolNotAvailableError) as excinfo:
             await provider.remove_worktree(Path("/repo"), Path("/wt"))
-        assert excinfo.value.details["missing_tool"] == "remove_worktree"
+        assert (
+            excinfo.value.details["missing_tool"]
+            == "session_buddy_remove_worktree"
+        )
 
     async def test_unknown_tool_lowercase_phrase_also_surfaces_sentinel(self):
         """Some MCP error envelopes say 'tool not found' instead of
@@ -274,7 +277,7 @@ class TestSessionBuddyListWorktrees:
         assert result["worktrees"] == [{"path": "/wt/1"}, {"path": "/wt/2"}]
         assert result["provider"] == "session-buddy"
         mock_client.call_tool.assert_called_once_with(
-            "list_worktrees",
+            "session_buddy_list_worktrees",
             arguments={"repository_path": "/repo"},
         )
 

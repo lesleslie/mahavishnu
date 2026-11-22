@@ -144,11 +144,11 @@ class SessionBuddyPool(BasePool):
     async def start(self) -> str:
         """Initialize Session-Buddy pool by creating a remote pool via MCP.
 
-        Calls session-buddy's ``create_pool`` tool. The response is a structured
-        dict: ``{"success": True, "pool_id": "abc", "status": "running",
-        "workers_count": 3, "queue_size": 0, ...}``. We extract ``pool_id`` and
-        synthesize 3 worker_ids as ``{pool_id}-worker-{i}`` for downstream
-        caller compatibility.
+        Calls session-buddy's ``session_buddy_create_pool`` tool. The response
+        is a structured dict: ``{"success": True, "pool_id": "abc", "status":
+        "running", "workers_count": 3, "queue_size": 0, ...}``. We extract
+        ``pool_id`` and synthesize 3 worker_ids as ``{pool_id}-worker-{i}`` for
+        downstream caller compatibility.
 
         Returns:
             pool_id: Unique Mahavishnu-side pool identifier.
@@ -156,10 +156,12 @@ class SessionBuddyPool(BasePool):
         self._status = PoolStatus.INITIALIZING
 
         try:
-            result = await self._call_mcp_tool("create_pool", {})
+            result = await self._call_mcp_tool("session_buddy_create_pool", {})
 
             if not result.get("success", False):
-                error_msg = result.get("error", "create_pool returned success=False")
+                error_msg = result.get(
+                    "error", "session_buddy_create_pool returned success=False"
+                )
                 raise MCPServerError(error_msg)
 
             pool_id = result.get("pool_id", "")
@@ -190,7 +192,8 @@ class SessionBuddyPool(BasePool):
         return self.pool_id
 
     async def execute_task(self, task: dict[str, Any]) -> dict[str, Any]:
-        """Execute task via session-buddy's ``execute_on_pool`` MCP tool.
+        """Execute task via session-buddy's ``session_buddy_execute_on_pool``
+        MCP tool.
 
         session-buddy response shape:
         ``{"success": True, "pool_id", "worker_id", "result": {...}}``.
@@ -198,8 +201,8 @@ class SessionBuddyPool(BasePool):
 
         Args:
             task: Task specification with ``prompt``, optional ``timeout``,
-                optional ``working_dir`` (triggers ``subagent_marker``
-                mark/clear).
+                optional ``working_dir`` (triggers
+                ``session_buddy_subagent_marker`` mark/clear).
 
         Returns:
             Envelope ``{pool_id, worker_id, status, output, error, duration}``.
@@ -213,14 +216,14 @@ class SessionBuddyPool(BasePool):
 
         if working_dir:
             await self._call_mcp_tool(
-                "subagent_marker",
+                "session_buddy_subagent_marker",
                 {"working_dir": working_dir, "action": "mark"},
             )
 
         start_time = time.time()
         try:
             result = await self._call_mcp_tool(
-                "execute_on_pool",
+                "session_buddy_execute_on_pool",
                 {
                     "pool_id": pool_id,
                     "prompt": task.get("prompt", ""),
@@ -240,7 +243,9 @@ class SessionBuddyPool(BasePool):
                 self._tasks_failed += 1
                 status_value = "failed"
                 output = None
-                error = result.get("error", "execute_on_pool returned success=False")
+                error = result.get(
+                    "error", "session_buddy_execute_on_pool returned success=False"
+                )
             self._task_durations.append(duration)
 
             # session-buddy's actual worker_id is more authoritative than our
@@ -271,12 +276,12 @@ class SessionBuddyPool(BasePool):
             if working_dir:
                 try:
                     await self._call_mcp_tool(
-                        "subagent_marker",
+                        "session_buddy_subagent_marker",
                         {"working_dir": working_dir, "action": "clear"},
                     )
                 except Exception:
                     logger.exception(
-                        "subagent_marker clear failed for %s; consumer "
+                        "session_buddy_subagent_marker clear failed for %s; consumer "
                         "may see a stale lockfile until the next mark",
                         working_dir,
                     )
@@ -316,9 +321,9 @@ class SessionBuddyPool(BasePool):
         return working_dirs
 
     async def _mark_working_dir(self, working_dir: str) -> None:
-        """Call ``subagent_marker`` to mark ``working_dir`` before executing."""
+        """Call ``session_buddy_subagent_marker`` to mark ``working_dir``."""
         await self._call_mcp_tool(
-            "subagent_marker",
+            "session_buddy_subagent_marker",
             {"working_dir": working_dir, "action": "mark"},
         )
 
@@ -383,7 +388,7 @@ class SessionBuddyPool(BasePool):
         }
 
     async def execute_batch(self, tasks: list[dict[str, Any]]) -> dict[str, Any]:
-        """Execute tasks via session-buddy's ``execute_batch_on_pool``.
+        """Execute tasks via session-buddy's ``session_buddy_execute_batch_on_pool``.
 
         session-buddy response shape (after Task 0b):
         ``{"success": True, "pool_id", "results_count", "results":
@@ -415,7 +420,7 @@ class SessionBuddyPool(BasePool):
 
             start_time = time.time()
             result = await self._call_mcp_tool(
-                "execute_batch_on_pool",
+                "session_buddy_execute_batch_on_pool",
                 {
                     "pool_id": pool_id,
                     "prompts": prompts,
@@ -427,7 +432,7 @@ class SessionBuddyPool(BasePool):
             # Structured response handling.
             if not result.get("success"):
                 error_msg = result.get(
-                    "error", "execute_batch_on_pool returned success=False"
+                    "error", "session_buddy_execute_batch_on_pool returned success=False"
                 )
                 raise MCPServerError(error_msg)
 
@@ -451,12 +456,12 @@ class SessionBuddyPool(BasePool):
             if working_dirs:
                 try:
                     await self._call_mcp_tool(
-                        "subagent_marker",
+                        "session_buddy_subagent_marker",
                         {"working_dir": working_dirs[0], "action": "clear"},
                     )
                 except Exception:
                     logger.exception(
-                        "subagent_marker clear failed for %s; consumer "
+                        "session_buddy_subagent_marker clear failed for %s; consumer "
                         "may see a stale lockfile until the next mark",
                         working_dirs[0],
                     )
@@ -475,7 +480,7 @@ class SessionBuddyPool(BasePool):
         )
 
     async def health_check(self) -> dict[str, Any]:
-        """Check pool health via session-buddy's ``check_pool_health``.
+        """Check pool health via session-buddy's ``session_buddy_check_pool_health``.
 
         When the pool failed to start (``self._workers`` is empty), skip the
         upstream call and return a local "unhealthy" marker instead of leaking
@@ -496,7 +501,7 @@ class SessionBuddyPool(BasePool):
             pool_status = "healthy"
 
         # Skip upstream when we have no pool_id — session-buddy's
-        # ``check_pool_health(pool_id=None)`` returns global health which
+        # ``session_buddy_check_pool_health(pool_id=None)`` returns global health
         # would be misleading.
         if not pool_id:
             return {
@@ -513,7 +518,7 @@ class SessionBuddyPool(BasePool):
 
         try:
             result = await self._call_mcp_tool(
-                "check_pool_health",
+                "session_buddy_check_pool_health",
                 {"pool_id": pool_id},
             )
             # Local status wins; upstream provides supplementary worker_health.
@@ -583,7 +588,7 @@ class SessionBuddyPool(BasePool):
         try:
             # Query Session-Buddy for recent worker executions
             result = await self._call_mcp_tool(
-                "search_conversations",
+                "session_buddy_search_conversations",
                 {
                     "query": f"pool_id:{self.pool_id}",
                     "limit": 100,
@@ -605,7 +610,7 @@ class SessionBuddyPool(BasePool):
     async def stop(self) -> None:
         """Shutdown pool by deleting the remote session-buddy pool via MCP.
 
-        Calls session-buddy's ``delete_pool`` tool which removes the underlying
+        Calls session-buddy's ``session_buddy_delete_pool`` tool which removes the
         3-worker ``WorkerPool`` and stops its asyncio workers.
 
         The underlying ``CommonMCPClient`` (and its httpx2 transport) is
@@ -622,7 +627,7 @@ class SessionBuddyPool(BasePool):
             if not pool_id:
                 logger.warning(
                     f"SessionBuddyPool {self.pool_id} has no remote pool_id; "
-                    f"skipping delete_pool call"
+                    f"skipping session_buddy_delete_pool call"
                 )
                 self._workers.clear()
                 self._status = PoolStatus.STOPPED
@@ -630,7 +635,8 @@ class SessionBuddyPool(BasePool):
 
             try:
                 await self._call_mcp_tool(
-                    "delete_pool", {"pool_id": pool_id, "timeout": 5.0}
+                    "session_buddy_delete_pool",
+                    {"pool_id": pool_id, "timeout": 5.0},
                 )
                 self._workers.clear()
                 self._status = PoolStatus.STOPPED

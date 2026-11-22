@@ -152,7 +152,7 @@ async def test_start_pool_happy_path(
     assert len(pool._workers) == 3
     # call_tool invoked with create_pool
     pool._mcp.call_tool.assert_awaited()
-    assert pool._mcp.call_tool.await_args.args[0] == "create_pool"
+    assert pool._mcp.call_tool.await_args.args[0] == "session_buddy_create_pool"
     # Worker IDs are derived as {pool_id}-worker-{i}
     assert set(pool._workers.keys()) == {
         "sbpool-abc123-worker-0",
@@ -206,7 +206,7 @@ async def test_execute_task_happy_path(
     assert result["worker_id"] == "sbpool-abc-worker-1"
     assert pool._tasks_completed == 1 and pool._tasks_failed == 0
     last_call = pool._mcp.call_tool.await_args_list[-1]
-    assert last_call.args[0] == "execute_on_pool"
+    assert last_call.args[0] == "session_buddy_execute_on_pool"
 
 
 @pytest.mark.asyncio
@@ -265,7 +265,7 @@ async def test_execute_batch_branches(
     assert pool._tasks_completed == 1
     assert pool._tasks_failed == 1
     last_call = pool._mcp.call_tool.await_args_list[-1]
-    assert last_call.args[0] == "execute_batch_on_pool"
+    assert last_call.args[0] == "session_buddy_execute_batch_on_pool"
 
 
 @pytest.mark.asyncio
@@ -379,7 +379,7 @@ async def test_health_check_with_workers_calls_check_pool_health(
     assert result["status"] == "healthy"
     assert result["worker_health"]["status"] == "healthy"
     last_call = pool._mcp.call_tool.await_args_list[-1]
-    assert last_call.args[0] == "check_pool_health"
+    assert last_call.args[0] == "session_buddy_check_pool_health"
 
 
 @pytest.mark.asyncio
