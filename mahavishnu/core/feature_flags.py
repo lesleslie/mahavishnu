@@ -289,7 +289,9 @@ def get_all_feature_flags() -> dict[str, bool]:
     result = {"enabled": is_feature_enabled("enabled")}
     defaults = GoalTeamsFeatureFlags()
 
-    for field_name in defaults.model_fields:
+    # req: REQ-GREENBASE-005 — Pydantic v2 deprecates instance access to
+    # model_fields; the class-level access is the documented replacement.
+    for field_name in type(defaults).model_fields:
         result[field_name] = is_feature_enabled(field_name)
 
     return result
