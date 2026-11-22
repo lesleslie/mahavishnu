@@ -31,7 +31,6 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 import logging
 from typing import Any
-import warnings
 
 from pydantic import BaseModel, Field
 
@@ -669,12 +668,6 @@ def get_learning_engine() -> TeamLearningEngine:
     Returns:
         TeamLearningEngine singleton instance
     """
-    warnings.warn(
-        "mahavishnu.core.team_learning.get_learning_engine is transitional; "
-        "the canonical learning authority will move to the review-gated ecosystem pipeline.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
     global _learning_engine
     if _learning_engine is None:
         _learning_engine = TeamLearningEngine()
@@ -707,12 +700,6 @@ def reset_learning_engine() -> None:
 
     Useful for testing or clearing all learning data.
     """
-    warnings.warn(
-        "mahavishnu.core.team_learning.reset_learning_engine is transitional; "
-        "the canonical learning authority will move to the review-gated ecosystem pipeline.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
     global _learning_engine
     if _learning_engine is not None:
         _learning_engine.clear_stats()

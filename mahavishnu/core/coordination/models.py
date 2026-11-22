@@ -57,8 +57,6 @@ class Milestone(BaseModel):
         description="List of deliverables for this milestone",
     )
 
-    model_config = {"json_encoders": {datetime: lambda v: v.isoformat()}}
-
 
 class CrossRepoIssue(BaseModel):
     """An issue affecting multiple repositories."""

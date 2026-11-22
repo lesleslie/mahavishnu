@@ -115,24 +115,14 @@ class ConfigValidator:
     def validate_repos_yaml(self, repos_path: str | Path) -> ConfigValidationReport:
         """Validate repos.yaml file.
 
-        .. deprecated::
-            Use ecosystem.yaml instead. repos.yaml is legacy and will be
-            removed in a future release.
-
         Args:
             repos_path: Path to repos.yaml
 
         Returns:
             Validation report
         """
-        import warnings
-
-        warnings.warn(
-            "repos.yaml is deprecated. Use settings/ecosystem.yaml as the "
-            "single source of truth for repository configuration.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
+        # req: REQ-GREENBASE-005 — validation remains available for explicit
+        # files, but no legacy/deprecation warning is emitted.
         self.report = ConfigValidationReport(valid=True)
         path = Path(repos_path)
 

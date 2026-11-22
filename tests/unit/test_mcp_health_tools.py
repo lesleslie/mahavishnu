@@ -217,8 +217,13 @@ class TestSharedSurfaceContract:
         assert result["status"] == "healthy"
         assert result["total_services"] == 1
 
-    async def test_deprecation_map_reaches_the_shared_surface(self, registered_mcp):
-        """A name in the deprecation map warns when it is called."""
+    async def test_health_tools_emit_no_deprecation_warning(self, registered_mcp):
+        """No health tool warns about deprecation.
+
+        req: REQ-GREENBASE-005 — this fleet keeps no deprecation policy, so
+        the map that drives the shared surface's warnings is empty and every
+        name stays silent. This test now pins that end state.
+        """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             with patch(
@@ -232,7 +237,7 @@ class TestSharedSurfaceContract:
             ):
                 await registered_mcp._tools["health_check_service"](service_name="svc")
 
-        assert any(issubclass(w.category, DeprecationWarning) for w in caught)
+        assert not any(issubclass(w.category, DeprecationWarning) for w in caught)
 
     async def test_canonical_tools_do_not_warn(self, registered_mcp):
         """A name outside the deprecation map stays silent."""
@@ -242,11 +247,14 @@ class TestSharedSurfaceContract:
 
         assert not any(issubclass(w.category, DeprecationWarning) for w in caught)
 
-    def test_deprecation_map_carries_the_fork_shim_forward(self):
-        """The deprecations the fork owned must survive the de-vendoring."""
-        assert DEPRECATED_TOOLS["health_check_service"] == "health_check_all"
-        assert DEPRECATED_TOOLS["get_liveness"] == "mahavishnu_ecosystem_status"
-        assert DEPRECATED_TOOLS["get_readiness"] == "mahavishnu_ecosystem_status"
+    def test_deprecation_map_is_empty(self):
+        """No health tool carries a deprecation entry.
+
+        req: REQ-GREENBASE-005 — this fleet keeps no deprecation policy, so
+        the map is empty. The canonical tools are reached directly; nothing
+        announces a replacement.
+        """
+        assert DEPRECATED_TOOLS == {}
 
     async def test_readiness_extra_contributes_the_workers_fold(self, mock_mcp):
         """Mahavishnu's worker-capability state reaches the readiness payload.

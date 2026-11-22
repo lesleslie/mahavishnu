@@ -45,24 +45,8 @@ class TestToolVersions:
             parts = version.split(".")
             assert len(parts) == 3, f"{tool}: expected semver, got {version!r}"
 
-    def test_deprecated_code_intel_tools_have_replacements(self):
-        from mahavishnu.mcp.tool_versions import (
-            get_tool_deprecation,
-            is_tool_deprecated,
-        )
-
-        assert is_tool_deprecated("mahavishnu_index_code_graph") is True
-        assert is_tool_deprecated("mahavishnu_find_related_code") is True
-        assert is_tool_deprecated("mahavishnu_index_documentation") is True
-        assert is_tool_deprecated("mahavishnu_search_documentation") is True
-        assert is_tool_deprecated("mahavishnu_get_monitoring_dashboard") is True
-        assert get_tool_deprecation("mahavishnu_index_code_graph") == "code_index.index_repo"
-        assert get_tool_deprecation("mahavishnu_find_related_code") == "treesitter_tools"
-        assert get_tool_deprecation("mahavishnu_index_documentation") == "code_index.index_repo"
-        assert (
-            get_tool_deprecation("mahavishnu_search_documentation") == "search_tools.mahavishnu_hybrid_search"
-        )
-        assert get_tool_deprecation("mahavishnu_get_monitoring_dashboard") == "mahavishnu_ecosystem_status"
+    # req: REQ-GREENBASE-005 — deprecated-tool tests were removed with the
+    # deprecation registry.
 
 
 # ---------------------------------------------------------------------------

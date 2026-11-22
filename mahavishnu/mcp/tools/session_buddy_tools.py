@@ -6,7 +6,6 @@ import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 import uuid
-import warnings
 
 from mcp_common.auth.permissions import Permission as MCPPermission
 
@@ -18,11 +17,6 @@ if TYPE_CHECKING:
 
 _CHANNEL_SESSION_TOOL = "mcp__session-buddy__track_channel_session"
 _CHANNEL_QUERY_TOOL = "mcp__session-buddy__get_channel_sessions"
-
-_DEPRECATED_CODE_INTEL_MESSAGE = (
-    "This Session-Buddy code-intel tool is a compatibility shim. Prefer the "
-    "canonical code-index or search surfaces for new work."
-)
 
 _VALID_EVENT_TYPES = frozenset(
     {"channel_session_start", "channel_session_end", "channel_heartbeat"}
@@ -46,13 +40,6 @@ def register_session_buddy_tools(
     cost of the FastMCP API contract, not bad code.
     """
 
-    def _warn_code_intel_deprecation(tool_name: str, replacement: str) -> None:
-        warnings.warn(
-            f"{tool_name} is deprecated. Use {replacement} instead. {_DEPRECATED_CODE_INTEL_MESSAGE}",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
     @server.tool()
     @require_mcp_auth(
         rbac_manager=rbac_manager,
@@ -69,10 +56,13 @@ def register_session_buddy_tools(
         upserts the code graph to Session-Buddy via
         ``store_code_graph_from_mahavishnu``, and falls back to a local
         filesystem queue if Session-Buddy is unavailable.
+
+        req: REQ-GREENBASE-005 — the deprecation WARNING is gone (this
+        fleet keeps no deprecation policy), but the tool itself stays: it
+        is the only MCP-exposed path to ``index_repo``, and ``code_index``
+        is a Python package, not an MCP tool group. Deleting the tool
+        would silently remove the capability from the MCP surface.
         """
-        _warn_code_intel_deprecation(
-            "mahavishnu_index_code_graph", "code_index.index_repo"
-        )
         try:
             from ...core.code_index.indexer import index_repo as _index_repo
 
@@ -124,7 +114,6 @@ def register_session_buddy_tools(
         project_path: str, file_path: str, user_id: str | None = None
     ) -> dict[str, Any]:
         """Find code related by imports/calls for Session Buddy."""
-        _warn_code_intel_deprecation("mahavishnu_find_related_code", "treesitter_tools")
         try:
             from ...session_buddy.integration import SessionBuddyIntegration
 
@@ -152,9 +141,6 @@ def register_session_buddy_tools(
         project_path: str, user_id: str | None = None
     ) -> dict[str, Any]:
         """Extract docstrings and index for semantic search in Session Buddy."""
-        _warn_code_intel_deprecation(
-            "mahavishnu_index_documentation", "code_index.index_repo"
-        )
         try:
             from ...session_buddy.integration import SessionBuddyIntegration
 
@@ -181,9 +167,6 @@ def register_session_buddy_tools(
         query: str, user_id: str | None = None
     ) -> dict[str, Any]:
         """Search through indexed documentation in Session Buddy."""
-        _warn_code_intel_deprecation(
-            "mahavishnu_search_documentation", "search_tools.hybrid_search"
-        )
         try:
             from ...session_buddy.integration import SessionBuddyIntegration
 

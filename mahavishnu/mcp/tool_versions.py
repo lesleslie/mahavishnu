@@ -281,18 +281,8 @@ def get_all_tool_versions() -> dict[str, str]:
 # tool name to the canonical replacement (or ``None`` if no direct
 # replacement exists). Used by ``get_tool_deprecation`` / ``is_tool_deprecated``
 # and consumed by health_tools.py's deprecation-warning logic.
-DEPRECATED_TOOLS: dict[str, str | None] = {
-    # health_tools.py: the bulk-aggregate call replaces the per-service one.
-    "health_check_service": "health_check_all",
-    # Session-Buddy code-intel tools — moved into ``code_index`` /
-    # ``treesitter_tools`` / ``search_tools`` once those MCP groups landed.
-    "mahavishnu_index_code_graph": "code_index.index_repo",
-    "mahavishnu_find_related_code": "treesitter_tools",
-    "mahavishnu_index_documentation": "code_index.index_repo",
-    "mahavishnu_search_documentation": "search_tools.mahavishnu_hybrid_search",
-    # Legacy monitoring dashboard is the new ecosystem_status aggregator.
-    "mahavishnu_get_monitoring_dashboard": "mahavishnu_ecosystem_status",
-}
+# req: REQ-GREENBASE-005 — this fleet has no deprecation-warning policy.
+DEPRECATED_TOOLS: dict[str, str | None] = {}
 
 
 def get_tool_deprecation(tool_name: str) -> str | None:

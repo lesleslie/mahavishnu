@@ -59,13 +59,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-#: Tool name -> replacement name for the tools this server still deprecates.
-#: Only names present in this map warn; mcp-common owns the mechanism.
-DEPRECATED_TOOLS: dict[str, str] = {
-    "health_check_service": "health_check_all",
-    "get_liveness": "mahavishnu_ecosystem_status",
-    "get_readiness": "mahavishnu_ecosystem_status",
-}
+#: No Mahavishnu health tool is deprecated. The shared health surface keeps
+#: these names as a cross-server contract; warnings would be misleading.
+DEPRECATED_TOOLS: dict[str, str] = {}
 
 
 # Servers that already carry the three Mahavishnu-specific tools. FastMCP

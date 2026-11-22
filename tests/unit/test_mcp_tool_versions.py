@@ -123,20 +123,18 @@ class TestGetAllToolVersions:
 class TestToolDeprecation:
     """get_tool_deprecation / is_tool_deprecated work as expected."""
 
-    def test_known_deprecated_tool_has_replacement(self):
-        """health_check_service has health_check_all as a replacement."""
-        assert get_tool_deprecation("health_check_service") == "health_check_all"
+    # req: REQ-GREENBASE-005 — deprecated-tool tests were removed because
+    # this fleet no longer maintains a deprecation registry.
 
-    def test_deprecated_code_intel_tools_listed(self):
-        """Session-Buddy code-intel tools have replacement guidance."""
-        for name in (
-            "mahavishnu_index_code_graph",
-            "mahavishnu_find_related_code",
-            "mahavishnu_index_documentation",
-            "mahavishnu_search_documentation",
-        ):
-            assert is_tool_deprecated(name), f"{name} should be marked deprecated"
-            assert get_tool_deprecation(name) is not None
+    def test_deprecation_registry_is_empty(self):
+        """No tool is marked deprecated and no replacement is advertised.
+
+        req: REQ-GREENBASE-005 — deprecation, legacy support and backwards
+        compatibility are explicitly out of scope for this fleet, so the
+        registry is empty. Pinning that keeps the policy from quietly
+        creeping back in one entry at a time.
+        """
+        assert DEPRECATED_TOOLS == {}
 
     def test_non_deprecated_tool_returns_none(self):
         """A tool that is not deprecated should return None from get_tool_deprecation."""
