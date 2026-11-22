@@ -5,7 +5,7 @@
 """
 
 import re
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -428,7 +428,10 @@ class TestJWTAuth:
         assert payload["team"] == "backend"
 
     def test_custom_algorithm(self):
-        auth = JWTAuth(secret=SECRET, algorithm="HS384")
+        # SHA-384 digests to 48 bytes, so RFC 7518 sets the minimum HMAC
+        # key length for it at 48 bytes. SECRET is 32 bytes, which is the
+        # floor for SHA-256 but below the floor for SHA-384.
+        auth = JWTAuth(secret="b" * 48, algorithm="HS384")
         token = auth.create_token(user_id="u1")
         payload = auth.verify_token(token)
         assert payload["sub"] == "u1"

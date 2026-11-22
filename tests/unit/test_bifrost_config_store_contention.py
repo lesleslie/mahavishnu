@@ -13,8 +13,8 @@ See ``docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md``.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import json
-from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,7 +33,7 @@ def _stamp(hours_ago: float) -> str:
     test starts passing for the wrong reason. Stamps are therefore relative
     to the moment the test runs.
     """
-    when = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
+    when = datetime.now(UTC) - timedelta(hours=hours_ago)
     return when.isoformat()
 
 
