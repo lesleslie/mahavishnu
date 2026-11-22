@@ -2053,9 +2053,9 @@ class TestRegistration:
     @pytest.mark.asyncio
     async def test_tools_are_async(self):
         """All registered tools are async callables."""
-        import asyncio
+        import inspect
 
         mcp = _register_tools_with_mocks()
         tools = await mcp.list_tools()
         for t in tools:
-            assert asyncio.iscoroutinefunction(t.fn), f"{t.name} is not async"
+            assert inspect.iscoroutinefunction(t.fn), f"{t.name} is not async"

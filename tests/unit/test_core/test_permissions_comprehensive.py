@@ -95,7 +95,8 @@ class TestRole:
             name="original", permissions=[Permission.READ_REPO], allowed_repos=["repo1"]
         )
 
-        copied = role.copy()
+        # req: REQ-GREENBASE-005 — Pydantic v2's copy() is deprecated.
+        copied = role.model_copy()
         assert copied.name == "original"
         assert copied.permissions == [Permission.READ_REPO]
         assert copied.allowed_repos == ["repo1"]

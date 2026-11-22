@@ -13,7 +13,7 @@ here is the record the tool reads back.
 
 from __future__ import annotations
 
-import asyncio
+import inspect
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -54,7 +54,7 @@ async def test_register_webhook_tools_registers_tool() -> None:
 
     # And: the registered coroutine is async, matching the FastMCP contract.
     tool = next(t for t in tools if t.name == "mahavishnu_webhook_replay_tool")
-    assert asyncio.iscoroutinefunction(tool.fn)
+    assert inspect.iscoroutinefunction(tool.fn)
 
 
 @pytest.mark.asyncio

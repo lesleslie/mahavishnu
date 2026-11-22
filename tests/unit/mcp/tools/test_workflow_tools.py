@@ -13,7 +13,7 @@ read round trip is exercised end to end.
 
 from __future__ import annotations
 
-import asyncio
+import inspect
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock
@@ -179,7 +179,7 @@ async def test_register_workflow_tools_registers_tool() -> None:
 
     # And: the registered coroutine is async, matching the FastMCP contract.
     tool = next(t for t in tools if t.name == "mahavishnu_workflow_get_outcome_tool")
-    assert asyncio.iscoroutinefunction(tool.fn)
+    assert inspect.iscoroutinefunction(tool.fn)
 
 
 @pytest.mark.asyncio
@@ -201,7 +201,7 @@ async def test_registered_tool_delegates_to_module_function() -> None:
 @pytest.mark.asyncio
 async def test_workflow_get_outcome_is_coroutine_function() -> None:
     """workflow_get_outcome is async — FastMCP requires coroutines for tools."""
-    assert asyncio.iscoroutinefunction(workflow_get_outcome)
+    assert inspect.iscoroutinefunction(workflow_get_outcome)
 
 
 @pytest.mark.asyncio

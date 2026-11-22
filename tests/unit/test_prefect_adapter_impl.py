@@ -11,7 +11,7 @@ Tests cover:
 8. Adapter conforms to OrchestratorAdapter interface
 """
 
-import asyncio
+import inspect
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -274,27 +274,27 @@ class TestOrchestratorAdapterInterface:
     def test_has_initialize_method(self, prefect_adapter: PrefectAdapter) -> None:
         """Test initialize method exists."""
         assert hasattr(prefect_adapter, "initialize")
-        assert asyncio.iscoroutinefunction(prefect_adapter.initialize)
+        assert inspect.iscoroutinefunction(prefect_adapter.initialize)
 
     def test_has_cleanup_method(self, prefect_adapter: PrefectAdapter) -> None:
         """Test cleanup method exists."""
         assert hasattr(prefect_adapter, "cleanup")
-        assert asyncio.iscoroutinefunction(prefect_adapter.cleanup)
+        assert inspect.iscoroutinefunction(prefect_adapter.cleanup)
 
     def test_has_shutdown_method(self, prefect_adapter: PrefectAdapter) -> None:
         """Test shutdown method exists."""
         assert hasattr(prefect_adapter, "shutdown")
-        assert asyncio.iscoroutinefunction(prefect_adapter.shutdown)
+        assert inspect.iscoroutinefunction(prefect_adapter.shutdown)
 
     def test_has_execute_method(self, prefect_adapter: PrefectAdapter) -> None:
         """Test execute method exists."""
         assert hasattr(prefect_adapter, "execute")
-        assert asyncio.iscoroutinefunction(prefect_adapter.execute)
+        assert inspect.iscoroutinefunction(prefect_adapter.execute)
 
     def test_has_get_health_method(self, prefect_adapter: PrefectAdapter) -> None:
         """Test get_health method exists."""
         assert hasattr(prefect_adapter, "get_health")
-        assert asyncio.iscoroutinefunction(prefect_adapter.get_health)
+        assert inspect.iscoroutinefunction(prefect_adapter.get_health)
 
     def test_has_adapter_type_property(self, prefect_adapter: PrefectAdapter) -> None:
         """Test adapter_type property exists."""

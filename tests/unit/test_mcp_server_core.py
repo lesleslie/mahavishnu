@@ -435,7 +435,8 @@ class TestRegisterTools:
             tools = await client.list_tools()
             gh_tool = next(t for t in tools if t.name == "get_health")
             # Sanity: outputSchema is generated (the previous fix ensured this).
-            assert gh_tool.outputSchema is not None
+            # req: REQ-GREENBASE-005 — MCP SDK v2 renamed it to output_schema.
+            assert gh_tool.output_schema is not None
 
             result = await client.call_tool("get_health", {})
 

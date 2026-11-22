@@ -11,6 +11,7 @@ llama-index objects so the test never touches a real OpenSearch cluster.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import importlib
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -27,7 +28,7 @@ def opensearch_proto():
 
 def test_module_imports_and_exposes_connection_routine(opensearch_proto) -> None:
     assert hasattr(opensearch_proto, "test_opensearch_connection")
-    assert asyncio.iscoroutinefunction(opensearch_proto.test_opensearch_connection)
+    assert inspect.iscoroutinefunction(opensearch_proto.test_opensearch_connection)
 
 
 def test_module_has_main_guard(opensearch_proto) -> None:

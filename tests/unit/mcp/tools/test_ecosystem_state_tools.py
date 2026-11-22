@@ -21,7 +21,7 @@ Mirrors the test shape of ``test_workflow_tools.py`` / ``test_webhook_tools.py``
 
 from __future__ import annotations
 
-import asyncio
+import inspect
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -264,7 +264,7 @@ async def test_register_ecosystem_state_tools_registers_all_five() -> None:
     # Each registered tool is async, matching the FastMCP contract.
     for name in _EXPECTED_TOOLS:
         tool = next(t for t in await mcp.list_tools() if t.name == name)
-        assert asyncio.iscoroutinefunction(tool.fn), f"{name} must be async"
+        assert inspect.iscoroutinefunction(tool.fn), f"{name} must be async"
 
 
 @pytest.mark.asyncio
