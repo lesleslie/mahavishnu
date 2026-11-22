@@ -134,7 +134,11 @@ class CrowServer(StandardServer):
         super().__init__(
             name="bodai-crow",
             description=("Bodai-native file, web, and terminal tools over HTTP MCP"),
-            settings=settings,
+            # req: REQ-GREENBASE-004 — CrowSettings deliberately does not
+            # inherit mcp-common's deprecated StandardServerSettings base;
+            # StandardServer only stores the object and never reads it, but
+            # its declared parameter type is the narrower class.
+            settings=cast("Any", settings),
         )
         self._mcp = FastMCP(
             name="bodai-crow",

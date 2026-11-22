@@ -1,9 +1,9 @@
 """CrowSettings — Bodai crow HTTP MCP server configuration.
 
-Layered on mcp_common.profiles.standard.StandardServerSettings, which
-provides `server_name`, `description`, `log_level`, `enable_debug_mode`,
-`enable_resources`. CrowSettings adds Crow-specific transport, workspace,
-SSRF, and SearXNG knobs.
+Crow-specific transport, workspace, SSRF, and SearXNG knobs only. The
+crow server never read ``server_name`` / ``description`` / ``log_level`` /
+``enable_debug_mode`` / ``enable_resources`` from the settings object, so
+nothing is inherited from mcp-common's settings profiles.
 """
 
 from __future__ import annotations
@@ -11,11 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 
-from mcp_common.profiles.standard import StandardServerSettings
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
-class CrowSettings(StandardServerSettings):
+class CrowSettings(BaseModel):
     """Settings for the Bodai crow HTTP MCP server."""
 
     # ---- transport ---------------------------------------------------------
