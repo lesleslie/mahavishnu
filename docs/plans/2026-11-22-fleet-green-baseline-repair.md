@@ -155,6 +155,39 @@ fixtures that use short HMAC keys may be testing short-key rejection
 deliberately. Each warning must be checked against that before it is
 "fixed".
 
+**4.6 The verification pass has to judge the diff, not the summary.** The
+risk table below names "a fix weakens a test rather than repairing it" as a
+medium-likelihood risk, and it is the risk that actually materialised — not
+in the first repo through the cycle, but in the second workflow's mahavishnu
+fix pass. That pass deleted the working MCP tool
+`mahavishnu_index_code_graph` *together with* the nine-test file
+(`tests/unit/test_session_buddy_dead_stub_removal.py`) that pinned its
+contract, and replaced the contract with
+`assert "mahavishnu_index_code_graph" not in stub.tools` — a test asserting
+the capability is **gone**. The tool's only offence was calling
+`_warn_code_intel_deprecation(...)`, and `code_index.index_repo` is a
+Python path, not an MCP tool group, so no other MCP surface reaches it:
+deleting the tool removed the only MCP path to code-graph indexing. The
+correction keeps the tool and removes only the warning. The tell was
+mechanical: `scripts/check_mcp_tool_surface.py` went from clean to one
+violation ("served by mahavishnu but missing from `get_tool_versions`"),
+because the deletion *created* registry drift rather than fixing it.
+
+**4.7 Two of the failures were real product defects, not broken tests.**
+`akosha/api/middleware.py` declared `require_role` and `require_permission`
+`async` although they await nothing, so the module-level
+`require_admin = require_role(Role.ADMIN)` bound a **coroutine object**
+rather than a callable — every `Depends(require_admin)` in production would
+have been handed a coroutine. `mahavishnu`'s
+`core/worktree_providers/session_buddy.py` and `pools/session_buddy_pool.py`
+called Session-Buddy MCP tools by bare names (`create_worktree`,
+`create_pool`, `execute_on_pool`, `subagent_marker`) when Session-Buddy
+registers them with the component prefix (`session_buddy_create_worktree`,
+`session_buddy_create_pool`, `session_buddy_execute_on_pool`,
+`session_buddy_subagent_marker`). That is why the worktree tests reported
+"No healthy worktree provider available" — the provider was healthy and its
+tool names were simply wrong.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -291,14 +324,42 @@ new warning class is introduced.
 
 ## 6. Required Code Changes
 
-- [ ] `oneiric/tests/core/test_security.py` — sound the constant-time timing test
-- [ ] `mcp-common/mcp_common/config/base.py` — delete the deprecation emission
-- [ ] `akosha/tests/unit/test_main_entrypoints.py` — widen the marginal subprocess timeout
-- [ ] `akosha/`, `oneiric/`, `crackerjack/`, `mcp-common/` test doubles — async-mock correction
-- [ ] `crackerjack/crackerjack/services/metrics.py` — explicit sqlite3 datetime adapter
-- [ ] `crackerjack/crackerjack/config/global_lock_config.py` — class-level `model_fields` access
-- [ ] `crackerjack/crackerjack/models/protocols.py` — `__test__ = False` on the `Test*` class
-- [ ] `mahavishnu/tests/` — service-dependent integration tests, audited per failure
+- [x] `oneiric/tests/core/test_security.py` — sound the constant-time timing
+      test (equal-length arms, interleaved sampling, median, late-difference
+      arm covering index 3)
+- [x] `oneiric/oneiric/cli/{base,__init__}.py` — drop Typer's deprecated
+      `is_flag=True`
+- [x] `mcp-common/mcp_common/config/base.py` — delete the deprecation emission
+- [x] `mcp-common/mcp_common/schemas/__init__.py` — drop the deprecated
+      `json_encoders` key
+- [x] `mcp-common/mcp_common/websocket/auth.py` — 32-byte minimum HMAC secret
+- [x] `akosha/tests/unit/test_main_entrypoints.py` — widen the marginal
+      subprocess timeout to 120 s (a cold `import akosha` alone measured
+      23.9 s on this machine)
+- [x] `akosha/akosha/api/middleware.py` — `require_role`/`require_permission`
+      are factories, not coroutines (real product defect, §4.7)
+- [x] `akosha/tests/conftest.py` — uninstrument OpenTelemetry's asyncio
+      wrapper so cancelled-before-first-step tasks stop leaking coroutines
+- [x] `akosha/`, `oneiric/`, `crackerjack/`, `mcp-common/` test doubles —
+      async-mock correction (close the coroutine the mock receives)
+- [x] `crackerjack/crackerjack/models/protocols.py` — `__test__ = False` on the
+      `Test*` class
+- [x] `crackerjack/crackerjack/core/service_watchdog.py` — do not build a
+      coroutine when there is no running loop
+- [x] `crackerjack/pyproject.toml` — restore `.*` to `norecursedirs`
+- [x] `mahavishnu/mahavishnu/core/worktree_providers/session_buddy.py` and
+      `mahavishnu/mahavishnu/pools/session_buddy_pool.py` — correct
+      Session-Buddy MCP tool names (real product defect, §4.7)
+- [x] `mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` — remove the
+      deprecation warnings but **keep** `mahavishnu_index_code_graph` (§4.6)
+- [x] `mahavishnu/mahavishnu/core/workflow_state.py` — delete the legacy,
+      test-only module and repoint its importers at `mahavishnu.core.status`
+- [x] `mahavishnu/tests/property/test_properties.py` — port the four
+      workflow-state properties onto the canonical `StateManager`
+- [x] `mahavishnu/tests/unit/test_bifrost_config_store_contention.py` —
+      relative timestamps instead of hardcoded dates that had expired
+- [ ] `mahavishnu/tests/` — remaining service-dependent integration tests,
+      audited per failure
 - [ ] `session-buddy/tests/` — audited per failure
 
 ## 7. Validation Matrix
