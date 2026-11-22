@@ -3,17 +3,16 @@
 Replaces respx routing for tests in this directory. Provide:
 
 - ``_url_router(mapping)``: build a MockTransport handler from a URL → response map
-- ``_mock_http_client(mapping, ...)``: context manager that patches the production
-  ``get_http_client`` to return a real httpx2.AsyncClient with a URL-routed
-  MockTransport injected as the transport
+- ``_mock_http_client(mapping, ...)``: async context manager that patches the
+  production ``get_http_client`` to return a real httpx2.AsyncClient with a
+  URL-routed MockTransport injected as the transport
 
 Replaces the original ``mock_http_client`` pytest fixture that used respx.
 """
 
 from __future__ import annotations
 
-import asyncio
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 import socket as _socket
 from typing import Any, TYPE_CHECKING
 from unittest.mock import patch
@@ -21,7 +20,7 @@ from unittest.mock import patch
 import httpx2 as httpx
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import AsyncIterator, Callable, Iterator
 
 
 def _url_router(
@@ -65,15 +64,15 @@ def _nullctx() -> Iterator[None]:
     yield
 
 
-@contextmanager
-def _mock_http_client(
+@asynccontextmanager
+async def _mock_http_client(
     url_to_response: dict[
         str, httpx.Response | Callable[[httpx.Request], httpx.Response]
     ],
     target_module: str = "mahavishnu.mcp.crow.tools.web_tools",
     dns_ip: str = "93.184.216.34",
     stub_dns: bool = True,
-) -> Iterator[None]:
+) -> AsyncIterator[None]:
     """Inject an ``httpx2.AsyncClient`` with a URL-routed MockTransport.
 
     Set ``stub_dns=False`` when the test needs to control
@@ -88,7 +87,8 @@ def _mock_http_client(
         try:
             yield
         finally:
-            try:
-                asyncio.run(fake.aclose())
-            except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-                pass
+            # req: REQ-GREENBASE-003 — aclose() is a coroutine, and these
+            # tests run inside a live event loop, so asyncio.run() raised
+            # "cannot be called from a running event loop" and leaked the
+            # coroutine (RuntimeWarning: never awaited). Await it here.
+            await fake.aclose()

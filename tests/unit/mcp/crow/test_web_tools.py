@@ -10,96 +10,14 @@ dispatches based on URL.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import socket as _socket
-from unittest.mock import patch
 
 import httpx2 as httpx
 import pytest
 
 from mahavishnu.mcp.crow.tools.web_tools import web_fetch, web_fetch_batch
+from tests.unit.mcp.crow._http_mock import _mock_http_client
 from tests.unit.mcp.crow.conftest import mock_settings
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
-
-
-def _url_router(
-    url_to_response: dict[
-        str, httpx.Response | Callable[[httpx.Request], httpx.Response]
-    ],
-) -> Callable[[httpx.Request], httpx.Response]:
-    """Build a MockTransport handler that maps request URLs to responses.
-
-    ``url_to_response`` keys are substring-matched against ``str(request.url)``.
-    First match wins. Raises ``AssertionError`` if no key matches so test
-    authors know their mocks are under-specified.
-    """
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        for needle, response in url_to_response.items():
-            if needle in str(request.url):
-                if callable(response):
-                    return response(request)
-                return response
-        raise AssertionError(
-            f"MockTransport received unexpected request: {request.method} {request.url}"
-        )
-
-    return handler
-
-
-@contextmanager
-def _stub_dns(ip: str = "93.184.216.34") -> Iterator[patch]:
-    """Stub ``socket.getaddrinfo`` so ``validate_url()`` passes for test URLs."""
-    original = _socket.getaddrinfo
-    _socket.getaddrinfo = lambda *_a, **_k: [
-        (None, None, None, None, (ip, 0))
-    ]
-    try:
-        yield patch.object(_socket, "getaddrinfo", _socket.getaddrinfo)
-    finally:
-        _socket.getaddrinfo = original
-
-
-@contextmanager
-def _mock_http_client(
-    url_to_response: dict[
-        str, httpx.Response | Callable[[httpx.Request], httpx.Response]
-    ],
-    target_module: str = "mahavishnu.mcp.crow.tools.web_tools",
-    dns_ip: str = "93.184.216.34",
-    stub_dns: bool = True,
-) -> Iterator[None]:
-    """Inject an ``httpx2.AsyncClient`` with a URL-routed MockTransport.
-
-    Replaces the ``mock_http_client`` pytest fixture used by these tests
-    when they were written against respx.
-
-    Set ``stub_dns=False`` when the test needs to control ``socket.getaddrinfo``
-    per-call (e.g., redirect validation that simulates a private-IP hop).
-    """
-    handler = _url_router(url_to_response)
-    transport = httpx.MockTransport(handler)
-    fake = httpx.AsyncClient(follow_redirects=False, transport=transport)
-
-    dns_ctx = _stub_dns(dns_ip) if stub_dns else _nullctx()
-    with dns_ctx, patch(f"{target_module}.get_http_client", return_value=fake):
-        try:
-            yield
-        finally:
-            import asyncio
-
-            try:
-                asyncio.run(fake.aclose())
-            except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-                pass
-
-
-@contextmanager
-def _nullctx() -> Iterator[None]:
-    yield
 
 
 # ---- happy path -------------------------------------------------------------
@@ -107,7 +25,7 @@ def _nullctx() -> Iterator[None]:
 
 @pytest.mark.unit
 async def test_web_fetch_returns_raw_content(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/page": httpx.Response(
                 200,
@@ -127,7 +45,7 @@ async def test_web_fetch_returns_raw_content(tmp_path):
 @pytest.mark.unit
 async def test_web_fetch_extracts_text_from_html(tmp_path):
     """Default (raw=False) returns text content with HTML tags stripped."""
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200,
@@ -147,7 +65,7 @@ async def test_web_fetch_extracts_text_from_html(tmp_path):
 @pytest.mark.unit
 async def test_web_fetch_returns_truncated_flag(tmp_path):
     long_text = "x" * 1000
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200, text=long_text, headers={"content-type": "text/plain"}
@@ -164,7 +82,7 @@ async def test_web_fetch_returns_truncated_flag(tmp_path):
 @pytest.mark.unit
 async def test_web_fetch_respects_max_length(tmp_path):
     text = "abcdef" * 100
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200, text=text, headers={"content-type": "text/plain"}
@@ -179,7 +97,7 @@ async def test_web_fetch_respects_max_length(tmp_path):
 
 @pytest.mark.unit
 async def test_web_fetch_handles_start_index(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200, text="hello world", headers={"content-type": "text/plain"}
@@ -256,7 +174,7 @@ async def test_web_fetch_validates_every_redirect_hop(tmp_path):
     _socket.getaddrinfo = fake_getaddrinfo
 
     try:
-        with _mock_http_client(
+        async with _mock_http_client(
             {
                 "https://a.example/": httpx.Response(
                     302, headers={"location": "https://b.example/"}
@@ -281,7 +199,7 @@ async def test_web_fetch_redirect_chain_within_max_hops(tmp_path):
         (None, None, None, None, ("93.184.216.34", 0))
     ]
     try:
-        with _mock_http_client(
+        async with _mock_http_client(
             {
                 "https://a.example/": httpx.Response(
                     301, headers={"location": "https://b.example/"}
@@ -323,7 +241,7 @@ async def test_web_fetch_redirect_chain_exceeds_max_hops(tmp_path):
             url_to_response[f"https://r{i}.example/"] = httpx.Response(
                 302, headers={"location": nxt}
             )
-        with _mock_http_client(url_to_response):
+        async with _mock_http_client(url_to_response):
             with pytest.raises(RuntimeError, match="redirect"):
                 await web_fetch(
                     "https://r0.example/",
@@ -341,7 +259,7 @@ async def test_web_fetch_redirect_to_relative_url_resolves_against_current(tmp_p
         (None, None, None, None, ("93.184.216.34", 0))
     ]
     try:
-        with _mock_http_client(
+        async with _mock_http_client(
             {
                 "https://example.com/a": httpx.Response(
                     302, headers={"location": "/b"}
@@ -370,7 +288,7 @@ async def test_web_fetch_redirect_to_suspicious_scheme_blocked(tmp_path):
         (None, None, None, None, ("93.184.216.34", 0))
     ]
     try:
-        with _mock_http_client(
+        async with _mock_http_client(
             {
                 "https://a.example/": httpx.Response(
                     302, headers={"location": "file:///etc/passwd"}
@@ -394,7 +312,7 @@ async def test_web_fetch_batch_partial_failure(tmp_path):
         (None, None, None, None, ("93.184.216.34", 0))
     ]
     try:
-        with _mock_http_client(
+        async with _mock_http_client(
             {
                 "https://good.example.com": httpx.Response(
                     200,
@@ -429,7 +347,7 @@ async def test_web_fetch_batch_rejects_over_limit(tmp_path):
 
 @pytest.mark.unit
 async def test_web_fetch_reports_duration(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://e.example/": httpx.Response(
                 200, text="ok", headers={"content-type": "text/plain"}

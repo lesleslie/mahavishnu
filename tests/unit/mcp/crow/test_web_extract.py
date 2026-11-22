@@ -34,7 +34,7 @@ _TARGET = "mahavishnu.mcp.crow.tools.web_extract"
 
 @pytest.mark.unit
 async def test_web_extract_returns_text_from_html(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200,
@@ -59,7 +59,7 @@ async def test_web_extract_returns_text_from_html(tmp_path):
 @pytest.mark.unit
 async def test_web_extract_drops_navigation_and_ads(tmp_path):
     """nav, aside, footer, header, script, style are stripped to content."""
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200,
@@ -88,7 +88,7 @@ async def test_web_extract_drops_navigation_and_ads(tmp_path):
 @pytest.mark.unit
 async def test_web_extract_max_length_truncates(tmp_path):
     text = "<html><body><p>" + ("long content " * 100) + "</p></body></html>"
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://example.com/": httpx.Response(
                 200, text=text, headers={"content-type": "text/html"}
@@ -137,7 +137,7 @@ async def test_web_extract_dns_failure_raises_value_error(tmp_path, monkeypatch)
 
 @pytest.mark.unit
 async def test_web_extract_returns_error_on_404(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://e.example/": httpx.Response(
                 404, text="<html><body>Not found</body></html>"
@@ -156,7 +156,7 @@ async def test_web_extract_returns_error_on_timeout(tmp_path):
     def fail_handler(request: httpx.Request) -> httpx.Response:
         raise httpx.TimeoutException("timeout")
 
-    with _mock_http_client(
+    async with _mock_http_client(
         {"https://e.example/": fail_handler},
         target_module=_TARGET,
     ):
@@ -170,7 +170,7 @@ async def test_web_extract_returns_error_on_timeout(tmp_path):
 
 @pytest.mark.unit
 async def test_web_extract_batch_returns_list(tmp_path):
-    with _mock_http_client(
+    async with _mock_http_client(
         {
             "https://a.example/": httpx.Response(
                 200,
