@@ -1,8 +1,8 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-11-21
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 topic: worktree-prune
 title: "Prune sweep recognises squash-merged branches and every worktree git knows about"
 requirements:
@@ -18,15 +18,37 @@ requirements:
 
 # Prune sweep recognises squash-merged branches and every worktree git knows about
 
+> **Verified complete 2026-11-22.** Shipped in three merges to `main`:
+> `66c53f710` (`fix/prune-squash-merged-detection`), `4b3cd5ffb`
+> (`fix/prune-scan-scope`) and `75d9f32bc` (`fix/prune-fail-loud-errors`).
+> All four requirements carry live markers: `REQ-PRUNE-001`
+> (`mahavishnu/core/worktree_prune_merged.py:139`), `REQ-PRUNE-002`
+> (`mahavishnu/core/worktree_prune_merged.py:378`), `REQ-PRUNE-003`
+> (`mahavishnu/core/worktree_prune_merged.py:281`) and `REQ-PRUNE-004`
+> (`mahavishnu/core/worktree_providers/local.py:92`), with the test suite at
+> `tests/unit/test_worktree_prune_merged.py` carrying `@pytest.mark.req`
+> bindings.
+>
+> The delivery narrative lives in
+> `docs/feature-tracking/worktree-autoremove.md` (`status: built`). The plan
+> was still `active` while that tracker said `built`, and its §1 still
+> described the pre-fix world — a reader would have re-implemented shipped
+> code.
+
 ## 1. Outcome
 
 `mahavishnu worktree prune-merged` finds and removes the worktrees whose
 branches are already on `main`, including the branches that were merged by
 **squash** — which is the fleet's default merge mode.
 
-Today it finds neither: the two branches merged on 2026-11-21
-(`fix/merge-review-convergence`, 16 commits; `fix/cli-async-run-in-running-loop`,
-20 commits) are both on `main`, and both of their worktrees are still on disk.
+**Delivered.** The gap this plan described — that the two branches merged on
+2026-11-21 (`fix/merge-review-convergence`, 16 commits;
+`fix/cli-async-run-in-running-loop`, 20 commits) were on `main` while both
+of their worktrees stayed on disk — is closed. The sweep now classifies a
+squash-merged branch as merged regardless of how many commits it carried,
+enumerates every worktree git knows about rather than only the
+coordinator's registry, never offers a locked worktree for removal, and
+reads git's porcelain block format.
 
 **Success signal:** `mahavishnu worktree prune-merged --repo mh --dry-run`
 lists those two worktrees as candidates, and `classify_merge_status` returns

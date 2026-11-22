@@ -1,0 +1,337 @@
+---
+status: active
+role: implementation
+date: 2026-11-22
+last_reviewed: 2026-11-22
+superseded_by: null
+blocks_on: []
+topic: fleet-green-baseline
+title: "Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline"
+requirements:
+  - id: REQ-GREENBASE-001
+    title: "Every test failing on a repo's committed main state passes, with no test weakened to achieve it"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+  - id: REQ-GREENBASE-002
+    title: "The green baseline is measured one repo at a time, never concurrently across repos"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+  - id: REQ-GREENBASE-003
+    title: "The 'coroutine was never awaited' warning class is eliminated in every repo that emits it"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+  - id: REQ-GREENBASE-004
+    title: "The MCPBaseSettings deprecation warning is removed at its source"
+    implementation_repo: mcp-common
+  - id: REQ-GREENBASE-005
+    title: "Easily-resolvable warning classes are eliminated across the fleet"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+---
+
+# Fleet Green Baseline Repair
+
+## 1. Outcome
+
+All six Bodai core repositories (mahavishnu, crackerjack, session-buddy,
+akosha, oneiric, mcp-common) have a **genuinely green** test suite on their
+committed `main` state, measured one repo at a time, with the trivially
+resolvable warning classes eliminated.
+
+We will know it succeeded when a sequential per-repo run reports zero
+failures and zero errors, and the warning count has dropped to the residual
+set that reflects real, deliberate deprecations rather than accident.
+
+## 2. Goals
+
+1. Eliminate every test failure and error across the six core repos,
+   distinguishing a genuine product defect from a broken test, a
+   service-dependent integration test, and a load-induced artifact.
+2. Eliminate the easily-resolved warning classes: the
+   "coroutine was never awaited" family, `PytestReturnNotNoneWarning`,
+   `PytestCollectionWarning`, deprecated fixture scoping,
+   `datetime.utcnow()`, `asyncio.iscoroutinefunction`, Pydantic
+   `model_fields`-on-instance, the sqlite3 default datetime adapter, and
+   Typer's unsupported `is_flag`/`flag_value` parameters.
+3. Remove the `MCPBaseSettings` deprecation warning at its source, per the
+   operator directive that deprecation, legacy support, and backwards
+   compatibility are explicitly out of scope for now.
+4. Leave behind a **measured, sequential** baseline — not a baseline
+   obtained under concurrent load, which manufactures false failures.
+
+## 3. Non-Goals
+
+1. **Not** migrating `MCPBaseSettings` to `OneiricMCPConfig`. That is a
+   production refactor across `mcp_common/server/base.py`,
+   `mcp_common/cli/factory.py` and `mcp_common/profiles/*.py` with real
+   behavioural risk around config layering. It is a separate piece of work.
+2. **Not** touching the fleet embedding-width plan, whose execution is
+   deferred until this baseline is green.
+3. **Not** converting service-dependent integration tests into permanent
+   skips. A conditional skip is acceptable only where the service is
+   genuinely unreachable and the test still asserts when it is reachable.
+4. **Not** changing product behaviour to make a test pass, unless the test
+   is asserting the wrong thing.
+5. **Not** pushing to origin. Commits are local only.
+
+## 4. Current Findings
+
+Measured 2026-11-22, per-repo full-suite runs:
+
+| Repo | Result | Warnings |
+|---|---|---|
+| mcp-common | 2041 passed, 20 skipped | 1421 |
+| crackerjack | 11772 passed, 127 skipped | 128 |
+| oneiric | 1 failed, 4759 passed, 16 skipped | 69 |
+| akosha | 1 failed, 3383 passed, 10 skipped | 123 |
+| mahavishnu | 17 failed, 2 errors, 20062 passed, 103 skipped | 431 |
+| session-buddy | measured separately; many failures | measured separately |
+
+Scope note: the six repositories above are the components the Bodai Kit
+project registry names. The `bodai` meta-repository was measured too and is
+already green (48 passed). `bodai-plugins` has no development virtualenv and
+is not a registered component, so it is out of scope.
+
+### 4.5 Measured before-and-after, mcp-common
+
+The first repo through the full triage → fix → verify cycle:
+
+| | before | after |
+|---|---|---|
+| passed | 2041 | 2038 |
+| skipped | 20 | 20 |
+| warnings | 1421 | **0** |
+
+The three-test drop is the `TestMCPBaseSettingsDeprecationWarning` class,
+deleted together with the warning it enforced. That is the property being
+removed, not a test weakened to make a run pass.
+
+Four findings shape the plan.
+
+**4.1 Concurrent measurement manufactures false failures.** The six suites
+above were initially run in parallel. `akosha`'s
+`test_python_m_akosha_mcp_imports_and_initializes_tools` failed with
+`returncode=-9` (SIGKILL). Re-run alone, the same test **passes in
+18.10s** — against the test's own 20.0s subprocess timeout. Under load,
+MCP startup exceeded the ceiling and the helper killed the process. The
+failure is a real test fragility (no headroom), not a product defect, and
+the repair is to widen the budget while keeping the assertion meaningful.
+
+**4.2 The oneiric failure is a broken test, not a broken product.**
+`oneiric/core/security.py:136` implements `constant_time_compare` with
+`hmac.compare_digest`, the canonical constant-time primitive. Measured
+directly with interleaved sampling: equal = 1.384 us, unequal = 1.256 us,
+ratio 0.9x — genuinely constant time. The test
+(`tests/core/test_security.py::TestConstantTimeComparison::test_comparison_timing_consistency`)
+is unsound in three ways: it compares two strings of **different length**
+("test" is 4 characters, "world" is 5), so the two calls take materially
+different code paths; it runs the two loops **sequentially** without
+interleaving, so the second loop absorbs warm-up noise; and it asserts on
+arithmetic **means** of wall-clock samples, which is a statistical claim it
+cannot reliably make. The repair keeps the intent — prove comparison time
+does not depend on where the first difference falls — and makes the
+measurement sound.
+
+**4.3 The `MCPBaseSettings` deprecation warning is ~1400 of mcp-common's
+1421 warnings.** It is emitted by `mcp_common/config/base.py:98`
+`model_post_init` on *every* instantiation. Breakdown: 1100 in
+`tests/performance/test_config_benchmarks.py`, 128 in `tests/test_config.py`,
+103 in `tests/test_profiles.py`, 41 in the config-security tests. The hook is
+defined in exactly one place fleet-wide and no subclass overrides it or
+calls `super()`, so deleting it is safe. Per the operator directive, the
+warning goes and no back-compat work is done to preserve it.
+
+**4.4 The dominant fleet-wide warning class is a mock-shape defect, and it
+lives in the tests, not the production code.** The "coroutine was never
+awaited" warnings point at *production* lines
+(`akosha/ingestion/code_graph_ingester.py:107`,
+`akosha/ingestion/otel_ingester.py:148`,
+`crackerjack/core/resource_manager.py:202`,
+`crackerjack/core/service_watchdog.py:100`) only because that is where the
+un-awaited coroutine object is finally discarded. The defect is that an
+async callable is replaced by a plain `MagicMock`, so calling it produces a
+coroutine nobody awaits. The repair belongs in the test doubles.
+
+A fifth finding constrains the warning work: **a warning is sometimes the
+subject under test.** `crackerjack`'s `tests/test_hook_executor.py` uses
+`asyncio.iscoroutinefunction` as *sample text* in a fixture; the test
+fixtures that use short HMAC keys may be testing short-key rejection
+deliberately. Each warning must be checked against that before it is
+"fixed".
+
+## 4.5 Requirements
+
+| ID | Requirement |
+|---|---|
+| REQ-GREENBASE-001 | Every test failing on a repo's committed `main` state passes, with no test weakened to achieve it |
+| REQ-GREENBASE-002 | The green baseline is measured one repo at a time, never concurrently across repos |
+| REQ-GREENBASE-003 | The "coroutine was never awaited" warning class is eliminated in every repo that emits it |
+| REQ-GREENBASE-004 | The `MCPBaseSettings` deprecation warning is removed at its source |
+| REQ-GREENBASE-005 | Easily-resolvable warning classes are eliminated across the fleet |
+
+## 5. Implementation Phases
+
+### Phase 1: Inventory and root-cause triage
+
+**Goal:** A measured, classified failure and warning inventory for all six
+repos, with each failure attributed to a root cause rather than a symptom.
+
+**Tasks:**
+1. Run each repo's suite **sequentially**, one repo at a time, with
+   `--no-cov` and `-p no:randomly` for determinism.
+2. Re-run every failure in isolation to separate load-induced artifacts
+   from genuine defects (REQ-GREENBASE-002).
+3. Classify each failure: product defect / broken test / service-dependent
+   integration test / flake.
+4. Group warnings by root cause.
+
+**Exit criteria:** Every failure and warning class has a named root cause
+and a proposed minimal repair.
+
+#### Integration Contract
+
+- **Triggered from:** the operator request to repair the fleet baseline;
+  entry points are `<repo>/.venv/bin/pytest -q --no-cov -p no:randomly`
+  per repository.
+- **Returns to / updates:** this plan's §4 findings table and the per-repo
+  triage records; no runtime state is mutated.
+- **Demonstrable by:** `grep -E "^(FAILED|ERROR)" /tmp/<repo>_tests.txt`
+  yields an empty list for a repo whose suite is green.
+- **Rollback signal:** n/a — read-only measurement phase; no code changes.
+- **Observability added:** none. This phase produces the evidence that
+  later phases are judged against.
+
+### Phase 2: Failure repair
+
+**Goal:** Every genuine failure and error passes, with no test weakened.
+
+**Tasks:**
+1. Repair broken tests so they prove the same property more correctly
+   (REQ-GREENBASE-001) — equal-length inputs, interleaved sampling and
+   robust statistics for the constant-time test.
+2. Repair product defects where the test is right.
+3. Give service-dependent integration tests an honest, conditional
+   treatment: skip only when the service is provably unreachable, and
+   assert in full when it is reachable.
+4. Widen the marginal subprocess timeouts that caused load-induced SIGKILLs
+   while keeping their assertions intact.
+
+**Exit criteria:** The Phase 1 failure list is empty when re-run in
+isolation.
+
+#### Integration Contract
+
+- **Triggered from:** the triage records produced in Phase 1.
+- **Returns to / updates:** the six repositories' working trees; each
+  changed line carries a `# req: REQ-GREENBASE-00N` marker.
+- **Demonstrable by:** the Phase 1 targeted test command, re-run in
+  isolation, reporting zero failures.
+- **Rollback signal:** a targeted test that passed before the change now
+  fails — `git diff` shows the change and the test name identifies it.
+- **Observability added:** none — test-harness behaviour only.
+
+### Phase 3: Warning-class elimination
+
+**Goal:** The trivially-resolvable warning classes are gone (REQ-GREENBASE-003,
+REQ-GREENBASE-004, REQ-GREENBASE-005).
+
+**Tasks:**
+1. Fix the async-mock defect at the class level where it is systemic —
+   `AsyncMock` where an async callable is patched — rather than instance by
+   instance.
+2. Delete the `MCPBaseSettings` deprecation emission and the now-inaccurate
+   docstring framing (REQ-GREENBASE-004).
+3. Remove the remaining easily-resolvable classes: `PytestReturnNotNoneWarning`
+   (tests that `return` a bool instead of asserting), `PytestCollectionWarning`
+   (a `Test*`-named production class), deprecated fixture scoping,
+   `datetime.utcnow()`, `asyncio.iscoroutinefunction`, Pydantic
+   `model_fields`-on-instance, the sqlite3 default datetime adapter, and
+   Typer's `is_flag`/`flag_value`.
+4. Leave alone any warning that is the deliberate subject of a test, and
+   record it as residual.
+
+**Exit criteria:** Each repo's warning count falls to its residual set; no
+new warning class is introduced.
+
+#### Integration Contract
+
+- **Triggered from:** the warning inventory produced in Phase 1.
+- **Returns to / updates:** the six repositories' working trees, including
+  production files where the warning's source is production code (the
+  sqlite3 datetime adapter in `crackerjack/services/metrics.py`, the
+  Pydantic access in `crackerjack/config/global_lock_config.py`).
+- **Demonstrable by:** `grep -c "warning" ` over the suite's warnings
+  summary drops; specifically mcp-common's count falls from 1421 by
+  roughly 1400.
+- **Rollback signal:** a suite whose pass count drops after a warning fix —
+  the warning was load-bearing.
+- **Observability added:** none.
+
+### Phase 4: Sequential green-baseline verification
+
+**Goal:** A trustworthy, reproducible green baseline across all six repos.
+
+**Tasks:**
+1. Run each repo's suite **sequentially**, one repo at a time (REQ-GREENBASE-002).
+2. Confirm zero failures and zero errors per repo.
+3. Record the residual warning set per repo.
+4. Run `crackerjack run` in each repo to confirm the quality gates still
+   pass with the changes.
+
+**Exit criteria:** Six sequential runs, zero failures, zero errors.
+
+#### Integration Contract
+
+- **Triggered from:** completion of Phases 1-3.
+- **Returns to / updates:** the evidence section of this plan; the baseline
+  recorded in Bodai memory as the gate that unblocks the fleet
+  embedding-width plan.
+- **Demonstrable by:** six sequential `pytest` runs, each ending in
+  `N passed` with no `FAILED` or `ERROR` line.
+- **Rollback signal:** any repo whose sequential run is not green — that
+  repo's Phase 2 or Phase 3 changes are incomplete.
+- **Observability added:** the recorded baseline itself — a downstream
+  session can compare its own run against it.
+
+## 6. Required Code Changes
+
+- [ ] `oneiric/tests/core/test_security.py` — sound the constant-time timing test
+- [ ] `mcp-common/mcp_common/config/base.py` — delete the deprecation emission
+- [ ] `akosha/tests/unit/test_main_entrypoints.py` — widen the marginal subprocess timeout
+- [ ] `akosha/`, `oneiric/`, `crackerjack/`, `mcp-common/` test doubles — async-mock correction
+- [ ] `crackerjack/crackerjack/services/metrics.py` — explicit sqlite3 datetime adapter
+- [ ] `crackerjack/crackerjack/config/global_lock_config.py` — class-level `model_fields` access
+- [ ] `crackerjack/crackerjack/models/protocols.py` — `__test__ = False` on the `Test*` class
+- [ ] `mahavishnu/tests/` — service-dependent integration tests, audited per failure
+- [ ] `session-buddy/tests/` — audited per failure
+
+## 7. Validation Matrix
+
+| Tool / command | Expected outcome | Evidence location |
+|---|---|---|
+| `<repo>/.venv/bin/pytest -q --no-cov` (one repo at a time) | zero failed, zero error | per-repo run log |
+| `<repo>/.venv/bin/pytest <node id>` (isolation) | passed | per-failure re-run log |
+| `crackerjack run -v -f` per repo | gate passes | gate output |
+| `python scripts/audit_requirements.py` (mahavishnu) | exit 0, no orphans/phantoms | audit output |
+
+## 8. Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| A "fix" weakens a test rather than repairing it | medium | A dedicated adversarial verification pass judges every diff for skip/xfail/threshold-lowering/assertion-deletion before anything is committed |
+| A load-induced artifact is mistaken for a defect | high | Every failure re-run in isolation; the sequential baseline in Phase 4 is the arbiter |
+| A warning that is the deliberate subject of a test gets "fixed" | medium | Each warning checked against what the test asserts; short-HMAC and `iscoroutinefunction` cases called out explicitly in §4.4 |
+| Another session's work is clobbered | medium | Crackerjack's `uv.lock` and `docs/schemas/topic-vocabulary-v1.md` are excluded from every agent's write scope; changes are reviewed as diffs before commit |
+| Coverage floor drops below 88% | low | Phase 4 runs `crackerjack run`, which gates on coverage |
+
+## 9. Decision Rule
+
+The plan is done when **all six repos report zero failures and zero errors
+on a sequential, isolated run**, and each repo's remaining warnings are
+either (a) fixed, or (b) recorded as residual with the reason it is
+deliberate. A repo with an unexplained residual warning does not block
+completion; a repo with a red suite does.
+
+---
+
+## References
+
+- `docs/decisions/wire-up-contract.md` — the policy this plan implements
+- `docs/plans/TEMPLATE.md` — the plan shape
+- `docs/schemas/document-frontmatter-v1.md` — frontmatter contract

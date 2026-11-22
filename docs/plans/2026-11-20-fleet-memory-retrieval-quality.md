@@ -3,14 +3,16 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-11-20
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-22
 topic: fleet-memory-retrieval
 plan_kind: implementation
 blocks_on:
   - docs/plans/2026-11-19-fleet-standardisation.md
+  - docs/plans/2026-11-22-fleet-green-baseline-repair.md
 related_plans:
   - mahavishnu/docs/adr/020-bodai-ecosystem-memory-architecture.md
   - mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md
+  - docs/decisions/2026-11-22-fleet-plan-execution-deferral.md
 cross_repo_plans:
   - akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md
   - session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md

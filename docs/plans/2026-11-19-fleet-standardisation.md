@@ -3,9 +3,11 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 topic: fleet-standardisation
 plan_kind: implementation
+blocks_on:
+  - docs/plans/2026-11-22-fleet-green-baseline-repair.md
 related_plans:
   - akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md
   - session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md
@@ -24,6 +26,27 @@ corpus reaching the store that analyses it; and the warm tier searchable.
 **This plan is the fleet spine.** It sequences work across six repositories
 and points at the per-repo plans that hold the detail. It does not repeat
 their task lists.
+
+> **Deferred 2026-11-22 — this plan does not start until the green baseline
+> is green.** The decision is recorded in
+> `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`: the fleet
+> publishes a green patch baseline before the breaking embedding work
+> begins, because independent test and documentation drift gets repaired
+> first and plan-dependent width, model and chain documentation waits for
+> the later minor release so it is not rewritten twice.
+>
+> The precondition is **not met**. The measurements in
+> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` show mahavishnu
+> with 17 failed tests and 2 errors, oneiric and akosha with 1 each, and
+> session-buddy with many. A fleet-wide patch release on 2026-11-21 is not a
+> green baseline — the condition that matters is the sequential per-repo test
+> measurement, and that is what the repair plan exists to produce.
+>
+> This plan's `last_reviewed` was 2026-11-19, which is a day before ten
+> substantive commits settled the fleet width at 1024, switched the model to
+> `text-embedding-3-large` and added the rerank stage. The technical content
+> below reflects those commits; only the review date and the silence about
+> the deferral were wrong.
 
 **It finishes an approved-but-abandoned design rather than starting a new
 one.** Oneiric's `docs/plans/2026-08-22-hybrid-embeddings-design.md`

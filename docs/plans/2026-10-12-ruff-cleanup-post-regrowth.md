@@ -83,32 +83,62 @@ mechanical enough that it gets its own plan
   `pyproject.toml` is not touched; every phase ends with the gate
   green for the targeted rule.
 
-## Current Findings (snapshot: 2026-10-17, cross-package — Phase 0 re-measurement)
+## Current Findings (snapshot: 2026-11-22, cross-package — re-measured)
 
-Re-measured from the `ruff-phase-0-1` worktree (Phase 0 baseline) via `cd /Users/les/Projects && /Users/les/Projects/mahavishnu/.venv/bin/ruff check mahavishnu/ oneiric/ session-buddy/ akosha/ crackerjack/ mcp-common/ --select "BLE001,RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005" --statistics`. The 9 rule codes were already present in `extend-select` before this plan's execution (confirmed via `pyproject.toml:281-299`) — Phase 0's config-only step was a no-op; the table below is the live baseline for Phase 1+ to converge from. The 2026-10-13 snapshot is preserved above for regression-baseline; this is the source of truth for execution.
+Re-measured 2026-11-22 with the plan's own command, unchanged:
 
-| Rule | Count | Status | Hot-spots (initial) |
-|----------|------:|------------------|-----------------------------------------------------------|
-| BLE001 | 170 | New | `mahavishnu/ingesters/*`, `mahavishnu/cli/*`, scattered |
-| RUF012 | 36 | New | scattered — `Class.field: list = []` declarations |
-| S110 | 39 | New | scattered — `try: ... except: pass` patterns |
-| DTZ001 | 26 | New | ingestion paths, capability probes |
-| PLW1510 | 54 | New | `mahavishnu/workers/capabilities/_probes.py` |
-| ASYNC221 | 80 | New | same hot-spots as PLW1510 |
-| ASYNC230 | 7 | New | scattered |
-| PYI036 | 9 | New | `oneiric/**/types.py` stubs |
-| DTZ005 | 6 | New | `session-buddy/storage/migrations.py` |
-| **Total**| **427** | | |
+```
+cd /Users/les/Projects && /Users/les/Projects/mahavishnu/.venv/bin/ruff check \
+  mahavishnu/ oneiric/ session-buddy/ akosha/ crackerjack/ mcp-common/ \
+  --select "BLE001,RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005" \
+  --statistics
+```
 
-> The RUF100 backlog (**305**) sits **outside** this table — see the
-> companion plan. The 912 figure from the original 2026-10-12 snapshot
-> is stale; RUF100 has been actively reduced by recent merges (e.g.
-> `OneiricSettings.substrate` adoption). The companion plan's
-> 2026-10-13 snapshot is the source of truth.
+The 9 rule codes were already present in `extend-select` before this plan's
+execution — Phase 0's config-only step was a no-op. The rule codes now live
+at `pyproject.toml:412-429` (the plan cites `pyproject.toml:281-299`, which
+is stale).
+
+| Rule | Count (2026-10-17) | Count (2026-11-22) | Δ | Status | Hot-spots (initial) |
+|------|------:|------:|--:|--------|-----------------------------------------------------------|
+| BLE001 | 170 | **192** | +22 | New | `mahavishnu/ingesters/*`, `mahavishnu/cli/*`, scattered |
+| RUF012 | 36 | **31** | −5 | New | scattered — `Class.field: list = []` declarations |
+| S110 | 39 | **38** | −1 | New | scattered — `try: ... except: pass` patterns |
+| DTZ001 | 26 | **33** | +7 | New | ingestion paths, capability probes |
+| PLW1510 | 54 | **54** | 0 | New | `mahavishnu/workers/capabilities/_probes.py` |
+| ASYNC221 | 80 | **80** | 0 | New | same hot-spots as PLW1510 |
+| ASYNC230 | 7 | **7** | 0 | New | scattered |
+| PYI036 | 9 | **9** | 0 | New | `oneiric/**/types.py` stubs |
+| DTZ005 | 6 | **6** | 0 | New | `session-buddy/storage/migrations.py` |
+| **Total** | **427** | **450** | **+23** | | |
+
+**The rule set is not converging.** Two rules grew — BLE001 by 22 and DTZ001
+by 7 — while two shrank slightly. BLE001 regressed after Phase 1 was
+recorded as shipped in `745cb61d` ("1 file fix in `mahavishnu`"), so
+"Phase 1 shipped" is no longer a stable claim about the current count.
+
+Per-repository split of the 450: mahavishnu 173, akosha 161, oneiric 57,
+session-buddy 55, mcp-common 3, crackerjack 1. Four of the six repositories
+are outside this repo's reach, so this plan cannot close from mahavishnu
+alone.
+
+> The RUF100 backlog sits **outside** this table — see the companion plan.
+> The 912 figure from the original 2026-10-12 snapshot is stale; RUF100 has
+> been actively reduced by recent merges (e.g. `OneiricSettings.substrate`
+> adoption). The companion plan's 2026-10-13 snapshot is the source of
+> truth.
+>
 > NOTE: the original 2026-10-12 table claimed 181 in-scope errors; the
-> 2026-10-13 re-measurement shows 427. The 181 figure was an estimate
-> that undercounted by 2.4x. The 8 phases still cover the same 8 rules
-> in the same order; the per-phase deltas are larger.
+> 2026-10-13 re-measurement showed 427; the 2026-11-22 re-measurement shows
+> 450. The 181 figure was an estimate that undercounted by 2.4x. The 8
+> phases still cover the same 8 rules in the same order; the per-phase
+> deltas are larger.
+>
+> **The companion plan this section sequences against no longer exists.**
+> `docs/plans/2026-10-12-stale-noqa-cleanup.md` is not in `docs/plans/` and
+> has no archive location. The "Sequencing with companion plans" section
+> below recommends an order against a document that is gone; that ordering
+> needs to be re-derived before it can be followed.
 
 ## Sequencing with companion plans
 
@@ -158,6 +188,15 @@ is therefore aspirational — the rules aren't being checked on `main`,
 so the actual baseline today is 0. Without Phase 0 below, the cleanup
 phases have no work to do (the exit-criteria `ruff check --select <rule>`
 returns 0 findings because the rule isn't enabled).
+
+> **This paragraph is false as of 2026-11-22 and is retained only as the
+> record of what Phase 0 checked.** The 9 rule codes ARE active in
+> `[tool.ruff.lint] extend-select` — they are at `pyproject.toml:412-429`,
+> not the `pyproject.toml:277-286` this paragraph cites — and the real
+> baseline is **450 findings**, not 0. Phase 0 was a confirmed no-op, and
+> the cleanup phases have 450 findings of work, not none. The status note
+> at the top of this plan flags this paragraph as stale; that flag is
+> accurate, and this paragraph is the thing it flags.
 
 ## Implementation Phases
 
@@ -494,7 +533,7 @@ PR is small and reviewable.
 
 | Command | Expected | Evidence |
 |---------|----------|----------|
-| `ruff --version` | `ruff 0.6.0` (the pinned version; per `requirements/lint-constraints.txt`) | shell |
+| `ruff --version` | `ruff 0.16.10` (installed; the pin is `"ruff>=0.16.0"` at `pyproject.toml:221`). There is no `requirements/` directory in this repo and no `requirements/lint-constraints.txt` — the plan's earlier reference to that file described a constraint that does not exist. | shell |
 | `ruff check … --select "BLE001,RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005"` | 0 findings | CI log |
 | `ruff check … --select RUF100` | 912 findings (unchanged) | companion plan |
 | `pytest -m "not slow"` | green | CI log |

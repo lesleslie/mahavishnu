@@ -1,19 +1,57 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: spec
 date: 2026-10-20
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-22
 superseded_by:
 blocks_on:
   - docs/specs/2026-10-19-bodai-substrate-otel-v7.md
 topic: substrate-otel
 title: "Bodai OTel Substrate — Read Path"
 parent_spec: docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md
-depends_on:
-  - docs/plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation.md
 review: []
 ---
+
+## Verified complete 2026-11-22
+
+All five of this spec's §2 scope items shipped in `akosha`:
+
+1. Parameterized query surface — `akosha/storage/span_query.py` (`SpanQuery`,
+   `SpanSummary`).
+2. Search tool — `akosha/mcp/tools/otel_span_tools.py:78`
+   `akosha_search_spans` (paginated, cursor-based on
+   `(received_at_unix_nano, span_id)`).
+3. Summary tool — same file, `:133` `akosha_spans_summary`.
+4. Rewired analyzer — `akosha/processing/fitness_analyzer.py:3` now reads
+   "spans from the ``spans_substrate`` table via ``SpanQuery.summary``",
+   `:33` imports `SpanQuery, SpanSummary`, `:161` calls
+   `await self._span_query.summary(...)`. The HTTP fan-out §1.1 called out
+   is gone.
+5. Server wiring — `akosha/mcp/server.py:851,2451` construct `SpanQuery`.
+
+The spec's own `depends_on` recorded that its implementation plan was
+restored on 2026-11-07 and archived on 2026-11-16 (`70c38a92`) — that
+archival is the ship signal. Per the archive policy
+(`docs/decisions/2026-10-18-archive-completed-plans.md` rule 4), the
+`depends_on` pointer has been removed: it named a path under
+`docs/plans/.archive/`, which the fleet's recursive `**/.archive/`
+gitignore rule leaves untracked, so it resolved only on the machine that
+performed the archival.
+
+**Two corrections still open, recorded rather than fixed here:** §4.1 and
+§4.2 both attest DuckDB 1.5.6, but akosha now requires
+`duckdb>=2.0.0.dev0` (`akosha/pyproject.toml:16`) and oneiric pins
+`2.1.0.dev2610310630`; and `akosha/processing/fitness_analyzer.py:232`
+(§1.1's citation for `run_fitness_analysis`) is now `:208`, with
+`register_fitness_tools` at `akosha/mcp/tools/fitness_tools.py:35` rather
+than `:42`. The status is `complete` rather than `shipped` because those
+re-verifications are still open.
+
+The document keeps its value as the canonical semantic record — the
+`PERCENTILE_CONT` NULL-exclusion correction (§4.2), the `$name`-vs-`:name`
+bind rule, the `int`-not-`float` cutoff rule, and the one-connection rule
+are all things a future reader needs.
 
 # Bodai OTel Substrate — Read Path
 

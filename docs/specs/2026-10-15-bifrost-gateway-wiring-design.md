@@ -1,18 +1,60 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: spec
 date: 2026-10-15
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-22
+superseded_by: docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md
 topic: bifrost-gateway-wiring
 revision: v1.5
 owner: platform-team
 scope: mahavishnu LLM routing through Bifrost gateway + AI-CLI (Claude Code, Qwen) base URL opt-in + local llama-server provider
-related: docs/decisions/wire-up-contract.md; docs/decisions/mcp-backend-wiring-discipline.md; feedback-no-backwards-compat-pre-1.0.md; feedback-cli-flag-consumer-wiring.md; docs/specs/2026-09-27-shared-bodai-substrate-design.md; settings/models.yaml; config/bifrost/config.template.json; mahavishnu/llm_gateway/; ~/Library/LaunchAgents/com.bodai.llama-server.plist
+related: docs/decisions/wire-up-contract.md; docs/decisions/mcp-backend-wiring-discipline.md; feedback-no-backwards-compat-pre-1.0.md; feedback-cli-flag-consumer-wiring.md; docs/specs/2026-09-27-shared-bodai-substrate-design.md; settings/models.yaml; config/bifrost/config.template.json; ~/Library/LaunchAgents/com.bodai.llama-server.plist
 title: "Bifrost Gateway Wiring - Design v1.5"
 ---
 
 # Bifrost Gateway Wiring - Design v1.5
+
+> **Superseded 2026-11-22 — do not implement from this document.**
+>
+> This spec's central design — `class BifrostConfig` on
+> `MahavishnuSettings`, and the `mahavishnu/llm_gateway/` package built
+> around `build_gateway_envelope`, `ProtocolFamily`, `CacheMode` and
+> `RouteClass` — was implemented by `1da3be9cd` (2026-10-16) and then
+> **deleted nine days later**, in `03146be0b` ("feat(mahavishnu): delete
+> BifrostConfig class + llm_gateway package (plan 6, phase 7)"). Verified:
+> `BifrostConfig` is absent from `mahavishnu/core/config.py` (the class
+> body survives only as prose references at `:146` and `:164`), and
+> `tests/unit/test_config.py:746` (`TestBifrostConfigRemoved`) asserts
+> that importing it raises `ImportError`. `build_gateway_envelope` and
+> `RouteClass` are defined nowhere in mahavishnu or oneiric. Only an
+> untracked `__pycache__` directory remains at `mahavishnu/llm_gateway/`.
+>
+> The design that shipped is `docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`
+> (`status: complete`), which routes through oneiric's `ProviderConfig`
+> (`oneiric/adapters/llm/config.py:32`, with `default_headers` at `:61`) and
+> `FallbackChain` rather than a mahavishnu-local envelope. The live
+> equivalents of this spec's §5 pieces are `build_gateway_headers`
+> (`mahavishnu/bifrost/cache_headers.py:404`) and
+> `mahavishnu/engines/agno_adapter_impl.py:590,639`.
+>
+> This spec was re-reviewed on 2026-11-05 without the deletion being
+> noticed. It stayed `active`/`canonical` in the plan index, pointing
+> readers at a design that cannot be implemented. It is now marked
+> `superseded`, matching the treatment already given to
+> `docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`.
+>
+> **What survives from it:** the `MAHAVISHNU_BIFROST__<FIELD>` env-var
+> scheme is still documented at `settings/mahavishnu.yaml:70-93`, and the
+> observability counters this spec mandates do exist —
+> `mahavishnu_bifrost_dispatch_total` and
+> `mahavishnu_bifrost_local_dispatch_total` at
+> `mahavishnu/observability/prometheus_metrics.py:321,388`. Note that the
+> `settings/mahavishnu.yaml` comment at `:70-93` still claims "Schema is
+> defined by the deleted `BifrostConfig` class", pointing at the
+> deleted class, and the live `bifrost:` block at `:112-114` carries
+> `route_qwen_code` and `ssl_show_warn`, neither of which is a
+> `BifrostConfig` field — the block is no longer schema-validated.
 
 > **Correction (2026-11-05)**: the §1 bullet on the `settings/models.yaml`
 > `bifrost:` block originally read "`models.yaml` is loaded outside

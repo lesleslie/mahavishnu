@@ -1,14 +1,43 @@
 ---
-status: active
-role: implementation
+status: complete
+role: historical
 kind: followup
 date: 2026-10-14
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-22
 superseded_by:
 topic: type-checking
 ---
 
 # zuban 0.8.0 panic at `inferred.rs:2788` on session-buddy
+
+## Resolution — moot, closed 2026-11-22
+
+**The tool this reports a panic in is no longer part of the fleet.** zuban is
+not a dependency in any of the six Bodai core repositories — verified by
+scanning every `pyproject.toml` for a `zuban` dependency entry: mahavishnu 0,
+crackerjack 0, session-buddy 0, akosha 0, oneiric 0, mcp-common 0. The only
+surviving mentions are prose: oneiric's `pyproject.toml:334-337` comments
+about a zuban config-parsing bug, and session-buddy's `pyproject.toml:485`,
+which gitignores a `docs/ZUBAN_FIX_SUMMARY.md` left over from the migration.
+
+The panic was reached through crackerjack's comprehensive hooks
+("`zuban check session_buddy/...` invoked via crackerjack"). Crackerjack now
+pins `ty>=0.0.99` (`crackerjack/pyproject.toml:194,264`), and mahavishnu
+follows suit with `ty>=0.0.86` (`pyproject.toml:148`). The migration is
+recorded as complete in `docs/plans/2026-11-14-ty-only-migration.md`
+(`status: complete`, 2026-11-14).
+
+This followup's `last_reviewed` was 2026-11-05, nine days before the
+migration landed — which is why it was still open when the fleet moved on.
+
+**Kept for the record.** If zuban is ever reintroduced as a type checker, the
+upstream bug is worth knowing about: `zuban 0.8.0` panics at
+`crates/zuban_python/src/inferred.rs:2788` with
+`removal index (is 0) should be < len (is 0)` while type-checking
+`session_buddy/analytics/time_series.py`. The panic is in zuban, not in the
+analysed code.
+
+---
 
 ## Summary
 

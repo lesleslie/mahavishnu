@@ -1,18 +1,17 @@
-______________________________________________________________________
+---
 
 name: m-workflow-outcome
 status: wired
 date: 2026-08-10
 last_reviewed: 2026-09-06
+owner: mahavishnu core
+role: canonical
 state_history:
-
 - "2026-08-10: wired (initial v1 ship — Task 4)"
 - "2026-08-10: built (multi-agent review surfaced missing feature flag + producer/consumer getattr gates)"
 - "2026-09-06: wired (verified all 3 critical gaps closed; tracker was stale)"
-  owner: mahavishnu core
-  role: canonical
 
-______________________________________________________________________
+---
 
 # Feature: workflow-outcome pipeline (validate-on-write + validate-on-read)
 

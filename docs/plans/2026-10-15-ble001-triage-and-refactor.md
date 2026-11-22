@@ -26,12 +26,26 @@ title: "BLE001 Triage and Per-Site Refactor — close the coverage gap behind th
 > lifecycle" is owned by the `feature-delivery-lifecycle` workflow; this
 > plan does not change that.
 >
-> **Status: partial** (verified 2026-11-08). Phase 4 (the adjacent gate
+> **Status: partial** (re-verified 2026-11-22). Phase 4 (the adjacent gate
 > cleanups) landed in `41e43ff4`. Phase 1's triage output
 > (`docs/ble001-triage.md`) does not exist, and Phase 2 has not started —
-> 738 `noqa: BLE001` directives remain against a target of ≤60, only 81 of
-> which carry a rationale. Phase 3's `TICKET-` justification gate is
-> unbuilt in both `crackerjack` and this repo.
+> **720** `noqa: BLE001` directives remain against a target of ≤60. Of those
+> 720, only **4** carry a rationale in the `- <text>` form the plan's own
+> wording requires ("a top-level CLI / MCP / background-task handler where
+> any exception must be caught"); a further 38 carry trailing text that is
+> not a rationale. The previous status note said 738 directives with 81
+> carrying a rationale; both figures were stale.
+>
+> The 753 in the surrounding prose is the count at the time the RUF100
+> defence landed, and is left as history. The live count is 720.
+> Phase 3's `TICKET-` justification gate is unbuilt in both `crackerjack`
+> and this repo.
+>
+> **Measured 2026-11-22**, by `grep -rhoE 'noqa: BLE001.*' --include='*.py'
+> mahavishnu/`: 720 total. 637 use the `, RUF100` form, of which 2 carry a
+> rationale; 83 use the plain form, of which 2 carry a rationale. So the
+> RUF100 self-defence covers 637 of 720 sites and the 83 plain-form sites
+> are exposed to an isolated `ruff check --select RUF100 --fix` run.
 
 ## 1. Outcome
 
@@ -50,18 +64,18 @@ Each of the 753 `# noqa: BLE001, RUF100` markers is replaced with one of:
 
 The gate is the demonstrable signal: after this plan, the only `# noqa: BLE001` left in `mahavishnu/` is on lines whose justification is a
 named contract. The post-refactor ruff count of `# noqa: BLE001` lines
-in `mahavishnu/` is target ≤ 60 (current 753; the residual 60-or-fewer
-is the legitimate top-level-handler subset). Test code follows the
+in `mahavishnu/` is target ≤ 60 (current 720 as of 2026-11-22; the residual
+60-or-fewer is the legitimate top-level-handler subset). Test code follows the
 project's existing `tests/**/*.py` per-file-ignore convention.
 
 ## 2. Goals
 
 1. **Triage**: produce a single spreadsheet (or `docs/ble001-triage.md`)
-   that classifies each of the 753 sites as **legitimate** (keep
+   that classifies each of the 720 sites as **legitimate** (keep
    suppression with named contract) or **needs-refactor** (replace
    with a specific catch or re-raise).
 2. **Per-site refactor**: convert every "needs-refactor" site to a
-   specific catch (or remove the dead block). Net reduction in `# noqa: BLE001` count ≥ 80 % (target: 753 → ≤ 150; stretch: ≤ 60).
+   specific catch (or remove the dead block). Net reduction in `# noqa: BLE001` count ≥ 80 % (target: 720 → ≤ 150; stretch: ≤ 60).
 3. **Pattern tooling**: ship a `crackerjack` hook (or pyproject rule)
    that fails new BLE001 sites on `main` without a `TICKET-` prefix in
    the justification, so the count cannot regress.
@@ -105,6 +119,18 @@ Commits on `origin/main` (verified 2026-10-15 ~18:00 UTC):
 
 Empirical proof (2026-10-15 session): `ruff check --select RUF100 --fix --unsafe-fixes` (the crackerjack fast_hooks command that stripped
 753 noqas in the prior run) now strips **0** lines.
+
+> **Re-measured 2026-11-22 — this proof no longer holds.** An isolated
+> `ruff check --select RUF100 --diff` over `mahavishnu/` now reports **112**
+> unused-noqa hits, all of them the plain-form `# noqa: BLE001` directives
+> (83 of them) plus a smaller set of others. The `, RUF100` self-defence
+> works for the 637 sites that carry it and does nothing for the 83 that do
+> not, so the "strips 0 lines" claim covered the majority of the tree rather
+> than all of it. A default `ruff check mahavishnu/` still reports "All
+> checks passed!", because the unused-noqa hits only surface under the
+> isolated `--select RUF100` run — which is exactly the cycle §4.4
+> describes. Fixing this means extending the `, RUF100` suffix to the
+> remaining 83 sites, not changing the mechanism.
 
 ### 4.2 The underlying pattern is unchanged
 
@@ -201,6 +227,19 @@ Categorization rules:
   - `tui_handler` — `tui/*.py` TUI event handlers
   - `background_task` — workers/pools background loops
   - `health_probe` — health-check / metrics endpoints
+
+> **Measured 2026-11-22 — this vocabulary is not what the tree uses.**
+> Counting occurrences of each proposed contract name across
+> `mahavishnu/`: `cli_top_level` **0**, `mcp_tool_handler` **0**,
+> `tui_handler` **0**, `background_task` **6**, `health_probe` **7**. Three
+> of the five names appear nowhere in the codebase. What the code actually
+> writes is free-text prose — "background task — broad catch is the
+> documented contract" (29 occurrences), "CLI entry point — broad catch is
+> the contract", "MCP tool error handler — no active context". A triage
+> sheet keyed on the five proposed names would classify 96% of the tree as
+> having no contract at all. Either adopt the tree's free-text form, or
+> migrate the 42 sites that do carry text to a fixed vocabulary — but do
+> not start the triage with a vocabulary that has no referent.
 - **Refactor** if the except is in a function whose purpose is
   specific (e.g., a `pyautogui` wrapper should enumerate the
   pyautogui-specific exceptions). The replacement must be one of:

@@ -1,11 +1,14 @@
-"""Integration tests for the four CI gates listed in spec §CI integration.
+"""Integration tests for the CI gates listed in spec §CI integration.
 
-Each test invokes one gate as ``subprocess`` against the live tree and asserts
-the gate can be invoked and produces a known exit-code envelope on a healthy
-state. These tests are intentionally tolerant of transient non-zero exit codes
-where the gate may need operator-supplied configuration (e.g. crackerjack
-credentials) — the goal is to catch "the gate cannot be invoked at all"
-regressions, not to promote the gates to PR-blocking status.
+Each test invokes one gate as ``subprocess`` against the live tree.
+
+Two of these gates are **real gates**: the doc-drift gate and the orphan
+gate run against a checked-in baseline and assert exit 0, so pre-existing
+drift stays visible without blocking and any *new* drift fails. The others
+are smoke tests: they assert the gate can be invoked at all and produces a
+known exit-code envelope, and they are intentionally tolerant of transient
+non-zero exit codes where the gate may need operator-supplied configuration
+(e.g. crackerjack credentials).
 
 NOTE: This test targets the mahavishnu repository specifically (cwd is the
 repo root). It is not portable across sibling repos because the gate
@@ -18,6 +21,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,17 +74,41 @@ class TestCIGates:
         # are recognized.
         assert "REQ-PLAN-001" in result.stdout or result.returncode != 0
 
+    @pytest.mark.slow
+    @pytest.mark.timeout(600)
     def test_audit_orphans_clean(self) -> None:
+        """The orphan audit must report no NEW unwired symbols.
+
+        The audit is run against the checked-in baseline
+        (``docs/audit-inventory/orphan-baseline.json``), so the symbols
+        already known to have no caller stay visible in the report without
+        failing the gate, and any symbol that becomes unwired from here on
+        does fail it. This is the same contract the doc-drift gate uses.
+
+        Marked ``slow``: the audit walks the whole tree and takes roughly
+        three minutes, which is close to the 300 s per-test timeout.
+        """
         result = subprocess.run(
-            [sys.executable, "scripts/audit_orphans.py"],
+            [
+                sys.executable,
+                "scripts/audit_orphans.py",
+                "--baseline",
+                "docs/audit-inventory/orphan-baseline.json",
+            ],
             capture_output=True,
             text=True,
             cwd=REPO_ROOT,
             check=False,
         )
-        # No orphans under mahavishnu/plan_index/ (and friends). Either the
-        # tree is clean (exit 0) or reports specific issues (exit 1).
-        assert result.returncode in (0, 1)
+        assert result.returncode == 0, (
+            f"audit_orphans.py found new unwired symbols (exit "
+            f"{result.returncode})\n"
+            f"stdout:\n{result.stdout}\n"
+            f"stderr:\n{result.stderr}\n"
+            f"If these are legitimate, regenerate the baseline with:\n"
+            f"  python scripts/audit_orphans.py --write-baseline "
+            f"docs/audit-inventory/orphan-baseline.json"
+        )
 
     def test_audit_doc_drift_gate(self) -> None:
         """Design documents must not reference code that no longer exists.

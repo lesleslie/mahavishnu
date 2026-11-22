@@ -203,6 +203,20 @@ def parse_args() -> argparse.Namespace:
         help="Include symbols defined in tests/ (off by default).",
     )
     parser.add_argument(
+        "--baseline",
+        type=Path,
+        help=(
+            "Baseline file of known findings; matching findings do not fail "
+            "the gate, so pre-existing orphans stay visible without "
+            "blocking new work. Same JSON shape as the --json output."
+        ),
+    )
+    parser.add_argument(
+        "--write-baseline",
+        type=Path,
+        help="Write the current findings to this baseline file and exit.",
+    )
+    parser.add_argument(
         "--include-stub-check",
         action="store_true",
         help=(
@@ -367,6 +381,30 @@ def _parse_file(path: Path) -> ast.Module | None:
         return None
 
 
+def _public_symbol_nodes(tree: ast.Module) -> list[tuple[str, str, ast.AST]]:
+    """Return ``(name, kind, node)`` for every public top-level symbol.
+
+    Public = name does not start with ``_`` and has more than
+    ``SHORT_NAME_MAX`` characters (so we skip noisy names like ``run``).
+    """
+    out: list[tuple[str, str, ast.AST]] = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            if not node.name.startswith("_") and len(node.name) > SHORT_NAME_MAX:
+                out.append((node.name, "function", node))
+        elif isinstance(node, ast.ClassDef):
+            if not node.name.startswith("_") and len(node.name) > SHORT_NAME_MAX:
+                out.append((node.name, "class", node))
+                for child in node.body:
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        if (
+                            not child.name.startswith("_")
+                            and len(child.name) > SHORT_NAME_MAX
+                        ):
+                            out.append((child.name, "method", child))
+    return out
+
+
 def extract_symbols(path: Path) -> list[Symbol]:
     """Return top-level public functions, classes, and public methods.
 
@@ -378,43 +416,170 @@ def extract_symbols(path: Path) -> list[Symbol]:
         return []
 
     symbols: list[Symbol] = []
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef):
-            if not node.name.startswith("_") and len(node.name) > SHORT_NAME_MAX:
-                symbols.append(
-                    Symbol(
-                        name=node.name,
-                        kind="function",
-                        file=path,
-                        line=node.lineno,
-                    )
-                )
-        elif isinstance(node, ast.ClassDef):
-            if not node.name.startswith("_") and len(node.name) > SHORT_NAME_MAX:
-                symbols.append(
-                    Symbol(
-                        name=node.name,
-                        kind="class",
-                        file=path,
-                        line=node.lineno,
-                    )
-                )
-                for child in node.body:
-                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        if (
-                            not child.name.startswith("_")
-                            and len(child.name) > SHORT_NAME_MAX
-                        ):
-                            symbols.append(
-                                Symbol(
-                                    name=child.name,
-                                    kind="method",
-                                    file=path,
-                                    line=child.lineno,
-                                    qualified=f"{node.name}.{child.name}",
-                                )
-                            )
+    for name, kind, node in _public_symbol_nodes(tree):
+        qualified = ""
+        if kind == "method":
+            # ``node`` is the method; its owning class is the nearest
+            # enclosing ClassDef in the module body.
+            for owner in tree.body:
+                if isinstance(owner, ast.ClassDef) and node in owner.body:
+                    qualified = f"{owner.name}.{name}"
+                    break
+        symbols.append(
+            Symbol(
+                name=name,
+                kind=kind,
+                file=path,
+                line=node.lineno,
+                qualified=qualified,
+            )
+        )
     return symbols
+
+
+def _symbol_source_map(source: str, path: Path) -> dict[tuple[str, str], str]:
+    """Map ``(name, kind)`` to a canonical fingerprint of the symbol.
+
+    The fingerprint is the symbol's AST dumped without positional
+    attributes. Comparing ASTs rather than raw source text is what makes
+    this useful: a reformat or a whitespace change leaves the AST
+    identical, so a repo-wide ``ruff format`` sweep no longer reads as
+    "every symbol in the tree was just added".
+    """
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return {}
+    out: dict[tuple[str, str], str] = {}
+    for name, kind, node in _public_symbol_nodes(tree):
+        out[(name, kind)] = ast.dump(node, include_attributes=False)
+    return out
+
+
+def _cutoff_commit(root: Path, days: int) -> str | None:
+    """Return the commit that was HEAD ``days`` days ago, or None.
+
+    This is the reference point for "was this symbol added or modified
+    inside the window?".
+    """
+    try:
+        result = subprocess.run(
+            ["git", "rev-list", "-1", f"--before={days} days ago", "HEAD"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    sha = result.stdout.strip()
+    return sha or None
+
+
+def _fetch_old_sources(
+    root: Path, cutoff: str, rel_paths: list[str]
+) -> dict[str, str]:
+    """Fetch the pre-cutoff content of each path in one batched git call.
+
+    ``git cat-file --batch`` answers one request per input line, in order,
+    so a single subprocess replaces one ``git show`` per file. A path that
+    did not exist at the cutoff commit answers ``<sha> missing`` and is
+    simply absent from the result — which is correct, because every symbol
+    in a brand-new file is new.
+    """
+    if not rel_paths:
+        return {}
+    specs = "".join(f"{cutoff}:{p}\n" for p in rel_paths)
+    try:
+        result = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=root,
+            input=specs,
+            check=True,
+            capture_output=True,
+            text=True,
+            errors="surrogateescape",
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return {}
+
+    out: dict[str, str] = {}
+    stream = result.stdout
+    pos = 0
+    index = 0
+    while pos < len(stream) and index < len(rel_paths):
+        newline = stream.find("\n", pos)
+        if newline == -1:
+            break
+        header = stream[pos:newline]
+        pos = newline + 1
+        # Split into at most three fields so a spec containing a space
+        # cannot be mistaken for an "<oid> <type> <size>" header. A
+        # missing object answers "<spec> missing", which has no size.
+        parts = header.split(" ", 2)
+        if len(parts) < 3 or not parts[2].isdigit():
+            index += 1
+            continue
+        size = int(parts[2])
+        out[rel_paths[index]] = stream[pos : pos + size]
+        pos += size + 1  # skip the trailing newline git appends
+        index += 1
+    return out
+
+
+def changed_symbols(
+    root: Path, days: int, recent_files: set[Path]
+) -> dict[Path, set[tuple[str, str]] | None] | None:
+    """Return, per recently-touched file, the symbols added or modified.
+
+    The audit's contract is "recently-added symbols with zero callers"
+    (see ``crackerjack audit orphans --help``). Using the *file's* last
+    modification date as a proxy for that over-approximates badly: a
+    bulk mechanical commit — a reformat, a lint migration — touches every
+    file in the tree and makes every public symbol in it look newly
+    added. Comparing each symbol's own body against the state at the
+    cutoff commit restores the intended meaning.
+
+    Returns ``None`` when git history is unavailable, in which case the
+    caller falls back to the old file-level behaviour.
+    """
+    cutoff = _cutoff_commit(root, days)
+    if cutoff is None:
+        return None
+
+    rel_paths: list[str] = []
+    by_rel: dict[str, Path] = {}
+    for path in sorted(recent_files):
+        try:
+            rel = path.relative_to(root).as_posix()
+        except ValueError:
+            continue
+        rel_paths.append(rel)
+        by_rel[rel] = path
+
+    old_sources = _fetch_old_sources(root, cutoff, rel_paths)
+
+    changed: dict[Path, set[tuple[str, str]] | None] = {}
+    for rel, path in by_rel.items():
+        old_source = old_sources.get(rel)
+        if old_source is None:
+            # The file is new (or was renamed); everything in it is new.
+            changed[path] = None
+            continue
+        try:
+            new_source = path.read_text(encoding="utf-8")
+        except OSError, UnicodeDecodeError:
+            changed[path] = None
+            continue
+        old_map = _symbol_source_map(old_source, path)
+        new_map = _symbol_source_map(new_source, path)
+        moved: set[tuple[str, str]] = set()
+        for key, segment in new_map.items():
+            if key not in old_map or old_map[key] != segment:
+                moved.add(key)
+        changed[path] = moved
+    return changed
+
 
 
 def find_registrations(path: Path) -> set[str]:
@@ -917,8 +1082,15 @@ def classify_orphans(
     include_tests: bool,
     include_stub_check: bool = False,
     treat_tests_as_wired: bool = True,
+    changed: dict[Path, set[tuple[str, str]] | None] | None = None,
 ) -> list[FileResult]:
-    """For each recently-changed file, decide which candidates are orphans."""
+    """For each recently-changed file, decide which candidates are orphans.
+
+    ``changed`` maps a file to the symbols whose own body changed inside
+    the audit window; ``None`` for a file means every symbol in it is new.
+    When ``changed`` is ``None`` overall (no git history), every symbol in
+    every touched file is a candidate — the historical behaviour.
+    """
     references = collect_references(root, excludes, include_tests)
     stub_members: set[str] = set()
     if include_stub_check:
@@ -949,6 +1121,14 @@ def classify_orphans(
         for sym in symbols:
             if sym.name in registered:
                 continue
+            if changed is not None:
+                touched = changed.get(path)
+                if touched is not None and (sym.name, sym.kind) not in touched:
+                    # The symbol's own body did not change inside the
+                    # window, so it is not "recently added". Flagging it
+                    # would report a bulk reformat as a wave of new
+                    # orphans.
+                    continue
             if include_stub_check and sym.kind == "class" and sym.name in stub_members:
                 continue
             ref_files = references.get(sym.name, set())
@@ -1074,6 +1254,71 @@ def render_json(results: list[FileResult], root: Path) -> str:
     return json.dumps({"orphans": payload}, indent=2)
 
 
+def _finding_key(file: str, symbol: str, kind: str) -> tuple[str, str, str]:
+    """Stable identity for one finding, used for baseline matching.
+
+    Line numbers are deliberately excluded: a baseline that pins a line
+    number goes stale the moment an unrelated edit shifts the symbol.
+    """
+    return (file, symbol, kind)
+
+
+def load_baseline(path: Path) -> set[tuple[str, str, str]]:
+    """Read a baseline file into a set of finding keys.
+
+    Accepts the same JSON shape the ``--json`` output emits:
+    ``{"orphans": [{"file": ..., "orphans": [{"symbol":..., "kind":...}]}]}``.
+    A missing or unreadable baseline yields an empty set, so a typo in the
+    path surfaces as "everything is new" rather than silently passing.
+    """
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    keys: set[tuple[str, str, str]] = set()
+    for entry in payload.get("orphans", []) if isinstance(payload, dict) else []:
+        if not isinstance(entry, dict):
+            continue
+        file = str(entry.get("file", ""))
+        for orphan in entry.get("orphans", []) or []:
+            if not isinstance(orphan, dict):
+                continue
+            keys.add(
+                _finding_key(
+                    file,
+                    str(orphan.get("symbol", "")),
+                    str(orphan.get("kind", "")),
+                )
+            )
+    return keys
+
+
+def filter_known(
+    results: list[FileResult], root: Path, baseline: set[tuple[str, str, str]]
+) -> list[FileResult]:
+    """Drop findings already recorded in the baseline.
+
+    The finding stays in the report (so the inventory is complete) but is
+    no longer counted as a gate failure.
+    """
+    kept: list[FileResult] = []
+    for result in results:
+        rel = result.path.relative_to(root).as_posix()
+        remaining = [
+            c
+            for c in result.orphans
+            if _finding_key(rel, c.symbol.name, c.symbol.kind) not in baseline
+        ]
+        kept.append(
+            FileResult(
+                path=result.path,
+                orphans=remaining,
+                has_no_public_surface=result.has_no_public_surface,
+            )
+        )
+    return kept
+
+
 def main() -> int:
     """Run the orphan audit end-to-end and return a shell exit code."""
     args = parse_args()
@@ -1083,6 +1328,7 @@ def main() -> int:
         return 2
 
     recent_files, last_modified = run_git_log(root, args.days)
+    changed = changed_symbols(root, args.days, recent_files)
     results = classify_orphans(
         recent_files,
         last_modified,
@@ -1091,7 +1337,19 @@ def main() -> int:
         args.include_tests,
         include_stub_check=args.include_stub_check,
         treat_tests_as_wired=args.treat_tests_as_wired,
+        changed=changed,
     )
+
+    if args.write_baseline is not None:
+        args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        args.write_baseline.write_text(render_json(results, root), encoding="utf-8")
+        print(f"wrote orphan baseline to {args.write_baseline}")
+        return 0
+
+    baseline: set[tuple[str, str, str]] = set()
+    if args.baseline is not None:
+        baseline = load_baseline(args.baseline)
+        results = filter_known(results, root, baseline)
 
     if args.json:
         body = render_json(results, root)

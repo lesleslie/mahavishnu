@@ -93,6 +93,41 @@ def _repo_names(decl: RequirementDecl) -> list[str]:
     ]
 
 
+def _external_repo_names(decl: RequirementDecl, root: Path | None) -> list[str]:
+    """The sibling repositories a requirement is implemented in.
+
+    A requirement may name the repository it is declared in — a plan in
+    ``mahavishnu`` declaring ``implementation_repo: mahavishnu`` is
+    declaring that the implementation lives here, not in a sibling. Naming
+    the current repo must not route the requirement down the external
+    branch, or a same-repo requirement that nobody implemented is filed as
+    "unverified" (the bucket reserved for "the sibling clone is not on
+    disk") and the orphan count stays zero no matter what is missing.
+
+    Returns only the names that resolve to a *different* repository than
+    ``root``.
+    """
+    names = _repo_names(decl)
+    if not names or root is None:
+        return names
+    try:
+        root_resolved = root.resolve()
+    except OSError:
+        return names
+    external: list[str] = []
+    for name in names:
+        try:
+            candidate = (root.parent / name).resolve()
+        except OSError:
+            external.append(name)
+            continue
+        if candidate == root_resolved:
+            # This repo. Not external.
+            continue
+        external.append(name)
+    return external
+
+
 @dataclass
 class RequirementDecl:
     requirement_id: str
@@ -303,6 +338,7 @@ def compute_diff(
     referenced: list[RequirementRef],
     external_referenced: dict[str, set[str]] | None = None,
     available_repos: set[str] | None = None,
+    root: Path | None = None,
 ) -> tuple[
     list[RequirementDecl],
     list[RequirementRef],
@@ -367,7 +403,7 @@ def compute_diff(
         if d.requirement_id in referenced_ids:
             continue
 
-        repo_names = _repo_names(d)
+        repo_names = _external_repo_names(d, root)
         if repo_names:
             if d.requirement_id in external_referenced:
                 external.append(d)
@@ -548,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         orphans, phantoms, external, unverified, unnamespaced, informal = compute_diff(
-            declared, referenced, external_found, available_repos
+            declared, referenced, external_found, available_repos, root
         )
 
         report = AuditReport(

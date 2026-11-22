@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: spec
 date: 2026-10-19
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-22
 superseded_by: null
 blocks_on: []
 topic: substrate-otel
@@ -20,12 +20,41 @@ review:
   - 2026-10-19 v5: oneiric-specialist (3 P0, 0 P1, 0 P2 — DuckDB 1.5.6 verification)
   - 2026-10-19 v6: akosha-specialist (3 P1, 4 P2, 1 P3 — akosha-codebase wiring)
   - 2026-10-19 v7: pending (post-draft 1-agent pass)
+  - 2026-11-22: complete — implementation verified against the tree
   - 2026-10-20 v7-rebaseline: DuckDB 2.0.0-dev re-verification (0 drift, 3 exception-type corrections, 1 new finding — see §5.1a)
 ---
 
 # Bodai OTel Substrate — v7
 
-**Status:** Approved design contract (`kind: spec`, `status: active`); supersedes v6 (`.archive/2026-10-19-bodai-substrate-otel-v6.md`), v5, v4, v3, v2, and v1.
+**Status:** Approved design contract (`kind: spec`, `status: complete`); supersedes v6 (`.archive/2026-10-19-bodai-substrate-otel-v6.md`), v5, v4, v3, v2, and v1.
+
+> **Note — 2026-11-22 (status corrected to `complete`).** The implementation
+> is shipped and live, and the spec said so only in a note dated 2026-10-28
+> while its frontmatter still read `status: active`. Verified against the
+> tree: `oneiric/adapters/vector/duckdb_hot_store.py:78` creates
+> `spans_substrate` with the exact `idx_spans_selector_task_class_outcome`
+> index on `(selector, task_class, outcome, received_at_unix_nano DESC)`
+> that §5.1 specifies; akosha carries `observability/otlp_receiver.py`,
+> `heartbeat_watcher.py`, `canary_watcher.py`, `otel_retention_tools.py` and
+> the `_dlq_rows` machinery; `akosha/settings/akosha.yaml:228` ships
+> `trace_ingester_poller: false`, matching the gating note below.
+>
+> The status is `complete` rather than `shipped` for two reasons. First, this
+> spec is the Authority Matrix's "Bodai-wide observability surface", and
+> `docs/decisions/2026-10-18-archive-completed-plans.md` rule 5 forbids
+> archiving a plan the Authority Matrix still points at. Second, three
+> corrections are still open: §1.1 and the §5.1 DDL footer both attest
+> DuckDB `2.0.0.dev2610192346`, but the current pin is
+> `duckdb==2.1.0.dev2610310630` (`oneiric/uv.lock:1272-1273`) — and §1.1
+> itself states the rule it breaks ("the footer names that version by
+> reading the lock rather than by hardcoding it"). §5.1's location for the
+> added DDL (`duckdb_hot_store.py:130-185`) is now `:57-145` with
+> `CREATE TABLE IF NOT EXISTS spans_substrate` at `:78`, and
+> the `trace_ingester_poller` key in akosha's settings is now at line 228.
+>
+> §7's review log ends at "2026-10-20 v7-rebaseline" with
+> "2026-10-19 v7: pending (post-draft 1-agent pass)". That pending pass is
+> the natural place to close the version drift above.
 
 > **Note — 2026-11-07.** This spec's implementation plan
 > (`docs/plans/2026-10-19-bodai-substrate-otel-v7-implementation.md`, 12 tasks,

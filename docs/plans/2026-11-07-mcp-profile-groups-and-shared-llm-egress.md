@@ -182,17 +182,25 @@ Live inventory, 2026-11-07 (streamable-HTTP handshake + `tools/list`):
 | oneiric | 8681 | 18 | 10,007 |
 | **Total** | | **496** | **331,603** |
 
+> **Re-measured 2026-11-22 — the table above is stale.** From the checked-in
+> live snapshot `tests/fixtures/mcp_surface/tools_list.json`:
+> mahavishnu **178**, session-buddy **226**, crackerjack 53, akosha 39,
+> oneiric 18 — **514** total, 483 distinct. mahavishnu alone grew from 161
+> to 178 and session-buddy from 225 to 226. Every count in this section
+> that reads 496 should be read as 514, and the two that read 161 and 225 as
+> 178 and 226.
+
 15 tool names collide across servers (`discover_tools`, `get_health`,
 `get_liveness`, `get_readiness`, `health_check_all`, `search_code`,
 `wait_for_dependency`, …) — which is why any single-entry namespace needs a
 prefix, and why the prefix breaks the contract.
 
-Aggregation delivers the same 496 schemas to the prompt either way, plus
+Aggregation delivers the same schemas to the prompt either way, plus
 ~12 KB of extra prefix text. Only **subsetting** reduces it.
 
 ### 4.4 The tool-profile gating already exists and is switched off
 
-`mahavishnu/mcp/tools/profiles.py` gates 153 of mahavishnu's tools behind
+`mahavishnu/mcp/tools/profiles.py` gates mahavishnu's tools behind
 `MAHAVISHNU_TOOL_PROFILE`. Measured against the production entry point
 (`build_mahavishnu_mcp_server`):
 
@@ -201,6 +209,15 @@ Aggregation delivers the same 496 schemas to the prompt either way, plus
 | `full` | 168 (161 live) |
 | `standard` | 109 |
 | `minimal` | 58 |
+
+> **Re-measured 2026-11-22 — the profile table above is stale, and its
+> shape has changed.** `profiles.py` now defines profile *groups* rather
+> than a flat per-tool count: `MINIMAL_REGISTRATIONS` (`:79`),
+> `STANDARD_REGISTRATIONS` (`:101`, built as `MINIMAL +` a list, plus
+> `_register_capability_tools` appended at `:129`) and the `FULL` group.
+> None of 153 / 168 / 109 / 58 matches the tree. The live `full` surface is
+> **178**. The plan should be re-derived from the group definitions rather
+> than from the old per-tool counts.
 
 Every server is launched at `full` — hardcoded in
 `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` (lines 103, 109, 117, 124) and in
@@ -483,6 +500,34 @@ registration table.
 LLM calls through Bifrost under a shared cache bucket, so a repeated prompt
 across servers is served from cache.
 
+> **BLOCKED 2026-11-22 — Phase 5 asks for something the fleet has decided
+> against.** `docs/decisions/2026-11-08-bifrost-cache-layers.md` (active,
+> canonical, last reviewed 2026-11-13) measured the gateway's semantic cache
+> at **0.4% of requests, worth $2.60 a month against a $4,832 bill**, while
+> every consulted request paid an embedding round trip (~950 ms) and 59% of
+> them failed the embedding outright. Its rule 1 is that Claude Code does not
+> use the gateway's response cache, and it couples the absence of
+> `default_cache_key` to a shipped test —
+> `tests/unit/test_bifrost_semantic_cache_config.py:281`
+> (`test_semantic_cache_has_no_default_cache_key`) asserts the plugin does
+> NOT set it.
+>
+> **Implementing this phase as written would break a shipped test.** The task
+> below that says "Set an explicit `default_cache_key`" is therefore not
+> executable; the parenthetical alternative it offers — "or send
+> `x-bf-cache-key` per request" — is the only live path, and it changes the
+> phase's goal from "a shared default bucket" to "a per-request derived
+> bucket".
+>
+> This phase's own cut rule has already fired, by decision rather than by
+> measurement: "If Phase 5's shared-bucket hit rate stays at zero after the
+> env change, ship Phases 1-4 and diagnose the bucket separately — do not
+> gate the profile work on the cache work." The hit rate is known, and it is
+> 0.4%. **The correct action is to drop Phase 5 and ship Phases 1-4**, or to
+> re-aim it at a per-session derived bucket and record why the shared
+> default bucket is not wanted. Do not execute the checklist below as
+> written.
+
 **Tasks**:
 
 - [ ] Extend the `mcp-ctl.sh` server env blocks with the same
@@ -497,8 +542,10 @@ across servers is served from cache.
   servers on one principal, or set `disable_identity_scoping: true` with
   the isolation cost recorded in the decision log. **Default: align the
   principal** — do not weaken scoping to buy a cache.
-- [ ] Set an explicit `default_cache_key` (or send `x-bf-cache-key` per
-  request) — without one, the plugin does not engage at all.
+- [ ] ~~Set an explicit `default_cache_key`~~ — **superseded by
+  `docs/decisions/2026-11-08-bifrost-cache-layers.md`; a shipped test
+  asserts it must NOT be set.** Send `x-bf-cache-key` per request instead,
+  with a bucket derived per session rather than a fleet-wide default.
 - [ ] Add `mahavishnu bifrost cache-report --hours 24` (or extend
   `mahavishnu metrics bifrost`) showing hit rate per bucket, so the
   sharing is observable rather than assumed.

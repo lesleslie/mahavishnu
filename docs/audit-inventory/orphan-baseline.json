@@ -1,0 +1,4342 @@
+{
+  "orphans": [
+    {
+      "file": "examples/pool_monitoring_demo.py",
+      "orphans": [
+        {
+          "symbol": "unsubscribe_from_pool",
+          "kind": "method",
+          "line": 241,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "examples/websocket_client_examples.py",
+      "orphans": [
+        {
+          "symbol": "unsubscribe_from_channel",
+          "kind": "method",
+          "line": 90,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "examples/workflow_monitoring_demo.py",
+      "orphans": [
+        {
+          "symbol": "unsubscribe_from_workflow",
+          "kind": "method",
+          "line": 238,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/acp/server.py",
+      "orphans": [
+        {
+          "symbol": "handle_request",
+          "kind": "method",
+          "line": 298,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/adapters/ai/pydantic_ai_adapter.py",
+      "orphans": [
+        {
+          "symbol": "list_agents",
+          "kind": "method",
+          "line": 846,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/adapters/pgvector_adapter.py",
+      "orphans": [
+        {
+          "symbol": "delete_collection",
+          "kind": "method",
+          "line": 451,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "list_collections",
+          "kind": "method",
+          "line": 473,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/adaptive_rag.py",
+      "orphans": [
+        {
+          "symbol": "get_strategy_stats",
+          "kind": "method",
+          "line": 458,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/app.py",
+      "orphans": [
+        {
+          "symbol": "start_runtime_facts_watcher",
+          "kind": "method",
+          "line": 323,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "start_budget_watchdog",
+          "kind": "method",
+          "line": 503,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "stop_budget_watchdog",
+          "kind": "method",
+          "line": 575,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/approval_manager.py",
+      "orphans": [
+        {
+          "symbol": "get_request",
+          "kind": "method",
+          "line": 262,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "cleanup_expired",
+          "kind": "method",
+          "line": 320,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/auth.py",
+      "orphans": [
+        {
+          "symbol": "create_access_token",
+          "kind": "method",
+          "line": 81,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/backup_recovery.py",
+      "orphans": [
+        {
+          "symbol": "initiate_disaster_recovery",
+          "kind": "method",
+          "line": 560,
+          "added_or_modified": "2026-11-21T15:41:21-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "schedule_regular_backups",
+          "kind": "method",
+          "line": 609,
+          "added_or_modified": "2026-11-21T15:41:21-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "BackupAndRecoveryCLI",
+          "kind": "class",
+          "line": 645,
+          "added_or_modified": "2026-11-21T15:41:21-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/blocker_detection.py",
+      "orphans": [
+        {
+          "symbol": "get_alerts",
+          "kind": "method",
+          "line": 423,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/budget.py",
+      "orphans": [
+        {
+          "symbol": "set_record",
+          "kind": "method",
+          "line": 318,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/budget_watchdog.py",
+      "orphans": [
+        {
+          "symbol": "release_lease",
+          "kind": "method",
+          "line": 122,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "release_lease",
+          "kind": "method",
+          "line": 314,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "InMemoryBudgetStore",
+          "kind": "class",
+          "line": 807,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "release_lease",
+          "kind": "method",
+          "line": 890,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "seed_record",
+          "kind": "method",
+          "line": 903,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cache_manager.py",
+      "orphans": [
+        {
+          "symbol": "set_key",
+          "kind": "method",
+          "line": 383,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_key",
+          "kind": "method",
+          "line": 425,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_namespace",
+          "kind": "method",
+          "line": 467,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "invalidate_pattern",
+          "kind": "method",
+          "line": 484,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_many",
+          "kind": "method",
+          "line": 536,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_many",
+          "kind": "method",
+          "line": 552,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "async_set",
+          "kind": "method",
+          "line": 581,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "async_get",
+          "kind": "method",
+          "line": 608,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "async_delete",
+          "kind": "method",
+          "line": 638,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/config.py",
+      "orphans": [
+        {
+          "symbol": "DistillSettings",
+          "kind": "class",
+          "line": 2661,
+          "added_or_modified": "2026-11-21T06:08:20-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "JotRetrySettings",
+          "kind": "class",
+          "line": 2940,
+          "added_or_modified": "2026-11-21T06:08:20-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/config_validator.py",
+      "orphans": [
+        {
+          "symbol": "check_skill_mcp_drift",
+          "kind": "function",
+          "line": 439,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "ConfigurationWizard",
+          "kind": "class",
+          "line": 465,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_repository",
+          "kind": "method",
+          "line": 472,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_default_config",
+          "kind": "method",
+          "line": 517,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/context.py",
+      "orphans": [
+        {
+          "symbol": "get_default_provider",
+          "kind": "method",
+          "line": 72,
+          "added_or_modified": "2026-11-14T01:08:15-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_default_model",
+          "kind": "method",
+          "line": 80,
+          "added_or_modified": "2026-11-14T01:08:15-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/coordination/executor.py",
+      "orphans": [
+        {
+          "symbol": "sweep_plan",
+          "kind": "method",
+          "line": 171,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_plan_completion",
+          "kind": "method",
+          "line": 237,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/coordination/memory.py",
+      "orphans": [
+        {
+          "symbol": "store_plan_event",
+          "kind": "method",
+          "line": 229,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_coordination_trends",
+          "kind": "method",
+          "line": 308,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "search_semantic",
+          "kind": "method",
+          "line": 370,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_issue_with_memory",
+          "kind": "method",
+          "line": 610,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "update_issue_with_memory",
+          "kind": "method",
+          "line": 619,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "close_issue_with_memory",
+          "kind": "method",
+          "line": 645,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_todo_with_memory",
+          "kind": "method",
+          "line": 656,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "complete_todo_with_memory",
+          "kind": "method",
+          "line": 669,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "check_dependencies_with_memory",
+          "kind": "method",
+          "line": 695,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cost_optimizer.py",
+      "orphans": [
+        {
+          "symbol": "get_optimal_adapter",
+          "kind": "method",
+          "line": 563,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_strategy_for_task_type",
+          "kind": "method",
+          "line": 652,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_budget",
+          "kind": "method",
+          "line": 666,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_all_budgets",
+          "kind": "method",
+          "line": 740,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "delete_budget",
+          "kind": "method",
+          "line": 744,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cross_repo_aggregator.py",
+      "orphans": [
+        {
+          "symbol": "aggregate_with_filter",
+          "kind": "method",
+          "line": 274,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "aggregate_by_priority",
+          "kind": "method",
+          "line": 337,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "aggregate_by_tag",
+          "kind": "method",
+          "line": 351,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "aggregate_by_role",
+          "kind": "method",
+          "line": 366,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_repos_needing_attention",
+          "kind": "method",
+          "line": 443,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cross_repo_blocker.py",
+      "orphans": [
+        {
+          "symbol": "get_critical_blockers",
+          "kind": "method",
+          "line": 290,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_escalation_candidates",
+          "kind": "method",
+          "line": 311,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resolve_blocker",
+          "kind": "method",
+          "line": 337,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_blocking_summary",
+          "kind": "method",
+          "line": 371,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_cross_repo_blockers",
+          "kind": "method",
+          "line": 401,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_stats",
+          "kind": "method",
+          "line": 446,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cross_repo_filter.py",
+      "orphans": [
+        {
+          "symbol": "get_available_filters",
+          "kind": "method",
+          "line": 452,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/cross_repo_search.py",
+      "orphans": [
+        {
+          "symbol": "suggest_completions",
+          "kind": "method",
+          "line": 465,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/database.py",
+      "orphans": [
+        {
+          "symbol": "get_dsn",
+          "kind": "method",
+          "line": 86,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/db_migrations.py",
+      "orphans": [
+        {
+          "symbol": "rollback_migration",
+          "kind": "method",
+          "line": 285,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_dependencies",
+          "kind": "method",
+          "line": 422,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "migrate_to_version",
+          "kind": "method",
+          "line": 437,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_migration_history",
+          "kind": "method",
+          "line": 461,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/dead_letter_queue.py",
+      "orphans": [
+        {
+          "symbol": "archive_task",
+          "kind": "method",
+          "line": 842,
+          "added_or_modified": "2026-11-12T20:32:10-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_all",
+          "kind": "method",
+          "line": 920,
+          "added_or_modified": "2026-11-12T20:32:10-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/dependency_graph.py",
+      "orphans": [
+        {
+          "symbol": "update_edge_status",
+          "kind": "method",
+          "line": 294,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_dependency_tree",
+          "kind": "method",
+          "line": 533,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_transitive_dependencies",
+          "kind": "method",
+          "line": 566,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_transitive_dependents",
+          "kind": "method",
+          "line": 586,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_all_edges",
+          "kind": "method",
+          "line": 614,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_dependency_graph",
+          "kind": "function",
+          "line": 683,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/dependency_manager.py",
+      "orphans": [
+        {
+          "symbol": "clear_handlers",
+          "kind": "method",
+          "line": 120,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "update_task_status",
+          "kind": "method",
+          "line": 194,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_dependent_tasks",
+          "kind": "method",
+          "line": 360,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_task_status",
+          "kind": "method",
+          "line": 371,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_dependency_status",
+          "kind": "method",
+          "line": 382,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_next_available_tasks",
+          "kind": "method",
+          "line": 397,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "can_complete_task",
+          "kind": "method",
+          "line": 415,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_completion_candidates",
+          "kind": "method",
+          "line": 431,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_dependency_manager",
+          "kind": "function",
+          "line": 597,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/dependency_visualization.py",
+      "orphans": [
+        {
+          "symbol": "render_dependency_matrix",
+          "kind": "method",
+          "line": 350,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "visualize_dependencies",
+          "kind": "function",
+          "line": 416,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/deployment_manager.py",
+      "orphans": [
+        {
+          "symbol": "promote",
+          "kind": "method",
+          "line": 465,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_deployment_status",
+          "kind": "method",
+          "line": 495,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_active_color",
+          "kind": "method",
+          "line": 514,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_version_history",
+          "kind": "method",
+          "line": 522,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/dlq_integration.py",
+      "orphans": [
+        {
+          "symbol": "get_strategy",
+          "kind": "method",
+          "line": 96,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_statistics",
+          "kind": "method",
+          "line": 377,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/ecosystem.py",
+      "orphans": [
+        {
+          "symbol": "get_startup_commands",
+          "kind": "method",
+          "line": 340,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/ecosystem_status.py",
+      "orphans": [
+        {
+          "symbol": "all_task_classes",
+          "kind": "method",
+          "line": 150,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "AdapterProvider",
+          "kind": "class",
+          "line": 276,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/embedding_cache.py",
+      "orphans": [
+        {
+          "symbol": "get_batch_or_compute",
+          "kind": "method",
+          "line": 516,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_l1",
+          "kind": "method",
+          "line": 587,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_l2",
+          "kind": "method",
+          "line": 597,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/embeddings_oneiric.py",
+      "orphans": [
+        {
+          "symbol": "embed_single",
+          "kind": "method",
+          "line": 275,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_provider_info",
+          "kind": "method",
+          "line": 287,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/errors.py",
+      "orphans": [
+        {
+          "symbol": "ContainerDaemonUnavailable",
+          "kind": "class",
+          "line": 1199,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "AppleContainerUnsupported",
+          "kind": "class",
+          "line": 1210,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "GoalTeamNotFoundError",
+          "kind": "class",
+          "line": 1305,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_contextual_help",
+          "kind": "function",
+          "line": 1422,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "format_error_for_cli",
+          "kind": "function",
+          "line": 1454,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_error_from_exception",
+          "kind": "function",
+          "line": 1480,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "task_create_validation",
+          "kind": "method",
+          "line": 1519,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "database_connection_failed",
+          "kind": "method",
+          "line": 1558,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "search_failed",
+          "kind": "method",
+          "line": 1581,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "config_file_error",
+          "kind": "method",
+          "line": 1601,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "webhook_failed",
+          "kind": "method",
+          "line": 1620,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "prefect_flow_failed",
+          "kind": "method",
+          "line": 1646,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "agno_agent_failed",
+          "kind": "method",
+          "line": 1690,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "agno_llm_error",
+          "kind": "method",
+          "line": 1712,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "adapter_init_failed",
+          "kind": "method",
+          "line": 1734,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "workflow_step_failed",
+          "kind": "method",
+          "line": 1764,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "goal_team_creation_failed",
+          "kind": "method",
+          "line": 1796,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "goal_too_short",
+          "kind": "method",
+          "line": 1818,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "goal_too_long",
+          "kind": "method",
+          "line": 1836,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "learning_feedback_failed",
+          "kind": "method",
+          "line": 1854,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "MarkdownWatcherDiedError",
+          "kind": "class",
+          "line": 2162,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/eval/loaders/jsonl.py",
+      "orphans": [
+        {
+          "symbol": "JsonlDatasetLoader",
+          "kind": "class",
+          "line": 25,
+          "added_or_modified": "2026-11-06T19:25:48-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/eval/scorers/exact_match.py",
+      "orphans": [
+        {
+          "symbol": "ExactMatchScorer",
+          "kind": "class",
+          "line": 19,
+          "added_or_modified": "2026-11-06T19:25:48-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/event_store.py",
+      "orphans": [
+        {
+          "symbol": "get_events_by_correlation",
+          "kind": "method",
+          "line": 503,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_events_by_type",
+          "kind": "method",
+          "line": 546,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "iter_all_events",
+          "kind": "method",
+          "line": 588,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/events/compatibility.py",
+      "orphans": [
+        {
+          "symbol": "check_compatibility",
+          "kind": "method",
+          "line": 43,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_version_transition",
+          "kind": "method",
+          "line": 81,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_policy_summary",
+          "kind": "method",
+          "line": 105,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/events/envelope.py",
+      "orphans": [
+        {
+          "symbol": "bump_patch",
+          "kind": "method",
+          "line": 102,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "bump_minor",
+          "kind": "method",
+          "line": 106,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "bump_major",
+          "kind": "method",
+          "line": 110,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/events/schema_registry.py",
+      "orphans": [
+        {
+          "symbol": "SchemaError",
+          "kind": "class",
+          "line": 20,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "is_registered",
+          "kind": "method",
+          "line": 145,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_schema",
+          "kind": "method",
+          "line": 150,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/evidence_store.py",
+      "orphans": [
+        {
+          "symbol": "store_evidence",
+          "kind": "method",
+          "line": 24,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "prune_expired",
+          "kind": "method",
+          "line": 131,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/external_issue_importer.py",
+      "orphans": [
+        {
+          "symbol": "parse_gitlab_issue",
+          "kind": "method",
+          "line": 253,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_all_mappings",
+          "kind": "method",
+          "line": 436,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_mappings",
+          "kind": "method",
+          "line": 444,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/fix_orchestrator.py",
+      "orphans": [
+        {
+          "symbol": "to_crackerjack_report",
+          "kind": "method",
+          "line": 102,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "from_crackerjack_report",
+          "kind": "method",
+          "line": 143,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/goal_team_metrics.py",
+      "orphans": [
+        {
+          "symbol": "set_active_teams",
+          "kind": "method",
+          "line": 525,
+          "added_or_modified": "2026-11-15T11:40:50-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "decrement_active_teams",
+          "kind": "method",
+          "line": 542,
+          "added_or_modified": "2026-11-15T11:40:50-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_user_feedback",
+          "kind": "method",
+          "line": 647,
+          "added_or_modified": "2026-11-15T11:40:50-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_learning_success_rate",
+          "kind": "method",
+          "line": 661,
+          "added_or_modified": "2026-11-15T11:40:50-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/health.py",
+      "orphans": [
+        {
+          "symbol": "DependencyTimeoutError",
+          "kind": "class",
+          "line": 402,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "DependencyUnavailableError",
+          "kind": "class",
+          "line": 413,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/health_integration.py",
+      "orphans": [
+        {
+          "symbol": "stop_periodic_checks",
+          "kind": "method",
+          "line": 712,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_health_summary",
+          "kind": "method",
+          "line": 726,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_adapter_health",
+          "kind": "method",
+          "line": 754,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/load_testing.py",
+      "orphans": [
+        {
+          "symbol": "is_regression_with_threshold",
+          "kind": "method",
+          "line": 224,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_last_result",
+          "kind": "method",
+          "line": 519,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_summary",
+          "kind": "method",
+          "line": 600,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_baselines",
+          "kind": "method",
+          "line": 621,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_baseline",
+          "kind": "method",
+          "line": 629,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_benchmark_from_json",
+          "kind": "method",
+          "line": 660,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/merge_to_main.py",
+      "orphans": [
+        {
+          "symbol": "write_review_state",
+          "kind": "function",
+          "line": 143,
+          "added_or_modified": "2026-11-22T03:01:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "make_review_state",
+          "kind": "function",
+          "line": 180,
+          "added_or_modified": "2026-11-22T03:01:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/metrics_collector.py",
+      "orphans": [
+        {
+          "symbol": "record_execution_start",
+          "kind": "method",
+          "line": 183,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_execution_end",
+          "kind": "method",
+          "line": 225,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_adapter_attempt",
+          "kind": "method",
+          "line": 291,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_task_type_stats",
+          "kind": "method",
+          "line": 450,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/monitoring.py",
+      "orphans": [
+        {
+          "symbol": "DashboardConfig",
+          "kind": "class",
+          "line": 54,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_panel",
+          "kind": "method",
+          "line": 62,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "to_grafana_json",
+          "kind": "method",
+          "line": 73,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "register_notification_channel",
+          "kind": "method",
+          "line": 260,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_rule",
+          "kind": "method",
+          "line": 264,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "remove_rule",
+          "kind": "method",
+          "line": 267,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "enable_rule",
+          "kind": "method",
+          "line": 270,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "disable_rule",
+          "kind": "method",
+          "line": 274,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resolve_alert",
+          "kind": "method",
+          "line": 293,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_alert",
+          "kind": "method",
+          "line": 297,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_rule_alerts",
+          "kind": "method",
+          "line": 300,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "evaluate_rules",
+          "kind": "method",
+          "line": 303,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "EmailNotificationChannel",
+          "kind": "class",
+          "line": 644,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "SlackNotificationChannel",
+          "kind": "class",
+          "line": 698,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "PagerDutyNotificationChannel",
+          "kind": "class",
+          "line": 761,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "to_prometheus",
+          "kind": "method",
+          "line": 842,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "MetricsExporter",
+          "kind": "class",
+          "line": 879,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_counter",
+          "kind": "method",
+          "line": 891,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_gauge",
+          "kind": "method",
+          "line": 899,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "observe_histogram",
+          "kind": "method",
+          "line": 907,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_metric_names",
+          "kind": "method",
+          "line": 922,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "export_prometheus",
+          "kind": "method",
+          "line": 928,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "ComponentHealthChecker",
+          "kind": "class",
+          "line": 941,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "register_check",
+          "kind": "method",
+          "line": 952,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_overall_status",
+          "kind": "method",
+          "line": 991,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/multi_repo_coordinator.py",
+      "orphans": [
+        {
+          "symbol": "rollback_plan",
+          "kind": "method",
+          "line": 418,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_sync_states",
+          "kind": "method",
+          "line": 449,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_all_plans",
+          "kind": "method",
+          "line": 511,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/nlp_parser.py",
+      "orphans": [
+        {
+          "symbol": "to_task_request",
+          "kind": "method",
+          "line": 76,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "is_confident",
+          "kind": "method",
+          "line": 83,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/observability.py",
+      "orphans": [
+        {
+          "symbol": "MockTraceProvider",
+          "kind": "class",
+          "line": 185,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "MockMeterProvider",
+          "kind": "class",
+          "line": 190,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_debug",
+          "kind": "method",
+          "line": 547,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_warning",
+          "kind": "method",
+          "line": 565,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_critical",
+          "kind": "method",
+          "line": 583,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_observability_manager",
+          "kind": "function",
+          "line": 1824,
+          "added_or_modified": "2026-11-16T00:52:12-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/oneiric_client.py",
+      "orphans": [
+        {
+          "symbol": "from_pb2",
+          "kind": "method",
+          "line": 122,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resolve_adapter",
+          "kind": "method",
+          "line": 355,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "send_heartbeat",
+          "kind": "method",
+          "line": 375,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/output_formatter.py",
+      "orphans": [
+        {
+          "symbol": "is_verbose",
+          "kind": "method",
+          "line": 199,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_status_color",
+          "kind": "method",
+          "line": 207,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_priority_indicator",
+          "kind": "method",
+          "line": 211,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "format_duration",
+          "kind": "method",
+          "line": 215,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "format_timestamp",
+          "kind": "method",
+          "line": 235,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "format_task_detail",
+          "kind": "method",
+          "line": 542,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_warning",
+          "kind": "method",
+          "line": 584,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_info",
+          "kind": "method",
+          "line": 590,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_debug",
+          "kind": "method",
+          "line": 596,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_header",
+          "kind": "method",
+          "line": 602,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_panel",
+          "kind": "method",
+          "line": 609,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_rule",
+          "kind": "method",
+          "line": 632,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_columns",
+          "kind": "method",
+          "line": 652,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/pattern_detection.py",
+      "orphans": [
+        {
+          "symbol": "match_task_to_patterns",
+          "kind": "method",
+          "line": 298,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/permissions.py",
+      "orphans": [
+        {
+          "symbol": "get_user_permissions",
+          "kind": "method",
+          "line": 212,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "filter_repos_by_permission",
+          "kind": "method",
+          "line": 232,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "refresh_token",
+          "kind": "method",
+          "line": 307,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/process_pool_executor.py",
+      "orphans": [
+        {
+          "symbol": "get_process_pool",
+          "kind": "function",
+          "line": 207,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/progress_tracker.py",
+      "orphans": [
+        {
+          "symbol": "cancel_task",
+          "kind": "method",
+          "line": 442,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "start_spinner",
+          "kind": "method",
+          "line": 460,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "stop_spinner",
+          "kind": "method",
+          "line": 475,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_elapsed_time",
+          "kind": "method",
+          "line": 539,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_completed",
+          "kind": "method",
+          "line": 555,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "track_operation",
+          "kind": "method",
+          "line": 622,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/quality_gate_manager.py",
+      "orphans": [
+        {
+          "symbol": "remove_rule",
+          "kind": "method",
+          "line": 226,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "enable_rule",
+          "kind": "method",
+          "line": 256,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "disable_rule",
+          "kind": "method",
+          "line": 272,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "run_checks_for_repos",
+          "kind": "method",
+          "line": 471,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_quality_summary",
+          "kind": "method",
+          "line": 490,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/query_optimizer.py",
+      "orphans": [
+        {
+          "symbol": "to_sql",
+          "kind": "method",
+          "line": 148,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_recommendation",
+          "kind": "method",
+          "line": 332,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "is_full_table_scan",
+          "kind": "method",
+          "line": 489,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_query_stats",
+          "kind": "method",
+          "line": 592,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_slow_queries",
+          "kind": "method",
+          "line": 609,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/rate_limit_tools.py",
+      "orphans": [
+        {
+          "symbol": "get_global_limiter",
+          "kind": "function",
+          "line": 28,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_tool_rate_limit_stats",
+          "kind": "function",
+          "line": 161,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_all_rate_limit_stats",
+          "kind": "function",
+          "line": 182,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_tool_stats",
+          "kind": "function",
+          "line": 201,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/rate_limiting.py",
+      "orphans": [
+        {
+          "symbol": "limit_task_create",
+          "kind": "function",
+          "line": 184,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "limit_task_search",
+          "kind": "function",
+          "line": 189,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "limit_webhook",
+          "kind": "function",
+          "line": 194,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "limit_api_general",
+          "kind": "function",
+          "line": 199,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "limit_embedding",
+          "kind": "function",
+          "line": 204,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "limit_nlp",
+          "kind": "function",
+          "line": 209,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/repo_manager.py",
+      "orphans": [
+        {
+          "symbol": "get_all_paths",
+          "kind": "method",
+          "line": 135,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_repos_exist",
+          "kind": "method",
+          "line": 287,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_manifest",
+          "kind": "method",
+          "line": 304,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/repositories/documents.py",
+      "orphans": [
+        {
+          "symbol": "get_document_by_key",
+          "kind": "method",
+          "line": 276,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "list_documents",
+          "kind": "method",
+          "line": 366,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/repositories/embeddings.py",
+      "orphans": [
+        {
+          "symbol": "list_embeddings",
+          "kind": "method",
+          "line": 210,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/repositories/runs.py",
+      "orphans": [
+        {
+          "symbol": "get_latest_run_for_task",
+          "kind": "method",
+          "line": 456,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_next_run_number",
+          "kind": "method",
+          "line": 491,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/repositories/tasks.py",
+      "orphans": [
+        {
+          "symbol": "get_task_by_external_id",
+          "kind": "method",
+          "line": 333,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "delete_task",
+          "kind": "method",
+          "line": 675,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/resilience.py",
+      "orphans": [
+        {
+          "symbol": "DependencyProfile",
+          "kind": "class",
+          "line": 104,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_resilience_metrics",
+          "kind": "function",
+          "line": 211,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resilient_workflow_execution",
+          "kind": "method",
+          "line": 1121,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resilient_repo_operation",
+          "kind": "method",
+          "line": 1138,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "start_monitoring_service",
+          "kind": "method",
+          "line": 1151,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "stop_monitoring_service",
+          "kind": "method",
+          "line": 1177,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/resilient_embeddings.py",
+      "orphans": [
+        {
+          "symbol": "generate_batch_embeddings",
+          "kind": "method",
+          "line": 510,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/routing_metrics_persistence.py",
+      "orphans": [
+        {
+          "symbol": "write_execution",
+          "kind": "method",
+          "line": 148,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_execution",
+          "kind": "method",
+          "line": 231,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "write_routing_decision",
+          "kind": "method",
+          "line": 462,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "write_cost",
+          "kind": "method",
+          "line": 519,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/secrets_scanner.py",
+      "orphans": [
+        {
+          "symbol": "SecretRedactor",
+          "kind": "class",
+          "line": 465,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "redact_file",
+          "kind": "method",
+          "line": 501,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/secure_logging.py",
+      "orphans": [
+        {
+          "symbol": "get_secure_logger",
+          "kind": "function",
+          "line": 502,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "redact_credentials",
+          "kind": "function",
+          "line": 518,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/skill_registry.py",
+      "orphans": [
+        {
+          "symbol": "execute_rollback",
+          "kind": "method",
+          "line": 83,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "deprecate",
+          "kind": "method",
+          "line": 121,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "evidence_history_preserved",
+          "kind": "method",
+          "line": 134,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/slo.py",
+      "orphans": [
+        {
+          "symbol": "SLOCalculator",
+          "kind": "class",
+          "line": 151,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "freshness_slo",
+          "kind": "method",
+          "line": 155,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "polling_success_slo",
+          "kind": "method",
+          "line": 215,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "availability_slo",
+          "kind": "method",
+          "line": 253,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "check_slo_threshold",
+          "kind": "function",
+          "line": 362,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "generate_slo_report",
+          "kind": "function",
+          "line": 396,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_poll",
+          "kind": "function",
+          "line": 492,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_reindex",
+          "kind": "function",
+          "line": 507,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_event_published",
+          "kind": "function",
+          "line": 522,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_event_delivered",
+          "kind": "function",
+          "line": 531,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_service_up",
+          "kind": "function",
+          "line": 550,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/state_backends/mcp.py",
+      "orphans": [
+        {
+          "symbol": "persist_workflow",
+          "kind": "method",
+          "line": 294,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "persist_approval",
+          "kind": "method",
+          "line": 324,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/statistical_router.py",
+      "orphans": [
+        {
+          "symbol": "get_preference_chain",
+          "kind": "method",
+          "line": 120,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_confidence_interval_width",
+          "kind": "method",
+          "line": 404,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "start_ab_test",
+          "kind": "method",
+          "line": 442,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "evaluate_ab_test",
+          "kind": "method",
+          "line": 497,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "complete_ab_test",
+          "kind": "method",
+          "line": 541,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_preference_order",
+          "kind": "method",
+          "line": 643,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/sync_coordinator.py",
+      "orphans": [
+        {
+          "symbol": "batch_reject",
+          "kind": "method",
+          "line": 331,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "detect_conflicts",
+          "kind": "method",
+          "line": 402,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "resolve_conflict",
+          "kind": "method",
+          "line": 414,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_pending_items",
+          "kind": "method",
+          "line": 452,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_approved_items",
+          "kind": "method",
+          "line": 462,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_sync_summary",
+          "kind": "method",
+          "line": 472,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_audit.py",
+      "orphans": [
+        {
+          "symbol": "log_task_updated",
+          "kind": "method",
+          "line": 196,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_deleted",
+          "kind": "method",
+          "line": 210,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_assigned",
+          "kind": "method",
+          "line": 228,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_started",
+          "kind": "method",
+          "line": 246,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_completed",
+          "kind": "method",
+          "line": 263,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_cancelled",
+          "kind": "method",
+          "line": 284,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_blocked",
+          "kind": "method",
+          "line": 301,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_task_unblocked",
+          "kind": "method",
+          "line": 326,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_quality_gate_result",
+          "kind": "method",
+          "line": 340,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_worktree_created",
+          "kind": "method",
+          "line": 368,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_worktree_removed",
+          "kind": "method",
+          "line": 383,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_quality_gate_passed",
+          "kind": "method",
+          "line": 397,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_quality_gate_failed",
+          "kind": "method",
+          "line": 415,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_access_denied",
+          "kind": "method",
+          "line": 443,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "log_validation_failure",
+          "kind": "method",
+          "line": 467,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_task_history",
+          "kind": "method",
+          "line": 548,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_user_activity",
+          "kind": "method",
+          "line": 586,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_task_audit_logger",
+          "kind": "function",
+          "line": 670,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_dashboard.py",
+      "orphans": [
+        {
+          "symbol": "clear_task",
+          "kind": "method",
+          "line": 206,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "add_binding",
+          "kind": "method",
+          "line": 239,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_bindings_for_mode",
+          "kind": "method",
+          "line": 247,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "select_task",
+          "kind": "method",
+          "line": 336,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "refresh",
+          "kind": "method",
+          "line": 347,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "handle_key",
+          "kind": "method",
+          "line": 351,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_theme",
+          "kind": "method",
+          "line": 475,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_bindings",
+          "kind": "method",
+          "line": 483,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_metrics.py",
+      "orphans": [
+        {
+          "symbol": "record_task_started",
+          "kind": "method",
+          "line": 223,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_task_cancelled",
+          "kind": "method",
+          "line": 254,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_task_blocked",
+          "kind": "method",
+          "line": 267,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_task_unblocked",
+          "kind": "method",
+          "line": 281,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_quality_gate_passed",
+          "kind": "method",
+          "line": 297,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_quality_gate_failed",
+          "kind": "method",
+          "line": 307,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_task_error",
+          "kind": "method",
+          "line": 319,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_validation_failure",
+          "kind": "method",
+          "line": 330,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_webhook_verified",
+          "kind": "method",
+          "line": 341,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_webhook_rejected",
+          "kind": "method",
+          "line": 345,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_audit_event",
+          "kind": "method",
+          "line": 355,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_models.py",
+      "orphans": [
+        {
+          "symbol": "to_tsquery_format",
+          "kind": "method",
+          "line": 495,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_notifications.py",
+      "orphans": [
+        {
+          "symbol": "deactivate",
+          "kind": "method",
+          "line": 162,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_updated",
+          "kind": "method",
+          "line": 319,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_deleted",
+          "kind": "method",
+          "line": 350,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_completed",
+          "kind": "method",
+          "line": 373,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_failed",
+          "kind": "method",
+          "line": 396,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_blocked",
+          "kind": "method",
+          "line": 424,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "emit_task_unblocked",
+          "kind": "method",
+          "line": 452,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_subscription_count",
+          "kind": "method",
+          "line": 475,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_all",
+          "kind": "method",
+          "line": 483,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_ordering.py",
+      "orphans": [
+        {
+          "symbol": "get_ordered_task_ids",
+          "kind": "method",
+          "line": 140,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_requirements.py",
+      "orphans": [
+        {
+          "symbol": "matches_capabilities",
+          "kind": "method",
+          "line": 77,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "count_preferred_matches",
+          "kind": "method",
+          "line": 89,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_stats",
+          "kind": "method",
+          "line": 239,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_router.py",
+      "orphans": [
+        {
+          "symbol": "WorkflowState",
+          "kind": "class",
+          "line": 180,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "set_registry",
+          "kind": "method",
+          "line": 647,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_adapter_statistics",
+          "kind": "method",
+          "line": 1035,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/task_store.py",
+      "orphans": [
+        {
+          "symbol": "get_by_external_id",
+          "kind": "method",
+          "line": 403,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_batch",
+          "kind": "method",
+          "line": 693,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "update_status_batch",
+          "kind": "method",
+          "line": 715,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/team_learning.py",
+      "orphans": [
+        {
+          "symbol": "get_skill_success_rate",
+          "kind": "method",
+          "line": 441,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_intent_stats",
+          "kind": "method",
+          "line": 456,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_mode_stats",
+          "kind": "method",
+          "line": 467,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "import_stats",
+          "kind": "method",
+          "line": 624,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/thompson_router.py",
+      "orphans": [
+        {
+          "symbol": "get_strategy_distribution",
+          "kind": "method",
+          "line": 369,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_stats",
+          "kind": "method",
+          "line": 379,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/unified_orchestrator.py",
+      "orphans": [
+        {
+          "symbol": "UnifiedOrchestrator",
+          "kind": "class",
+          "line": 36,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_adapter_health",
+          "kind": "method",
+          "line": 239,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/vector_search.py",
+      "orphans": [
+        {
+          "symbol": "create_hnsw_index",
+          "kind": "method",
+          "line": 122,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_ivfflat_index",
+          "kind": "method",
+          "line": 162,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "drop_index",
+          "kind": "method",
+          "line": 188,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "delete_embedding",
+          "kind": "method",
+          "line": 275,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "VectorSearch",
+          "kind": "class",
+          "line": 332,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "TaskSimilarity",
+          "kind": "class",
+          "line": 708,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "compute_similarity_matrix",
+          "kind": "method",
+          "line": 714,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "find_duplicates",
+          "kind": "method",
+          "line": 751,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/webhook_handler.py",
+      "orphans": [
+        {
+          "symbol": "handle_gitlab_webhook",
+          "kind": "method",
+          "line": 439,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "extract_repository_info",
+          "kind": "method",
+          "line": 538,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/workflow_state.py",
+      "orphans": [
+        {
+          "symbol": "WorkflowState",
+          "kind": "class",
+          "line": 26,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_audit.py",
+      "orphans": [
+        {
+          "symbol": "log_backup_created",
+          "kind": "method",
+          "line": 539,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_backup.py",
+      "orphans": [
+        {
+          "symbol": "restore_from_backup",
+          "kind": "method",
+          "line": 254,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "cleanup_old_backups",
+          "kind": "method",
+          "line": 295,
+          "added_or_modified": "2026-11-14T02:45:08-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_coordination.py",
+      "orphans": [
+        {
+          "symbol": "start_health_check_loop",
+          "kind": "method",
+          "line": 1054,
+          "added_or_modified": "2026-11-21T23:57:01-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "fetch_worktree_handle",
+          "kind": "method",
+          "line": 1206,
+          "added_or_modified": "2026-11-21T23:57:01-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "remove_worktree_handle",
+          "kind": "method",
+          "line": 1220,
+          "added_or_modified": "2026-11-21T23:57:01-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "list_worktree_handles",
+          "kind": "method",
+          "line": 1245,
+          "added_or_modified": "2026-11-21T23:57:01-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_manager.py",
+      "orphans": [
+        {
+          "symbol": "get_worktree",
+          "kind": "method",
+          "line": 248,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "worktree_exists",
+          "kind": "method",
+          "line": 252,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "abandon_worktree",
+          "kind": "method",
+          "line": 400,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_summary",
+          "kind": "method",
+          "line": 414,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_providers/mock.py",
+      "orphans": [
+        {
+          "symbol": "set_healthy",
+          "kind": "method",
+          "line": 181,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/core/worktree_providers/registry.py",
+      "orphans": [
+        {
+          "symbol": "get_primary_provider",
+          "kind": "method",
+          "line": 186,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/distill/discovery.py",
+      "orphans": [
+        {
+          "symbol": "discover_workflows",
+          "kind": "function",
+          "line": 100,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/distill/llm_usage.py",
+      "orphans": [
+        {
+          "symbol": "record_call",
+          "kind": "method",
+          "line": 200,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/distill/skill_pipeline.py",
+      "orphans": [
+        {
+          "symbol": "record_transition",
+          "kind": "method",
+          "line": 77,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_transition",
+          "kind": "method",
+          "line": 105,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "record_transition",
+          "kind": "method",
+          "line": 139,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/engines/agno_adapter_impl.py",
+      "orphans": [
+        {
+          "symbol": "create_crew",
+          "kind": "method",
+          "line": 2075,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "execute_task_batch",
+          "kind": "method",
+          "line": 2095,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/engines/agno_teams/config.py",
+      "orphans": [
+        {
+          "symbol": "get_member_by_name",
+          "kind": "method",
+          "line": 243,
+          "added_or_modified": "2026-11-14T01:08:15-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/engines/hatchet_adapter_impl.py",
+      "orphans": [
+        {
+          "symbol": "send_approval_event",
+          "kind": "method",
+          "line": 320,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/ingesters/otel_ingester.py",
+      "orphans": [
+        {
+          "symbol": "check_available",
+          "kind": "method",
+          "line": 230,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "encode_batch_async",
+          "kind": "method",
+          "line": 306,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/ingesters/quality_scorer.py",
+      "orphans": [
+        {
+          "symbol": "get_history",
+          "kind": "method",
+          "line": 480,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "check_drift",
+          "kind": "method",
+          "line": 504,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/ingesters/turboquant_compressor.py",
+      "orphans": [
+        {
+          "symbol": "search_pgvector",
+          "kind": "method",
+          "line": 148,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/jot/errors.py",
+      "orphans": [
+        {
+          "symbol": "JotParseError",
+          "kind": "class",
+          "line": 50,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "JotSurfaceThrottledError",
+          "kind": "class",
+          "line": 107,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/auth.py",
+      "orphans": [
+        {
+          "symbol": "redact_from_dict",
+          "kind": "method",
+          "line": 400,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_secret_str",
+          "kind": "method",
+          "line": 420,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/bodai_component_client.py",
+      "orphans": [
+        {
+          "symbol": "query_local_traces",
+          "kind": "method",
+          "line": 115,
+          "added_or_modified": "2026-11-14T10:28:46-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/middleware/auth_context.py",
+      "orphans": [
+        {
+          "symbol": "on_call_tool",
+          "kind": "method",
+          "line": 88,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/protocols/message_bus.py",
+      "orphans": [
+        {
+          "symbol": "set_event_publisher",
+          "kind": "method",
+          "line": 107,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "receive_batch",
+          "kind": "method",
+          "line": 253,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_queue",
+          "kind": "method",
+          "line": 323,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/tool_call_middleware.py",
+      "orphans": [
+        {
+          "symbol": "on_message",
+          "kind": "method",
+          "line": 103,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/tools/capability_tools.py",
+      "orphans": [
+        {
+          "symbol": "register_capability_tools_with_settings",
+          "kind": "function",
+          "line": 420,
+          "added_or_modified": "2026-11-12T20:32:10-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/tools/jot_tools.py",
+      "orphans": [
+        {
+          "symbol": "mahavishnu_jot_list",
+          "kind": "function",
+          "line": 132,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_show",
+          "kind": "function",
+          "line": 145,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_add",
+          "kind": "function",
+          "line": 156,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_edit",
+          "kind": "function",
+          "line": 165,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_done",
+          "kind": "function",
+          "line": 180,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_reopen",
+          "kind": "function",
+          "line": 196,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_vitals",
+          "kind": "function",
+          "line": 212,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_search",
+          "kind": "function",
+          "line": 220,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_drain",
+          "kind": "function",
+          "line": 231,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_dispatch",
+          "kind": "function",
+          "line": 257,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_defer",
+          "kind": "function",
+          "line": 274,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_delete",
+          "kind": "function",
+          "line": 287,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_retry",
+          "kind": "function",
+          "line": 294,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_resurface",
+          "kind": "function",
+          "line": 308,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "mahavishnu_jot_export_markdown",
+          "kind": "function",
+          "line": 328,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/mcp/tools/learning_pipeline_tools.py",
+      "orphans": [
+        {
+          "symbol": "register_learning_tools",
+          "kind": "function",
+          "line": 18,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/messaging/repository_messenger.py",
+      "orphans": [
+        {
+          "symbol": "unsubscribe",
+          "kind": "method",
+          "line": 87,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_unacknowledged_messages",
+          "kind": "method",
+          "line": 274,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "cleanup_expired_messages",
+          "kind": "method",
+          "line": 282,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "verify_message_signature",
+          "kind": "method",
+          "line": 308,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/observability/prometheus_metrics.py",
+      "orphans": [
+        {
+          "symbol": "reset_bifrost_metrics_for_tests",
+          "kind": "function",
+          "line": 279,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "reset_bifrost_metrics_registry_for_tests",
+          "kind": "function",
+          "line": 289,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/manager.py",
+      "orphans": [
+        {
+          "symbol": "pool_queueing_observations",
+          "kind": "method",
+          "line": 1458,
+          "added_or_modified": "2026-11-16T11:02:15-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_message_bus_stats",
+          "kind": "method",
+          "line": 2040,
+          "added_or_modified": "2026-11-16T11:02:15-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/memory_aggregator.py",
+      "orphans": [
+        {
+          "symbol": "get_circuit_breaker_stats",
+          "kind": "method",
+          "line": 270,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/outbox/writer.py",
+      "orphans": [
+        {
+          "symbol": "get_row",
+          "kind": "method",
+          "line": 113,
+          "added_or_modified": "2026-11-07T07:44:40-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/queueing/mmc.py",
+      "orphans": [
+        {
+          "symbol": "expected_number_in_system",
+          "kind": "method",
+          "line": 316,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/queueing/scorer.py",
+      "orphans": [
+        {
+          "symbol": "seconds_since_last_arrival",
+          "kind": "method",
+          "line": 171,
+          "added_or_modified": "2026-11-07T20:02:57-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/pools/websocket/broadcaster.py",
+      "orphans": [
+        {
+          "symbol": "broadcast_pool_scaled",
+          "kind": "method",
+          "line": 91,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_worker_removed",
+          "kind": "method",
+          "line": 174,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_task_assigned",
+          "kind": "method",
+          "line": 231,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_task_completed",
+          "kind": "method",
+          "line": 260,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_pool_closed",
+          "kind": "method",
+          "line": 291,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_learning_metrics",
+          "kind": "method",
+          "line": 398,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_skill_effectiveness",
+          "kind": "method",
+          "line": 432,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_strategy_recommender_metrics",
+          "kind": "method",
+          "line": 466,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_buffer",
+          "kind": "method",
+          "line": 590,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/scaffolding/dependency_graph.py",
+      "orphans": [
+        {
+          "symbol": "check_file_conflicts",
+          "kind": "method",
+          "line": 81,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/scaffolding/extractor.py",
+      "orphans": [
+        {
+          "symbol": "to_pattern_dict",
+          "kind": "method",
+          "line": 31,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "PatternExtractor",
+          "kind": "class",
+          "line": 51,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "register_repo",
+          "kind": "method",
+          "line": 57,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "create_draft_from_project",
+          "kind": "method",
+          "line": 60,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "suggest_patterns",
+          "kind": "method",
+          "line": 111,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/session/checkpoint.py",
+      "orphans": [
+        {
+          "symbol": "get_checkpoint",
+          "kind": "method",
+          "line": 132,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "restore_from_checkpoint",
+          "kind": "method",
+          "line": 136,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "cleanup_checkpoint",
+          "kind": "method",
+          "line": 142,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/session_buddy/auth.py",
+      "orphans": [
+        {
+          "symbol": "is_cross_project_auth_enabled",
+          "kind": "method",
+          "line": 176,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "AuthenticatedSessionBuddyClient",
+          "kind": "class",
+          "line": 185,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "send_authenticated_message",
+          "kind": "method",
+          "line": 204,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "receive_authenticated_message",
+          "kind": "method",
+          "line": 242,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_project_access",
+          "kind": "method",
+          "line": 282,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/session_buddy/integration.py",
+      "orphans": [
+        {
+          "symbol": "SessionBuddyManager",
+          "kind": "class",
+          "line": 321,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "process_repository_for_session_buddy",
+          "kind": "method",
+          "line": 328,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_enhanced_context",
+          "kind": "method",
+          "line": 347,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/settle/merge.py",
+      "orphans": [
+        {
+          "symbol": "reset_runtime_config_from_env",
+          "kind": "function",
+          "line": 377,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "merge_three_way_sync",
+          "kind": "function",
+          "line": 972,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/storage/encrypted_sqlite.py",
+      "orphans": [
+        {
+          "symbol": "restore",
+          "kind": "method",
+          "line": 461,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "EncryptedSQLitePool",
+          "kind": "class",
+          "line": 502,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "validate_encryption_key",
+          "kind": "function",
+          "line": 609,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/task_cli.py",
+      "orphans": [
+        {
+          "symbol": "register_shorthands",
+          "kind": "function",
+          "line": 588,
+          "added_or_modified": "2026-11-21T15:41:21-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "generate_completion_script",
+          "kind": "function",
+          "line": 628,
+          "added_or_modified": "2026-11-21T15:41:21-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/terminal/adapters/base.py",
+      "orphans": [
+        {
+          "symbol": "run_applescript",
+          "kind": "method",
+          "line": 129,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/terminal/manager.py",
+      "orphans": [
+        {
+          "symbol": "set_migration_callback",
+          "kind": "method",
+          "line": 283,
+          "added_or_modified": "2026-11-12T04:21:52-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "launch_sessions_batch",
+          "kind": "method",
+          "line": 390,
+          "added_or_modified": "2026-11-12T04:21:52-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/tools/mermaid_validator/renderer.py",
+      "orphans": [
+        {
+          "symbol": "find_broken_mermaid_blocks",
+          "kind": "function",
+          "line": 427,
+          "added_or_modified": "2026-11-17T09:33:41-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "print_errors",
+          "kind": "function",
+          "line": 445,
+          "added_or_modified": "2026-11-17T09:33:41-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/tui/command_palette.py",
+      "orphans": [
+        {
+          "symbol": "list_by_category",
+          "kind": "method",
+          "line": 225,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_history",
+          "kind": "method",
+          "line": 400,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "clear_history",
+          "kind": "method",
+          "line": 411,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/websocket/integration.py",
+      "orphans": [
+        {
+          "symbol": "get_websocket_status",
+          "kind": "function",
+          "line": 233,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "workflow_completed",
+          "kind": "method",
+          "line": 388,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "workflow_failed",
+          "kind": "method",
+          "line": 394,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "pool_status_changed",
+          "kind": "method",
+          "line": 400,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "worker_status_changed",
+          "kind": "method",
+          "line": 406,
+          "added_or_modified": "2026-11-15T05:57:31-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/websocket/metrics.py",
+      "orphans": [
+        {
+          "symbol": "set_subscriptions",
+          "kind": "method",
+          "line": 393,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "on_broadcast",
+          "kind": "method",
+          "line": 430,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/websocket/server.py",
+      "orphans": [
+        {
+          "symbol": "on_connect",
+          "kind": "method",
+          "line": 236,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "on_disconnect",
+          "kind": "method",
+          "line": 275,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "on_message",
+          "kind": "method",
+          "line": 301,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "get_rate_limit_stats",
+          "kind": "method",
+          "line": 559,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_settle_transition",
+          "kind": "method",
+          "line": 768,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_adapter_registered",
+          "kind": "method",
+          "line": 1033,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_adapter_health_changed",
+          "kind": "method",
+          "line": 1067,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_adapter_enabled",
+          "kind": "method",
+          "line": 1101,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "broadcast_routing_decision",
+          "kind": "method",
+          "line": 1132,
+          "added_or_modified": "2026-11-14T10:11:27-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/workers/base.py",
+      "orphans": [
+        {
+          "symbol": "get_summary",
+          "kind": "method",
+          "line": 109,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/workers/capabilities/_probes.py",
+      "orphans": [
+        {
+          "symbol": "resolve_probe_endpoint",
+          "kind": "function",
+          "line": 198,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "mahavishnu/workers/capabilities/_safe.py",
+      "orphans": [
+        {
+          "symbol": "safe_dict",
+          "kind": "function",
+          "line": 29,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    },
+    {
+      "file": "monitoring/backup_system.py",
+      "orphans": [
+        {
+          "symbol": "EcosystemBackupManager",
+          "kind": "class",
+          "line": 106,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "register_database",
+          "kind": "method",
+          "line": 147,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "schedule_automated_backups",
+          "kind": "method",
+          "line": 825,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "start_scheduler",
+          "kind": "method",
+          "line": 885,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        },
+        {
+          "symbol": "stop_scheduler",
+          "kind": "method",
+          "line": 891,
+          "added_or_modified": "2026-11-07T09:27:34-08:00",
+          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove."
+        }
+      ]
+    }
+  ]
+}

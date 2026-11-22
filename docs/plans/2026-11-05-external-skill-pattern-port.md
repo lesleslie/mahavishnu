@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-11-05
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-22
 superseded_by:
 blocks_on: []
 topic: convergence-control-plane
@@ -106,9 +106,11 @@ are not prerequisites for the control-plane or CLI-demo acceptance tracks.
   for audit gates: each gate is invoked as a `subprocess` against the live
   tree and asserted to produce a known exit-code envelope.
 - `.claude/agents/security-auditor.md` exists only under
-  `.claude/agents/.archive/` and its body is a stub pointing at a
+  `~/.claude/.archive/agents-removed/mahavishnu-project-archive-20261106/`
+  (there is no `.archive/` directory under `.claude/agents/` in this repo)
+  and its body is a stub pointing at a
   `../../AGENTS.md#security--compliance#auditing` anchor that does not
-  exist in the current 70-line `AGENTS.md` (its only matching heading is
+  exist in the current 97-line `AGENTS.md` (its only matching heading is
   `## Security & Configuration Tips` at line 66).
 - The live project security agents are `.claude/agents/api-security-specialist.md`
   and the user-level `authentication-specialist`. Neither requires evidence
@@ -270,21 +272,68 @@ one-line test.
 
 ## 6. Required Code Changes
 
-- [ ] `scripts/audit_doc_drift.py` (new)
-- [ ] `tests/unit/test_audit_doc_drift.py` (new)
-- [ ] `tests/integration/test_ci_gates.py` (extend)
-- [ ] `.claude/skills/security-finding-gate/SKILL.md` (new)
-- [ ] `.claude/agents/api-security-specialist.md` (edit)
-- [ ] `tests/unit/test_security_finding_gate.py` (new)
-- [ ] `docs/decisions/2026-11-05-external-skill-pattern-port.md` (new)
-- [ ] `docs/feature-tracking/2026-11-05-external-skill-pattern-port.md` (new)
-- [ ] `docs/plans/PLAN_INDEX.md` (regenerated)
+- [x] `scripts/audit_doc_drift.py` (new)
+- [x] `tests/unit/test_audit_doc_drift.py` (new)
+- [x] `tests/integration/test_ci_gates.py` (extend)
+- [x] `.claude/skills/security-finding-gate/SKILL.md` (new)
+- [x] `.claude/agents/api-security-specialist.md` (edit)
+- [x] `tests/unit/test_security_finding_gate.py` (new)
+- [x] `docs/decisions/2026-11-05-external-skill-pattern-port.md` (new)
+- [x] `docs/feature-tracking/2026-11-05-external-skill-pattern-port.md` (new)
+- [x] `docs/plans/PLAN_INDEX.md` (regenerated)
+
+**Verified 2026-11-22.** All nine deliverables exist. All nine requirement IDs
+(`REQ-DRIFT-001`..`006`, `REQ-FIND-001`..`003`) are stamped in code. The
+doc-drift gate is exercised by `tests/integration/test_ci_gates.py::test_audit_doc_drift_gate`,
+which runs the script against the checked-in baseline
+(`docs/audit-inventory/doc-drift-baseline.json`) and asserts exit 0, so
+pre-existing drift does not fail the build while new drift does. The two
+new unit suites pass (`tests/unit/test_audit_doc_drift.py` and
+`tests/unit/test_security_finding_gate.py`, 34 tests); the integration gate
+suite passes as a whole (5 tests).
+
+This plan's checklist was stale throughout: it read 0 of 9 checked while every
+deliverable had shipped. The checklist now reflects the tree.
+
+**Phase state, verified 2026-11-22.** Phases 1 and 2 are implemented, wired
+and earning their keep. **Phases 3, 4 and 5 are not implemented**, and Phases
+4 and 5 are partly un-doable in this repo as written:
+
+- Phase 3 (two-axis code review) — no `## Standards` / `## Spec` review
+  surface exists under `.claude/skills/`, `.claude/agents/` or
+  `.claude/commands/`.
+- Phase 4 (fresh-reader bar) — no fresh-reader bar exists in
+  `docs/plans/TEMPLATE.md` or `docs/specs/`, and its named target
+  `frontend-design` lives only in a marketplace plugin, not in this repo.
+- Phase 5 (remaining absorbed patterns) — no `CONSTRAINTS.md` exists;
+  `quality-strategist` is not a repo-local agent and `security-auditor` is
+  archived under `~/.claude/.archive/agents-removed/`, not under
+  `.claude/agents/`.
+
+That tension matters because the plan's own stated purpose is to absorb
+patterns "as code and policy **we control** — rather than installing packs we
+did not write" (§ Purpose). Phases 4 and 5 target exactly the surfaces the
+plan says it does not want. Re-scope them to repo-owned surfaces before
+attempting them; the status stays `partial` until then.
+
+**Two corrections to this plan's own text.** §7's validation row
+"`python scripts/audit_doc_drift.py --json` → exit 0, zero error-severity
+drift" is stale: without `--baseline` the live tree exits 1 with 93 errors.
+The baselined form is the one that exits 0. And §4's "`.claude/agents/
+.security-auditor.md` exists only under `.claude/agents/.archive/`" is wrong —
+there is no `.archive/` directory under `.claude/agents/` in this repo.
+
+**One portability caveat, observed not claimed.**
+`tests/integration/test_ci_gates.py::test_audit_doc_drift_gate` fails when
+run from a git worktree (36 errors, because `audit_doc_drift.py` resolves
+paths relative to `Path.cwd()`) and passes in the main checkout. The gate is
+checkout-dependent.
 
 ## 7. Validation Matrix
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `python scripts/audit_doc_drift.py --json` | exit 0, zero error-severity drift | stdout JSON |
+| `python scripts/audit_doc_drift.py --json` | exit 1 with error-severity drift on the live tree (the baselined form, `--baseline docs/audit-inventory/doc-drift-baseline.json --json`, is the one that exits 0) | stdout JSON |
 | `pytest tests/unit/test_audit_doc_drift.py` | pass | pytest output |
 | `pytest tests/integration/test_ci_gates.py` | pass | pytest output |
 | `pytest tests/unit/test_security_finding_gate.py` | pass | pytest output |
