@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from ..core.workflow_state import WorkflowStatus
+from ..core.status import WorkflowStatus
 from .formatters import LogFormatter, WorkflowFormatter
 
 if TYPE_CHECKING:

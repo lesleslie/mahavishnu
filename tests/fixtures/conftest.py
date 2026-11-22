@@ -88,14 +88,12 @@ try:
     from mahavishnu.core.adapters.base import OrchestratorAdapter
     from mahavishnu.core.app import MahavishnuApp
     from mahavishnu.core.config import MahavishnuSettings
-    from mahavishnu.core.workflow_state import WorkflowState
 
     MAHAVISHNU_AVAILABLE = True
 except ImportError:
     MAHAVISHNU_AVAILABLE = False
     MahavishnuApp = None
     MahavishnuSettings = None
-    WorkflowState = None
     OrchestratorAdapter = None
 
 

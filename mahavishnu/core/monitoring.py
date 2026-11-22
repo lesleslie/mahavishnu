@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 import requests
 
 from ..core.status import HealthStatus as ComponentHealthStatus
-from ..core.workflow_state import WorkflowStatus
+from .status import WorkflowStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -511,7 +511,7 @@ class AlertManager:
         """Check workflow health."""
         try:
             # Check for workflows that have been stuck for too long
-            from ..core.workflow_state import WorkflowStatus
+            from .status import WorkflowStatus
 
             app = self.app
             if app is None:

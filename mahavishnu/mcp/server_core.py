@@ -785,7 +785,7 @@ class FastMCPServer:
             Side effect: none.
             """
             try:
-                from ..core.workflow_state import WorkflowStatus
+                from ..core.status import WorkflowStatus
 
                 # Check if user has permission to list workflows
                 if user_id:

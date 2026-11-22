@@ -262,7 +262,7 @@ async def is_healthy(app: Any) -> bool:
 
 
 async def get_active_workflows(app: Any) -> list[str]:
-    from .workflow_state import WorkflowStatus
+    from .status import WorkflowStatus
 
     workflows = await app.workflow_state_manager.list_workflows(
         status=WorkflowStatus.RUNNING,

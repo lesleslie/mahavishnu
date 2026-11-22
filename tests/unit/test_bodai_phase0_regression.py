@@ -3,7 +3,6 @@
 Validates boundary hardening items from the Bodai I0 checklist:
 - I0.1/I0.2: Task-class-aware routing (no global Prefect-first)
 - I0.5: StateManager persistence (survives restart)
-- I0.6: workflow_state.py deprecation
 - I0.7: Agno memory defaults (NONE, not SQLite)
 - I0.8/I0.9: team_learning de-authorization and TUI read-only
 """
@@ -137,17 +136,6 @@ async def test_state_manager_list_workflows_across_restart(tmp_path: Path) -> No
     listed = await sm2.list_workflows()
     ids = {w["workflow_id"] for w in listed}
     assert ids == {"w1", "w2"}
-
-
-# ── I0.6: workflow_state.py deprecation ────────────────────────────────
-
-
-def test_workflow_state_module_is_deprecated() -> None:
-    """Importing WorkflowState should emit a deprecation warning."""
-    with pytest.warns(DeprecationWarning, match="legacy"):
-        from mahavishnu.core.workflow_state import WorkflowState
-
-        _ = WorkflowState()
 
 
 # ── I0.7: Agno memory defaults ────────────────────────────────────────

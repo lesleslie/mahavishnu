@@ -64,7 +64,30 @@ from mahavishnu.core.repo_models import (
     RepositoryManifest,
     RepositoryMetadata,
 )
-from mahavishnu.core.workflow_state import WorkflowState, WorkflowStatus
+from mahavishnu.core.status import WorkflowStatus
+from mahavishnu.core.task_router import StateManager
+
+
+class _InMemoryStateManager(StateManager):
+    """A ``StateManager`` that keeps its workflow state in memory only.
+
+    ``StateManager`` persists to ``state_dir``; the legacy
+    ``mahavishnu.core.workflow_state.WorkflowState`` this test replaces did
+    not. Overriding the two persistence hooks keeps every Hypothesis
+    example isolated (no state carries over between examples) and keeps the
+    test from writing into the repository's real ``data/workflow_state``
+    directory. The properties under test are about the state transitions,
+    not the on-disk representation.
+
+    req: REQ-GREENBASE-005 — the legacy module is gone; these properties
+    now exercise the canonical live implementation.
+    """
+
+    def _load(self) -> None:
+        return
+
+    def _persist(self) -> None:
+        return
 
 # =============================================================================
 # Helper Strategies
@@ -711,7 +734,7 @@ class TestWorkflowStateProperties:
     @settings(max_examples=30, deadline=None)
     def test_workflow_creation_initializes_state(self, workflow_id, task_name, repos):
         """Test that workflow creation initializes all required fields."""
-        state = WorkflowState()
+        state = _InMemoryStateManager()
         task = {"name": task_name, "description": "test task"}
 
         # Property: Created workflow should have all required fields
@@ -735,7 +758,7 @@ class TestWorkflowStateProperties:
     @settings(max_examples=30, deadline=None)
     def test_workflow_updates_preserve_created_at(self, workflow_id, status, progress):
         """Test that workflow updates preserve creation timestamp."""
-        state = WorkflowState()
+        state = _InMemoryStateManager()
 
         # Create workflow
         workflow = _run(state.create(workflow_id, {"task": "test"}, ["repo1"]))
@@ -760,7 +783,7 @@ class TestWorkflowStateProperties:
         """Test that progress percentage is calculated correctly."""
         assume(completed <= total)
 
-        state = WorkflowState()
+        state = _InMemoryStateManager()
 
         # Create workflow
         _run(state.create(workflow_id, {"task": "test"}, ["repo1"]))
@@ -789,7 +812,7 @@ class TestWorkflowStateProperties:
     @settings(max_examples=20, deadline=None)
     def test_workflow_list_filters_correctly(self, num_workflows, status_filter):
         """Test that workflow list filters by status correctly."""
-        state = WorkflowState()
+        state = _InMemoryStateManager()
 
         # Create workflows with different statuses
         statuses = [

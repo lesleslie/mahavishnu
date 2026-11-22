@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.workflow_state import WorkflowStatus
+from mahavishnu.core.status import WorkflowStatus
 from mahavishnu.shell import shell_commands
 from mahavishnu.shell.shell_commands import errors, ps, sync, top
 

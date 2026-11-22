@@ -56,6 +56,25 @@ def _make_workflow_state_manager(workflow=None, exception=None):
     return mgr
 
 
+def _run_sync_stub(result=None, error=None):
+    """Build a ``run_sync`` replacement that closes the coroutine it is given.
+
+    ``run_sync`` is patched in these tests, so the coroutine that
+    ``workflow_state_manager.get`` produced is never awaited. Closing it
+    keeps Python from reporting "coroutine ... was never awaited".
+
+    # req: REQ-GREENBASE-003
+    """
+
+    def _run(coro):
+        coro.close()
+        if error is not None:
+            raise error
+        return result
+
+    return _run
+
+
 class TestMahavishnuMagicsInit:
     """Test MahavishnuMagics initialization."""
 
@@ -219,7 +238,9 @@ class TestWorkflowMagic:
         magics.set_app(app)
         app.workflow_state_manager = _make_workflow_state_manager(workflow=None)
 
-        with patch("mahavishnu.shell.magics.run_sync", return_value=None):
+        with patch(
+            "mahavishnu.shell.magics.run_sync", side_effect=_run_sync_stub(result=None)
+        ):
             magics.workflow("nonexistent")
         captured = capsys.readouterr()
         assert "Workflow not found: nonexistent" in captured.out
@@ -230,7 +251,9 @@ class TestWorkflowMagic:
         workflow = {"id": "wf-1", "status": "running", "progress": 50}
         app.workflow_state_manager = _make_workflow_state_manager(workflow=workflow)
 
-        with patch("mahavishnu.shell.magics.run_sync", return_value=workflow):
+        with patch(
+            "mahavishnu.shell.magics.run_sync", side_effect=_run_sync_stub(result=workflow)
+        ):
             magics.workflow("wf-1")
         magics.workflow_formatter.format_workflow_detail.assert_called_once_with(
             workflow
@@ -244,7 +267,8 @@ class TestWorkflowMagic:
         )
 
         with patch(
-            "mahavishnu.shell.magics.run_sync", side_effect=RuntimeError("boom")
+            "mahavishnu.shell.magics.run_sync",
+            side_effect=_run_sync_stub(error=RuntimeError("boom")),
         ):
             magics.workflow("wf-1")
         captured = capsys.readouterr()
@@ -258,7 +282,8 @@ class TestWorkflowMagic:
         )
 
         with patch(
-            "mahavishnu.shell.magics.run_sync", return_value={"id": "wf-1"}
+            "mahavishnu.shell.magics.run_sync",
+            side_effect=_run_sync_stub(result={"id": "wf-1"}),
         ) as mock_run:
             magics.workflow("  wf-1  ")
             mock_run.assert_called_once()

@@ -6,7 +6,7 @@ from oneiric.shell import AdminShell, ShellConfig
 
 from ..core.app import MahavishnuApp
 from ..core.async_patterns import run_sync
-from ..core.workflow_state import WorkflowStatus
+from ..core.status import WorkflowStatus
 from .formatters import LogFormatter, RepoFormatter, WorkflowFormatter
 from .magics import MahavishnuMagics
 from .shell_commands import errors, ps, sync, top

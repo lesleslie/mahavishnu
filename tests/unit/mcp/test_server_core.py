@@ -437,7 +437,7 @@ class TestPermissionGatedTools:
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:
         """A valid status string is coerced to the WorkflowStatus enum."""
-        from mahavishnu.core.workflow_state import WorkflowStatus
+        from mahavishnu.core.status import WorkflowStatus
 
         mock_app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
 

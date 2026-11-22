@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from rich.console import Console
 
-from mahavishnu.core.workflow_state import WorkflowStatus
+from mahavishnu.core.status import WorkflowStatus
 from mahavishnu.shell.formatters import (
     LogFormatter,
     RepoFormatter,

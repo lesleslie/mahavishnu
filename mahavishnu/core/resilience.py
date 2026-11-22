@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
 
-from ..core.workflow_state import WorkflowStatus
+from .status import WorkflowStatus
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

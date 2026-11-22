@@ -14,7 +14,7 @@ except ImportError:
 
 from oneiric.shell.formatters import BaseLogFormatter, BaseTableFormatter
 
-from ..core.workflow_state import WorkflowStatus
+from ..core.status import WorkflowStatus
 
 logger = logging.getLogger(__name__)
 
