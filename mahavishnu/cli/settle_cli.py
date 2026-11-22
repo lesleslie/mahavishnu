@@ -8,12 +8,10 @@ a Typer sub-app so they become reachable from the ``mahavishnu`` CLI:
   - ``settle start <run_ref> --worker <id> --task <sig>`` — persist a new
     PROPOSED record (:func:`mahavishnu.settle.persistence.persist_initial`)
 
-Wires 2 of the 3 Group A orphans from
-``docs/feature-tracking/2026-09-06-orphan-sweep.md``. The third —
-``merge_three_way_sync`` — stays orphaned: its current signature takes
-raw ``base/ours/theirs`` strings and the only honest CLI command would
-require a higher-level wrapper that loads the record and iterates
-bindings. That wrapper is deferred until adjacent settle work lands.
+Wires the two supported Group A settle commands from
+``docs/feature-tracking/2026-09-06-orphan-sweep.md``. The internal
+synchronous merge helper is not a CLI surface; async merge orchestration
+remains the canonical path.
 """
 
 from __future__ import annotations

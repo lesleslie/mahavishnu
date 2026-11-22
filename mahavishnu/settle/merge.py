@@ -34,7 +34,6 @@ import shutil
 import tempfile
 import time
 from typing import TYPE_CHECKING, Self
-import warnings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -130,8 +129,8 @@ __all__ = [
     "MergeStrategy",
     "merge_three_way",
     "register_mark_fallback_callback",
-    # NOTE: `merge_three_way_sync` is intentionally absent — deprecated in
-    # Phase 1; kept importable as a shim for backward compat with Phase 0 callers.
+    # The synchronous helper is internal and intentionally absent from this
+    # public export list.
 ]
 
 
@@ -900,11 +899,10 @@ def _merge_three_way_sync_internal(
 ) -> MergeResult:
     """Synchronous variant for CLI / non-asyncio callers (internal).
 
-    Renamed from ``merge_three_way_sync`` in Phase 1; the public name
-    is now a deprecation shim. Threading the new ``strategy`` parameter
-    through this path adds dead code (the public async ``merge_three_way``
-    is the canonical surface), so this internal helper intentionally
-    keeps the Phase 0 ``git merge-file`` semantics unchanged.
+    This internal helper is reserved for synchronous boundaries. Threading
+    the new ``strategy`` parameter through this path adds dead code (the
+    public async ``merge_three_way`` is the canonical surface), so it keeps
+    the existing ``git merge-file`` semantics unchanged.
     """
     # Phase 5 followup (commit pending): same try/finally outcome tracker
     # as the async LINE branch above. Records one sample per call
@@ -969,32 +967,5 @@ def _merge_three_way_sync_internal(
             _record_semantic_duration(start, MergeStrategy.LINE, recorded[0])
 
 
-def merge_three_way_sync(
-    *,
-    base: str,
-    ours: str,
-    theirs: str,
-    label: str = "<anonymous>",
-    git_merge_file: str = "git",
-) -> MergeResult:
-    """Deprecated synchronous variant for CLI / non-asyncio callers.
-
-    .. deprecated::
-        Use the async :func:`merge_three_way` with an explicit
-        ``strategy=MergeStrategy.LINE`` argument instead. The sync
-        surface will be removed after one release cycle of opt-in
-        telemetry (mirrors the ``minimax27`` plan's deprecation pattern).
-    """
-    warnings.warn(
-        "merge_three_way_sync is deprecated; use the async merge_three_way "
-        "with an explicit strategy=MergeStrategy.LINE argument instead.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return _merge_three_way_sync_internal(
-        base=base,
-        ours=ours,
-        theirs=theirs,
-        label=label,
-        git_merge_file=git_merge_file,
-    )
+# req: REQ-GREENBASE-005 — the deprecated public synchronous wrapper was
+# removed; callers that truly need synchronous work use this internal helper.

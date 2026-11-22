@@ -1,9 +1,9 @@
-"""Tests for ``mahavishnu.settle.merge`` — the 3-way merge shim around ``git merge-file``.
+"""Tests for ``mahavishnu.settle.merge`` around ``git merge-file``.
 
-Covers the async ``merge_three_way`` and the sync ``merge_three_way_sync``
-helpers plus the structured error classes they raise.  ``git merge-file`` is
-mocked at the ``create_subprocess_exec`` / ``subprocess.run`` boundary so the
-suite never needs a real ``git`` binary.
+Covers the async ``merge_three_way`` path and its structured error classes.
+The internal synchronous helper has dedicated instrumentation coverage;
+``git merge-file`` is mocked at the subprocess boundary so this suite never
+needs a real ``git`` binary.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from mahavishnu.settle.merge import (
     MergeResult,
     MergeStrategy,
     merge_three_way,
-    merge_three_way_sync,
 )
 from mahavishnu.settle.state_machine import (
     Binding,
@@ -327,9 +326,9 @@ def test_merge_three_way_sync_internal_records_success_sample() -> None:
     assert attrs.get("outcome") == "success"
 
 
-# ---------------------------------------------------------------------------
-# Sync merge_three_way_sync
-# ---------------------------------------------------------------------------
+# req: REQ-GREENBASE-005 — the deprecated public sync wrapper was removed;
+# these tests cover the internal synchronous helper it delegated to, so the
+# clean, conflict and fatal-exit paths keep their coverage.
 
 
 @pytest.mark.parametrize(
@@ -340,21 +339,31 @@ def test_merge_three_way_sync_internal_records_success_sample() -> None:
         "alpha\nbeta\ngamma\n",
     ],
 )
-def test_merge_three_way_sync_clean_merge(merged_text: str) -> None:
+def test_merge_three_way_sync_internal_clean_merge(merged_text: str) -> None:
+    """The internal sync helper returns the merged text and no conflicts."""
+    import mahavishnu.settle.merge as merge_module
+
     completed = _make_completed_proc(returncode=0, stdout=merged_text)
     with patch("subprocess.run", return_value=completed):
-        result = merge_three_way_sync(base="b", ours="o", theirs="t")
+        result = merge_module._merge_three_way_sync_internal(
+            base="b",
+            ours="o",
+            theirs="t",
+        )
     assert isinstance(result, MergeResult)
     assert result.merged == merged_text
     assert result.conflict_count == 0
 
 
-def test_merge_three_way_sync_conflict_raises() -> None:
+def test_merge_three_way_sync_internal_conflict_raises() -> None:
+    """A conflict exit code raises MergeConflictError carrying the markers."""
+    import mahavishnu.settle.merge as merge_module
+
     merged_with_markers = "<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs\n"
     completed = _make_completed_proc(returncode=1, stdout=merged_with_markers)
     with patch("subprocess.run", return_value=completed):
         with pytest.raises(MergeConflictError) as excinfo:
-            merge_three_way_sync(
+            merge_module._merge_three_way_sync_internal(
                 base="orig\n",
                 ours="A\n",
                 theirs="B\n",
@@ -367,7 +376,10 @@ def test_merge_three_way_sync_conflict_raises() -> None:
 
 
 @pytest.mark.parametrize("returncode", [2, 5, 42])
-def test_merge_three_way_sync_fatal_exit(returncode: int) -> None:
+def test_merge_three_way_sync_internal_fatal_exit(returncode: int) -> None:
+    """A fatal exit code raises MergeFailureError naming the exit and label."""
+    import mahavishnu.settle.merge as merge_module
+
     completed = _make_completed_proc(
         returncode=returncode,
         stdout="",
@@ -375,7 +387,7 @@ def test_merge_three_way_sync_fatal_exit(returncode: int) -> None:
     )
     with patch("subprocess.run", return_value=completed):
         with pytest.raises(MergeFailureError) as excinfo:
-            merge_three_way_sync(
+            merge_module._merge_three_way_sync_internal(
                 base="x",
                 ours="y",
                 theirs="z",
@@ -385,11 +397,14 @@ def test_merge_three_way_sync_fatal_exit(returncode: int) -> None:
     assert "sync-fatal" in str(excinfo.value)
 
 
-def test_merge_three_way_sync_uses_overridden_git_binary() -> None:
+def test_merge_three_way_sync_internal_uses_overridden_git_binary() -> None:
+    """The internal sync helper honours an overridden merge binary."""
+    import mahavishnu.settle.merge as merge_module
+
     completed = _make_completed_proc(returncode=0, stdout="ok\n")
     run_mock = MagicMock(return_value=completed)
     with patch("subprocess.run", run_mock):
-        merge_three_way_sync(
+        merge_module._merge_three_way_sync_internal(
             base="x",
             ours="y",
             theirs="z",
@@ -399,7 +414,6 @@ def test_merge_three_way_sync_uses_overridden_git_binary() -> None:
     assert cmd[0] == "/usr/local/bin/git-merge-tool"
     assert "merge-file" in cmd
     assert run_mock.call_args.kwargs.get("check") is False
-
 
 # ---------------------------------------------------------------------------
 # Dataclass / exception class shape

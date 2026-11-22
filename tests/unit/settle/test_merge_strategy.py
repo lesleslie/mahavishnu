@@ -8,8 +8,7 @@ compatibility of ``SettleRunRecord.bindings[*].merge_strategy`` (Phase 3
 payload) depends on this contract — without the pin, ``str(member)``
 would emit the enum repr and silently break older persisted records.
 
-Also covers the Phase 1 exit-criterion: ``merge_three_way_sync`` is
-removed from ``__all__`` and emits ``DeprecationWarning`` on call.
+Also covers the Phase 1 strategy plumbing and merge-driver behavior.
 """
 
 from __future__ import annotations
@@ -32,7 +31,6 @@ from mahavishnu.settle.merge import (
     _merge_via_mergiraf,
     _resolve_default_strategy,
     merge_three_way,
-    merge_three_way_sync,
     register_mark_fallback_callback,
     set_merge_driver_runtime_config,
 )
@@ -99,44 +97,19 @@ def test_strategy_roundtrip_through_json() -> None:
         assert deserialized == strategy.value
 
 
-# ---------------------------------------------------------------------------
-# Phase 1 exit criteria: merge_three_way_sync is deprecated
-# ---------------------------------------------------------------------------
+# req: REQ-GREENBASE-005 — the deprecated public sync wrapper and its
+# deprecation-gate tests were removed.
 
 
-def test_merge_three_way_sync_emits_deprecation_warning() -> None:
-    """The deprecated public sync shim must emit DeprecationWarning.
+def test_public_surface_exports_the_canonical_names() -> None:
+    """The public export surface is unchanged apart from the removed shim.
 
-    Phase 1 exit criteria: ``merge_three_way_sync`` no longer in
-    ``__all__`` and emits ``DeprecationWarning`` if called. The behavior
-    must remain identical (delegates to ``_merge_three_way_sync_internal``).
+    The sync shim's own test asserted both that it is absent from
+    ``__all__`` and that the canonical names are still advertised. Only
+    the first half of that contract survives the shim's removal, so pin
+    the other half here.
 
-    ``subprocess.run`` is patched to a clean-merge CompletedProcess so
-    the shim returns successfully — we're verifying the warning emission,
-    not the merge semantics (which the existing ``test_settle_merge.py``
-    suite already covers).
-    """
-    completed = MagicMock(spec=subprocess.CompletedProcess)
-    completed.returncode = 0
-    completed.stdout = "ok\n"
-    completed.stderr = ""
-
-    with patch("subprocess.run", return_value=completed):
-        with pytest.warns(
-            DeprecationWarning,
-            match="merge_three_way_sync is deprecated",
-        ):
-            result = merge_three_way_sync(base="x", ours="y", theirs="z")
-    assert result.merged == "ok\n"
-    assert result.conflict_count == 0
-
-
-def test_merge_three_way_sync_not_in_module_all() -> None:
-    """The sync surface must not be advertised as public.
-
-    Even though ``merge_three_way_sync`` is still importable (for backward
-    compat with Phase 0 callers), ``__all__`` must exclude it so
-    ``from mahavishnu.settle.merge import *`` no longer surfaces it.
+    req: REQ-GREENBASE-005
     """
     import mahavishnu.settle.merge as merge_module
 
@@ -144,7 +117,6 @@ def test_merge_three_way_sync_not_in_module_all() -> None:
     assert "MergeStrategy" in merge_module.__all__
     assert "MergeDriverUnavailableError" in merge_module.__all__
     assert "merge_three_way_sync" not in merge_module.__all__
-
 
 # ---------------------------------------------------------------------------
 # Phase 2 exit-criterion: mergiraf exit-code matrix
