@@ -589,6 +589,69 @@ stage (`feedback-mcp-common-version-bump-is-user`), so it is recorded
 here rather than worked around. A `uv sync` alone may not be enough,
 because the resolver can satisfy the same version number from cache.
 
+### 4.23 The "never awaited" family, and a verification method that does not work
+
+Nine of the remaining warnings were `coroutine ... was never awaited`.
+They are one defect with many faces: an awaitable is built, handed to
+something that never runs it, and dropped.
+
+**The verification method matters more than the fix here.** The obvious
+check — `pytest -W error::RuntimeWarning` — has **no teeth** for this
+class. The notice is emitted by CPython's *garbage collector* finalizer
+(`_warn_unawaited_coroutine`), not where the coroutine was created. A
+`simplefilter("error")` therefore raises inside `__del__`, where Python
+prints *"Exception ignored while finalizing coroutine"* and swallows it.
+A suite run with that flag reports green with the leaks still in place.
+
+What does surface them is pytest's own post-test heap sweep
+(`_pytest/unraisableexception.py`), which is why the recorded notice
+for a leak created in `test_create_handles_exception` appears against
+`test_update_handles_exception`. **The reported line is where the
+collector ran, not where the coroutine was born** — so the reported
+location is a starting point, never the diagnosis.
+
+That has two consequences for the fixes:
+
+1. The fix belongs at the point where the awaitable is dropped, not at
+   the point the notice surfaces. Every repair here closes (or
+   cancels) the awaitable where it is abandoned.
+2. An isolated run of the offending file may show **no warning at all**:
+   the reference cycle the coroutine shares with the raised exception
+   is collected by the cyclic collector, and in isolation that can
+   happen after pytest's capture window closes. The regression tests
+   therefore assert on the awaitable's own state
+   (`inspect.getcoroutinestate(...) == "CORO_CLOSED"`) rather than on
+   the warning, which is deterministic.
+
+**What the sweep found.** Two of the nine were **product defects**, and
+both are now covered by regression tests that fail without the fix:
+
+- `crackerjack/core/timeout_manager.py` — `with_timeout` takes an
+  already-created awaitable. When the circuit breaker was open it
+  raised without running that awaitable, leaving it suspended.
+- `crackerjack/core/runtime_facts.py` — the tool-enumeration fallback
+  called `asyncio.run` unconditionally. The conditional that was meant
+  to distinguish "a loop is running here" from "no loop is running
+  here" had **identical branches**, so it distinguished nothing: in a
+  thread that already runs a loop, `asyncio.run` refuses to start a
+  second one, raises, and drops the coroutine it was handed.
+
+The other seven were test doubles with the wrong shape: a mocked
+`run_sync` that raised instead of awaiting, a mocked `asyncio.run` that
+never ran what it was given, and three async stubs standing in for
+synchronous product APIs.
+
+**One near-miss worth recording.** The embeddings stub in
+`tests/conftest.py` has a docstring saying it returns a *sync* stub
+while the code says `async def`. Making the code match the docstring
+looked like the obvious repair — and it **broke a property test**:
+`test_empty_jot_text_never_surfaces` asserts that a jot with no
+lexical overlap never surfaces, and that invariant only holds while the
+semantic path is degraded. The stub stays async (it matches the real
+`OneiricEmbeddingsAdapter`), `mahavishnu/jot/drain.py` closes the
+coroutine the sync scorer cannot await, and the docstring now records
+why the stub must not be made synchronous.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -836,6 +899,37 @@ new warning class is introduced.
 - [x] `mahavishnu/tests/unit/test_websocket_auth.py` — stop the tests
       leaking `MAHAVISHNU_AUTH_ENABLED` into the session, and pin the
       signing secret they use
+- [x] `mahavishnu/tests/unit/test_task_cli.py` — the mocked `run_sync`
+      raised an exception instance, so it never closed the coroutine the
+      command had already built; it raises from a callable side effect
+      that closes it first, and a regression test pins the coroutine's
+      state (§4.23)
+- [x] `mahavishnu/tests/unit/plan_index/test_errors_log_redaction.py` —
+      `discover_records` is a plain function, but the test replaced it
+      with an async stub (§4.23)
+- [x] `mahavishnu/tests/unit/test_adapters/test_llamaindex_adapter.py` —
+      `SimpleDirectoryReader.load_data` is called without `await`, so the
+      async stub's coroutine was dropped (§4.23)
+- [x] `mahavishnu/tests/unit/test_agno_adapter_impl.py` — the mocked
+      `asyncio.gather` raised without awaiting the per-repo coroutines
+      the adapter had built (§4.23)
+- [x] `mahavishnu/tests/conftest.py` — the embeddings stub's docstring
+      claimed a *sync* stub while the code was async; correcting the
+      code instead broke a property test, so the docstring now records
+      why the stub must stay async (§4.23)
+- [x] `crackerjack/crackerjack/core/timeout_manager.py` — `with_timeout`
+      takes an already-created awaitable and, when the circuit breaker
+      is open, dropped it instead of releasing it (real product defect,
+      §4.23)
+- [x] `crackerjack/crackerjack/core/runtime_facts.py` — the tool
+      enumeration fallback called `asyncio.run` unconditionally; in a
+      thread that already runs a loop that raises and drops the
+      coroutine. It now drives it on a private thread (real product
+      defect, §4.23)
+- [x] `crackerjack/tests/unit/managers/test_hook_manager_extended.py` —
+      the mocked `asyncio.run` never awaited the coroutine the hook
+      manager built, and three `len(results) >= 0` assertions were
+      vacuous (§4.23)
 
 ## 7. Validation Matrix
 
