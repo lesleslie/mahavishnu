@@ -71,6 +71,7 @@ class TestNormalizeStatus:
         for value in ("draft", "active", "partial", "shipped", "complete"):
             assert normalize_status(value) == value
 
+    # req: REQ-PLANEXEC-002 — The feature-tracking status vocabulary maps onto the plan lifecycle
     def test_feature_tracking_vocabulary_maps(self) -> None:
         assert FEATURE_TRACKING_MAP == {
             "built": "partial",
@@ -101,6 +102,7 @@ class TestNormalizeStatus:
 
 
 class TestIsInScope:
+    # req: REQ-PLANEXEC-001 — Corpus inclusion is an explicit function of status, role and kind
     def test_open_plan_is_included(self) -> None:
         assert (
             is_in_scope(_record(status="active", role="implementation"))

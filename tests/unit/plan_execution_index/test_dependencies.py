@@ -111,6 +111,7 @@ class TestResolveBlocker:
         )
         assert result.state is BlockerState.RESOLVED
 
+    # req: REQ-PLANEXEC-005 — Blocker targets resolve to exactly one of five states
     def test_draft_target_is_pending_and_blocks(self) -> None:
         """Not shipped yet means still waiting -- the Review Focus case."""
         result = resolve_blocker(
@@ -293,6 +294,7 @@ class TestCorpusFromRecords:
 
 
 class TestDependencyGraph:
+    # req: REQ-PLANEXEC-006 — The dependency graph is derived from blocks_on, not declared twice
     def test_only_pending_blockers_become_edges(self) -> None:
         facts = [
             _facts("p1", ("docs/plans/a.md", "docs/plans/gone.md")),

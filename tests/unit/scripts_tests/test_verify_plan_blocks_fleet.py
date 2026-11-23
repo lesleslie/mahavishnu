@@ -67,6 +67,7 @@ class TestFleetCheck:
         result = _run("--fleet")
         assert "blocks_on" in (result.stdout + result.stderr)
 
+    # req: REQ-PLANEXEC-012 — A fleet-wide blocks_on checker fails loudly on broken targets
     def test_broken_target_is_named(self) -> None:
         """A dangling blocks_on target must be reported, not ignored.
 

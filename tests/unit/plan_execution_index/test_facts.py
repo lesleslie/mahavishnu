@@ -58,6 +58,7 @@ class TestFactsFromRecord:
         assert "mahavishnu/core/app.py" in facts.named_files
         assert "mahavishnu/core/config.py" in facts.named_files
 
+    # req: REQ-PLANEXEC-004 — Every fact declares its provenance as verified or advisory
     def test_provenance_has_exactly_two_members(self) -> None:
         assert {p.value for p in Provenance} == {"verified", "advisory"}
 

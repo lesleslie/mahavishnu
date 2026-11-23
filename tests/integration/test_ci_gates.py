@@ -181,3 +181,28 @@ class TestCIGates:
             f"Regenerate it with:\n"
             f"  python scripts/regenerate_archive_index.py"
         )
+
+    # req: REQ-PLANEXEC-011 — the tracked execution index matches the corpus
+    def test_execution_index_is_current(self) -> None:
+        """The execution index must match the plan corpus.
+
+        It is advisory, so nothing breaks when it drifts -- which is
+        exactly why it needs a gate: a stale advisory index is worse
+        than none, because a reader trusts it.
+        """
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "regenerate_execution_index.py"),
+                "--check",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            "docs/plans/EXECUTION_INDEX.md is stale. "
+            f"Regenerate it with: python scripts/regenerate_execution_index.py\n"
+            f"{result.stdout}{result.stderr}"
+        )

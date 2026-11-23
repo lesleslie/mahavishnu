@@ -47,6 +47,7 @@ class TestDetectBundles:
         assert set(bundles[0].plans) == {"p1", "p2"}
         assert bundles[0].shared_reasons[0].provenance is Provenance.VERIFIED
 
+    # req: REQ-PLANEXEC-007 — Bundles are formed only from verified shared signals
     def test_advisory_signal_does_not_bundle(self) -> None:
         """The Review Focus case: same file in prose is not a bundle."""
         body = "Touches `mahavishnu/core/app.py`."

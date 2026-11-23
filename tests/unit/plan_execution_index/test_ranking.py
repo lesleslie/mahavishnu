@@ -83,6 +83,7 @@ class TestRankPlans:
         ranked = rank_plans(facts, {}, [])
         assert [r.recommended_order for r in ranked] == [1, 2, 3, 4]
 
+    # req: REQ-PLANEXEC-008 — Ranking drives the existing TaskOrderer instead of a new ranker
     def test_same_corpus_yields_same_order(self) -> None:
         facts = [_facts(f"p{i}") for i in range(6)]
         first = [r.plan_id for r in rank_plans(facts, {}, [])]

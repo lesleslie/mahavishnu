@@ -396,6 +396,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-23-implementation-workflow-index.md`](2026-11-23-implementation-workflow-index.md) | 2026-11-23 | `active` | `implementation` |  | `implementation-workflow-index` | Implementation Workflow Index Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention — Implementation Plan |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `private-product-doc-relocation` | Private Product Doc Relocation |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-23 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  | `fleet-registry-consolidation` | Fleet Registry Consolidation |
@@ -545,12 +546,13 @@ Scaffolding docs (TEMPLATE.md files). Permanent fixtures; never a work item.
 | [`docs/followups/TEMPLATE.md`](../../docs/followups/TEMPLATE.md) | 2026-07-21 | YYYY-MM-DD-<name> — followup |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | Plan Template — Integration-Contract Required |
 
-### `reference` (7 entries)
+### `reference` (8 entries)
 
 Index pages or reference docs (README files). Permanent fixtures; never a work item.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-23 | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
 | [`docs/followups/README.md`](../../docs/followups/README.md) | 2026-07-16 | `docs/followups/` index |
@@ -656,10 +658,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 77 | 6 | 2 | 22 | **113** |
+| `canonical` | 6 | 78 | 6 | 2 | 22 | **114** |
 | `implementation` | 7 | 15 | 6 | 6 | 31 | **65** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **92** | **12** | **8** | **100** | **225** |
+| **Total** | **13** | **93** | **12** | **8** | **100** | **226** |

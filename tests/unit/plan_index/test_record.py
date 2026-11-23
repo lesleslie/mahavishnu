@@ -76,6 +76,7 @@ class TestPlanRecordBlocksOn:
         assert rec.blocks_on == []
 
 
+# req: REQ-PLANEXEC-003 — PlanRecord carries the plan's declared requirements and related plans
 def test_record_carries_requirements_and_related_plans() -> None:
     """The record keeps what the plan actually declared."""
     record = _sample(
