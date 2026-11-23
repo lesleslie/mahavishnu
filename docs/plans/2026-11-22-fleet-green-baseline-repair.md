@@ -535,6 +535,60 @@ failure is the registry row-count guard that `7552128e` replaced with a
 self-consistency guard (§4.17). A fresh measurement is the only thing
 that closes the loop, which is what Phase 4 does.
 
+### 4.22 The Typer `is_flag` warning is stale-install drift, not a source defect
+
+Every recorded log carries one Typer warning:
+
+```
+DeprecationWarning: The 'is_flag' and 'flag_value' parameters are not
+supported by Typer and will be removed entirely in a future release.
+```
+
+It reads as a fleet defect, and it was recorded as one. It is not.
+
+**Typer's own source** (`typer/models.py:478`) warns when
+`is_flag is not None` and then **never passes the value to Click** — the
+flag-ness is derived from the type annotation instead. So the parameter is
+a no-op in Typer, and dropping it is behaviour-preserving.
+
+**The fleet's source is already clean.** The only `is_flag` left in the
+six repositories is:
+
+| Site | What it is |
+|---|---|
+| `akosha/akosha/cli/commands/migrate.py:26,132` | `click.option(..., is_flag=True)` — Click's own parameter, legitimate |
+| `mahavishnu/mahavishnu/task_cli.py:180,291,420,482` | `click.option(..., is_flag=True)` — same |
+| `mahavishnu/scripts/{batch_version_init,agent_versioning}.py`, `mahavishnu/mahavishnu/cli/help_cli.py` | `click.option(..., is_flag=True)` — same |
+| `oneiric/oneiric/cli/{base,__init__}.py` | only comments, explaining the removal |
+| `session-buddy/.../_is_flag_with_value` | an unrelated helper of that name |
+
+None of them is `typer.Option`. The warning's reported location,
+`typer/params.py:788`, is useless for attribution: `warnings.warn(...,
+stacklevel=2)` inside `ParameterInfo.__init__` always points at Typer's
+own `Option()` wrapper, never at the code that called it.
+
+**The real source is the installed wheel.** Each repo's virtualenv
+carries a *published* oneiric, and that build still has the parameter:
+
+```
+mahavishnu/.venv/.../oneiric/cli/base.py:125:    is_flag=True,
+akosha/.venv/.../oneiric/cli/base.py:125:        is_flag=True,
+session-buddy/.venv/.../oneiric/cli/base.py:125:  is_flag=True,
+crackerjack/.venv/.../oneiric/cli/base.py:125:    is_flag=True,
+mcp-common/.venv/.../oneiric/cli/base.py:125:     is_flag=True,
+```
+
+The oneiric *repository* is at version 0.39.1 and the venvs are at 0.39.1
+(crackerjack still at 0.39.0) — the same version number, but a build
+that predates the removal. oneiric's own virtualenv installs it
+editable, which is why oneiric's suite never emitted the warning.
+
+So this residual is **publish-gated, not code-gated**: republishing
+oneiric and re-syncing each repo clears it. Publishing is the operator's
+stage (`feedback-mcp-common-version-bump-is-user`), so it is recorded
+here rather than worked around. A `uv sync` alone may not be enough,
+because the resolver can satisfy the same version number from cache.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
