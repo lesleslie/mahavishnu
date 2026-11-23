@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-11-22
-last_reviewed: 2026-11-22
+date: 2026-11-23
+last_reviewed: 2026-11-23
 superseded_by: null
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
@@ -32,10 +32,10 @@ changing what git stores.
   directories.
 - **262** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **267** carry a closed status (`shipped`, `complete` or
+- **287** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
-- **86** carry no `date` in their frontmatter.
+- **64** carry no `date` in their frontmatter.
 
 The other archive directories hold documents under **their own**
 lifecycles, not the archive policy: specs, ADRs, follow-up notes,
@@ -64,13 +64,11 @@ Scope: the 262 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 207 |
-| Archived with a different status | 33 |
-| ...of which `draft` | 21 |
-| Archived with no `status` field | 22 |
-| Carrying a status outside the schema's five-value vocabulary | 1 |
-
-The out-of-vocabulary statuses present in the corpus are: `superseded`. The schema's lifecycle vocabulary is `draft | active | partial | shipped | complete`; `superseded` appears in the schema as a **role** value, not a lifecycle value.
+| Archived with `status: shipped` | 232 |
+| Archived with a different status | 30 |
+| ...of which `draft` | 23 |
+| Archived with no `status` field | 0 |
+| Carrying a status outside the schema's five-value vocabulary | 0 |
 
 ## Re-assessment candidates
 
@@ -90,6 +88,7 @@ where the current truth lives.
 | 2026-10-29 | active | implementation | plan | documentation-tooling | [Plan Index Store Drift — index regenerated, tool-side fix pending](plans/.archive/implementation-plans/2026-10-29-plan-index-store-drift.md) |
 | 2026-07-21 | partial | superseded | plan | worker-readiness | [Worker Readiness Repair — Implementation Plan → superseded by `docs/plans/2026-08-29-worker-registry-capability-refactor.md`](plans/.archive/2026-07-21-worker-readiness.md) |
 | 2026-09-14 | partial | implementation | plan | dhara-mcp-decomposition | [Dhara MCP Decomposition — Implementation Plan](plans/.archive/implementation-reports/2026-09-14-mcp-decomposition-implementation.md) |
+| 2026-02-18 | draft | superseded | plan | task-orchestration | [Mahavishnu Task Orchestration System - Master Plan v3.0 → superseded by `docs/plans/.archive/2026-09-29-task-system.md`](plans/.archive/2026-02-18-task-orchestration.md) |
 | 2026-07-16 | draft | implementation | plan | unified-iterm2-applescript | [Unified iTerm2 AppleScript Integration — Implementation Plan](plans/.archive/2026-05-23-unified-iterm2-applescript-plan.md) |
 | 2026-07-16 | draft | implementation | plan | dhara-serverless | [Dhara Serverless Implementation Plan](plans/.archive/2026-05-25-mcp-serverless-implementation-plan.md) |
 | 2026-07-16 | draft | implementation | plan | adapter-runtime-observability | [Adapter Runtime Observability v1.0 Implementation Plan](plans/.archive/2026-06-22-adapter-runtime-observability.md) |
@@ -109,6 +108,7 @@ where the current truth lives.
 | 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase B: SB Warm Tier = pgvector — Implementation Plan → superseded by `2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-09-27-shared-bodai-substrate-phase-b.md) |
 | 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase C: Cold Consolidation (Akosha + SB) — Implementation Plan](plans/.archive/2026-09-27-shared-bodai-substrate-phase-c.md) |
 | 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase D: Embedding Consolidation — Implementation Plan](plans/.archive/2026-09-27-shared-bodai-substrate-phase-d.md) |
+| 2026-10-19 | draft | historical | plan | master-plan-index-phase2 | [Master Plan Index — Phase 2 Fork Cleanup + Master-Land Follow-On Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-phase2-fork-cleanup.md) |
 | 2026-10-19 | draft | implementation | plan | substrate-otel | [Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8)](plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation.md) |
 | 2026-10-20 | draft | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation.md) |
 | 2025-01-25 | shipped | historical | plan | memory-architecture | [Category Evolution Enhancements - Design Document](plans/.archive/2025-01-25-category-evolution-enhancements.md) |
@@ -133,6 +133,11 @@ where the current truth lives.
 | 2026-04-25 | shipped | historical | plan | adapter-architecture | [Type Adapter Migration Plan](plans/.archive/2026-04-25-type-adapter-migration-plan.md) |
 | 2026-05-07 | shipped | canonical | plan | storage-consolidation | [P2 Addendum — MCPStateBackend Interface](plans/.archive/2026-05-07-mcp-state-backend-addendum.md) |
 | 2026-05-09 | shipped | superseded | plan | observability | [Bodai Unified Event Bus — Standardization Plan → superseded by `docs/decisions/2026-10-15-unified-event-bus-wrapper.md`](plans/.archive/2026-05-09-unified-event-bus-spec.md) |
+| 2026-05-11 | shipped | historical | plan | convergence-control-plane | [Shared Foundation Adoption Matrix](plans/.archive/2026-05-11-shared-foundation-adoption-matrix.md) |
+| 2026-07-11 | shipped | historical | reference | ultracode-integration | [Architecture Diagram — Ultracode → Mahavishnu → Workers](plans/.archive/2026-07-11-ultracode-integration/architecture-diagram.md) |
+| 2026-07-11 | shipped | historical | reference | ultracode-integration | [Tool Preferences Section — Drop-in for `CLAUDE.md`](plans/.archive/2026-07-11-ultracode-integration/claude-md-tool-preferences.md) |
+| 2026-07-11 | shipped | historical | reference | ultracode-integration | [Mahavishnu-Orchestrator Subagent — Drop-in for `.claude/agents/`](plans/.archive/2026-07-11-ultracode-integration/mahavishnu-orchestrator-agent.md) |
+| 2026-07-11 | shipped | historical | reference | ultracode-integration | [Revised MCP Tool Descriptions](plans/.archive/2026-07-11-ultracode-integration/revised-tool-descriptions.md) |
 | 2026-07-16 | shipped | canonical | plan | storage-consolidation | [Storage Consolidation And Akosha Role Plan](plans/.archive/2026-04-02-storage-consolidation-and-akosha-role.md) |
 | 2026-07-16 | shipped | umbrella | plan | convergence-control-plane | [Bodai Ecosystem Execution Board (Prioritized)](plans/.archive/2026-04-04-ecosystem-execution-board.md) |
 | 2026-07-16 | shipped | implementation | plan | akosha-skills | [Akosha Skills Implementation Plan](plans/.archive/2026-04-14-akosha-skills.md) |
@@ -155,6 +160,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | umbrella | plan | convergence-control-plane | [Bodai Control Plane Convergence Plan](plans/.archive/2026-05-10-bodai-control-plane-convergence-plan.md) |
 | 2026-07-16 | shipped | historical | plan | convergence-control-plane | [MiniMax 2.7 Provider Migration Plan](plans/.archive/2026-05-10-minimax27-provider-migration.md) |
 | 2026-07-16 | shipped | implementation | plan | terminal | [Terminal Worker Unification Plan](plans/.archive/2026-05-10-terminal-worker-unification-plan.md) |
+| 2026-07-16 | shipped | historical | plan | convergence-control-plane | [Bodai Deletion And Adoption Ledger](plans/.archive/2026-05-11-bodai-deletion-adoption-ledger.md) |
 | 2026-07-16 | shipped | implementation | plan | convergence-control-plane | [Remaining Work Execution Order](plans/.archive/2026-05-11-remaining-work-execution-order.md) |
 | 2026-07-16 | shipped | historical | plan | worktree-management | [Worktree Manage Consolidation Plan](plans/.archive/2026-05-11-worktree-manage-consolidation-plan.md) |
 | 2026-07-16 | shipped | implementation | plan | convergence-control-plane | [Doc Status Sync and Session-Buddy Channel Phase 2 Implementation Plan](plans/.archive/2026-05-14-doc-sync-and-channel-phase2.md) |
@@ -167,6 +173,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/.archive/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/2026-05-23-bodai-routing-feedback-loop.md) |
 | 2026-07-16 | shipped | implementation | plan | error-handling | [Unified Exception Logging Across Bodai — Design Doc](plans/.archive/2026-05-23-unified-exception-logging.md) |
 | 2026-07-16 | shipped | implementation | plan | convergence-control-plane | [Bodai Deployment Guide: Local vs Serverless](plans/.archive/2026-05-24-bodai-deployment-guide.md) |
+| 2026-07-16 | shipped | historical | plan | dhara-crackerjack-bug-fixes | [Dhara-Crackerjack Critical Bug Fixes Implementation Plan](plans/.archive/2026-06-01-mcp-crackerjack-critical-bug-fixes.md) |
 | 2026-07-16 | shipped | historical | plan | observability | [Checkpoint — 2026-06-04](plans/.archive/2026-06-04-checkpoint.md) |
 | 2026-07-16 | shipped | historical | plan | observability | [Mahavishnu Quality Checkpoint — 2026-06-07](plans/.archive/2026-06-07-checkpoint.md) |
 | 2026-07-16 | shipped | historical | plan | track1-terminal-gap | [Track 1 — Terminal Gap Implementation Plan](plans/.archive/2026-06-19-track1-terminal-gap.md) |
@@ -257,6 +264,7 @@ where the current truth lives.
 | 2026-09-06 | shipped | implementation | plan | mcp-stub-activation | [Scapy MCP Implementation Plan](plans/.archive/2026-09-06-scapy-mcp.md) |
 | 2026-09-07 | shipped | implementation | plan | terminal-adapter-goose | [Goose Terminal Adapter (D3)](plans/.archive/2026-09-07-goose-terminal-adapter.md) |
 | 2026-09-07 | shipped | implementation | plan | bodai-auth | [mcp-common Auth Primitives Plan — Multi-Agent Review](plans/.archive/2026-09-07-mcp-common-auth-primitives-multi-agent-review.md) |
+| 2026-09-07 | shipped | implementation | plan | auth | [mcp-common Authentication Primitives Implementation Plan](plans/.archive/2026-09-07-mcp-common-auth-primitives.md) |
 | 2026-09-07 | shipped | implementation | plan | pool-backend-pi | [Pi Pool Backend (D1)](plans/.archive/2026-09-07-pi-pool-backend.md) |
 | 2026-09-07 | shipped | implementation | plan | worktree-management | [Bodai Worktree Cleanup Policy — Implementation Plan](plans/.archive/2026-09-07-worktree-cleanup.md) |
 | 2026-09-09 | shipped | canonical | plan | skill-agent-distribution-via-mcp | [Bodai Skill + Agent Distribution Plan](plans/.archive/2026-09-09-bodai-skill-agent-distribution.md) |
@@ -266,6 +274,7 @@ where the current truth lives.
 | 2026-09-10 | shipped | implementation | plan | jot-capture | [Jot Inbox: Capture Sub-Plan Implementation Plan](plans/.archive/2026-09-10-jot-capture.md) |
 | 2026-09-10 | shipped | implementation | plan | convergence-control-plane | [Jot Inbox: Drain Sub-Plan Implementation Plan](plans/.archive/2026-09-10-jot-drain.md) |
 | 2026-09-10 | shipped | implementation | plan | jot-inbox | [Jot Inbox Implementation Plan](plans/.archive/2026-09-10-jot-inbox.md) |
+| 2026-09-10 | shipped | implementation | plan | jot-read | [Jot Inbox: Read Sub-Plan Implementation Plan](plans/.archive/2026-09-10-jot-read.md) |
 | 2026-09-10 | shipped | implementation | plan | settle-semantic-merge | [Settle Semantic Merge — mergiraf opt-in + git-merge-tree diagnostics](plans/.archive/2026-09-10-settle-semantic-merge.md) |
 | 2026-09-12 | shipped | implementation | plan | lifecycle | [Plan: Finish Genuine Partial Implementations (revision 3, post-re-review)](plans/.archive/2026-09-12-finish-partial-implementations.md) |
 | 2026-09-12 | shipped | implementation | plan | convergence-control-plane | [Jot Drain Polish](plans/.archive/2026-09-12-jot-drain-polish.md) |
@@ -275,14 +284,27 @@ where the current truth lives.
 | 2026-09-14 | shipped | superseded | plan | serverless-readiness-precondition-fixes | [Phase-1 Precondition Fixes — Serverless-Readiness Plan](plans/.archive/2026-09-14-bodai-serverless-readiness-phase-1-fixes.md) |
 | 2026-09-16 | shipped | implementation | plan | dhara-substrate-extension | [Dhara MCP Retirement — Cross-Dep Removal Plan (Phase 8 First Pass)](plans/.archive/2026-09-16-mcp-server-retirement-plan.md) |
 | 2026-09-19 | shipped | implementation | plan | crackerjack-private-index-publishing | [crackerjack: configurable private-index publishing](plans/.archive/2026-09-19-crackerjack-private-index-publishing.md) |
+| 2026-09-20 | shipped | implementation | plan | bodai-layout-migration | [Bodai layout migration + registry onboarding (cmux-mcp, flowscape)](plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md) |
 | 2026-09-21 | shipped | implementation | plan | jinja2-custom-delimiters-update | [jinja2-custom-delimiters 1.0.4 Update Implementation Plan](plans/.archive/2026-09-21-jinja2-custom-delimiters-1.0.4-update.md) |
 | 2026-09-25 | shipped | implementation | plan | clone-refactor-wireup | [Clone-Refactor Wire-Up Implementation Plan (v4)](plans/.archive/2026-09-25-clone-refactor-wireup.md) |
 | 2026-09-25 | shipped | implementation | plan | session-buddy-pool-mcp-contract-v2 | [Fix `SessionBuddyPool` MCP Contract — v2 (Pivot: session-buddy wrappers)](plans/.archive/2026-09-25-fix-session-buddy-pool-mcp-contract-v2.md) |
+| 2026-09-25 | shipped | implementation | plan | session-buddy-pool-contract | [Fix SessionBuddyPool MCP Contract Plan](plans/.archive/2026-09-25-fix-session-buddy-pool-mcp-contract.md) |
 | 2026-09-25 | shipped | implementation | plan | remove-sb-insights-pipeline | [Plan: Remove dead Session-Buddy insights pipeline + fix two display-bug regressions](plans/.archive/2026-09-25-remove-dead-session-buddy-insights-pipeline.md) |
 | 2026-09-25 | shipped | implementation | plan | serverless-readiness-and-substitution | [Session-Buddy: Serverless Storage Tiering + Memory Provenance](plans/.archive/2026-09-25-session-buddy-serverless-tiering-provenance.md) |
+| 2026-09-25 | shipped | historical | reference | pr-inventory | [Phase 0 Pre-flight Inventory](plans/.archive/pr-inventory.md) |
 | 2026-09-26 | shipped | umbrella | plan | conductor-oss-borrowed-features | [Plan: Wire-up PRs — Borrowed Features from Conductor OSS / conductross.com](plans/.archive/2026-09-26-conductor-oss-borrowed-features.md) |
 | 2026-09-26 | shipped | implementation | plan | creosote-and-ty-residual | [Plan C: creosote `e2b` Audit + ty `RateLimitError` Catch Fix](plans/.archive/2026-09-26-creosote-and-ty-residual.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-1-config-models-prep | [Implementation Plan — C-1 (config models prep — must land FIRST)](plans/.archive/2026-09-26-impl-C-1-config-models-prep.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-11-markdown-board-watcher | [C-11: markdown board watcher (WP-5 — scoped to our jot files)](plans/.archive/2026-09-26-impl-C-11-markdown-board-watcher.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-12-executions-cli | [C-12: mahavishnu executions CLI (WP-6)](plans/.archive/2026-09-26-impl-C-12-executions-cli.md) |
 | 2026-09-26 | shipped | implementation | plan | impl-c-13-crackerjack-review-pr | [C-13: crackerjack review-pr skill (WP-7 — separate repo, separate plan)](plans/.archive/2026-09-26-impl-C-13-crackerjack-review-pr.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-2-test-scaffolding | [C-2: T-0 test scaffolding (lands AFTER C-1, BEFORE all wire-ups)](plans/.archive/2026-09-26-impl-C-2-test-scaffolding.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-3-event-history-persistence | [C-3: event-history persistence (precondition for C-6 and C-12)](plans/.archive/2026-09-26-impl-C-3-event-history-persistence.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-4-schema-reconciliation | [C-4: schema reconciliation migration (WP-precond-1 — must land BEFORE C-6)](plans/.archive/2026-09-26-impl-C-4-schema-reconciliation.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-5-eventbridge-publisher | [C-5: EventBridgePublisher module-global singleton (WP-precond-2)](plans/.archive/2026-09-26-impl-C-5-eventbridge-publisher.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-6-pool-route-execute-idempotency | [C-6: pool_route_execute idempotency layer](plans/.archive/2026-09-26-impl-C-6-pool-route-execute-idempotency.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-8-worktree-isolation | [C-8: pool_route_execute worktree isolation](plans/.archive/2026-09-26-impl-C-8-worktree-isolation.md) |
+| 2026-09-26 | shipped | implementation | plan | impl-c-9-concurrency-limits | [C-9: per-TaskCategory concurrency limits (WP-4)](plans/.archive/2026-09-26-impl-C-9-concurrency-limits.md) |
 | 2026-09-26 | shipped | superseded | plan | mcp-launcher-standardization | [MCP Launcher Standardization Plan → superseded by `docs/plans/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-09-26-mcp-launcher-standardization.md) |
 | 2026-09-26 | shipped | implementation | plan | pyscn-complexity-reduction | [Plan B: pyscn Cyclomatic Complexity Reduction](plans/.archive/2026-09-26-pyscn-complexity-reduction.md) |
 | 2026-09-26 | shipped | implementation | plan | mcp-design | [Tool Surface Quality — Implementation Plan (v2)](plans/.archive/2026-09-26-tool-surface-quality.md) |
@@ -316,35 +338,11 @@ where the current truth lives.
 | 2026-10-15 | shipped | implementation | plan | session-buddy-cleanup | [Session-Buddy Wrapper Cleanup — Delete _lifespan_with_dhara_cleanup](plans/.archive/2026-10-15-session-buddy-wrapper-cleanup.md) |
 | 2026-10-16 | shipped | implementation | plan | drop-ollama-favor-llama-server | [Drop Ollama in favor of llama-server (llama.cpp) across the Bodai stack](plans/.archive/2026-10-16-drop-ollama-favor-llama-server.md) |
 | 2026-10-18 | shipped | implementation | plan | session-buddy-autocheckpoint-move | [Plan 4b — Move AutoCheckpointLoop from the dead wrapper into session_lifecycle](plans/.archive/2026-10-18-session-buddy-autocheckpoint-loop-move.md) |
+| 2026-10-19 | shipped | implementation | plan | master-plan-index | [Master Plan Index + Centralized Regenerator Implementation Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-and-regenerator.md) |
+| 2026-10-19 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8)](plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation__001.md) |
 | 2026-10-19 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8)](plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation__002.md) |
+| 2026-10-20 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__001.md) |
 | 2026-10-20 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__002.md) |
-| 2026-05-11 | complete | historical | plan | convergence-control-plane | [Shared Foundation Adoption Matrix](plans/.archive/2026-05-11-shared-foundation-adoption-matrix.md) |
-| 2026-07-16 | complete | historical | plan | convergence-control-plane | [Bodai Deletion And Adoption Ledger](plans/.archive/2026-05-11-bodai-deletion-adoption-ledger.md) |
-| 2026-10-19 | complete | implementation | plan | substrate-otel | [Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8)](plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation__001.md) |
-| 2026-10-20 | complete | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__001.md) |
-| 2026-07-16 | superseded | implementation | plan | dhara-crackerjack-bug-fixes | [Dhara-Crackerjack Critical Bug Fixes Implementation Plan](plans/.archive/2026-06-01-mcp-crackerjack-critical-bug-fixes.md) |
-| — | — | — | plan | — | [Mahavishnu Task Orchestration System - Master Plan v3.0](plans/.archive/2026-02-18-task-orchestration.md) |
-| — | — | — | plan | — | [Architecture Diagram — Ultracode → Mahavishnu → Workers](plans/.archive/2026-07-11-ultracode-integration/architecture-diagram.md) |
-| — | — | — | plan | — | [Tool Preferences Section — Drop-in for `CLAUDE.md`](plans/.archive/2026-07-11-ultracode-integration/claude-md-tool-preferences.md) |
-| — | — | — | plan | — | [Mahavishnu-Orchestrator Subagent — Drop-in for `.claude/agents/`](plans/.archive/2026-07-11-ultracode-integration/mahavishnu-orchestrator-agent.md) |
-| — | — | — | plan | — | [Revised MCP Tool Descriptions](plans/.archive/2026-07-11-ultracode-integration/revised-tool-descriptions.md) |
-| — | — | — | plan | — | [Verified complete 2026-10-17:](plans/.archive/2026-09-07-mcp-common-auth-primitives.md) |
-| — | — | — | plan | — | [Verified complete 2026-10-17:](plans/.archive/2026-09-10-jot-read.md) |
-| — | — | — | plan | — | [Verified complete 2026-10-17:](plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md) |
-| — | — | — | plan | — | [Fix `SessionBuddyPool` MCP Contract Plan](plans/.archive/2026-09-25-fix-session-buddy-pool-mcp-contract.md) |
-| — | — | — | plan | — | [Implementation Plan — C-1 (config models prep — must land FIRST)](plans/.archive/2026-09-26-impl-C-1-config-models-prep.md) |
-| — | — | — | plan | — | [C-11: markdown board watcher (WP-5 — scoped to our jot files)](plans/.archive/2026-09-26-impl-C-11-markdown-board-watcher.md) |
-| — | — | — | plan | — | [C-12: `mahavishnu executions {list,show}` Typer CLI (WP-6)](plans/.archive/2026-09-26-impl-C-12-executions-cli.md) |
-| — | — | — | plan | — | [C-2: T-0 test scaffolding (lands AFTER C-1, BEFORE all wire-ups)](plans/.archive/2026-09-26-impl-C-2-test-scaffolding.md) |
-| — | — | — | plan | — | [C-3: event-history persistence (precondition for C-6 and C-12)](plans/.archive/2026-09-26-impl-C-3-event-history-persistence.md) |
-| — | — | — | plan | — | [C-4: schema reconciliation migration (WP-precond-1 — must land BEFORE C-6)](plans/.archive/2026-09-26-impl-C-4-schema-reconciliation.md) |
-| — | — | — | plan | — | [C-5: EventBridgePublisher module-global singleton (WP-precond-2)](plans/.archive/2026-09-26-impl-C-5-eventbridge-publisher.md) |
-| — | — | — | plan | — | [C-6: `pool_route_execute(idempotency=IdempotencyOptions(...))` (WP-2 — idempotency layer)](plans/.archive/2026-09-26-impl-C-6-pool-route-execute-idempotency.md) |
-| — | — | — | plan | — | [C-8: `pool_route_execute(worktree=WorktreeOptions(...))` (WP-1 — worktree isolation)](plans/.archive/2026-09-26-impl-C-8-worktree-isolation.md) |
-| — | — | — | plan | — | [C-9: per-TaskCategory concurrency limits (WP-4)](plans/.archive/2026-09-26-impl-C-9-concurrency-limits.md) |
-| — | — | — | plan | — | [Master Plan Index + Centralized Regenerator Implementation Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-and-regenerator.md) |
-| — | — | — | plan | — | [Master Plan Index — Phase 2 Fork Cleanup + Master-Land Follow-On Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-phase2-fork-cleanup.md) |
-| — | — | — | plan | — | [Phase 0 Pre-flight Inventory](plans/.archive/pr-inventory.md) |
 
 ## Specs (`docs/specs/.archive/`)
 
