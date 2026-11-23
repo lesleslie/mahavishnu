@@ -1115,9 +1115,27 @@ def _semantic_score(jot_text: str, ctx_text: str, embeddings: Any) -> float:
     ):  # best-effort embeddings probe — broad catch marks surface degraded and returns 0.0
         _last_surface_degraded = True
         return 0.0
-    # Defensive: OneiricEmbeddingsAdapter.embed is async; a sync caller
-    # receives a coroutine here. Treat that (and any non-list result) as
-    # a degraded embeddings path rather than crashing the fold.
+    # The embeddings adapter is async: OneiricEmbeddingsAdapter.embed
+    # awaits the oneiric service, so a sync caller receives a coroutine
+    # here. This scorer is reached from the sync ``jot resurface`` CLI
+    # command, which has no event loop to await it on.
+    #
+    # Close the coroutine rather than letting it fall out of scope
+    # un-awaited -- CPython reports that as "coroutine was never
+    # awaited", and the warning pointed at this line while hiding the
+    # fact that the semantic path never scores anything.
+    #
+    # The semantic path degrades here, as it does for every other
+    # embeddings failure. Making it actually score needs the adapter and
+    # this scorer to agree on an event loop (and the adapter to select a
+    # backend at all -- it never calls ``initialize()``); that is a
+    # feature repair with its own plan, not a warning cleanup.
+    if asyncio.iscoroutine(emb):
+        emb.close()
+        _last_surface_degraded = True
+        return 0.0
+    # Defensive: any other wrong-shape result is a degraded embeddings
+    # path rather than a crash in the fold.
     try:
         if (
             not emb

@@ -22,6 +22,13 @@ requirements:
     # the audit's "unstamped" bucket, waiting for a marker that has no
     # honest place to live.
     implementation_repo: mahavishnu
+    # The anchor the audit can actually check: the runner that enforces the
+    # rule (fixed fleet order, exactly one suite at a time, an exclusive
+    # whole-run lock). The audit confirms a requirement by finding its id in
+    # a .py file, so a declaration that names a repo but not a file leaves
+    # the operator with nothing to point at. See REQ-XSTAMP-002 in
+    # docs/plans/2026-11-22-cross-repo-requirement-stamping.md.
+    anchor: scripts/fleet_baseline_verify.py
   - id: REQ-GREENBASE-003
     title: "The 'coroutine was never awaited' warning class is eliminated in every repo that emits it"
     implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
@@ -422,6 +429,47 @@ so the fixture errored at setup. The test now reads
 `demo_cli.py` already use — and skips unless both it and
 `RUNPOD_API_KEY` are set. The GPU type, dependencies and handler live
 server-side, so the remaining fields are informational and now say so.
+
+**4.19 The jot semantic scorer calls an async embeddings service from
+sync code, so the semantic fallback can never score anything.** The
+"coroutine was never awaited" warning pointed at
+`mahavishnu/jot/drain.py:1219` → `_semantic_score` →
+`embeddings.embed([jot_text, ctx_text])`. `OneiricEmbeddingsAdapter.embed`
+is `async def` (`mahavishnu/core/embeddings_oneiric.py:262`) — it awaits
+the oneiric service — so the call returns a coroutine. `_semantic_score`
+is **sync**, and it is reached from `cmd_resurface`
+(`mahavishnu/jot/cli.py:379`), a sync CLI command with no event loop to
+await on.
+
+The coroutine then fell through the *defensive* branch
+(`not emb or len(emb) < 2 ...`, guarded by `except TypeError`) and the
+semantic path degraded to `0.0` with `embeddings_down`. That is the
+sentinel pattern §4.7 describes: the defensive handler was reached by
+accident — `not <coroutine>` is False and `len(<coroutine>)` raises
+`TypeError` — and it hid the fact that **the semantic fallback never
+scores anything**. `_build_embeddings_adapter`'s own docstring says
+"Tests monkeypatch this to provide a **sync** stub matching the
+`embed()` contract", so the caller and the contract agree that `embed()`
+is sync; the adapter is the one out of contract.
+
+The warning cleanup and the feature repair are different sizes of work,
+and this baseline does the first:
+
+- **Done here** — `_semantic_score` detects the coroutine explicitly,
+  closes it (so it is not reported as never awaited), and degrades with
+  the reason named rather than by accident. A new test pins that the
+  coroutine is *closed* (`inspect.getcoroutinestate(...) == "CORO_CLOSED"`),
+  not merely unwarned.
+- **Not done here — a feature repair, needing its own plan** — making the
+  semantic path actually score needs the adapter and the scorer to agree
+  on an event loop. Three things have to be true at once: the scoring
+  chain must be async-aware end to end (`surface_relevant` is called
+  from a sync CLI), the embeddings service caches an `httpx.AsyncClient`
+  that binds to the loop that created it, so every embedding call in one
+  fallback must share **one** loop, and the adapter never calls
+  `EmbeddingService.initialize()`, so its backend is never selected
+  (`is_available()` is False from the moment it is built). Fixing that
+  is a change to how jot surfacing scores, not a warning cleanup.
 
 ## 4.5 Requirements
 

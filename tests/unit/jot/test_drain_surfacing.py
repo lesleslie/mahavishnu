@@ -237,6 +237,27 @@ class _EmptyVectorEmbeddings:
         return [[], [0.1, 0.2]]
 
 
+class _AsyncEmbeddings:
+    """Embeddings stub with the *async* shape the real adapter has.
+
+    ``OneiricEmbeddingsAdapter.embed`` is a coroutine function, so
+    calling it returns a coroutine. This stub mirrors that shape and
+    records the coroutine, so a test can assert it was closed rather
+    than dropped un-awaited.
+    """
+
+    def __init__(self) -> None:
+        self.coroutine: Any = None
+
+    def embed(self, texts: list[str]) -> Any:
+        coroutine = self._embed(texts)
+        self.coroutine = coroutine
+        return coroutine
+
+    async def _embed(self, texts: list[str]) -> list[list[float]]:
+        return [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
+
+
 def test_semantic_score_returns_zero_on_raises() -> None:
     """embed() raises → 0.0, surface_degraded=True."""
     # Reset the module-level flag for this test.
@@ -246,6 +267,40 @@ def test_semantic_score_returns_zero_on_raises() -> None:
     score = _semantic_score("hello", "world", _RaisingEmbeddings())
     assert score == 0.0
     assert drain_module._last_surface_degraded is True
+
+
+def test_semantic_score_closes_an_async_adapter_coroutine() -> None:
+    """An async adapter's coroutine is closed, not dropped un-awaited.
+
+    ``OneiricEmbeddingsAdapter.embed`` is a coroutine function, and this
+    scorer is reached from the sync ``jot resurface`` command, which has
+    no event loop to await it on. The coroutine must therefore be
+    closed: dropping it un-awaited is exactly what CPython reports as
+    "coroutine was never awaited", and that warning was pointing at
+    this line while the semantic path silently scored nothing.
+
+    The path degrades, exactly as it does for every other embeddings
+    failure. Making it actually score needs the adapter and this
+    scorer to agree on an event loop, which is a feature repair with
+    its own plan.
+    """
+    # req: REQ-GREENBASE-003 — the "coroutine was never awaited" warning
+    # class is eliminated in every repo that emits it.
+    import inspect
+
+    import mahavishnu.jot.drain as drain_module
+
+    drain_module._last_surface_degraded = False
+    adapter = _AsyncEmbeddings()
+    score = _semantic_score("hello", "world", adapter)
+
+    assert score == 0.0
+    assert drain_module._last_surface_degraded is True
+    assert adapter.coroutine is not None, "the stub must have produced a coroutine"
+    assert inspect.getcoroutinestate(adapter.coroutine) == "CORO_CLOSED", (
+        "the async adapter's coroutine must be closed, not dropped "
+        "un-awaited"
+    )
 
 
 def test_semantic_score_returns_zero_on_empty() -> None:
