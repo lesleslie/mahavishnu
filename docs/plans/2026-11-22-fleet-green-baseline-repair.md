@@ -711,6 +711,48 @@ new warning class is introduced.
 - [x] `mahavishnu/scripts/fleet_baseline_verify.py` — the sequential fleet
       runner that implements REQ-GREENBASE-002 (one suite at a time, under
       an exclusive advisory lock)
+- [x] `mahavishnu/websocket/auth.py`, `session_buddy/realtime/auth.py`,
+      `akosha/websocket/auth.py` — the default dev JWT secret is 35 bytes,
+      above PyJWT's 32-byte HMAC floor (§4.15)
+- [x] `akosha/tests/unit/test_websocket_server.py`,
+      `akosha/tests/unit/test_cli.py`,
+      `akosha/tests/unit/test_local_traces_ok.py` — the mock-shape defects:
+      `websocket.user`, `shell_instance.start`, `task.done()` (§4.16)
+- [x] `mahavishnu/mahavishnu/jot/drain.py` — close the embeddings
+      coroutine the sync scorer cannot await (§4.19; the feature repair
+      that makes the semantic path score is recorded there, not done here)
+- [x] `mahavishnu/tests/unit/jot/test_drain_surfacing.py` — pin that the
+      coroutine is *closed*, not merely unwarned
+- [x] `mcp-common/mcp_common/websocket/tls.py` — validate certificates
+      against the aware `not_valid_*_utc` properties (real product defect,
+      §4.20)
+- [x] `mcp-common/tests/test_websocket_tls.py` — the first test that
+      exercises `validate_certificate` rather than mocking it (§4.20)
+- [x] `crackerjack/tests/unit/test_bodai_build_system_guard.py` — the
+      registry guard asserts self-consistency and tracked-roster agreement
+      instead of pinning a per-machine row count (§4.17)
+- [x] `crackerjack/crackerjack/utils/sqlite_adapters.py` and
+      `crackerjack/crackerjack/services/metrics.py` — byte-identical
+      replacements for sqlite3's deprecated datetime adapters
+- [x] `crackerjack/crackerjack/config/global_lock_config.py` — read
+      `model_fields` from the class, not the instance (Pydantic 2.11)
+- [x] `crackerjack/tests/`, `mahavishnu/tests/` — the deprecated
+      `asyncio.iscoroutinefunction` alias, `datetime.utcnow()`, and the
+      instance-method fixtures pytest has deprecated
+- [x] `mahavishnu/tests/unit/test_mcp_utility_tools.py` — assert the
+      absence of a health-tool deprecation instead of its presence
+- [x] `mahavishnu/tests/property/jot/test_drain_state_invariants.py` —
+      reset the log per hypothesis example, and drop the deadline on an
+      I/O-bound property
+- [x] `mahavishnu/tests/integration/conftest.py` and the two Bifrost e2e
+      modules — the `bifrost_embeddings_usable` guard for a credential
+      that cannot serve embeddings (§4.18)
+- [x] `mahavishnu/tests/integration/pools/test_runpod_pool_smoke.py` —
+      supply the `endpoint_id` the pool now requires, and skip unless the
+      endpoint is configured (§4.18)
+- [x] `mahavishnu/tests/unit/test_websocket_auth.py` — stop the tests
+      leaking `MAHAVISHNU_AUTH_ENABLED` into the session, and pin the
+      signing secret they use
 
 ## 7. Validation Matrix
 
