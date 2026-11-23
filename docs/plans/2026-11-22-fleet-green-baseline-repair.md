@@ -930,6 +930,32 @@ new warning class is introduced.
       the mocked `asyncio.run` never awaited the coroutine the hook
       manager built, and three `len(results) >= 0` assertions were
       vacuous (§4.23)
+- [x] `mahavishnu/tests/unit/test_resilience_patterns.py` — the patched
+      `asyncio.wait_for` was an `AsyncMock`, which records the
+      `asyncio.Event.wait()` coroutine the product passes in and drops
+      it; it is now a real async wrapper with a tiny timeout (§4.23)
+- [x] `mahavishnu/mahavishnu/jot/drain.py` — the
+      `_build_embeddings_adapter` docstring claimed the `embed()`
+      contract is synchronous; the real adapter's `embed` is a coroutine
+      function, and that docstring is what led a diagnosis to propose
+      flipping the test doubles (§4.23)
+- [x] `crackerjack/crackerjack/core/resource_manager.py` — `__del__` asked
+      `get_event_loop()` for the current loop but handed the cleanup
+      coroutine to `asyncio.create_task`, which resolves the loop with
+      `get_running_loop()`; the two can disagree, and the coroutine was
+      orphaned when the scheduling raised (real product defect, §4.23)
+- [x] `crackerjack/tests/mcp/test_client_runner.py` — the
+      KeyboardInterrupt test was the only one of four that did not close
+      the coroutine its mocked `asyncio.run` was handed (§4.23)
+- [x] `crackerjack/tests/unit/managers/test_async_orchestration.py` —
+      the test patched `asyncio.run` to raise, dropping the coroutine the
+      sync wrapper had built; the awaited executor raises instead, so the
+      real `asyncio.run` awaits the real coroutine (§4.23)
+- [x] `crackerjack/tests/unit/managers/test_publish_manager_gaps.py` —
+      both the `ThreadPoolExecutor` and the `asyncio.run` were mocked, so
+      neither ran the coroutine and the assertion passed against a canned
+      value; the real executor drives the branch now and the assertion
+      tightened to `result is expected` (§4.23)
 
 ## 7. Validation Matrix
 
