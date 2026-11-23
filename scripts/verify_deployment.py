@@ -391,8 +391,16 @@ class DeploymentVerifier:
                 cert = x509.load_pem_x509_certificate(cert_data, default_backend())
 
             # Check expiration
+            #
+            # ``not_valid_after`` is the deprecated property and returns a
+            # NAIVE datetime holding UTC. ``datetime.timestamp()`` on a
+            # naive datetime interprets it as LOCAL time, so the check was
+            # off by the local UTC offset -- a certificate read as valid
+            # for hours after it had actually expired. The ``_utc``
+            # property is timezone-aware, so its ``timestamp()`` is
+            # unambiguous.
             now = time.time()
-            not_after = cert.not_valid_after.timestamp()
+            not_after = cert.not_valid_after_utc.timestamp()
 
             if now > not_after:
                 print_error("Certificate has expired")
@@ -411,8 +419,8 @@ class DeploymentVerifier:
                 return False
             else:
                 print_success(f"Certificate valid for {days_remaining:.0f} more days")
-                print_info(f"Valid from: {cert.not_valid_before.isoformat()}")
-                print_info(f"Valid until: {cert.not_valid_after.isoformat()}")
+                print_info(f"Valid from: {cert.not_valid_before_utc.isoformat()}")
+                print_info(f"Valid until: {cert.not_valid_after_utc.isoformat()}")
                 self.record_result(
                     "certificate_validity", True, f"{days_remaining:.0f} days remaining"
                 )
