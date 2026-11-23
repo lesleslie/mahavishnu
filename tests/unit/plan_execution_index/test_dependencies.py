@@ -1,0 +1,488 @@
+"""Tests for blocker resolution and the dependency graph.
+
+A ``blocks_on`` entry can be satisfied, still waiting, superseded,
+malformed, or outside the corpus entirely. Collapsing those five states
+into "satisfied / not satisfied" is how a deleted plan ends up
+permanently blocking its dependents, and how a typo ends up silently
+ignored. These tests pin the five states, and they pin the two rules that
+make the graph usable downstream: the graph is id-space, and it is closed
+over the ranked set.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+from mahavishnu.plan_execution_index.dependencies import (
+    BlockerState,
+    BlockerTarget,
+    blocking_plans,
+    build_dependency_graph,
+    corpus_from_records,
+    resolve_blocker,
+)
+from mahavishnu.plan_execution_index.facts import PlanFacts
+
+if TYPE_CHECKING:
+    from mahavishnu.plan_index.types import PlanRecordDict
+
+REPO = "mahavishnu"
+
+
+def _facts(
+    plan_id: str,
+    blocks_on: tuple[str, ...] = (),
+    *,
+    repo: str = REPO,
+) -> PlanFacts:
+    """One plan's facts, as the index would carry them."""
+    return PlanFacts(
+        plan_id=plan_id,
+        repo=repo,
+        path=f"docs/plans/{plan_id}.md",
+        title=plan_id,
+        status="active",
+        role="implementation",
+        topic="t",
+        last_reviewed="2026-11-23",
+        updated_at_ms=0,
+        requirements=(),
+        related_plans=(),
+        blocks_on=blocks_on,
+        named_files=(),
+        named_symbols=(),
+    )
+
+
+def _corpus(
+    *entries: tuple[str, str | None, str | None],
+) -> dict[str, BlockerTarget]:
+    """A corpus map from ``(key, status, plan_id)`` triples."""
+    return {
+        key: BlockerTarget(status=status, plan_id=plan_id)
+        for key, status, plan_id in entries
+    }
+
+
+def _record(
+    path: str,
+    *,
+    plan_id: str | None = "id-a",
+    status: str | None = "draft",
+) -> PlanRecordDict:
+    """One store record.
+
+    The store's ``PlanRecordDict`` describes a plan. A document that is
+    not a plan carries a null ``plan_id``, and a document whose status
+    could not be resolved carries a null ``status``; the cast records
+    that the runtime record is wider than the declared shape.
+    """
+    record: dict[str, object] = {
+        "plan_id": plan_id,
+        "path": path,
+        "title": path,
+        "status": status,
+        "role": "implementation",
+        "topic": "t",
+        "date": "2026-11-23",
+        "last_reviewed": "2026-11-23",
+        "blocks_on": [],
+        "sha": "0" * 40,
+        "repo": REPO,
+        "updated_at_ms": 0,
+    }
+    return cast("PlanRecordDict", record)
+
+
+class TestResolveBlocker:
+    def test_shipped_target_is_resolved(self) -> None:
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "shipped", "id-a")),
+        )
+        assert result.state is BlockerState.RESOLVED
+
+    def test_complete_target_is_resolved(self) -> None:
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "complete", "id-a")),
+        )
+        assert result.state is BlockerState.RESOLVED
+
+    def test_draft_target_is_pending_and_blocks(self) -> None:
+        """Not shipped yet means still waiting -- the Review Focus case."""
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a")),
+        )
+        assert result.state is BlockerState.PENDING
+        assert "draft" in result.detail
+
+    def test_active_target_is_pending(self) -> None:
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "active", "id-a")),
+        )
+        assert result.state is BlockerState.PENDING
+
+    def test_partial_target_is_pending(self) -> None:
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "partial", "id-a")),
+        )
+        assert result.state is BlockerState.PENDING
+
+    def test_absent_target_is_missing_not_satisfied(self) -> None:
+        """A deleted target is superseded; it must not read as satisfied."""
+        result = resolve_blocker("docs/plans/gone.md", repo=REPO, corpus=_corpus())
+        assert result.state is BlockerState.MISSING
+
+    def test_external_id_is_external(self) -> None:
+        result = resolve_blocker("ext:SOME-EXTERNAL-ID", repo=REPO, corpus=_corpus())
+        assert result.state is BlockerState.EXTERNAL
+        assert result.plan_id is None
+
+    def test_malformed_target_is_broken(self) -> None:
+        result = resolve_blocker("not a path", repo=REPO, corpus=_corpus())
+        assert result.state is BlockerState.BROKEN
+
+    def test_absolute_target_is_broken(self) -> None:
+        result = resolve_blocker(
+            "/Users/someone/docs/plans/a.md", repo=REPO, corpus=_corpus()
+        )
+        assert result.state is BlockerState.BROKEN
+
+    def test_empty_target_is_broken(self) -> None:
+        result = resolve_blocker("", repo=REPO, corpus=_corpus())
+        assert result.state is BlockerState.BROKEN
+        assert "empty" in result.detail
+
+    def test_target_that_is_not_a_plan_document_is_external(self) -> None:
+        """The path is in the corpus, but it names no plan."""
+        result = resolve_blocker(
+            "docs/decisions/x.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/decisions/x.md", "shipped", None)),
+        )
+        assert result.state is BlockerState.EXTERNAL
+        assert result.plan_id is None
+
+    def test_unresolved_status_is_pending(self) -> None:
+        """We cannot prove it shipped, so it blocks."""
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", None, "id-a")),
+        )
+        assert result.state is BlockerState.PENDING
+
+    def test_resolution_carries_the_plan_id(self) -> None:
+        """The one place a path becomes an id."""
+        result = resolve_blocker(
+            "docs/plans/a.md",
+            repo=REPO,
+            corpus=_corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a")),
+        )
+        assert result.plan_id == "id-a"
+
+    def test_shipped_plan_outside_the_ranked_set_is_still_resolved(self) -> None:
+        """ "Not ranked" is not "not there".
+
+        A shipped plan is out of scope for the ranking, but it is still in
+        the corpus. Reporting it MISSING would say it was superseded when
+        it was merely finished.
+        """
+        corpus = _corpus((f"{REPO}/docs/plans/shipped.md", "shipped", "id-s"))
+        result = resolve_blocker("docs/plans/shipped.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.RESOLVED
+
+    def test_target_in_another_repo_resolves_there(self) -> None:
+        """A target whose first segment names another repo resolves there."""
+        corpus = _corpus(("crackerjack/docs/plans/b.md", "draft", "id-b"))
+        result = resolve_blocker(
+            "crackerjack/docs/plans/b.md", repo=REPO, corpus=corpus
+        )
+        assert result.state is BlockerState.PENDING
+        assert result.plan_id == "id-b"
+
+    def test_local_target_wins_over_the_qualified_lookup(self) -> None:
+        """Local first: the referring plan's own repo is the default home."""
+        corpus = _corpus(
+            (f"{REPO}/docs/plans/a.md", "draft", "id-local"),
+            ("crackerjack/docs/plans/a.md", "shipped", "id-other"),
+        )
+        result = resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus)
+        assert result.plan_id == "id-local"
+
+    def test_qualified_target_resolves_in_its_own_repo(self) -> None:
+        """A target already written as "<repo>/<path>" resolves directly."""
+        corpus = _corpus(("crackerjack/docs/plans/b.md", "draft", "id-b"))
+        result = resolve_blocker(
+            "crackerjack/docs/plans/b.md", repo="crackerjack", corpus=corpus
+        )
+        assert result.plan_id == "id-b"
+
+
+class TestCorpusFromRecords:
+    def test_corpus_is_keyed_by_repo_and_path(self) -> None:
+        corpus = corpus_from_records({REPO: [_record("docs/plans/a.md")]})
+        assert f"{REPO}/docs/plans/a.md" in corpus
+
+    def test_corpus_carries_the_plan_id_and_status(self) -> None:
+        corpus = corpus_from_records({REPO: [_record("docs/plans/a.md")]})
+        entry = corpus[f"{REPO}/docs/plans/a.md"]
+        assert entry.plan_id == "id-a"
+        assert entry.status == "draft"
+
+    def test_corpus_covers_every_document_read(self) -> None:
+        """A shipped plan is out of scope for the ranking, not out of the
+        corpus."""
+        corpus = corpus_from_records(
+            {
+                REPO: [
+                    _record("docs/plans/open.md", plan_id="id-open"),
+                    _record(
+                        "docs/plans/shipped.md", plan_id="id-shipped", status="shipped"
+                    ),
+                ]
+            }
+        )
+        assert len(corpus) == 2
+        assert corpus[f"{REPO}/docs/plans/shipped.md"].status == "shipped"
+
+    def test_corpus_spans_every_repo(self) -> None:
+        corpus = corpus_from_records(
+            {
+                REPO: [_record("docs/plans/a.md", plan_id="id-a")],
+                "crackerjack": [_record("docs/plans/b.md", plan_id="id-b")],
+            }
+        )
+        assert f"{REPO}/docs/plans/a.md" in corpus
+        assert "crackerjack/docs/plans/b.md" in corpus
+
+    def test_corpus_marks_a_document_that_is_not_a_plan(self) -> None:
+        corpus = corpus_from_records(
+            {REPO: [_record("docs/decisions/x.md", plan_id=None)]}
+        )
+        assert corpus[f"{REPO}/docs/decisions/x.md"].plan_id is None
+
+    def test_corpus_status_is_the_lifecycle_status(self) -> None:
+        """The feature-tracking vocabulary maps onto the lifecycle one."""
+        corpus = corpus_from_records(
+            {REPO: [_record("docs/plans/a.md", status="adopted")]}
+        )
+        assert corpus[f"{REPO}/docs/plans/a.md"].status == "shipped"
+
+    def test_unresolvable_status_is_carried_as_none(self) -> None:
+        """The unfilled template placeholder resolves to no lifecycle value."""
+        corpus = corpus_from_records(
+            {REPO: [_record("docs/plans/a.md", status="<built|wired|adopted>")]}
+        )
+        assert corpus[f"{REPO}/docs/plans/a.md"].status is None
+
+    def test_record_without_a_path_is_skipped(self) -> None:
+        corpus = corpus_from_records(
+            {REPO: [cast("PlanRecordDict", {"plan_id": "id-a", "status": "draft"})]}
+        )
+        assert corpus == {}
+
+
+class TestDependencyGraph:
+    def test_only_pending_blockers_become_edges(self) -> None:
+        facts = [
+            _facts("p1", ("docs/plans/a.md", "docs/plans/gone.md")),
+            _facts("id-a"),
+        ]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+                resolve_blocker("docs/plans/gone.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        assert graph["p1"] == ["id-a"]
+        assert graph["id-a"] == []
+
+    def test_edge_values_are_plan_ids_not_paths(self) -> None:
+        """The graph is id-space: the ranker compares ids for equality."""
+        facts = [_facts("p1", ("docs/plans/a.md",)), _facts("id-a")]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        assert graph["p1"] == ["id-a"]
+        assert "docs/plans/a.md" not in graph["p1"]
+
+    def test_resolved_blocker_creates_no_edge(self) -> None:
+        facts = [_facts("p1", ("docs/plans/a.md",))]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "shipped", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        assert build_dependency_graph(facts, resolutions) == {"p1": []}
+
+    def test_missing_broken_and_external_create_no_edge(self) -> None:
+        facts = [_facts("p1", ("docs/plans/gone.md", "bad target", "ext:X"))]
+        corpus = _corpus()
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/gone.md", repo=REPO, corpus=corpus),
+                resolve_blocker("bad target", repo=REPO, corpus=corpus),
+                resolve_blocker("ext:X", repo=REPO, corpus=corpus),
+            ]
+        }
+        assert build_dependency_graph(facts, resolutions) == {"p1": []}
+
+    def test_blocker_outside_the_ranked_set_creates_no_edge(self) -> None:
+        """An edge the ranker cannot see would strand the dependent."""
+        facts = [_facts("p1", ("docs/plans/a.md",))]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        assert graph == {"p1": []}
+
+    def test_graph_is_closed_over_the_ranked_set(self) -> None:
+        facts = [
+            _facts("p1", ("docs/plans/a.md",)),
+            _facts("p2", ("docs/plans/b.md",)),
+            _facts("id-a"),
+            _facts("id-b"),
+        ]
+        corpus = _corpus(
+            (f"{REPO}/docs/plans/a.md", "draft", "id-a"),
+            (f"{REPO}/docs/plans/b.md", "draft", "id-b"),
+        )
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ],
+            "p2": [
+                resolve_blocker("docs/plans/b.md", repo=REPO, corpus=corpus),
+            ],
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        edge_ids = {blocker for blockers in graph.values() for blocker in blockers}
+        assert edge_ids <= set(graph.keys())
+
+    def test_graph_has_an_entry_for_every_fact(self) -> None:
+        """An empty list, never a silent absence."""
+        facts = [_facts("p1"), _facts("p2", ("docs/plans/a.md",))]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p2": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        assert set(graph) == {"p1", "p2"}
+        assert graph["p1"] == []
+
+    def test_duplicate_blockers_collapse_to_one_edge(self) -> None:
+        facts = [
+            _facts("p1", ("docs/plans/a.md", "docs/plans/a.md")),
+            _facts("id-a"),
+        ]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        assert build_dependency_graph(facts, resolutions)["p1"] == ["id-a"]
+
+
+class TestBlockingPlans:
+    def test_blocking_plans_inverts_the_graph(self) -> None:
+        facts = [_facts("p1", ("docs/plans/a.md",)), _facts("id-a")]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        inverse = blocking_plans(graph)
+        assert inverse.get("id-a") == ["p1"]
+
+    def test_blocking_plans_is_keyed_by_plan_id(self) -> None:
+        facts = [_facts("p1", ("docs/plans/a.md",)), _facts("id-a")]
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        inverse = blocking_plans(graph)
+        assert "docs/plans/a.md" not in inverse
+
+    def test_blocking_plans_lists_every_dependent(self) -> None:
+        facts = [_facts("p1", ("docs/plans/a.md",)), _facts("p2", ("docs/plans/a.md",))]
+        facts.append(_facts("id-a"))
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ],
+            "p2": [
+                resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus),
+            ],
+        }
+        graph = build_dependency_graph(facts, resolutions)
+        assert blocking_plans(graph) == {"id-a": ["p1", "p2"]}
+
+
+class TestTheRepoNamespaceMustMatch:
+    """The corpus key and the ``repo`` argument are one namespace.
+
+    A corpus keyed by the ecosystem manifest's repo name and a resolver
+    handed a git remote URL look in two different namespaces, and every
+    target comes back MISSING -- which reads as "superseded" rather than
+    as the wiring mistake it is. These tests pin both halves.
+    """
+
+    def test_the_manifest_name_resolves(self) -> None:
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolution = resolve_blocker("docs/plans/a.md", repo=REPO, corpus=corpus)
+        assert resolution.state is BlockerState.PENDING
+        assert resolution.plan_id == "id-a"
+
+    def test_a_url_finds_nothing_in_a_manifest_keyed_corpus(self) -> None:
+        """The failure this guards against, made visible.
+
+        The store's own ``repo`` field is a git remote URL. Passing it
+        where the manifest name belongs resolves nothing -- and the
+        resolution says MISSING, which a reader would take to mean the
+        target was superseded.
+        """
+        corpus = _corpus((f"{REPO}/docs/plans/a.md", "draft", "id-a"))
+        resolution = resolve_blocker(
+            "docs/plans/a.md",
+            repo="https://github.com/lesleslie/mahavishnu",
+            corpus=corpus,
+        )
+        assert resolution.state is BlockerState.MISSING
+        assert resolution.plan_id is None
+
+    def test_a_qualified_target_names_the_manifest_repo(self) -> None:
+        """A sibling repo's plan is addressed by the manifest's name."""
+        corpus = _corpus(("akosha/docs/plans/a.md", "draft", "id-a"))
+        resolution = resolve_blocker("akosha/docs/plans/a.md", repo=REPO, corpus=corpus)
+        assert resolution.state is BlockerState.PENDING
+        assert resolution.plan_id == "id-a"
