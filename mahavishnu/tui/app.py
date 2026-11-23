@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from textual.command import Provider
+    from textual.widget import Widget
 
     from mahavishnu.core.ecosystem_status import EcosystemStatusReport
 
@@ -696,6 +697,27 @@ def _state_markup(state: Any) -> str:
     return f"[bold {color}]{state_str.upper()}[/]"
 
 
+def _dom_ready(screen: Widget, selector: str) -> bool:
+    """Whether ``screen`` still carries the widget ``selector`` names.
+
+    A screen's fetch worker awaits I/O before it updates the DOM, and
+    the worker can resume after the screen's children are gone -- the
+    app can be closed while the fetch is in flight, and under load the
+    awaits are long enough for that to happen in practice. Textual
+    raises ``NoMatches`` for a missing node and reports it as a worker
+    failure, and that failure propagates out of the TUI test harness
+    and fails the test that merely mounted the app.
+
+    Skipping the update is safe: the dashboard refreshes every screen
+    every ``_REFRESH_INTERVAL`` seconds, so the next tick populates
+    whatever this one missed.
+    """
+    try:
+        return bool(screen.query(selector))
+    except Exception:  # noqa: BLE001 - a torn-down screen raises, not only NoMatches
+        return False
+
+
 def _status_color(status: str) -> str:
     return {
         "ok": "green",
@@ -739,6 +761,8 @@ class OverviewScreen(VerticalScroll):
         alerts = data.get("recent_alerts", 0)
         alert_color = "red" if alerts > 0 else "green"
 
+        if not _dom_ready(self, "#overview-status"):
+            return
         self._status = (
             f"[bold {color}]● {status.upper()}[/]   "
             f"[bold]Adapters[/] {adapters}   "
@@ -750,6 +774,10 @@ class OverviewScreen(VerticalScroll):
             self.query_one("#overview-timestamp", Label).update(f"Last updated: {ts}")
 
     def watch__status(self, new: str) -> None:
+        # A reactive watcher can fire before the screen's children are
+        # mounted or after they are gone -- see ``_dom_ready``.
+        if not _dom_ready(self, "#overview-status"):
+            return
         self.query_one("#overview-status", Static).update(new)
 
     def refresh_data(self) -> None:
@@ -777,6 +805,8 @@ class SweepScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         data = await fetch_sweep_history()
+        if not _dom_ready(self, "#sweep-table"):
+            return
         table = self.query_one("#sweep-table", DataTable)
         table.clear()
         if data:
@@ -829,6 +859,8 @@ class RoutingScreen(VerticalScroll):
             if healthy
             else "error"
         )
+        if not _dom_ready(self, "#routing-summary"):
+            return
         self.query_one("#routing-summary", Static).update(
             f"[bold {color}]Healthy:[/] {healthy}/{total}   "
             f"[bold]Decisions:[/] {data.get('total_decisions', 0)}   "
@@ -877,6 +909,8 @@ class AlertsScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         alerts = await fetch_active_alerts()
+        if not _dom_ready(self, "#alerts-count"):
+            return
         count_widget = self.query_one("#alerts-count", Static)
         total = len(alerts)
         color = "red" if total > 0 else "green"
@@ -921,6 +955,8 @@ class ReviewsScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         drafts = await fetch_skill_drafts()
+        if not _dom_ready(self, "#reviews-count"):
+            return
         count = self.query_one("#reviews-count", Static)
         total = len(drafts)
         review_count = sum(
@@ -985,6 +1021,8 @@ class SessionScreen(VerticalScroll):
     async def _fetch(self) -> None:
         data = await fetch_session_summary()
         color = "green" if data.get("enabled") else "yellow"
+        if not _dom_ready(self, "#session-summary"):
+            return
         self.query_one("#session-summary", Static).update(
             f"[bold {color}]Session-Buddy {data.get('checkpoint_mode', 'unknown')}[/]   "
             f"[bold]Checkpoint interval:[/] {data.get('checkpoint_interval', 0)}s"
@@ -1023,6 +1061,8 @@ class RecoveryScreen(VerticalScroll):
         mcp_state = "available" if data.get("mcp_available") else "unavailable"
         last_recovered_at = data.get("last_recovered_at") or "-"
         color = "green" if data.get("mcp_available") else "yellow"
+        if not _dom_ready(self, "#recovery-summary"):
+            return
         self.query_one("#recovery-summary", Static).update(
             f"[bold {color}]MCP {mcp_state}[/]   [bold]Last recovery:[/] {last_recovered_at}"
         )
@@ -1065,6 +1105,8 @@ class ApprovalsScreen(VerticalScroll):
     async def _fetch(self) -> None:
         approvals = await fetch_pending_approvals()
         self._approval_ids = [str(request.get("id", "")) for request in approvals]
+        if not _dom_ready(self, "#approvals-summary"):
+            return
         summary = self.query_one("#approvals-summary", Static)
         pending = sum(1 for request in approvals if not request.get("is_expired"))
         color = "cyan" if pending else "green"
@@ -1148,6 +1190,8 @@ class FilesScreen(VerticalScroll):
         file_views = await fetch_file_views()
         diff_views = await fetch_diff_views()
 
+        if not _dom_ready(self, "#files-summary"):
+            return
         summary = self.query_one("#files-summary", Static)
         summary.update(
             f"[bold]Files tracked:[/] {len(file_views)}   [bold]Diff targets:[/] {len(diff_views)}"
@@ -1207,6 +1251,8 @@ class EventStreamScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         events = await fetch_event_activity()
+        if not _dom_ready(self, "#events-summary"):
+            return
         summary = self.query_one("#events-summary", Static)
         summary.update(f"[bold]Recent events:[/] {len(events)}")
         table = self.query_one("#events-table", DataTable)
@@ -1249,6 +1295,8 @@ class AgnoScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         activity = await fetch_agno_activity()
+        if not _dom_ready(self, "#agno-summary"):
+            return
         summary = self.query_one("#agno-summary", Static)
         summary.update(f"[bold]Recent Agno executions:[/] {len(activity)}")
         table = self.query_one("#agno-table", DataTable)
@@ -1300,6 +1348,8 @@ class TraceScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         data = await fetch_correlation_trace()
+        if not _dom_ready(self, "#trace-summary"):
+            return
         summary = self.query_one("#trace-summary", Static)
         correlation_id = data.get("correlation_id") or "-"
         latest_stage = data.get("latest_stage") or "-"
@@ -1365,6 +1415,8 @@ class BodaiComponentScreen(VerticalScroll):
 
     async def _fetch(self) -> None:
         data = await _fetch_health(self._base_url)
+        if not _dom_ready(self, f"#{self._slug}-summary"):
+            return
         summary = self.query_one(f"#{self._slug}-summary", Static)
         available = bool(data.get("available"))
         if available:

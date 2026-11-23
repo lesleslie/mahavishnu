@@ -3115,3 +3115,39 @@ async def test_dashboard_app_on_mount_starts_probe_worker(
         await pilot.pause()
         await pilot.pause()
         assert called["probe"] is True
+
+
+@pytest.mark.unit
+async def test_fetch_is_a_no_op_when_the_screen_has_no_dom(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A fetch that resumes after teardown must not raise.
+
+    Each dashboard screen's fetch worker awaits I/O before it touches
+    the DOM. If the screen's children are gone by the time the worker
+    resumes -- the app can be closed while the fetch is in flight, and
+    under load the awaits are long enough for that to happen -- then
+    ``query_one`` raises ``NoMatches`` and Textual reports the worker
+    as failed. That failure propagates out of the TUI test harness and
+    fails whichever test happened to be running.
+
+    The dashboard refreshes every screen every ``_REFRESH_INTERVAL``
+    seconds, so skipping the update is safe: the next tick populates
+    whatever this one missed.
+    """
+    from mahavishnu.tui import app as app_module
+    from mahavishnu.tui.app import FilesScreen, _dom_ready
+
+    async def _no_views() -> list[Any]:
+        return []
+
+    monkeypatch.setattr(app_module, "fetch_file_views", _no_views)
+    monkeypatch.setattr(app_module, "fetch_diff_views", _no_views)
+
+    # An unmounted screen has no composed children, which is the state
+    # a worker resumes in when the app closed under it.
+    screen = FilesScreen()
+    assert not _dom_ready(screen, "#files-summary")
+
+    # Without the guard this raised NoMatches.
+    await screen._fetch()
