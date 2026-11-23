@@ -225,9 +225,9 @@ So the fleet has three different things called an adapter:
    60 modules, and the word is wrong in all of them.
 
 This plan renames (2) to `providers/` / `ProviderRegistry` and (3) to what
-each thing actually is. That needs the fastblocks and splashstand owners'
-agreement, and it is the one part of this plan whose scope the operator
-may want to narrow — see §11.
+each thing actually is. The operator owns fastblocks and splashstand and
+has agreed to the MCP tool rename, so this part of the plan is in scope —
+see §11.
 
 ### 4.6 The terminal family is mahavishnu-only
 
@@ -411,6 +411,9 @@ against it, without gating anything yet.
    each rule, on fixtures rather than on the live tree.
 3. `docs/decisions/2026-11-23-adapter-naming-convention.md` — the rule
    as a decision record, with a row in `docs/decisions/README.md`.
+   **Written** — the record carries the six clauses, the two rejected
+   alternatives, the two narrower decisions, and the measured baseline;
+   the rule now has one home that a reader reaches without this plan.
 4. `docs/plans/PLAN_INDEX.md` — add this plan's row.
 5. Add the `naming-exempt: rule-5c` marker to the two modules that
    qualify: `mahavishnu/observability/adapter_runtime.py` and
@@ -735,9 +738,11 @@ adapter.
    `splashstand/mcp/adapter_schemas.py` →
    `splashstand/mcp/provider_schemas.py`, and the MCP tool
    `splashstand_configure_adapter` → `splashstand_configure_provider`.
-   **This step needs the fastblocks and splashstand owners' agreement**
-   (§11) — it renames a public MCP tool name, and their `adapters/` tree
-   is their own vocabulary, not a Bodai-core one.
+   **Approved.** The operator owns fastblocks and splashstand and has
+   agreed to the MCP tool rename, so this step is in scope. It renames a
+   public tool name (`splashstand_configure_adapter` →
+   `splashstand_configure_provider`), so the two repos' own changelogs
+   and tool maps move with it.
 
 **Exit criteria:** the checker reports `R2: 0` and `R7: 0`.
 
@@ -911,7 +916,7 @@ ______________________________________________________________________
 | 60 renames in one phase is unreviewable | High | One family per commit (§5.1–5.5), each with its own test run; the checker is report-only until Phase 8. |
 | The exemption in Rule 5 becomes a loophole | Medium | Every exemption carries the `naming-exempt: rule-5c` marker in the module's own docstring, so the exemption is visible wherever the module is read. The marker has to be written to count. |
 | The fleet-wide scope drifts as new repos appear | Low | Scope is derived from each repository's adapter surface, so a repository that grows one is in scope on the next run. |
-| Renaming fastblocks' and splashstand's local `AdapterRegistry` overrides their own vocabulary | Medium | Step 8 of Phase 6 renames a public MCP tool name. It is the one step that needs the repo owners' agreement, and Phase 6 can be narrowed to steps 1–7 without it. |
+| Renaming fastblocks' and splashstand's local `AdapterRegistry` overrides their own vocabulary | Medium | **Approved by the operator**, who owns both repos, so the step is in scope rather than a cut candidate. The exposure is the public MCP tool name `splashstand_configure_adapter`; both repos' tool maps and changelogs move with the rename. |
 
 ## 11. Decision Rule
 
@@ -931,13 +936,16 @@ are the visible corrections and the ones an operator will notice. Phases
 leaves the fleet with *both* names in use, which is worse than not
 starting: cut by family, never mid-family.
 
-**The one cut that needs someone else's agreement.** Phase 6 step 8
-renames fastblocks' and splashstand's local `AdapterRegistry`, and with it
-the public MCP tool `splashstand_configure_adapter`. Their `adapters/`
-tree is their own vocabulary rather than a Bodai-core one, so the cut is
-legitimate: Phase 6 steps 1–7 can ship without it, and the two repos keep
-a local registry called "adapter" until their owners agree. Everything
-else in this plan is inside the Bodai core and needs no one's permission
+**The cut that would have needed someone else's agreement — now
+approved.** Phase 6 step 8 renames fastblocks' and splashstand's local
+`AdapterRegistry`, and with it the public MCP tool
+`splashstand_configure_adapter`. Their `adapters/` tree is their own
+vocabulary rather than a Bodai-core one, so this was the one step that
+could have been cut: Phase 6 steps 1–7 can ship without it, and the two
+repos keep a local registry called "adapter" until their owners agree.
+**The operator owns fastblocks and splashstand and has agreed to the
+rename**, so the step is in scope and no longer a cut candidate.
+Everything else in this plan is inside the Bodai core and needs no one's permission
 but the operator's.
 
 **A scope that is deliberately narrow.** The manifest repositories with no

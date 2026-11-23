@@ -230,6 +230,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `active` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
 | [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` |  | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | `active` | `canonical` | `decision` | `merge-review` | A reviewer's reply is read only when one block could be the answer |
@@ -643,7 +644,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (214 entries)
+### `plan` (215 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -655,10 +656,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 76 | 6 | 2 | 22 | **112** |
+| `canonical` | 6 | 77 | 6 | 2 | 22 | **113** |
 | `implementation` | 7 | 15 | 6 | 6 | 31 | **65** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **91** | **12** | **8** | **100** | **224** |
+| **Total** | **13** | **92** | **12** | **8** | **100** | **225** |
