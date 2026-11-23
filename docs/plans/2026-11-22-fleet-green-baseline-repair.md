@@ -13,7 +13,15 @@ requirements:
     implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-GREENBASE-002
     title: "The green baseline is measured one repo at a time, never concurrently across repos"
-    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
+    # This one is a PROCESS rule, not a code change in the sibling repos.
+    # Nothing in oneiric/akosha/crackerjack/mcp-common/session-buddy
+    # implements "measure one repo at a time" — those repos are the rule's
+    # SUBJECT, not its implementation. The implementation is the
+    # measurement procedure this plan owns and the per-repo run logs it
+    # records, so it names this repo. Declaring the siblings put it in
+    # the audit's "unstamped" bucket, waiting for a marker that has no
+    # honest place to live.
+    implementation_repo: mahavishnu
   - id: REQ-GREENBASE-003
     title: "The 'coroutine was never awaited' warning class is eliminated in every repo that emits it"
     implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
@@ -417,6 +425,11 @@ new warning class is introduced.
 
 **Tasks:**
 1. Run each repo's suite **sequentially**, one repo at a time (REQ-GREENBASE-002).
+   The runner is `scripts/fleet_baseline_verify.py`: it walks the fleet in a
+   fixed order, runs exactly one suite at a time, and holds an exclusive
+   advisory lock for the whole run so a second invocation cannot overlap
+   it. The rule is a process rule, so its implementation is the runner
+   itself, not a marker in the repositories it measures.
 2. Confirm zero failures and zero errors per repo.
 3. Record the residual warning set per repo.
 4. Run `crackerjack run` in each repo to confirm the quality gates still
@@ -500,6 +513,9 @@ new warning class is introduced.
       byte-identical replacements for sqlite3's deprecated datetime adapters
 - [x] `session-buddy/session_buddy/backends/` — delete the deprecated
       `LocalFileStorage`/`S3Storage`/`RedisStorage` (no deprecation policy)
+- [x] `mahavishnu/scripts/fleet_baseline_verify.py` — the sequential fleet
+      runner that implements REQ-GREENBASE-002 (one suite at a time, under
+      an exclusive advisory lock)
 
 ## 7. Validation Matrix
 
