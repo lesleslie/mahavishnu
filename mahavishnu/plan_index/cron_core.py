@@ -32,14 +32,17 @@ import time
 from typing import TYPE_CHECKING, Any, Protocol
 import uuid
 
+import yaml
+
+from mahavishnu.plan_index import PlanId
 from mahavishnu.plan_index.errors import PlanRebuildLockedError
 from mahavishnu.plan_index.paths import errors_log_path
+from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
 from mahavishnu.plan_index.record import PlanRecord
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
     from mahavishnu.plan_index.store import PlanIndexStore
 
 __all__ = [
@@ -209,7 +212,52 @@ class RebuildOutcome:
 
 
 def _parse_frontmatter(text: str) -> dict[str, Any]:
-    """Parse a small `key: value` YAML subset. Avoids the PyYAML dep at scan time.
+    """Parse the frontmatter block as YAML.
+
+    Returns an empty dict when the document carries no frontmatter, when the
+    frontmatter is not a mapping, or when the YAML does not parse.
+
+    YAML, not a hand-rolled subset: the corpus declares block lists of
+    mappings (``requirements:`` with ``id``/``title``/``implementation_repo``)
+    and flow sequences (``blocks_on: []``), and the scalar-only parser this
+    replaced read both as strings. It also let a requirement's ``title:``
+    overwrite the document's own ``title:`` -- a silent corruption of a
+    sibling key, which is how 38 plans came to be indexed under a
+    requirement's title and how ``blocks_on: []`` came to be a blocker
+    literally named ``[]``.
+
+    PyYAML is already a direct dependency and ``mahavishnu.core.bootstrap``
+    already imports it at module scope, which the MCP server imports, so the
+    server process has paid for it before this module is loaded.
+
+    ``yaml.safe_load`` over this corpus costs ~0.6s for 81 documents against
+    a ~0.6s scan dominated by file I/O, and the rebuild cycle is periodic --
+    not per-request -- so the C loader's ~20x advantage is not worth a
+    non-obvious loader choice here.
+    """
+    match = _FRONTMATTER_RE.match(text)
+    if not match:
+        return {}
+    block = match.group("fm")
+    try:
+        parsed = yaml.safe_load(block)
+    except yaml.YAMLError as exc:
+        _logger.warning(
+            "frontmatter is not valid YAML; falling back to the scalar parser: %s", exc
+        )
+        return _parse_frontmatter_scalars(block)
+    if not isinstance(parsed, dict):
+        return {}
+    return parsed
+
+
+def _parse_frontmatter_scalars(block: str) -> dict[str, Any]:
+    """Parse a small `key: value` YAML subset -- the FALLBACK path.
+
+    Used only when the frontmatter is not valid YAML. It cannot read block
+    lists of mappings or flow sequences; it exists so a document with
+    malformed YAML still lands in the index with its scalar fields intact
+    instead of vanishing from it.
 
     Supports:
       - bare scalars: `key: value`
@@ -218,10 +266,7 @@ def _parse_frontmatter(text: str) -> dict[str, Any]:
       - empty scalars: `key:` (treated as null)
       - block lists under a key: `key:` followed by indented `- item` lines
     """
-    match = _FRONTMATTER_RE.match(text)
-    if not match:
-        return {}
-    lines = match.group("fm").splitlines()
+    lines = block.splitlines()
     out: dict[str, Any] = {}
     i = 0
     while i < len(lines):
@@ -387,10 +432,29 @@ def _git_remote_url(repo_root: Path) -> str:
     return result.stdout.strip()
 
 
-def _derive_plan_id(rel_path: str) -> str:
-    """Derive `plan-<basename-without-.md>` from a relative path."""
-    base = rel_path.removesuffix(".md")
-    return f"plan-{base}"
+_IDENTITY = PlanIndexRebuilder()
+
+
+def _derive_plan_id(repo: str, rel_path: str) -> PlanId:
+    """Derive the repo-scoped plan id: sha256(normalized_repo + ":" + path)[:32].
+
+    Delegates to ``PlanIndexRebuilder.derive_plan_id`` so the corpus feed and
+    the store share ONE derivation. The previous ``plan-<path>`` slug was
+    repo-relative, and it was not a legal store key: ``_validate_plan_id``
+    requires 32 lowercase hex chars and ``store.list_all()`` skips any key
+    containing "/". Every record the rebuild cycle wrote was therefore
+    invisible to ``store.get()``, to ``store.list_all()``, and to
+    ``mahavishnu_plan_list`` -- and two repos holding the same relative path
+    minted the same id, which is the collision the repo-scoped derivation
+    exists to prevent.
+    """
+    try:
+        return _IDENTITY.derive_plan_id(repo, rel_path)
+    except ValueError:
+        # The repo URL could not be normalized -- a checkout with no git
+        # remote. Fall back to a stable local identifier so the record stays
+        # addressable instead of being dropped from the index entirely.
+        return PlanId(hashlib.sha256(f"local:{rel_path}".encode()).hexdigest()[:32])
 
 
 def _normalize_repo_url(repo: str) -> str:
@@ -522,15 +586,15 @@ def _build_record(
     if not status or not title or status not in accepted_statuses:
         return None
 
-    plan_id = _derive_plan_id(rel)
     role = _coerce_str(fm.get("role")) or "implementation"
     topic = _coerce_str(fm.get("topic"))
     date, last_reviewed = _resolve_dates(fm)
     blocks_on = _coerce_blocks_on(fm.get("blocks_on"))
     repo = _normalize_repo_url(_coerce_str(fm.get("repo"))) or default_repo()
+    plan_id = _derive_plan_id(repo, rel)
 
     return PlanRecord(
-        plan_id=plan_id,  # ty: ignore[invalid-argument-type]
+        plan_id=plan_id,
         path=rel,
         title=title,
         status=status,  # ty: ignore[invalid-argument-type]
