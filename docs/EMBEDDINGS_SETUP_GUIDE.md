@@ -73,7 +73,7 @@ export MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY=sk-...
 # In settings/mahavishnu.yaml
 embeddings:
   provider: openai
-  model: text-embedding-3-small
+  model: text-embedding-3-large
 ```
 
 ```python
@@ -133,10 +133,17 @@ embeddings:
 # settings/mahavishnu.yaml
 embeddings:
   provider: openai
-  model: text-embedding-3-small
+  model: text-embedding-3-large
   # Set API key via environment:
   # export MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY=sk-...
 ```
+
+`text-embedding-3-large` is 3072-wide natively. The fleet's index width is
+1024, reached by sending `dimensions: 1024` on the request — 3-large is
+Matryoshka-trained, so it truncates to any width. A 3072-wide float32
+vector exceeds pgvector's 2000-dimension index cap, so the row ingests
+and then fails at `CREATE INDEX`. See
+[`docs/plans/2026-11-19-fleet-standardisation.md`](plans/2026-11-19-fleet-standardisation.md).
 
 ______________________________________________________________________
 
@@ -258,8 +265,8 @@ See `diagrams/EMBEDDING_ARCHITECTURE.md` for the canonical model dimension chart
 | - BAAI/bge-base-en-v1.5 | 768 | ⭐⭐ | ⭐⭐⭐ | Better quality |
 | - BAAI/bge-large-en-v1.5 | 1024 | ⭐ | ⭐⭐⭐⭐ | Best quality |
 | **OpenAI** | | | | | |
-| - text-embedding-3-small | 1536 | ⭐⭐⭐ | ⭐⭐⭐⭐ | Best quality |
-| - text-embedding-3-large | 3072 | ⭐ | ⭐⭐⭐⭐ | Best quality |
+| - text-embedding-3-small | 1536 | ⭐⭐⭐ | ⭐⭐⭐⭐ | Cheaper |
+| - text-embedding-3-large | 3072 | ⭐ | ⭐⭐⭐⭐ | Fleet standard; request `dimensions: 1024` |
 
 ______________________________________________________________________
 
@@ -359,7 +366,7 @@ export MAHAVISHNU_EMBEDDINGS_MODEL=BAAI/bge-base-en-v1.5
 
 # OpenAI
 export MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY=sk-...
-export MAHAVISHNU_EMBEDDINGS_OPENAI_MODEL=text-embedding-3-small
+export MAHAVISHNU_EMBEDDINGS_OPENAI_MODEL=text-embedding-3-large
 
 # Performance
 export MAHAVISHNU_EMBEDDINGS_BATCH_SIZE=64

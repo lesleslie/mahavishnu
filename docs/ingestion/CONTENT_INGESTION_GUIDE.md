@@ -259,7 +259,7 @@ mahavishnu ingest url https://example.com --provider fastembed
 mahavishnu ingest url https://example.com --provider openai
 ```
 
-- **Model:** text-embedding-3-small (configurable)
+- **Model:** text-embedding-3-large (configurable)
 - **Speed:** Fast (cloud API)
 - **Privacy:** Sends content to OpenAI
 - **Setup:** Requires `OPENAI_API_KEY` environment variable

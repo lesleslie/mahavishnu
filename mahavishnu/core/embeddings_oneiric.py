@@ -62,7 +62,7 @@ class EmbeddingConfig(BaseModel):
         description="OpenAI API key (overrides OPENAI_API_KEY env var)",
     )
     openai_model: str = Field(
-        default="text-embedding-3-small",
+        default="text-embedding-3-large",
         description="OpenAI embedding model",
     )
 

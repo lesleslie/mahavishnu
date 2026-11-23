@@ -78,7 +78,7 @@ class TestEmbeddingConfigDefaults:
         )
         assert cfg.model == "BAAI/bge-small-en-v1.5"
         assert cfg.openai_api_key is None
-        assert cfg.openai_model == "text-embedding-3-small"
+        assert cfg.openai_model == "text-embedding-3-large"
         assert cfg.batch_size == 32
         assert cfg.enable_cache is True
 

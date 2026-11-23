@@ -286,8 +286,8 @@ export AKOSHA_API_TOKEN="$(openssl rand -hex 32)"
 export POSTGRES_URL="postgresql://user:pass@host:5432/dbname"
 
 # Embeddings
-export EMBEDDING_MODEL="text-embedding-3-small"
-export EMBEDDING_DIMENSIONS="1536"
+export EMBEDDING_MODEL="text-embedding-3-large"
+export EMBEDDING_DIMENSIONS="1024"
 ```
 
 ### Configuration Files
