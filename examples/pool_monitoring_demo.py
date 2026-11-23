@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import inspect
 from datetime import UTC, datetime
 import json
 import logging
@@ -197,7 +198,7 @@ class PoolMonitorClient:
 
         for handler in handlers:
             try:
-                if asyncio.iscoroutinefunction(handler):
+                if inspect.iscoroutinefunction(handler):
                     await handler(data)
                 else:
                     handler(data)

@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 from enum import Enum
 import functools
+import inspect
 from logging import getLogger
 import time
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
@@ -387,7 +388,7 @@ class Retry:
 
     async def _call_on_retry(self, attempt: int, exception: Exception):
         """Call on_retry callback, handling both sync and async callbacks."""
-        if asyncio.iscoroutinefunction(self.on_retry):
+        if inspect.iscoroutinefunction(self.on_retry):
             await self.on_retry(attempt, exception)
         else:
             self.on_retry(attempt, exception)
@@ -596,7 +597,7 @@ def with_fallback[**P, R](
                     f"Primary function {func.__name__} failed: {e}. Using fallback."
                 )
                 # Call fallback function (can be sync or async)
-                if asyncio.iscoroutinefunction(fallback_func):
+                if inspect.iscoroutinefunction(fallback_func):
                     return await fallback_func(*args, **kwargs)
                 else:
                     return fallback_func(*args, **kwargs)

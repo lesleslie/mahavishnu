@@ -10,6 +10,7 @@ This module provides Prometheus instrumentation for tracking:
 from __future__ import annotations
 
 from functools import wraps
+import inspect
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -485,9 +486,7 @@ def track_time(
                 duration = time.time() - start_time
                 histogram.labels(**label_values).observe(duration)
 
-        import asyncio
-
-        if asyncio.iscoroutinefunction(func):
+        if inspect.iscoroutinefunction(func):
             return async_wrapper
         else:
             return sync_wrapper
@@ -542,9 +541,7 @@ def track_calls(
                 counter.labels(**label_values, status="error").inc()
                 raise
 
-        import asyncio
-
-        if asyncio.iscoroutinefunction(func):
+        if inspect.iscoroutinefunction(func):
             return async_wrapper
         else:
             return sync_wrapper
