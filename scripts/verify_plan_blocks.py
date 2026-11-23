@@ -372,15 +372,33 @@ def _store_documents(root: Path, store: str) -> list[Path]:
 
 
 def _resolves(target: str, repo_roots: list[Path]) -> bool:
-    """True when *target* names a file that exists under any repo root.
+    """True when *target* names a file inside one of the repo roots.
 
     Every root is a candidate: a plan in one repo may block on a document
     that lives in another.
+
+    A target is repo-relative by the schema's rule, so an absolute path
+    is never a valid target -- it would let a document name any file on
+    the machine, and the checker's answer would then depend on the
+    filesystem rather than on the corpus. The same reasoning rules out a
+    relative target that escapes its root through ``..`` or a symlink, so
+    each candidate is resolved canonically and required to stay inside
+    the root it was found under.
     """
     candidate = Path(target)
     if candidate.is_absolute():
-        return candidate.exists()
-    return any((root / candidate).exists() for root in repo_roots)
+        return False
+    for root in repo_roots:
+        try:
+            base = root.resolve()
+            resolved = (base / candidate).resolve()
+            resolved.relative_to(base)
+        except OSError, ValueError:
+            # Not contained by this root, or the path cannot be resolved.
+            continue
+        if resolved.is_file():
+            return True
+    return False
 
 
 def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
