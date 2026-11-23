@@ -163,7 +163,9 @@ async def test_cloud_worker_completes_through_the_gateway(
 
 
 def test_bodai_headers_produce_a_cache_hit(
-    bodai_provider: Any, bifrost_reachable: bool
+    bodai_provider: Any,
+    bifrost_reachable: bool,
+    bifrost_embeddings_usable: bool,
 ) -> None:
     """Headers built the Bodai way make the gateway serve from cache.
 
@@ -171,8 +173,15 @@ def test_bodai_headers_produce_a_cache_hit(
     request is replayed over HTTP with the same header set the worker
     sends. The second, differently-worded request must be served from
     the cache by similarity.
+
+    ``bifrost_embeddings_usable`` skips when the operator's embedding
+    credential cannot serve requests. Without embeddings the gateway's
+    cache can only do exact matching, so it reports every lookup as
+    ``direct`` and there is no similarity hit to measure — the failure
+    would be the account's, not the header's.
     """
     del bifrost_reachable
+    del bifrost_embeddings_usable
     headers = dict(bodai_provider._config.default_headers)
     model = bodai_provider._config.base_url.rstrip("/") + "/chat/completions"
     token = uuid.uuid4().hex[:12]

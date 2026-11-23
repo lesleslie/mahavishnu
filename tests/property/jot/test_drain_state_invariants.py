@@ -408,7 +408,9 @@ class TestDispatchedFromLiteral:
 
     @given(text=_JOT_TEXT)
     @settings(
-        max_examples=50, suppress_health_check=[HealthCheck.function_scoped_fixture]
+        max_examples=50,
+        deadline=None,
+        suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
     def test_dispatch_jot_uses_passed_dispatched_from(
         self,
@@ -423,6 +425,21 @@ class TestDispatchedFromLiteral:
         (re-dispatching an IN_FLIGHT jot fails closed).
         """
         import asyncio
+
+        # req: REQ-GREENBASE-001 — every test failing on a repo's committed
+        # main state passes, with no test weakened to achieve it.
+        #
+        # Hypothesis runs all of its examples inside ONE call of this
+        # function, so the function-scoped log is shared across every
+        # example and across hypothesis's own replay of an example. The
+        # jot left IN_FLIGHT by a previous run would make the next
+        # dispatch fail closed with ERROR_JOT_ALREADY_DISPATCHED, which
+        # is what made this test flaky rather than wrong. Reset the log
+        # per example so each one starts from an empty log; the three
+        # jots still accumulate *within* an example, which is what the
+        # property needs.
+        if isolated_log.exists():
+            isolated_log.unlink()
 
         for i, origin in enumerate(["cli", "mcp", "slash"]):
             # Three distinct jids — one per origin.

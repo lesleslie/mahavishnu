@@ -28,6 +28,9 @@ language.
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+from pathlib import Path
 import shutil
 import socket
 import subprocess
@@ -37,6 +40,10 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+
+BIFROST_LIVE_CONFIG = Path.home() / ".config" / "bifrost" / "config.json"
+"""The config the running Bifrost gateway loaded."""
 
 
 def _redis_reachable(host: str = "127.0.0.1", port: int = 6379) -> bool:
@@ -96,6 +103,67 @@ def bifrost_reachable() -> bool:
     """
     if not _port_listening(8471):
         pytest.skip("Bifrost gateway not reachable on 127.0.0.1:8471")
+    return True
+
+
+@pytest.fixture(scope="session")
+def bifrost_embeddings_usable() -> bool:
+    """Session-scoped guard: the embedding credential can serve requests.
+
+    The Bifrost semantic cache can only answer with a *similarity* hit
+    when it can call an embedding model. When the operator's embedding
+    credential cannot serve requests -- a rejected key (401) or an
+    exhausted account balance (429 ``insufficient_quota``) -- the cache
+    degrades to exact matching and reports every lookup as ``direct``.
+
+    That is a condition of the account, not a defect in this repository,
+    so the live e2e tests that measure a similarity hit skip and name
+    the cause, exactly as the sibling fixtures in this file skip when the
+    gateway or the virtual key is absent. Every other status still
+    fails: a 400 from a routing bug and a 500 from the gateway are real
+    defects and must not be hidden behind a skip.
+    """
+    import requests
+
+    from mahavishnu.bifrost.gateway import load_secrets_env
+
+    if not BIFROST_LIVE_CONFIG.exists():
+        pytest.skip(f"live Bifrost config not present at {BIFROST_LIVE_CONFIG}")
+    config = json.loads(BIFROST_LIVE_CONFIG.read_text(encoding="utf-8"))
+    model: object = None
+    for plugin in config.get("plugins", []):
+        if plugin.get("name") == "semantic_cache":
+            plugin_config = plugin.get("config")
+            if isinstance(plugin_config, dict):
+                model = plugin_config.get("embedding_model")
+            break
+    if not isinstance(model, str) or not model:
+        pytest.skip("live semantic_cache config declares no embedding_model")
+
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        api_key = load_secrets_env().get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        pytest.skip("OPENAI_API_KEY is not available")
+
+    response = requests.post(
+        "https://api.openai.com/v1/embeddings",
+        json={"model": model, "input": "semantic cache liveness probe"},
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        timeout=30,
+    )
+    if response.status_code in (401, 429):
+        pytest.skip(
+            f"embedding model {model!r} is not usable with the configured "
+            f"credential (HTTP {response.status_code}): {response.text[:300]}"
+        )
+    assert response.status_code == 200, (
+        f"embedding model {model!r} is not usable with the configured "
+        f"credential (HTTP {response.status_code}): {response.text[:300]}"
+    )
     return True
 
 

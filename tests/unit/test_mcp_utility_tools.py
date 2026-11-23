@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -71,8 +72,29 @@ class TestMCPUtilityTools:
         assert result["response"] == {"status": "ok"}
 
     @pytest.mark.asyncio
-    async def test_deprecated_health_tools_emit_warnings(self, mcp_server):
-        """Legacy health entry points should emit deprecation warnings."""
+    async def test_no_health_tool_emits_a_deprecation_warning(self, mcp_server):
+        """No Mahavishnu health tool is deprecated.
+
+        The shared health surface keeps these names as a cross-server
+        contract, so warning about them would be misleading. The fleet
+        carries no deprecation surface at all: the deprecation map in
+        ``mahavishnu.mcp.tools.health_tools`` is empty and the tools it
+        mounts emit nothing.
+
+        This asserts the *absence*, which is the stronger direction: the
+        removed test asserted that a deprecation warning was present, so
+        it passed only while a deprecation existed. Asserting the absence
+        means a deprecation warning creeping back in fails here.
+        """
+        # req: REQ-GREENBASE-005 — easily-resolvable warning classes are
+        # eliminated across the fleet; this pins the health surface's
+        # share of that contract.
+        from mahavishnu.mcp.tools.health_tools import DEPRECATED_TOOLS
+
+        assert DEPRECATED_TOOLS == {}, (
+            f"no health tool is deprecated; got {sorted(DEPRECATED_TOOLS)}"
+        )
+
         fake_result = SimpleNamespace(
             status=HealthStatus.OK,
             latency_ms=3.0,
@@ -85,19 +107,22 @@ class TestMCPUtilityTools:
                 "mahavishnu.mcp.tools.health_tools.HealthChecker.check",
                 new=AsyncMock(return_value=fake_result),
             ),
-            pytest.warns(
-                DeprecationWarning, match="health_check_service is deprecated"
-            ),
+            warnings.catch_warnings(record=True) as caught,
         ):
+            warnings.simplefilter("always")
             await (await mcp_server.get_tool("health_check_service")).fn(
                 service_name="session-buddy", host="localhost", port=8678
             )
-
-        with pytest.warns(DeprecationWarning, match="get_liveness is deprecated"):
             await (await mcp_server.get_tool("get_liveness")).fn()
-
-        with pytest.warns(DeprecationWarning, match="get_readiness is deprecated"):
             await (await mcp_server.get_tool("get_readiness")).fn()
+
+        deprecations = [
+            w for w in caught if issubclass(w.category, DeprecationWarning)
+        ]
+        assert not deprecations, (
+            "no health tool is deprecated, but calling one warned: "
+            + "; ".join(str(w.message) for w in deprecations)
+        )
 
     @pytest.mark.asyncio
     async def test_mcp_get_metrics_returns_snapshot(self, mcp_server):
