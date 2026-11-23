@@ -45,7 +45,7 @@ title: "Implementation Workflow Index — Advisory ranking for open plans"
 
 **Goal:** Build an advisory index that ranks open plans for execution, groups related work into bundles, and recommends an execution surface — readable by a workflow creator, and advisory only.
 
-**Architecture:** Three owners. `mahavishnu/plan_index/` stays the single fact store and gains two fields; a new `mahavishnu/plan_execution_index/` package derives advisory facts, resolves dependencies, detects bundles, and drives the already-existing `mahavishnu/core/task_ordering.py` ranker; the output is a tracked markdown document plus a CLI that regenerates it.
+**Architecture:** Three owners. `mahavishnu/plan_index/` stays the single fact store and gains three fields; a new `mahavishnu/plan_execution_index/` package derives advisory facts, resolves dependencies, detects bundles, and drives the already-existing `mahavishnu/core/task_ordering.py` ranker; the output is a tracked markdown document plus a CLI that regenerates it.
 
 **Tech Stack:** Python 3.14, Pydantic v2, Typer, PyYAML, pytest.
 
@@ -110,7 +110,7 @@ Every figure below was measured on 2026-11-23.
 | Finding | Evidence |
 |---|---|
 | `mahavishnu/plan_index/` is already the plan fact store: `PlanRecord`, `PlanIndexStore`, `PlanVitalsDict`, `discover_records()`, five MCP tools. | `mahavishnu/plan_index/record.py:35-58`, `store.py:117-355`, `cron_core.py:550` |
-| `plan_id` is repo-scoped on purpose: `sha256(normalized_repo + ":" + path)[:32]`. A path slug would collide across repos. | `mahavishnu/plan_index/rebuild.py:39-57` |
+| `plan_id` is repo-scoped on purpose: `sha256(normalized_repo + ":" + path)[:32]`. A path slug would collide across repos. **The corpus feed now mints this id** — commit `d3b9a634d` — so `PlanRecord.plan_id == PlanFacts.plan_id` == the store's key == the ranker's task id. Task 3 must not re-mint an id. | `mahavishnu/plan_index/rebuild.py:39-57`; `mahavishnu/plan_index/cron_core.py` (`_derive_plan_id`) |
 | `mahavishnu/core/task_ordering.py` is a complete, tested ranking engine that **nothing imports**. Its only importer is its own test. | `mahavishnu/core/task_ordering.py`; `tests/unit/test_task_ordering.py:17` |
 | The ranker already carries the explainability and blocker vocabulary this design needs: `reasoning`, `blocked_by`, `blocking`, `should_start_now`, `urgency`, and five weighted factors. | `task_ordering.py:58-98` |
 | The ranker consumes plain dicts with `id`, `depends_on`, `priority`, `deadline`, `estimated_hours` — so plan records can be adapted, not rewritten. | `task_ordering.py:156-292` |
@@ -127,11 +127,61 @@ Every figure below was measured on 2026-11-23.
 | The store's key namespace has no repo dimension. | `mahavishnu/plan_index/store.py:130-143` |
 | Live registries for surface resolution: `list_pool_types()`, `TOOL_VERSIONS`, `SkillRegistry.list_active()`, `OneiricClient.list_adapters()`. | `mahavishnu/pools/_registry.py:63`, `mahavishnu/mcp/tool_versions.py:26`, `mahavishnu/core/skill_registry.py:75`, `mahavishnu/core/oneiric_client.py:255` |
 | The `decision` adapter category does not exist in Oneiric, and its reserved contract is a pointwise scorer/ranker. | `oneiric/oneiric/adapters/`; `docs/plans/2026-10-14-decision-adapter-category.md` |
-| The fleet deferral of the standardisation plan is prose-only, because the spine declares no `blocks_on:` entry. | `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md` |
+| The fleet deferral of the standardisation plan **is machine-readable**: `docs/plans/2026-11-19-fleet-standardisation.md:9-10` declares `blocks_on: [docs/plans/2026-11-22-fleet-green-baseline-repair.md]`. Task 10 therefore *verifies* the declaration rather than adding it. | `docs/plans/2026-11-19-fleet-standardisation.md:9-10`; `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md` |
+| The frontmatter parser was a hand-rolled YAML subset: scalars and block lists of scalars only. It could not read a block list of mappings or a flow sequence, and its failure mode was silent — a requirement's `title:` overwrote the document's own `title:` in 38 plans, and `blocks_on: []` became a blocker named `[]` in 22 records. **Fixed** by commit `d3b9a634d` (a real YAML parse with a scalar fallback); 0 records carry the bogus blocker now. | `mahavishnu/plan_index/cron_core.py` (`_parse_frontmatter`); `tests/unit/plan_index/test_frontmatter.py` |
 
 ## 4.5 Requirements
 
 Declared in the frontmatter above, which is authoritative. `scripts/audit_requirements.py` validates traceability: each ID must appear in code via `# req: REQ-PLANEXEC-NNN`, `# Implements: REQ-PLANEXEC-NNN`, or `@pytest.mark.req(["REQ-PLANEXEC-NNN"])`.
+
+### 4.5.1 Where each marker lands
+
+**The marker goes on the test, as a plain `# req:` comment** on the line
+immediately above the named test function — not on the implementation module,
+and not as a pytest marker.
+
+`docs/decisions/wire-up-contract.md` §5 is explicit: *"On the **test** where
+one exists, because the test is the evidence and the source comment is the
+claim."* Every requirement here has a test, so the source-site fallback never
+applies.
+
+**Do not use `@pytest.mark.req([...])`.** The audit's pattern for that form is
+`@pytest\.mark\.req\(\s*\[(?P<ids>[^\]]*)\]\s*\)`, which requires **exactly
+one** whitespace character between `]` and `)`. The natural
+`@pytest.mark.req(["REQ-PLANEXEC-NNN"])` does not match, so the requirement
+would read as unreferenced. The plain `# req:` comment matches, and it is
+already the fleet's prevailing form.
+
+**Do not add `--include-tests` to the audit invocation.** The default scan
+already covers `tests/`; the flag re-scans `tests/fixtures/**` and
+`tests/snapshots/**` and adds 49 duplicate references, no new files and no new
+distinct ids.
+
+| Requirement | Marker lands in | Immediately above |
+|---|---|---|
+| REQ-PLANEXEC-001 | `tests/unit/plan_execution_index/test_scope.py` | `test_open_plan_is_included` |
+| REQ-PLANEXEC-002 | `tests/unit/plan_execution_index/test_scope.py` | `test_feature_tracking_vocabulary_maps` |
+| REQ-PLANEXEC-003 | `tests/unit/plan_index/test_record.py` | the record test that asserts `requirements` round-trips |
+| REQ-PLANEXEC-004 | `tests/unit/plan_execution_index/test_facts.py` | `test_provenance_has_exactly_two_members` |
+| REQ-PLANEXEC-005 | `tests/unit/plan_execution_index/test_dependencies.py` | `test_draft_target_is_pending_and_blocks` |
+| REQ-PLANEXEC-006 | `tests/unit/plan_execution_index/test_dependencies.py` | `test_only_pending_blockers_become_edges` |
+| REQ-PLANEXEC-007 | `tests/unit/plan_execution_index/test_bundles.py` | `test_advisory_signal_does_not_bundle` |
+| REQ-PLANEXEC-008 | `tests/unit/plan_execution_index/test_ranking.py` | `test_same_corpus_yields_same_order` |
+| REQ-PLANEXEC-009 | `tests/unit/plan_execution_index/test_surfaces.py` | `test_catalog_reads_live_registries` |
+| REQ-PLANEXEC-010 | `tests/unit/plan_execution_index/test_render.py` | `test_render_has_a_frontmatter_block` |
+| REQ-PLANEXEC-011 | `tests/integration/test_ci_gates.py` | `test_execution_index_is_current` |
+| REQ-PLANEXEC-012 | `tests/unit/scripts_tests/test_verify_plan_blocks_fleet.py` | `test_broken_target_is_named` |
+| REQ-PLANEXEC-013 | `tests/unit/plan_execution_index/test_corpus.py` | `test_fleet_deferral_is_machine_readable` (Task 10) |
+
+Each marker lands in the same commit as the code it pins, so a reviewer sees
+it in the diff. After stamping each one:
+
+```bash
+grep -rn --include='*.py' 'req: REQ-PLANEXEC-NNN' mahavishnu/ tests/
+```
+
+Expected: one line naming the file and line number of the marker. **No output
+means the marker is not where the audit looks — fix it before committing.**
 
 ## 5. Implementation Phases
 
@@ -148,7 +198,7 @@ Declared in the frontmatter above, which is authoritative. `scripts/audit_requir
 - **Triggered from**: `mahavishnu.plan_execution_index.scope.is_in_scope(record)` and `mahavishnu.plan_execution_index.dependencies.resolve_blocker(...)`, called by `mahavishnu/plan_execution_index/index.py:build_index(...)`.
 - **Returns to / updates**: the in-memory `PlanFacts` list handed to Phases 2 and 3. Nothing persistent; `PlanIndexStore` is read-only to this plan.
 - **Demonstrable by**: `pytest tests/unit/plan_execution_index/ -v` — all Phase 1 tests pass, including `test_corpus.py::test_inclusion_table_covers_corpus`.
-- **Rollback signal**: `scripts/audit_requirements.py` reports REQ-PLANEXEC-001..006 as phantoms (declared, never implemented) — revert the phase's commits.
+- **Rollback signal**: the plan-scoped requirement count (§9 clause 4) reports any of REQ-PLANEXEC-001, REQ-PLANEXEC-002, REQ-PLANEXEC-003, REQ-PLANEXEC-004, REQ-PLANEXEC-005, REQ-PLANEXEC-006 with `NO MARKER` — revert the phase's commits. (Not "reports a phantom": `scripts/audit_requirements.py` defines **phantom = referenced-but-never-declared**, and this plan declares all 13 ids, so a marker naming one of them can never be a phantom. And not "reports an orphan" either — the dead-plan filter suppresses the whole table until the first marker lands, so today the ids appear in neither bucket.)
 - **Observability added**: none. This phase computes; it does not run. The index's own generation counters land in Phase 3.
 
 ### Phase 2: The decision layer (Tasks 4–6)
@@ -220,13 +270,16 @@ Declared in the frontmatter above, which is authoritative. `scripts/audit_requir
 
 **Modify**
 
-- `mahavishnu/plan_index/record.py` — `PlanRecord` gains `requirements`, `related_plans`
-- `mahavishnu/plan_index/types.py` — `RequirementDict`, `PlanRecordDict` gains two keys
-- `mahavishnu/plan_index/cron_core.py` — `_build_record` populates the two fields
-- `mahavishnu/plan_index/store.py` — `_to_dict` serializes the two fields
-- `scripts/verify_plan_blocks.py` — `--fleet` mode
+- `mahavishnu/plan_index/record.py` — `PlanRecord` gains `requirements`, `related_plans`, `kind`
+- `mahavishnu/plan_index/types.py` — `RequirementDict`, `PlanRecordDict` gains three keys
+- `mahavishnu/plan_index/cron_core.py` — `_build_record` populates the three fields; `_EXCLUDED_FILE_NAMES` gains `EXECUTION_INDEX.md` (Task 0)
+- `mahavishnu/plan_index/store.py` — `_to_dict` serializes the three fields
+- `scripts/verify_plan_blocks.py` — `--fleet` mode; the positional `plan` argument becomes optional
 - `tests/integration/test_ci_gates.py` — the stale-index gate
-- `docs/plans/2026-11-19-fleet-standardisation.md` — the `blocks_on:` entry (Task 10)
+- `tests/unit/plan_execution_index/test_corpus_e2e.py` — the corpus-level regression suite (Task 0)
+- `tests/unit/plan_execution_index/test_index_document.py` — the tracked document is structurally complete against the corpus (§9 clause 2)
+- `tests/unit/plan_execution_index/test_generator.py` — gains `test_two_runs_are_byte_identical` (§9 clause 7)
+- `docs/plans/2026-11-19-fleet-standardisation.md` — the `blocks_on:` entry, which is **already present** (Task 10 verifies it)
 
 **Explicitly NOT modified**
 
@@ -236,16 +289,34 @@ Declared in the frontmatter above, which is authoritative. `scripts/audit_requir
 
 ## 7. Validation Matrix
 
-| Tool / command | Expected outcome | Evidence location |
-|---|---|---|
-| `pytest tests/unit/plan_execution_index/ -v` | all pass | Task 8 |
-| `pytest tests/unit/plan_index/ -v` | all pass — the `PlanRecord` extension did not break the store | Task 2 |
-| `pytest tests/integration/test_ci_gates.py -v` | passes; `test_execution_index_is_current` present | Task 8 |
-| `python scripts/regenerate_execution_index.py --check` | `execution index is current: N plans` | Task 8 |
-| `python scripts/audit_orphans.py` | `mahavishnu.core.task_ordering` no longer reported as zero-caller | Task 5 |
-| `python scripts/audit_requirements.py` | zero phantoms for REQ-PLANEXEC-001..013 | Task 8 |
-| `python scripts/audit_plan_index.py` | `docs/plans/EXECUTION_INDEX.md` listed | Task 8 |
-| `python scripts/verify_plan_blocks.py --fleet` | exits 0 | Task 9 |
+| Tool / command | Expected outcome (observable, can fail) | Today on this tree | Evidence location |
+|---|---|---|---|
+| `.venv/bin/python scripts/regenerate_execution_index.py --check` | `execution index is current: N plans`, exit 0 | **exit 2** — script does not exist | Task 8 |
+| `git ls-files --error-unmatch docs/plans/EXECUTION_INDEX.md` | prints the path, exit 0 | **exit 1** — `fatal: pathspec … did not match any files` | Task 8 |
+| `.venv/bin/pytest tests/unit/plan_execution_index/test_index_document.py -q` | `1 passed` | **exit 4** — file not found (plan must add it) | Task 7 / 8 |
+| `.venv/bin/pytest tests/unit/plan_execution_index/test_generator.py::TestGenerator::test_two_runs_are_byte_identical -q` | `1 passed` | **exit 4** — file not found (plan must add it) | Task 8 |
+| `.venv/bin/pytest tests/unit/plan_execution_index/ tests/unit/plan_index/ tests/integration/test_ci_gates.py -q` | all pass, exit 0 | **exit 4** — `tests/unit/plan_execution_index/` not found | Tasks 1–8 |
+| production-importer AST scan (§9 clause 3) | prints the importing module, exit 0 | **exit 1** — `NO PRODUCTION IMPORTER of mahavishnu.core.task_ordering` | Task 5 |
+| plan-scoped requirement count (§9 clause 4) | `referenced 13/13`, exit 0 | **exit 1** — `referenced 0/13` + 13 `NO MARKER:` lines | Task 8 |
+| `.venv/bin/python scripts/verify_plan_blocks.py --fleet` | exit 0, prints the number of `blocks_on` entries checked | **exit 2** — `error: the following arguments are required: plan`; after the mode lands, **exit 1** naming `docs/plans/2026-09-26-tool-surface-quality.md` | Task 9 |
+| `.venv/bin/python scripts/regenerate_execution_index.py --all-repos --out docs/plans/EXECUTION_INDEX.md` | exit non-zero, message names the tracked path it refused | **exit 2** — script does not exist | Task 11 |
+| `.venv/bin/pytest tests/unit/plan_execution_index/test_repos.py -q` | `4 passed` | **exit 4** — file not found | Task 11 |
+| `grep -c 'docs/plans/EXECUTION_INDEX.md' docs/plans/PLAN_INDEX.md` | ≥ 1 (the index is listed) | **0** — file does not exist | Task 8 |
+| `git status --short docs/plans/2026-11-19-fleet-standardisation.md` | empty output | empty (clean) — the *precondition* for Task 10, not a result | Task 10 |
+
+**Two rows moved out of the matrix, with reasons:**
+
+- **`python scripts/audit_plan_index.py` → "`docs/plans/EXECUTION_INDEX.md` listed"** — dropped as written. The script only checks `docs/plans/PLAN_INDEX.md` and prints a *count* (`OK: N paths consistent across PLAN_INDEX.md and filesystem`); it never names a path, so "EXECUTION_INDEX.md listed" is not an output of it. Replaced by the `grep -c` row above, which is observable. `audit_plan_index.py` does not need modifying.
+- **`python scripts/audit_orphans.py` → "`mahavishnu.core.task_ordering` no longer reported as zero-caller"** — dropped. Per §9 clause 3, the audit cannot express this: it reports `get_ordered_task_ids`, not `TaskOrderer`; `TaskOrderer` is suppressed by the intra-file call-site rule at any window; the finding leaves the window on 2026-12-14; and the baseline already tolerates it today. The production-importer scan replaces it. If the plan still wants the orphan audit in the loop, it must be run as `crackerjack audit orphans --fail` (Crackerjack's own surface, `crackerjack/cli/audit_cli.py:47-113`) — but it then gates on "no **new** unwired symbols", which is a different and weaker property, and it costs **4m16s**, well over the repo's 60 s budget for `scripts/audit_*.py`.
+
+**Operator smoke test (not a gate).** With ≥2 manifest repos cloned that have plan corpora (measured here: 12 of 37):
+
+```bash
+.venv/bin/python scripts/regenerate_execution_index.py --all-repos --out /tmp/execution-index-fleet.md
+grep -o 'repo: [a-z-]*' /tmp/execution-index-fleet.md | sort -u
+```
+
+Expected: ≥2 distinct repo names. Skipped, not failed, on a machine where the precondition does not hold.
 
 ## 8. Risks
 
@@ -261,22 +332,272 @@ Declared in the frontmatter above, which is authoritative. `scripts/audit_requir
 
 ## 9. Decision Rule
 
-The plan is done when **all** of these hold:
 
-1. `python scripts/regenerate_execution_index.py --check` exits 0.
-2. `docs/plans/EXECUTION_INDEX.md` is tracked, lists every in-scope plan with an order, a bundle, a surface, a reason and a confidence, and names the bundle's shared reasons with their provenance.
-3. `python scripts/audit_orphans.py` no longer reports `mahavishnu.core.task_ordering` as zero-caller.
-4. `python scripts/audit_requirements.py` reports zero phantoms for REQ-PLANEXEC-001..013.
-5. `pytest tests/unit/plan_execution_index/ tests/unit/plan_index/ tests/integration/test_ci_gates.py` passes.
-6. `python scripts/verify_plan_blocks.py --fleet` exits 0.
-7. Running the generator twice on an unchanged corpus produces byte-identical output.
-8. `python scripts/regenerate_execution_index.py --all-repos --out /tmp/execution-index-fleet.md` renders rows from more than one repo, and refuses to write the tracked path.
+> **Gate surface.** This repo has no CI (`AGENTS.md:56`); Crackerjack is the gate. "CI gate" below means *a gate test in `tests/integration/test_ci_gates.py`, run by Crackerjack*. Two of the audits this plan leans on exceed the repo's own 60 s budget for `scripts/audit_*.py` (`docs/decisions/wire-up-contract.md:94-98`): `audit_requirements.py` measured **3m25s**, `audit_orphans.py` measured **4m16s**. Neither is used here as a fast completion gate; the plan-scoped counts below replace them, and any surviving audit invocation is marked `@pytest.mark.slow` with a timeout above 300 s.
 
-If scope pressure forces a cut, cut in this order: Task 10 (a one-line doc edit, valuable but not load-bearing) → Task 9 (the fleet checker, which is hardening rather than capability) → Task 11's fleet view (keep the single-repo index and the cross-repo *model*) → Task 6's AGENT and MCP_TOOL surfaces (keep POOL, ENGINE, SKILL). **Never cut Tasks 1–5 or 8**: without them the index is either unhonest or unwatched, and an unwatched advisory index decays into a stale document nobody trusts.
+The plan is done when **all** of these hold. Each clause states the command, what that command prints **on the unimplemented tree** (the proof it is a real gate), and what it prints after.
+
+### 1. The generator exists and the tracked index is current
+
+```bash
+.venv/bin/python scripts/regenerate_execution_index.py --check
+git ls-files --error-unmatch docs/plans/EXECUTION_INDEX.md
+```
+
+- **TODAY:** `python: can't open file '/Users/les/Projects/mahavishnu/scripts/regenerate_execution_index.py': [Errno 2] No such file or directory` — **exit 2**. The `git ls-files` half: `fatal: pathspec 'docs/plans/EXECUTION_INDEX.md' did not match any files` — **exit 1**.
+- **AFTER:** `execution index is current: N plans` — **exit 0**; `git ls-files` prints `docs/plans/EXECUTION_INDEX.md` — **exit 0**.
+
+### 2. The tracked document is structurally complete against the corpus
+
+```bash
+.venv/bin/pytest tests/unit/plan_execution_index/test_index_document.py -q
+```
+
+The plan **must add** `tests/unit/plan_execution_index/test_index_document.py` (it does not exist today). It asserts, by re-deriving the corpus with `discover_records(REPO_ROOT)` and applying `is_in_scope`:
+
+- every in-scope plan appears in exactly one row of `docs/plans/EXECUTION_INDEX.md`;
+- every row has a non-empty order, surface, reason and confidence, and a bundle id or an explicit "—";
+- every bundle row's shared-reasons cell names each reason **with its provenance** (`verified`), and no advisory-provenance reason appears (REQ-PLANEXEC-007);
+- `git ls-files` contains `docs/plans/EXECUTION_INDEX.md` (the file is tracked, not merely present).
+
+- **TODAY:** `ERROR: file or directory not found: tests/unit/plan_execution_index/test_index_document.py` — **pytest exit 4** (usage error).
+- **AFTER:** `1 passed` — **exit 0**.
+
+### 3. The ranker is wired (replaces the orphan-audit clause)
+
+```bash
+.venv/bin/python - <<'PY'
+import ast, pathlib, sys
+hits = []
+for p in sorted(pathlib.Path("mahavishnu").rglob("*.py")):
+    try:
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError):
+        continue
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "mahavishnu.core.task_ordering":
+            hits.append(f"{p}: from {node.module} import "
+                        + ", ".join(a.name for a in node.names))
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "mahavishnu.core.task_ordering":
+                    hits.append(f"{p}: import {a.name}")
+print("\n".join(hits) if hits
+      else "NO PRODUCTION IMPORTER of mahavishnu.core.task_ordering")
+sys.exit(0 if hits else 1)
+PY
+```
+
+- **TODAY:** `NO PRODUCTION IMPORTER of mahavishnu.core.task_ordering` — **exit 1**. (Measured: the only importer in the whole tree is `tests/unit/test_task_ordering.py:17`.)
+- **AFTER:** `mahavishnu/plan_execution_index/ranking.py: from mahavishnu.core.task_ordering import OrderingStrategy, TaskOrderer` — **exit 0**.
+
+**Why not `audit_orphans.py`** (this is the answer to "which signal, and why"): the orphan audit is the wrong instrument for this question, on four independently measured grounds.
+
+1. It reports **per symbol**, and for `task_ordering.py` the only symbol it reports is `get_ordered_task_ids` (a method on `TaskOrderingResult`, `task_ordering.py:140`) — not `TaskOrderer` (`:145`), which is what Task 5 imports.
+2. `TaskOrderer` can **never** be reported, at any window: the audit's M12 rule (`audit_orphans.py:1138-1150`) counts same-file call sites as wired, and `task_ordering.py:803` calls `TaskOrderer()`. Measured with `--days 365`: still only `get_ordered_task_ids`.
+3. The finding is **time-decaying**: `get_ordered_task_ids`'s body last changed on 2026-11-14. `changed_symbols` compares each symbol's own body against the cutoff commit, so after **2026-12-14** the symbol leaves the window, the file stops being reported, and "no longer reports `mahavishnu.core.task_ordering`" becomes **vacuously true with no work done**.
+4. The repo's real gate, `tests/integration/test_ci_gates.py::test_audit_orphans_clean`, runs the audit with `--baseline docs/audit-inventory/orphan-baseline.json`, and `get_ordered_task_ids` **is in that baseline** — so the gate already passes today with the ranker unwired.
+
+Referencing `get_ordered_task_ids` from the wiring would silence the audit but assert nothing about the plan (it is a convenience accessor on the result object, not the ranker's entry point) — that is gate-gaming, not wiring. Extending `--days` does not help, per (2). The production-importer reachability check above is the signal that actually means "the ranker is wired", and it does not decay with the calendar.
+
+### 4. Requirement traceability: 13/13 referenced, zero orphans for this plan
+
+```bash
+.venv/bin/python - <<'PY'
+import json, subprocess, sys
+p = subprocess.run(
+    [".venv/bin/python", "scripts/audit_requirements.py", "--include-tests", "--json"],
+    capture_output=True, text=True, check=False)
+d = json.loads(p.stdout)
+want = {f"REQ-PLANEXEC-{i:03d}" for i in range(1, 14)}
+seen = {r["requirement_id"] for r in d["referenced"]}
+missing = sorted(want - seen)
+orphans = sorted(o["requirement_id"] for o in d["orphans"]
+                 if o["requirement_id"] in want)
+print(f"referenced {len(want & seen)}/13")
+for m in missing:
+    print("  NO MARKER:", m)
+for o in orphans:
+    print("  ORPHAN (declared, never referenced):", o)
+sys.exit(1 if (missing or orphans) else 0)
+PY
+```
+
+- **TODAY:** `referenced 0/13` followed by 13 `NO MARKER: REQ-PLANEXEC-00N` lines — **exit 1**.
+- **AFTER:** `referenced 13/13` — **exit 0**.
+
+**Which metric, and why the original was inverted.** `scripts/audit_requirements.py` defines **orphan = declared-but-never-referenced** and **phantom = referenced-but-never-declared**. The plan declares all 13 ids, so a marker naming one of them can never be a phantom; 13 phantoms would require *un*declared ids. The original clause ("reports zero phantoms for REQ-PLANEXEC-001..013") is therefore structurally impossible to fail. But **orphans alone is not enough either**: `compute_diff` (`audit_requirements.py:393-450`) drops a plan whose *entire* requirement table is unreferenced ("a plan whose entire table is dead is bookkeeping noise"), so today the plan's 13 ids appear in **neither** the orphan nor the phantom bucket — the gate cannot fail in either direction. The metric that distinguishes done from not-done is the **reference count**, with orphans as the secondary assertion (orphans become live the moment the first marker lands, and then catch a marker pointing at the wrong id).
+
+**How the marker gets stamped.** On the **test**, per `docs/decisions/wire-up-contract.md:117-118` ("On the test where one exists, because the test is the evidence and the source comment is the claim"). Syntax — exactly one of the three the script accepts (`audit_requirements.py:47-62`):
+
+- `# req: REQ-PLANEXEC-001` — `INLINE_REFERENCE_RE`; the fleet's dominant form (340 of 388 default refs are `comment` kind). Repo examples: `tests/conftest.py:220`, `tests/unit/test_mcp_tool_versions.py:126`.
+- `# implements: REQ-PLANEXEC-001` — `DOCSTRING_REFERENCE_RE` (48 of 388 refs).
+- `@pytest.mark.req(["REQ-PLANEXEC-001"])` — `PYTEST_MARKER_REFERENCE_RE`; requires a **list literal**. **No file in the repo uses this form today** (0 refs of kind `pytest_marker` in either run), so prefer the `# req:` comment form.
+
+**Does the command have to pass `--include-tests`?** Measured answer: **not for visibility** — the default scan already covers `tests/` (178 of 388 default references live under `tests/`), and `--include-tests` adds 0 new files and 0 new distinct ids; it only re-scans `tests/fixtures/**` and `tests/snapshots/**` that the default excludes, adding 49 duplicate references. So a `# req: REQ-PLANEXEC-NNN` comment in `tests/unit/plan_execution_index/test_*.py` **is** visible to the plain `python scripts/audit_requirements.py` run. **Pass `--include-tests` anyway**, for two reasons that do hold: it makes the "marker on the test" placement explicit and immune to a future change that stops the default scan from covering `tests/`, and it costs one extra directory walk. Do **not** justify it as "required for visibility" — that claim is false today.
+
+**The gate must be plan-scoped, not the whole-repo exit code.** `audit_requirements.py` exits **1 today** for an unrelated reason (`REQ-PRIVSCRUB-005` in `docs/plans/2026-11-22-private-repo-leak-scrub.md`). A clause of the form "`python scripts/audit_requirements.py` exits 0" would be red for someone else's plan and would say nothing about this one. The count above is scoped to the plan's own ids for exactly this reason.
+
+### 5. The three suites pass
+
+```bash
+.venv/bin/pytest tests/unit/plan_execution_index/ tests/unit/plan_index/ tests/integration/test_ci_gates.py -q
+```
+
+- **TODAY:** `ERROR: file or directory not found: tests/unit/plan_execution_index/` — **pytest exit 4**. (The other two paths exist; the missing one is what fails the run.)
+- **AFTER:** all pass — **exit 0**, including the new `test_execution_index_is_current` gate test that keeps the index honest.
+
+### 6. The fleet `blocks_on` checker exists, and the fleet has no broken `blocks_on` target
+
+```bash
+.venv/bin/python scripts/verify_plan_blocks.py --fleet
+```
+
+- **TODAY:** `usage: verify_plan_blocks.py [-h] [--tier TIER] plan` / `verify_plan_blocks.py: error: the following arguments are required: plan` — **exit 2** (measured).
+- **AFTER (mode implemented, corpus not yet fixed):** prints the number of `blocks_on` entries checked and names the one dangling target — `docs/decisions/tool-description-rubric.md: blocks_on target not found: docs/plans/2026-09-26-tool-surface-quality.md` — **exit 1**. This is the corpus's one real dangling link (measured: 11 entries fleet-wide, 1 dangling).
+- **AFTER (Task 9 Step 5 done):** **exit 0**.
+
+**Two plan edits this clause requires.** (a) `plan` must become optional — `ap.add_argument("plan", type=Path, nargs="?")` — or `--fleet` alone still exits 2 after Task 9; the plan never says this today. (b) `check_fleet_links` must scan **more than `docs/plans/*.md`**: the corpus's only dangling target lives in `docs/decisions/`, and six files under `docs/decisions/` carry `blocks_on:`. Measured: plans-only scope = **7 entries, 0 dangling**; plans+decisions+specs = **11 entries, 1 dangling**. As prescribed, Task 9's implementation reports nothing and its own prescribed test (`assert "2026-09-26-tool-surface-quality.md" in output`) fails.
+
+### 7. The generated document is a pure function of the corpus
+
+```bash
+.venv/bin/pytest tests/unit/plan_execution_index/test_generator.py::TestGenerator::test_two_runs_are_byte_identical -q
+```
+
+The plan **must add** `test_two_runs_are_byte_identical` to `tests/unit/plan_execution_index/test_generator.py` (Task 8 currently prescribes only `test_generator_exists`, `test_check_passes_on_a_clean_tree`, `test_check_fails_when_the_index_is_stale`, `test_generator_writes_a_document`). The test regenerates twice and compares with the **same date normalization the generator's own `--check` uses** (`_normalize_dates`, blanking the `date:` and `last_reviewed:` lines) — and asserts that normalization is applied, without which the test is only true within one calendar day.
+
+- **TODAY:** `ERROR: file or directory not found: tests/unit/plan_execution_index/test_generator.py` — **pytest exit 4**.
+- **AFTER:** `1 passed` — **exit 0**.
+
+*Why "byte-identical" had to be rewritten:* `build_index` stamps `generated_at = datetime.now(tz=UTC).date().isoformat()` (`index.py`) and `render_markdown` writes it into the `date:` and `last_reviewed:` frontmatter. Two runs straddling midnight differ. The generator already normalizes those two fields for its `--check` comparison; the determinism property must be measured with the same normalization, or it is a property of the calendar, not of the code.
+
+### 8. The fleet view is unit-tested and cannot overwrite the tracked document
+
+```bash
+.venv/bin/pytest tests/unit/plan_execution_index/test_repos.py -q
+.venv/bin/python scripts/regenerate_execution_index.py --all-repos --out docs/plans/EXECUTION_INDEX.md
+```
+
+- **TODAY:** `ERROR: file or directory not found: tests/unit/plan_execution_index/test_repos.py` — **pytest exit 4**; the second command: `python: can't open file '.../regenerate_execution_index.py'` — **exit 2**.
+- **AFTER:** `4 passed` — **exit 0**; the second command exits **non-zero** with a message naming the tracked path it refused (Task 11 Step 5 already specifies this assertion).
+
+**The "rows from more than one repo" half is not a completion condition.** It depends on which sibling repos are cloned: measured on this machine, all 37 manifest repos in `settings/ecosystem.yaml` exist and **12** have plan corpora; on a machine with only mahavishnu it renders one repo. It is demoted to an operator smoke test in §7 below, with an explicit precondition. The portable content of Task 11 — the cross-repo *model* (`PlanFacts.repo` already exists) and the tracked-path protection — is what clause 8 gates.
+
+
+> If scope pressure forces a cut, cut in this order. **Each cut lists the edits it requires in this plan file.** A cut that leaves a dangling name is not a cut — the plan's own `audit_requirements.py` gate (clause 4) will report the orphaned requirement id as an orphan, and `scripts/audit_doc_drift.py` will report any command or path the plan still names but no longer ships.
+
+**Cut 1 — Task 11 (the cross-repo fleet view).** It is the cheapest cut because it owns **no requirement id**: `PlanFacts.repo` and `PlanRecord.repo` already exist, so the cross-repo *model* survives; only the fleet *view* goes. `REQ-PLANEXEC-001..013` are unaffected.
+*Follow-on edits:* delete the §6 **Create** entry `mahavishnu/plan_execution_index/repos.py`; delete Task 11 in full; amend §5 **Phase 4** — remove `python scripts/regenerate_execution_index.py --all-repos` from *Triggered from*, remove "the fleet-wide index, written to an operator-chosen path" from *Returns to / updates*, remove the `--all-repos --out /tmp/execution-index-fleet.md` clause from *Demonstrable by*, and remove "a blocker naming a sibling repo's plan resolves against that repo's corpus instead of reporting MISSING" from the Phase 4 **exit criteria**; delete §9 **clause 8** (or reduce it to the tracked-path-refusal half); delete the §7 rows `test_repos.py` and `--all-repos --out docs/plans/EXECUTION_INDEX.md`; add one line to §3 **Non-Goals**: "v1 indexes this repository only; cross-repo rendering is deferred." *Retained:* the `repo` field on `PlanFacts`/`PlanRecord` and the tracked single-repo index.
+
+**Cut 2 — Task 10 (the one-line frontmatter edit).** It costs one requirement id.
+*Follow-on edits:* **delete `- id: REQ-PLANEXEC-013`** from the frontmatter `requirements:` list; amend §4's finding row "The fleet deferral of the standardisation plan is prose-only, because the spine declares no `blocks_on:` entry." to say it *remains* prose-only and is a known gap; amend §5 **Phase 4** — remove "the frontmatter edit in Task 10" from *Triggered from*, remove "the `blocks_on:` entry in `docs/plans/2026-11-19-fleet-standardisation.md`" from *Returns to / updates*, remove "the fleet deferral is declared in the plan it defers" from *Demonstrable by* and from the Phase 4 **exit criteria**; delete the §6 **Modify** entry `docs/plans/2026-11-19-fleet-standardisation.md` — the `blocks_on:` entry (Task 10); delete the §9 clause-4/§7 references to `REQ-PLANEXEC-013` if any appear (today they are covered by the `001..013` shorthand — see the renumbering note below); note the deferral gap in §8 **Risks**. *Retained:* the `blocks_on` frontmatter key, `BlockerState`, and the `resolve_blocker` five-state model.
+
+**Cut 3 — Task 9 (the fleet-wide `blocks_on` checker).** It costs one requirement id and removes the only *fleet-wide* check.
+*Follow-on edits:* **delete `- id: REQ-PLANEXEC-012`** from the frontmatter `requirements:` list; delete the §6 **Modify** entry `scripts/verify_plan_blocks.py` — `--fleet` mode; delete the §7 row `python scripts/verify_plan_blocks.py --fleet`; delete §9 **clause 6**; delete the Appendix command `.venv/bin/python scripts/verify_plan_blocks.py --fleet`; amend §5 **Phase 4** — remove `python scripts/verify_plan_blocks.py --fleet` from *Triggered from* and from *Rollback signal*, remove its clause from *Demonstrable by*, and remove "A `blocks_on` entry pointing at a deleted file fails a fleet-wide check" from the Phase 4 **exit criteria*; add a row to §8 **Risks** recording that the corpus's one dangling link (`docs/decisions/tool-description-rubric.md → docs/plans/2026-09-26-tool-surface-quality.md`) is now **unmonitored**, and that the repo-local link check (if any) does not cover `docs/decisions/`. *Retained:* `mahavishnu/core/task_ordering.py`'s dependency handling and Task 3's `resolve_blocker`.
+
+**Renumbering note that the current cut order gets wrong.** The current order cuts Task 10 first, then Task 9 — which deletes `REQ-PLANEXEC-013` then `REQ-PLANEXEC-012`, and breaks the shorthand `REQ-PLANEXEC-001..013` at **three** places: `:151` (Phase 1 rollback signal), `:246` (§7 row), `:269` (§9 clause 4). Those three lines must be changed to the explicit surviving id list — e.g. `REQ-PLANEXEC-001..011, 013` after cutting only Task 10, and `REQ-PLANEXEC-001..011` after cutting both — or the ids must be renumbered 013→012 / 012→011, which is destructive because the ids are the strings the code markers carry. **Do not renumber.** Also fix `:151` while you are there: it says the Phase 1 rollback signal is "`scripts/audit_requirements.py` reports REQ-PLANEXEC-001..006 as **phantoms** (declared, never implemented)". That is the inversion, and it is doubly wrong: an unimplemented *declaration* is an **orphan**, and the dead-plan filter suppresses the plan's whole table until the first marker lands, so no finding appears at all. The corrected Phase 1 rollback signal is: "the plan-scoped requirement count (§9 clause 4) reports any of REQ-PLANEXEC-001..006 with `NO MARKER` — revert the phase's commits."
+
+**Cut 4 — Task 6, AGENT and MCP_TOOL surfaces only.** Costs no requirement id: `REQ-PLANEXEC-009` ("Execution surfaces are resolved from the live registries") survives on POOL/ENGINE/SKILL.
+*Follow-on edits:* remove `AGENT` and `MCP_TOOL` from the `ExecutionSurface` enum; remove `agents` and `tools` from `SurfaceCatalog`; remove those two reads from `build_surface_catalog()`; delete the two corresponding tests in `tests/unit/plan_execution_index/test_surfaces.py`; delete the `TOOL_VERSIONS: dict[str, str] | mahavishnu/mcp/tool_versions.py:26` row from the Appendix table; amend §4's "Live registries for surface resolution" row to list only the registries still read. **Note for the reviewer:** in v1 as specified, `AGENT` and `MCP_TOOL` are **unreachable** — the rules table in Task 6 (umbrella→ENGINE, no requirements→SKILL, ≥2 repos→POOL, otherwise→POOL, empty category→POOL) never selects them. The cut is a simplification of dead enum members, not a capability loss, and it also removes the `OneiricClient.list_adapters()` live-service dependency from the index build.
+
+**Never cut Tasks 1–5 or 8.** Tasks 1–5 are the index's honesty (scope table, declared facts, blocker states, verified-only bundles, and the wiring of the existing ranker). Task 8 is the only thing that keeps a tracked advisory document from decaying into a stale list nobody trusts — without it, an index that is wrong reads exactly as confidently as one that is right.
 
 ---
 
 # Tasks
+
+### Task 0: Corpus-level end-to-end regression on the real corpus
+
+**Files:**
+- Modify: `mahavishnu/plan_index/cron_core.py` (`_EXCLUDED_FILE_NAMES`)
+- Create: `tests/unit/plan_execution_index/test_corpus_e2e.py`
+
+**Interfaces:**
+- Consumes the real corpus through `discover_records(repo_root)` and the downstream pipeline surfaces used by the later tasks (`facts_from_record(...)`, `build_index(...)`, `render_markdown(...)`, and the public `scripts/regenerate_execution_index.py --check` path once it exists).
+- Produces one corpus-level regression suite that runs against a temp copy of the real `docs/plans/` and `docs/specs/` trees. **No hand-built record dicts, no synthetic fixtures, no fixture-only paths.**
+
+> **Status — one of this task's two substrate fixes is already landed.** Commit
+> `d3b9a634d` replaced the hand-rolled YAML subset with a real YAML parse, so
+> the exact raw value `blocks_on: []` now becomes `[]` instead of the literal
+> string `['[]']`. Measured: **0** records carry the bogus `[]` blocker,
+> against **22** before the fix — and 15 of those 22 were in scope, which
+> was the source of the `C(15, 2) = 105` false bundle pairs the reviewers
+> found. The other substrate change this task needs —
+> adding `EXECUTION_INDEX.md` to `_EXCLUDED_FILE_NAMES` — **cannot land
+> yet**: the file does not exist until Task 8 creates it. So Task 0's Step 2
+> is the one step that waits, and it is written to stage a temp copy of the
+> file rather than to require it in the tree.
+
+**Implementation notes this task pins:**
+
+- In `mahavishnu/plan_index/cron_core.py`, add `EXECUTION_INDEX.md` to `_EXCLUDED_FILE_NAMES` so the generated index never becomes part of the corpus it indexes.
+- The test must derive `kind` from frontmatter directly, because `discover_records` / `PlanRecord` do not carry it until Task 2a.
+
+- [ ] **Step 1: Build the real-corpus snapshot**
+
+Create a temp corpus rooted at a copy of the real `docs/` tree, preserving enough repo metadata for `discover_records(...)` and the generator path to run. Derive all inputs from the corpus snapshot, not from handcrafted dicts.
+
+The snapshot baseline is the live corpus measured on 2026-11-23 (78 records; status `active 21`, `complete 34`, `draft 10`, `partial 9`, `shipped 4`; role `implementation 51`, `canonical 22`, `superseded 4`, `umbrella 1`; kind `plan 61`, `spec 11`, `reference 5`, `template 1`). **The test must not hardcode those counts** — they are the plan's reference point, not the test's assertion.
+
+- [ ] **Step 2: Pin self-indexing exclusion**
+
+Stage a temp copy of `docs/plans/EXECUTION_INDEX.md` inside the scanned tree and rerun `discover_records(...)`.
+
+Assertions: the record count is unchanged from the snapshot baseline; `docs/plans/EXECUTION_INDEX.md` is not returned by discovery; the file's presence does not change the inclusion table or the generated plan set.
+
+This is the regression for the "the index indexes itself" bug.
+
+- [ ] **Step 3: Pin the literal `[]` blocks-on bug**
+
+Run the real pipeline on the corpus snapshot and inspect the bundles.
+
+Assertions: no bundle's `shared_reasons` entry is the literal `[]`; no bundle is formed solely because two plans carry the broken literal-`[]` signal; no bundle is formed from the empty-`blocks_on` signal at all.
+
+This must exercise the real bundle detector, not a hand-built fixture.
+
+- [ ] **Step 4: Pin corpus growth and stale output behavior**
+
+Add one real markdown plan file to the temp corpus snapshot, rerun the builder, and then run the public `--check` path against the previously rendered output.
+
+Assertions: the builder does not crash when the corpus changes; the newly added plan is visible to discovery and the pipeline can still build; `--check` fails on the stale rendered document; the failure is the expected stale-index failure, not an unrelated exception.
+
+- [ ] **Step 5: Pin the no-requirements path**
+
+On the real corpus snapshot, find the in-scope plans with no `requirements:` key and inspect their surface recommendation.
+
+Assertions: at least one such plan exists in the real corpus; it still gets a surface recommendation; the reason string includes the explicit phrase `no declared requirements`.
+
+- [ ] **Step 6: Pin output self-consistency and reproducibility**
+
+Render the built index twice from the same corpus snapshot.
+
+Assertions: the rendered document is byte-identical across both renders, **modulo the two generation-date fields** (`date:` and `last_reviewed:`), compared with the generator's own `_normalize_dates` normalization; every in-scope plan appears exactly once in the ranked table; there are no duplicate rows; the ranking is a total order with no gaps; every bundle member appears in the ranked plan table; the bundle membership set is a subset of the ranked plan ids.
+
+- [ ] **Step 7: Pin self-exclusion from the rendered document**
+
+Assertions: `docs/plans/EXECUTION_INDEX.md` does not appear in its own ranked plan table; the rendered document does not describe itself as an in-scope plan; the document may exist on disk in the temp corpus, but it must not show up as a plan row.
+
+**Test file / names:**
+
+- File: `tests/unit/plan_execution_index/test_corpus_e2e.py`
+- Class: `TestCorpusPipeline`
+- Methods:
+  - `test_execution_index_does_not_count_as_corpus`
+  - `test_literal_empty_blocks_on_never_forms_a_bundle`
+  - `test_corpus_growth_does_not_crash_builder_and_stale_check_fails`
+  - `test_plans_without_requirements_get_an_explicit_reason`
+  - `test_rendered_index_is_self_consistent_and_reproducible`
+  - `test_execution_index_is_not_listed_in_its_own_table`
+
+**The test must NOT assert:**
+
+- the exact corpus size forever, or the exact number of bundles;
+- exact scores, confidence values, or bundle ids;
+- the exact order of unrelated plans beyond the total-order invariant;
+- exact markdown formatting details, line numbers, or whitespace;
+- the exact current set of no-requirements plans by path;
+- any hand-built record dicts or fixture-specific data.
 
 ### Task 1: Corpus inclusion table
 
@@ -428,109 +749,39 @@ Create `mahavishnu/plan_execution_index/__init__.py` exporting `ScopeDecision`, 
 Create `mahavishnu/plan_execution_index/scope.py`:
 
 ```python
-"""Corpus inclusion table for the implementation workflow index.
-
-Which documents count as open work. This is an explicit function of
-status, role and kind, NOT a status filter: `active` means "approved and
-in current use; being executed or applied as policy", so a status-only
-filter admits canonical decisions as work items, while a filter on
-active+partial misses the draft plans that hold the fleet's largest open
-work.
-
-The table below is the authority. `docs/schemas/document-frontmatter-v1.md`
-defines the vocabulary; this module decides membership.
-"""
-
-from __future__ import annotations
-
-from enum import StrEnum
-from typing import Final
-
-__all__ = [
-    "FEATURE_TRACKING_MAP",
-    "IN_SCOPE_KINDS",
-    "IN_SCOPE_ROLES",
-    "OPEN_STATUSES",
-    "ScopeDecision",
-    "UNRESOLVED_STATUS_MARKERS",
-    "is_in_scope",
-    "normalize_status",
-]
-
-# Lifecycle values that mean the work is still open.
-OPEN_STATUSES: Final[frozenset[str]] = frozenset({"draft", "active", "partial"})
-
-# Roles that describe work rather than a record of past work.
-IN_SCOPE_ROLES: Final[frozenset[str]] = frozenset({"implementation", "canonical", "umbrella"})
-
-# Kinds that describe work items. Everything else (reference, audit,
-# decision, template, followup) is scaffolding or a record.
-IN_SCOPE_KINDS: Final[frozenset[str]] = frozenset({"plan", "spec"})
-
-# The feature-tracking vocabulary (docs/feature-tracking/TEMPLATE.md) is a
-# different axis from the plan lifecycle. Map it onto the lifecycle so a
-# feature-tracked plan can still be scoped.
-FEATURE_TRACKING_MAP: Final[dict[str, str]] = {
-    "wired": "active",
-    "built": "partial",
-    "adopted": "shipped",
-    "deferred": "partial",
-}
-
-# The literal placeholder a template ships with. It is not a status; it
-# needs a human to say which state the document is in.
-UNRESOLVED_STATUS_MARKERS: Final[frozenset[str]] = frozenset({"<built|wired|adopted>"})
-
-_LIFECYCLE_STATUSES: Final[frozenset[str]] = frozenset(
-    {"draft", "active", "partial", "shipped", "complete"}
-)
-
-
 class ScopeDecision(StrEnum):
-    """Whether a document belongs in the execution index."""
-
     INCLUDE = "include"
     EXCLUDE = "exclude"
     NEEDS_EVIDENCE = "needs_evidence"
 
-
-def normalize_status(status: str) -> str | None:
-    """Map a raw frontmatter status onto the plan lifecycle vocabulary.
-
-    Returns None when the status cannot be resolved to a lifecycle value:
-    the unfilled template placeholder, or a value in no known vocabulary.
-    """
-    raw = status.strip()
-    if not raw or raw in UNRESOLVED_STATUS_MARKERS:
-        return None
-    if raw in _LIFECYCLE_STATUSES:
-        return raw
-    mapped = FEATURE_TRACKING_MAP.get(raw.lower())
-    if mapped is not None:
-        return mapped
-    return None
-
-
-def is_in_scope(record: dict[str, object]) -> ScopeDecision:
-    """Decide whether a plan record is open work this index should rank."""
-    raw_status = record.get("status")
-    status = normalize_status(raw_status) if isinstance(raw_status, str) else None
-    if status is None:
-        return ScopeDecision.NEEDS_EVIDENCE
-
-    role = record.get("role")
-    if not isinstance(role, str) or role not in IN_SCOPE_ROLES:
-        return ScopeDecision.EXCLUDE
-
-    kind = record.get("kind") or "plan"
-    if not isinstance(kind, str) or kind not in IN_SCOPE_KINDS:
-        return ScopeDecision.EXCLUDE
-
-    if status not in OPEN_STATUSES:
-        return ScopeDecision.EXCLUDE
-
-    return ScopeDecision.INCLUDE
+def normalize_status(status: str) -> str | None: ...
+def is_in_scope(record: Mapping[str, object]) -> ScopeDecision: ...
 ```
+
+**Pinned module constants (exact values):**
+
+| Constant | Value |
+|---|---|
+| `OPEN_STATUSES` | `frozenset({"draft", "active", "partial"})` |
+| `IN_SCOPE_ROLES` | `frozenset({"implementation", "canonical", "umbrella"})` |
+| `IN_SCOPE_KINDS` | `frozenset({"plan", "spec"})` |
+| `FEATURE_TRACKING_MAP` | `{"built": "partial", "wired": "complete", "adopted": "shipped", "deferred": "draft"}` |
+| `UNRESOLVED_STATUS_MARKERS` | `frozenset({"<built|wired|adopted>"})` |
+
+**Invariants:**
+
+- Inclusion is a function of (status × role × kind). All three must pass. It is never a status filter: `active` means "approved and in current use; being executed **or applied as policy**" (`docs/schemas/document-frontmatter-v1.md:16`), so a status-only filter admits canonical decisions as work.
+- `kind` is **read from the record**, never assumed. An absent `kind` key means `"plan"` (the schema's default). `kind` is orthogonal to `status` and `role` (`document-frontmatter-v1.md:33`).
+- The feature-tracking mapping follows `docs/schemas/document-frontmatter-v1.md:136-139`, not a private table. `wired` is **complete** (closed → EXCLUDE), not `active`. `deferred` is **draft** — open, and expected to carry a populated `blocks_on`; the mapping must not erase that blocked-ness.
+- `normalize_status` is total: it never raises. A status in no known vocabulary, an empty status, or the unfilled placeholder returns `None` → `NEEDS_EVIDENCE`, never a guess.
+- `is_in_scope` checks status first, then role, then kind. A `NEEDS_EVIDENCE` status wins over an excluded role or kind — the order is observable, so it is pinned.
+- The module is the authority for membership; the schema is the authority for the vocabulary. Say so in the module docstring; do not restate the schema's numbers in prose.
+- `from __future__ import annotations` first; module-level `Final` constants; no `Any`; no `print()`.
+
+**Defects this replacement corrects — two defects in the transcribed block. Do not transcribe them.**
+**(D1)** `PlanRecord` has **no `kind` field** (`mahavishnu/plan_index/record.py:35-58` — 14 fields, none named `kind`), and `cron_core._build_record` never parses it (`cron_core.py:497-548`). `is_in_scope` therefore always sees `kind="plan"` and the kind gate can never fire. Measured blast radius on today's corpus (`docs/plans/` + `docs/specs/`, 82 documents): **5 documents the plan's own table says EXCLUDE but the transcribed code INCLUDEs** — `docs/plans/TEMPLATE.md` (kind: template), `docs/plans/README.md`, `docs/plans/2026-11-07-archived-requirements-registry.md`, `docs/specs/prometheus-metrics-inventory.md`, `docs/specs/content-quality-dataset.md` (kind: reference). The spec's central claim is not enforced. The fix is to carry `kind` (see B3) and read it here.
+**(D2)** The transcribed `FEATURE_TRACKING_MAP` says `wired→active` and `deferred→partial`. The repo's own schema says `wired→complete` and `deferred→draft + a populated blocks_on` (`docs/schemas/document-frontmatter-v1.md:136-139`). The module docstring cites that schema as "the vocabulary" and then disagrees with it. The transcribed test `test_feature_tracking_vocabulary_maps` pins the wrong values.
+---
 
 Note the `kind` default: the schema treats an omitted `kind` as `plan`, so `record.get("kind") or "plan"` is correct and `kind="plan"` is included.
 
@@ -633,17 +884,17 @@ than a guess."
 
 ---
 
-### Task 2: Carry the declared facts, and type their provenance
+### Task 2a: Carry the declared facts through the live store
 
 **Files:**
 - Modify: `mahavishnu/plan_index/record.py:35-58` (`PlanRecord`)
 - Modify: `mahavishnu/plan_index/types.py:29-43` (`PlanRecordDict`, new `RequirementDict`)
-- Modify: `mahavishnu/plan_index/cron_core.py:505-548` (`_build_record`)
+- Modify: `mahavishnu/plan_index/cron_core.py` (`_parse_frontmatter` → YAML; `_build_record`; new `_requirements_from_frontmatter`, `_related_plans_from_frontmatter`)
 - Modify: `mahavishnu/plan_index/store.py:146-166` (`_to_dict`)
-- Create: `mahavishnu/plan_execution_index/facts.py`
-- Create: `tests/unit/plan_execution_index/test_facts.py`
+- Create: `tests/unit/plan_index/test_frontmatter.py`
 - Modify: `tests/unit/plan_index/test_record.py`
 - Modify: `tests/unit/plan_index/test_types.py`
+- Modify: `tests/unit/plan_index/test_store.py`
 
 **Interfaces:**
 - Consumes: `PlanRecord`, `PlanRecordDict` (both extended in this task).
@@ -653,40 +904,58 @@ than a guess."
   class RequirementDict(TypedDict):
       id: str
       title: NotRequired[str]
+      description: NotRequired[str]
+      origin_plan: NotRequired[str]
       implementation_repo: NotRequired[str]
+      file: NotRequired[str]
+      anchor: NotRequired[str]
 
   # mahavishnu/plan_index/record.py
   PlanRecord.requirements: list[RequirementDict]      # default: []
   PlanRecord.related_plans: list[str]                  # default: []
+  PlanRecord.kind: str                                 # default: "plan"
 
-  # mahavishnu/plan_execution_index/facts.py
-  class Provenance(StrEnum):
-      VERIFIED = "verified"    # parsed from frontmatter, or computed from the tree
-      ADVISORY = "advisory"    # scraped from plan prose
-
-  @dataclass(frozen=True, slots=True)
-  class PlanFacts:
-      plan_id: str
-      repo: str
-      path: str
-      title: str
-      status: str
-      role: str
-      topic: str
-      last_reviewed: str
-      updated_at_ms: int
-      requirements: tuple[RequirementDict, ...]
-      related_plans: tuple[str, ...]
-      blocks_on: tuple[str, ...]
-      named_files: tuple[str, ...]        # Provenance.ADVISORY
-      named_symbols: tuple[str, ...]      # Provenance.ADVISORY
-
-  def facts_from_record(record: PlanRecordDict, body: str) -> PlanFacts: ...
-  def advisory_paths(body: str) -> tuple[str, ...]: ...
-  def advisory_symbols(body: str) -> tuple[str, ...]: ...
+  # mahavishnu/plan_index/types.py
+  PlanRecordDict.requirements: NotRequired[list[RequirementDict]]
+  PlanRecordDict.related_plans: NotRequired[list[str]]
+  PlanRecordDict.kind: NotRequired[str]
   ```
 
+**Decisions this task pins:**
+
+- **The frontmatter is parsed as YAML, not as a hand-rolled subset.** PyYAML is
+  already a direct dependency (`pyproject.toml:87`) and
+  `mahavishnu/core/bootstrap.py` already imports it at module scope, so the
+  MCP server process has paid for it before `plan_index` is imported. The old
+  scalar-only parser could not read a block list of mappings or a flow
+  sequence, and its failure mode was silent: a requirement's `title:`
+  overwrote the document's own `title:` in 38 plans, and `blocks_on: []`
+  became the blocker named `[]` in 22 records.
+- **The store carries verified facts only.** Every value on the record is
+  parsed from the plan's own frontmatter.
+- **`kind` is a plain `str`, not a `Literal`.** Its vocabulary is extensible by
+  design; a `Literal` plus `__post_init__` validation would turn a new kind
+  into a scan-wide `ValueError`, because `_build_record` does not pre-check
+  it (the same hazard already exists for `role`).
+- **A malformed frontmatter degrades, it does not vanish.** A YAML error falls
+  back to the scalar parser and logs a warning, so a document with a syntax
+  error keeps its status and title instead of silently dropping out of the
+  index.
+
+> **Status — two of this task's four defects are already fixed.** Commit
+> `d3b9a634d` ("fix(plan-index): parse frontmatter as YAML, and mint
+> repo-scoped plan ids") landed the YAML parser and the repo-scoped
+> `plan_id` derivation. Measured effect: 77 of 77 records now carry a legal
+> 32-hex `plan_id` (was 0 of 78), 0 records carry a bogus `[]` blocker (was
+> 22), and 38 documents recovered their real title. The **plan-id** defect is
+> therefore closed and Task 3's id contract (§ Interfaces) already assumes the
+> fixed behaviour; Task 3 must not re-mint an id. What remains in Task 2a is
+> the **three fields** — `requirements`, `related_plans`, `kind` — and the
+> store's round-trip for them. Steps 1–6 below cover exactly that.
+
 **Decision this task pins:** the store carries **verified** facts only. Advisory facts (paths and symbols scraped from prose) are computed at index-build time and are never persisted — they are cheap to recompute and must not bloat a live store.
+
+- [ ] **Step 1: Write the failing test for the record extension**
 
 - [ ] **Step 1: Write the failing test for the record extension**
 
@@ -789,41 +1058,20 @@ In `mahavishnu/plan_index/cron_core.py`, `_build_record` already parses the fron
 and add the two helpers in the same module:
 
 ```python
-def _requirements_from_frontmatter(fm: dict[str, Any]) -> list[RequirementDict]:
-    """Extract the declared requirements, keeping only well-formed entries.
-
-    A malformed entry (no `id`) is dropped rather than carried: a
-    requirement without an id cannot be traced, and the audit would
-    report it as a phantom either way.
-    """
-    raw = fm.get("requirements")
-    if not isinstance(raw, list):
-        return []
-    out: list[RequirementDict] = []
-    for item in raw:
-        if not isinstance(item, dict):
-            continue
-        req_id = item.get("id")
-        if not isinstance(req_id, str) or not req_id.strip():
-            continue
-        entry: RequirementDict = {"id": req_id.strip()}
-        title = item.get("title")
-        if isinstance(title, str) and title.strip():
-            entry["title"] = title.strip()
-        repo = item.get("implementation_repo")
-        if isinstance(repo, str) and repo.strip():
-            entry["implementation_repo"] = repo.strip()
-        out.append(entry)
-    return out
-
-
-def _related_plans_from_frontmatter(fm: dict[str, Any]) -> list[str]:
-    """Extract `related_plans`, keeping only well-formed path strings."""
-    raw = fm.get("related_plans")
-    if not isinstance(raw, list):
-        return []
-    return [p.strip() for p in raw if isinstance(p, str) and p.strip()]
+def _requirements_from_frontmatter(fm: dict[str, Any]) -> list[RequirementDict]: ...
+def _related_plans_from_frontmatter(fm: dict[str, Any]) -> list[str]: ...
 ```
+
+**Invariants:**
+
+- A requirement entry without a non-empty `id` is **dropped**, not carried: a requirement without an id cannot be traced, and `scripts/audit_requirements.py` would report it either way.
+- `title` and `implementation_repo` are kept only when present and non-empty after stripping. The plan's own example is `docs/plans/2026-11-22-python-315-migration.md:12-15`.
+- `related_plans` keeps only non-empty strings, stripped.
+- A `requirements:` or `related_plans:` value that is not a list yields `[]`, never an exception.
+- `RequirementDict` is imported under `TYPE_CHECKING` only.
+- Both helpers are called from the existing `PlanRecord(...)` construction in `_build_record`, which already parses the frontmatter into `fm`. Do not re-read the file.
+
+---
 
 Import `RequirementDict` from `mahavishnu.plan_index.types` under `TYPE_CHECKING`.
 
@@ -840,6 +1088,47 @@ In `mahavishnu/plan_index/store.py`, `_to_dict` maps a `PlanRecord` to a `PlanRe
 
 Run: `.venv/bin/pytest tests/unit/plan_index/ -v`
 Expected: PASS. A failure here means the extension broke a live consumer — fix it before continuing.
+
+### Task 2b: Type the facts' provenance
+
+**Files:**
+- Create: `mahavishnu/plan_execution_index/facts.py`
+- Modify: `mahavishnu/plan_execution_index/__init__.py` (Task 1's file; export the new names)
+- Create: `tests/unit/plan_execution_index/test_facts.py`
+
+**Interfaces:**
+- Consumes: `PlanRecordDict` (extended in Task 2a), `RequirementDict`.
+- Produces:
+  ```python
+  # mahavishnu/plan_execution_index/facts.py
+  class Provenance(StrEnum):
+      VERIFIED = "verified"    # parsed from frontmatter, or computed from the tree
+      ADVISORY = "advisory"    # scraped from plan prose
+
+  @dataclass(frozen=True, slots=True)
+  class PlanFacts:
+      plan_id: str
+      repo: str
+      path: str
+      title: str
+      status: str
+      role: str
+      kind: str
+      topic: str
+      last_reviewed: str
+      updated_at_ms: int
+      requirements: tuple[RequirementDict, ...]
+      related_plans: tuple[str, ...]
+      blocks_on: tuple[str, ...]
+      named_files: tuple[str, ...]        # Provenance.ADVISORY
+      named_symbols: tuple[str, ...]      # Provenance.ADVISORY
+
+  def facts_from_record(record: PlanRecordDict, body: str) -> PlanFacts: ...
+  def advisory_paths(body: str) -> tuple[str, ...]: ...
+  def advisory_symbols(body: str) -> tuple[str, ...]: ...
+  ```
+
+**Decision this task pins:** the store carries **verified** facts only. Advisory facts (paths and symbols scraped from prose) are computed at index-build time and are never persisted — they are cheap to recompute and must not bloat a live store.
 
 - [ ] **Step 7: Write the failing test for the facts layer**
 
@@ -938,111 +1227,45 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'mahavishnu.plan_execut
 Create `mahavishnu/plan_execution_index/facts.py`:
 
 ```python
-"""Provenance-typed facts about a plan.
-
-Every fact carries a provenance:
-
-  VERIFIED -- parsed from frontmatter, or computed from the tree.
-  ADVISORY -- scraped from plan prose.
-
-The distinction is load-bearing. A path mentioned in a plan body may be
-aspirational, moved, or deleted; a wrong bundle merges two plans' work
-into one execution unit. So verified facts may drive hard gates and create
-bundles, and advisory facts may only lower confidence.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
-from enum import StrEnum
-import re
-from typing import TYPE_CHECKING, Final
-
-if TYPE_CHECKING:
-    from mahavishnu.plan_index.types import RequirementDict
-
-__all__ = [
-    "PlanFacts",
-    "Provenance",
-    "advisory_paths",
-    "advisory_symbols",
-    "facts_from_record",
-]
-
-_ADVISORY_PATH_RE: Final[re.Pattern[str]] = re.compile(
-    r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]+)`"
-)
-_ADVISORY_SYMBOL_RE: Final[re.Pattern[str]] = re.compile(
-    r"`([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)`"
-)
-_FILE_SUFFIXES: Final[frozenset[str]] = frozenset(
-    {".py", ".toml", ".yaml", ".yml", ".json", ".md", ".sh", ".ini", ".cfg", ".txt"}
-)
-
-
 class Provenance(StrEnum):
-    """How a fact was obtained."""
-
     VERIFIED = "verified"
     ADVISORY = "advisory"
 
-
 @dataclass(frozen=True, slots=True)
 class PlanFacts:
-    """Everything the index knows about one plan."""
-
     plan_id: str
     repo: str
     path: str
     title: str
     status: str
     role: str
+    kind: str                      # NEW — see note
     topic: str
     last_reviewed: str
     updated_at_ms: int
     requirements: tuple[RequirementDict, ...]
     related_plans: tuple[str, ...]
     blocks_on: tuple[str, ...]
-    named_files: tuple[str, ...]
-    named_symbols: tuple[str, ...]
+    named_files: tuple[str, ...]   # ADVISORY
+    named_symbols: tuple[str, ...] # ADVISORY
 
-
-def advisory_paths(body: str) -> tuple[str, ...]:
-    """Extract file paths mentioned in a plan body. ADVISORY provenance."""
-    found: set[str] = set()
-    for match in _ADVISORY_PATH_RE.findall(body):
-        if match.endswith(tuple(_FILE_SUFFIXES)) and "/" in match:
-            found.add(match)
-    return tuple(sorted(found))
-
-
-def advisory_symbols(body: str) -> tuple[str, ...]:
-    """Extract dotted symbols mentioned in a plan body. ADVISORY provenance."""
-    return tuple(sorted(set(_ADVISORY_SYMBOL_RE.findall(body))))
-
-
-def facts_from_record(record: dict[str, object], body: str) -> PlanFacts:
-    """Build the facts for one plan from its record and its body text."""
-    requirements = record.get("requirements")
-    related = record.get("related_plans")
-    blocks = record.get("blocks_on")
-    return PlanFacts(
-        plan_id=str(record.get("plan_id", "")),
-        repo=str(record.get("repo", "")),
-        path=str(record.get("path", "")),
-        title=str(record.get("title", "")),
-        status=str(record.get("status", "")),
-        role=str(record.get("role", "")),
-        topic=str(record.get("topic", "")),
-        last_reviewed=str(record.get("last_reviewed", "")),
-        updated_at_ms=int(record.get("updated_at_ms", 0) or 0),
-        requirements=tuple(requirements) if isinstance(requirements, list) else (),
-        related_plans=tuple(related) if isinstance(related, list) else (),
-        blocks_on=tuple(blocks) if isinstance(blocks, list) else (),
-        named_files=advisory_paths(body),
-        named_symbols=advisory_symbols(body),
-    )
+def advisory_paths(body: str) -> tuple[str, ...]: ...
+def advisory_symbols(body: str) -> tuple[str, ...]: ...
+def facts_from_record(record: Mapping[str, object], body: str) -> PlanFacts: ...
 ```
+
+**Invariants:**
+
+- Every field that comes from the record is VERIFIED. `named_files` and `named_symbols` are the **only** advisory facts on the record, and they are computed at index-build time and never persisted to the store: they are cheap to recompute and must not bloat a live store.
+- `advisory_paths` returns only strings that look like repo-relative paths — a `/` and a recognised file suffix (`.py .toml .yaml .yml .json .md .sh .ini .cfg .txt`). A bare `README` is not a path.
+- `advisory_symbols` returns only dotted names (`a.b`). A bare `create_app` is not a symbol.
+- Both extractors return **sorted, de-duplicated tuples** — same body, same result, every time.
+- `facts_from_record` never raises on a missing key. Absent or non-list `requirements` / `related_plans` / `blocks_on` ⇒ empty tuple. Absent `updated_at_ms` ⇒ `0`. Absent `kind` ⇒ `"plan"`.
+- The regexes are implementation detail; the test pins their behaviour, not their shape.
+
+> **NOTE (D1, continued).** `kind: str` is added to `PlanFacts` on purpose. The transcribed `PlanFacts` has no `kind`, so the fact layer cannot carry the one field the scope table's third axis depends on. `kind` must reach `PlanFacts` from the frontmatter — see B13 for where the generator reads it, because `discover_records` will not supply it.
+
+---
 
 - [ ] **Step 10: Run the tests**
 
@@ -1077,7 +1300,8 @@ and must not bloat a live store."
 - Create: `tests/unit/plan_execution_index/test_dependencies.py`
 
 **Interfaces:**
-- Consumes: `PlanFacts` (Task 2).
+- Consumes: `PlanFacts` (Task 2); the corpus of every plan and spec document
+  the index read — in scope or not, this repo or a sibling repo in the fleet.
 - Produces:
   ```python
   class BlockerState(StrEnum):
@@ -1085,24 +1309,57 @@ and must not bloat a live store."
       PENDING  = "pending"     # target exists and is not shipped -> this blocks
       MISSING  = "missing"     # target does not exist -> superseded, does not block
       BROKEN   = "broken"      # target is unreadable/malformed -> escalate
-      EXTERNAL = "external"    # "ext:<id>" -> normal, does not block
+      EXTERNAL = "external"    # "ext:<id>", or a path that is not a plan document
+                               # -> normal, does not block
+
+  @dataclass(frozen=True, slots=True)
+  class BlockerTarget:
+      """What the corpus knows about one `blocks_on` target path."""
+      status: str | None    # lifecycle status; None when it could not be resolved
+      plan_id: str | None   # repo-scoped plan id; None when the target is not a plan
 
   @dataclass(frozen=True, slots=True)
   class BlockerResolution:
       target: str
       state: BlockerState
       detail: str
+      plan_id: str | None = None   # the resolved target's plan id; None when unresolved
+
+  def corpus_from_records(
+      records_by_repo: Mapping[str, Sequence[PlanRecordDict]],
+  ) -> dict[str, BlockerTarget]:
+      """Key every plan and spec document the index read by "<repo>/<path>".
+
+      `records_by_repo` maps a repo NAME — the ecosystem manifest's name, the
+      same string `PlanFacts.repo` carries — to the records read from that
+      repo.
+
+      The map covers EVERY document read, in scope or not. A shipped plan is
+      excluded from the ranked set but is still in the corpus, so a blocker
+      that has shipped resolves RESOLVED rather than MISSING: "not ranked"
+      is not "not there", and reporting it MISSING would tell a reader that
+      a plan was superseded when it was merely finished.
+      """
 
   def resolve_blocker(
       target: str,
       *,
-      statuses: Mapping[str, str],
+      repo: str,
+      corpus: Mapping[str, BlockerTarget],
   ) -> BlockerResolution:
       """Resolve one `blocks_on` entry.
 
-      `statuses` maps a repo-relative plan path to its lifecycle status,
-      covering every repo in the fleet. Targets prefixed `ext:` resolve
-      to EXTERNAL without a lookup.
+      `corpus` is keyed by "<repo>/<path>" and covers every plan and spec
+      document the index read — in scope or not, this repo or a sibling.
+      `repo` is the referring plan's own repo.
+
+      A bare target is repo-relative (the schema's convention) and resolves
+      inside the referring plan's repo; a target whose first segment names
+      another repo resolves there. Targets prefixed `ext:` resolve to
+      EXTERNAL without a lookup.
+
+      This is the ONE place a target path becomes a plan id. The result
+      carries the id, so no consumer ever compares a path to an id.
       """
 
   def build_dependency_graph(
@@ -1111,9 +1368,21 @@ and must not bloat a live store."
   ) -> dict[str, list[str]]:
       """Map each plan_id to the plan_ids it is blocked by.
 
-      Only PENDING blockers become edges. A RESOLVED blocker is satisfied,
-      a MISSING blocker was superseded, and an EXTERNAL blocker is not a
-      local document at all.
+      Keys and values are BOTH plan ids — never paths. A path is the
+      frontmatter's spelling of a target; an id is the identity the graph,
+      the bundler and the ranker share. The path-to-id conversion happens
+      once, in `resolve_blocker`.
+
+      Only PENDING blockers become edges, and only when the blocker's id is
+      itself a ranked plan: the ranker's topological sort decrements a
+      dependent's in-degree only for blockers it can see, so an edge to a
+      plan outside the ranked set would strand the dependent in the
+      ranker's circular-dependency fallback instead of releasing it after
+      its blocker. The graph is therefore closed over the ranked set:
+      set(values) is a subset of set(keys).
+
+      A blocker outside the ranked set is still reported — its resolution
+      carries it — so the index can say what a plan is waiting on.
       """
 
   def blocking_plans(graph: Mapping[str, list[str]]) -> dict[str, list[str]]:
@@ -1237,107 +1506,47 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/dependencies.py`:
 
 ```python
-"""Resolve what each plan is waiting on.
-
-A `blocks_on` entry has five possible states, and they do NOT all mean the
-same thing:
-
-  RESOLVED -- the target exists and has shipped. The wait is over.
-  PENDING  -- the target exists and has NOT shipped. This blocks.
-  MISSING  -- the target does not exist. It was superseded; the wait is
-              over and the dependent must not be demoted for it.
-  BROKEN   -- the target is malformed or unreadable. Escalate as a defect.
-  EXTERNAL -- an `ext:<id>` reference. Not a local document; never a wait.
-
-Collapsing these into "satisfied / not satisfied" is how a deleted plan
-ends up permanently blocking its dependents, or a typo ends up silently
-ignored.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Mapping
-from dataclasses import dataclass
-from enum import StrEnum
-from typing import Final
-
-from mahavishnu.plan_execution_index.facts import PlanFacts
-
-__all__ = [
-    "BlockerResolution",
-    "BlockerState",
-    "blocking_plans",
-    "build_dependency_graph",
-    "resolve_blocker",
-]
-
-_CLOSED_STATUSES: Final[frozenset[str]] = frozenset({"shipped", "complete"})
-_EXTERNAL_PREFIX: Final[str] = "ext:"
-
-
 class BlockerState(StrEnum):
-    """The state of one `blocks_on` target."""
-
     RESOLVED = "resolved"
     PENDING = "pending"
     MISSING = "missing"
     BROKEN = "broken"
     EXTERNAL = "external"
 
-
 @dataclass(frozen=True, slots=True)
 class BlockerResolution:
-    """One resolved `blocks_on` target."""
-
     target: str
     state: BlockerState
     detail: str
 
-
-def resolve_blocker(target: str, *, statuses: Mapping[str, str]) -> BlockerResolution:
-    """Resolve one `blocks_on` entry against known plan statuses."""
-    raw = target.strip()
-    if not raw:
-        return BlockerResolution(raw, BlockerState.BROKEN, "empty target")
-    if raw.startswith(_EXTERNAL_PREFIX):
-        return BlockerResolution(raw, BlockerState.EXTERNAL, "external identifier")
-    if raw.startswith("/") or " " in raw:
-        return BlockerResolution(raw, BlockerState.BROKEN, "target is not a repo-relative path")
-    status = statuses.get(raw)
-    if status is None:
-        return BlockerResolution(raw, BlockerState.MISSING, "target does not exist")
-    if status in _CLOSED_STATUSES:
-        return BlockerResolution(raw, BlockerState.RESOLVED, f"target is {status}")
-    return BlockerResolution(raw, BlockerState.PENDING, f"target is {status}, not shipped")
-
-
+def resolve_blocker(target: str, *, statuses: Mapping[str, str]) -> BlockerResolution: ...
 def build_dependency_graph(
     facts: list[PlanFacts],
     resolutions: Mapping[str, list[BlockerResolution]],
-) -> dict[str, list[str]]:
-    """Map each plan_id to the plan_ids it is blocked by.
-
-    Only PENDING blockers become edges.
-    """
-    graph: dict[str, list[str]] = {}
-    for fact in facts:
-        pending = [
-            r.target
-            for r in resolutions.get(fact.plan_id, [])
-            if r.state is BlockerState.PENDING
-        ]
-        graph[fact.plan_id] = pending
-    return graph
-
-
-def blocking_plans(graph: Mapping[str, list[str]]) -> dict[str, list[str]]:
-    """Invert the graph: a blocked plan_id -> the plan_ids that block it."""
-    inverse: dict[str, list[str]] = {}
-    for plan_id, blockers in graph.items():
-        for blocker in blockers:
-            inverse.setdefault(blocker, []).append(plan_id)
-    return inverse
+) -> dict[str, list[str]]: ...
+def blocking_plans(graph: Mapping[str, list[str]]) -> dict[str, list[str]]: ...
 ```
+
+**Invariants:**
+
+- `resolve_blocker` precedence, in order:
+  1. empty target ⇒ `BROKEN`
+  2. `ext:` prefix ⇒ `EXTERNAL`
+  3. absolute path, or a target containing whitespace ⇒ `BROKEN`
+  4. target absent from `statuses` ⇒ `MISSING`
+  5. status in `{shipped, complete}` ⇒ `RESOLVED`
+  6. otherwise ⇒ `PENDING`
+- `detail` names the status that produced the state (the test pins `"draft" in result.detail`).
+- **The status map must cover every plan path in the fleet, including out-of-scope plans.** A shipped target is out of scope for the index; if its status is missing from the map, it resolves `MISSING` ("superseded") instead of `RESOLVED` ("satisfied"), and the dependent is silently un-blocked.
+- **The graph's values are plan_ids, not paths.** A `blocks_on` target is a repo-relative path; it becomes an edge only after it is resolved to the plan_id of the plan at that path. The `facts` argument is what makes this possible — build a path→plan_id map from it.
+- Only `PENDING` creates an edge. `RESOLVED` (satisfied), `MISSING` (superseded), `BROKEN` (escalate) and `EXTERNAL` (not a local document) create none.
+- `blocking_plans` inverts plan_id → plan_id.
+- `graph` has an entry for **every** fact, an empty list when it has no edges, so `graph.get(plan_id, [])` is never a silent absence.
+- `detail` for `MISSING` says the target does not exist; for `BROKEN` it says why the target is malformed.
+
+> **NOTE (D4) — the transcribed body contradicts its own interface.** The Interfaces block says "Map each plan_id to the plan_ids it is blocked by". The body stores `r.target`, which is the **raw frontmatter string** — `_coerce_blocks_on` (`cron_core.py:309-322`) returns the frontmatter value unchanged (a repo-relative path), despite its own docstring saying "plan_id strings". The transcribed test then asserts the path form (`graph == {"p1": ["docs/plans/a.md"]}`). Downstream, `ranking.py` feeds those paths into `depends_on`, where `TaskOrderer` expects task ids: `TaskOrderer._build_dependency_graph` stores the edge under `graph["blocking"][<path>]`, so the topological sort's decrement never fires on a real plan id (`task_ordering.py:255-289`, `_topological_sort` at `:582-640`). `TaskOrderRecommendation.blocked_by` would list a path, and `blocking_plans()`'s inverse would be keyed by path — unjoinable with plan_ids. Implement the **interface**, not the body.
+
+---
 
 - [ ] **Step 4: Run the tests**
 
@@ -1520,134 +1729,53 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/bundles.py`:
 
 ```python
-"""Bundle related plans into units of work.
-
-A bundle is a real coordination saving, not a cosmetic grouping. Only
-VERIFIED signals create one: an explicit `related_plans` link, a shared
-`blocks_on` target, or overlapping `implementation_repo` values across
-requirements.
-
-Advisory signals never bundle. A plan may mention a file it merely hopes
-to touch, and a wrong bundle merges two plans' work into one execution
-unit — the most expensive mistake this index can make.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Mapping
-from dataclasses import dataclass
-import hashlib
-from typing import Final
-
-from mahavishnu.plan_execution_index.facts import PlanFacts, Provenance
-
-__all__ = ["Bundle", "SharedReason", "detect_bundles"]
-
-_CONFIDENCE_BY_SIGNAL: Final[dict[str, float]] = {
-    "related_plans": 0.9,
-    "shared_blocks_on": 0.8,
-    "shared_implementation_repo": 0.7,
-}
-
-
 @dataclass(frozen=True, slots=True)
 class SharedReason:
-    """Why two plans were bundled."""
-
     reason: str
     provenance: Provenance
 
-
 @dataclass(frozen=True, slots=True)
 class Bundle:
-    """A set of plans that should be implemented together."""
-
     bundle_id: str
     purpose: str
     plans: tuple[str, ...]
     shared_reasons: tuple[SharedReason, ...]
     confidence: float
 
-
-def _bundle_id(plans: tuple[str, ...]) -> str:
-    """A stable id for a bundle: a hash of its sorted members."""
-    digest = hashlib.sha256("|".join(sorted(plans)).encode()).hexdigest()
-    return f"bundle-{digest[:12]}"
-
-
 def detect_bundles(
     facts: list[PlanFacts],
     graph: Mapping[str, list[str]],
-) -> list[Bundle]:
-    """Group plans that should be implemented together."""
-    pairs: dict[tuple[str, str], set[str]] = {}
-
-    def add(a: str, b: str, signal: str) -> None:
-        if a == b:
-            return
-        key = (a, b) if a < b else (b, a)
-        pairs.setdefault(key, set()).add(signal)
-
-    by_path = {fact.path: fact for fact in facts}
-
-    for fact in facts:
-        # 1. An explicit related_plans link, in either direction.
-        for related_path in fact.related_plans:
-            other = by_path.get(related_path)
-            if other is not None:
-                add(fact.plan_id, other.plan_id, "related_plans")
-
-        # 2. Two plans waiting on the same thing should be implemented together.
-        for target in fact.blocks_on:
-            for other in facts:
-                if other.plan_id != fact.plan_id and target in other.blocks_on:
-                    add(fact.plan_id, other.plan_id, "shared_blocks_on")
-
-        # 3. Requirements landing in the same sibling repo.
-        own_repos = {
-            req.get("implementation_repo")
-            for req in fact.requirements
-            if req.get("implementation_repo")
-        }
-        for other in facts:
-            if other.plan_id == fact.plan_id:
-                continue
-            other_repos = {
-                req.get("implementation_repo")
-                for req in other.requirements
-                if req.get("implementation_repo")
-            }
-            shared = own_repos & other_repos
-            if shared:
-                add(fact.plan_id, other.plan_id, "shared_implementation_repo")
-
-    grouped: dict[tuple[str, ...], list[SharedReason]] = {}
-    for (a, b), signals in pairs.items():
-        reasons = [
-            SharedReason(reason=_describe(signal), provenance=Provenance.VERIFIED)
-            for signal in sorted(signals)
-        ]
-        grouped.setdefault((a, b), []).extend(reasons)
-
-    bundles: list[Bundle] = []
-    for members, reasons in grouped.items():
-        plans = tuple(sorted(members))
-        confidence = max(
-            _CONFIDENCE_BY_SIGNAL[_signal_of(reason.reason)] for reason in reasons
-        )
-        bundles.append(
-            Bundle(
-                bundle_id=_bundle_id(plans),
-                purpose=_describe_purpose(plans, reasons),
-                plans=plans,
-                shared_reasons=tuple(reasons),
-                confidence=confidence,
-            )
-        )
-
-    bundles.sort(key=lambda b: b.bundle_id)
-    return bundles
+) -> list[Bundle]: ...
 ```
+
+**Pinned values — the signal table (three rows, and only these three):**
+
+| Signal | Source | Confidence |
+|---|---|---|
+| `related_plans` | frontmatter (VERIFIED) | 0.9 |
+| `shared_blocks_on` | frontmatter (VERIFIED) | 0.8 |
+| `shared_implementation_repo` | frontmatter (VERIFIED) | 0.7 |
+
+Phrases: "declared as related plans", "waiting on the same dependency", "sharing a sibling implementation repo".
+`bundle_id` = `f"bundle-{sha256('|'.join(sorted(plans))).hexdigest()[:12]}"`.
+
+**Invariants:**
+
+- Exactly those three signals create a bundle, and every one is VERIFIED. **Advisory facts never bundle.** Two plans mentioning the same file in prose are not a bundle — a wrong bundle merges two plans' work into one execution unit, the most expensive mistake this index can make.
+- A `related_plans` link is symmetric: A naming B bundles A and B whether or not B names A.
+- A `related_plans` path naming a document outside the corpus creates no bundle.
+- A plan never bundles with itself.
+- Every `SharedReason.provenance` is `Provenance.VERIFIED`.
+- `bundle_id` is a function of the **sorted member set only** — the same group gets the same id regardless of input order or the order the signals were discovered.
+- `plans` is the sorted tuple of member plan_ids. A bundle has **at least two** plans.
+- The bundle's confidence is the **maximum** over the signals that formed it, and the confidence travels **with the signal**. It is never recovered by mapping the rendered phrase back to a key.
+- `purpose` is one line naming the shared work.
+
+> **NOTE (D7) — do not transcribe the confidence round-trip.** The transcribed body computes `max(_CONFIDENCE_BY_SIGNAL[_signal_of(reason.reason)] for reason in reasons)` — it renders a human phrase and then parses it back to find the key, and the follow-up prose asks for `_SIGNAL_PHRASES` + `_PHRASE_TO_SIGNAL` "so the mapping lives in one place". That is still a string round-trip: `_signal_of` raises `KeyError` on any phrase not in the map, and it breaks the moment two signals are given the same phrase. Carry the confidence on the signal tuple (`(signal, phrase, confidence)`) and take the max directly.
+>
+> **NOTE (D8) — the transcribed body pairs; the intent is to group.** The transcribed code detects signals pairwise and emits one bundle per pair. Three plans waiting on the same target therefore yield **three two-member bundles with three different ids**, and overlapping pairs can emit two bundles that share a member. The spec's bundle is a *set* with one shared-reason list ("A bundle is a coordination saving, not a cosmetic grouping"), so group over the signal graph: one bundle per connected component. Three plans sharing a `blocks_on` target form **one** bundle of three. Confirm this against the spec before implementing — the transcribed test only exercises pairs.
+
+---
 
 Implement `_describe(signal)`, `_signal_of(description)`, and `_describe_purpose(plans, reasons)` as module-level helpers. `_describe` returns the human phrase for each signal — "declared as related plans", "waiting on the same dependency", "sharing a sibling implementation repo". `_signal_of` is the inverse lookup, so keep the mapping in one place: define `_SIGNAL_PHRASES: dict[str, str]` and `_PHRASE_TO_SIGNAL: dict[str, str]` built from it, and have `_describe` and `_signal_of` both use those dicts rather than duplicating string literals.
 
@@ -1682,7 +1810,7 @@ id regardless of input order."
 - Modify: `mahavishnu/core/task_ordering.py` — only if a test proves a gap (see Step 6)
 
 **Interfaces:**
-- Consumes: `PlanFacts` (Task 2), dependency graph and `blocking_plans` (Task 3), `Bundle` (Task 4), `mahavishnu.core.task_ordering.TaskOrderer` and `OrderingStrategy`.
+- Consumes: `PlanFacts` (Task 2), the dependency graph and `blocking_plans` (Task 3), `Bundle` (Task 4), `mahavishnu.core.task_ordering.TaskOrderer`, `OrderingStrategy` and `Priority`.
 - Produces:
   ```python
   class RankBasis(StrEnum):
@@ -1706,12 +1834,17 @@ id regardless of input order."
       signals: tuple[str, ...]
       do_not_auto_route: bool
 
-  def derive_priority(facts: PlanFacts, *, blocks_count: int) -> str:
+  def derive_priority(facts: PlanFacts, *, blocks_count: int) -> Priority:
       """Map a plan onto the ranker's priority vocabulary.
 
-      "critical" when the plan blocks other work, "high" when it is
-      partially implemented (finish what was started), "medium" when it is
-      active, "low" when it is a draft.
+      Returns a `mahavishnu.core.task_ordering.Priority` member — not a raw
+      string — so the ranker's vocabulary is named rather than re-spelled:
+      CRITICAL when the plan blocks other work, HIGH when it is partially
+      implemented (finish what was started), MEDIUM when it is active, LOW
+      when it is a draft.
+
+      `blocks_count` is the number of plans this plan blocks, counted in
+      plan ids — the same identity space the dependency graph uses.
       """
 
   def rank_plans(
@@ -1725,6 +1858,13 @@ id regardless of input order."
       its shape rather than the ranker being rewritten. `confidence_basis`
       is always RULE in v1: there is no model arbitration layer, because
       the Oneiric `decision` adapter does not exist yet.
+
+      The facts are sorted by `(repo, path)` before they reach the ranker.
+      The ranker seeds its topological queue in input order and sorts it
+      stably, so equal-scoring plans keep the order they arrived in: without
+      this sort the same corpus in a different input order produces a
+      different ranking. The sort is part of the ranking contract, not a
+      cosmetic pre-step.
       """
   ```
 
@@ -1866,60 +2006,20 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/ranking.py`:
 
 ```python
-"""Rank open plans for execution.
-
-This does NOT implement a ranker. `mahavishnu/core/task_ordering.py` is a
-complete, tested ranking engine that nothing in the repo imports; this
-module ADAPTS plan records to the dict shape it already consumes and
-drives it. That is the point: the repo's own orphan-audit discipline says a
-zero-caller symbol must be wired or removed, and a fourth ranking path
-would be a worse answer than either.
-
-The ranker scores on deadline, priority, dependency, blocker risk and
-duration. Plans carry a priority and a dependency set; they carry no
-deadline and no duration estimate. The ranker skips the deadline factor
-when it is absent and defaults duration and blocker probability
-uniformly, so neither distorts the order — which `test_order_is_not_
-distorted_by_uniform_duration` pins.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from enum import StrEnum
-
-from mahavishnu.core.task_ordering import OrderingStrategy, TaskOrderer
-from mahavishnu.plan_execution_index.bundles import Bundle
-from mahavishnu.plan_execution_index.facts import PlanFacts
-
-__all__ = [
-    "PlanRecommendation",
-    "RankBasis",
-    "derive_priority",
-    "rank_plans",
-]
-
-
 class RankBasis(StrEnum):
-    """What produced a recommendation's confidence."""
-
     RULE = "rule"
     MODEL = "model"
     MIXED = "mixed"
 
-
 @dataclass(frozen=True, slots=True)
 class PlanRecommendation:
-    """One plan's place in the recommended order."""
-
     plan_id: str
     path: str
     title: str
     status: str
     recommended_order: int
     bundle_id: str | None
-    execution_surface: str | None
+    execution_surface: str | None      # filled by Task 6
     score: float
     confidence: float
     confidence_basis: RankBasis
@@ -1927,92 +2027,40 @@ class PlanRecommendation:
     signals: tuple[str, ...]
     do_not_auto_route: bool
 
-
-def derive_priority(facts: PlanFacts, *, blocks_count: int) -> str:
-    """Map a plan onto the ranker's priority vocabulary."""
-    if blocks_count > 0:
-        return "critical"
-    if facts.status == "partial":
-        return "high"
-    if facts.status == "active":
-        return "medium"
-    return "low"
-
-
+def derive_priority(facts: PlanFacts, *, blocks_count: int) -> str: ...
 def rank_plans(
     facts: list[PlanFacts],
     graph: Mapping[str, list[str]],
     bundles: Sequence[Bundle],
-) -> list[PlanRecommendation]:
-    """Order the plans using the existing TaskOrderer."""
-    if not facts:
-        return []
-
-    blocked_counts: dict[str, int] = {}
-    for plan_id, blockers in graph.items():
-        for blocker in blockers:
-            blocked_counts[blocker] = blocked_counts.get(blocker, 0) + 1
-
-    bundle_for: dict[str, str] = {}
-    for bundle in bundles:
-        for plan_id in bundle.plans:
-            bundle_for.setdefault(plan_id, bundle.bundle_id)
-
-    tasks: list[dict[str, object]] = []
-    for fact in facts:
-        tasks.append(
-            {
-                "id": fact.plan_id,
-                "depends_on": list(graph.get(fact.plan_id, [])),
-                "priority": derive_priority(
-                    fact, blocks_count=blocked_counts.get(fact.plan_id, 0)
-                ),
-            }
-        )
-
-    orderer = TaskOrderer()
-    result = orderer.order_tasks(
-        tasks, strategy=OrderingStrategy.DEPENDENCY_AWARE
-    )
-
-    by_id = {fact.plan_id: fact for fact in facts}
-    recommendations: list[PlanRecommendation] = []
-    for recommendation in result.recommendations:
-        fact = by_id.get(recommendation.task_id)
-        if fact is None:
-            continue
-        signals: set[str] = {
-            f"blocks:{blocker}" for blocker in graph.get(fact.plan_id, [])
-        }
-        signals.add(
-            "priority:"
-            + derive_priority(
-                fact, blocks_count=blocked_counts.get(fact.plan_id, 0)
-            )
-        )
-        if fact.plan_id in bundle_for:
-            signals.add(f"bundle:{bundle_for[fact.plan_id]}")
-        ordered_signals = tuple(sorted(signals))
-        recommendations.append(
-            PlanRecommendation(
-                plan_id=fact.plan_id,
-                path=fact.path,
-                title=fact.title,
-                status=fact.status,
-                recommended_order=recommendation.recommended_position + 1,
-                bundle_id=bundle_for.get(fact.plan_id),
-                execution_surface=None,
-                score=recommendation.score,
-                confidence=1.0,
-                confidence_basis=RankBasis.RULE,
-                reason=recommendation.reasoning,
-                signals=ordered_signals,
-                do_not_auto_route=True,
-            )
-        )
-
-    return recommendations
+) -> list[PlanRecommendation]: ...
 ```
+
+**Pinned values:**
+
+- Priority vocabulary is the ranker's own: `critical` (1.0), `urgent` (0.95), `high` (0.75), `medium` (0.5), `low` (0.25) — `mahavishnu/core/task_ordering.py:76-82`. Only `critical | high | medium | low` are produced.
+- `derive_priority`: `blocks_count > 0` ⇒ `critical`; status `partial` ⇒ `high`; status `active` ⇒ `medium`; otherwise (`draft`) ⇒ `low`.
+- Strategy: `OrderingStrategy.DEPENDENCY_AWARE`.
+- `recommended_order` = the ranker's zero-based `recommended_position` **+ 1**.
+- `confidence_basis` = `RankBasis.RULE`, always, in v1. `do_not_auto_route` = `True`, always, in v1. `confidence` starts at `1.0`.
+
+**Invariants:**
+
+- **This module does not implement a ranker.** `mahavishnu/core/task_ordering.py` is a complete, tested ranking engine that nothing in the repo imports; this module adapts plan records to the dict shape it already consumes and drives it. A fourth ranking path is a worse answer than either. `task_ordering.py` is not modified unless a test proves a gap (Task 5 Step 6).
+- The task dict carries **exactly** `id`, `depends_on`, `priority`. `deadline`, `estimated_hours` and `blocker_probability` are **absent**: the ranker skips the deadline factor when it is absent (`_score_deadline` returns `None`) and defaults duration and blocker probability uniformly, so neither distorts the order.
+- `id` is the plan_id. `depends_on` is the list of **plan_ids** this plan is blocked by — never paths.
+- `blocks_count` is how many **other** plans this plan blocks, derived by inverting the graph.
+- The ranker's `TaskOrderRecommendation.reasoning` becomes the recommendation's `reason`, unmodified, and is one line (the test pins `len(reason) < 400`).
+- `signals` is a sorted tuple of strings naming the signals that produced the recommendation, with a **fixed direction**:
+  - `blocked_by:<plan_id>` — a plan this one waits on
+  - `blocks:<plan_id>` — a plan this one blocks
+  - `priority:<value>`
+  - `bundle:<bundle_id>`
+- The order is deterministic for the same corpus regardless of input order: ties break on a stable key (plan_id), never on input order.
+- `rank_plans([], {}, [])` returns `[]`.
+
+> **NOTE (D6) — the transcribed signal label is inverted.** The transcribed body emits `f"blocks:{blocker}"` where `blocker` is a plan this one is **blocked by**. The label says "blocks". Task 10 Step 4 then asserts the index shows "a `blocks:` signal naming the green-baseline plan" for a plan that is blocked *by* the green-baseline plan — the same inversion, written into the acceptance criteria. Use the two distinct labels above.
+
+---
 
 Note `recommended_order` is `recommended_position + 1`: the ranker is zero-based, the index is one-based.
 
@@ -2232,158 +2280,58 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/surfaces.py`:
 
 ```python
-"""Recommend which execution surface should own a plan's work.
-
-The recommendation names a surface AND a concrete entry from the live
-registries — a pool type, an engine, a skill, an agent, an MCP tool. The
-catalog is read at call time from the registries themselves
-(`pools._registry.list_pool_types`, `mcp.tool_versions.TOOL_VERSIONS`,
-`core.skill_registry.SkillRegistry.list_active`, the agent registry, and
-`core.oneiric_client.OneiricClient.list_adapters`).
-
-Never a hard-coded list. A snapshot would become a second source of truth
-for the fleet's registries, which is the exact failure the design forbids.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
-from enum import StrEnum
-
-from mahavishnu.plan_execution_index.facts import PlanFacts
-
-__all__ = [
-    "ExecutionSurface",
-    "SurfaceCatalog",
-    "SurfaceRecommendation",
-    "build_surface_catalog",
-    "recommend_surface",
-]
-
-
 class ExecutionSurface(StrEnum):
-    """Where a plan's work should run."""
-
     POOL = "pool"
     ENGINE = "engine"
     SKILL = "skill"
     AGENT = "agent"
     MCP_TOOL = "mcp_tool"
 
-
 @dataclass(frozen=True, slots=True)
 class SurfaceCatalog:
-    """The live registries, read at call time."""
-
     pools: tuple[str, ...]
     engines: tuple[str, ...]
     skills: tuple[str, ...]
     agents: tuple[str, ...]
     tools: tuple[str, ...]
 
-
 @dataclass(frozen=True, slots=True)
 class SurfaceRecommendation:
-    """A surface choice, with the reason and whether it is certain."""
-
     surface: ExecutionSurface
     detail: str
     reason: str
     confident: bool
 
-
-def build_surface_catalog() -> SurfaceCatalog:
-    """Read the live registries."""
-    from mahavishnu.core.skill_registry import SkillRegistry
-    from mahavishnu.mcp.tool_versions import TOOL_VERSIONS
-    from mahavishnu.pools._registry import list_pool_types
-
-    pools = tuple(sorted(list_pool_types()))
-    tools = tuple(sorted(TOOL_VERSIONS))
-    skills = tuple(sorted(r.skill_id for r in SkillRegistry().list_active()))
-    engines: tuple[str, ...] = ()
-    agents: tuple[str, ...] = ()
-    return SurfaceCatalog(
-        pools=pools,
-        engines=engines,
-        skills=skills,
-        agents=agents,
-        tools=tools,
-    )
-
-
-def _match_topic(topic: str, entries: tuple[str, ...]) -> str | None:
-    """Find the catalog entry a topic names, if any."""
-    if not topic:
-        return None
-    slug = topic.strip().lower()
-    for entry in entries:
-        if entry.lower() == slug or slug in entry.lower():
-            return entry
-    return None
-
-
-def recommend_surface(
-    facts: PlanFacts,
-    catalog: SurfaceCatalog,
-) -> SurfaceRecommendation:
-    """Pick the surface that should own this plan's work."""
-    repos = {
-        req.get("implementation_repo")
-        for req in facts.requirements
-        if req.get("implementation_repo")
-    }
-
-    if facts.role == "umbrella":
-        detail = _match_topic(facts.topic, catalog.engines) or (
-            catalog.engines[0] if catalog.engines else ""
-        )
-        if not detail:
-            return SurfaceRecommendation(
-                ExecutionSurface.POOL,
-                "",
-                "no live engine is registered — no surface is confident",
-                False,
-            )
-        return SurfaceRecommendation(
-            ExecutionSurface.ENGINE,
-            detail,
-            "aggregates child plans — a durable workflow",
-            True,
-        )
-
-    if not facts.requirements:
-        detail = _match_topic(facts.topic, catalog.skills) or (
-            catalog.skills[0] if catalog.skills else ""
-        )
-        if not detail:
-            return SurfaceRecommendation(
-                ExecutionSurface.POOL,
-                "",
-                "no live skill is registered — no surface is confident",
-                False,
-            )
-        return SurfaceRecommendation(
-            ExecutionSurface.SKILL,
-            detail,
-            "no implementation requirements declared — analysis or decomposition",
-            True,
-        )
-
-    if len(repos) >= 2:
-        reason = f"requirements span {len(repos)} repositories — cross-repo execution"
-    else:
-        reason = "single-repo implementation"
-
-    detail = _match_topic(facts.topic, catalog.pools) or (
-        catalog.pools[0] if catalog.pools else ""
-    )
-    if not detail:
-        return SurfaceRecommendation(
-            ExecutionSurface.POOL, "", f"{reason}, but no live pool is registered", False
-        )
-    return SurfaceRecommendation(ExecutionSurface.POOL, detail, reason, True)
+def build_surface_catalog() -> SurfaceCatalog: ...
+def recommend_surface(facts: PlanFacts, catalog: SurfaceCatalog) -> SurfaceRecommendation: ...
 ```
+
+**Pinned decision table (from the plan's own table — keep it exactly):**
+
+| Condition | Surface | Detail | Reason |
+|---|---|---|---|
+| `role == "umbrella"` | ENGINE | the catalog entry matching `topic`, else the first engine | "aggregates child plans — a durable workflow" |
+| no `requirements:` entries | SKILL | the catalog entry matching `topic`, else the first skill | "no implementation requirements declared — analysis or decomposition" |
+| requirements span ≥2 `implementation_repo` values | POOL | topic match, else the first pool | "requirements span N repositories — cross-repo execution" |
+| otherwise | POOL | topic match, else the first pool | "single-repo implementation" |
+| the chosen category is empty in the catalog | POOL | `""` | `confident=False`, "no live <category> is registered" |
+
+**Invariants:**
+
+- The catalog is read **at call time** from the live registries. Never a hard-coded list, never a committed snapshot: a snapshot becomes a second source of truth for the fleet's registries, which is the failure the design forbids.
+- `pools` ← `mahavishnu.pools._registry.list_pool_types()` (returns a sorted tuple of names; `mahavishnu/pools/_registry.py:63`).
+- `tools` ← the keys of `mahavishnu.mcp.tool_versions.TOOL_VERSIONS` (`mahavishnu/mcp/tool_versions.py:26`).
+- `skills` ← a **live** `SkillRegistry`. See the note below — this is the one that is not automatically live.
+- `engines` and `agents` start empty: `OneiricClient.list_adapters` is async and the agent registry's public accessor is not pinned. A plan that would route to an engine therefore lands in the `confident=False` branch — the honest outcome, not a defect to paper over.
+- `detail` names a **concrete catalog entry**. When the category is empty, `detail` is `""` and `confident` is `False`.
+- The topic match is exact-match-first, then case-insensitive substring. Never fall through to "the first entry" when a match exists.
+- `reason` is one line and names the condition that produced it. The cross-repo reason names the **number** of repositories (the test pins `"2 repositories" in reason`).
+
+> **NOTE (D9) — the skill catalog is always empty as transcribed.** `build_surface_catalog` calls `SkillRegistry().list_active()`. `SkillRegistry` holds its versions in `self._versions` (`mahavishnu/core/skill_registry.py:33-40`) — there is **no module-level singleton**. The only instantiation in the codebase is `app.skill_registry = SkillRegistry()` in `mahavishnu/core/bootstrap.py:643`, and `SkillRegistry.__init__` takes an optional policy, not a backing store. A freshly constructed registry has no versions, so `list_active()` returns `[]` and `catalog.skills` is `()` **every time**. The "no requirements → SKILL" branch — the branch Review Focus item 2 lands on — is therefore unreachable in production, and `test_catalog_reads_live_registries` never asserts on skills, so nothing catches it. Either obtain the registry from a live source (the app's `app.skill_registry`, or a skills-directory scan) and say which in the module docstring, or assert `catalog.skills == ()` explicitly and record in the docstring that the SKILL branch is deliberately dormant. Do not leave it silently empty.
+>
+> **NOTE (D10).** `engines` and `agents` are permanently empty, so `role == "umbrella"` can never reach ENGINE through the live catalog, and `ExecutionSurface.AGENT` and `MCP_TOOL` are never produced. The plan admits this for engines. It should say the same for the other three members of the enum, so a reader does not think the index can recommend them.
+
+---
 
 The `engines` and `agents` members of the catalog start empty because `OneiricClient.list_adapters` is async and the agent registry's public accessor has not been pinned. Populating them is the first thing to do when a live accessor is confirmed; until then, a plan that would route to an engine falls into the `confident=False` branch, which is the honest outcome.
 
@@ -2587,180 +2535,83 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/index.py`:
 
 ```python
-"""The advisory execution index.
-
-Pure: the same facts in, the same index out. Nothing here dispatches
-anything — the index states what should happen next and why, and a
-workflow creator decides what to do about it.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
-
-from mahavishnu.plan_execution_index.bundles import Bundle, detect_bundles
-from mahavishnu.plan_execution_index.dependencies import (
-    BlockerResolution,
-    build_dependency_graph,
-    resolve_blocker,
-)
-from mahavishnu.plan_execution_index.facts import PlanFacts
-from mahavishnu.plan_execution_index.ranking import PlanRecommendation, rank_plans
-from mahavishnu.plan_execution_index.surfaces import (
-    SurfaceCatalog,
-    recommend_surface,
-)
-
-__all__ = ["ExecutionIndex", "build_index"]
-
-
 @dataclass(frozen=True, slots=True)
 class ExecutionIndex:
-    """The advisory index."""
-
-    generated_at: str
+    generated_at: str          # ISO-8601 date, YYYY-MM-DD
     plans: tuple[PlanRecommendation, ...]
     bundles: tuple[Bundle, ...]
     catalog: SurfaceCatalog
-
 
 def build_index(
     facts: list[PlanFacts],
     *,
     catalog: SurfaceCatalog,
-) -> ExecutionIndex:
-    """Assemble the advisory index."""
-    statuses = {fact.path: fact.status for fact in facts}
-
-    resolutions: dict[str, list[BlockerResolution]] = {}
-    for fact in facts:
-        resolutions[fact.plan_id] = [
-            resolve_blocker(target, statuses=statuses) for target in fact.blocks_on
-        ]
-
-    graph = build_dependency_graph(facts, resolutions)
-    bundles = detect_bundles(facts, graph)
-    recommendations = rank_plans(facts, graph, bundles)
-
-    with_surface: list[PlanRecommendation] = []
-    for recommendation in recommendations:
-        fact = next(f for f in facts if f.plan_id == recommendation.plan_id)
-        surface = recommend_surface(fact, catalog)
-        with_surface.append(
-            replace(
-                recommendation,
-                execution_surface=surface.surface.value,
-                confidence=min(recommendation.confidence, surface.confident and 1.0 or 0.5),
-            )
-        )
-
-    return ExecutionIndex(
-        generated_at=datetime.now(tz=UTC).date().isoformat(),
-        plans=tuple(with_surface),
-        bundles=tuple(bundles),
-        catalog=catalog,
-    )
+    statuses: Mapping[str, str] | None = None,
+) -> ExecutionIndex: ...
 ```
+
+**Invariants:**
+
+- `build_index` is a pure function of its inputs: the same facts + catalog + statuses ⇒ the same plans, bundles and reasons. The only wall-clock value is `generated_at`, which is the document's date stamp, not part of any recommendation.
+- Assembly order: resolve blockers → build the graph → detect bundles → rank → attach surfaces. Each step consumes the previous one's output.
+- **The status map used for blocker resolution must cover every plan in the corpus, not only the in-scope ones.** See D5 below. `statuses` is therefore an explicit parameter, and the caller supplies the map built from **all** discovered records.
+- `execution_surface` is the surface's `.value` — a string — because `PlanRecommendation.execution_surface` is typed `str | None`.
+- `confidence` is the minimum of the ranking confidence and the surface's confidence. When the surface is not confident, the drop is **recorded in `signals`** (e.g. `surface_unconfident`), not applied silently.
+- `generated_at` is a date (`YYYY-MM-DD`), not a timestamp.
+- An empty corpus yields `plans == ()` and `bundles == ()`.
+
+> **NOTE (D5) — the transcribed status map makes `RESOLVED` unreachable.** The body does `statuses = {fact.path: fact.status for fact in facts}`, where `facts` are the **in-scope** plans. A shipped plan is out of scope, so its status is absent, so `resolve_blocker` returns `MISSING` — "superseded" — instead of `RESOLVED` — "satisfied". The whole point of the tri-state is defeated at the one call site that matters: every satisfied blocker reads as superseded, and dependents are un-blocked for the wrong reason. `resolve_blocker`'s own docstring says the map covers "every repo in the fleet". The map must be built from every discovered record, in scope or not.
+>
+> **NOTE (D11) — `build_index` is not pure.** The docstring says "Pure: same facts in, same index out" and the body stamps `generated_at=datetime.now(tz=UTC).date().isoformat()`. `test_index_is_pure` compares only plan ids and reasons, so it passes regardless. Either drop the purity claim or move the timestamp to the caller.
+>
+> **NOTE (D12) — the confidence expression is opaque.** `min(recommendation.confidence, surface.confident and 1.0 or 0.5)` selects a float by `and`/`or` chaining. Write the branch explicitly, and record the drop as a signal.
+>
+> **NOTE (D21) — Task 11 cannot deliver what it promises.** Task 11 Step 4 requires "the `statuses` mapping used for blocker resolution **across every repo in the fleet**", but `build_index(facts, *, catalog)` derives statuses internally and has no parameter to pass them through. The `statuses` parameter above is what makes Task 11 implementable.
+
+---
 
 - [ ] **Step 4: Implement `render.py`**
 
 Create `mahavishnu/plan_execution_index/render.py`:
 
 ```python
-"""Render the execution index as markdown."""
-
-from __future__ import annotations
-
-from mahavishnu.plan_execution_index.index import ExecutionIndex
-
-__all__ = ["render_markdown"]
-
-
-def render_markdown(index: ExecutionIndex) -> str:
-    """Render the index as a tracked markdown document."""
-    lines: list[str] = [
-        "---",
-        "status: active",
-        "role: canonical",
-        "kind: reference",
-        f"date: {index.generated_at}",
-        f"last_reviewed: {index.generated_at}",
-        "superseded_by: null",
-        "blocks_on: []",
-        "topic: execution-index",
-        'title: "Execution Index — Advisory ranking for open plans"',
-        "---",
-        "",
-        "# Execution Index",
-        "",
-        "**Generated by** `scripts/regenerate_execution_index.py` — do not edit by hand.",
-        "",
-        "An advisory ranking of the repository's open plans. It recommends; it",
-        "never dispatches. Every row carries its reason, and every bundle names",
-        "the verified signal that formed it.",
-        "",
-        "## Summary",
-        "",
-        f"- **{len(index.plans)}** open plans ranked.",
-        f"- **{len(index.bundles)}** bundles — plans that should move together.",
-        "",
-        "## Ranked plans",
-        "",
-        "| # | Plan | Status | Surface | Bundle | Score | Confidence | Reason |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
-
-    for plan in index.plans:
-        lines.append(
-            "| {order} | [{title}]({path}) | {status} | {surface} | {bundle} | "
-            "{score:.2f} | {confidence:.2f} ({basis}) | {reason} |".format(
-                order=plan.recommended_order,
-                title=plan.title.replace("|", "\\|"),
-                path=plan.path,
-                status=plan.status,
-                surface=plan.execution_surface or "—",
-                bundle=plan.bundle_id or "—",
-                score=plan.score,
-                confidence=plan.confidence,
-                basis=plan.confidence_basis.value,
-                reason=plan.reason.replace("|", "\\|"),
-            )
-        )
-
-    lines += ["", "## Bundles", ""]
-    if index.bundles:
-        lines += [
-            "| Bundle | Plans | Purpose | Confidence | Shared reasons |",
-            "|---|---|---|---|---|",
-        ]
-        for bundle in index.bundles:
-            reasons = "; ".join(
-                f"{r.reason} ({r.provenance.value})" for r in bundle.shared_reasons
-            )
-            lines.append(
-                "| `{bundle_id}` | {plans} | {purpose} | {confidence:.2f} | {reasons} |".format(
-                    bundle_id=bundle.bundle_id,
-                    plans=", ".join(bundle.plans),
-                    purpose=bundle.purpose,
-                    confidence=bundle.confidence,
-                    reasons=reasons,
-                )
-            )
-    else:
-        lines.append("_No bundles: no two open plans share a verified signal._")
-
-    lines += [
-        "",
-        "## Related",
-        "",
-        "- `docs/plans/PLAN_INDEX.md` — the navigation index for every live document.",
-        "- `docs/archive-index.md` — the index for the archived ones.",
-        "- `docs/specs/2026-11-23-implementation-workflow-index-design.md` — the design this implements.",
-        "",
-    ]
-    return "\n".join(lines)
+def render_markdown(index: ExecutionIndex) -> str: ...
 ```
+
+**Pinned frontmatter (must satisfy `scripts/audit_doc_frontmatter.py`, which covers `docs/plans/` and requires `status`, `role`, `date`, `last_reviewed`, `topic`; `superseded_by` is required only when `role: superseded`):**
+
+```yaml
+---
+status: active
+role: canonical
+kind: reference
+date: <index.generated_at>
+last_reviewed: <index.generated_at>
+superseded_by: null
+blocks_on: []
+topic: execution-index
+title: "Execution Index — Advisory ranking for open plans"
+---
+```
+
+**Required content (from the plan's Decision Rule item 2):**
+
+- A "do not edit by hand" line naming `scripts/regenerate_execution_index.py`.
+- **Summary**: the count of ranked plans and the count of bundles.
+- **Ranked plans** — one row per plan: order, plan (title linked to its path), status, surface, bundle, score, confidence (with its basis), reason. Every in-scope plan appears, with an order, a bundle, a surface, a reason and a confidence.
+- **Bundles** — one row per bundle: id, member plans, purpose, confidence, and its shared reasons each naming its provenance. When there are none, one line saying so.
+- **Related** — links to `docs/plans/PLAN_INDEX.md`, `docs/archive-index.md`, and the spec.
+
+**Invariants:**
+
+- The output is deterministic for the same index: no timestamps beyond `generated_at`, no dict or set iteration order in the output.
+- Every `|` inside a cell value is escaped as `\|` so the table does not break.
+- The document starts with `---\n`.
+- `kind: reference` is deliberate — the index is a reference document, not a work item.
+
+> **NOTE (D1, continued) — self-reference.** `cron_core._EXCLUDED_FILE_NAMES` is `{"PLAN_INDEX.md"}` only (`cron_core.py:102`). `docs/plans/EXECUTION_INDEX.md` is **not** excluded, so `discover_records` will see it: `status: active`, `role: canonical`, `kind: reference`. With `kind` actually carried, it is correctly EXCLUDEd from the corpus. With `kind` still absent, the index indexes itself. This is one more reason the `kind` fix is not optional.
+
+---
 
 - [ ] **Step 5: Run the tests**
 
@@ -2862,130 +2713,45 @@ Expected: FAIL — `AssertionError` on `test_generator_exists`
 - [ ] **Step 3: Implement `scripts/regenerate_execution_index.py`**
 
 ```python
-#!/usr/bin/env python3
-"""Regenerate `docs/plans/EXECUTION_INDEX.md` from the plan corpus.
-
-Advisory only. The index ranks open plans and recommends where their work
-should run; it never dispatches anything.
-
-Usage::
-
-    python scripts/regenerate_execution_index.py             # write the index
-    python scripts/regenerate_execution_index.py --check     # fail if stale
-    python scripts/regenerate_execution_index.py --out PATH
-"""
-
-from __future__ import annotations
-
-import argparse
-from datetime import date
-from pathlib import Path
-import sys
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from mahavishnu.plan_execution_index.facts import facts_from_record  # noqa: E402
-from mahavishnu.plan_execution_index.index import build_index  # noqa: E402
-from mahavishnu.plan_execution_index.render import render_markdown  # noqa: E402
-from mahavishnu.plan_execution_index.scope import (  # noqa: E402
-    ScopeDecision,
-    is_in_scope,
-)
-from mahavishnu.plan_execution_index.surfaces import (  # noqa: E402
-    build_surface_catalog,
-)
-from mahavishnu.plan_index.cron_core import discover_records  # noqa: E402
-
 DEFAULT_OUT = REPO_ROOT / "docs" / "plans" / "EXECUTION_INDEX.md"
 
-
-def collect_facts(repo_root: Path) -> list:
-    """The in-scope plans, as facts."""
-    facts = []
-    for record in discover_records(repo_root):
-        payload = {
-            "plan_id": record.plan_id,
-            "path": record.path,
-            "title": record.title,
-            "status": record.status,
-            "role": record.role,
-            "topic": record.topic,
-            "date": record.date,
-            "last_reviewed": record.last_reviewed,
-            "superseded_by": record.superseded_by,
-            "blocks_on": list(record.blocks_on),
-            "sha": record.sha,
-            "repo": record.repo,
-            "lifecycle_state": record.lifecycle_state,
-            "updated_at_ms": record.updated_at_ms,
-            "requirements": list(record.requirements),
-            "related_plans": list(record.related_plans),
-        }
-        if is_in_scope(payload) is not ScopeDecision.INCLUDE:
-            continue
-        body_path = repo_root / record.path
-        try:
-            body = body_path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            body = ""
-        facts.append(facts_from_record(payload, body))
-    return facts
-
-
-def _normalize_dates(text: str) -> str:
-    """Blank the volatile date fields so a calendar rollover is not staleness."""
-    lines = []
-    for line in text.splitlines():
-        if line.startswith("date: ") or line.startswith("last_reviewed: "):
-            lines.append(f"{line.split(':', 1)[0]}: <date>")
-        else:
-            lines.append(line)
-    return "\n".join(lines)
-
-
-def main(argv: list[str] | None = None) -> int:
-    """Write the index, or verify it is current."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo-root", default=str(REPO_ROOT))
-    parser.add_argument("--out", default=str(DEFAULT_OUT))
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args(argv)
-
-    repo_root = Path(args.repo_root).resolve()
-    facts = collect_facts(repo_root)
-    index = build_index(facts, catalog=build_surface_catalog())
-    content = render_markdown(index)
-
-    out_path = Path(args.out)
-    if not out_path.is_absolute():
-        out_path = repo_root / out_path
-
-    if args.check:
-        current = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
-        if _normalize_dates(current) != _normalize_dates(content):
-            print(
-                f"execution index is stale: {out_path.name} "
-                f"({len(facts)} plans in scope)",
-                file=sys.stderr,
-            )
-            return 1
-        print(f"execution index is current: {len(facts)} plans")
-        return 0
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(content, encoding="utf-8")
-    print(
-        f"wrote {out_path.name}: {len(index.plans)} plans, "
-        f"{len(index.bundles)} bundles"
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def collect_facts(repo_root: Path) -> list[PlanFacts]: ...
+def main(argv: list[str] | None = None) -> int: ...
 ```
+
+**Pinned flags:**
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--repo-root PATH` | repo root from `__file__` | the corpus root |
+| `--out PATH` | `docs/plans/EXECUTION_INDEX.md` | where to write (or check) |
+| `--check` | off | verify instead of write |
+| `--all-repos` | off | fleet view |
+| `--repos NAME[,NAME...]` | none | explicit repo subset |
+| `--manifest PATH` | `<repo-root>/settings/ecosystem.yaml` | the ecosystem manifest |
+
+**Pinned exit codes and messages:**
+
+- `0` — written, or current.
+- `1` — stale, in `--check` mode only.
+- `2` — misconfigured.
+- On success in `--check`: stdout is exactly `execution index is current: N plans`.
+- On staleness: stderr names the file and the regeneration command.
+- On write: a one-line summary `wrote EXECUTION_INDEX.md: N plans, M bundles` (the phase contract also names the surfaces count).
+
+**Invariants:**
+
+- The payload handed to `is_in_scope` **must carry `kind`**, read from the document's frontmatter. `discover_records` does not carry it, so the generator reads the frontmatter itself — `extract_frontmatter` in `scripts/regenerate_plan_index.py:216` already exists and already knows the seven kind values (`KIND_VALUES` at `:92`). Do not add a second frontmatter parser.
+- The status map handed to `build_index` is built from **every** discovered record, in scope or not, so a shipped target resolves `RESOLVED`.
+- The tracked path is **single-repo**. A fleet view (`--all-repos` or `--repos`) **must refuse** to write `docs/plans/EXECUTION_INDEX.md` — a file rendered from whichever siblings happen to be cloned differs per machine and would fail the CI gate everywhere but one. The refusal message names the path to use instead and contains the word "fleet".
+- The default (no `--all-repos`, no `--repos`) is this repo only.
+- `--check` compares the on-disk file with the freshly rendered content **after normalising the volatile date fields**, so a calendar rollover is not reported as staleness.
+- The generator is a CLI entry point: `print()` is allowed here and nowhere else.
+- `sys.path` is extended with the repo root before the `mahavishnu` imports — the script lives outside the package.
+
+> **NOTE (D13) — the transcribed payload omits `kind`.** `collect_facts` builds a payload with `plan_id, path, title, status, role, topic, date, last_reviewed, superseded_by, blocks_on, sha, repo, lifecycle_state, updated_at_ms, requirements, related_plans` — **no `kind`**. This is the only call site that matters for D1, and it compounds it: every document reaching `is_in_scope` from the generator has `kind="plan"`.
+
+---
 
 - [ ] **Step 4: Run the test**
 
@@ -3043,7 +2809,7 @@ Expected: `OK: N paths consistent across PLAN_INDEX.md and filesystem`
 - [ ] **Step 10: Run the requirement audit**
 
 Run: `.venv/bin/python scripts/audit_requirements.py 2>&1 | tail -20`
-Expected: no REQ-PLANEXEC id reported as a phantom. If one is, the requirement has no `# req: REQ-PLANEXEC-NNN` marker in code — add the marker to the module that implements it.
+Expected: the plan-scoped requirement count (§9 clause 4) reports `referenced 13/13` and no `NO MARKER` line for any of REQ-PLANEXEC-001 … REQ-PLANEXEC-013. If an id has no marker, the requirement has no `# req: REQ-PLANEXEC-NNN` marker in code — add the marker to the module that implements it.
 
 - [ ] **Step 11: Commit**
 
@@ -3071,6 +2837,27 @@ not reported as staleness."
 **Interfaces:**
 - Consumes: the four `REPO_ROOTS` already declared in the script.
 - Produces: a `--fleet` mode that resolves every `blocks_on` target across every root and exits 1 on a broken one.
+
+**Two contract changes this task must make, or its own test fails.**
+
+1. **The positional `plan` argument becomes optional.** `scripts/verify_plan_blocks.py`
+   today declares `ap.add_argument("plan", type=Path)` — required. `--fleet`
+   alone therefore exits **2** with
+   `error: the following arguments are required: plan`, so the §9 clause-6
+   command can never reach the checker. Change it to
+   `ap.add_argument("plan", type=Path, nargs="?")` and require the positional
+   only when `--fleet` is absent.
+2. **The scan covers every schema-governed store, not just `docs/plans/`.**
+   The corpus's one dangling target is declared in
+   `docs/decisions/tool-description-rubric.md` (a decision document, which
+   carries `blocks_on:` at line 8) — a directory a `docs/plans/`-only scan
+   never reads. Measured: a plans-only scan finds **7 entries and 0
+   dangling**; a plans + decisions + specs scan finds **11 entries and 1
+   dangling**. The six files under `docs/decisions/` carry `blocks_on:`, and
+   they are where the finding lives. The store set is the same one
+   `scripts/audit_doc_frontmatter.py:52-59` uses: `docs/plans/`,
+   `docs/specs/`, `docs/decisions/`, `docs/adr/`, `docs/followups/`,
+   `docs/initiatives/`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -3127,45 +2914,22 @@ Expected: FAIL — `--fleet` is not a recognized argument
 The script already declares `REPO_ROOTS`. Add:
 
 ```python
-def check_fleet_links(repo_roots: list[Path]) -> list[str]:
-    """Resolve every `blocks_on` target across every root.
-
-    A target that does not exist is a broken link and must be named, not
-    skipped: the deferral it encodes is invisible to the machine-readable
-    layer until somebody reports it.
-    """
-    findings: list[str] = []
-    for root in repo_roots:
-        plans_dir = root / "docs" / "plans"
-        if not plans_dir.is_dir():
-            continue
-        for md in sorted(plans_dir.glob("*.md")):
-            text = md.read_text(encoding="utf-8", errors="replace")
-            for target in _blocks_on_targets(text):
-                if target.startswith("ext:"):
-                    continue
-                if (root / target).exists():
-                    continue
-                if any((other / target).exists() for other in repo_roots):
-                    continue
-                findings.append(f"{md.relative_to(root)}: blocks_on target not found: {target}")
-    return findings
-
-
-def _blocks_on_targets(text: str) -> list[str]:
-    """Extract the `blocks_on:` entries from a document's frontmatter."""
-    match = re.search(r"^blocks_on:\s*\[(.*?)\]\s*$", text, re.MULTILINE | re.DOTALL)
-    if match:
-        return [p.strip().strip("\"'") for p in match.group(1).split(",") if p.strip()]
-    match = re.search(r"^blocks_on:\s*\n((?:\s*-\s*.+\n)+)", text, re.MULTILINE)
-    if match:
-        return [
-            line.lstrip("- ").strip().strip("\"'")
-            for line in match.group(1).splitlines()
-            if line.strip()
-        ]
-    return []
+def check_fleet_links(repo_roots: list[Path]) -> list[str]: ...
+def _blocks_on_targets(text: str) -> list[str]: ...
 ```
+
+**Invariants:**
+
+- The scan covers **every schema-governed store**, not just `docs/plans/`: `docs/plans/`, `docs/specs/`, `docs/decisions/`, `docs/adr/`, `docs/followups/`, `docs/initiatives/` (`scripts/audit_doc_frontmatter.py:52-59` lists the same set).
+- A target is broken when the path does not exist under **any** repo root. `ext:` targets are skipped.
+- A finding names the referring document, the target path, and the resolution state.
+- `--fleet` runs the check, prints each finding, and exits `1` when there is at least one. Without the flag the script keeps its current behaviour.
+
+> **NOTE (D16) — this script is not what the plan assumes.** `scripts/verify_plan_blocks.py` today takes a **plan file** as a positional argument and validates that plan's **code blocks** in three tiers (syntax, bash paths, pytest collect) — it has no `blocks_on` logic at all (`verify_plan_blocks.py:1-14`, `main()` at `:246`). `REPO_ROOTS` (`:37-42`) and `re` (`:15`) do exist, so `--fleet` can be added without disturbing the existing tiers, but the plan should say so: `--fleet` is an **addition** to a plan-block validator, not a rename of it.
+>
+> **NOTE (D17) — the transcribed scan cannot find the dangling target it is written to find.** `check_fleet_links` iterates `root / "docs" / "plans"` only. The known dangling target is declared in **`docs/decisions/tool-description-rubric.md`** (a decision document — it carries `blocks_on:` at line 8), a directory the scan never reads. So `test_broken_target_is_named`, which asserts the output names `2026-09-26-tool-surface-quality.md`, **fails**. The scan must cover the decision store too.
+
+---
 
 Wire `--fleet` into `main()`: when the flag is present, run `check_fleet_links(REPO_ROOTS)`, print each finding, and exit 1 if any exist.
 
@@ -3206,7 +2970,22 @@ The corpus already had one dangling target; this names it."
 
 **Interfaces:**
 - Consumes: the `blocks_on:` frontmatter key.
-- Produces: one frontmatter line, so `plan_index` and `audit_requirements.py` both see the dependency.
+- Produces: the dependency is **already declared** — `plan_index` and `audit_requirements.py` both see it. This task verifies it rather than adding it.
+
+> **Status — the frontmatter edit this task prescribes is already in the tree.**
+> `docs/plans/2026-11-19-fleet-standardisation.md:9-10` already carries
+> ```yaml
+> blocks_on:
+>   - docs/plans/2026-11-22-fleet-green-baseline-repair.md
+> ```
+> — the exact value Step 3 below would write. Writing it again would put a
+> **duplicate `blocks_on:` key** in the frontmatter, which is a YAML error
+> rather than a no-op, and `scripts/audit_doc_frontmatter.py` would reject
+> the document. So Step 3 confirms rather than adds, and the task's value is
+> the four verification steps around it: the dependency is machine-readable,
+> the index sees it, the frontmatter is conformant, and the deferral it
+> records still matches
+> `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`.
 
 - [ ] **Step 1: Check for concurrent work on the target file**
 
@@ -3217,16 +2996,22 @@ Expected: no output. **If the file is modified, stop** — another session owns 
 
 Read `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md` and confirm the deferral it records is: the standardisation plan's work is deferred until the green-baseline repair ships.
 
-- [ ] **Step 3: Add the `blocks_on` entry**
+- [ ] **Step 3: Confirm the `blocks_on` entry is present**
 
-In `docs/plans/2026-11-19-fleet-standardisation.md`'s frontmatter, set:
+In `docs/plans/2026-11-19-fleet-standardisation.md`'s frontmatter, the entry
+must read:
 
 ```yaml
 blocks_on:
   - docs/plans/2026-11-22-fleet-green-baseline-repair.md
 ```
 
-Keep the frontmatter's key order as it is today — the schema lists `status`, `role`, `kind`, `date`, `last_reviewed`, `superseded_by`, `blocks_on`, `topic`.
+It is **already there** (lines 9–10). Do not add it a second time — a
+duplicate `blocks_on:` key is a YAML error, and the frontmatter audit will
+reject the document. If the entry is missing (a concurrent session reverted
+it), add it exactly as written above, keeping the frontmatter's key order —
+the schema lists `status`, `role`, `kind`, `date`, `last_reviewed`,
+`superseded_by`, `blocks_on`, `topic`.
 
 - [ ] **Step 4: Verify the dependency is now visible**
 
@@ -3246,7 +3031,38 @@ Expected: `OK: every schema-governed document has conformant frontmatter`
 Run: `.venv/bin/python scripts/regenerate_plan_index.py && .venv/bin/python scripts/regenerate_archive_index.py && .venv/bin/python scripts/regenerate_execution_index.py`
 Expected: all three write successfully, and `.venv/bin/python scripts/audit_plan_index.py` reports `OK`.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 7: Pin the deferral with a test, and stamp its requirement**
+
+`REQ-PLANEXEC-013` — "the fleet deferral is machine-readable, not prose-only"
+— has no `.py` site of its own, so it can never be *referenced*, and the
+plan-scoped requirement count (§9 clause 4) would report it as `NO MARKER`
+forever. Give it one: a test that reads the deferring plan's frontmatter and
+asserts the dependency is declared, not described.
+
+In `tests/unit/plan_execution_index/test_corpus.py`, add:
+
+```python
+# req: REQ-PLANEXEC-013 — the fleet deferral is machine-readable, not prose-only
+def test_fleet_deferral_is_machine_readable() -> None:
+    """The standardisation plan declares what it waits on, in frontmatter.
+
+    The deferral is recorded in
+    `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`; the
+    machine-readable half is the `blocks_on:` entry in the deferring plan's
+    own frontmatter. Without it the deferral is prose, and nothing that
+    reads the corpus can see it.
+    """
+    text = (REPO_ROOT / "docs/plans/2026-11-19-fleet-standardisation.md").read_text(
+        encoding="utf-8"
+    )
+    assert "blocks_on:" in text
+    assert "docs/plans/2026-11-22-fleet-green-baseline-repair.md" in text
+```
+
+Run: `.venv/bin/pytest tests/unit/plan_execution_index/test_corpus.py -q`
+Expected: PASS.
+
+- [ ] **Step 8: Commit**
 
 ```bash
 git add docs/plans/2026-11-19-fleet-standardisation.md docs/plans/PLAN_INDEX.md docs/plans/EXECUTION_INDEX.md
@@ -3384,71 +3200,30 @@ Expected: FAIL — `ModuleNotFoundError`
 Create `mahavishnu/plan_execution_index/repos.py`:
 
 ```python
-"""Discover the repo roots the fleet-wide index covers.
-
-`settings/ecosystem.yaml` catalogues the fleet: 37 repos, each with a
-`name` and a `path`. A repo listed but not cloned is skipped — the
-manifest is a catalogue of the fleet, not a claim that every member is
-present on this machine.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Sequence
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
-
-__all__ = ["RepoRoot", "discover_repo_roots"]
-
-
 @dataclass(frozen=True, slots=True)
 class RepoRoot:
-    """One repo the index can read."""
-
     name: str
     path: Path
-
 
 def discover_repo_roots(
     manifest: Path,
     *,
     only: Sequence[str] | None = None,
-) -> list[RepoRoot]:
-    """Read the ecosystem manifest and return the repo roots to index."""
-    try:
-        text = manifest.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
-    try:
-        import yaml
-
-        data: Any = yaml.safe_load(text)
-    except Exception:  # noqa: BLE001 - a malformed manifest is not fatal
-        return []
-    if not isinstance(data, dict):
-        return []
-    repos = data.get("repos")
-    if not isinstance(repos, list):
-        return []
-
-    wanted = set(only) if only else None
-    roots: list[RepoRoot] = []
-    for entry in repos:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("name")
-        raw_path = entry.get("path")
-        if not isinstance(name, str) or not isinstance(raw_path, str):
-            continue
-        if wanted is not None and name not in wanted:
-            continue
-        path = Path(raw_path)
-        if not path.is_dir():
-            continue
-        roots.append(RepoRoot(name=name, path=path))
-    return roots
+) -> list[RepoRoot]: ...
 ```
+
+**Invariants:**
+
+- The manifest is `settings/ecosystem.yaml`; each entry has `name` and `path` (verified: 90 `name:` keys, one per repo entry).
+- Only repos whose `path` exists on disk are returned. A repo in the manifest but not cloned is **skipped, not an error** — the manifest catalogues the fleet, it does not claim every member is present on this machine.
+- `only` filters by `name`; `only=None` means every present repo.
+- A missing manifest, an unreadable manifest, a malformed manifest, or a `repos:` value that is not a list ⇒ `[]`, never an exception.
+- The result preserves the manifest's order, so the fleet view is reproducible.
+- `yaml` is imported at **module level**, not inside the function.
+
+> **NOTE (D23, minor).** The transcribed block does `import yaml` inside the function, inside a `try`, with a bare `except Exception:  # noqa: BLE001`. The house style is module-level imports; `BLE001` is not among the active Ruff rules for this repo, so the noqa is dead weight. Import `yaml` at module level and catch `yaml.YAMLError` and `OSError` specifically.
+
+---
 
 - [ ] **Step 4: Wire the generator**
 
