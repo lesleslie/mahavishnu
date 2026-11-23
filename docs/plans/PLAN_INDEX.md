@@ -393,7 +393,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/2026-11-23-implementation-workflow-index.md`](2026-11-23-implementation-workflow-index.md) | 2026-11-23 | `active` | `implementation` |  | `implementation-workflow-index` | Implementation Workflow Index Implementation Plan |
+| [`docs/plans/2026-11-23-implementation-workflow-index.md`](2026-11-23-implementation-workflow-index.md) | 2026-11-23 | `complete` | `implementation` |  | `implementation-workflow-index` | Implementation Workflow Index Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention — Implementation Plan |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-23 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
@@ -464,7 +464,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/specs/2026-11-23-implementation-workflow-index-design.md`](../../docs/specs/2026-11-23-implementation-workflow-index-design.md) | 2026-11-23 | `draft` | `canonical` | `spec` | `implementation-workflow-index` | Implementation Workflow Index — Advisory ranking for active and partial plans |
+| [`docs/specs/2026-11-23-implementation-workflow-index-design.md`](../../docs/specs/2026-11-23-implementation-workflow-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `implementation-workflow-index` | Implementation Workflow Index — Advisory ranking for active and partial plans |
 | [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `draft` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
 | [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `draft` | `implementation` | `spec` | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
@@ -658,10 +658,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 78 | 6 | 2 | 22 | **114** |
-| `implementation` | 7 | 15 | 6 | 6 | 31 | **65** |
+| `canonical` | 5 | 78 | 6 | 2 | 23 | **114** |
+| `implementation` | 7 | 14 | 6 | 6 | 32 | **65** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **93** | **12** | **8** | **100** | **226** |
+| **Total** | **12** | **92** | **12** | **8** | **102** | **226** |

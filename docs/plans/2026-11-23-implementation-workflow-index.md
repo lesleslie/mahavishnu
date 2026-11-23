@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-23
@@ -54,11 +54,17 @@ title: "Implementation Workflow Index — Advisory ranking for open plans"
 ## Implementation status
 
 **All twelve tasks shipped on 2026-11-23.** The tracked index is live at
-`docs/plans/EXECUTION_INDEX.md` (38 ranked plans, 6 bundles), the
+`docs/plans/EXECUTION_INDEX.md` (36 ranked plans, 5 bundles), the
 generator is `scripts/regenerate_execution_index.py`, the CI gate is in
 `tests/integration/test_ci_gates.py::test_execution_index_is_current`,
 and the plan-scoped requirement count reports **13/13 referenced, no
 orphans**.
+
+**The plan and its spec are `complete`, so neither is in the index.**
+That is the scope table working, not a gap: a finished plan is not open
+work, and the index tells a reader what is still to do. It is also the
+"the index does not index itself" property in its strongest form — the
+document that documents the index is not a row in it.
 
 Four places where the shipped code says something the Interfaces blocks
 above did not. Each is recorded here rather than left for a reader to
@@ -96,7 +102,9 @@ discover by diffing.
 > one execution unit on the strength of the weakest signal there is.
 > The rule now excludes a plan's own repository, and the phrase is
 > true of every reason the index renders. Measured after the change:
-> 38 in-scope plans, 6 bundles, largest 7.
+> 38 in-scope plans, 6 bundles, largest 7 — measured before this plan and
+> its spec were marked complete, which took the corpus to 36 plans and 5
+> bundles.
 
 > **NOTE (D26) — `PlanFacts.repo` carries the MANIFEST name.**
 > The Interfaces blocks say the corpus key and `PlanFacts.repo` are

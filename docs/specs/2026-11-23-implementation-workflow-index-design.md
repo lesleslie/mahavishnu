@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 role: canonical
 kind: spec
 date: 2026-11-23
