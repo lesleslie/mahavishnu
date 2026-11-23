@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Measure the Bodai fleet's green baseline, one repository at a time.
 
-req: REQ-GREENBASE-002 — the fleet's suites must never run concurrently.
+# Implements: REQ-GREENBASE-002 — the fleet's suites must never run
+# concurrently.
 
 The rule this script exists to enforce is not folklore. Per Bodai
 m#10085, concurrent suites manufacture load-induced failures that look
