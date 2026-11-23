@@ -486,7 +486,7 @@ Each new harness adds a ≤20-line bridge file at the harness-specific hook loca
 
 ```python
 #!/usr/bin/env python3
-# /Users/les/hooks/qwen/PostToolUse (10-15 lines)
+# ~/hooks/qwen/PostToolUse (10-15 lines)
 import sys, json, os
 
 sys.path.insert(0, os.environ["QWEN_PROJECT_DIR"])
@@ -531,7 +531,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 **Goal:** `mcp__oneiric__*` tools exist; Mahavishnu and agents migrate to calling them. Hard cutover — no deprecation window, no `DEPRECATED_TOOLS` entries (user decision 2026-09-14).
 
-**Pre-flight gate (Phase 1 task #0):** Enumerate every `mcp__legacy__*` reference across the Bodai ecosystem. The 86 hits found by `grep -rn "mcp__legacy__" /Users/les/Projects/` span:
+**Pre-flight gate (Phase 1 task #0):** Enumerate every `mcp__legacy__*` reference across the Bodai ecosystem. The 86 hits found by `grep -rn "mcp__legacy__" ~/Projects/` span:
 
 - `.claude/agents/oneiric-specialist.md:17` (1 hit)
 - `.claude/worktrees/agent-*/docs/adr/013-...md` (5 hits in worktree copies — non-canonical, ignored)
@@ -542,7 +542,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 **Tasks:**
 
-0. **Enumerate all 86 `mcp__legacy__*` call sites** (verified via grep across `/Users/les/Projects/`). Each consumer updated in the same commit as the tool's deletion. See R5 enumeration: 86 hits span `.claude/agents/oneiric-specialist.md:17`, `.claude/worktrees/agent-*/docs/adr/013-...md` (5 worktree copies — non-canonical, ignored), `mahavishnu/docs/decisions/test-matrix-review-followups.md` (archival, fine), `mahavishnu/core/skill_mcp_validator.py:62`, `docs/plans/2026-04-26-agent-skill-modernization.md` (4 hits at lines 275, 685, 1079, 1088). All other matches are registration code in the legacy MCP server, McP-server definitions, or legacy CHANGELOG entries — not consumers.
+0. **Enumerate all 86 `mcp__legacy__*` call sites** (verified via grep across `~/Projects/`). Each consumer updated in the same commit as the tool's deletion. See R5 enumeration: 86 hits span `.claude/agents/oneiric-specialist.md:17`, `.claude/worktrees/agent-*/docs/adr/013-...md` (5 worktree copies — non-canonical, ignored), `mahavishnu/docs/decisions/test-matrix-review-followups.md` (archival, fine), `mahavishnu/core/skill_mcp_validator.py:62`, `docs/plans/2026-04-26-agent-skill-modernization.md` (4 hits at lines 275, 685, 1079, 1088). All other matches are registration code in the legacy MCP server, McP-server definitions, or legacy CHANGELOG entries — not consumers.
 
 1. Create `oneiric/mcp/server_core.py` with `OneiricMCPServer` class following the legacy server's `run_http_async` pattern (NOT the broken `MCPServerCLIFactory._start_server()` loop — see §4.6 for the pattern).
 
@@ -657,7 +657,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 1. Update `docs/specs/.archive/2026-04-27-bodai-auth-standardization-design.md` — mark the legacy server's row in the "per-service status" table as Done (no separate code migration was needed; the spec's pre-existing mcp_common adoption covered all four remaining services).
 2. Update `docs/decisions/mcp-backend-wiring-discipline.md` if it cited the legacy server's auth (verify).
-3. Verify by grep: `grep -r "from <legacy pkg>.mcp.auth" /Users/les/Projects/` returns nothing (already enforced by Phase 1 + Phase 8 deletion, but record the verification step).
+3. Verify by grep: `grep -r "from <legacy pkg>.mcp.auth" ~/Projects/` returns nothing (already enforced by Phase 1 + Phase 8 deletion, but record the verification step).
 
 **Phase 8 owns the actual deletion** (not Phase 2). Phase 2 just closes the audit trail on the auth-standardization spec.
 
@@ -711,7 +711,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 **Goal:** Phase 1.5 of the active ACP plan, with split routing per the topology review. The agent/skill catalogs (which are Crackerjack's domain — federation-wide catalogs are quality-tooling's natural neighbor) move to Crackerjack. The signer infrastructure (a cryptographic primitive used by both catalogs) moves to `mcp-common` as cross-cutting infra. LOC breakdown: agent_registry (426) + agent_schema (223) + skill_registry (353) + skill_schema (173) = **1,175 LOC** → Crackerjack; signer_feed (254) + the legacy package's `skills_signer/` → `mcp-common` (254 LOC + package).
 
-**Pre-flight gate (resolves OQ #1 + OQ-6):** the legacy package's `skills_signer/` exists at `/Users/les/Projects/<legacy repo>/skills_signer/`. Move it to `mcp-common` (not Crackerjack) — signer is cross-cutting infra, not a quality-tooling concern. After move, **delete** the legacy-side directory. The canonical `agent_schema.py` / `skill_schema.py` files (currently sed-replicated across 4 components) move to `mcp-common.canonical_schemas` (this is the Phase 10 commit referenced from Phase 1.5 task 3; Phase 4 ships the Crackerjack-side import from the canonical home).
+**Pre-flight gate (resolves OQ #1 + OQ-6):** the legacy package's `skills_signer/` exists at `~/Projects/<legacy repo>/skills_signer/`. Move it to `mcp-common` (not Crackerjack) — signer is cross-cutting infra, not a quality-tooling concern. After move, **delete** the legacy-side directory. The canonical `agent_schema.py` / `skill_schema.py` files (currently sed-replicated across 4 components) move to `mcp-common.canonical_schemas` (this is the Phase 10 commit referenced from Phase 1.5 task 3; Phase 4 ships the Crackerjack-side import from the canonical home).
 
 **Tasks:**
 
@@ -759,7 +759,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 1. **Drop Akosha's existing `akosha_query_local_traces`** (`akosha/mcp/tools/otel_tools.py:30-78`). Delete the tool registration. Update `akosha/mcp/tool_versions.py:TOOL_VERSIONS` to remove the entry.
 2. **Port the legacy server's `query_local_traces`** (its `mcp/tools/otel_traces.py:52-187`) to `akosha/mcp/tools/query_local_traces_fitness.py`. Rename to `akosha_query_local_traces_fitness`. Preserve the fitness-shaped signature: `task_class: str`, `time_range_minutes: int = 60`, `system_id: str | None = None`, `limit: int = 100`. Preserve the cross-component polling pattern (opens HotStore against a config-supplied DuckDB file).
-3. **Resolve per-component DuckDB routing** (resolves akosha-specialist HIGH #2). Use **`mcp_common.traces.endpoint_resolver`** (the Phase 1.5 wrapper consolidation lands this helper at `mcp-common/mcp_common/traces/endpoint_resolver.py`). Per-component DuckDB paths are env-var-driven, not hardcoded: `MAHAVISHNU_TRACES_PATH` (default `/Users/les/.local/share/mahavishnu/traces.duckdb`), `AKOSHA_TRACES_PATH`, `CRACKERJACK_TRACES_PATH`, `SESSION_BUDDY_TRACES_PATH`, `LEGACY_MCP_TRACES_PATH` (only set if the legacy server still emits traces post-Phase-8). AkoSHA's `OtelTracesConfig.component_endpoints` becomes a **default override layer** that operators can configure when env-vars are insufficient (e.g. for multi-region trace sources). **Demonstrable by:** `akosha mcp health.query_local_traces_fitness` returns 200 with `entities_count > 0` even when one component's DuckDB file is moved (env-var follows it). **Rollback signal:** endpoint_resolver raises on missing path, or `entities_count == 0` after warmup.
+3. **Resolve per-component DuckDB routing** (resolves akosha-specialist HIGH #2). Use **`mcp_common.traces.endpoint_resolver`** (the Phase 1.5 wrapper consolidation lands this helper at `mcp-common/mcp_common/traces/endpoint_resolver.py`). Per-component DuckDB paths are env-var-driven, not hardcoded: `MAHAVISHNU_TRACES_PATH` (default `~/.local/share/mahavishnu/traces.duckdb`), `AKOSHA_TRACES_PATH`, `CRACKERJACK_TRACES_PATH`, `SESSION_BUDDY_TRACES_PATH`, `LEGACY_MCP_TRACES_PATH` (only set if the legacy server still emits traces post-Phase-8). AkoSHA's `OtelTracesConfig.component_endpoints` becomes a **default override layer** that operators can configure when env-vars are insufficient (e.g. for multi-region trace sources). **Demonstrable by:** `akosha mcp health.query_local_traces_fitness` returns 200 with `entities_count > 0` even when one component's DuckDB file is moved (env-var follows it). **Rollback signal:** endpoint_resolver raises on missing path, or `entities_count == 0` after warmup.
 4. **Remove `akosha>=0.17.1` from the legacy package's `[dependency-groups].otel-traces`** — the legacy package no longer needs it after the port. Verified: the only `import akosha` in the legacy runtime code is `mcp/tools/otel_traces.py:99` (`from akosha.storage import HotStore`); other matches are docstrings. Do NOT move the dep group to Akosha (Akosha already depends on its own storage in-tree — adding a self-referential group creates circular install hazard).
 5. Add e2e test in `tests/integration/test_query_local_traces_fitness_e2e.py` — assert the fitness analyzer can poll all 5 components and compute fitness signals correctly. The e2e test verifies (a) all 5 component DuckDB files exist at startup (proactive check), (b) each file is readable, (c) the fitness analyzer returns fitness-shaped tuples with non-empty `entities_count`.
 6. Update `.claude/agents/akosha-specialist.md` and `architecture-council.md` cross-references.
@@ -916,13 +916,13 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
 04. Update the legacy package's `__init__.py` to drop MCP imports.
 05. Update the legacy package's `cli.py` to remove the `mcp` subcommands (`mcp start|stop|status|health|restart`).
 06. Slim the legacy package's `pyproject.toml` per §4.4 (10 deps dropped; `oneiric` preserved).
-07. **Surgical removal in the legacy package's `CLAUDE.md`** (data-retention MEDIUM #5 — the spec previously said "remove MCP server section" but the file has MCP references across 7+ sites, not one section): line 100 (`mcp stop` example), line 145 (directory tree `├── mcp/`), lines 470-485 (dedicated MCP server section), line 620 (Bodai MCP server /health rule), plus any other `mcp\|MCP` occurrences. Verify by `grep -n "mcp\|MCP" /Users/les/Projects/<legacy repo>/CLAUDE.md` returning 0 occurrences after the cutover (or only references to upstream MCP servers like Bodai's `mcp-common`). The directory tree snippet also drops `├── mcp/` and updates the "engine + CLI" surface count.
+07. **Surgical removal in the legacy package's `CLAUDE.md`** (data-retention MEDIUM #5 — the spec previously said "remove MCP server section" but the file has MCP references across 7+ sites, not one section): line 100 (`mcp stop` example), line 145 (directory tree `├── mcp/`), lines 470-485 (dedicated MCP server section), line 620 (Bodai MCP server /health rule), plus any other `mcp\|MCP` occurrences. Verify by `grep -n "mcp\|MCP" ~/Projects/<legacy repo>/CLAUDE.md` returning 0 occurrences after the cutover (or only references to upstream MCP servers like Bodai's `mcp-common`). The directory tree snippet also drops `├── mcp/` and updates the "engine + CLI" surface count.
 08. Update the legacy package's `CHANGELOG.md` (data-retention HIGH #1 + MEDIUM #7):
     - Fix the stale "MIT License" line at the bottom (line 875 — wrong; pyproject.toml says BSD-3-Clause).
     - **Consolidate both `[Unreleased]` sections** (lines 172 and 676) into the canonical one above `0.19.0`. The second block covers `BodaiCLIBase` → `OneiricCLIBase` rename, `__missing__` support, PyPy compatibility — all of which shipped in 0.18.0 and 0.17.2.
     - **Add a NEW `[Unreleased]` entry** that records the decomposition: "MCP server retired; 21 tools removed; the package becomes engine-only; v1.0.0 signal."
     - **Add contextual annotation to the 0.20.0 entry** (which added `Phase 1.5 ed25519 skills_signer infrastructure`): "**Superseded by v1.0.0 (2026-09-14):** This entry's MCP surface was retired one day after release; ed25519 signer moved to Crackerjack (see `2026-09-14-mcp-decomposition-design.md` Phase 4)."
-09. **Grep the legacy package's docs for MCP references:** `grep -rn "mcp__legacy__\|mcp start\|mcp.*server" /Users/les/Projects/<legacy repo>/` — update `MODES_QUICK_REFERENCE.md`, `QUICKSTART.md`, `README.md`, and any other docs that reference the MCP server.
+09. **Grep the legacy package's docs for MCP references:** `grep -rn "mcp__legacy__\|mcp start\|mcp.*server" ~/Projects/<legacy repo>/` — update `MODES_QUICK_REFERENCE.md`, `QUICKSTART.md`, `README.md`, and any other docs that reference the MCP server.
 10. Update the legacy package's `tests/unit/test_wiring.py` (golden fixture for `tests/fixtures/{minimal,standard,full}/tool_names.json`) — delete or empty out since the legacy package no longer has tool profiles.
 11. Update the legacy package's `tests/unit/test_profiles.py` for the slimmed profile list (or delete entirely).
 12. Delete the legacy package's `tests/integration/test_<mcp-tool>_e2e.py` files (no longer applicable).
@@ -946,7 +946,7 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
 
 - **Triggered from:** publishing the engine-only package to PyPI (no MCP surface; library + CLI only). User runs `crackerjack run -p major` to publish.
 - **Returns to / updates:** the legacy package's 1.0.0 on PyPI; alert routing live; MIGRATION.md published; runbook live.
-- **Demonstrable by:** `python -c "import <legacy pkg>; print(<legacy pkg>.__version__)"` prints `1.0.0`; the engine's `db start --port 8685` works; the engine's `db client --port 8685` connects; `python scripts/audit_orphans.py --days 14` reports zero orphans; `grep -rn "mcp__legacy__" /Users/les/Projects/` returns no references outside `docs/plans/` historical records; `amtool check-config monitoring/grafana/alertmanager-rules.yaml` returns OK; `mahavishnu mcp ecosystem health` returns aggregate response.
+- **Demonstrable by:** `python -c "import <legacy pkg>; print(<legacy pkg>.__version__)"` prints `1.0.0`; the engine's `db start --port 8685` works; the engine's `db client --port 8685` connects; `python scripts/audit_orphans.py --days 14` reports zero orphans; `grep -rn "mcp__legacy__" ~/Projects/` returns no references outside `docs/plans/` historical records; `amtool check-config monitoring/grafana/alertmanager-rules.yaml` returns OK; `mahavishnu mcp ecosystem health` returns aggregate response.
 - **Rollback signal:** None (this is a release, not a runtime feature).
 - **Observability added:** Alertmanager rules live; MIGRATION.md published; runbook live. Per-feed observability for all 4 Bodai MCP servers feeds the alertmanager.
 
@@ -960,7 +960,7 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
 
 - **Triggered from:** publishing the engine-only package to PyPI (no MCP surface; library + CLI only).
 - **Returns to / updates:** the legacy package's 1.0.0 on PyPI.
-- **Demonstrable by:** `python -c "import <legacy pkg>; print(<legacy pkg>.__version__)"` prints `1.0.0`; the engine's `db start --port 8685` works; the engine's `db client --port 8685` connects; `python scripts/audit_orphans.py --days 14` reports zero orphans; `grep -rn "mcp__legacy__" /Users/les/Projects/` returns no references outside `docs/plans/` historical records.
+- **Demonstrable by:** `python -c "import <legacy pkg>; print(<legacy pkg>.__version__)"` prints `1.0.0`; the engine's `db start --port 8685` works; the engine's `db client --port 8685` connects; `python scripts/audit_orphans.py --days 14` reports zero orphans; `grep -rn "mcp__legacy__" ~/Projects/` returns no references outside `docs/plans/` historical records.
 - **Rollback signal:** None (this is a release, not a runtime feature).
 - **Observability added:** PyPI download count + import-time version check.
 
@@ -1002,7 +1002,7 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
 
 **Goal:** Resolve dormant pgvector code paths in AkoSHA and Mahavishnu, fix Oneiric's invalid OTel default URL, and complete the sed-replication cleanup of `agent_schema.py` / `skill_schema.py` per §4.12. **Both pgvector decisions must land in the same release** — two components carrying dormant pgvector code paths is technical debt that blocks ADR 017's "Oneiric is the substrate" promise.
 
-**Pre-flight gate (resolves OQ #6):** The canonical `agent_schema.py` / `skill_schema.py` files now live in `mcp-common.canonical_schemas` (Phase 4 tasks 2 and 4 ship them there). Phase 10 task 2 then **deletes the sed-replicated copies** in AkoSHA / Session-Buddy / Mahavishnu and forces those components to import from the canonical home. Pre-flight: `grep -rn "agent_schema\|skill_schema" /Users/les/Projects/{mahavishnu,akosha,session-buddy}/` returns only `mcp-common` import paths (no local schema files).
+**Pre-flight gate (resolves OQ #6):** The canonical `agent_schema.py` / `skill_schema.py` files now live in `mcp-common.canonical_schemas` (Phase 4 tasks 2 and 4 ship them there). Phase 10 task 2 then **deletes the sed-replicated copies** in AkoSHA / Session-Buddy / Mahavishnu and forces those components to import from the canonical home. Pre-flight: `grep -rn "agent_schema\|skill_schema" ~/Projects/{mahavishnu,akosha,session-buddy}/` returns only `mcp-common` import paths (no local schema files).
 
 **Tasks:**
 
@@ -1023,14 +1023,14 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
    - `mahavishnu/mcp/agent_schema.py`, `mahavishnu/mcp/skill_schema.py` (sed-replicated copies)
    - `session-buddy/mcp/agent_schema.py`, `session-buddy/mcp/skill_schema.py` (sed-replicated copies)
    - `crackerjack/mcp/agent_schema.py`, `crackerjack/mcp/skill_schema.py` (sed-replicated copies — Phase 4 ships the import-from-canonical-home change)
-   - All consumers update to `from mcp_common.canonical_schemas.agent import ...` and `from mcp_common.canonical_schemas.skill import ...`. **Demonstrable by:** `grep -rn "agent_schema\|skill_schema" /Users/les/Projects/{mahavishnu,akosha,session-buddy,crackerjack}/` returns only `mcp_common.canonical_schemas` import paths; each component's `list_agents` / `list_skills` / `get_agent` / `get_skill` tool continues to work (verified by Phase 1.5 task 3 e2e tests).
+   - All consumers update to `from mcp_common.canonical_schemas.agent import ...` and `from mcp_common.canonical_schemas.skill import ...`. **Demonstrable by:** `grep -rn "agent_schema\|skill_schema" ~/Projects/{mahavishnu,akosha,session-buddy,crackerjack}/` returns only `mcp_common.canonical_schemas` import paths; each component's `list_agents` / `list_skills` / `get_agent` / `get_skill` tool continues to work (verified by Phase 1.5 task 3 e2e tests).
 5. Add e2e tests in `mcp-common/tests/integration/test_canonical_schemas_e2e.py` — assert the canonical schemas are importable from all four components and produce identical `AdapterMetadata` / `SkillMetadata` shapes for the same input. Demonstrable by the e2e suite passing on the four components' test matrix.
 
 **Integration contract:**
 
 - **Triggered from:** AkoSHA / Mahavishnu's CI run + Phase 5 task 9's substrate decision.
 - **Returns to / updates:** AkoSHA and Mahavishnu's pgvector paths are either live (with real Postgres URLs) or deleted; Oneiric's OTel default is fixed; the four sed-replicated schema files are gone.
-- **Demonstrable by:** `grep -rn "pgvector" /Users/les/Projects/{mahavishnu,akosha}/` returns 0 matches (Option B) OR a real CI workflow runs the pgvector e2e suite (Option A); `grep -rn "agent_schema\|skill_schema" /Users/les/Projects/{mahavishnu,akosha,session-buddy,crackerjack}/` returns only `mcp_common` import paths.
+- **Demonstrable by:** `grep -rn "pgvector" ~/Projects/{mahavishnu,akosha}/` returns 0 matches (Option B) OR a real CI workflow runs the pgvector e2e suite (Option A); `grep -rn "agent_schema\|skill_schema" ~/Projects/{mahavishnu,akosha,session-buddy,crackerjack}/` returns only `mcp_common` import paths.
 - **Rollback signal:** e2e test fails, OR AkoSHA / Mahavishnu reports `entities_count == 0` after pgvector is committed live.
 - **Observability added:** the canonical-schemas e2e test surfaces schema-shape stability across components.
 

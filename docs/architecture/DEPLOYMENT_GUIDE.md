@@ -80,7 +80,7 @@ ______________________________________________________________________
       "command": "uv",
       "args": [
         "--directory",
-        "/Users/les/Projects/mahavishnu",
+        "${CLAUDE_PROJECT_DIR:-.}",
         "run",
         "mahavishnu",
         "mcp",
@@ -119,7 +119,7 @@ export MAHAVISHNU_LLM__MODEL="qwen3-8b-q4_k_m"
 #### Step 3: Start Mahavishnu MCP Server
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # Start MCP server
 mahavishnu mcp start
@@ -190,7 +190,7 @@ ______________________________________________________________________
 #### Step 1: Ensure Mahavishnu is Installed
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # Install in development mode
 uv pip install -e ".[dev]"
@@ -926,7 +926,7 @@ print(f'Result: {result}')
 
 ```bash
 # In Qwen session or terminal
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # Install
 uv pip install -e ".[dev]"
@@ -1049,7 +1049,7 @@ cat > ~/.claude/.mcp.json << 'EOF'
   "mcpServers": {
     "mahavishnu": {
       "command": "uv",
-      "args": ["--directory", "/Users/les/Projects/mahavishnu", "run", "mahavishnu", "mcp", "start"],
+      "args": ["--directory", "${CLAUDE_PROJECT_DIR:-.}", "run", "mahavishnu", "mcp", "start"],
       "env": {
         "MAHAVISHNU_SUBSCRIPTION_TOKEN": "your_token_here"
       }
@@ -1074,7 +1074,7 @@ mahavishnu mcp health
 
 ```bash
 # 1. In Qwen session
-pip install -e "/Users/les/Projects/mahavishnu[dev]"
+pip install -e "$HOME/Projects/mahavishnu[dev]"
 
 # 2. Use Mahavishnu
 python << 'EOF'

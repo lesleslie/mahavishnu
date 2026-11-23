@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 
 from mahavishnu.core import paths
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_path_helper_functions_join_components() -> None:
@@ -17,6 +14,37 @@ def test_path_helper_functions_join_components() -> None:
     assert paths.get_state_path("s.db") == paths.STATE_DIR / "s.db"
     assert paths.get_log_path("app.log") == paths.LOG_DIR / "app.log"
     assert paths.get_audit_path("audit.log") == paths.AUDIT_DIR / "audit.log"
+
+
+def test_interpolate_launchd_paths_replaces_install_tokens(tmp_path: Path) -> None:
+    template = (
+        "%REPO_ROOT%/bin/tool --home %USER_HOME% "
+        "%USER_HOME%/.local/state/tool.log"
+    )
+
+    rendered = paths.interpolate_launchd_paths(
+        template,
+        repo_root=tmp_path / "checkout",
+        user_home=tmp_path / "home",
+    )
+
+    assert rendered == (
+        f"{tmp_path}/checkout/bin/tool --home {tmp_path}/home "
+        f"{tmp_path}/home/.local/state/tool.log"
+    )
+    assert "%REPO_ROOT%" not in rendered
+    assert "%USER_HOME%" not in rendered
+
+
+def test_interpolate_launchd_paths_escapes_xml_values() -> None:
+    """Machine paths become valid XML text before launchd sees them."""
+    rendered = paths.interpolate_launchd_paths(
+        "%REPO_ROOT%/%USER_HOME%",
+        repo_root=Path("/tmp/repo&checkout"),
+        user_home=Path("/tmp/home<user>"),
+    )
+
+    assert rendered == "/tmp/repo&amp;checkout//tmp/home&lt;user&gt;"
 
 
 def test_ensure_directories_creates_all_expected_directories(

@@ -38,7 +38,7 @@ ______________________________________________________________________
 
 ### Component 1: Code Graph Analyzer ✅ PRODUCTION-READY
 
-**File:** `/Users/les/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
+**File:** `~/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
 **Version:** 0.5.2
 **Status:** EXCELLENT
 
@@ -89,7 +89,7 @@ ______________________________________________________________________
 
 ### Component 2: Messaging Types ❌ CRITICAL BUG
 
-**File:** `/Users/les/Projects/mcp-common/messaging/types.py`
+**File:** `~/Projects/mcp-common/messaging/types.py`
 **Status:** **BROKEN - CANNOT BE IMPORTED**
 
 | Claim | Reality | Gap |
@@ -150,7 +150,7 @@ ______________________________________________________________________
 
 ### Component 3: Tool Contracts ✅ COMPLETE
 
-**File:** `/Users/les/Projects/mcp-common/mcp/contracts/code_graph_tools.yaml`
+**File:** `~/Projects/mcp-common/mcp/contracts/code_graph_tools.yaml`
 **Status:** EXCELLENT
 
 | Specification | Status | Details |
@@ -428,23 +428,23 @@ ______________________________________________________________________
 
 ### mcp-common
 
-- `/Users/les/Projects/mcp-common/mcp_common/code_graph/analyzer.py` - ⭐ ESSENTIAL (558 lines)
-- `/Users/les/Projects/mcp-common/messaging/types.py` - ❌ BROKEN (needs enum fix)
-- `/Users/les/Projects/mcp-common/mcp/contracts/code_graph_tools.yaml` - Tool specifications
+- `~/Projects/mcp-common/mcp_common/code_graph/analyzer.py` - ⭐ ESSENTIAL (558 lines)
+- `~/Projects/mcp-common/messaging/types.py` - ❌ BROKEN (needs enum fix)
+- `~/Projects/mcp-common/mcp/contracts/code_graph_tools.yaml` - Tool specifications
 
 ### Mahavishnu
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py` - Stub (30% complete)
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` - Stub (25% complete)
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py` - ✅ Complete (100%)
-- `/Users/les/Projects/mahavishnu/mahavishnu/messaging/repository_messenger.py` - In-memory only (395 lines)
-- `/Users/les/Projects/mahavishnu/tests/integration/test_mcp_tools.py` - Mock fixes needed
+- `~/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py` - Stub (30% complete)
+- `~/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` - Stub (25% complete)
+- `~/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py` - ✅ Complete (100%)
+- `~/Projects/mahavishnu/mahavishnu/messaging/repository_messenger.py` - In-memory only (395 lines)
+- `~/Projects/mahavishnu/tests/integration/test_mcp_tools.py` - Mock fixes needed
 
 ### Session Buddy
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/session_buddy/integration.py` - Placeholder code (379 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` - Stubs (278 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/backup_recovery.py` - Export only (150+ lines)
+- `~/Projects/mahavishnu/mahavishnu/session_buddy/integration.py` - Placeholder code (379 lines)
+- `~/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` - Stubs (278 lines)
+- `~/Projects/mahavishnu/mahavishnu/core/backup_recovery.py` - Export only (150+ lines)
 
 ______________________________________________________________________
 

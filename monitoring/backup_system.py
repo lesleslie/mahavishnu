@@ -25,6 +25,12 @@ import tempfile
 from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 logger = logging.getLogger(__name__)
 
@@ -379,10 +385,10 @@ class EcosystemBackupManager:
 
         # Search for config files in common locations
         search_paths = [
-            Path("/Users/les/Projects/mahavishnu"),
-            Path("/Users/les/Projects/session-buddy"),
-            Path("/Users/les/Projects/akosha"),
-            Path("/Users/les/Projects/crackerjack"),
+            Path(PROJECTS_ROOT / "mahavishnu"),
+            Path(PROJECTS_ROOT / "session-buddy"),
+            Path(PROJECTS_ROOT / "akosha"),
+            Path(PROJECTS_ROOT / "crackerjack"),
         ]
 
         for search_path in search_paths:

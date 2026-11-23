@@ -29,7 +29,7 @@ ______________________________________________________________________
 
 The corrected Mermaid diagram is now in:
 
-- **File**: `/Users/les/Projects/mahavishnu/ARCHITECTURE.md`
+- **File**: `~/Projects/mahavishnu/ARCHITECTURE.md`
 - **Lines**: 197-275 (approx)
 - **Section**: "## Architecture Diagram"
 
@@ -42,7 +42,7 @@ ______________________________________________________________________
 1. **Extract Mermaid code**:
 
    ````bash
-   sed -n '/```mermaid/,/```/p' /Users/les/Projects/mahavishnu/ARCHITECTURE.md | sed '1d;$d' > /tmp/arch_diagram.mmd
+   sed -n '/```mermaid/,/```/p' ~/Projects/mahavishnu/ARCHITECTURE.md | sed '1d;$d' > /tmp/arch_diagram.mmd
    ````
 
 2. **Open Mermaid Live Editor**:
@@ -53,7 +53,7 @@ ______________________________________________________________________
 3. **Export as PNG**:
 
    - Click "Download PNG" or "Download SVG"
-   - Save to `/Users/les/Projects/mahavishnu/docs/diagrams/system-architecture.png`
+   - Save to `~/Projects/mahavishnu/docs/diagrams/system-architecture.png`
 
 4. **Optional: Generate high-resolution SVG**:
 
@@ -93,7 +93,7 @@ pip install kaleido
 2. **Run generation**:
 
    ```bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
    python /tmp/generate_diagram.py
    ```
 
@@ -105,7 +105,7 @@ ______________________________________________________________________
 
 1. **Run mermaid-cli in Docker**:
    ````bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
 
    # Extract Mermaid code
    sed -n '/```mermaid/,/```/p' ARCHITECTURE.md | sed '1d;$d' > /tmp/arch_diagram.mmd
@@ -142,7 +142,7 @@ ______________________________________________________________________
 npm install -g @mermaid-cli/mermaid-cli
 
 # 2. Extract and generate
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 sed -n '/```mermaid/,/```/p' ARCHITECTURE.md | sed '1d;$d' > /tmp/arch.mmd
 mermaid-cli -i /tmp/arch.mmd -o docs/diagrams/system-architecture.png -w 1600 -H 1200
 ````
@@ -189,7 +189,7 @@ Create this script for easy regeneration:
 
 ````bash
 #!/bin/bash
-# /Users/les/Projects/mahahvishnu/docs/diagrams/regenerate.sh
+# ~/Projects/mahahvishnu/docs/diagrams/regenerate.sh
 
 set -e
 
@@ -197,7 +197,7 @@ echo "Extracting Mermaid diagram from ARCHITECTURE.md..."
 sed -n '/```mermaid/,/```/p' ../../ARCHITECTURE.md | sed '1d;$d' > /tmp/arch_diagram.mmd
 
 echo "Generating PNG diagram..."
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # Method 1: mermaid-cli (if installed)
 if command -v mermaid-cli &> /dev/null; then
@@ -219,13 +219,13 @@ echo "Diagram regeneration complete!"
 Make executable:
 
 ```bash
-chmod +x /Users/les/Projects/mahavishnu/docs/diagrams/regenerate.sh
+chmod +x ~/Projects/mahavishnu/docs/diagrams/regenerate.sh
 ```
 
 Run anytime:
 
 ```bash
-/Users/les/Projects/mahavishnu/docs/diagrams/regenerate.sh
+~/Projects/mahavishnu/docs/diagrams/regenerate.sh
 ```
 
 ______________________________________________________________________

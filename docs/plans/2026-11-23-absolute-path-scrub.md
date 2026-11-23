@@ -84,7 +84,7 @@ paths the test suite resolves at runtime:
 
 | File | The path | Still needed? |
 |---|---|---|
-| `tests/unit/test_tool_profile.py` | `REPO_ROOT = Path("/Users/les/Projects/fastblocks")` | yes — it is the module's root |
+| `tests/unit/test_tool_profile.py` | `REPO_ROOT = Path(__file__).resolve().parents[1]` | yes — it is the module's root |
 | `tests/mcp/test_ci_guard.py` | six sibling repository roots | yes — the guard scans them |
 | `fastblocks/tests/examples/test_cross_deliverable.py` | two example directories | yes |
 | `tests/test_filesystem_loader.py` | three `sys.path` prefixes, four search paths | two yes, one **no** |
@@ -92,7 +92,7 @@ paths the test suite resolves at runtime:
 | `tests/test_bidirectional_interop.py`, `tests/test_context_sharing.py` | four search paths each | yes |
 
 **One of them is already dead.** `tests/test_filesystem_loader.py` inserts
-`/Users/les/Projects/acb` on `sys.path`. That directory does not exist on
+`~/Projects/acb` on `sys.path`. That directory does not exist on
 disk — measured, not assumed. It should be deleted rather than relocated.
 
 **The rest are prose.** A path in a plan's command transcript is incidental
@@ -195,8 +195,7 @@ still passes.
 - **Triggered from**: the same guard as Phase 1.
 - **Returns to / updates**: the tracked tree.
 - **Demonstrable by**: `.venv/bin/pytest tests/unit/test_absolute_path_leaks.py -q`
-  → `passed`; `.venv/bin/pytest tests/unit/test_tool_profile.py
-  tests/mcp/test_ci_guard.py tests/test_filesystem_loader.py -q` → the same
+  → `passed`; `.venv/bin/pytest tests/unit/test_tool_profile.py tests/mcp/test_ci_guard.py tests/test_filesystem_loader.py -q` → the same
   result as before the scrub.
 - **Rollback signal**: a test that used to pass now skips or fails for
   want of a directory — the derived path resolved somewhere else.
@@ -208,41 +207,41 @@ still passes.
 
 - [x] `tests/unit/test_absolute_path_leaks.py` — the guard (new)
 - [x] `tests/unit/_tracked_file_scan.py` — the shared enumeration helper
-      (new), so the two guards cannot drift
+  (new), so the two guards cannot drift
 - [x] `tests/_paths.py` — the derived paths and the projects-root resolver
-      (new)
+  (new)
 - [x] `tests/unit/test_private_repo_leaks.py` — refactored onto the
-      shared helper, behaviour unchanged
+  shared helper, behaviour unchanged
 - [x] `tests/unit/test_tool_profile.py` — root derived from `__file__`
 - [x] `tests/mcp/test_ci_guard.py` — sibling roots derived from the
-      checkout's parent
+  checkout's parent
 - [x] `fastblocks/tests/examples/test_cross_deliverable.py` — example
-      directories derived from `__file__`
+  directories derived from `__file__`
 - [x] `tests/test_filesystem_loader.py` — search paths derived; the dead
-      `acb` prefix deleted
+  `acb` prefix deleted
 - [x] `tests/adapters/templates/test_htmy/test_htmy_caching.py`,
-      `test_htmy_minimal.py`, `test_htmy_standalone.py` — sibling checkout
-      derived
+  `test_htmy_minimal.py`, `test_htmy_standalone.py` — sibling checkout
+  derived
 - [x] `tests/test_bidirectional_interop.py`,
-      `tests/test_context_sharing.py` — search paths derived
+  `tests/test_context_sharing.py` — search paths derived
 - [x] `scripts/audit_type_checking_runtime_refs.py` — default root
-      resolved through the override chain
+  resolved through the override chain
 - [x] `scripts/verify_oneiric_otel_attrs.py` — docstring path
 - [x] `docs/`, `.superpowers/`, `.gitignore`, `.claude/CLAUDE.md` — the
-      prose form
+  prose form
 
 **splashstand**
 
 - [x] `tests/unit/test_codegen/test_inheritance.py` — the generated-tables
-      root derived from the checkout; three silently skipping tests put
-      back in play
+  root derived from the checkout; three silently skipping tests put
+  back in play
 - [x] `.mcp.json` — the server's project directory
 - [x] `splashstand/deps.py`, `splashstand/mcp/__main__.py` — docstring
-      paths
+  paths
 - [x] `.gitignore` — the fleet-list comment
 - [ ] `pyproject.toml`, `uv.lock` — the editable dependency pins, left
-      deliberately alone; §11 records the three attempts and why each
-      fails
+  deliberately alone; §11 records the three attempts and why each
+  fails
 
 **mahavishnu**
 
@@ -351,7 +350,6 @@ found by reading the generator's output contract, not by running it.
 | framework (public) | `af85e5a` | 86 files — the guard, the derived paths, the prose |
 | consumer (private) | `86e73571eb` | 14 files — prose, the codegen test, the MCP path |
 | control plane | `6d04e023b` | this plan and the regenerated index |
-
 
 ## 11. The same class in a private repository
 

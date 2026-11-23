@@ -254,7 +254,7 @@ ______________________________________________________________________
 
 ```bash
 # Search for audit logging
-$ find /Users/les/Projects/mahavishnu -name "*audit*" -type f
+$ find ~/Projects/mahavishnu -name "*audit*" -type f
 # Only found: pip-audit, crackerjack audit (dependencies, NOT application code)
 
 $ grep -r "class.*Audit\|def.*log.*audit" mahavishnu/
@@ -659,21 +659,21 @@ ______________________________________________________________________
 
 ### Files Reviewed
 
-1. `/Users/les/Projects/mahavishnu/mahavishnu/core/auth.py` - JWT authentication
-2. `/Users/les/Projects/mahavishnu/mahavishnu/core/permissions.py` - RBAC implementation
-3. `/Users/les/Projects/mahavishnu/mahavishnu/core/opensearch_integration.py` - OpenSearch client
-4. `/Users/les/Projects/mahavishnu/mahavishnu/core/monitoring.py` - Monitoring/alerting
-5. `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml` - Configuration
-6. `/Users/les/Projects/mahavishnu/PROGRESS.md` - Progress tracking
+1. `~/Projects/mahavishnu/mahavishnu/core/auth.py` - JWT authentication
+2. `~/Projects/mahavishnu/mahavishnu/core/permissions.py` - RBAC implementation
+3. `~/Projects/mahavishnu/mahavishnu/core/opensearch_integration.py` - OpenSearch client
+4. `~/Projects/mahavishnu/mahavishnu/core/monitoring.py` - Monitoring/alerting
+5. `~/Projects/mahavishnu/settings/mahavishnu.yaml` - Configuration
+6. `~/Projects/mahavishnu/PROGRESS.md` - Progress tracking
 7. `/usr/local/etc/opensearch/opensearch.yml` - OpenSearch config
 
 ### Security Scan Reports
 
-1. **Bandit Report:** `/Users/les/Projects/mahavishnu/bandit_report.json`
+1. **Bandit Report:** `~/Projects/mahavishnu/bandit_report.json`
 
    - 7 issues found (1 HIGH, 2 MEDIUM, 4 LOW)
 
-2. **Safety Report:** `/Users/les/Projects/mahavishnu/safety_report.json`
+2. **Safety Report:** `~/Projects/mahavishnu/safety_report.json`
 
    - No dependency vulnerabilities found
 

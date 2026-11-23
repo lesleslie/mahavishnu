@@ -14,7 +14,7 @@ scope: "Phases 1-2 only — the doc-drift gate and the security-finding gate. Ph
 **Owner:** maintainer
 **Created:** 2026-11-05
 **Last updated:** 2026-11-05
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 ## State — pick one
 

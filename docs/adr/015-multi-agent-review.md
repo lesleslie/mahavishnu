@@ -248,9 +248,9 @@ ______________________________________________________________________
 
 ## Files
 
-- ADR under review: `/Users/les/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-worktree-and-cache-storage.md` (v1)
-- This review: `/Users/les/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-multi-agent-review.md`
-- v2 (revision incorporating BLOCKER fixes): `/Users/les/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-worktree-and-cache-storage-v2.md`
+- ADR under review: `~/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-worktree-and-cache-storage.md` (v1)
+- This review: `~/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-multi-agent-review.md`
+- v2 (revision incorporating BLOCKER fixes): `~/Projects/mahavishnu/.claude/worktrees/adr-015-worktree-and-cache-storage/docs/adr/015-worktree-and-cache-storage-v2.md`
 
 ______________________________________________________________________
 

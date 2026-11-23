@@ -35,18 +35,18 @@ The official MCP Python client's `streamable_http_client()` and `ClientSession`:
 
 ### Mahavishnu Client
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/bodai_component_client.py` - The client being debugged
+- `~/Projects/mahavishnu/mahavishnu/mcp/bodai_component_client.py` - The client being debugged
 
 ### Akosha Server
 
-- `/Users/les/Projects/akosha/akosha/mcp/server.py` - FastMCP server (uses StreamableHTTPSessionManager)
-- `/Users/les/Projects/akosha/akosha/mcp/tools/__init__.py` - Tool registration
-- `/Users/les/Projects/akosha/akosha/mcp/tools/otel_tools.py` - OTel query tools (had a bug, fixed)
+- `~/Projects/akosha/akosha/mcp/server.py` - FastMCP server (uses StreamableHTTPSessionManager)
+- `~/Projects/akosha/akosha/mcp/tools/__init__.py` - Tool registration
+- `~/Projects/akosha/akosha/mcp/tools/otel_tools.py` - OTel query tools (had a bug, fixed)
 
 ### MCP Library (venv)
 
-- `/Users/les/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/client/streamable_http.py` - Client transport
-- `/Users/les/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/server/streamable_http_manager.py` - Server session manager
+- `~/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/client/streamable_http.py` - Client transport
+- `~/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/server/streamable_http_manager.py` - Server session manager
 
 ## Debugging Log (Key Observations)
 
@@ -92,8 +92,8 @@ asyncio.run(test())
 
 ## Environment
 
-- Mahavishnu venv: `/Users/les/Projects/mahavishnu/.venv`
-- Akosha venv: `/Users/les/Projects/akosha/.venv`
+- Mahavishnu venv: `~/Projects/mahavishnu/.venv`
+- Akosha venv: `~/Projects/akosha/.venv`
 - Akosha MCP running on port 8682 (two processes: PIDs 33399 and 22501)
 - mcpt 1.27.1 in both venvs
 - fastmcp 3.3.1 in Akosha venv

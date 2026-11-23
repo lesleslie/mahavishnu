@@ -11,6 +11,7 @@ Pins the contract for the SessionWorktreeRegistry class:
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import uuid
 
 import pytest
@@ -20,7 +21,15 @@ from mahavishnu.core.worktree_session_registry import (
     SessionWorktreeRegistry,
     short_session_id,
 )
+
+WORKTREE_ROOT = Path.home() / "worktrees"
 from typing import TYPE_CHECKING
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,9 +51,9 @@ def _sample_metadata() -> dict:
 def _register_sample(registry: SessionWorktreeRegistry, key: str) -> None:
     registry.register(
         session_id_short=key,
-        worktree_path=f"/Users/les/worktrees/agent-{key}",
+        worktree_path=str(WORKTREE_ROOT / f"agent-{key}"),
         branch=f"worktree-agent-{key}",
-        repo_path="/Users/les/Projects/mahavishnu",
+        repo_path=str(PROJECTS_ROOT / "mahavishnu"),
         repo_nickname="mahavishnu",
         metadata=_sample_metadata(),
     )
@@ -74,7 +83,7 @@ def test_register_creates_entry(registry: SessionWorktreeRegistry) -> None:
     assert registry.path.exists()
     record = registry.get("a0c5d2a0")
     assert record is not None
-    assert record["worktree_path"] == "/Users/les/worktrees/agent-a0c5d2a0"
+    assert record["worktree_path"] == str(Path.home() / "worktrees" / "agent-a0c5d2a0")
     assert record["branch"] == "worktree-agent-a0c5d2a0"
     assert record["state"] == "active"
 

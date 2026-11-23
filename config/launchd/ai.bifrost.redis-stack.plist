@@ -8,11 +8,11 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/les/Projects/mahavishnu/scripts/redis-stack-bifrost.zsh</string>
+        <string>%REPO_ROOT%/scripts/redis-stack-bifrost.zsh</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/les/Projects/mahavishnu</string>
+    <string>%REPO_ROOT%</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -23,11 +23,11 @@
         <key>REDIS_STACK_PORT</key>
         <string>6379</string>
         <key>REDIS_STACK_STATE_DIR</key>
-        <string>/Users/les/.local/state/redis-stack-bifrost</string>
+        <string>%USER_HOME%/.local/state/redis-stack-bifrost</string>
         <key>REDIS_STACK_CONFIG_DIR</key>
-        <string>/Users/les/.config/redis-stack-bifrost</string>
+        <string>%USER_HOME%/.config/redis-stack-bifrost</string>
         <key>REDIS_STACK_READY_FILE</key>
-        <string>/Users/les/.local/state/mcp/ready/redis-stack-bifrost.ready</string>
+        <string>%USER_HOME%/.local/state/mcp/ready/redis-stack-bifrost.ready</string>
         <key>REDIS_STACK_BINARY</key>
         <string>/usr/local/bin/redis-stack-server</string>
     </dict>
@@ -50,9 +50,9 @@
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/les/.local/state/mcp/logs/redis-stack-bifrost.stdout.log</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/redis-stack-bifrost.stdout.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/les/.local/state/mcp/logs/redis-stack-bifrost.stderr.log</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/redis-stack-bifrost.stderr.log</string>
 </dict>
 </plist>

@@ -11,6 +11,12 @@ from unittest.mock import AsyncMock
 import uuid
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 class WorkflowFixtures:
@@ -44,8 +50,8 @@ class WorkflowFixtures:
                 "params": {"pattern": "TODO", "replace": "FIXME"},
             },
             "repos": [
-                "/Users/les/Projects/mahavishnu",
-                "/Users/les/Projects/oneiric",
+                str(PROJECTS_ROOT / "mahavishnu"),
+                str(PROJECTS_ROOT / "oneiric"),
             ],
             "adapter": "llamaindex",
             "progress": 45,
@@ -53,7 +59,7 @@ class WorkflowFixtures:
             "updated_at": datetime.now(UTC).isoformat(),
             "results": [
                 {
-                    "repo": "/Users/les/Projects/mahavishnu",
+                    "repo": str(PROJECTS_ROOT / "mahavishnu"),
                     "status": "success",
                     "matches_found": 3,
                 }
@@ -89,9 +95,9 @@ class WorkflowFixtures:
                 "params": {"coverage_target": 80},
             },
             "repos": [
-                "/Users/les/Projects/mahavishnu",
-                "/Users/les/Projects/crackerjack",
-                "/Users/les/Projects/oneiric",
+                str(PROJECTS_ROOT / "mahavishnu"),
+                str(PROJECTS_ROOT / "crackerjack"),
+                str(PROJECTS_ROOT / "oneiric"),
             ],
             "adapter": "agno",
             "progress": 100,
@@ -99,19 +105,19 @@ class WorkflowFixtures:
             "updated_at": completed_at.isoformat(),
             "results": [
                 {
-                    "repo": "/Users/les/Projects/mahavishnu",
+                    "repo": str(PROJECTS_ROOT / "mahavishnu"),
                     "status": "success",
                     "tests_generated": 25,
                     "coverage": 82,
                 },
                 {
-                    "repo": "/Users/les/Projects/crackerjack",
+                    "repo": str(PROJECTS_ROOT / "crackerjack"),
                     "status": "success",
                     "tests_generated": 18,
                     "coverage": 78,
                 },
                 {
-                    "repo": "/Users/les/Projects/oneiric",
+                    "repo": str(PROJECTS_ROOT / "oneiric"),
                     "status": "success",
                     "tests_generated": 31,
                     "coverage": 85,
@@ -148,8 +154,8 @@ class WorkflowFixtures:
                 "params": {"target": "modernize_python"},
             },
             "repos": [
-                "/Users/les/Projects/mahavishnu",
-                "/Users/les/Projects/session-buddy",
+                str(PROJECTS_ROOT / "mahavishnu"),
+                str(PROJECTS_ROOT / "session-buddy"),
             ],
             "adapter": "prefect",
             "progress": 50,
@@ -157,20 +163,20 @@ class WorkflowFixtures:
             "updated_at": failed_at.isoformat(),
             "results": [
                 {
-                    "repo": "/Users/les/Projects/mahavishnu",
+                    "repo": str(PROJECTS_ROOT / "mahavishnu"),
                     "status": "success",
                     "files_refactored": 5,
                 }
             ],
             "errors": [
                 {
-                    "repo": "/Users/les/Projects/session-buddy",
+                    "repo": str(PROJECTS_ROOT / "session-buddy"),
                     "error": "ImportError: No module named 'deprecated_package'",
                     "type": "ImportError",
                     "timestamp": (created_at + timedelta(minutes=2)).isoformat(),
                 },
                 {
-                    "repo": "/Users/les/Projects/session-buddy",
+                    "repo": str(PROJECTS_ROOT / "session-buddy"),
                     "error": "SyntaxError in session_manager.py line 42",
                     "type": "SyntaxError",
                     "timestamp": (
@@ -208,10 +214,10 @@ class WorkflowFixtures:
                 "params": {"fix": True},
             },
             "repos": [
-                "/Users/les/Projects/mahavishnu",
-                "/Users/les/Projects/crackerjack",
-                "/Users/les/Projects/oneiric",
-                "/Users/les/Projects/session-buddy",
+                str(PROJECTS_ROOT / "mahavishnu"),
+                str(PROJECTS_ROOT / "crackerjack"),
+                str(PROJECTS_ROOT / "oneiric"),
+                str(PROJECTS_ROOT / "session-buddy"),
             ],
             "adapter": "agno",
             "progress": 100,
@@ -219,24 +225,24 @@ class WorkflowFixtures:
             "updated_at": completed_at.isoformat(),
             "results": [
                 {
-                    "repo": "/Users/les/Projects/mahavishnu",
+                    "repo": str(PROJECTS_ROOT / "mahavishnu"),
                     "status": "success",
                     "issues_fixed": 5,
                 },
                 {
-                    "repo": "/Users/les/Projects/crackerjack",
+                    "repo": str(PROJECTS_ROOT / "crackerjack"),
                     "status": "success",
                     "issues_fixed": 3,
                 },
                 {
-                    "repo": "/Users/les/Projects/session-buddy",
+                    "repo": str(PROJECTS_ROOT / "session-buddy"),
                     "status": "success",
                     "issues_fixed": 2,
                 },
             ],
             "errors": [
                 {
-                    "repo": "/Users/les/Projects/oneiric",
+                    "repo": str(PROJECTS_ROOT / "oneiric"),
                     "error": "ConfigurationError: Invalid linting rule",
                     "type": "ConfigurationError",
                     "timestamp": (created_at + timedelta(minutes=5)).isoformat(),
@@ -270,7 +276,7 @@ class WorkflowFixtures:
                 "type": "documentation",
                 "params": {"format": "markdown"},
             },
-            "repos": ["/Users/les/Projects/mahavishnu"],
+            "repos": [str(PROJECTS_ROOT / "mahavishnu")],
             "adapter": "llamaindex",
             "progress": 0,
             "created_at": created_at.isoformat(),
@@ -438,7 +444,7 @@ def sample_repos():
         List of repository path strings.
     """
     return [
-        "/Users/les/Projects/mahavishnu",
-        "/Users/les/Projects/oneiric",
-        "/Users/les/Projects/crackerjack",
+        str(PROJECTS_ROOT / "mahavishnu"),
+        str(PROJECTS_ROOT / "oneiric"),
+        str(PROJECTS_ROOT / "crackerjack"),
     ]

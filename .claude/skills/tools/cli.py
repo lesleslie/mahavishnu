@@ -16,7 +16,7 @@ app = typer.Typer(help="Skill Parser - Extract metadata from ecosystem skills")
 @app.command()
 def parse(
     skills_dir: Path = typer.Option(
-        Path("/Users/les/.claude/skills"),
+        Path(Path.home() / ".claude" / "skills"),
         "--skills-dir",
         "-s",
         help="Directory containing skill files",
@@ -94,7 +94,7 @@ def parse(
 def show(
     skill_name: str = typer.Argument(..., help="Name of skill to show"),
     skills_dir: Path = typer.Option(
-        Path("/Users/les/.claude/skills"),
+        Path(Path.home() / ".claude" / "skills"),
         "--skills-dir",
         "-s",
         help="Directory containing skill files",
@@ -156,7 +156,7 @@ def show(
 @app.command()
 def validate(
     skills_dir: Path = typer.Option(
-        Path("/Users/les/.claude/skills"),
+        Path(Path.home() / ".claude" / "skills"),
         "--skills-dir",
         "-s",
         help="Directory containing skill files",

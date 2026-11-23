@@ -32,7 +32,7 @@ incur no mahavishnu import cost.
 Failure isolation: every code path returns 0. Errors are logged to
 stderr (visible in Claude Code's hook output panel). Never raises.
 
-Reference: plan ``/Users/les/.claude/plans/cheerful-marinating-fountain.md``
+Reference: plan ``~/.claude/plans/cheerful-marinating-fountain.md``
             and followup ``docs/followups/2026-07-16-session-WORKTREE_ISOLATION.md``.
 """
 

@@ -4,8 +4,14 @@ import asyncio
 import json
 import sys
 from unittest.mock import AsyncMock, MagicMock
+from scripts.bodai_paths import resolve_projects_root
 
-sys.path.insert(0, "/Users/les/Projects/mahavishnu")
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
+sys.path.insert(0, str(PROJECTS_ROOT / "mahavishnu"))
 
 from examples.websocket_client_examples import MahavishnuWebSocketClient
 

@@ -3,7 +3,7 @@
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
 **Last updated:** 2026-07-11
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 **Source plan:** `docs/plans/2026-07-11-ultracode-integration-wiring.md`
 
 ## Purpose

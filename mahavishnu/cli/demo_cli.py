@@ -489,7 +489,7 @@ def _default_demo_repos() -> list[str]:
 
     Using ``parents[3]`` pointed every engine demo at the projects
     root instead of the repo. LlamaIndex surfaced it as
-    ``MHV-009 No index found for repository: /Users/les/Projects``
+    ``MHV-009 No index found for repository: ~/Projects``
     while still reporting a top-level ``status: "completed"`` -- a
     false success that hid the real failure.
     """
@@ -4297,7 +4297,7 @@ def demo_workflow_pi_then_local(
 def _emit_stub_notice(name: str, why: bool, implementation_cost: str) -> None:
     if why:
         typer.echo(f"[{name}] implementation cost: {implementation_cost}")
-        typer.echo("Plan: /Users/les/.claude/plans/dazzling-waddling-ullman.md")
+        typer.echo("Plan: ~/.claude/plans/dazzling-waddling-ullman.md")
         raise typer.Exit(code=0)
     typer.echo(
         "not implemented — see docs/plans/2026-10-11-prefect-adapter-bug-fixes-demo-cli-launchd.md"

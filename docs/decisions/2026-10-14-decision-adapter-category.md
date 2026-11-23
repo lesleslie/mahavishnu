@@ -26,7 +26,7 @@ self-hostable relevance ranker. The orchestrator needs a *substrate-faithful*
 way to consume these without forking its routing layer.
 
 The Oneiric substrate team has added the `OneiricAdapter` Protocol at
-`/Users/les/Projects/oneiric/oneiric/adapters/protocol.py:47-117` — a structural,
+`~/Projects/oneiric/oneiric/adapters/protocol.py:47-117` — a structural,
 duck-typed contract (`metadata: ClassVar[AdapterMetadata]` + `init`/`health`/
 `cleanup` async methods). Most categories extend a typed base ABC
 (`VectorBase[T]`, `LLMBase`, `EmbeddingBase`) layered on top of the Protocol.

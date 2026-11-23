@@ -289,8 +289,8 @@ Week 3: Validation & Compliance
 
 **Full Audit Report:** `production_readiness_security_audit.md`
 **Quick Summary:** `SECURITY_AUDIT_SUMMARY.md`
-**Bandit Report:** `/Users/les/Projects/mahavishnu/bandit_report.json`
-**Safety Report:** `/Users/les/Projects/mahavishnu/safety_report.json`
+**Bandit Report:** `~/Projects/mahavishnu/bandit_report.json`
+**Safety Report:** `~/Projects/mahavishnu/safety_report.json`
 
 ---
 

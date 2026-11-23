@@ -487,8 +487,8 @@ Named by parent-spec §5.6, and where the receiver already holds the connection.
 ### 6.4 The fleet carries two DuckDB builds, and this spec runs on the older one
 
 ```
-/Users/les/Projects/akosha/.venv   duckdb 1.5.6          <- the read path runs HERE
-/Users/les/Projects/oneiric/.venv  duckdb 2.0.0.dev2610192346
+~/Projects/akosha/.venv   duckdb 1.5.6          <- the read path runs HERE
+~/Projects/oneiric/.venv  duckdb 2.0.0.dev2610192346
 ```
 
 `akosha/uv.lock:1246` pins 1.5.6; `akosha/pyproject.toml:16` declares `duckdb>=0.10.0` with no upper bound, so its resolution does not inherit oneiric's pin. **The `duckdb` library is resolved by the importing process, not by the repo that owns the DDL.** oneiric owns `spans_substrate`; akosha opens it.

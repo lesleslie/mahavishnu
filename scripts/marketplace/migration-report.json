@@ -90,7 +90,7 @@
       "gemini-consultant",
       "devops-troubleshooter"
     ],
-    "path": "/Users/les/Projects/acb",
+    "path": "~/Projects/acb",
     "plugins_required": [
       "ai-ml-specialists",
       "backend-specialists",
@@ -197,7 +197,7 @@
       "gemini-consultant",
       "devops-troubleshooter"
     ],
-    "path": "/Users/les/Projects/crackerjack",
+    "path": "~/Projects/crackerjack",
     "plugins_required": [
       "ai-ml-specialists",
       "backend-specialists",
@@ -218,7 +218,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/excalidraw-mcp",
+    "path": "~/Projects/excalidraw-mcp",
     "plugins_required": [],
     "project": "excalidraw-mcp",
     "success": true
@@ -314,7 +314,7 @@
       "gemini-consultant",
       "devops-troubleshooter"
     ],
-    "path": "/Users/les/Projects/fastblocks",
+    "path": "~/Projects/fastblocks",
     "plugins_required": [
       "ai-ml-specialists",
       "backend-specialists",
@@ -335,7 +335,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/jinja2-async-environment",
+    "path": "~/Projects/jinja2-async-environment",
     "plugins_required": [],
     "project": "jinja2-async-environment",
     "success": true
@@ -345,7 +345,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/jinja2-inflection",
+    "path": "~/Projects/jinja2-inflection",
     "plugins_required": [],
     "project": "jinja2-inflection",
     "success": true
@@ -355,7 +355,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/mailgun-mcp",
+    "path": "~/Projects/mailgun-mcp",
     "plugins_required": [],
     "project": "mailgun-mcp",
     "success": true
@@ -365,7 +365,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/opera-cloud-mcp",
+    "path": "~/Projects/opera-cloud-mcp",
     "plugins_required": [],
     "project": "opera-cloud-mcp",
     "success": true
@@ -375,7 +375,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/raindropio-mcp",
+    "path": "~/Projects/raindropio-mcp",
     "plugins_required": [],
     "project": "raindropio-mcp",
     "success": true
@@ -471,7 +471,7 @@
       "gemini-consultant",
       "devops-troubleshooter"
     ],
-    "path": "/Users/les/Projects/session-mgmt-mcp",
+    "path": "~/Projects/session-mgmt-mcp",
     "plugins_required": [
       "ai-ml-specialists",
       "backend-specialists",
@@ -578,7 +578,7 @@
       "gemini-consultant",
       "devops-troubleshooter"
     ],
-    "path": "/Users/les/Projects/example-project",
+    "path": "~/Projects/example-project",
     "plugins_required": [
       "ai-ml-specialists",
       "backend-specialists",
@@ -599,7 +599,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/starlette-async-jinja",
+    "path": "~/Projects/starlette-async-jinja",
     "plugins_required": [],
     "project": "starlette-async-jinja",
     "success": true
@@ -609,7 +609,7 @@
       "No agents found - project already clean or has no .claude/agents/"
     ],
     "agents_found": [],
-    "path": "/Users/les/Projects/unifi-mcp",
+    "path": "~/Projects/unifi-mcp",
     "plugins_required": [],
     "project": "unifi-mcp",
     "success": true

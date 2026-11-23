@@ -93,7 +93,7 @@ The admin shell uses a two-layer architecture:
 
 ### Oneiric Layer (Reusable)
 
-Located in `/Users/les/Projects/oneiric/oneiric/shell/`:
+Located in `~/Projects/oneiric/oneiric/shell/`:
 
 ```
 oneiric/shell/
@@ -114,7 +114,7 @@ oneiric/shell/
 
 ### Mahavishnu Layer (Domain-Specific)
 
-Located in `/Users/les/Projects/mahavishnu/mahavishnu/shell/`:
+Located in `~/Projects/mahavishnu/mahavishnu/shell/`:
 
 ```
 mahavishnu/shell/

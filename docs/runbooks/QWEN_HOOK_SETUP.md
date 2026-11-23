@@ -102,7 +102,7 @@ from pathlib import Path
 # package subdirectory, so the path we add to ``sys.path`` is
 # ``<repo>/mahavishnu`` — NOT the repo root.
 # Set QWEN_PROJECT_DIR in your shell rc, e.g.
-#     export QWEN_PROJECT_DIR=/Users/les/Projects/mahavishnu
+#     export QWEN_PROJECT_DIR=~/Projects/mahavishnu
 QWEN_PROJECT_DIR = os.environ.get("QWEN_PROJECT_DIR")
 if QWEN_PROJECT_DIR:
     sys.path.insert(0, str(Path(QWEN_PROJECT_DIR) / "mahavishnu"))
@@ -210,7 +210,7 @@ Run the e2e suite — it executes each bridge as a subprocess and
 verifies exit code 0 or 2 (handler decision, not bus failure):
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 .venv/bin/python -m pytest mahavishnu/tests/integration/test_qwen_hook_bridge_e2e.py -v
 ```
 

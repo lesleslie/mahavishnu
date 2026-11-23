@@ -9,6 +9,12 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 class ShellFixtures:
@@ -32,7 +38,7 @@ class ShellFixtures:
         return {
             "command": command,
             "exit_code": 0,
-            "stdout": "/Users/les/Projects/mahavishnu\n/Users/les/Projects/oneiric\n",
+            "stdout": '~/Projects/mahavishnu\n~/Projects/oneiric\n',
             "stderr": "",
             "timestamp": "2026-02-09T22:30:00",
         }
@@ -47,7 +53,7 @@ class ShellFixtures:
         """
         return [
             {
-                "path": "/Users/les/Projects/mahavishnu",
+                "path": str(PROJECTS_ROOT / "mahavishnu"),
                 "name": "mahavishnu",
                 "package": "mahavishnu",
                 "nickname": "vishnu",
@@ -57,7 +63,7 @@ class ShellFixtures:
                 "mcp": "native",
             },
             {
-                "path": "/Users/les/Projects/oneiric",
+                "path": str(PROJECTS_ROOT / "oneiric"),
                 "name": "oneiric",
                 "package": "oneiric",
                 "nickname": "oneiric",
@@ -67,7 +73,7 @@ class ShellFixtures:
                 "mcp": "native",
             },
             {
-                "path": "/Users/les/Projects/session-buddy",
+                "path": str(PROJECTS_ROOT / "session-buddy"),
                 "name": "session-buddy",
                 "package": "session_buddy",
                 "nickname": "buddy",
@@ -77,7 +83,7 @@ class ShellFixtures:
                 "mcp": "native",
             },
             {
-                "path": "/Users/les/Projects/crackerjack",
+                "path": str(PROJECTS_ROOT / "crackerjack"),
                 "name": "crackerjack",
                 "package": "crackerjack",
                 "nickname": "jack",
@@ -87,7 +93,7 @@ class ShellFixtures:
                 "mcp": "3rd-party",
             },
             {
-                "path": "/Users/les/Projects/fastblocks",
+                "path": str(PROJECTS_ROOT / "fastblocks"),
                 "name": "fastblocks",
                 "package": "fastblocks",
                 "nickname": "blocks",
@@ -97,7 +103,7 @@ class ShellFixtures:
                 "mcp": "3rd-party",
             },
             {
-                "path": "/Users/les/Projects/akosha",
+                "path": str(PROJECTS_ROOT / "akosha"),
                 "name": "akosha",
                 "package": "akosha",
                 "nickname": "akosha",
@@ -309,7 +315,7 @@ class ShellFixtures:
                 "timestamp": "2026-02-09T22:30:15",
                 "level": "INFO",
                 "workflow_id": "wf_a1b2c3d4_code_sweep",
-                "message": "Started processing repository /Users/les/Projects/mahavishnu",
+                "message": 'Started processing repository ~/Projects/mahavishnu',
                 "logger": "mahavishnu.core.app",
             },
             {

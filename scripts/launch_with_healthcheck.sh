@@ -41,10 +41,10 @@
 #   SECONDS counter.
 #
 # Usage example (from a launchd plist):
-#   <string>/Users/les/.local/state/mcp/scripts/launch_with_healthcheck.sh</string>
+#   <string>~/.local/state/mcp/scripts/launch_with_healthcheck.sh</string>
 #   <string>http://127.0.0.1:8680/health</string>
 #   <string>--</string>
-#   <string>/Users/les/Projects/mahavishnu/scripts/launch_mcp_with_secrets.py</string>
+#   <string>~/Projects/mahavishnu/scripts/launch_mcp_with_secrets.py</string>
 #
 # Exit codes:
 #   0   command exited cleanly after /health became healthy

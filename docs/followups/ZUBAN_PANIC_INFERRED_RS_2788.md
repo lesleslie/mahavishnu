@@ -51,7 +51,7 @@ Running `zuban check` against the [session-buddy](https://github.com/lesleslie/s
 | Python | 3.13 |
 | Platform | macOS (both x86_64 and arm64 wheels affected) |
 | Invocation | `zuban check session_buddy/...` invoked via [crackerjack](https://github.com/lesleslie/crackerjack)'s comprehensive hooks |
-| Working directory | `/Users/les/Projects/session-buddy` |
+| Working directory | `~/Projects/session-buddy` |
 
 ## Panic
 

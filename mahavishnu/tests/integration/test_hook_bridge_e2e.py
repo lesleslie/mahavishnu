@@ -251,7 +251,7 @@ def test_handle_publishes_canonical_envelope_shape(
         payload={
             "hook_event_name": "PostToolUse",
             "session_id": "sess_shape_001",
-            "cwd": "/Users/les/test",
+            "cwd": str(Path.home() / "test"),
             "tool_name": "mcp__mahavishnu__mahavishnu_pool_route_execute",
             "tool_input": {"prompt": "do the thing"},
             "tool_use_id": "toolu_shape_001",
@@ -265,7 +265,7 @@ def test_handle_publishes_canonical_envelope_shape(
     assert envelope["event"] == "PostToolUse"
     assert envelope["harness"] == "claude"
     assert envelope["session_id"] == "sess_shape_001"
-    assert envelope["cwd"] == "/Users/les/test"
+    assert envelope["cwd"] == str(Path.home() / "test")
     # spec §4.13.2 Claude-specific optional fields
     assert envelope["tool_name"] == "mcp__mahavishnu__mahavishnu_pool_route_execute"
     assert envelope["tool_input"] == {"prompt": "do the thing"}
@@ -389,7 +389,7 @@ def test_full_round_trip_bridge_publishes_then_hook_consumes(
     claude_payload = {
         "hook_event_name": "PostToolUse",
         "session_id": "sess_e2e_001",
-        "cwd": "/Users/les/test",
+        "cwd": str(Path.home() / "test"),
         "tool_name": "mcp__mahavishnu__mahavishnu_pool_route_execute",
         "tool_input": {"prompt": "do the thing"},
         "tool_use_id": "toolu_e2e_001",

@@ -24,6 +24,12 @@ from __future__ import annotations
 from types import MappingProxyType
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 class TestWorkerStatusIdentity:
@@ -83,7 +89,7 @@ class TestWorkerStatusIdentity:
             ["git", "grep", "-nE", "from mahavishnu.workers.base import.+WorkerStatus"],
             capture_output=True,
             text=True,
-            cwd="/Users/les/Projects/mahavishnu",
+            cwd=str(PROJECTS_ROOT / "mahavishnu"),
             check=False,
         )
         # ``subprocess.run`` with cwd above may fail with unicode errors on

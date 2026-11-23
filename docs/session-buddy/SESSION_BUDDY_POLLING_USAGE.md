@@ -14,7 +14,7 @@ This document provides practical usage examples for the Session-Buddy polling in
 
 ### 1. Enable Polling in Configuration
 
-Edit `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml`:
+Edit `~/Projects/mahavishnu/settings/mahavishnu.yaml`:
 
 ```yaml
 # Session-Buddy polling integration

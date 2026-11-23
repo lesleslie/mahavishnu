@@ -20,7 +20,7 @@ This directory contains example OTLP clients and testing tools for the Mahavishn
 Launch a standalone OTel stack for testing:
 
 ```bash
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 
 # Start the test stack
 docker-compose -f docker-compose.otlp.yml up -d
@@ -46,7 +46,7 @@ curl http://localhost:13133/healthy
 ### Using the Python Client
 
 ```bash
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 
 # Install dependencies
 pip install opentelemetry-api opentelemetry-sdk opentelemetry-exporter-otlp-proto-grpc
@@ -199,14 +199,14 @@ EOF
 docker-compose -f docker-compose.otlp.yml logs -f otel-collector
 
 # Or with full stack
-docker-compose -f /Users/les/Projects/mahavishnu/docker/docker-compose.buildpacks.yml logs -f otel-collector
+docker-compose -f ~/Projects/mahavishnu/docker/docker-compose.buildpacks.yml logs -f otel-collector
 ```
 
 ## Cleanup
 
 ```bash
 # Stop test stack
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 docker-compose -f docker-compose.otlp.yml down
 
 # Stop test stack and remove volumes

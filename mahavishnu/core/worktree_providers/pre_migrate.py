@@ -76,8 +76,8 @@ def infer_repo(worktree_path: str) -> str:
     """Best-effort: return the basename of the worktree path.
 
     The path is expected to be the worktree directory itself, e.g.
-    ``/Users/les/worktrees/agent-abc123`` returns ``agent-abc123``.
-    For paths like ``/Users/les/worktrees/mahavishnu/feature-auth``
+    ``~/worktrees/agent-abc123`` returns ``agent-abc123``.
+    For paths like ``~/worktrees/mahavishnu/feature-auth``
     this returns ``feature-auth`` (the leaf). For better accuracy,
     pass the result of a ``git -C <path> rev-parse --show-toplevel``
     and look at the basename, or cross-reference with ecosystem.yaml.

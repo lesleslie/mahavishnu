@@ -146,7 +146,7 @@ Expected: PASS.
 
 - [x] **Step 9: Verify the tool on a real repo in `--dry-run`**
 
-Run: `crackerjack/.venv/bin/python -m crackerjack.tools.ty_suppression_migrate --mode delete-bracketed --repo /Users/les/Projects/oneiric --dry-run`
+Run: `crackerjack/.venv/bin/python -m crackerjack.tools.ty_suppression_migrate --mode delete-bracketed --repo ~/Projects/oneiric --dry-run`
 Expected: a count of bracketed directives, and **no file modified**.
 
 - [x] **Step 10: Commit**
@@ -228,7 +228,7 @@ overridden, and record both counts. The post-change counts must match exactly.
 
 - [x] **Step 2: Delete the bracketed directives in one repo**
 
-Run: `crackerjack/.venv/bin/python -m crackerjack.tools.ty_suppression_migrate --mode delete-bracketed --repo /Users/les/Projects/<repo>`
+Run: `crackerjack/.venv/bin/python -m crackerjack.tools.ty_suppression_migrate --mode delete-bracketed --repo ~/Projects/<repo>`
 
 - [x] **Step 3: Verify the tree still parses**
 

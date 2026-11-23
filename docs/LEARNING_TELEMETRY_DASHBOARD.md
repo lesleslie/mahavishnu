@@ -507,13 +507,13 @@ FROM executions;
 ## Related Documentation
 
 - **ADR-006:** DuckDB Learning Database Architecture
-  - Location: `/Users/les/Projects/mahavishnu/docs/adr/006-duckdb-learning-database.md`
+  - Location: `~/Projects/mahavishnu/docs/adr/006-duckdb-learning-database.md`
 - **Query Reference:** Dashboard SQL Queries
-  - Location: `/Users/les/Projects/mahavishnu/scripts/dashboard_queries.sql`
+  - Location: `~/Projects/mahavishnu/scripts/dashboard_queries.sql`
 - **Database Migration:** Learning Database Setup
-  - Location: `/Users/les/Projects/mahavishnu/scripts/migrate_learning_db.py`
+  - Location: `~/Projects/mahavishnu/scripts/migrate_learning_db.py`
 - **Monitoring:** Database Monitoring Guide
-  - Location: `/Users/les/Projects/mahavishnu/docs/DATABASE_MONITORING_GRAFANA.md`
+  - Location: `~/Projects/mahavishnu/docs/DATABASE_MONITORING_GRAFANA.md`
 
 ## Support
 

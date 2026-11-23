@@ -390,7 +390,7 @@ export MAHAVISHNU_VECTOR_DB_PASSWORD="your-secure-password"
 1. **Install pgvector package**
 
    ```bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
    pip install 'pgvector>=0.2.0'
    ```
 

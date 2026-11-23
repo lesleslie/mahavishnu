@@ -6,7 +6,7 @@ Successfully implemented comprehensive property-based tests for Mahavishnu using
 
 ## Files Created
 
-### 1. `/Users/les/Projects/mahavishnu/tests/property/test_config_properties.py`
+### 1. `~/Projects/mahavishnu/tests/property/test_config_properties.py`
 **22 tests** covering configuration invariants:
 - Quality Control configuration (3 tests)
 - Concurrency configuration (2 tests)
@@ -21,7 +21,7 @@ Successfully implemented comprehensive property-based tests for Mahavishnu using
 - Repository tags (2 tests)
 - Boolean fields (1 test)
 
-### 2. `/Users/les/Projects/mahavishnu/tests/property/test_circuit_breaker_properties.py`
+### 2. `~/Projects/mahavishnu/tests/property/test_circuit_breaker_properties.py`
 **20 tests** covering circuit breaker state machine invariants:
 - State transitions (10 tests)
 - Integration patterns (4 tests)
@@ -39,7 +39,7 @@ Successfully implemented comprehensive property-based tests for Mahavishnu using
 ## Bugs Discovered
 
 ### 1. Missing BaseModel Import (FIXED)
-**File**: `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py:16`
+**File**: `~/Projects/mahavishnu/mahavishnu/core/config.py:16`
 
 **Issue**: `BaseModel` was used but not imported from pydantic.
 
@@ -55,7 +55,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 This was a critical bug preventing the entire config module from loading.
 
 ### 2. Circuit Breaker Timeout Calculation Bug (DISCOVERED)
-**File**: `/Users/les/Projects/mahavishnu/mahavishnu/core/circuit_breaker.py:66`
+**File**: `~/Projects/mahavishnu/mahavishnu/core/circuit_breaker.py:66`
 
 **Issue**: Uses `.seconds` property which only returns seconds component (0-59), not total seconds.
 
@@ -132,12 +132,12 @@ Most tests use:
 ## Key Files
 
 - **Test Files**:
-  - `/Users/les/Projects/mahavishnu/tests/property/test_config_properties.py` (560 lines)
-  - `/Users/les/Projects/mahavishnu/tests/property/test_circuit_breaker_properties.py` (640 lines)
+  - `~/Projects/mahavishnu/tests/property/test_config_properties.py` (560 lines)
+  - `~/Projects/mahavishnu/tests/property/test_circuit_breaker_properties.py` (640 lines)
 
 - **Files Under Test**:
-  - `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py` (Fixed)
-  - `/Users/les/Projects/mahavishnu/mahavishnu/core/circuit_breaker.py` (Bug discovered)
+  - `~/Projects/mahavishnu/mahavishnu/core/config.py` (Fixed)
+  - `~/Projects/mahavishnu/mahavishnu/core/circuit_breaker.py` (Bug discovered)
 
 ## Benefits Achieved
 

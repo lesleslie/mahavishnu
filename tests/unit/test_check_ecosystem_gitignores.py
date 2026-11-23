@@ -35,6 +35,12 @@ from check_ecosystem_gitignores import (
     render_text_report,
     resolve_repos,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # ---------------------------------------------------------------------------
 # classify_claude_dir
@@ -420,5 +426,5 @@ def test_resolve_repos_explicit_name_path() -> None:
 
 def test_resolve_repos_explicit_path_only() -> None:
     """A bare path uses the directory's basename as the label."""
-    repos = resolve_repos(["/Users/les/Projects/somewhere"])
+    repos = resolve_repos([str(PROJECTS_ROOT / "somewhere")])
     assert repos[0][0] == "somewhere"

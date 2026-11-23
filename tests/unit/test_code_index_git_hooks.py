@@ -165,7 +165,7 @@ class TestHookContent:
     def test_pre_commit_scopes_secrets_audit_to_the_repo(self) -> None:
         """The secrets audit is passed the repo root, not left on its default.
 
-        ``audit_no_secrets_in_mcp.py`` scans ``/Users/les/Projects`` when
+        ``audit_no_secrets_in_mcp.py`` scans ``~/Projects`` when
         given no arguments, which took 103 s per commit. Passing
         ``$(pwd)`` scopes the scan to the repo being committed to.
         """

@@ -595,7 +595,7 @@ ______________________________________________________________________
 - Existing Akosha OTLP ingester: `akosha/ingestion/otel_ingester.py`
 - Existing Akosha fitness analyzer: `akosha/observability/fitness_analyzer.py`
 - Existing Mahavishnu OTel wiring: `mahavishnu/core/observability.py`
-- Project CLAUDE.md (gating, conventions): `/Users/les/Projects/mahavishnu/CLAUDE.md`
+- Project CLAUDE.md (gating, conventions): `~/Projects/mahavishnu/CLAUDE.md`
 
 ______________________________________________________________________
 

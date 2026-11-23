@@ -886,7 +886,7 @@ has two fewer hunks to autofix.
 **Pyright reports unresolved imports for the eval modules in this
 worktree, and that is an artifact of the worktree, not a defect.**
 The shared `.venv`'s editable install points at the *main* checkout
-(`/Users/les/Projects/mahavishnu`), so an IDE resolving `mahavishnu`
+(`~/Projects/mahavishnu`), so an IDE resolving `mahavishnu`
 finds the main tree — which has no `core/eval/` until this branch
 merges. Re-pointing the install was deliberately avoided: the same
 `.venv` backs every live agent worktree in the fleet, and moving it

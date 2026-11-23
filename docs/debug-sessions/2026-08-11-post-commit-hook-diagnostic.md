@@ -3,7 +3,7 @@
 Captured during mahavishnu cleanup of `.superprofits/` directory typo. The gitignore-add commit was rejected by the post-commit hook with this traceback (output truncated):
 
 ```
-File "/Users/les/.local/share/uv/python/cpython-3.13.11-macos-x86_64-none/lib/python3.13/subprocess.py", line ?, in run
+File "~/.local/share/uv/python/cpython-3.13.11-macos-x86_64-none/lib/python3.13/subprocess.py", line ?, in run
   ...
 TypeError: BaseSettings._settings_restore_init_kwarg_names() missing 1 required positional argument: 'init_state'
 ```

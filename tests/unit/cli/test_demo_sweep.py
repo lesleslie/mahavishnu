@@ -217,7 +217,7 @@ def test_default_demo_repos_points_at_the_repo_not_the_projects_root() -> None:
 
     It resolved to the *projects* root, so every engine demo operated
     on the wrong tree (LlamaIndex: ``MHV-009 No index found for
-    repository: /Users/les/Projects``).
+    repository: ~/Projects``).
     """
     repos = _default_demo_repos()
     assert len(repos) == 1

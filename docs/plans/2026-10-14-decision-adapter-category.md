@@ -87,8 +87,8 @@ title: "Decision Adapter Category — Implementation Plan"
 - **Python 3.14 only** (per `~/.claude/CLAUDE.md` and `pyproject.toml`).
 - **Pydantic v2 only** — use `BaseModel`, `Field(..., discriminator=...)`, `SettingsConfigDict(env_prefix=...)`. No Pydantic v1 fallback.
 - **`from __future__ import annotations` as the first non-comment line of every new Python source file.** Place after any module docstring.
-- **Oneiric substrate paths** are at `/Users/les/Projects/oneiric/oneiric/...`. The local checkout is at `/Users/les/Projects/oneiric`. Use a worktree per `feedback-bodai-merge-workflow`: `~/.local/state/mahavishnu/worktrees/oneiric/`.
-- **Mahavishnu paths** are at `/Users/les/Projects/mahavishnu/...`. Use a worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`.
+- **Oneiric substrate paths** are at `~/Projects/oneiric/oneiric/...`. The local checkout is at `~/Projects/oneiric`. Use a worktree per `feedback-bodai-merge-workflow`: `~/.local/state/mahavishnu/worktrees/oneiric/`.
+- **Mahavishnu paths** are at `~/Projects/mahavishnu/...`. Use a worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`.
 - **No version bumps in any Bodai `pyproject.toml`** without explicit user approval (per `feedback-mcp-common-version-bump-is-user`).
 - **Quality gate is `crackerjack run -v`**, NEVER `crackerjack run -p` (per `feedback-crackerjack-publish-stage-is-user`). The `-p` flag is for the operator's release form, not for Claude's debug iteration.
 - **Trunk-based agent-review workflow** with `MAHAVISHNU_AUTO_MERGE=0` for the initial PR of each new external-dependency adapter (per `feedback-bodai-merge-workflow`). First merge of a new substrate adapter wants explicit review.
@@ -113,24 +113,24 @@ ______________________________________________________________________
 
 ## Task 1: Oneiric substrate — add `decision/` category
 
-**Repo:** `/Users/les/Projects/oneiric`. Branch: `feat/decision-adapter-category` (worktree at `~/.local/state/mahavishnu/worktrees/oneiric/`). One PR. Six commits.
+**Repo:** `~/Projects/oneiric`. Branch: `feat/decision-adapter-category` (worktree at `~/.local/state/mahavishnu/worktrees/oneiric/`). One PR. Six commits.
 
 **Files:**
 
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/__init__.py`
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/types.py`
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/_base.py`
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/jev.py`
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/decision_3.py`
-- Create: `/Users/les/Projects/oneiric/oneiric/adapters/decision/bge_tei_rerank.py`
-- Modify: `/Users/les/Projects/oneiric/oneiric/adapters/bootstrap.py:79` (add 1 import line) and `:124` (add 3 metadata entries)
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/__init__.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_types.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_base.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_jev_adapter.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_3_adapter.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py`
-- Test: `/Users/les/Projects/oneiric/tests/unit/adapters/test_bootstrap_decision.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/__init__.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/types.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/_base.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/jev.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/decision_3.py`
+- Create: `~/Projects/oneiric/oneiric/adapters/decision/bge_tei_rerank.py`
+- Modify: `~/Projects/oneiric/oneiric/adapters/bootstrap.py:79` (add 1 import line) and `:124` (add 3 metadata entries)
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/__init__.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_types.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_base.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/test_jev_adapter.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_3_adapter.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py`
+- Test: `~/Projects/oneiric/tests/unit/adapters/test_bootstrap_decision.py`
 
 **Interfaces:**
 
@@ -140,7 +140,7 @@ ______________________________________________________________________
 
 - [ ] **Step 1: Write failing test for the types module**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/decision/__init__.py` (empty) and `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_types.py`:
+Create `~/Projects/oneiric/tests/unit/adapters/decision/__init__.py` (empty) and `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_types.py`:
 
 ```python
 from __future__ import annotations
@@ -263,22 +263,22 @@ def test_decision_3_settings_quantization_optional():
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_types.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_types.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'oneiric.adapters.decision'`
 
 - [ ] **Step 3: Implement the types module**
 
-Create `/Users/les/Projects/oneiric/oneiric/adapters/decision/types.py` with the Pydantic models from the spec. Include `PointwiseRequest.images: list[str] = Field(default_factory=list)` and `PointwiseRequest.videos: list[str] = Field(default_factory=list)`. Add `Decision3Settings` class with `model: str = Field(default="vllm-sr/d3-mini")`, `base_url: str = Field(default="http://localhost:8899")`, `quantization: str | None = Field(default=None)`. See the spec file for the full code.
+Create `~/Projects/oneiric/oneiric/adapters/decision/types.py` with the Pydantic models from the spec. Include `PointwiseRequest.images: list[str] = Field(default_factory=list)` and `PointwiseRequest.videos: list[str] = Field(default_factory=list)`. Add `Decision3Settings` class with `model: str = Field(default="vllm-sr/d3-mini")`, `base_url: str = Field(default="http://localhost:8899")`, `quantization: str | None = Field(default=None)`. See the spec file for the full code.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_types.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_types.py -v`
 Expected: PASS — 11 tests.
 
 - [ ] **Step 5: Commit the types module**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/decision/__init__.py oneiric/adapters/decision/types.py tests/unit/adapters/decision/__init__.py tests/unit/adapters/decision/test_decision_types.py
 git commit -m "feat(oneiric): decision category types module
 
@@ -295,26 +295,26 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 6: Write failing test for the typed base `_base.py`**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_base.py` (mirrors the previous design; tests include the `DecisionBase` abstract instantiation rejection, default `health()` returning False, `init()` cycle bump, `cleanup()` client reset, `has_capability()` lookup).
+Create `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_base.py` (mirrors the previous design; tests include the `DecisionBase` abstract instantiation rejection, default `health()` returning False, `init()` cycle bump, `cleanup()` client reset, `has_capability()` lookup).
 
 - [ ] **Step 7: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_base.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_base.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'oneiric.adapters.decision._base'`
 
 - [ ] **Step 8: Implement the typed base**
 
-Create `/Users/les/Projects/oneiric/oneiric/adapters/decision/_base.py` with the `DecisionBaseSettings` and `DecisionBase[SettingsT]` typed base (per the spec). Includes default `init` (cycle bump), `cleanup` (client reset), `health` (single-Noul probe), `has_capability` lookup. The `decide` and `rank` methods are abstract.
+Create `~/Projects/oneiric/oneiric/adapters/decision/_base.py` with the `DecisionBaseSettings` and `DecisionBase[SettingsT]` typed base (per the spec). Includes default `init` (cycle bump), `cleanup` (client reset), `health` (single-Noul probe), `has_capability` lookup. The `decide` and `rank` methods are abstract.
 
 - [ ] **Step 9: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_base.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_base.py -v`
 Expected: PASS — 5 tests.
 
 - [ ] **Step 10: Commit the typed base**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/decision/_base.py tests/unit/adapters/decision/test_decision_base.py
 git commit -m "feat(oneiric): decision category typed base DecisionBase[T]
 
@@ -329,26 +329,26 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 11: Write failing test for the Jev adapter**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_jev_adapter.py` with 6 tests: settings defaults, metadata capabilities, init raises when key missing, rank raises NotImplementedError, health returns False when uninitialized, decide parses noul response. The `decide_parses_noul_response` test mocks `typesafe_sdk.AsyncTypeSafeClient` with `AsyncMock`.
+Create `~/Projects/oneiric/tests/unit/adapters/decision/test_jev_adapter.py` with 6 tests: settings defaults, metadata capabilities, init raises when key missing, rank raises NotImplementedError, health returns False when uninitialized, decide parses noul response. The `decide_parses_noul_response` test mocks `typesafe_sdk.AsyncTypeSafeClient` with `AsyncMock`.
 
 - [ ] **Step 12: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_jev_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_jev_adapter.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'oneiric.adapters.decision.jev'`
 
 - [ ] **Step 13: Implement the Jev adapter**
 
-Create `/Users/les/Projects/oneiric/oneiric/adapters/decision/jev.py`. The adapter subclasses `DecisionBase[JevSettings]`. `init()` does the lazy `from typesafe_sdk import AsyncTypeSafeClient` and builds the client. `decide()` translates `PointwiseRequest` to the wire format (state + questions map per the langchain-typesafe shape) and parses the response. `rank()` raises `NotImplementedError("Jev has no rank primitive. Use BgeTeiRerankAdapter.")`.
+Create `~/Projects/oneiric/oneiric/adapters/decision/jev.py`. The adapter subclasses `DecisionBase[JevSettings]`. `init()` does the lazy `from typesafe_sdk import AsyncTypeSafeClient` and builds the client. `decide()` translates `PointwiseRequest` to the wire format (state + questions map per the langchain-typesafe shape) and parses the response. `rank()` raises `NotImplementedError("Jev has no rank primitive. Use BgeTeiRerankAdapter.")`.
 
 - [ ] **Step 14: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_jev_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_jev_adapter.py -v`
 Expected: PASS — 6 tests. Note: `decide_parses_noul_response` requires `typesafe-sdk` to be installed (PEP 735 `[dependency-groups].typesafe`).
 
 - [ ] **Step 15: Commit the Jev adapter**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/decision/jev.py tests/unit/adapters/decision/test_jev_adapter.py
 git commit -m "feat(oneiric): JevAdapter for decision category
 
@@ -362,7 +362,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 16: Write failing test for the Decision 3.0 adapter**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_decision_3_adapter.py` with 7 tests covering settings defaults, metadata capabilities (multimodal + open_source), init constructs httpx client with optional `quantization` field, `decide()` POSTs to `/v1/systemone` with the state + questions + images + videos payload, response shape parsing (answers as dict-of-option-probability per Decision 3.0 wire format), `rank()` raises NotImplementedError, multimodal fields are passed through:
+Create `~/Projects/oneiric/tests/unit/adapters/decision/test_decision_3_adapter.py` with 7 tests covering settings defaults, metadata capabilities (multimodal + open_source), init constructs httpx client with optional `quantization` field, `decide()` POSTs to `/v1/systemone` with the state + questions + images + videos payload, response shape parsing (answers as dict-of-option-probability per Decision 3.0 wire format), `rank()` raises NotImplementedError, multimodal fields are passed through:
 
 ```python
 async def test_decision_3_decide_includes_multimodal_fields(monkeypatch):
@@ -401,12 +401,12 @@ async def test_decision_3_decide_includes_multimodal_fields(monkeypatch):
 
 - [ ] **Step 17: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_3_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_3_adapter.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'oneiric.adapters.decision.decision_3'`
 
 - [ ] **Step 18: Implement the Decision 3.0 adapter**
 
-Create `/Users/les/Projects/oneiric/oneiric/adapters/decision/decision_3.py`:
+Create `~/Projects/oneiric/oneiric/adapters/decision/decision_3.py`:
 
 ```python
 class Decision3Adapter(DecisionBase[Decision3Settings]):
@@ -520,13 +520,13 @@ __all__ = [
 
 - [ ] **Step 19: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_3_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_decision_3_adapter.py -v`
 Expected: PASS — 7 tests.
 
 - [ ] **Step 20: Commit the Decision 3.0 adapter**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/decision/decision_3.py oneiric/adapters/decision/__init__.py tests/unit/adapters/decision/test_decision_3_adapter.py
 git commit -m "feat(oneiric): Decision3Adapter for decision category
 
@@ -546,26 +546,26 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 21: Write failing test for the BGE/TEI adapter**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py` with 7 tests covering settings defaults, metadata capabilities, init constructs httpx client without auth, `decide()` raises, `health()` returns False, `rank()` parses results (with documents and without), request body shape `{query, texts, raw_scores: false}`.
+Create `~/Projects/oneiric/tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py` with 7 tests covering settings defaults, metadata capabilities, init constructs httpx client without auth, `decide()` raises, `health()` returns False, `rank()` parses results (with documents and without), request body shape `{query, texts, raw_scores: false}`.
 
 - [ ] **Step 22: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'oneiric.adapters.decision.bge_tei_rerank'`
 
 - [ ] **Step 23: Implement the BGE/TEI adapter**
 
-Create `/Users/les/Projects/oneiric/oneiric/adapters/decision/bge_tei_rerank.py`. The adapter subclasses `DecisionBase[BgeTeiSettings]`. `init()` builds an `httpx.AsyncClient` with optional `Authorization` header (only if `HF_TOKEN` is set). `rank()` translates `RankRequest` to TEI's `{query, texts, raw_scores: false}` and parses the response. `decide()` raises `NotImplementedError`.
+Create `~/Projects/oneiric/oneiric/adapters/decision/bge_tei_rerank.py`. The adapter subclasses `DecisionBase[BgeTeiSettings]`. `init()` builds an `httpx.AsyncClient` with optional `Authorization` header (only if `HF_TOKEN` is set). `rank()` translates `RankRequest` to TEI's `{query, texts, raw_scores: false}` and parses the response. `decide()` raises `NotImplementedError`.
 
 - [ ] **Step 24: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py -v`
 Expected: PASS — 7 tests.
 
 - [ ] **Step 25: Commit the BGE/TEI adapter**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/decision/bge_tei_rerank.py tests/unit/adapters/decision/test_bge_tei_rerank_adapter.py
 git commit -m "feat(oneiric): BgeTeiRerankAdapter for decision category
 
@@ -582,16 +582,16 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 26: Write failing test for the bootstrap registration**
 
-Create `/Users/les/Projects/oneiric/tests/unit/adapters/test_bootstrap_decision.py` with 5 tests: bootstrap includes Jev, Decision 3.0, and BGE/TEI; metadata instances match the class attributes; bootstrap ordering is alphabetical (BgeTeiRerankAdapter before Decision3Adapter before JevAdapter).
+Create `~/Projects/oneiric/tests/unit/adapters/test_bootstrap_decision.py` with 5 tests: bootstrap includes Jev, Decision 3.0, and BGE/TEI; metadata instances match the class attributes; bootstrap ordering is alphabetical (BgeTeiRerankAdapter before Decision3Adapter before JevAdapter).
 
 - [ ] **Step 27: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/test_bootstrap_decision.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/test_bootstrap_decision.py -v`
 Expected: FAIL — none of the three providers are in the bootstrap list yet.
 
 - [ ] **Step 28: Update the bootstrap**
 
-Modify `/Users/les/Projects/oneiric/oneiric/adapters/bootstrap.py`. Two changes:
+Modify `~/Projects/oneiric/oneiric/adapters/bootstrap.py`. Two changes:
 
 1. Add an import line at the top, alphabetically with the existing `.cache`, `.database` imports:
 
@@ -609,23 +609,23 @@ from .decision import BgeTeiRerankAdapter, Decision3Adapter, JevAdapter
 
 - [ ] **Step 29: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest tests/unit/adapters/test_bootstrap_decision.py -v`
+Run: `cd ~/Projects/oneiric && uv run pytest tests/unit/adapters/test_bootstrap_decision.py -v`
 Expected: PASS — 5 tests.
 
 - [ ] **Step 30: Run the full Oneiric test suite to confirm no regressions**
 
-Run: `cd /Users/les/Projects/oneiric && uv run pytest -x`
+Run: `cd ~/Projects/oneiric && uv run pytest -x`
 Expected: PASS. If any pre-existing test fails, investigate whether the new imports/registration broke something; do NOT skip.
 
 - [ ] **Step 31: Run the Oneiric quality gate**
 
-Run: `cd /Users/les/Projects/oneiric && uv run crackerjack run -v`
+Run: `cd ~/Projects/oneiric && uv run crackerjack run -v`
 Expected: PASS. If it fails, fix the specific finding (ruff/ty/bandit/etc.) and re-run. Do NOT use `-p`.
 
 - [ ] **Step 32: Commit the bootstrap registration**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git add oneiric/adapters/bootstrap.py tests/unit/adapters/test_bootstrap_decision.py
 git commit -m "feat(oneiric): register three decision adapters in bootstrap
 
@@ -641,7 +641,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - [ ] **Step 33: Open the Oneiric PR**
 
 ```bash
-cd /Users/les/Projects/oneiric
+cd ~/Projects/oneiric
 git push -u origin feat/decision-adapter-category
 gh pr create --title "feat(oneiric): decision adapter category with Jev, Decision 3.0, BGE/TEI" \
   --body "Adds a typed decision-adapter category mirroring the VectorBase[T] /
@@ -663,29 +663,29 @@ ______________________________________________________________________
 
 ## Task 2: Mahavishnu — finish `task_router.py` migration off `HybridAdapterRegistry`
 
-**Repo:** `/Users/les/Projects/mahavishnu`. Branch: `feat/task-router-adapter-bridge` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. One commit.
+**Repo:** `~/Projects/mahavishnu`. Branch: `feat/task-router-adapter-bridge` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. One commit.
 
 **Files:**
 
-- Modify: `/Users/les/Projects/mahavishnu/mahavishnu/core/task_router.py:394, 403, 430, 493, 591` — 5 live `HybridAdapterRegistry` references
-- Modify: `/Users/les/Projects/mahavishnu/mahavishnu/core/health_integration.py:13, 261` — 2 docstring/comment refs
-- Test: `/Users/les/Projects/mahavishnu/tests/unit/test_task_router_adapter_bridge.py` (new)
+- Modify: `~/Projects/mahavishnu/mahavishnu/core/task_router.py:394, 403, 430, 493, 591` — 5 live `HybridAdapterRegistry` references
+- Modify: `~/Projects/mahavishnu/mahavishnu/core/health_integration.py:13, 261` — 2 docstring/comment refs
+- Test: `~/Projects/mahavishnu/tests/unit/test_task_router_adapter_bridge.py` (new)
 
 **Interfaces:**
 
-- Consumes: `oneiric.adapters.bridge.AdapterBridge` (from `/Users/les/Projects/oneiric/oneiric/adapters/bridge.py:25`), `oneiric.core.lifecycle.LifecycleManager`, `oneiric.core.resolution.Resolver`. `mahavishnu.core.bootstrap.MahavishnuSettings`.
+- Consumes: `oneiric.adapters.bridge.AdapterBridge` (from `~/Projects/oneiric/oneiric/adapters/bridge.py:25`), `oneiric.core.lifecycle.LifecycleManager`, `oneiric.core.resolution.Resolver`. `mahavishnu.core.bootstrap.MahavishnuSettings`.
 
 - Produces: a `task_router.py` whose routing logic uses `AdapterBridge.use(...)` instead of `HybridAdapterRegistry.find_by_capabilities(...)`. The 5 migration sites are individually grep-verifiable.
 
 - [ ] **Step 1: Read the 5 live references in `task_router.py` to understand each migration site**
 
-Run: `grep -n "HybridAdapterRegistry" /Users/les/Projects/mahavishnu/mahavishnu/core/task_router.py`
+Run: `grep -n "HybridAdapterRegistry" ~/Projects/mahavishnu/mahavishnu/core/task_router.py`
 
 For each of the 5 lines (394, 403, 430, 493, 591), read the surrounding 30 lines to understand what the original code was doing. **Do not edit yet.** Understand first.
 
 - [ ] **Step 2: Write a failing test that asserts no `HybridAdapterRegistry` references remain**
 
-Create `/Users/les/Projects/mahavishnu/tests/unit/test_task_router_adapter_bridge.py`:
+Create `~/Projects/mahavishnu/tests/unit/test_task_router_adapter_bridge.py`:
 
 ```python
 from __future__ import annotations
@@ -694,7 +694,7 @@ import re
 from pathlib import Path
 
 
-MAHAVISHNU_CORE = Path("/Users/les/Projects/mahavishnu/mahavishnu/core")
+MAHAVISHNU_CORE = Path(__file__).resolve().parents[2] / "mahavishnu" / "core"
 
 
 def test_no_live_hybrid_adapter_registry_references_in_core():
@@ -730,7 +730,7 @@ def test_task_router_imports_adapter_bridge():
 
 - [ ] **Step 3: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_adapter_bridge.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_adapter_bridge.py -v`
 Expected: FAIL — `test_no_live_hybrid_adapter_registry_references_in_core` reports 5 offenders in `task_router.py`.
 
 - [ ] **Step 4: Migrate the 5 references in `task_router.py`**
@@ -743,7 +743,7 @@ For each of the 5 sites:
 - Line 493 (active code): replace `self.registry.find_by_capabilities(caps)` with `await self.adapter_bridge.use("orchestration", capabilities=caps).instance`.
 - Line 591 (active code): replace `registry: HybridAdapterRegistry` parameter type with `adapter_bridge: AdapterBridge` and update the body.
 
-Also update `/Users/les/Projects/mahavishnu/mahavishnu/core/health_integration.py`:
+Also update `~/Projects/mahavishnu/mahavishnu/core/health_integration.py`:
 
 - Line 13 (docstring): change "HybridAdapterRegistry" to "AdapterBridge".
 
@@ -751,23 +751,23 @@ Also update `/Users/les/Projects/mahavishnu/mahavishnu/core/health_integration.p
 
 - [ ] **Step 5: Run the migration test to verify it passes**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_adapter_bridge.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_adapter_bridge.py -v`
 Expected: PASS — both tests.
 
 - [ ] **Step 6: Run the existing task_router tests to confirm no regressions**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/test_task_router.py tests/integration/test_task_router_e2e.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/test_task_router.py tests/integration/test_task_router_e2e.py -v`
 Expected: PASS. If any pre-existing test fails, the migration broke a code path; investigate and fix.
 
 - [ ] **Step 7: Run the Mahavishnu quality gate**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run crackerjack run -v`
+Run: `cd ~/Projects/mahavishnu && uv run crackerjack run -v`
 Expected: PASS. Do NOT use `-p`.
 
 - [ ] **Step 8: Commit and open the PR**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add mahavishnu/core/task_router.py mahavishnu/core/health_integration.py tests/unit/test_task_router_adapter_bridge.py
 git commit -m "feat(mahavishnu): route task_router through AdapterBridge
 
@@ -792,23 +792,23 @@ ______________________________________________________________________
 
 ## Task 3: Mahavishnu — consume the new `decision/` category
 
-**Repo:** `/Users/les/Projects/mahavishnu`. Branch: `feat/decision-adapter-consumption` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. Multiple commits.
+**Repo:** `~/Projects/mahavishnu`. Branch: `feat/decision-adapter-consumption` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. Multiple commits.
 
 **Files:**
 
-- Create: `/Users/les/Projects/mahavishnu/mahavishnu/decision/router.py`
-- Create: `/Users/les/Projects/mahavishnu/mahavishnu/decision/__init__.py`
-- Create: `/Users/les/Projects/mahavishnu/mahavishnu/cli/decision_cli.py`
-- Modify: `/Users/les/Projects/mahavishnu/mahavishnu/_main_cli.py` (add 1 Typer group + comment block)
-- Create: `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/decision_tools.py`
-- Modify: `/Users/les/Projects/mahavishnu/mahavishnu/mcp/server_core.py` (register the new tools per profile)
-- Modify: `/Users/les/Projects/mahavishnu/mahavishnu/core/task_router.py` (add `selector="jev_classify"`, `selector="d3_classify"`, `selector="bge_rank"`)
-- Test: `/Users/les/Projects/mahavishnu/tests/unit/decision/test_decision_router.py`
-- Test: `/Users/les/Projects/mahavishnu/tests/unit/cli/test_decision_cli.py`
-- Test: `/Users/les/Projects/mahavishnu/tests/unit/cli/test_cli_wireup_invariants.py` (add `test_decision_subcommands_wired_in_main_cli`)
-- Test: `/Users/les/Projects/mahavishnu/tests/unit/mcp/test_decision_tools.py`
-- Test: `/Users/les/Projects/mahavishnu/tests/integration/test_decision_decide_e2e.py`
-- Test: `/Users/les/Projects/mahavishnu/tests/integration/test_decision_rank_e2e.py`
+- Create: `~/Projects/mahavishnu/mahavishnu/decision/router.py`
+- Create: `~/Projects/mahavishnu/mahavishnu/decision/__init__.py`
+- Create: `~/Projects/mahavishnu/mahavishnu/cli/decision_cli.py`
+- Modify: `~/Projects/mahavishnu/mahavishnu/_main_cli.py` (add 1 Typer group + comment block)
+- Create: `~/Projects/mahavishnu/mahavishnu/mcp/tools/decision_tools.py`
+- Modify: `~/Projects/mahavishnu/mahavishnu/mcp/server_core.py` (register the new tools per profile)
+- Modify: `~/Projects/mahavishnu/mahavishnu/core/task_router.py` (add `selector="jev_classify"`, `selector="d3_classify"`, `selector="bge_rank"`)
+- Test: `~/Projects/mahavishnu/tests/unit/decision/test_decision_router.py`
+- Test: `~/Projects/mahavishnu/tests/unit/cli/test_decision_cli.py`
+- Test: `~/Projects/mahavishnu/tests/unit/cli/test_cli_wireup_invariants.py` (add `test_decision_subcommands_wired_in_main_cli`)
+- Test: `~/Projects/mahavishnu/tests/unit/mcp/test_decision_tools.py`
+- Test: `~/Projects/mahavishnu/tests/integration/test_decision_decide_e2e.py`
+- Test: `~/Projects/mahavishnu/tests/integration/test_decision_rank_e2e.py`
 
 **Interfaces:**
 
@@ -818,26 +818,26 @@ ______________________________________________________________________
 
 - [ ] **Step 1: Write failing test for the DecisionRouter**
 
-Create `/Users/les/Projects/mahavishnu/tests/unit/decision/__init__.py` (empty) and `/Users/les/Projects/mahavishnu/tests/unit/decision/test_decision_router.py` with 3 tests: `test_router_resolve_returns_adapter_via_bridge`, `test_router_decide_delegates_to_resolved_adapter`, `test_router_rank_delegates_to_resolved_adapter`. Use a `_FakeBridge` that returns a `_FakeHandle` carrying the resolved instance.
+Create `~/Projects/mahavishnu/tests/unit/decision/__init__.py` (empty) and `~/Projects/mahavishnu/tests/unit/decision/test_decision_router.py` with 3 tests: `test_router_resolve_returns_adapter_via_bridge`, `test_router_decide_delegates_to_resolved_adapter`, `test_router_rank_delegates_to_resolved_adapter`. Use a `_FakeBridge` that returns a `_FakeHandle` carrying the resolved instance.
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/decision/test_decision_router.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/decision/test_decision_router.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'mahavishnu.decision.router'`
 
 - [ ] **Step 3: Implement the DecisionRouter**
 
-Create `/Users/les/Projects/mahavishnu/mahavishnu/decision/__init__.py` and `/Users/les/Projects/mahavishnu/mahavishnu/decision/router.py` per the spec. The router has `__init__(self, bridge: AdapterBridge)`, `async def resolve_decision(self, *, capabilities) -> DecisionBase`, `async def decide(self, request, *, capabilities) -> PointwiseResponse`, `async def rank(self, request, *, capabilities) -> RankResponse`.
+Create `~/Projects/mahavishnu/mahavishnu/decision/__init__.py` and `~/Projects/mahavishnu/mahavishnu/decision/router.py` per the spec. The router has `__init__(self, bridge: AdapterBridge)`, `async def resolve_decision(self, *, capabilities) -> DecisionBase`, `async def decide(self, request, *, capabilities) -> PointwiseResponse`, `async def rank(self, request, *, capabilities) -> RankResponse`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/decision/test_decision_router.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/decision/test_decision_router.py -v`
 Expected: PASS — 3 tests.
 
 - [ ] **Step 5: Commit the router**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add mahavishnu/decision/__init__.py mahavishnu/decision/router.py tests/unit/decision/__init__.py tests/unit/decision/test_decision_router.py
 git commit -m "feat(mahavishnu): decision router passthrough to AdapterBridge
 
@@ -850,7 +850,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 6: Write failing test for the CLI**
 
-Add `test_decision_subcommands_wired_in_main_cli` to `/Users/les/Projects/mahavishnu/tests/unit/cli/test_cli_wireup_invariants.py`. Mirror `test_launchd_subcommands_wired_in_main_cli` shape:
+Add `test_decision_subcommands_wired_in_main_cli` to `~/Projects/mahavishnu/tests/unit/cli/test_cli_wireup_invariants.py`. Mirror `test_launchd_subcommands_wired_in_main_cli` shape:
 
 ```python
 def test_decision_subcommands_wired_in_main_cli():
@@ -862,22 +862,22 @@ def test_decision_subcommands_wired_in_main_cli():
 
 - [ ] **Step 7: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/cli/test_cli_wireup_invariants.py::test_decision_subcommands_wired_in_main_cli -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/cli/test_cli_wireup_invariants.py::test_decision_subcommands_wired_in_main_cli -v`
 Expected: FAIL with `assert "decision" not in registered`.
 
 - [ ] **Step 8: Implement the CLI**
 
-Create `/Users/les/Projects/mahavishnu/mahavishnu/cli/decision_cli.py` mirroring the `launchd_cli.py:45-58` Pattern A. Two commands: `decide` and `rank`. Both take `--capabilities` to override the default capability set. Wire the Typer group in `_main_cli.py` with a `=== DECISION SUB-COMMANDS ===` comment block (per `feedback-wire-up-contract.md`).
+Create `~/Projects/mahavishnu/mahavishnu/cli/decision_cli.py` mirroring the `launchd_cli.py:45-58` Pattern A. Two commands: `decide` and `rank`. Both take `--capabilities` to override the default capability set. Wire the Typer group in `_main_cli.py` with a `=== DECISION SUB-COMMANDS ===` comment block (per `feedback-wire-up-contract.md`).
 
 - [ ] **Step 9: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/cli/test_cli_wireup_invariants.py::test_decision_subcommands_wired_in_main_cli -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/cli/test_cli_wireup_invariants.py::test_decision_subcommands_wired_in_main_cli -v`
 Expected: PASS.
 
 - [ ] **Step 10: Commit the CLI**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add mahavishnu/cli/decision_cli.py mahavishnu/_main_cli.py tests/unit/cli/test_cli_wireup_invariants.py
 git commit -m "feat(mahavishnu): decision CLI (decide + rank)
 
@@ -891,26 +891,26 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 11: Write failing test for the MCP tools**
 
-Create `/Users/les/Projects/mahavishnu/tests/unit/mcp/test_decision_tools.py` with 3 tests: `test_decision_decide_tool_is_registered`, `test_decision_rank_tool_is_registered`, `test_decision_tools_NOT_registered_under_minimal_profile`. Use a mocked `FastMCP` and inspect `mcp.tool.call_args_list`.
+Create `~/Projects/mahavishnu/tests/unit/mcp/test_decision_tools.py` with 3 tests: `test_decision_decide_tool_is_registered`, `test_decision_rank_tool_is_registered`, `test_decision_tools_NOT_registered_under_minimal_profile`. Use a mocked `FastMCP` and inspect `mcp.tool.call_args_list`.
 
 - [ ] **Step 12: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/mcp/test_decision_tools.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/mcp/test_decision_tools.py -v`
 Expected: FAIL — `decision_decide` not in `tool_names`.
 
 - [ ] **Step 13: Implement the MCP tools**
 
-Create `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/decision_tools.py` with `register_decision_tools(mcp, server, settings)`. Two `@mcp.tool` decorated functions: `decision_decide` (wraps `DecisionRouter.decide`) and `decision_rank` (wraps `DecisionRouter.rank`). Profile-gated inside `mahavishnu/mcp/server_core.py:_register_tools()` for `tool_profile in ("full", "standard")`.
+Create `~/Projects/mahavishnu/mahavishnu/mcp/tools/decision_tools.py` with `register_decision_tools(mcp, server, settings)`. Two `@mcp.tool` decorated functions: `decision_decide` (wraps `DecisionRouter.decide`) and `decision_rank` (wraps `DecisionRouter.rank`). Profile-gated inside `mahavishnu/mcp/server_core.py:_register_tools()` for `tool_profile in ("full", "standard")`.
 
 - [ ] **Step 14: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/mcp/test_decision_tools.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/mcp/test_decision_tools.py -v`
 Expected: PASS — 3 tests.
 
 - [ ] **Step 15: Commit the MCP tools**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add mahavishnu/mcp/tools/decision_tools.py mahavishnu/mcp/server_core.py tests/unit/mcp/test_decision_tools.py
 git commit -m "feat(mahavishnu): mcp__mahavishnu__decision_decide + decision_rank
 
@@ -923,7 +923,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 - [ ] **Step 16: Write failing test for the task_router selectors**
 
-Create `/Users/les/Projects/mahavishnu/tests/unit/test_task_router_selectors.py` with 3 tests:
+Create `~/Projects/mahavishnu/tests/unit/test_task_router_selectors.py` with 3 tests:
 
 ```python
 async def test_selector_jev_classify_routes_through_decision_router():
@@ -974,12 +974,12 @@ async def test_selector_bge_rank_routes_through_decision_router():
 
 - [ ] **Step 17: Run test to verify it fails**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_selectors.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_selectors.py -v`
 Expected: FAIL with `AttributeError: 'TaskRouter' object has no attribute 'decide'`.
 
 - [ ] **Step 18: Add the selectors to `task_router.py`**
 
-Add three new methods to the `TaskRouter` class in `/Users/les/Projects/mahavishnu/mahavishnu/core/task_router.py`:
+Add three new methods to the `TaskRouter` class in `~/Projects/mahavishnu/mahavishnu/core/task_router.py`:
 
 ```python
 _DECISION_SELECTORS = {
@@ -1017,23 +1017,23 @@ async def rank(self, request: RankRequest, *, selector: str) -> RankResponse:
 
 - [ ] **Step 19: Run test to verify it passes**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_selectors.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/unit/test_task_router_selectors.py -v`
 Expected: PASS — 3 tests.
 
 - [ ] **Step 20: Run the full Mahavishnu test suite**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest -x`
+Run: `cd ~/Projects/mahavishnu && uv run pytest -x`
 Expected: PASS. If any pre-existing test fails, the integration broke something; investigate.
 
 - [ ] **Step 21: Run the Mahavishnu quality gate**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run crackerjack run -v`
+Run: `cd ~/Projects/mahavishnu && uv run crackerjack run -v`
 Expected: PASS. Do NOT use `-p`.
 
 - [ ] **Step 22: Commit and open the PR**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add mahavishnu/core/task_router.py tests/unit/test_task_router_selectors.py
 git commit -m "feat(mahavishnu): task_router selectors jev_classify + d3_classify + bge_rank
 
@@ -1050,17 +1050,17 @@ Per `feedback-bodai-push-is-user-controlled`, do NOT push without explicit user 
 
 - [ ] **Step 23: Write an end-to-end smoke test**
 
-Create `/Users/les/Projects/mahavishnu/tests/integration/test_decision_decide_e2e.py` (gated by `TYPESAFE_API_KEY`) and `/Users/les/Projects/mahavishnu/tests/integration/test_decision_rank_e2e.py` (gated by `BGE_TEI_URL`). Per `mcp-backend-wiring-discipline.md`, the tests assert non-empty responses, not slot-population.
+Create `~/Projects/mahavishnu/tests/integration/test_decision_decide_e2e.py` (gated by `TYPESAFE_API_KEY`) and `~/Projects/mahavishnu/tests/integration/test_decision_rank_e2e.py` (gated by `BGE_TEI_URL`). Per `mcp-backend-wiring-discipline.md`, the tests assert non-empty responses, not slot-population.
 
 - [ ] **Step 24: Run the e2e tests gated by env vars**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/integration/test_decision_decide_e2e.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/integration/test_decision_decide_e2e.py -v`
 Expected: SKIP — no `TYPESAFE_API_KEY` set.
 
 - [ ] **Step 25: Commit the e2e tests**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add tests/integration/test_decision_decide_e2e.py tests/integration/test_decision_rank_e2e.py
 git commit -m "test(mahavishnu): e2e smoke tests for decision_decide and decision_rank
 
@@ -1075,49 +1075,49 @@ ______________________________________________________________________
 
 ## Task 4: Mahavishnu — delete the `pgvector_adapter.py` fork
 
-**Repo:** `/Users/les/Projects/mahavishnu`. Branch: `chore/pgvector-fork-removal` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. One commit.
+**Repo:** `~/Projects/mahavishnu`. Branch: `chore/pgvector-fork-removal` (worktree at `~/.local/state/mahavishnu/worktrees/mahavishnu/`). One PR. One commit.
 
 **Files:**
 
-- Delete: `/Users/les/Projects/mahavishnu/mahavishnu/adapters/pgvector_adapter.py`
+- Delete: `~/Projects/mahavishnu/mahavishnu/adapters/pgvector_adapter.py`
 
-- Test: `/Users/les/Projects/mahavishnu/tests/integration/test_pgvector_through_adapter_bridge.py` (new)
+- Test: `~/Projects/mahavishnu/tests/integration/test_pgvector_through_adapter_bridge.py` (new)
 
 - [ ] **Step 1: Verify the fork is unused**
 
-Run: `grep -rn "from mahavishnu.adapters.pgvector_adapter\|mahavishnu.adapters.pgvector_adapter" /Users/les/Projects/mahavishnu/ --include="*.py"`
+Run: `grep -rn "from mahavishnu.adapters.pgvector_adapter\|mahavishnu.adapters.pgvector_adapter" ~/Projects/mahavishnu/ --include="*.py"`
 Expected: empty. If anything is found, that code path is a consumer of the fork and must be migrated before deletion. Stop and migrate.
 
 - [ ] **Step 2: Write a test that confirms the migration is correct**
 
-Create `/Users/les/Projects/mahavishnu/tests/integration/test_pgvector_through_adapter_bridge.py` (gated by `PGVECTOR_DSN` env var).
+Create `~/Projects/mahavishnu/tests/integration/test_pgvector_through_adapter_bridge.py` (gated by `PGVECTOR_DSN` env var).
 
 - [ ] **Step 3: Run test (will skip without env var)**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest tests/integration/test_pgvector_through_adapter_bridge.py -v`
+Run: `cd ~/Projects/mahavishnu && uv run pytest tests/integration/test_pgvector_through_adapter_bridge.py -v`
 Expected: SKIP.
 
 - [ ] **Step 4: Delete the fork**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git rm mahavishnu/adapters/pgvector_adapter.py
 ```
 
 - [ ] **Step 5: Run the full test suite to confirm no regressions**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run pytest -x`
+Run: `cd ~/Projects/mahavishnu && uv run pytest -x`
 Expected: PASS.
 
 - [ ] **Step 6: Run the quality gate**
 
-Run: `cd /Users/les/Projects/mahavishnu && uv run crackerjack run -v`
+Run: `cd ~/Projects/mahavishnu && uv run crackerjack run -v`
 Expected: PASS. Do NOT use `-p`.
 
 - [ ] **Step 7: Commit and open the PR**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add tests/integration/test_pgvector_through_adapter_bridge.py
 git commit -m "chore(mahavishnu): delete pgvector_adapter.py fork
 
@@ -1193,7 +1193,7 @@ ______________________________________________________________________
 
 ## Execution Handoff
 
-Plan complete and saved to `/Users/les/Projects/mahavishnu/docs/plans/2026-10-14-decision-adapter-category.md`. Spec at `/Users/les/Projects/mahavishnu/docs/specs/2026-10-14-decision-adapter-category-design.md`. Decision at `/Users/les/Projects/mahavishnu/.claude/decisions/2026-10-14-decision-adapter-category.md`.
+Plan complete and saved to `~/Projects/mahavishnu/docs/plans/2026-10-14-decision-adapter-category.md`. Spec at `~/Projects/mahavishnu/docs/specs/2026-10-14-decision-adapter-category-design.md`. Decision at `~/Projects/mahavishnu/.claude/decisions/2026-10-14-decision-adapter-category.md`.
 
 **NOTE on file loss:** During this session, the three docs were lost between turns due to a session rollback / git cleanup that destroyed untracked-but-staged files. Per `feedback-keep-plan-files-tracked.md`, the protection is to commit the docs immediately after writing. **Recommendation: commit the three docs as the first step in the next turn before any other work.**
 

@@ -57,7 +57,7 @@ Create the producer half inside the **session-buddy** repo:
 
 ## Repository
 
-This work lives in `/Users/les/Projects/session-buddy/` (Phase 0.4
+This work lives in `~/Projects/session-buddy/` (Phase 0.4
 per `BODAI_REPO_REGISTRY.md`), not in mahavishnu. The followup file
 itself lives here in mahavishnu because (a) mahavishnu is where the
 affected plans live, and (b) the followups lifecycle policy
@@ -91,7 +91,7 @@ This followup closes to `complete` when:
 - Originating session: 2026-07-15 comprehensive-hooks-cleanup wave
   (`docs/followups/2026-07-15-comprehensive-hooks-cleanup-checkpoint.md`)
 - Parent memory:
-  `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`
+  `~/.claude/projects/<mahavishnu-project>/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`
 - Resolution target: when both blocking plans close to `complete`,
   move this followup to `docs/followups/.archive/` per the
   followups lifecycle policy at `docs/decisions/followups-lifecycle.md`.

@@ -188,11 +188,11 @@ ______________________________________________________________________
 
 ## Files
 
-- ADR under review: `/Users/les/Projects/mahavishnu/docs/adr/0016-scapy-mcp-integration.md` (v1, proposed → complete with deferred revision note)
-- Feature-tracking built-not-wired notice: `/Users/les/Projects/mahavishnu/docs/feature-tracking/scapy-mcp-enrichment.md`
-- Precedent review: `/Users/les/Projects/mahavishnu/docs/adr/0015-multi-agent-review.md`
-- Policy referenced: `/Users/les/Projects/mahavishnu/docs/decisions/mcp-backend-wiring-discipline.md`
-- Policy referenced: `/Users/les/Projects/mahavishnu/docs/decisions/wire-up-contract.md`
+- ADR under review: `~/Projects/mahavishnu/docs/adr/0016-scapy-mcp-integration.md` (v1, proposed → complete with deferred revision note)
+- Feature-tracking built-not-wired notice: `~/Projects/mahavishnu/docs/feature-tracking/scapy-mcp-enrichment.md`
+- Precedent review: `~/Projects/mahavishnu/docs/adr/0015-multi-agent-review.md`
+- Policy referenced: `~/Projects/mahavishnu/docs/decisions/mcp-backend-wiring-discipline.md`
+- Policy referenced: `~/Projects/mahavishnu/docs/decisions/wire-up-contract.md`
 
 ______________________________________________________________________
 

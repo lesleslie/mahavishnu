@@ -54,7 +54,7 @@ launchd plist (com.mcp.mahavishnu.plist)
 
 | Layer | Path | What it does |
 |---|---|---|
-| **launchd plist** | `~/Library/LaunchAgents/com.mcp.mahavishnu.plist` | Supervises the process; `KeepAlive.Crashed=true` restart policy; sets `MCP_PORT=8680`, `LANG`, `LOG_LEVEL`, `PATH` env vars; `WorkingDirectory=/Users/les/Projects/mahavishnu` |
+| **launchd plist** | `~/Library/LaunchAgents/com.mcp.mahavishnu.plist` | Supervises the process; `KeepAlive.Crashed=true` restart policy; sets `MCP_PORT=8680`, `LANG`, `LOG_LEVEL`, `PATH` env vars; `WorkingDirectory=~/Projects/mahavishnu` |
 | **launch_with_healthcheck.sh** | `~/.local/state/mcp/scripts/launch_with_healthcheck.sh` | Wraps the inner script with a 180s `/health` poll loop so launchd's `KeepAlive` doesn't restart the process during MahavishnuApp's heavy init (3+ minute Akosha round-trips per `mahavishnu.mcp.bootstrap.register_health_endpoint:268-291`) |
 | **launch_mcp_with_secrets.py** | `mahavishnu/scripts/launch_mcp_with_secrets.py` | Parses `~/.config/secrets.env` (because launchd doesn't source `.zshrc`) and `os.execvp`s to `mahavishnu mcp start` |
 | **`mahavishnu mcp start`** | `mahavishnu/_main_cli.py:719-761` | Builds `MahavishnuApp()`, `FastMCPServer(maha_app)`, calls `server.start(host, port)` |
@@ -254,13 +254,13 @@ In `~/Library/LaunchAgents/com.mcp.mahavishnu.plist:36-42`, change the last
 `ProgramArguments` entry from:
 
 ```
-<string>/Users/les/Projects/mahavishnu/scripts/launch_mcp_with_secrets.py</string>
+<string>~/Projects/mahavishnu/scripts/launch_mcp_with_secrets.py</string>
 ```
 
 to:
 
 ```
-<string>/Users/les/Projects/mahavishnu/scripts/launch_mcp.py</string>
+<string>%REPO_ROOT%/scripts/launch_mcp.py</string>
 ```
 
 Everything else in the plist stays the same (the `launch_with_healthcheck.sh`
@@ -388,7 +388,7 @@ Five-gate pattern matching Phase 1 commit:
 
 ```bash
 # Inside mahavishnu repo:
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 git -c user.email=les@wedgwoodwebworks.com -c user.name=les \
     mv scripts/launch_mcp_with_secrets.py scripts/launch_mcp.py

@@ -21,6 +21,12 @@ import pytest
 
 from mahavishnu.pools.websocket import WebSocketBroadcaster
 from mahavishnu.websocket.server import MahavishnuWebSocketServer
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # =============================================================================
 # WebSocket Server Configuration
@@ -29,37 +35,37 @@ from mahavishnu.websocket.server import MahavishnuWebSocketServer
 WEBSOCKET_SERVERS = {
     "session-buddy": {
         "port": 8765,
-        "module_path": "/Users/les/Projects/session-buddy",
+        "module_path": str(PROJECTS_ROOT / "session-buddy"),
         "class_name": "SessionBuddyWebSocketServer",
         "description": "Session management and context tracking",
     },
     "mahavishnu": {
         "port": 8690,
-        "module_path": "/Users/les/Projects/mahavishnu",
+        "module_path": str(PROJECTS_ROOT / "mahavishnu"),
         "class_name": "MahavishnuWebSocketServer",
         "description": "Workflow orchestration and pool management",
     },
     "akosha": {
         "port": 8692,
-        "module_path": "/Users/les/Projects/akosha",
+        "module_path": str(PROJECTS_ROOT / "akosha"),
         "class_name": "AkoshaWebSocketServer",
         "description": "Knowledge graph and insights",
     },
     "crackerjack": {
         "port": 8686,
-        "module_path": "/Users/les/Projects/crackerjack",
+        "module_path": str(PROJECTS_ROOT / "crackerjack"),
         "class_name": "CrackerjackWebSocketServer",
         "description": "Quality control and CI/CD",
     },
     "excalidraw-mcp": {
         "port": 3042,
-        "module_path": "/Users/les/Projects/excalidraw-mcp",
+        "module_path": str(PROJECTS_ROOT / "excalidraw-mcp"),
         "class_name": "ExcalidrawWebSocketServer",
         "description": "Diagram collaboration",
     },
     "fastblocks": {
         "port": 8684,
-        "module_path": "/Users/les/Projects/fastblocks",
+        "module_path": str(PROJECTS_ROOT / "fastblocks"),
         "class_name": "FastblocksWebSocketServer",
         "description": "Application building and UI rendering",
     },

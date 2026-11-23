@@ -113,7 +113,7 @@ This is a low-stakes metadata update so future readers see the work is done. The
 
    ```bash
    rg -l "LegacyMCPSettings|LegacyMCPConfig|LegacyMCPClient|LegacyAdapterLearner|LegacyMCPAdapterLearner|LegacySOPPersister" \
-      --type py /Users/les/Projects/crackerjack/crackerjack/
+      --type py ~/Projects/crackerjack/crackerjack/
    ```
 
    Expected: zero hits.
@@ -122,7 +122,7 @@ This is a low-stakes metadata update so future readers see the work is done. The
 
    ```bash
    rg -l "LegacyMCPSettings|LegacyMCPConfig|LegacyMCPClient|LegacyAdapterLearner|LegacyMCPAdapterLearner|LegacySOPPersister|legacy_mcp_client|crackerjack\.integration\.legacy_integration" \
-      --type py /Users/les/Projects/crackerjack/tests/
+      --type py ~/Projects/crackerjack/tests/
    ```
 
    Expected: zero hits (only historical CHANGELOG.md / docs/ matches remain).
@@ -130,7 +130,7 @@ This is a low-stakes metadata update so future readers see the work is done. The
 3. **Tests pass** (the same set that passed before this plan):
 
    ```bash
-   cd /Users/les/Projects/crackerjack && .venv/bin/pytest \
+   cd ~/Projects/crackerjack && .venv/bin/pytest \
      tests/integration/test_adapter_learning.py \
      tests/unit/core/test_adapter_learning_integration.py \
      tests/unit/test_sop_evolution.py \
@@ -142,7 +142,7 @@ This is a low-stakes metadata update so future readers see the work is done. The
 4. **Type check + refurb**:
 
    ```bash
-   cd /Users/les/Projects/crackerjack && .venv/bin/ty check crackerjack/
+   cd ~/Projects/crackerjack && .venv/bin/ty check crackerjack/
    .venv/bin/refurb crackerjack/
    ```
 
@@ -151,7 +151,7 @@ This is a low-stakes metadata update so future readers see the work is done. The
 5. **End-to-end smoke test** (the renamed factory still works in mahavishnu):
 
    ```bash
-   cd /Users/les/Projects/mahavishnu && /Users/les/Projects/crackerjack/.venv/bin/python -c "
+   cd ~/Projects/mahavishnu && ~/Projects/crackerjack/.venv/bin/python -c "
    from pathlib import Path
    from crackerjack.integration.adapter_learning import (
        AdapterLearningIntegration,
@@ -173,8 +173,8 @@ This is a low-stakes metadata update so future readers see the work is done. The
 
    ```bash
    rg "from crackerjack.integration.legacy_mcp_client|from crackerjack.config.settings.*LegacyMCPSettings|LegacySOPPersister" \
-      /Users/les/Projects/mahavishnu /Users/les/Projects/session-buddy \
-      /Users/les/Projects/akosha /Users/les/Projects/mcp-common /Users/les/Projects/oneiric
+      ~/Projects/mahavishnu ~/Projects/session-buddy \
+      ~/Projects/akosha ~/Projects/mcp-common ~/Projects/oneiric
    ```
 
    Expected: zero hits.

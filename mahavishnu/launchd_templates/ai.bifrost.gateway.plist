@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>ai.bifrost.gateway</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>%REPO_ROOT%/.venv/bin/mahavishnu</string>
+        <string>bifrost</string>
+        <string>foreground</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>%USER_HOME%/.config/bifrost</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>BIFROST_HOST</key>
+        <string>127.0.0.1</string>
+        <key>BIFROST_PORT</key>
+        <string>8471</string>
+        <key>BIFROST_LOG_LEVEL</key>
+        <string>info</string>
+        <key>BIFROST_LOG_STYLE</key>
+        <string>json</string>
+        <key>BIFROST_APP_DIR</key>
+        <string>%USER_HOME%/.config/bifrost</string>
+        <key>BIFROST_READY_FILE</key>
+        <string>%USER_HOME%/.local/state/mcp/ready/bifrost.ready</string>
+        <!-- Pinned transport (bifrost-http) version. Keep in sync with
+             mahavishnu/bifrost/paths.py::BIFROST_TRANSPORT_VERSION; the CI
+             guard test in tests/unit/test_bifrost_transport_version.py
+             asserts it. -->
+        <key>BIFROST_TRANSPORT_VERSION</key>
+        <string>v2.6.0</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>LimitLoadToSessionType</key>
+    <array>
+        <string>Aqua</string>
+    </array>
+
+    <key>StandardOutPath</key>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost.err</string>
+</dict>
+</plist>

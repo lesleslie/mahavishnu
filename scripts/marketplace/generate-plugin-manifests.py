@@ -107,7 +107,7 @@ MIT
 
 def main():
     """Main entry point."""
-    base_dir = Path("/Users/les/.claude")
+    base_dir = Path(Path.home() / ".claude")
     categorization_file = base_dir / "scripts/marketplace/agent-categorization.json"
     plugins_dir = base_dir / "plugins"
 

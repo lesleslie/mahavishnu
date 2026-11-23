@@ -40,7 +40,7 @@ Three services expose real Prometheus text on their **primary** port:
 Verify them with the repo's own script:
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 .venv/bin/python scripts/verify_ecosystem_metrics.py
 ```
 
@@ -78,7 +78,7 @@ Alloy's SPA HTML, not a Prometheus response. Pointing a Grafana
 ### 1. Start Monitoring Stack (2 minutes)
 
 ```bash
-cd /Users/les/Projects/mahavishnu/monitoring
+cd ~/Projects/mahavishnu/monitoring
 docker-compose up -d
 ```
 
@@ -234,7 +234,7 @@ The default `monitoring/prometheus.yml` now scrapes only verified targets from
 that file before promoting new ecosystem services onto the scrape surface:
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/verify_ecosystem_metrics.py \
   --write-verified-file monitoring/file_sd/verified_metrics_targets.yml
 ```

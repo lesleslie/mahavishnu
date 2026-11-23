@@ -362,7 +362,7 @@ ID:        a3f9c2b1e8d74f6a9c1b2e3f4a5b6c7d
 Status:    OPEN
 Created:   2026-09-09 14:23:01
 Modified:  2026-09-09 14:23:01
-Repo:      /Users/les/Projects/mahavishnu (main @ a3f9c2b)
+Repo:      ~/Projects/mahavishnu (main @ a3f9c2b)
 Session:   sess_xyz
 
 Text:

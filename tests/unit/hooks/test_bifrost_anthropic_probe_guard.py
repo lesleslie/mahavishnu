@@ -43,6 +43,7 @@ def _load_hook_module():
 guard = _load_hook_module()
 
 GATEWAY_URL = "http://127.0.0.1:8471/anthropic"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PROBE = "/private/tmp/claude-501/bundled-skills/2.1.318/abc123/claude-api/shared/preserved-thinking-migration/drop_block_probe.py"
 
 
@@ -128,7 +129,7 @@ class TestInvokesAnthropicTooling:
         )
 
     def test_venv_python(self) -> None:
-        command = f"/Users/les/Projects/mahavishnu/.venv/bin/python3 {PROBE}"
+        command = f"{PROJECT_ROOT}/.venv/bin/python3 {PROBE}"
         assert guard.invokes_anthropic_tooling(command) is True
 
     def test_versioned_python(self) -> None:

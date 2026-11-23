@@ -8,7 +8,7 @@ Successfully implemented a **native OTel trace ingester** using Akosha's HotStor
 
 ### Files Created
 
-1. **`/Users/les/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py`** (490 lines)
+1. **`~/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py`** (490 lines)
 
    - Complete OtelIngester class implementation
    - Async/await throughout for high performance
@@ -16,12 +16,12 @@ Successfully implemented a **native OTel trace ingester** using Akosha's HotStor
    - Context manager support
    - Factory function for convenient instantiation
 
-2. **`/Users/les/Projects/mahavishnu/mahavishnu/ingesters/__init__.py`**
+2. **`~/Projects/mahavishnu/mahavishnu/ingesters/__init__.py`**
 
    - Module exports: `OtelIngester`, `create_otel_ingester`
    - Package initialization
 
-3. **`/Users/les/Projects/mahavishnu/mahavishnu/ingesters/README.md`**
+3. **`~/Projects/mahavishnu/mahavishnu/ingesters/README.md`**
 
    - Complete documentation
    - Usage examples
@@ -30,7 +30,7 @@ Successfully implemented a **native OTel trace ingester** using Akosha's HotStor
 
 ### Files Modified
 
-4. **`/Users/les/Projects/mahavishnu/mahavishnu/core/config.py`**
+4. **`~/Projects/mahavishnu/mahavishnu/core/config.py`**
    - Added OTel ingester configuration fields:
      - `otel_ingester_enabled: bool` (default: False)
      - `otel_ingester_hot_store_path: str` (default: ":memory:")
@@ -376,6 +376,6 @@ Successfully implemented a **production-ready OTel trace ingester** using Akosha
 
 **File Locations**:
 
-- Implementation: `/Users/les/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py`
-- Documentation: `/Users/les/Projects/mahavishnu/mahavishnu/ingesters/README.md`
-- Configuration: `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py`
+- Implementation: `~/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py`
+- Documentation: `~/Projects/mahavishnu/mahavishnu/ingesters/README.md`
+- Configuration: `~/Projects/mahavishnu/mahavishnu/core/config.py`

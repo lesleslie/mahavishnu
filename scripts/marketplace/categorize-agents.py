@@ -242,7 +242,7 @@ def categorize_agents(agents_dir: Path) -> dict[str, list[str]]:
 
 def main():
     """Main entry point."""
-    agents_dir = Path("/Users/les/.claude/agents")
+    agents_dir = Path(Path.home() / ".claude" / "agents")
 
     print("🔍 Analyzing 83 agents...")
     categories = categorize_agents(agents_dir)
@@ -258,7 +258,11 @@ def main():
 
     # Write categorization to file
     output_file = Path(
-        "/Users/les/.claude/scripts/marketplace/agent-categorization.json"
+        Path.home()
+        / ".claude"
+        / "scripts"
+        / "marketplace"
+        / "agent-categorization.json"
     )
     output_file.parent.mkdir(parents=True, exist_ok=True)
 

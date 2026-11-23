@@ -1053,7 +1053,7 @@ with the live server.
 
 ## 6. Required Code Changes
 
-**oneiric** (`/Users/les/Projects/oneiric`)
+**oneiric** (`~/Projects/oneiric`)
 
 - [x] `oneiric/adapters/vector/duckdb_hot_store.py` — `metrics_substrate`
   DDL, `insert_metrics_substrate`, `metrics_substrate_table`
@@ -1070,7 +1070,7 @@ with the live server.
   *endpoint* stays single; only the transport default changes. (NG6,
   REQ-M07)
 
-**akosha** (`/Users/les/Projects/akosha`)
+**akosha** (`~/Projects/akosha`)
 
 - [x] `akosha/observability/otlp_receiver.py` — `_MetricsServiceServicer`,
   `add_MetricsServiceServicer_to_server`, `_handle_metrics_batch` —
@@ -1085,7 +1085,7 @@ with the live server.
   `test_metrics_health_feed.py`, `test_otlp_metrics_receiver_e2e.py` —
   landed in `ab76a77`
 
-**mahavishnu** (`/Users/les/Projects/mahavishnu`)
+**mahavishnu** (`~/Projects/mahavishnu`)
 
 - [x] `mahavishnu/core/config.py` — remove `otlp_metrics_endpoint` (REQ-M04)
 - [x] `mahavishnu/core/observability.py` — metric exporter reverts to

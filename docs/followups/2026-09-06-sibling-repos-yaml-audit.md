@@ -29,7 +29,7 @@ unverified.
 - **Entries:** 1.
 - **Names:** `['mahavishnu']`.
 - **Top-level keys:** `repos` only.
-- **Content:** A single entry registering `mahavishnu` as the orchestrator (role `orchestrator`, package `mahavishnu`, path `/Users/les/Projects/mahavishnu`). Marked `mcp: native`. Tags: `orchestration`, `multi-engine`. The description is one sentence shorter than the canonical `settings/ecosystem.yaml` entry ("Multi-engine orchestration platform" vs. "Multi-agent orchestration system").
+- **Content:** A single entry registering `mahavishnu` as the orchestrator (role `orchestrator`, package `mahavishnu`, path `~/Projects/mahavishnu`). Marked `mcp: native`. Tags: `orchestration`, `multi-engine`. The description is one sentence shorter than the canonical `settings/ecosystem.yaml` entry ("Multi-engine orchestration platform" vs. "Multi-agent orchestration system").
 - **Python readers:** None found in `mcp-common/**/*.py` (after excluding `.venv` and `.claude`). The file is on disk but not consumed by any module in the repo.
 - **Verdict for mcp-common:** A stale, single-entry remnant — the only repo named is `mahavishnu` itself (the parent), which is already in Mahavishnu's canonical manifest with a fuller description. No Python reader consumes it.
 

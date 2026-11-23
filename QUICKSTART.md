@@ -98,7 +98,7 @@ def hello():
 ### 4. Run Test
 
 ```bash
-cd /Users/les/Projects/mcp-common
+cd ~/Projects/mcp-common
 pytest tests/test_code_graph.py -v
 ```
 
@@ -107,7 +107,7 @@ ______________________________________________________________________
 ## 📚 Documentation Structure
 
 ```
-/Users/les/Projects/mahavishnu/
+~/Projects/mahavishnu/
 ├── IMPLEMENTATION_PLAN.md        # Full 19-22 week plan (START HERE)
 ├── PROGRESS.md                    # Progress tracker with checkboxes
 ├── QUICKSTART.md                  # This file

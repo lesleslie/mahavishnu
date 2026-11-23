@@ -14,7 +14,7 @@ Get up and running with OpenTelemetry trace storage and semantic search in under
 ### Step 1: Install Dependencies (30 seconds)
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # DuckDB provides in-memory SQL with vector search
 # sentence-transformers provides embedding generation
@@ -195,7 +195,7 @@ ______________________________________________________________________
 
 ```bash
 # 1. Navigate to Mahavishnu project
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # 2. Install dependencies
 pip install duckdb sentence-transformers
@@ -234,7 +234,7 @@ pip install -r requirements.txt
 
 ```bash
 # Install with dev dependencies
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 pip install -e ".[dev]"
 
 # This includes DuckDB and sentence-transformers

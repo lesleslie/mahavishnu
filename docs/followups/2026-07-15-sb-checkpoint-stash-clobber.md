@@ -10,7 +10,7 @@ blocks_on: []
 
 # Session-Buddy Checkpoint Stash-Clobber Pattern (Second Observation)
 
-## **Created**: 2026-07-15 **Status**: Recurring defect — second observation; companion to parent memory **Parent memory**: `session-buddy-checkpoint-hooks-fire-during-subagent-sessions` (`~/.claude/projects/-Users-les-Projects-mahavishnu/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`) **Recorded in pickup prompt**: `docs/followups/2026-07-15-pickup-bodai-hooks-and-sb-debug.md` (Step 3e verification + acceptance criterion #6) **Originating session**: 2026-07-15 comprehensive-hooks-cleanup wave (checkpoint at `docs/followups/2026-07-15-comprehensive-hooks-cleanup-checkpoint.md`)
+## **Created**: 2026-07-15 **Status**: Recurring defect — second observation; companion to parent memory **Parent memory**: `session-buddy-checkpoint-hooks-fire-during-subagent-sessions` (`~/.claude/projects/<mahavishnu-project>/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`) **Recorded in pickup prompt**: `docs/followups/2026-07-15-pickup-bodai-hooks-and-sb-debug.md` (Step 3e verification + acceptance criterion #6) **Originating session**: 2026-07-15 comprehensive-hooks-cleanup wave (checkpoint at `docs/followups/2026-07-15-comprehensive-hooks-cleanup-checkpoint.md`)
 
 > **Verification (2026-09-06):** *Partially resolved, NOT closed.*
 > The session-buddy SubagentDetector infrastructure (`session_buddy/checkpoint/subagent_detector.py`) is in place and wired into both `policy.py` and `orchestrator.py` — but only the **read side**. Per the docstring at `subagent_detector.py:33-41`:
@@ -91,6 +91,6 @@ Make checkpoint hooks *idempotent against active subagent work*:
   (checkpoint at `docs/followups/2026-07-15-comprehensive-hooks-cleanup-checkpoint.md`).
 - Recorded in pickup prompt: `docs/followups/2026-07-15-pickup-bodai-hooks-and-sb-debug.md`
   (Step 3e verification + acceptance criterion #6).
-- Parent memory: `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`.
+- Parent memory: `~/.claude/projects/<mahavishnu-project>/memory/session-buddy-checkpoint-hooks-fire-during-subagent-sessions.md`.
 - Resolution doc (when complete): `docs/followups/2026-07-15-bodai-hooks-sb-debug-resolution.md`
   (per pickup prompt Step 6).

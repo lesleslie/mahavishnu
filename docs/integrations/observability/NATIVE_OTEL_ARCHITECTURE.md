@@ -176,7 +176,7 @@ async def search_otel_traces(query: str, limit: int = 10) -> list[dict]:
 ### 1. Install Dependencies
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 
 # DuckDB is already in Akosha dependencies
 pip install duckdb sentence-transformers

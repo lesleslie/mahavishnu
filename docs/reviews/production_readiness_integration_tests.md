@@ -50,7 +50,7 @@ ModuleNotFoundError: No module named 'opensearchpy'
 
 **Implementation Analysis:**
 
-- File exists: `/Users/les/Projects/mahavishnu/mahavishnu/core/opensearch_integration.py` (479 lines)
+- File exists: `~/Projects/mahavishnu/mahavishnu/core/opensearch_integration.py` (479 lines)
 - Code includes fallback mock implementation
 - `OPENSEARCH_AVAILABLE = False` due to missing `opensearchpy` package
 - All methods return empty results or mock data when package unavailable
@@ -91,7 +91,7 @@ ______________________________________________________________________
 
 ```bash
 # Directory exists but is EMPTY
-$ ls -la /Users/les/Projects/mcp-common/mcp_common/code_graph/
+$ ls -la ~/Projects/mcp-common/mcp_common/code_graph/
 drwxr-xr-x@  2 les  staff   64 Jan 25 01:29 .
 drwxr-xr-x@ 19 les  staff   608 Jan 25 01:29 ..
 # Total: 0 files
@@ -105,10 +105,10 @@ ImportError: cannot import name 'CodeGraphAnalyzer' from 'mcp_common.code_graph'
 
 Files claiming to use code graph:
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py:29` - `from mcp_common.code_graph import CodeGraphAnalyzer`
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
-- `/Users/les/Projects/mahavishnu/mahavishnu/session_buddy/integration.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
+- `~/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
+- `~/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py:29` - `from mcp_common.code_graph import CodeGraphAnalyzer`
+- `~/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
+- `~/Projects/mahavishnu/mahavishnu/session_buddy/integration.py:13` - `from mcp_common.code_graph import CodeGraphAnalyzer`
 
 **Test Results:**
 
@@ -369,16 +369,16 @@ ______________________________________________________________________
 ```bash
 $ uv run mahavishnu mcp health
 Traceback (most recent call last):
-  File "/Users/les/Projects/mahavishnu/.venv/bin/mahavishnu", line 4, in <module>
+  File "~/Projects/mahavishnu/.venv/bin/mahavishnu", line 4, in <module>
     from mahavishnu.cli import app
-  File "/Users/les/Projects/mahavishnu/mahavishnu/cli.py", line 9, in <module>
+  File "~/Projects/mahavishnu/mahavishnu/cli.py", line 9, in <module>
     from .production_cli import add_production_commands
 ModuleNotFoundError: No module named 'mahavishnu.production_cli'
 ```
 
 **Issue Analysis:**
 
-- File exists at: `/Users/les/Projects/mahavishnu/mahavishnu/cli/production_cli.py`
+- File exists at: `~/Projects/mahavishnu/mahavishnu/cli/production_cli.py`
 - Import statement uses old path: `from .production_cli import`
 - Should be: `from .cli.production_cli import`
 
@@ -463,9 +463,9 @@ ______________________________________________________________________
 
 **Present:**
 
-- `/Users/les/Projects/mahavishnu/docs/PRODUCTION_READINESS.md` (4.5KB)
-- `/Users/les/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md` (1.4KB)
-- `/Users/les/Projects/mahavishnu/docs/TESTING_STRATEGY.md` (1.9KB)
+- `~/Projects/mahavishnu/docs/PRODUCTION_READINESS.md` (4.5KB)
+- `~/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md` (1.4KB)
+- `~/Projects/mahavishnu/docs/TESTING_STRATEGY.md` (1.9KB)
 
 **Content Analysis:**
 
@@ -615,7 +615,7 @@ ______________________________________________________________________
 
 1. **Implement Code Graph Analyzer** (HIGH PRIORITY)
 
-   - Create `/Users/les/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
+   - Create `~/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
    - Implement AST-based code analysis
    - Add tests verifying it works
 

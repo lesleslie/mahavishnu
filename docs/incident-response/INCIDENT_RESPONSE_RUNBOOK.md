@@ -186,7 +186,7 @@ ______________________________________________________________________
 
 ```bash
 # Check Session-Buddy database
-cd /Users/les/Projects/session-buddy
+cd ~/Projects/session-buddy
 sqlite3 data/sessions.db "SELECT COUNT(*) FROM sessions"
 
 # Check active connections
@@ -213,7 +213,7 @@ grep "slow query" /var/log/session-buddy/app.log | tail -20
 
 ```bash
 # 1. Restart Session-Buddy (clears connections)
-cd /Users/les/Projects/session-buddy
+cd ~/Projects/session-buddy
 pkill -f session-buddy
 python -m session_buddy.mcp &
 
@@ -283,7 +283,7 @@ journalctl -u mahavishnu-mcp -n 100
 tail -50 /var/log/mahavishnu/error.log
 
 # 2. Fix configuration if needed
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 python -m mahavishnu.core.config --validate
 
 # 3. Restart MCP server
@@ -412,10 +412,10 @@ cat settings/backup.yaml
 sudo rm -rf /backup/mahavishnu/old_*
 
 # 2. Fix permissions
-sudo chmod +x /Users/les/Projects/mahavishnu/scripts/backup_manager.py
+sudo chmod +x ~/Projects/mahavishnu/scripts/backup_manager.py
 
 # 3. Manually trigger backup
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 python -m mahavishnu.scripts.backup_manager --backup
 
 # 4. Verify backup
@@ -462,7 +462,7 @@ grep "rate limit" /var/log/mahavishnu/access.log | tail -50
 grep -E "bot|crawler|spider" /var/log/mahavishnu/access.log | tail -20
 
 # Run security scan
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 python monitoring/security_audit.py
 ```
 
@@ -545,7 +545,7 @@ lsof -i :8682  # Akosha
 
 ```bash
 # Session-Buddy SQLite
-cd /Users/les/Projects/session-buddy
+cd ~/Projects/session-buddy
 sqlite3 data/sessions.db ".tables"
 sqlite3 data/sessions.db "SELECT COUNT(*) FROM sessions"
 sqlite3 data/sessions.db "PRAGMA integrity_check"

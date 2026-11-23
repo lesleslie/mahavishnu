@@ -8,7 +8,7 @@ import, ``_main_cli.py`` comment block, this test), the wire-up is
 silently lost and the demo or launchd command is unreachable from the
 operator shell.
 
-Plan: ``/Users/les/.claude/plans/dazzling-waddling-ullman.md``
+Plan: ``~/.claude/plans/dazzling-waddling-ullman.md``
 """
 
 from __future__ import annotations

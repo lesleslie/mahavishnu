@@ -12,7 +12,7 @@ role: canonical
 **Owner:** mahavishnu core
 **Created:** 2026-11-05
 **Last updated:** 2026-11-05
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 ## Decision
 

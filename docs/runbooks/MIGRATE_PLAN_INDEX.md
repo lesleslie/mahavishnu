@@ -28,7 +28,7 @@ Confirm the durable key-value store is reachable and the legacy scanner
 produces a known-good PLAN_INDEX.md before touching anything.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run crackerjack docs validate --strict --pkg-path .
 # exit 0 ⇒ all frontmatter valid; proceed
 # exit 1 ⇒ file lists non-conforming files; fix and re-run
@@ -46,7 +46,7 @@ entire migration; the file is overwritten by step 4, so the only way
 to recover the pre-migration artifact is via this backup.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/backup_plan_index.py --keep-last 10
 # stdout ⇒ docs/plans/PLAN_INDEX.20260915T000000Z.backup
 # stderr ⇒ pruned: docs/plans/PLAN_INDEX.20260901T000000Z.backup (if any)
@@ -71,7 +71,7 @@ here means "don't write even if the store is reachable"). The bootstrap script
 defaults to audit-only when `--mcp-url` is omitted.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/bootstrap_plan_index.py --repo-root . --backup-index
 # stderr ⇒ bootstrap dry-run: scanned N files, built M records, skipped K (no frontmatter)
 # stdout ⇒ {"success": M, "errors_count": 0, "mode": "audit-only", ...}
@@ -89,7 +89,7 @@ Connect the bootstrap script to a live durable key-value store (port
 overwrites the same records with no duplicates.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/bootstrap_plan_index.py \
     --repo-root . \
     --mcp-url http://localhost:8683/mcp \
@@ -116,7 +116,7 @@ scanner) and the durable key-value records should describe the same set of files
 The three-way audit script surfaces drift.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/bootstrap_plan_index.py --repo-root . --mcp-url http://localhost:8683/mcp > /tmp/bootstrap.summary.json
 uv run python scripts/audit_plan_index.py --repo-root . --mcp-records /tmp/bootstrap.summary.json
 # exit 0 ⇒ consistent; proceed to step 5
@@ -137,7 +137,7 @@ If the audit fails, **STOP** — do not commit. Common causes:
 Commit the migration artifacts and verify the snapshot test passes.
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 git add scripts/bootstrap_plan_index.py \
         scripts/backup_plan_index.py \
         scripts/restore_plan_index_backup.py \
@@ -156,7 +156,7 @@ uv run pytest tests/integration/plan_index/test_render_matches_old_scanner.py -v
 If anything goes wrong after step 5, the rollback path is:
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run python scripts/restore_plan_index_backup.py --list
 # stdout ⇒ PLAN_INDEX.20260915T000000Z.backup
 # stdout ⇒ PLAN_INDEX.20260914T000000Z.backup

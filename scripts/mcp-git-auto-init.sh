@@ -21,7 +21,7 @@ auto_init_git_mcp() {
 
     # Priority 3: Search for git repos in common project locations
     if [[ -z "$target_dir" ]]; then
-        for proj_dir in "/Users/les/Projects"/*; do
+        for proj_dir in "${BODAI_PROJECTS_ROOT:-$HOME/Projects}"/*; do
             if [[ -d "$proj_dir/.git" ]]; then
                 target_dir="$proj_dir"
                 echo "$target_dir" > "$WORKING_DIR_FILE"

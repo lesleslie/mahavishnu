@@ -12,7 +12,7 @@ role: canonical
 **Owner:** bodai-orchestrator
 **Created:** 2026-09-10
 **Last updated:** 2026-09-10
-**Repo(s):** `/Users/les/Projects/mahavishnu`
+**Repo(s):** `~/Projects/mahavishnu`
 
 ## State — pick one
 

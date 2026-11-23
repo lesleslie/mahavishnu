@@ -51,7 +51,7 @@ def create_plugin_structure(base_dir: Path, categorization_file: Path):
 
 def main():
     """Main entry point."""
-    base_dir = Path("/Users/les/.claude")
+    base_dir = Path(Path.home() / ".claude")
     categorization_file = base_dir / "scripts/marketplace/agent-categorization.json"
 
     if not categorization_file.exists():

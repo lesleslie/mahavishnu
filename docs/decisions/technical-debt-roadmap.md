@@ -163,7 +163,7 @@ No need to short-circuit `report_results` — it already calls
 - **Severity**: LOW (works for the documented use case; confusing
   for anyone who reads the source)
 - **Location**: `scripts/agent_metadata_audit.py` line 150
-  (`agents_dir = "/Users/les/.claude/agents"`)
+  (`agents_dir = "~/.claude/agents"`)
 - **Effort**: XS
 - **Risk**: LOW
 - **Why it matters**: The script's `main()` hardcodes a *user's

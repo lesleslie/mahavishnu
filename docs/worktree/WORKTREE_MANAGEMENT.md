@@ -415,7 +415,7 @@ Worktree metadata in `settings/ecosystem.yaml`:
 
 ```yaml
 repos:
-  - path: "/Users/les/Projects/mahavishnu"
+  - path: "~/Projects/mahavishnu"
     nickname: "mahavishnu"
     role: "orchestrator"
     # Worktree-specific settings can be added here

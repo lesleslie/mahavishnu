@@ -19,7 +19,7 @@
 set -euo  # Exit on error
 
 # Configuration
-PROJECT_ROOT="/Users/les/Projects/mahavishnu"
+PROJECT_ROOT="${BODAI_PROJECTS_ROOT:-$HOME/Projects}/mahavishnu"
 VENV_PATH="$PROJECT_ROOT/.venv/bin/activate"
 LOG_DIR="$PROJECT_ROOT/logs"
 PID_DIR="$PROJECT_ROOT/run"

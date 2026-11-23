@@ -14,7 +14,7 @@ scope: "Shipped and wired. The archived source plan is retained for history only
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
 **Last updated:** 2026-11-22
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 > **Corrected 2026-11-22.** This entry said "Built: no", "Wired: no" and
 > "implementation pending Phase 2 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`".

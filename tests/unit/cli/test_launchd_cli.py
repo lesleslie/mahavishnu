@@ -127,12 +127,15 @@ def test_plist_label_matches_com_mcp_namespace() -> None:
 
 
 def test_user_home_interpolation_does_not_leak_token() -> None:
-    """After interpolation, the placeholder is gone and replaced with the
-    actual home path."""
-    out = launchd_cli._interpolate_user_paths("<str>%USER_HOME%/foo</str>")
+    """After interpolation, install tokens become machine-local paths."""
+    out = launchd_cli._interpolate_user_paths(
+        "<str>%USER_HOME%/foo</str><str>%REPO_ROOT%/bar</str>"
+    )
     home = str(Path.home())
-    assert "<str>%USER_HOME%/foo</str>" not in out
+    assert "%USER_HOME%" not in out
+    assert "%REPO_ROOT%" not in out
     assert f"<str>{home}/foo</str>" in out
+    assert f"<str>{launchd_cli.REPO_ROOT}/bar</str>" in out
 
 
 def test_program_arguments_match_wrapper_signature() -> None:
@@ -143,7 +146,7 @@ def test_program_arguments_match_wrapper_signature() -> None:
     arg-parser → exit 2 → KeepAlive.Crashed=true → restart storm. We
     pin the argv shape so a casual edit doesn't reintroduce the bug.
     """
-    text = launchd_cli._plist_template_text()
+    text = launchd_cli._interpolate_user_paths(launchd_cli._plist_template_text())
     # Find the array that wraps the wrapper invocation.
     start = text.index("<array>")
     end = text.index("</array>", start)

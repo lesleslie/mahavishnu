@@ -20,9 +20,9 @@ CLI exit codes:
 
 Usage::
 
-    cd /Users/les/Projects/mahavishnu && uv run python scripts/audit_top_tool_calls.py
+    cd ~/Projects/mahavishnu && uv run python scripts/audit_top_tool_calls.py
     # or with a custom limit:
-    cd /Users/les/Projects/mahavishnu && uv run python scripts/audit_top_tool_calls.py --limit 50
+    cd ~/Projects/mahavishnu && uv run python scripts/audit_top_tool_calls.py --limit 50
 """
 
 from __future__ import annotations

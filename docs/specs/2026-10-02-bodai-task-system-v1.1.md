@@ -708,7 +708,7 @@ ______________________________________________________________________
 - **Publisher** (`BodaiEventsPublisher`): §3 metrics + `/health` aggregated → 503 on unhealthy.
 - **Sweeper** (`TaskOrphanSweeper`): §3 metrics + `/health` aggregated → 503 on unhealthy.
 - **Skill file** (update on ship):
-  `/Users/les/Projects/session-buddy/session_buddy/mcp/skills_catalog/bodai-session-buddy-task-system.md` **(session-buddy repo)**:
+  `~/Projects/session-buddy/session_buddy/mcp/skills_catalog/bodai-session-buddy-task-system.md` **(session-buddy repo)**:
   - Replace "T12 visibility_public (currently hardcoded private)" note with
     "T12 fixed in v1.1; `visibility="public"` is supported."
   - Replace "events emitted to a no-op stub" wording with "events

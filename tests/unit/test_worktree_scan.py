@@ -183,14 +183,14 @@ class TestClassifyWorktreeTierBCD:
     def test_agent_dispatch_path_is_tier_b(self, monkeypatch):
         from mahavishnu.core import worktree_scan
 
-        # Pretend get_worktree_base_path returns /Users/les/worktrees
+        # Pretend get_worktree_base_path returns ~/worktrees
         monkeypatch.setattr(
             worktree_scan,
             "get_worktree_base_path",
-            lambda: Path("/Users/les/worktrees"),
+            lambda: Path(Path.home() / "worktrees"),
         )
         result = worktree_scan.classify_worktree(
-            worktree_path=Path("/Users/les/worktrees/agent-abc123"),
+            worktree_path=Path(Path.home() / "worktrees" / "agent-abc123"),
             branch="worktree-agent-abc123",
             age_days=2.0,
             is_dirty=False,

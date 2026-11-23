@@ -25,6 +25,12 @@ from __future__ import annotations
 import subprocess
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 @pytest.mark.req(["REQ-OSUB-A-001", "REQ-OSUB-A-002"])
@@ -49,8 +55,8 @@ def test_no_path_reads_or_writes_query_cache_l2() -> None:
             "-rn",
             "--exclude-dir=migrations",
             "query_cache_l2",
-            "/Users/les/Projects/session-buddy/session_buddy",
-            "/Users/les/Projects/akosha/akosha",
+            str(PROJECTS_ROOT / "session-buddy" / "session_buddy"),
+            str(PROJECTS_ROOT / "akosha" / "akosha"),
         ],
         capture_output=True,
         text=True,

@@ -22,7 +22,7 @@ existing worktree (silent-fallthrough leak).
 
 On 2026-08-26 a 5-way Phase 3 fanout (oneiric, session-buddy, akosha,
 crackerjack, mahavishnu) was dispatched from a session already inside
-`/Users/les/Projects/mahavishnu/.claude/worktrees/plan-a-review-fixes`.
+`~/Projects/mahavishnu/.claude/worktrees/plan-a-review-fixes`.
 The session's CWD was inherited by every child agent. When the agents
 attempted `EnterWorktree`, the tool refused ("Already in a worktree
 session") because Claude Code's per-session worktrees live under
@@ -35,7 +35,7 @@ self-reported `main_landed_locally: true` against pre-existing main
 commits while flagging every implementation boolean as false.
 
 A 2026-08-27 cleanup removed 16 abandoned worktrees created by a
-similar 2026-08-21 fanout — all in `/Users/les/Projects/`, none
+similar 2026-08-21 fanout — all in `~/Projects/`, none
 inside any `.claude/worktrees/`, all `ahead=0` on their branches.
 Same mechanism.
 

@@ -45,7 +45,9 @@ def fix_plugin_manifest(plugin_dir: Path):
 
 def main():
     """Fix all plugin manifests in dot-claude marketplace."""
-    marketplace_dir = Path("/Users/les/.claude/plugins/marketplaces/dot-claude/plugins")
+    marketplace_dir = Path(
+        Path.home() / ".claude" / "plugins" / "marketplaces" / "dot-claude" / "plugins"
+    )
 
     if not marketplace_dir.exists():
         print(f"❌ Marketplace directory not found: {marketplace_dir}")

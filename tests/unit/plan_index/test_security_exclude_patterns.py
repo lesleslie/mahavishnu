@@ -21,6 +21,12 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,7 +45,7 @@ def _script_supports_exclude_flags() -> bool:
         capture_output=True,
         text=True,
         check=False,
-        cwd="/Users/les/Projects/mahavishnu",
+        cwd=str(PROJECTS_ROOT / "mahavishnu"),
     )
     return "--exclude" in result.stdout
 
@@ -72,7 +78,7 @@ class TestExcludePattern:
             capture_output=True,
             text=True,
             check=False,
-            cwd="/Users/les/Projects/mahavishnu",
+            cwd=str(PROJECTS_ROOT / "mahavishnu"),
         )
         # Implementation must exit 0 or fail gracefully; the assertion is the
         # presence of the new CLI surface (Task 15 wires it).
@@ -98,6 +104,6 @@ class TestExcludePattern:
             capture_output=True,
             text=True,
             check=False,
-            cwd="/Users/les/Projects/mahavishnu",
+            cwd=str(PROJECTS_ROOT / "mahavishnu"),
         )
         assert result.returncode in (0, 1)

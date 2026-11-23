@@ -16,7 +16,7 @@ state_history:
 **Owner:** mahavishnu core
 **Created:** 2026-08-10
 **Last updated:** 2026-09-06
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 **Plan:** `docs/plans/2026-08-10-m-workflow-outcome.md`
 
 ## State — pick one

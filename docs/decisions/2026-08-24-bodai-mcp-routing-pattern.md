@@ -63,16 +63,16 @@ explicitly allowlisted in the audit script. `MINIMAX_API_HOST` in
 ### 2. MCP config lives in per-project `.mcp.json`, not global
 
 A project's MCP server list belongs in `<project>/.mcp.json`, not in
-`/Users/les/.claude/.mcp.json`. Claude Code loads project-local `.mcp.json`
+`~/.claude/.mcp.json`. Claude Code loads project-local `.mcp.json`
 files only when CWD is inside that project (or a descendant).
 
 **Current per-project assignments**:
 
 | Project | `.mcp.json` location | Servers |
 |---|---|---|
-| mahavishnu | `/Users/les/Projects/mahavishnu/.mcp.json` | akosha, crackerjack, oneiric, mahavishnu, session-buddy, minimax-coding-plan + project-noise (chart-antv, css, excalidraw, grafana, graphics, langsmith, mermaid, neo4j, penpot-api, pycharm) |
-| fastblocks | `/Users/les/Projects/fastblocks/.mcp.json` | crackerjack, mailgun, porkbun-dns, porkbun-domain, session-mgmt, splashstand |
-| splashstand | `/Users/les/Projects/splashstand/.mcp.json` | crackerjack, session-mgmt |
+| mahavishnu | `~/Projects/mahavishnu/.mcp.json` | akosha, crackerjack, oneiric, mahavishnu, session-buddy, minimax-coding-plan + project-noise (chart-antv, css, excalidraw, grafana, graphics, langsmith, mermaid, neo4j, penpot-api, pycharm) |
+| fastblocks | `~/Projects/fastblocks/.mcp.json` | crackerjack, mailgun, porkbun-dns, porkbun-domain, session-mgmt, splashstand |
+| splashstand | `~/Projects/splashstand/.mcp.json` | crackerjack, session-mgmt |
 
 **Rationale**: When working in fastblocks, you want fastblocks-stack
 servers loaded (mailgun, porkbun). When working in mahavishnu, you want
@@ -92,11 +92,11 @@ Agent files in `.claude/agents/` are loaded based on CWD. Therefore:
 
 - **fastblocks-stack agents** (`web-components-specialist`, `pwa-specialist`,
   `htmx-specialist`, `htmy-specialist`, `fastblocks-specialist`) live in
-  `/Users/les/Projects/fastblocks/.claude/agents/`
+  `~/Projects/fastblocks/.claude/agents/`
   *(Confirmed 2026-08-25: the move completed; none of these agents exist in
   `mahavishnu/.claude/agents/` anymore — see `docs/plans/2026-08-24-claude-env-audit-remediation.md` §4.)*
 - **Mahavishnu-orchestration agents** (everything currently in
-  `/Users/les/Projects/mahavishnu/.claude/agents/` minus the fastblocks
+  `~/Projects/mahavishnu/.claude/agents/` minus the fastblocks
   ones) live in mahavishnu's `.claude/agents/`
 - **splashstand inherits** fastblocks agents via splashstand CLAUDE.md
   referencing the fastblocks directory (splashstand is built on
@@ -122,7 +122,7 @@ For any Bodai-managed MCP server, package as a Claude Code plugin
 | Disable without delete | ❌ | ✅ toggle |
 | Cross-repo consistency | ❌ | ✅ one install |
 
-**Each `*-mcp` repo under `/Users/les/Projects/`** (akosha, oneiric,
+**Each `*-mcp` repo under `~/Projects/`** (akosha, oneiric,
 session-buddy, crackerjack, css-mcp, graphics-mcp, excalidraw-mcp,
 neo4j-mcp, mailgun-mcp, porkbun-dns-mcp, porkbun-domain-mcp, spline-mcp,
 synxis-crs-mcp, synxis-pms-mcp, unifi-mcp) is already self-contained —
@@ -160,7 +160,7 @@ with one `enabledPlugins: ["bodai-mcp-bundle@local"]`.
 Per-repo fix:
 
 ```bash
-cd /Users/les/Projects/<repo> && uv pip install --force-reinstall -e .
+cd ~/Projects/<repo> && uv pip install --force-reinstall -e .
 ```
 
 One commit per repo. Tracked as separate plan when ready.

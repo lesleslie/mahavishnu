@@ -25,6 +25,17 @@ import os
 import re
 import sys
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 from typing import Any, cast
 
 
@@ -183,9 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns process exit code."""
     argv = argv if argv is not None else sys.argv[1:]
 
-    roots = [Path(arg) for arg in argv] if argv else [Path("/Users/les/Projects")]
+    roots = [Path(arg) for arg in argv] if argv else [Path(PROJECTS_ROOT)]
     # Always include the global mahavishnu config (canonical "global")
-    canonical = Path("/Users/les/Projects/mahavishnu/.mcp.json")
+    canonical = Path(PROJECTS_ROOT / "mahavishnu" / ".mcp.json")
     if canonical.exists() and canonical not in roots:
         roots.append(canonical)
 

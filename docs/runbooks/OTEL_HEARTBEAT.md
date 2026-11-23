@@ -81,7 +81,7 @@ it has no series at all until its first miss. Absence of the series means
 The set of services being watched is **configuration**, not code:
 
 ```bash
-grep -A 8 'known_mcp_servers' /Users/les/Projects/akosha/settings/akosha.yaml
+grep -A 8 'known_mcp_servers' ~/Projects/akosha/settings/akosha.yaml
 ```
 
 As of 2026-10-28: `mahavishnu`, `akosha`, `session-buddy`, `oneiric`,
@@ -246,7 +246,7 @@ Every Bodai MCP server reports through one shared seam: `mcp_common`'s
 the producer-telemetry code, the service starts happily and emits nothing.
 
 ```bash
-/Users/les/Projects/mcp-common/.venv/bin/python -c \
+~/Projects/mcp-common/.venv/bin/python -c \
   "import mcp_common.server as s; print(s.__version__, hasattr(s, 'run_liveness_emitter'))"
 ```
 
@@ -402,7 +402,7 @@ P0-A cannot fire because there is no roster to miss.
 ### Diagnosis
 
 ```bash
-grep -A 8 'known_mcp_servers' /Users/les/Projects/akosha/settings/akosha.yaml
+grep -A 8 'known_mcp_servers' ~/Projects/akosha/settings/akosha.yaml
 ```
 
 The roster is read at **lifespan startup**. An empty roster means either the
@@ -411,7 +411,7 @@ readable.
 
 ```bash
 # Is the key present but empty, or absent entirely?
-grep -n -A 8 'known_mcp_servers' /Users/les/Projects/akosha/settings/akosha.yaml
+grep -n -A 8 'known_mcp_servers' ~/Projects/akosha/settings/akosha.yaml
 grep -i 'known_mcp_servers\|roster' ~/.local/state/mcp/logs/akosha.err | tail -10
 ```
 

@@ -4,6 +4,12 @@ import pytest
 from typer.testing import CliRunner
 
 from mahavishnu._main_cli import app
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +41,7 @@ class TestListReposCommand:
 
         assert result.exit_code == 0
         assert "All repositories:" in result.stdout
-        assert "/Users/les/Projects/mahavishnu" in result.stdout
+        assert str(PROJECTS_ROOT / "mahavishnu") in result.stdout
         # Should show all 24 repos
         assert "24" not in result.stdout or len(result.stdout.split("\n")) > 20
 
@@ -46,7 +52,7 @@ class TestListReposCommand:
 
         assert result.exit_code == 0
         assert "Repositories with role 'orchestrator':" in result.stdout
-        assert "/Users/les/Projects/mahavishnu" in result.stdout
+        assert str(PROJECTS_ROOT / "mahavishnu") in result.stdout
 
     def test_list_repos_by_tag(self):
         """Test listing repositories filtered by tag."""
@@ -158,7 +164,7 @@ class TestCLIIntegration:
         # Can filter repos to find the mahavishnu repo
         repos_result = runner.invoke(app, ["list-repos", "--role", "orchestrator"])
         assert repos_result.exit_code == 0
-        assert "/Users/les/Projects/mahavishnu" in repos_result.stdout
+        assert str(PROJECTS_ROOT / "mahavishnu") in repos_result.stdout
 
 
 class TestCLIErrorHandling:

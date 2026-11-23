@@ -13,14 +13,14 @@ The active ecosystem repos have substantial documentation drift. Most repos alre
 
 | Repo | Docs path | Total files | Markdown files | Archive files | Backup-like files |
 |---|---|---:|---:|---:|---:|
-| `mahavishnu` | `/Users/les/Projects/mahavishnu/docs` | 651 | 638 | 372 | 0 |
-| `crackerjack` | `/Users/les/Projects/crackerjack/docs` | 503 | 457 | 264 | 0 |
-| `session-buddy` | `/Users/les/Projects/session-buddy/docs` | 322 | 301 | 219 | 0 |
-| `oneiric` | `/Users/les/Projects/oneiric/docs` | 136 | 126 | 32 | 0 |
-| `mcp-common` | `/Users/les/Projects/mcp-common/docs` | 29 | 28 | 18 | 0 |
-| `mdinject` | `/Users/les/Projects/mdinject/docs` | 7 | 7 | 0 | 0 |
-| `akosha` | `/Users/les/Projects/akosha/docs` | 63 | 62 | 26 | 0 |
-| `legacy-mcp` | `/Users/les/Projects/legacy-mcp/docs` | 43 | 43 | 31 | 0 |
+| `mahavishnu` | `~/Projects/mahavishnu/docs` | 651 | 638 | 372 | 0 |
+| `crackerjack` | `~/Projects/crackerjack/docs` | 503 | 457 | 264 | 0 |
+| `session-buddy` | `~/Projects/session-buddy/docs` | 322 | 301 | 219 | 0 |
+| `oneiric` | `~/Projects/oneiric/docs` | 136 | 126 | 32 | 0 |
+| `mcp-common` | `~/Projects/mcp-common/docs` | 29 | 28 | 18 | 0 |
+| `mdinject` | `~/Projects/mdinject/docs` | 7 | 7 | 0 | 0 |
+| `akosha` | `~/Projects/akosha/docs` | 63 | 62 | 26 | 0 |
+| `legacy-mcp` | `~/Projects/legacy-mcp/docs` | 43 | 43 | 31 | 0 |
 
 ## Immediate Observations
 
@@ -86,16 +86,16 @@ Remaining handling:
 
 Created missing docs entrypoint/index files using `scripts/standardize_ecosystem_docs_structure.py --apply` after approval:
 
-- `/Users/les/Projects/crackerjack/docs/plans/PLAN_INDEX.md`
-- `/Users/les/Projects/session-buddy/docs/README.md`
-- `/Users/les/Projects/session-buddy/docs/plans/PLAN_INDEX.md`
-- `/Users/les/Projects/mcp-common/docs/README.md`
-- `/Users/les/Projects/mcp-common/docs/archive/README.md`
-- `/Users/les/Projects/mdinject/docs/README.md`
-- `/Users/les/Projects/akosha/docs/README.md`
-- `/Users/les/Projects/akosha/docs/archive/README.md`
-- `/Users/les/Projects/akosha/docs/plans/PLAN_INDEX.md`
-- `/Users/les/Projects/legacy-mcp/docs/README.md`
+- `~/Projects/crackerjack/docs/plans/PLAN_INDEX.md`
+- `~/Projects/session-buddy/docs/README.md`
+- `~/Projects/session-buddy/docs/plans/PLAN_INDEX.md`
+- `~/Projects/mcp-common/docs/README.md`
+- `~/Projects/mcp-common/docs/archive/README.md`
+- `~/Projects/mdinject/docs/README.md`
+- `~/Projects/akosha/docs/README.md`
+- `~/Projects/akosha/docs/archive/README.md`
+- `~/Projects/akosha/docs/plans/PLAN_INDEX.md`
+- `~/Projects/legacy-mcp/docs/README.md`
 
 The follow-up dry run reported no missing docs structure files.
 

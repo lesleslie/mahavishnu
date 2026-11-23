@@ -11,6 +11,12 @@ from mahavishnu.jot.events import (
     deserialize,
     serialize,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 def test_hlc_is_frozen() -> None:
@@ -124,10 +130,10 @@ def test_round_trip_preserves_all_fields() -> None:
         hlc=HLC(wall_ms=1757452800123, ctr=42, node="mac01a3f9"),
         text="complex text with [REDACTED:secret:abc12345]",
         ctx={
-            "cwd": "/Users/les/Projects/mahavishnu",
+            "cwd": str(PROJECTS_ROOT / "mahavishnu"),
             "session_id": "sess_xyz",
             "files": ["src/x.py", "tests/test_x.py"],
-            "env_repo": "/Users/les/Projects/mahavishnu",
+            "env_repo": str(PROJECTS_ROOT / "mahavishnu"),
             "env_branch": "main",
         },
         created_ms=1757452800123,

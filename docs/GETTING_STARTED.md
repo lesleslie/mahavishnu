@@ -250,9 +250,9 @@ mahavishnu list-repos
 
 ```
 All repositories:
-  - /Users/les/Projects/crackerjack (inspector)
-  - /Users/les/Projects/session-buddy (manager)
-  - /Users/les/Projects/mahavishnu (orchestrator)
+  - ~/Projects/crackerjack (inspector)
+  - ~/Projects/session-buddy (manager)
+  - ~/Projects/mahavishnu (orchestrator)
 ```
 
 ### Filter by Tag

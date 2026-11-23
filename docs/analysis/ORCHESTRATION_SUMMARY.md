@@ -35,7 +35,7 @@ SessionEnd Hook → "qwen session stop --project {project}"
 **How to Register**:
 ```bash
 # Create agent file
-cat > /Users/les/.claude/agents/fastblocks-architect.md <<'EOF'
+cat > ~/.claude/agents/fastblocks-architect.md <<'EOF'
 ---
 name: fastblocks-architect
 description: FastBlocks framework specialist

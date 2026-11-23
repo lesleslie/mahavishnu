@@ -8,9 +8,9 @@
   Removed by:   mahavishnu launchd prefect --uninstall
   Status:       mahavishnu launchd prefect status
 
-  Template uses %USER_HOME% as an explicit interpolation token so the
-  on-disk XML never carries literal '~' (launchd parses strictly).
-  Replace %USER_HOME% with the actual home path at install time.
+  Template uses explicit interpolation tokens so the on-disk XML never
+  carries literal '~' (launchd parses strictly). Replace %USER_HOME% and
+  %REPO_ROOT% with the actual home and checkout paths at install time.
 
   Kill switch: ``MAHAVISHNU_AUTOSTART_PREFECT=0`` in ~/.config/secrets.env
   prevents install() from running (handled by mahavishnu/cli/launchd_cli.py).
@@ -24,7 +24,7 @@
 		<key>LOG_LEVEL</key>
 		<string>INFO</string>
 		<key>PATH</key>
-		<string>/Users/les/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+		<string>%USER_HOME%/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
 		<key>PREFECT_API_URL</key>
 		<string>http://127.0.0.1:4200/api</string>
 		<key>PREFECT_HOME</key>
@@ -56,12 +56,12 @@
 	<string>Background</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/les/.local/state/mcp/scripts/launch_with_healthcheck.sh</string>
+		<string>%USER_HOME%/.local/state/mcp/scripts/launch_with_healthcheck.sh</string>
 		<string>http://127.0.0.1:4200/api/health</string>
 		<string>--timeout</string>
 		<string>30</string>
 		<string>--</string>
-		<string>%USER_HOME%/Projects/mahavishnu/.venv/bin/prefect</string>
+		<string>%REPO_ROOT%/.venv/bin/prefect</string>
 		<string>server</string>
 		<string>start</string>
 		<string>--host</string>
@@ -83,6 +83,6 @@
 	<key>ThrottleInterval</key>
 	<integer>30</integer>
 	<key>WorkingDirectory</key>
-	<string>/Users/les/Projects/mahavishnu</string>
+	<string>%REPO_ROOT%</string>
 </dict>
 </plist>

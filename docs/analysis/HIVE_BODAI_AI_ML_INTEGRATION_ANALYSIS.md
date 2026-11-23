@@ -1120,18 +1120,18 @@ class QualityGatedEvolutionPipeline:
 
 **Bodai Ecosystem:**
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py` - LLM and adapter configuration
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/statistical_router.py` - Statistical learning
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/routing_metrics.py` - Prometheus metrics
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` - Agent execution
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/agno_teams/manager.py` - Team management
-- `/Users/les/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py` - Embedding infrastructure
-- `/Users/les/Projects/mahavishnu/mahavishnu/pools/memory_aggregator.py` - Cross-pool memory
-- `/Users/les/Projects/mahavishnu/mahavishnu/pools/manager.py` - Pool orchestration
+- `~/Projects/mahavishnu/mahavishnu/core/config.py` - LLM and adapter configuration
+- `~/Projects/mahavishnu/mahavishnu/core/statistical_router.py` - Statistical learning
+- `~/Projects/mahavishnu/mahavishnu/core/routing_metrics.py` - Prometheus metrics
+- `~/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` - Agent execution
+- `~/Projects/mahavishnu/mahavishnu/engines/agno_teams/manager.py` - Team management
+- `~/Projects/mahavishnu/mahavishnu/ingesters/otel_ingester.py` - Embedding infrastructure
+- `~/Projects/mahavishnu/mahavishnu/pools/memory_aggregator.py` - Cross-pool memory
+- `~/Projects/mahavishnu/mahavishnu/pools/manager.py` - Pool orchestration
 
 **Session-Buddy Integration:**
 
-- `/Users/les/Projects/mahavishnu/docs/analysis/SESSION_BUDDY_STANDALONE_ANALYSIS.md` - Session-Buddy capabilities
+- `~/Projects/mahavishnu/docs/analysis/SESSION_BUDDY_STANDALONE_ANALYSIS.md` - Session-Buddy capabilities
 
 ---
 

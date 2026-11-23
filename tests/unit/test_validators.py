@@ -89,6 +89,12 @@ class TestPathValidator:
         assert len(validator.allowed_base_dirs) == 2
         assert all(isinstance(d, Path) for d in validator.allowed_base_dirs)
 
+    def test_initialization_expands_user_home_in_allowed_dirs(self):
+        """Configured ``~`` roots resolve to the operator's home."""
+        validator = PathValidator(allowed_base_dirs=["~/Projects"])
+
+        assert validator.allowed_base_dirs == [Path.home() / "Projects"]
+
     def test_initialization_with_strict_mode_false(self):
         """Test validator initialization with strict mode disabled."""
         validator = PathValidator(strict_mode=False)

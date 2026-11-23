@@ -35,7 +35,7 @@ The fleet carried three separate git-hook systems, and a **global**
 
 3. **The global directory.**
    `~/.git-hooks/pre-commit` held a license-deletion guard, selected
-   fleet-wide by `core.hooksPath=/Users/les/.git-hooks` in
+   fleet-wide by `core.hooksPath=~/.git-hooks` in
    `~/.gitconfig`.
 
 The global setting had two consequences nobody intended:
@@ -57,7 +57,7 @@ existed the whole time.
 Two commit-path costs were also hiding behind the same arrangement:
 
 - `scripts/audit_no_secrets_in_mcp.py` was called with **no arguments**,
-  and its default root is `/Users/les/Projects` — so every commit in
+  and its default root is `~/Projects` — so every commit in
   every repo recursively globbed the entire `~/Projects` tree.
   `Path.rglob` cannot prune directories, so the walk descended into
   every `.venv` and `node_modules` tree: **103 s per commit**.

@@ -14,8 +14,14 @@ import sys
 import pytest
 
 from scripts.regenerate_plan_index import build_parser
+from scripts.bodai_paths import resolve_projects_root
 
-REPO_ROOT = Path("/Users/les/Projects/mahavishnu")
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
+REPO_ROOT = Path(PROJECTS_ROOT / "mahavishnu")
 
 
 class TestParserWiring:

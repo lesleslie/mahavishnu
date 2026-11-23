@@ -14,6 +14,12 @@ from mahavishnu.core.worktree_providers.pre_migrate import (
     synthesize_handle,
 )
 from mahavishnu.core.worktree_providers.types import LocalWorktreeRef
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # ----- parse_porcelain -------------------------------------------------------
 
@@ -24,31 +30,23 @@ def test_parse_porcelain_empty() -> None:
 
 def test_parse_porcelain_single_worktree() -> None:
     output = (
-        "worktree /Users/les/worktrees/agent-abc\n"
-        "HEAD abc123\n"
-        "branch refs/heads/feature/auth\n"
+        'worktree ~/worktrees/agent-abc\nHEAD abc123\nbranch refs/heads/feature/auth\n'
     )
     entries = parse_porcelain(output)
     assert len(entries) == 1
-    assert entries[0]["worktree"] == "/Users/les/worktrees/agent-abc"
+    assert entries[0]["worktree"] == str(Path.home() / "worktrees" / "agent-abc")
     assert entries[0]["HEAD"] == "abc123"
     assert entries[0]["branch"] == "refs/heads/feature/auth"
 
 
 def test_parse_porcelain_multiple_worktrees() -> None:
     output = (
-        "worktree /Users/les/worktrees/agent-1\n"
-        "HEAD aaaa\n"
-        "branch refs/heads/main\n"
-        "\n"
-        "worktree /Users/les/worktrees/agent-2\n"
-        "HEAD bbbb\n"
-        "detached\n"
+        'worktree ~/worktrees/agent-1\nHEAD aaaa\nbranch refs/heads/main\n\nworktree ~/worktrees/agent-2\nHEAD bbbb\ndetached\n'
     )
     entries = parse_porcelain(output)
     assert len(entries) == 2
-    assert entries[0]["worktree"] == "/Users/les/worktrees/agent-1"
-    assert entries[1]["worktree"] == "/Users/les/worktrees/agent-2"
+    assert entries[0]["worktree"] == str(Path.home() / "worktrees" / "agent-1")
+    assert entries[1]["worktree"] == str(Path.home() / "worktrees" / "agent-2")
     assert "branch" not in entries[1]  # detached
     assert entries[1]["HEAD"] == "bbbb"
 
@@ -68,12 +66,12 @@ def test_parse_porcelain_strips_trailing_newline() -> None:
 
 
 def test_infer_repo_returns_leaf_basename() -> None:
-    assert infer_repo("/Users/les/worktrees/agent-abc123") == "agent-abc123"
-    assert infer_repo("/Users/les/worktrees/mahavishnu/feature-auth") == "feature-auth"
+    assert infer_repo(str(Path.home() / "worktrees" / "agent-abc123")) == "agent-abc123"
+    assert infer_repo(str(Path.home() / "worktrees" / "mahavishnu" / "feature-auth")) == "feature-auth"
 
 
 def test_infer_repo_handles_trailing_slash() -> None:
-    assert infer_repo("/Users/les/worktrees/agent-abc/") == "agent-abc"
+    assert infer_repo(str(Path.home() / "worktrees" / "agent-abc")) == "agent-abc"
 
 
 def test_infer_repo_handles_relative_path() -> None:
@@ -86,12 +84,12 @@ def test_infer_repo_handles_relative_path() -> None:
 
 def test_synthesize_handle_branch() -> None:
     entry = {
-        "worktree": "/Users/les/worktrees/mahavishnu/feature-auth",
+        "worktree": str(Path.home() / "worktrees" / "mahavishnu" / "feature-auth"),
         "HEAD": "abc123",
         "branch": "refs/heads/feature/auth",
     }
     p = Principal.from_uid(1000)
-    h = synthesize_handle("/Users/les/Projects/mahavishnu", entry, p)
+    h = synthesize_handle(str(PROJECTS_ROOT / "mahavishnu"), entry, p)
     assert h.principal == p
     assert h.branch == "feature/auth"
     assert h.base_ref == "abc123"
@@ -100,17 +98,17 @@ def test_synthesize_handle_branch() -> None:
     assert h.sha256 == ""  # lazy
     assert h.bytes_size == 0  # lazy
     assert isinstance(h.storage_ref, LocalWorktreeRef)
-    assert h.storage_ref.path == Path("/Users/les/worktrees/mahavishnu/feature-auth")
+    assert h.storage_ref.path == Path(Path.home() / "worktrees" / "mahavishnu" / "feature-auth")
 
 
 def test_synthesize_handle_detached() -> None:
     entry = {
-        "worktree": "/Users/les/worktrees/agent-abc",
+        "worktree": str(Path.home() / "worktrees" / "agent-abc"),
         "HEAD": "abcdef",
         # no 'branch' key — detached
     }
     h = synthesize_handle(
-        "/Users/les/Projects/mahavishnu", entry, Principal.from_uid(7)
+        str(PROJECTS_ROOT / "mahavishnu"), entry, Principal.from_uid(7)
     )
     assert h.branch == "detached-HEAD"
 
@@ -227,9 +225,9 @@ def test_pre_migration_discover_default_principal(tmp_path) -> None:
 def test_handle_to_jsonl_dict_roundtrip() -> None:
     p = Principal.from_uid(1000)
     h = synthesize_handle(
-        "/Users/les/Projects/mahavishnu",
+        str(PROJECTS_ROOT / "mahavishnu"),
         {
-            "worktree": "/Users/les/worktrees/mahavishnu/feature-auth",
+            "worktree": str(Path.home() / "worktrees" / "mahavishnu" / "feature-auth"),
             "HEAD": "abc123",
             "branch": "refs/heads/feature/auth",
         },
@@ -241,7 +239,7 @@ def test_handle_to_jsonl_dict_roundtrip() -> None:
     assert d["branch"] == "feature/auth"
     assert d["principal"]["uid"] == 1000
     assert isinstance(d["created_at"], str)
-    assert d["storage_ref"]["path"] == "/Users/les/worktrees/mahavishnu/feature-auth"
+    assert d["storage_ref"]["path"] == str(Path.home() / "worktrees" / "mahavishnu" / "feature-auth")
     assert d["provenance"] == "pre-v2-migration"
 
     # Path roundtrip via JSON
@@ -250,7 +248,7 @@ def test_handle_to_jsonl_dict_roundtrip() -> None:
     s = json.dumps(d)
     rt = json.loads(s)
     assert rt["repo"] == "mahavishnu"
-    assert rt["storage_ref"]["path"] == "/Users/les/worktrees/mahavishnu/feature-auth"
+    assert rt["storage_ref"]["path"] == str(Path.home() / "worktrees" / "mahavishnu" / "feature-auth")
     assert rt["provenance"] == "pre-v2-migration"
     assert rt["principal"]["uid"] == 1000
     assert rt["principal"]["name"] == "uid:1000"

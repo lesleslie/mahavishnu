@@ -29,9 +29,7 @@ except ImportError:
     class NotificationRoute:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             raise RuntimeError(
-                "oneiric is not importable; cannot construct NotificationRoute. "
-                "Run from /Users/les/Projects/mahavishnu (or any CWD where "
-                "the `oneiric` peer directory is on sys.path)."
+                "oneiric is not importable; cannot construct NotificationRoute. Run from ~/Projects/mahavishnu (or any CWD where the `oneiric` peer directory is on sys.path)."
             )
 
     class NotificationRouter:

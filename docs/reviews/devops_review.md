@@ -156,7 +156,7 @@ ______________________________________________________________________
 **Action:** Create comprehensive deployment architecture document addressing:
 
 ```yaml
-# /Users/les/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md
+# ~/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md
 production_deployment:
   option_a: "Docker Compose (small-scale production)"
     pros: ["Simple", "Low operational overhead", "Good for <10 repos"]
@@ -184,7 +184,7 @@ production_deployment:
 
 **Timeline:** Week 1-2 (during Phase 0 prototype)
 
-**Action:** Create `/Users/les/Projects/mahavishnu/docs/opensearch-operations.md`:
+**Action:** Create `~/Projects/mahavishnu/docs/opensearch-operations.md`:
 
 ```yaml
 opensearch_deployment:
@@ -235,7 +235,7 @@ backup_strategy:
 
 **Timeline:** Week 1-2 (Phase 0), complete by Week 13 (Phase 4)
 
-**Action:** Create `/Users/les/Projects/mahavishnu/docs/monitoring-implementation.md`:
+**Action:** Create `~/Projects/mahavishnu/docs/monitoring-implementation.md`:
 
 ```yaml
 observability_stack:
@@ -294,7 +294,7 @@ alerting_rules:
 
 **Timeline:** Week 2 (Phase 0)
 
-**Action:** Create `/Users/les/Projects/mahavishnu/docs/backup-disaster-recovery.md`:
+**Action:** Create `~/Projects/mahavishnu/docs/backup-disaster-recovery.md`:
 
 ```yaml
 backup_strategy:
@@ -351,7 +351,7 @@ testing:
 
 **Timeline:** Week 2 (Phase 0), review quarterly
 
-**Action:** Create `/Users/les/Projects/mahavishnu/docs/scalability-capacity-planning.md`:
+**Action:** Create `~/Projects/mahavishnu/docs/scalability-capacity-planning.md`:
 
 ```yaml
 scalability_strategy:
@@ -444,7 +444,7 @@ performance_tests:
 **Action:** Create environment-specific configuration files:
 
 ```yaml
-# /Users/les/Projects/mahavishnu/settings/development.yaml
+# ~/Projects/mahavishnu/settings/development.yaml
 server_name: "Mahavishnu Development"
 opensearch:
   host: localhost
@@ -452,7 +452,7 @@ opensearch:
   ssl: false
   log_level: DEBUG
 
-# /Users/les/Projects/mahavishnu/settings/staging.yaml
+# ~/Projects/mahavishnu/settings/staging.yaml
 server_name: "Mahavishnu Staging"
 opensearch:
   host: opensearch-staging.example.com
@@ -461,7 +461,7 @@ opensearch:
   verify_certs: true
   log_level: INFO
 
-# /Users/les/Projects/mahavishnu/settings/production.yaml
+# ~/Projects/mahavishnu/settings/production.yaml
 server_name: "Mahavishnu Production"
 opensearch:
   host: opensearch-prod.example.com
@@ -485,7 +485,7 @@ opensearch:
 **Action:** Address httpx version conflict:
 
 ```toml
-# /Users/les/Projects/mahavishnu/pyproject.toml
+# ~/Projects/mahavishnu/pyproject.toml
 [project.optional-dependencies]
 # Temporary workaround for httpx conflict
 llamaindex-workaround = [

@@ -13,8 +13,19 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import json
 from pathlib import Path
-import shutil
 import sys
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+import shutil
 
 
 class MigrationRunner:
@@ -156,11 +167,7 @@ class MigrationRunner:
             if not self.dry_run:
                 settings_path.write_text(json.dumps(settings, indent=2))
 
-        stub = (
-            "# Global Claude Code Configuration\n"
-            "# Primary configuration lives in the Mahavishnu project.\n"
-            "# See: /Users/les/Projects/mahavishnu/.claude/CLAUDE.md\n"
-        )
+        stub = "# Global Claude Code Configuration\n# Primary configuration lives in the Mahavishnu project.\n# See: ~/Projects/mahavishnu/.claude/CLAUDE.md\n"
         stub_path = self.source_claude / "CLAUDE.md"
         self._log(f"  Writing thin stub to {stub_path}")
         if not self.dry_run:
@@ -237,7 +244,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     home = Path.home()
-    project = Path("/Users/les/Projects/mahavishnu")
+    project = Path(PROJECTS_ROOT / "mahavishnu")
 
     if args.rollback:
         rollback(project, args.rollback)

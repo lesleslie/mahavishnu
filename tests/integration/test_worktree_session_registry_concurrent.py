@@ -19,6 +19,12 @@ from pathlib import Path
 import pytest
 
 from mahavishnu.core.worktree_session_registry import SessionWorktreeRegistry
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 def _child_register(args: tuple) -> None:
@@ -34,7 +40,7 @@ def _child_register(args: tuple) -> None:
         session_id_short=key,
         worktree_path=f"/tmp/wt-{key}",
         branch=f"worktree-agent-{key}",
-        repo_path="/Users/les/Projects/mahavishnu",
+        repo_path=str(PROJECTS_ROOT / "mahavishnu"),
         repo_nickname="mahavishnu",
         metadata={"hook_pid": pid},
     )

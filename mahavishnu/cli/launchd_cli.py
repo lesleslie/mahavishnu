@@ -35,9 +35,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import httpx2 as httpx
 import typer
+
+from mahavishnu.core.paths import (
+    interpolate_launchd_paths,
+    resolve_launchd_template,
+)
 
 # Module-level Typer apps. ``_main_cli.py`` registers the outer one as
 # ``mahavishnu launchd <sub>``; the inner ``launchd_prefect_app`` is added
@@ -63,16 +69,23 @@ launchd_app.add_typer(launchd_prefect_app)
 # ============================================================================
 
 
-# In-repo plist template. Interpolated with the user's $HOME at install time.
-PLIST_TEMPLATE_PATH = Path(
-    "/Users/les/Projects/mahavishnu/config/launchd/com.mcp.mahavishnu.prefect.plist"
+# In-repo plist template. Interpolated with the user's $HOME and this
+# checkout's root at install time.
+_CHECKOUT_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = (
+    _CHECKOUT_ROOT
+    if (_CHECKOUT_ROOT / "config").is_dir()
+    else Path(sys.prefix).resolve().parent
 )
+PLIST_TEMPLATE_PATH = resolve_launchd_template("com.mcp.mahavishnu.prefect.plist")
 # Where the live plist lands.
 LIVE_PLIST_DEST = Path(
     "~/Library/LaunchAgents/com.mcp.mahavishnu.prefect.plist"
 ).expanduser()
 # Path of the wrapper script that the plist invokes.
-WRAPPER_PATH = Path("/Users/les/.local/state/mcp/scripts/launch_with_healthcheck.sh")
+WRAPPER_PATH = Path(
+    Path.home() / ".local" / "state" / "mcp" / "scripts" / "launch_with_healthcheck.sh"
+)
 # Health URL for the wrapper to poll. Hit after ``prefect server start``.
 PREFECT_HEALTH_URL = "http://127.0.0.1:4200/api/health"
 # Plist label — matches the ``com.mcp.*`` convention (per
@@ -89,12 +102,8 @@ def _plist_template_text() -> str:
 
 
 def _interpolate_user_paths(text: str) -> str:
-    """Replace any ``%USER_HOME%`` tokens (and a couple bare ``~`` paths)
-    with the actual user home. The plist template uses an explicit
-    token to keep literal ``~`` out of the on-disk XML (which launchd
-    parses strictly)."""
-    home = str(Path.home())
-    return text.replace("%USER_HOME%", home)
+    """Render the plist's machine-specific tokens for this checkout."""
+    return interpolate_launchd_paths(text, repo_root=REPO_ROOT)
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess[str]:

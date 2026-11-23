@@ -65,7 +65,7 @@ mahavishnu worktree prune-merged --dry-run --json | jq '.candidates[].branch'
 grep worktree_prune_merged ~/.local/state/mahavishnu/audit.log | tail -10
 
 # Verify the worktree list shrank after a sweep
-git -C /Users/les/Projects/oneiric worktree list
+git -C ~/Projects/oneiric worktree list
 
 # Re-run after sweep to confirm idempotency
 mahavishnu worktree prune-merged --repo=oneiric --dry-run
@@ -141,7 +141,7 @@ resolved by `--repo <key>` and will be silently skipped when iterating.
 repos:
   - name: oneiric
     package: oneiric         # REQUIRED for prune-merged
-    path: /Users/les/Projects/oneiric
+    path: ~/Projects/oneiric
     nickname: oneiric
     nicknames: [oneiric]
     tags: [storage]
@@ -249,18 +249,18 @@ The branch is still on disk and can be re-attached:
 
 ```bash
 # Find the branch (it's still in `git branch -a`)
-git -C /Users/les/Projects/oneiric branch -a | grep <branch-name>
+git -C ~/Projects/oneiric branch -a | grep <branch-name>
 
 # Recreate the worktree pointing at the branch
-git -C /Users/les/Projects/oneiric worktree add <original-path> <branch-name>
+git -C ~/Projects/oneiric worktree add <original-path> <branch-name>
 ```
 
 If the branch was already deleted by a subsequent cleanup, reflog can recover
 the commits:
 
 ```bash
-git -C /Users/les/Projects/oneiric reflog | grep <branch-name>
-git -C /Users/les/Projects/oneiric branch <recovered-branch> <sha>
+git -C ~/Projects/oneiric reflog | grep <branch-name>
+git -C ~/Projects/oneiric branch <recovered-branch> <sha>
 ```
 
 ### Forced-dirty removal (backup created under ~/.local/share/...)
@@ -293,7 +293,7 @@ Run each phase in order. Stop and investigate if any phase fails.
 
 ```bash
 # Preview what would be removed (no filesystem mutation)
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv run --quiet mahavishnu worktree prune-merged --dry-run --json | head -100
 ```
 
@@ -359,7 +359,7 @@ plus 1 `worktree_prune_merged_success` event (the sweep-level roll-up).
 ### Phase 5: Spot-check the worktrees
 
 ```bash
-git -C /Users/les/Projects/oneiric worktree list
+git -C ~/Projects/oneiric worktree list
 ```
 
 **Expected output**: 5 fewer worktree entries than before Phase 3.

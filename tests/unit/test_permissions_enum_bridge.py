@@ -30,6 +30,12 @@ from mahavishnu.core.permissions import (
     Role,
     User,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 class _StubConfig:
@@ -77,7 +83,7 @@ async def test_admin_check_passes_mcp_common_read_string() -> None:
         value = "read"
 
     result = await rbac.check_permission(
-        "les", "/Users/les/Projects/mahavishnu", _MCPRead()
+        "les", str(PROJECTS_ROOT / "mahavishnu"), _MCPRead()
     )
     assert result is True, (
         "admin role must pass mcp_common 'read' check via string-value bridge"
@@ -95,7 +101,7 @@ async def test_admin_check_passes_project_local_read_repo() -> None:
     await rbac.create_user("les", roles=["admin"])
 
     result = await rbac.check_permission(
-        "les", "/Users/les/Projects/mahavishnu", Permission.READ_REPO
+        "les", str(PROJECTS_ROOT / "mahavishnu"), Permission.READ_REPO
     )
     assert result is True
 
@@ -109,7 +115,7 @@ async def test_unknown_user_is_denied() -> None:
     rbac = _make_rbac()
 
     result = await rbac.check_permission(
-        "ghost", "/Users/les/Projects/mahavishnu", Permission.READ_REPO
+        "ghost", str(PROJECTS_ROOT / "mahavishnu"), Permission.READ_REPO
     )
     assert result is False
 
@@ -127,7 +133,7 @@ async def test_viewer_role_denies_mcp_common_write() -> None:
     # Viewer grants: READ_REPO, LIST_WORKFLOWS, VIEW_WORKFLOW_STATUS
     # The mcp_common 'write' value is NOT in the viewer role.
     result = await rbac.check_permission(
-        "alice", "/Users/les/Projects/mahavishnu", "write"
+        "alice", str(PROJECTS_ROOT / "mahavishnu"), "write"
     )
     assert result is False, "viewer role must NOT pass mcp_common 'write' check"
 
@@ -148,7 +154,7 @@ async def test_viewer_role_passes_mcp_common_read() -> None:
     # mcp_common 'read' value — viewer has READ_REPO ('read_repo'),
     # which is a DIFFERENT string, so this should fail unless admin.
     result = await rbac.check_permission(
-        "bob", "/Users/les/Projects/mahavishnu", "read"
+        "bob", str(PROJECTS_ROOT / "mahavishnu"), "read"
     )
     assert result is False, (
         "viewer grants READ_REPO ('read_repo'), not mcp_common "

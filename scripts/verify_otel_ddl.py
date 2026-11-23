@@ -3,7 +3,7 @@
 
 Run from the oneiric venv so `duckdb` resolves to the substrate's own build:
 
-    /Users/les/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py
+    ~/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py
 
 Every assertion here corresponds to a line in
 docs/specs/2026-10-19-bodai-substrate-otel-v7.md §5.1a. The spec's footer

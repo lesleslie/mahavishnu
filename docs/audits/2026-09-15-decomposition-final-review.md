@@ -114,7 +114,7 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 
 **W2 [HIGH] — Oneiric OTel default URL has spaces around the colon (real bug).**
 
-- Spec R10 line 369 references `mahavishnu/settings/mahavishnu.yaml:144` with `persistence.postgres_url=""`, but the actual bug is in Oneiric at `/Users/les/Projects/oneiric/oneiric/adapters/observability/settings.py` line 9: `default="postgresql://postgres: postgres@localhost: 5432/otel"`.
+- Spec R10 line 369 references `mahavishnu/settings/mahavishnu.yaml:144` with `persistence.postgres_url=""`, but the actual bug is in Oneiric at `~/Projects/oneiric/oneiric/adapters/observability/settings.py` line 9: `default="postgresql://postgres: postgres@localhost: 5432/otel"`.
 - Verified: literal spaces around `:`, between `postgres` and `@`, and between `localhost` and `:`. Validators at line 50-51 only check `startswith("postgresql://")` — they don't strip whitespace, so the spaces would NOT be rejected by either Oneiric OR Mahavishnu's stricter validator (claim needs verification; see W3).
 - **Impact:** Operators who rely on the default `OTelStorageSettings()` get a Postgres URL with literal spaces, which Postgres then rejects. Confirm before Phase 5 task 8.
 - **Fix path:** Phase 10 task 3 Option A (fix the default literal) is the surgical fix; bundle into Phase 10 task 3 whichever default is locked in (B also keeps the default literal, so fix the default in either case).
@@ -130,7 +130,7 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 **W4 [HIGH] — `mcp_common.canonical_schemas`, `mcp_common.signing`, `mcp_common.traces` modules do NOT exist.**
 
 - Spec §4.11 + Phase 1.5 task 3 + Phase 4 task 2/4 reference `mcp_common.canonical_schemas.agent/skill` and `mcp_common.signing.skills_signer`. Plan Phase 12 refactors `mahavishnu/bodai_hook_bridge.py` to use `mcp_common.traces.endpoint_resolver`.
-- Verified `ls /Users/les/Projects/mcp-common/mcp_common/`: directories present include `apple_script, auth, backends, cli, clients, code_graph, config, fastmcp, health, interfaces, llm, parsing, profiles, prompting, schemas, security, server, testing, tools, ui, validation, websocket`. **No `canonical_schemas/`, no `signing/`, no `traces/`, no `discovery.py`, no `catalog.py`, no `health_tools.py` as separate from `health/`**.
+- Verified `ls ~/Projects/mcp-common/mcp_common/`: directories present include `apple_script, auth, backends, cli, clients, code_graph, config, fastmcp, health, interfaces, llm, parsing, profiles, prompting, schemas, security, server, testing, tools, ui, validation, websocket`. **No `canonical_schemas/`, no `signing/`, no `traces/`, no `discovery.py`, no `catalog.py`, no `health_tools.py` as separate from `health/`**.
 - **Impact:** Plan creates new packages that have no PR sequence. These are net-new modules that must be added to a `mcp-common` release before Phase 4 can ship.
 - **Fix path:** Update the Phase 1.5 / Phase 4 / Phase 12 plans to ADD a sub-task: "Cut `mcp-common` PR first (canonical_schemas, signing, traces, discovery, catalog, health_tools); publish dev tag; then Phase 1.5/4/12 picks up the tag."
 - **Owner:** Phase 1.5 + Phase 4 + Phase 12 (cross-cutting).
@@ -138,7 +138,7 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 **W5 [HIGH] — `mcp_common.tools.observed_tool_span` decorator module-path inconsistency.**
 
 - Phase 1 task 7 (spec line 514, plan Phase 1 task 7) says to implement `mcp_common.tools.observed_tool_span` decorator.
-- Verified `ls /Users/les/Projects/mcp-common/mcp_common/tools/`: directories/files include `__init__.py, descriptions.py, dispatch.py, mermaid_validator, profiles.py`. **`observed_tool_span.py` does not exist**; the decorator must be net-new.
+- Verified `ls ~/Projects/mcp-common/mcp_common/tools/`: directories/files include `__init__.py, descriptions.py, dispatch.py, mermaid_validator, profiles.py`. **`observed_tool_span.py` does not exist**; the decorator must be net-new.
 - Also: `dispatch.py` exists, but the canonical function the spec names (`apply_tool_profile`) is referenced in `profiles.py` line 103 / 110, not `dispatch.py`. Path inconsistency between spec/plan.
 - **Impact:** Phase 1 task 7 is net-new code in `mcp-common`; plan should clarify whether it's in `dispatch.py` (existing module) or `observed_tool_span.py` (new module). Pick one.
 - **Fix path:** Phase 1 plan's pre-flight should add "verify `mcp-common` release plan covers this." Plan can decide module path; either works if the function signature is consistent.
@@ -147,14 +147,14 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 **W6 [MEDIUM] — `HealthMonitor.record_invocation / set_entities_count / get_feed` primitives do NOT exist.**
 
 - Spec §4.8 / R9 line 1056 says these primitives must be added; Phase 1 task 1 step 1 (Spec creation) and task 6 (Extension) depend on them.
-- Verified `grep -rn "def record_invocation" /Users/les/Projects/oneiric/oneiric/runtime/`: 0 matches.
+- Verified `grep -rn "def record_invocation" ~/Projects/oneiric/oneiric/runtime/`: 0 matches.
 - **Impact:** Phase 1 task 6 is a true precondition; without it, Phase 1 task 8's e2e test ("/health returns 200 with 7 healthy feeds on warm startup") cannot construct feeds with non-zero `cycles_total` and read per-feed signals. This was a known R9 in the spec; the wiring verification confirms it's real.
 - **Fix path:** Phase 1 task 1 step 1 (the early task that adds the primitives) is real work; the plan + spec are accurate. Execution risk is bounded to the Phase 1 task 1 commit landing before task 6/8.
 - **Owner:** Phase 1 task 1.
 
 **W7 [MEDIUM] — `mahavishnu/settings/mahavishnu.yaml` reference path is correct (verified).**
 
-- Verified path is `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml` (one level up from `mahavishnu/`); spec's references (lines 140, 144, 304-307, 365-370) assume the right path. Plan Phase 1 task 10 + Phase 5 task 8 should grep here, not in `mahavishnu/settings/` (which does not exist).
+- Verified path is `~/Projects/mahavishnu/settings/mahavishnu.yaml` (one level up from `mahavishnu/`); spec's references (lines 140, 144, 304-307, 365-370) assume the right path. Plan Phase 1 task 10 + Phase 5 task 8 should grep here, not in `mahavishnu/settings/` (which does not exist).
 - **Impact:** Documentation fix only; path was already correct in spec but Bash checks against `mahavishnu/mahavishnu/settings/` would fail.
 - **Owner:** Bash checks only — no spec/plan change needed.
 
@@ -182,7 +182,7 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 
 **W11 [LOW] — `mcp-backend-wiring-discipline.md` is at `mahavishnu/docs/decisions/` not `~/docs/decisions/`.**
 
-- Spec §4.8 (paraphrased) and observability review report referenced `~/docs/decisions/mcp-backend-wiring-discipline.md`. Verified: file exists at `/Users/les/Projects/mahavishnu/docs/decisions/mcp-backend-wiring-discipline.md` (10,248 bytes; Sep 13). Doesn't exist at `~/docs/decisions/mcp-backend-wiring-discipline.md`.
+- Spec §4.8 (paraphrased) and observability review report referenced `~/docs/decisions/mcp-backend-wiring-discipline.md`. Verified: file exists at `~/Projects/mahavishnu/docs/decisions/mcp-backend-wiring-discipline.md` (10,248 bytes; Sep 13). Doesn't exist at `~/docs/decisions/mcp-backend-wiring-discipline.md`.
 - **Impact:** Doc-string references in spec/plan to the wiring-discipline file as the canonical contract for /health 503, per-feed signals, etc., point at the wrong path. The contract is the same; the path is just wrong.
 - **Fix path:** Update spec/plan to reference the correct path. Or (better) copy the file to `~/docs/decisions/` since the spec cites it as a project-spanning rule, not mahavishnu-specific.
 - **Owner:** Small text fixes in spec/plan.
@@ -190,7 +190,7 @@ Conducted following PATH A to verify the spec's assumptions about existing infra
 **W12 [LOW] — `oneiric/adapters/cache/persistent_kv.py` does NOT exist (Phase 6 net-new).**
 
 - Spec §5 Phase 6 task 1 + plan Phase 6 task 1 creates `oneiric/oneiric/adapters/cache/persistent_kv.py` (~443 LOC ported from the retired component's `mcp/kv_timeseries.py`).
-- Verified `ls /Users/les/Projects/oneiric/oneiric/adapters/cache/`: `__init__.py, __pycache__, memory.py, multitier.py, redis.py`. **`persistent_kv.py` does NOT exist.**
+- Verified `ls ~/Projects/oneiric/oneiric/adapters/cache/`: `__init__.py, __pycache__, memory.py, multitier.py, redis.py`. **`persistent_kv.py` does NOT exist.**
 - **Impact:** Phase 6 task 1 creates net-new adapter; same planning as W5. Plan/cross-repo coordination: cut Oneiric PR for the adapter, publish dev tag, then Phase 6 picks it up.
 - **Fix path:** Update Phase 6 plan to make the Oneiric PR cross-cutting coordination explicit.
 - **Owner:** Phase 6.

@@ -120,7 +120,7 @@ and `tests/unit/test_metrics_schema_extended.py` document the bug as
 "custom formula" / "expected behavior", but this is a real semantic defect
 that would silently mislead any consumer expecting textbook median.
 
-`grep -rn 'calculate_percentiles' /Users/les/Projects/mahavishnu/mahavishnu/`
+`grep -rn 'calculate_percentiles' ~/Projects/mahavishnu/mahavishnu/`
 confirms **no production callers** — zero blast radius.
 
 ## Action

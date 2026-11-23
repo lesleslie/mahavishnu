@@ -17,6 +17,12 @@ from mahavishnu.core.repo_models import (
     RepositoryManifest,
     RepositoryMetadata,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # ============================================================================
 # RepositoryMetadata Tests
@@ -75,7 +81,7 @@ class TestRepositoryCreation:
         repo = Repository(
             name="mahavishnu",
             package="mahavishnu",
-            path=Path("/Users/les/Projects/mahavishnu"),
+            path=Path(PROJECTS_ROOT / "mahavishnu"),
             nickname="vishnu",
             nicknames=["mv", "orchestrator"],
             role="orchestrator",

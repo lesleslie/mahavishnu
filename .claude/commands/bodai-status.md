@@ -46,7 +46,7 @@ from pathlib import Path
 async def _read_bus_envelopes() -> list:
     """One-shot read from the bus. Empty list on any failure (no errors propagated)."""
     repo_root = Path(
-        os.environ.get("CLAUDE_PROJECT_DIR") or "/Users/les/Projects/mahavishnu"
+        os.environ.get("CLAUDE_PROJECT_DIR") or str(Path.home() / "Projects" / "mahavishnu")
     )
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))

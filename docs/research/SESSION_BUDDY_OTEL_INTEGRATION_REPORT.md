@@ -38,7 +38,7 @@ Session-Buddy has extensive monitoring but **no OTel instrumentation**:
 
 #### **Workflow Metrics Engine**
 
-- **Location**: `/Users/les/Projects/session-buddy/session_buddy/core/workflow_metrics.py`
+- **Location**: `~/Projects/session-buddy/session_buddy/core/workflow_metrics.py`
 - **Purpose**: Track development velocity and quality trends
 - **Storage**: DuckDB database (`~/.claude/data/workflow_metrics.db`)
 - **Metrics Collected**:
@@ -69,7 +69,7 @@ SessionMetrics:
 
 #### **Usage Analytics Tracker**
 
-- **Location**: `/Users/les/Projects/session-buddy/session_buddy/analytics/usage_tracker.py`
+- **Location**: `~/Projects/session-buddy/session_buddy/analytics/usage_tracker.py`
 - **Purpose**: Adaptive result ranking based on user interaction patterns
 - **Tracking Data**:
 
@@ -96,7 +96,7 @@ ResultInteraction:
 
 #### **Application Monitoring**
 
-- **Location**: `/Users/les/Projects/session-buddy/session_buddy/app_monitor.py`
+- **Location**: `~/Projects/session-buddy/session_buddy/app_monitor.py`
 - **Purpose**: IDE activity tracking and browser documentation monitoring
 - **Features**:
   - File system monitoring via watchdog
@@ -122,7 +122,7 @@ Session-Buddy exposes monitoring via **MCP tools** (not OTel):
 
 #### **Workflow Metrics Tools**
 
-- **Location**: `/Users/les/Projects/session-buddy/session_buddy/mcp/tools/monitoring/workflow_metrics_tools.py`
+- **Location**: `~/Projects/session-buddy/session_buddy/mcp/tools/monitoring/workflow_metrics_tools.py`
 
 **Available MCP Tools**:
 
@@ -146,7 +146,7 @@ async def get_session_analytics(
 
 #### **Application Monitoring Tools**
 
-- **Location**: `/Users/les/Projects/session-buddy/session_buddy/mcp/tools/monitoring/monitoring_tools.py`
+- **Location**: `~/Projects/session-buddy/session_buddy/mcp/tools/monitoring/monitoring_tools.py`
 
 **Available MCP Tools**:
 
@@ -218,7 +218,7 @@ slow_query_threshold: 1.0
 
 - Session-Buddy uses Oneiric for configuration management
 - Oneiric has `otlp` monitoring adapter available but **not configured in Session-Buddy**
-- Reference: `/Users/les/Projects/session-buddy/docs/ONEIRIC_MCP_ANALYSIS.md` line 88
+- Reference: `~/Projects/session-buddy/docs/ONEIRIC_MCP_ANALYSIS.md` line 88
 
 ______________________________________________________________________
 
@@ -230,7 +230,7 @@ Mahavishnu has **complete OTel support** with OTLP export:
 
 #### **Core Observability Module**
 
-- **Location**: `/Users/les/Projects/mahavishnu/mahavishnu/core/observability.py`
+- **Location**: `~/Projects/mahavishnu/mahavishnu/core/observability.py`
 - **Implementation**: Full OpenTelemetry SDK with OTLP exporters
 
 **Key Components**:
@@ -1429,21 +1429,21 @@ ______________________________________________________________________
 
 **Session-Buddy Files**:
 
-- `/Users/les/Projects/session-buddy/session_buddy/core/workflow_metrics.py` - Workflow metrics engine
-- `/Users/les/Projects/session-buddy/session_buddy/analytics/usage_tracker.py` - Usage analytics
-- `/Users/les/Projects/session-buddy/session_buddy/app_monitor.py` - Application monitoring
-- `/Users/les/Projects/session-buddy/session_buddy/mcp/tools/monitoring/workflow_metrics_tools.py` - MCP tools
-- `/Users/les/Projects/session-buddy/session_buddy/mcp/tools/monitoring/monitoring_tools.py` - Monitoring MCP tools
-- `/Users/les/Projects/session-buddy/settings/session-buddy.yaml` - Configuration
-- `/Users/les/Projects/session-buddy/pyproject.toml` - Dependencies
+- `~/Projects/session-buddy/session_buddy/core/workflow_metrics.py` - Workflow metrics engine
+- `~/Projects/session-buddy/session_buddy/analytics/usage_tracker.py` - Usage analytics
+- `~/Projects/session-buddy/session_buddy/app_monitor.py` - Application monitoring
+- `~/Projects/session-buddy/session_buddy/mcp/tools/monitoring/workflow_metrics_tools.py` - MCP tools
+- `~/Projects/session-buddy/session_buddy/mcp/tools/monitoring/monitoring_tools.py` - Monitoring MCP tools
+- `~/Projects/session-buddy/settings/session-buddy.yaml` - Configuration
+- `~/Projects/session-buddy/pyproject.toml` - Dependencies
 
 **Mahavishnu Files**:
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/observability.py` - OTel implementation
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py` - Configuration
-- `/Users/les/Projects/mahavishnu/config/otel-collector-config.yaml` - OTel Collector config
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` - SB integration tools
-- `/Users/les/Projects/mahavishnu/pyproject.toml` - Dependencies
+- `~/Projects/mahavishnu/mahavishnu/core/observability.py` - OTel implementation
+- `~/Projects/mahavishnu/mahavishnu/core/config.py` - Configuration
+- `~/Projects/mahavishnu/config/otel-collector-config.yaml` - OTel Collector config
+- `~/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` - SB integration tools
+- `~/Projects/mahavishnu/pyproject.toml` - Dependencies
 
 ### 10.2 Documentation References
 

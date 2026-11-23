@@ -29,7 +29,19 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
 import yaml
+
 
 FENCE = re.compile(
     r"^(?P<indent>[ ]{0,3})```(?P<lang>[\w+-]*)\s*$\n(?P<body>.*?)^(?P=indent)```",
@@ -42,10 +54,10 @@ TOML_FILE = re.compile(r"(\S+\.toml)\b")
 TESTPATH = re.compile(r"tests/\S+?\.py")
 
 REPO_ROOTS = [
-    Path("/Users/les/Projects/mahavishnu"),
-    Path("/Users/les/Projects/akosha"),
-    Path("/Users/les/Projects/oneiric"),
-    Path("/Users/les/Projects/mcp-common"),
+    Path(PROJECTS_ROOT / "mahavishnu"),
+    Path(PROJECTS_ROOT / "akosha"),
+    Path(PROJECTS_ROOT / "oneiric"),
+    Path(PROJECTS_ROOT / "mcp-common"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -193,7 +205,7 @@ def tier2_paths(blocks: list[dict], plan_text: str) -> list[dict]:
             continue
         body = b["body"]
         cds = BASH_CD.findall(body)
-        roots = [Path(c) for c in cds if c.startswith("/Users/les/Projects/")]
+        roots = [Path(c) for c in cds if c.startswith(str(PROJECTS_ROOT))]
         targets = (
             set(PY_FILE.findall(body))
             | set(YAML_FILE.findall(body))
@@ -208,7 +220,7 @@ def tier2_paths(blocks: list[dict], plan_text: str) -> list[dict]:
             tail = t.split("/")[-1]
             if t in created or any(c.endswith("/" + tail) for c in created):
                 continue
-            if t.startswith("/Users/les/Projects/"):
+            if t.startswith(str(PROJECTS_ROOT)):
                 cand = [Path(t)]
             elif t.startswith("/"):
                 continue
@@ -228,10 +240,10 @@ def tier2_paths(blocks: list[dict], plan_text: str) -> list[dict]:
 def _repo_for_block(body: str) -> Path | None:
     """Infer which repo a block belongs to from its imports."""
     for pkg, root in (
-        ("akosha", "/Users/les/Projects/akosha"),
-        ("oneiric", "/Users/les/Projects/oneiric"),
-        ("mcp_common", "/Users/les/Projects/mcp-common"),
-        ("mahavishnu", "/Users/les/Projects/mahavishnu"),
+        ("akosha", str(PROJECTS_ROOT / "akosha")),
+        ("oneiric", str(PROJECTS_ROOT / "oneiric")),
+        ("mcp_common", str(PROJECTS_ROOT / "mcp-common")),
+        ("mahavishnu", str(PROJECTS_ROOT / "mahavishnu")),
     ):
         if re.search(rf"^\s*(?:from|import)\s+{re.escape(pkg)}\b", body, re.MULTILINE):
             return Path(root)

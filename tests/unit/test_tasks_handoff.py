@@ -36,6 +36,12 @@ from mahavishnu.mcp.tools.tasks_handoff import (
     WorkflowNotReturnedError,
     register_tasks_handoff_tools,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 pytestmark = pytest.mark.unit
 
@@ -569,7 +575,7 @@ class TestHandoffEnvelopes:
     def test_handoff_params_round_trips_through_pydantic(self) -> None:
         params = HandoffParams(
             timeout_seconds=30,
-            repo="/Users/les/Projects/mahavishnu",
+            repo=str(PROJECTS_ROOT / "mahavishnu"),
             idempotency_key="abc",
             extra_metadata={"foo": "bar", "n": 1},
         )

@@ -295,7 +295,7 @@ class DuckdbHotStore:
 
 ```bash
 # Run from the substrate's own venv so `duckdb` resolves to oneiric's build.
-/Users/les/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py
+~/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py
 ```
 
 **Current result:** `duckdb==2.0.0.dev2610192346`, **12 passed, 0 drift, 0 failed** (2026-10-20).
@@ -305,8 +305,8 @@ owned by oneiric, but the `duckdb` *library* is resolved by whichever process op
 file — and the receiver runs in akosha, whose lock pins **1.5.6**, not 2.0.0-dev:
 
 ```
-/Users/les/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py   # 2.0.0-dev
-/Users/les/Projects/akosha/.venv/bin/python  scripts/verify_otel_ddl.py  # 1.5.6
+~/Projects/oneiric/.venv/bin/python scripts/verify_otel_ddl.py   # 2.0.0-dev
+~/Projects/akosha/.venv/bin/python  scripts/verify_otel_ddl.py  # 1.5.6
 ```
 
 This is not pedantry: on 1.5.6, `DELETE ... .rowcount` returns **-1** where 2.0.0-dev returns

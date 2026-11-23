@@ -67,7 +67,7 @@
     },
     "pycharm": {
       "headers": {
-        "IJ_MCP_SERVER_PROJECT_PATH": "/Users/les/Projects/mahavishnu"
+        "IJ_MCP_SERVER_PROJECT_PATH": "${CLAUDE_PROJECT_DIR:-.}"
       },
       "type": "http",
       "url": "http://127.0.0.1:64462/stream"

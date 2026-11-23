@@ -29,7 +29,7 @@
 1. **Start the bridge server:**
 
    ```bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
    python scripts/duckdb_grafana_server.py --port 8080
    ```
 
@@ -96,7 +96,7 @@ The bridge server provides 17 pre-configured queries:
 
 ## Documentation
 
-- Full deployment report: `/Users/les/Projects/mahavishnu/GRAFANA_DASHBOARD_DEPLOYMENT.md`
-- Dashboard JSON: `/Users/les/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
-- Setup script: `/Users/les/Projects/mahavishnu/scripts/setup_learning_dashboard.sh`
-- Bridge server: `/Users/les/Projects/mahavishnu/scripts/duckdb_grafana_server.py`
+- Full deployment report: `~/Projects/mahavishnu/GRAFANA_DASHBOARD_DEPLOYMENT.md`
+- Dashboard JSON: `~/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
+- Setup script: `~/Projects/mahavishnu/scripts/setup_learning_dashboard.sh`
+- Bridge server: `~/Projects/mahavishnu/scripts/duckdb_grafana_server.py`

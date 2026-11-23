@@ -8,13 +8,13 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/les/Projects/mahavishnu/.venv/bin/mahavishnu</string>
+        <string>%REPO_ROOT%/.venv/bin/mahavishnu</string>
         <string>bifrost</string>
         <string>foreground</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/les/.config/bifrost</string>
+    <string>%USER_HOME%/.config/bifrost</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -29,9 +29,9 @@
         <key>BIFROST_LOG_STYLE</key>
         <string>json</string>
         <key>BIFROST_APP_DIR</key>
-        <string>/Users/les/.config/bifrost</string>
+        <string>%USER_HOME%/.config/bifrost</string>
         <key>BIFROST_READY_FILE</key>
-        <string>/Users/les/.local/state/mcp/ready/bifrost.ready</string>
+        <string>%USER_HOME%/.local/state/mcp/ready/bifrost.ready</string>
         <!-- Pinned transport (bifrost-http) version. Keep in sync with
              mahavishnu/bifrost/paths.py::BIFROST_TRANSPORT_VERSION; the CI
              guard test in tests/unit/test_bifrost_transport_version.py
@@ -58,9 +58,9 @@
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/les/.local/state/mcp/logs/bifrost.log</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/les/.local/state/mcp/logs/bifrost.err</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost.err</string>
 </dict>
 </plist>

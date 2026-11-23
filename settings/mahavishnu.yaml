@@ -22,7 +22,7 @@ repos_path: settings/ecosystem.yaml
 # PathValidator the rest of the codebase uses. The server's own checkout
 # is the default; this adds the sibling repositories the fleet merges.
 allowed_repo_paths:
-  - /Users/les/Projects
+  - ~/Projects
 
 # Concurrency settings
 max_concurrent_workflows: 10

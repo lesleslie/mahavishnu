@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import sys
+
 """
 Documentation Archival and Consolidation Script
 
@@ -11,11 +13,23 @@ Target: Reduce from ~615 docs to ~400 docs by archiving ~215 files.
 from collections import defaultdict
 from datetime import datetime, UTC
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 import re
 import shutil
 
+
 # Configuration
-PROJECT_ROOT = Path("/Users/les/Projects/mahavishnu")
+PROJECT_ROOT = Path(PROJECTS_ROOT / "mahavishnu")
 ARCHIVE_ROOT = PROJECT_ROOT / "docs" / "archive"
 DRY_RUN = False  # Set to True for dry run
 

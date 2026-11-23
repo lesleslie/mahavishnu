@@ -313,7 +313,7 @@ KV, semantic indices).
 ## Metrics (counted 2026-09-16)
 
 The same shape exists in `~/Library/LaunchAgents/` and
-`/Users/les/Projects/<component>/settings/`. All counts are
+`~/Projects/<component>/settings/`. All counts are
 operational (not code lines).
 
 ### Today (Option A status quo)

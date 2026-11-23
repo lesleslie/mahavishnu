@@ -12,7 +12,7 @@ role: canonical
 **Owner:** mahavishnu-orchestrator
 **Created:** 2026-09-06
 **Last updated:** 2026-09-06
-**Repo(s):** `/Users/les/Projects/flowscape/`, `/Users/les/Projects/scapy-mcp/`, `/Users/les/Projects/mahavishnu/`
+**Repo(s):** `~/Projects/flowscape/`, `~/Projects/scapy-mcp/`, `~/Projects/mahavishnu/`
 
 ## State — pick one
 

@@ -433,7 +433,7 @@ scrape_configs:
 ### 1. Start Monitoring Stack
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 docker-compose -f monitoring/docker-compose.yml up -d
 ```
 

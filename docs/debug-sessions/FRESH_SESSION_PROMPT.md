@@ -37,7 +37,7 @@ Debug why the official MCP client transport doesn't work while direct httpx does
 1. **Client transport** (in Mahavishnu's venv):
 
    ```
-   /Users/les/Projects/mahavishnu/.venv/lib/python3.13/site-packages/mcp/client/streamable_http.py
+   ~/Projects/mahavishnu/.venv/lib/python3.13/site-packages/mcp/client/streamable_http.py
    ```
 
    Specifically the `_maybe_extract_session_id_from_response()` method at line 173 and how the session_id is propagated.
@@ -45,7 +45,7 @@ Debug why the official MCP client transport doesn't work while direct httpx does
 2. **Server session manager** (in Akosha's venv):
 
    ```
-   /Users/les/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/server/streamable_http_manager.py
+   ~/Projects/akosha/.venv/lib/python3.13/site-packages/mcp/server/streamable_http_manager.py
    ```
 
    How it handles the initialize request and returns the session ID header.
@@ -53,7 +53,7 @@ Debug why the official MCP client transport doesn't work while direct httpx does
 3. **Mahavishnu client**:
 
    ```
-   /Users/les/Projects/mahavishnu/mahavishnu/mcp/bodai_component_client.py
+   ~/Projects/mahavishnu/mahavishnu/mcp/bodai_component_client.py
    ```
 
    The client code (this works with direct httpx, so focus on the MCP client library integration).
@@ -108,7 +108,7 @@ The `streamable_http_client()` yields `(read_stream, write_stream, get_session_i
 
 ### Environment
 
-- Mahavishnu venv: `/Users/les/Projects/mahavishnu/.venv`
+- Mahavishnu venv: `~/Projects/mahavishnu/.venv`
 - Akosha MCP server: running on port 8682 (PID 33399 and 22501)
 - mcp 1.27.1, fastmcp 3.3.1
 
@@ -134,4 +134,4 @@ ______________________________________________________________________
 ## Notes
 
 The detailed debug session is documented at:
-`/Users/les/Projects/mahavishnu/docs/debug-sessions/2026-05-25-bodai-component-mcp-debug.md`
+`~/Projects/mahavishnu/docs/debug-sessions/2026-05-25-bodai-component-mcp-debug.md`

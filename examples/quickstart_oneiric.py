@@ -6,7 +6,7 @@ adapter registry integration in Mahavishnu.
 
 Prerequisites:
 1. Oneiric MCP server running on port 8681
-   cd /Users/les/Projects/oneiric
+   cd ~/Projects/oneiric
    uv run oneiric mcp start
 
 2. Mahavishnu configured with oneiric_mcp.enabled=true
@@ -64,7 +64,7 @@ async def main():
             print()
             print("Troubleshooting:")
             print("  1. Ensure the Oneiric MCP server is running:")
-            print("     cd /Users/les/Projects/oneiric")
+            print("     cd ~/Projects/oneiric")
             print("     uv run oneiric mcp start")
             print()
             print("  2. Check port is correct:")

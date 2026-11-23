@@ -20,13 +20,13 @@ The Mahavishnu pool infrastructure provides a solid foundation for executing Hiv
 
 ### 1.2 Key Infrastructure Components
 
-**PoolManager** (`/Users/les/Projects/mahavishnu/mahavishnu/pools/manager.py`):
+**PoolManager** (`~/Projects/mahavishnu/mahavishnu/pools/manager.py`):
 - O(log n) heap-based routing via `_get_least_loaded_pool()`
 - Concurrent collection with `asyncio.gather()` for 10x performance
 - 4 routing strategies: `ROUND_ROBIN`, `LEAST_LOADED`, `RANDOM`, `AFFINITY`
 - Message bus for inter-pool communication
 
-**BasePool Interface** (`/Users/les/Projects/mahavishnu/mahavishnu/pools/base.py`):
+**BasePool Interface** (`~/Projects/mahavishnu/mahavishnu/pools/base.py`):
 ```python
 class BasePool(ABC):
     async def start(self) -> str
@@ -39,14 +39,14 @@ class BasePool(ABC):
     async def stop(self) -> None
 ```
 
-**WorkerManager** (`/Users/les/Projects/mahavishnu/mahavishnu/workers/manager.py`):
+**WorkerManager** (`~/Projects/mahavishnu/mahavishnu/workers/manager.py`):
 - Worker types: `terminal-qwen`, `terminal-claude`, `container-executor`
 - Semaphore-based concurrency control (`max_concurrent: int`)
 - Batch execution with concurrent `asyncio.gather()`
 
 ### 1.3 Dependency Graph System
 
-**Existing Implementation** (`/Users/les/Projects/mahavishnu/mahavishnu/core/dependency_graph.py`):
+**Existing Implementation** (`~/Projects/mahavishnu/mahavishnu/core/dependency_graph.py`):
 
 ```python
 class DependencyGraph:
@@ -80,7 +80,7 @@ class DependencyGraph:
 
 ### 1.4 WebSocket Infrastructure
 
-**MahavishnuWebSocketServer** (`/Users/les/Projects/mahavishnu/mahavishnu/websocket/server.py`):
+**MahavishnuWebSocketServer** (`~/Projects/mahavishnu/mahavishnu/websocket/server.py`):
 
 ```python
 class MahavishnuWebSocketServer(WebSocketServer):
@@ -107,7 +107,7 @@ class MahavishnuWebSocketServer(WebSocketServer):
 
 ### 1.5 Memory Aggregation
 
-**MemoryAggregator** (`/Users/les/Projects/mahavishnu/mahavishnu/pools/memory_aggregator.py`):
+**MemoryAggregator** (`~/Projects/mahavishnu/mahavishnu/pools/memory_aggregator.py`):
 
 ```python
 class MemoryAggregator:
@@ -259,7 +259,7 @@ def select_pool_for_node(node: HiveNode) -> str:
 ### 4.2 Core Implementation Classes
 
 ```python
-# File: /Users/les/Projects/mahavishnu/mahavishnu/hive/graph_parser.py
+# File: ~/Projects/mahavishnu/mahavishnu/hive/graph_parser.py
 
 from pydantic import BaseModel
 from typing import Any
@@ -326,7 +326,7 @@ class GraphParser:
 ```
 
 ```python
-# File: /Users/les/Projects/mahavishnu/mahavishnu/hive/graph_compiler.py
+# File: ~/Projects/mahavishnu/mahavishnu/hive/graph_compiler.py
 
 from mahavishnu.core.dependency_graph import (
     DependencyGraph,
@@ -378,7 +378,7 @@ class GraphCompiler:
 ```
 
 ```python
-# File: /Users/les/Projects/mahavishnu/mahavishnu/hive/execution_planner.py
+# File: ~/Projects/mahavishnu/mahavishnu/hive/execution_planner.py
 
 from dataclasses import dataclass
 from typing import Any
@@ -444,7 +444,7 @@ class ExecutionPlanner:
 ```
 
 ```python
-# File: /Users/les/Projects/mahavishnu/mahavishnu/hive/graph_executor.py
+# File: ~/Projects/mahavishnu/mahavishnu/hive/graph_executor.py
 
 import asyncio
 from typing import Any
@@ -801,7 +801,7 @@ class GraphEvolutionManager:
 ### 6.1 Graph Submission Endpoint
 
 ```python
-# File: /Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/hive_tools.py
+# File: ~/Projects/mahavishnu/mahavishnu/mcp/tools/hive_tools.py
 
 from fastmcp import FastMCP
 from pydantic import BaseModel

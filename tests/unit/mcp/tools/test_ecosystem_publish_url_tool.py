@@ -22,6 +22,12 @@ from mahavishnu.mcp.tools.ecosystem_publish_url_tool import (
     _resolve_ecosystem_path,
     register,
 )
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 pytestmark = pytest.mark.unit
 
@@ -37,21 +43,7 @@ def ecosystem_yaml(tmp_path: Path) -> Path:
     p = tmp_path / "settings" / "ecosystem.yaml"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(
-        """\
-repos:
-  - name: example-project
-    package: example-project
-    path: /Users/les/Projects/example-project
-    publish:
-      url: https://gitlab.com/api/v4/projects/12345/packages/pypi/upload
-      token_env: GITLAB_PERSONAL_ACCESS_TOKEN
-  - name: crackerjack
-    package: crackerjack
-    path: /Users/les/Projects/crackerjack
-    publish:
-      url: null
-      token_env: null
-""",
+        'repos:\n  - name: example-project\n    package: example-project\n    path: ~/Projects/example-project\n    publish:\n      url: https://gitlab.com/api/v4/projects/12345/packages/pypi/upload\n      token_env: GITLAB_PERSONAL_ACCESS_TOKEN\n  - name: crackerjack\n    package: crackerjack\n    path: ~/Projects/crackerjack\n    publish:\n      url: null\n      token_env: null\n',
     )
     return p
 
@@ -125,7 +117,7 @@ class TestLoadPublishUrl:
         ecosystem_env: None,
         ecosystem_yaml: Path,
     ) -> None:
-        repo_path = str(Path("/Users/les/Projects/example-project"))
+        repo_path = str(Path(PROJECTS_ROOT / "example-project"))
         # When the path resolves identically, the entry matches.
         # We use the actual entry path so resolve() yields equality.
         actual = _load_publish_url(repo_path)
@@ -149,7 +141,7 @@ class TestLoadPublishUrl:
     ) -> None:
         """Crackerjack entry has ``publish.url: null`` → return ``None``
         so the client falls through to public PyPI."""
-        repo_path = str(Path("/Users/les/Projects/crackerjack"))
+        repo_path = str(Path(PROJECTS_ROOT / "crackerjack"))
         assert _load_publish_url(repo_path) is None
 
     def test_returns_none_when_ecosystem_missing(
@@ -161,7 +153,7 @@ class TestLoadPublishUrl:
         defaults to public PyPI)."""
         monkeypatch.delenv("MAHAVISHNU_ECOSYSTEM_PATH", raising=False)
         monkeypatch.chdir(tmp_path)  # tmp_path has no settings/ecosystem.yaml
-        assert _load_publish_url("/Users/les/Projects/example-project") is None
+        assert _load_publish_url(str(PROJECTS_ROOT / "example-project")) is None
 
     def test_returns_none_on_malformed_yaml(
         self,
@@ -173,7 +165,7 @@ class TestLoadPublishUrl:
         bad = tmp_path / "ecosystem.yaml"
         bad.write_text(":\n  - this is: invalid: yaml: [")
         monkeypatch.setenv("MAHAVISHNU_ECOSYSTEM_PATH", str(bad))
-        assert _load_publish_url("/Users/les/Projects/example-project") is None
+        assert _load_publish_url(str(PROJECTS_ROOT / "example-project")) is None
 
     def test_returns_none_when_repos_field_missing(
         self,
@@ -185,7 +177,7 @@ class TestLoadPublishUrl:
         no_repos = tmp_path / "ecosystem.yaml"
         no_repos.write_text("settings:\n  log_level: INFO\n")
         monkeypatch.setenv("MAHAVISHNU_ECOSYSTEM_PATH", str(no_repos))
-        assert _load_publish_url("/Users/les/Projects/example-project") is None
+        assert _load_publish_url(str(PROJECTS_ROOT / "example-project")) is None
 
     def test_path_match_is_resolved_both_sides(
         self,

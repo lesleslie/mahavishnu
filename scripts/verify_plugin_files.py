@@ -36,7 +36,9 @@ def verify_plugin(plugin_dir: Path):
 
 def main():
     """Verify all plugins in dot-claude marketplace."""
-    marketplace_dir = Path("/Users/les/.claude/plugins/marketplaces/dot-claude/plugins")
+    marketplace_dir = Path(
+        Path.home() / ".claude" / "plugins" / "marketplaces" / "dot-claude" / "plugins"
+    )
 
     print("🔍 Verifying plugin agent files...\n")
 

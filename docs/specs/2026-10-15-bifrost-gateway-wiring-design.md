@@ -144,7 +144,7 @@ $ curl -sS http://localhost:8471/health
 {"components":{"db_pings":"ok"},"status":"ok"}
 ```
 
-Log `/Users/les/.local/state/mcp/logs/bifrost.log` (~24 MB, growing). Ready file `/Users/les/.local/state/mcp/ready/bifrost.ready` is 0 bytes (launcher's readiness probe never wrote it — separate issue tracked in followups). `caller_id` field appears 0 times in the log → no `BifrostGatewayRequest` envelope has ever been sent to this gateway.
+Log `~/.local/state/mcp/logs/bifrost.log` (~24 MB, growing). Ready file `~/.local/state/mcp/ready/bifrost.ready` is 0 bytes (launcher's readiness probe never wrote it — separate issue tracked in followups). `caller_id` field appears 0 times in the log → no `BifrostGatewayRequest` envelope has ever been sent to this gateway.
 
 ### 4.2 Zero production consumers of `mahavishnu/llm_gateway/`
 
@@ -158,7 +158,7 @@ Only `tests/unit/test_llm_gateway_client.py` and `tests/unit/test_llm_gateway_co
 
 ### 4.3 Surviving mahavishnu LLM-calling surface (post-Plan v3 Phase 4.5b)
 
-`grep -rn "OpenAI\|Anthropic\|anthropic\.com\|api\.minimax\.io\|base_url\|api_key" /Users/les/Projects/mahavishnu/mahavishnu/`:
+`grep -rn "OpenAI\|Anthropic\|anthropic\.com\|api\.minimax\.io\|base_url\|api_key" ~/Projects/mahavishnu/mahavishnu/`:
 
 - `mahavishnu/engines/agno_adapter_impl.py:177-216` — `_create_openai_model(self, model_id: str) -> Any` constructs `OpenAIChat(id=…, api_key=…, temperature=…, max_tokens=…)`; `_create_anthropic_model(self, model_id: str) -> Any` constructs `Claude(id=…, api_key=…, temperature=…, max_tokens=…)`. **No `base_url=` or `default_headers=` parameter is currently passed** (mcp-common `ProviderConfig` lacks `extra_headers`; Phase B coordinates an mcp-common PR or scopes to `base_url`-only rewriting + caller_id logging). All four factory methods share the `(self, model_id: str)` signature; dispatch via `getattr(self, factory_name)(model_id)`. Adding a second `settings` parameter would change the contract for all four factories.
 - `mahavishnu/engines/agno_adapter_impl.py:240-262` — `_create_minimax_model` constructs an OpenAI chat with `base_url=self.config.base_url or "https://api.minimax.io/v1"`. This is the **one** place in the Agno adapter that already passes `base_url=`.
@@ -908,9 +908,9 @@ The `route-think` (priority 10), `route-long-context` (priority 20), `route-web-
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/les/Library/Logs/llama-server.log</string>
+    <string>%USER_HOME%/Library/Logs/llama-server.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/les/Library/Logs/llama-server.err.log</string>
+    <string>%USER_HOME%/Library/Logs/llama-server.err.log</string>
 </dict>
 </plist>
 ```

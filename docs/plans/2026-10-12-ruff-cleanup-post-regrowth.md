@@ -90,7 +90,7 @@ mechanical enough that it gets its own plan
 Re-measured 2026-11-22 with the plan's own command, unchanged:
 
 ```
-cd /Users/les/Projects && /Users/les/Projects/mahavishnu/.venv/bin/ruff check \
+cd ~/Projects && ~/Projects/mahavishnu/.venv/bin/ruff check \
   mahavishnu/ oneiric/ session-buddy/ akosha/ crackerjack/ mcp-common/ \
   --select "BLE001,RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005" \
   --statistics

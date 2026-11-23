@@ -24,8 +24,10 @@ assignments = {
 
 def copy_agents_to_plugins():
     """Copy agent files to appropriate plugin directories."""
-    main_agents_dir = Path("/Users/les/.claude/agents")
-    plugins_base = Path("/Users/les/.claude/plugins/marketplaces/dot-claude/plugins")
+    main_agents_dir = Path(Path.home() / ".claude" / "agents")
+    plugins_base = Path(
+        Path.home() / ".claude" / "plugins" / "marketplaces" / "dot-claude" / "plugins"
+    )
 
     print("📦 Copying agents to plugins...\n")
 

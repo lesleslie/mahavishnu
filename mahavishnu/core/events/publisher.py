@@ -18,7 +18,7 @@ try:
 except ImportError:
     # Fallback so the `mahavishnu` CLI can start from any CWD (e.g. the
     # post-commit hook in any Bodai repo). The oneiric peer-directory
-    # resolution only works when CWD is /Users/les/Projects/mahavishnu.
+    # resolution only works when CWD is ~/Projects/mahavishnu.
     # See `core/events/__init__.py` module docstring for the contract.
     from logging import (
         getLogger as get_logger,  # noqa: N813 — oneiric exposes get_logger; fallback keeps snake_case binding

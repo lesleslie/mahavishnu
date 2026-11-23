@@ -12,7 +12,7 @@ role: canonical
 **Owner:** mahavishnu core
 **Created:** 2026-08-10
 **Last updated:** 2026-08-10
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 **Plan:** `docs/plans/2026-08-10-m-webhook-durable.md`
 
 ## State — pick one

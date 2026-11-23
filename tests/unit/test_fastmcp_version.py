@@ -17,6 +17,12 @@ from pathlib import Path
 import re
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 def _read_pyproject_pin() -> str:
@@ -85,7 +91,7 @@ class TestFastMCPVersion:
         from pathlib import Path
         import sys
 
-        src = Path("/Users/les/Projects/mcp-common")
+        src = Path(PROJECTS_ROOT / "mcp-common")
         assert src.is_dir(), f"mcp-common source tree not found at {src}"
         src_str = str(src)
         path_was_first = sys.path[0] == src_str

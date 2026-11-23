@@ -14,11 +14,11 @@ Complete guide to OpenTelemetry and observability in Mahavishnu.
 
 ```bash
 # Option 1: Standalone test stack (fastest)
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 ./quickstart.sh
 
 # Option 2: Full Mahavishnu stack
-docker-compose -f /Users/les/Projects/mahavishnu/docker-compose.buildpacks.yml up -d
+docker-compose -f ~/Projects/mahavishnu/docker-compose.buildpacks.yml up -d
 
 # Send test telemetry
 python python-otlp-client.py --endpoint http://localhost:4317 --service test-app
@@ -174,17 +174,17 @@ python python-otlp-client.py --endpoint http://localhost:4321 --source qwen --ai
 
 ```bash
 # Full Mahavishnu stack
-docker-compose -f /Users/les/Projects/mahavishnu/docker-compose.buildpacks.yml up -d
+docker-compose -f ~/Projects/mahavishnu/docker-compose.buildpacks.yml up -d
 
 # Standalone test stack
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 docker-compose -f docker-compose.otlp.yml up -d
 ```
 
 ### Send Test Telemetry
 
 ```bash
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 
 # All sources
 python python-otlp-client.py --endpoint http://localhost:4317 --service test-app
@@ -208,7 +208,7 @@ python python-otlp-client.py --endpoint http://localhost:4321 --source qwen --ai
 ### Health Check
 
 ```bash
-cd /Users/les/Projects/mahavishnu/config/clients
+cd ~/Projects/mahavishnu/config/clients
 ./diagnose.sh
 ```
 

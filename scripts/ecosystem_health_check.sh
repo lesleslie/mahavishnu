@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="/Users/les/Projects/mahavishnu"
-BODAI_DIR="/Users/les/Projects/bodai"
+ROOT_DIR="${BODAI_PROJECTS_ROOT:-$HOME/Projects}/mahavishnu"
+BODAI_DIR="${BODAI_PROJECTS_ROOT:-$HOME/Projects}/bodai"
 
 failures=0
 

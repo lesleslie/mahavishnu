@@ -12,7 +12,7 @@ role: deferred
 **Owner:** bodai-orchestrator
 **Created:** 2026-09-10
 **Last updated:** 2026-09-10
-**Repo(s):** `/Users/les/Projects/mahavishnu`, `/Users/les/Projects/akosha`, `/Users/les/Projects/session-buddy`
+**Repo(s):** `~/Projects/mahavishnu`, `~/Projects/akosha`, `~/Projects/session-buddy`
 
 ## State — pick one
 

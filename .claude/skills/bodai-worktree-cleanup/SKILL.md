@@ -38,7 +38,7 @@ operator can decide what to remove — the skill itself does NOT auto-remove.
 python -m mahavishnu.worktree_cli scan --repo=ALL --format=text
 
 # Or via the Bash-friendly wrapper (recommended for skill invocations)
-python /Users/les/Projects/mahavishnu/.claude/skills/bodai-worktree-cleanup/scripts/cli_scan.py --repo=ALL --format=text
+python ~/Projects/mahavishnu/.claude/skills/bodai-worktree-cleanup/scripts/cli_scan.py --repo=ALL --format=text
 ```
 
 Add `--format=json` for machine-readable output. The default

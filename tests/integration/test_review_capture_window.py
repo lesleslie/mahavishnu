@@ -26,6 +26,8 @@ import time
 from typing import Any
 from unittest.mock import MagicMock
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
 import pytest
 
 from mahavishnu.core.merge_review_dispatcher import _extract_agent_text
@@ -63,7 +65,7 @@ def _stream_json(reply: str) -> str:
                             "name": "Read",
                             "input": {
                                 "file_path": (
-                                    f"/Users/les/Projects/mahavishnu/mahavishnu/"
+                                    f"{PROJECT_ROOT}/mahavishnu/"
                                     f"pkg_{i:03d}/module_{i:03d}.py"
                                 )
                             },

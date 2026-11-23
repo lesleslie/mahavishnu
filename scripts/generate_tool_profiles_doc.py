@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 """Regenerate ``docs/ecosystem/MCP_TOOL_PROFILES.md`` from adopter-repo ``profiles.py``.
 
 Closed by the W4 deliverable of
@@ -42,38 +43,49 @@ import re
 import sys
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
 REPO_LIST: list[tuple[str, str, str]] = [
     # (display_repo_name, repo_path, tier)
     # Tier-A core Bodai (4). Profiles live at <pkg>/mcp/tools/profiles.py.
-    ("mahavishnu", "/Users/les/Projects/mahavishnu", "tier-a"),
-    ("akosha", "/Users/les/Projects/akosha", "tier-a"),
-    ("session-buddy", "/Users/les/Projects/session-buddy", "tier-a"),
-    ("crackerjack", "/Users/les/Projects/crackerjack", "tier-a"),
+    ("mahavishnu", str(PROJECTS_ROOT / "mahavishnu"), "tier-a"),
+    ("akosha", str(PROJECTS_ROOT / "akosha"), "tier-a"),
+    ("session-buddy", str(PROJECTS_ROOT / "session-buddy"), "tier-a"),
+    ("crackerjack", str(PROJECTS_ROOT / "crackerjack"), "tier-a"),
     # Tier-B MCP servers (15). Profiles live at <pkg>/tools/profiles.py.
-    ("graphics-mcp", "/Users/les/Projects/graphics-mcp", "tier-b"),
-    ("langsmith-mcp", "/Users/les/Projects/langsmith-mcp", "tier-b"),
-    ("synxis-crs-mcp", "/Users/les/Projects/synxis-crs-mcp", "tier-b"),
-    ("unifi-mcp", "/Users/les/Projects/unifi-mcp", "tier-b"),
-    ("css-mcp", "/Users/les/Projects/css-mcp", "tier-b"),
-    ("excalidraw-mcp", "/Users/les/Projects/excalidraw-mcp", "tier-b"),
-    ("neo4j-mcp", "/Users/les/Projects/neo4j-mcp", "tier-b"),
-    ("penpot-api-mcp", "/Users/les/Projects/penpot-api-mcp", "tier-b"),
-    ("porkbun-dns-mcp", "/Users/les/Projects/porkbun-dns-mcp", "tier-b"),
-    ("porkbun-domain-mcp", "/Users/les/Projects/porkbun-domain-mcp", "tier-b"),
-    ("raindropio-mcp", "/Users/les/Projects/raindropio-mcp", "tier-b"),
-    ("synxis-pms-mcp", "/Users/les/Projects/synxis-pms-mcp", "tier-b"),
-    ("mailgun-mcp", "/Users/les/Projects/mailgun-mcp", "tier-b"),
-    ("opera-cloud-mcp", "/Users/les/Projects/opera-cloud-mcp", "tier-b"),
-    ("spline-mcp", "/Users/les/Projects/spline-mcp", "tier-b"),
+    ("graphics-mcp", str(PROJECTS_ROOT / "graphics-mcp"), "tier-b"),
+    ("langsmith-mcp", str(PROJECTS_ROOT / "langsmith-mcp"), "tier-b"),
+    ("synxis-crs-mcp", str(PROJECTS_ROOT / "synxis-crs-mcp"), "tier-b"),
+    ("unifi-mcp", str(PROJECTS_ROOT / "unifi-mcp"), "tier-b"),
+    ("css-mcp", str(PROJECTS_ROOT / "css-mcp"), "tier-b"),
+    ("excalidraw-mcp", str(PROJECTS_ROOT / "excalidraw-mcp"), "tier-b"),
+    ("neo4j-mcp", str(PROJECTS_ROOT / "neo4j-mcp"), "tier-b"),
+    ("penpot-api-mcp", str(PROJECTS_ROOT / "penpot-api-mcp"), "tier-b"),
+    ("porkbun-dns-mcp", str(PROJECTS_ROOT / "porkbun-dns-mcp"), "tier-b"),
+    ("porkbun-domain-mcp", str(PROJECTS_ROOT / "porkbun-domain-mcp"), "tier-b"),
+    ("raindropio-mcp", str(PROJECTS_ROOT / "raindropio-mcp"), "tier-b"),
+    ("synxis-pms-mcp", str(PROJECTS_ROOT / "synxis-pms-mcp"), "tier-b"),
+    ("mailgun-mcp", str(PROJECTS_ROOT / "mailgun-mcp"), "tier-b"),
+    ("opera-cloud-mcp", str(PROJECTS_ROOT / "opera-cloud-mcp"), "tier-b"),
+    ("spline-mcp", str(PROJECTS_ROOT / "spline-mcp"), "tier-b"),
     # Bodai-maintained *-mcp (2 as of 2026-10-13, wired per Plan 9).
     # May link to the cross-ecosystem doc per the same rules as Tier-A.
-    ("cmux-mcp", "/Users/les/Projects/cmux-mcp", "bodai-maintained"),
-    ("chat-bridge-mcp", "/Users/les/Projects/chat-bridge-mcp", "bodai-maintained"),
+    ("cmux-mcp", str(PROJECTS_ROOT / "cmux-mcp"), "bodai-maintained"),
+    ("chat-bridge-mcp", str(PROJECTS_ROOT / "chat-bridge-mcp"), "bodai-maintained"),
     # Tier-C MCP servers (3) — profiles.py exists but ``apply_tool_profile``
     # wiring is not yet verified. Excluded from the 21-adopter count.
-    ("archive-org-mcp", "/Users/les/Projects/archive-org-mcp", "tier-c"),
-    ("medium-mcp", "/Users/les/Projects/medium-mcp", "tier-c"),
-    ("scapy-mcp", "/Users/les/Projects/scapy-mcp", "tier-c"),
+    ("archive-org-mcp", str(PROJECTS_ROOT / "archive-org-mcp"), "tier-c"),
+    ("medium-mcp", str(PROJECTS_ROOT / "medium-mcp"), "tier-c"),
+    ("scapy-mcp", str(PROJECTS_ROOT / "scapy-mcp"), "tier-c"),
 ]
 
 

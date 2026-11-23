@@ -19,7 +19,11 @@ usage() {
 
 install_plist() {
     mkdir -p "${HOME}/Library/LaunchAgents"
-    cp "${SOURCE_PLIST}" "${TARGET_PLIST}"
+    local template
+    template=$(<"${SOURCE_PLIST}")
+    template=${template//%REPO_ROOT%/${PROJECT_ROOT}}
+    template=${template//%USER_HOME%/${HOME}}
+    print -r -- "${template}" > "${TARGET_PLIST}"
     plutil -lint "${TARGET_PLIST}" >/dev/null
 }
 

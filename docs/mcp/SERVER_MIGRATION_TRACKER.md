@@ -122,5 +122,5 @@ When the transport is non-FastMCP and the cookbook does not apply:
 - **Audit script**: `scripts/audit_mcp_launchers.py` — to be created in Phase 3 Task 3.1; detects MCP server presence per repo (`mcp.py`, `mcp/`, `*-mcp` pattern, `~/Library/LaunchAgents/com.mcp.*.plist`).
 - **Source of truth for repo list**: [`BODAI_REPO_REGISTRY.md`](../../BODAI_REPO_REGISTRY.md) (generated from `settings/ecosystem.yaml` + `settings/registry_metadata.yaml`; regenerate via `python3 scripts/regen_bodai_registry.py`).
 - **Source of truth for `mcp:` classification**: `settings/ecosystem.yaml` (hand-edit only — never regenerate).
-- **Memory**: `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/feedback-bodai-core-component-taxonomy.md` — defines the Core-vs-not-Core taxonomy this tracker enforces.
+- **Memory**: `~/.claude/projects/<mahavishnu-project>/memory/feedback-bodai-core-component-taxonomy.md` — defines the Core-vs-not-Core taxonomy this tracker enforces.
 - **Phase 5b per-server PR template**: see cookbook `recipes/css-mcp` for the canonical 5-LOC pattern; adapt per component.

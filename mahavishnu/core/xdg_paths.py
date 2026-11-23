@@ -67,9 +67,9 @@ def data_dir(app: str = "session-buddy") -> Path:
 
     Examples:
         >>> data_dir()
-        PosixPath('/Users/les/.local/share/session-buddy')
+        PosixPath('~/.local/share/session-buddy')
         >>> data_dir("mahavishnu")
-        PosixPath('/Users/les/.local/share/mahavishnu')
+        PosixPath('~/.local/share/mahavishnu')
     """
     return _app_dir("XDG_DATA_HOME", _DEFAULT_DATA_ROOT, app)
 
@@ -82,7 +82,7 @@ def state_dir(app: str = "session-buddy") -> Path:
 
     Examples:
         >>> state_dir()
-        PosixPath('/Users/les/.local/state/session-buddy')
+        PosixPath('~/.local/state/session-buddy')
     """
     return _app_dir("XDG_STATE_HOME", _DEFAULT_STATE_ROOT, app)
 
@@ -92,7 +92,7 @@ def cache_dir(app: str = "session-buddy") -> Path:
 
     Examples:
         >>> cache_dir()
-        PosixPath('/Users/les/.cache/session-buddy')
+        PosixPath('~/.cache/session-buddy')
     """
     return _app_dir("XDG_CACHE_HOME", _DEFAULT_CACHE_ROOT, app)
 
@@ -102,6 +102,6 @@ def config_dir(app: str = "session-buddy") -> Path:
 
     Examples:
         >>> config_dir()
-        PosixPath('/Users/les/.config/session-buddy')
+        PosixPath('~/.config/session-buddy')
     """
     return _app_dir("XDG_CONFIG_HOME", _DEFAULT_CONFIG_ROOT, app)

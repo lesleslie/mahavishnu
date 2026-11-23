@@ -206,7 +206,7 @@ echo ""
 
 # 1. Update Python dependencies
 echo "[1/5] Updating Python dependencies..."
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv pip install --upgrade "pip>=26.0"
 uv sync
 
@@ -258,7 +258,7 @@ df -h / | awk 'NR==2 {print "  Used:", $3, "/", $2, "("$5")"}'
 
 # 2. Database size growth
 echo "[2/4] Database size growth..."
-SESSION_DB_SIZE=$(du -sh /Users/les/Projects/session-buddy/data/sessions.db | awk '{print $1}')
+SESSION_DB_SIZE=$(du -sh ~/Projects/session-buddy/data/sessions.db | awk '{print $1}')
 echo "Session-Buddy DB: ${SESSION_DB_SIZE}"
 
 AKOSHA_DB_SIZE=$(psql -h localhost -U akosha -d akosha_db -t -c "SELECT pg_size_pretty(pg_database_size('akosha_db'));")
@@ -271,8 +271,8 @@ du -sh /backup/mahavishnu/* | tail -5
 # 4. Growth projections (simple linear)
 echo "[4/4] Growth projections..."
 # Calculate 30-day growth in session count
-CURRENT_SESSIONS=$(sqlite3 /Users/les/Projects/session-buddy/data/sessions.db "SELECT COUNT(*) FROM sessions;")
-MONTH_AGO_SESSIONS=$(sqlite3 /Users/les/Projects/session-buddy/data/sessions.db "SELECT COUNT(*) FROM sessions WHERE created_at < datetime('now', '-30 days');")
+CURRENT_SESSIONS=$(sqlite3 ~/Projects/session-buddy/data/sessions.db "SELECT COUNT(*) FROM sessions;")
+MONTH_AGO_SESSIONS=$(sqlite3 ~/Projects/session-buddy/data/sessions.db "SELECT COUNT(*) FROM sessions WHERE created_at < datetime('now', '-30 days');")
 GROWTH=$((CURRENT_SESSIONS - MONTH_AGO_SESSIONS))
 echo "Session growth (30 days): ${GROWTH}"
 PROJECTED_90_DAYS=$((CURRENT_SESSIONS + GROWTH * 3))
@@ -354,15 +354,15 @@ sudo systemctl stop mahavishnu-mcp
 sudo systemctl stop session-buddy
 
 # 2. Backup current database
-cp /Users/les/Projects/session-buddy/data/sessions.db \
-   /Users/les/Projects/session-buddy/data/sessions.db.before_restore
+cp ~/Projects/session-buddy/data/sessions.db \
+   ~/Projects/session-buddy/data/sessions.db.before_restore
 
 # 3. Restore from backup
 python -m mahavishnu.scripts.backup_manager \
     --restore /backup/mahavishnu/backup_20260201_120000.tar.gz
 
 # 4. Verify database integrity
-sqlite3 /Users/les/Projects/session-buddy/data/sessions.db "PRAGMA integrity_check"
+sqlite3 ~/Projects/session-buddy/data/sessions.db "PRAGMA integrity_check"
 
 # 5. Test service functionality
 sudo systemctl start session-buddy
@@ -370,8 +370,8 @@ curl -sf http://localhost:8678/health
 
 # 6. If successful, restore original database (for safety)
 sudo systemctl stop session-buddy
-cp /Users/les/Projects/session-buddy/data/sessions.db.before_restore \
-   /Users/les/Projects/session-buddy/data/sessions.db
+cp ~/Projects/session-buddy/data/sessions.db.before_restore \
+   ~/Projects/session-buddy/data/sessions.db
 sudo systemctl start session-buddy
 ```
 
@@ -523,7 +523,7 @@ ______________________________________________________________________
 echo "=== Session-Buddy Database Maintenance ==="
 echo ""
 
-DB_PATH="/Users/les/Projects/session-buddy/data/sessions.db"
+DB_PATH="$HOME/Projects/session-buddy/data/sessions.db"
 
 # 1. Database integrity check
 echo "[1/5] Integrity check..."
@@ -691,7 +691,7 @@ osv-scanner scan source --lockfile=uv.lock --format=json > /tmp/osv_scan_report.
 
 # 2. Update Python packages
 echo "[2/4] Updating Python packages..."
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv pip install --upgrade "pip>=26.0"
 uv pip install --upgrade-package
 

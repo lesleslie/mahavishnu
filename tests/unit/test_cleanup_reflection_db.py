@@ -148,9 +148,7 @@ class TestProbeLock:
     def test_extracts_pid_from_conflict_message(self) -> None:
         """When duckdb.connect raises, we parse (PID N) out of the message."""
         msg = (
-            "IO Error: Could not set lock on file "
-            '"/Users/les/.local/share/session-buddy/reflection.duckdb": Conflicting '
-            "lock is held in /usr/bin/python3 (PID 99935) by user les."
+            'IO Error: Could not set lock on file "~/.local/share/session-buddy/reflection.duckdb": Conflicting lock is held in /usr/bin/python3 (PID 99935) by user les.'
         )
         with patch("cleanup_reflection_db._import_duckdb") as mock_import:
             mock_duckdb = MagicMock()

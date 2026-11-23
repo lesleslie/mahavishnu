@@ -22,6 +22,12 @@ from pathlib import Path
 import time
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # Load the hook as a module (it's a script, not importable by package path).
 _HOOK_PATH = (
@@ -98,7 +104,7 @@ def test_read_session_payload_parses_valid_json(
     payload_json = json.dumps(
         {
             "session_id": "0190f8a4-b9c1-7def-a012-3456789abcde",
-            "cwd": "/Users/les/Projects/mahavishnu",
+            "cwd": str(PROJECTS_ROOT / "mahavishnu"),
         }
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload_json))
@@ -106,7 +112,7 @@ def test_read_session_payload_parses_valid_json(
 
     payload = read_session_payload()
     assert payload.session_id == "0190f8a4-b9c1-7def-a012-3456789abcde"
-    assert payload.cwd == "/Users/les/Projects/mahavishnu"
+    assert payload.cwd == str(PROJECTS_ROOT / "mahavishnu")
     assert payload.raw["session_id"] == "0190f8a4-b9c1-7def-a012-3456789abcde"
 
 

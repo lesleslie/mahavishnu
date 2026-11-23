@@ -17,20 +17,20 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/les/Projects/mahavishnu/.venv/bin/mahavishnu</string>
+        <string>%REPO_ROOT%/.venv/bin/mahavishnu</string>
         <string>bifrost</string>
         <string>cache-sweep</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/les/Projects/mahavishnu</string>
+    <string>%REPO_ROOT%</string>
 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
         <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>HOME</key>
-        <string>/Users/les</string>
+        <string>%USER_HOME%</string>
     </dict>
 
     <key>StartInterval</key>
@@ -48,9 +48,9 @@
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/les/.local/state/mcp/logs/bifrost-cache-sweep.log</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost-cache-sweep.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/les/.local/state/mcp/logs/bifrost-cache-sweep.err</string>
+    <string>%USER_HOME%/.local/state/mcp/logs/bifrost-cache-sweep.err</string>
 </dict>
 </plist>

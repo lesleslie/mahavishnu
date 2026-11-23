@@ -31,7 +31,7 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ ls -la /Users/les/Projects/mcp-common/mcp_common/code_graph/
+$ ls -la ~/Projects/mcp-common/mcp_common/code_graph/
 total 0
 drwxr-xr-x@  2 les  staff   64 Jan 25 01:29 .
 drwxr-xr-x@ 19 les  staff  608 Jan 25 01:29 ..
@@ -63,11 +63,11 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ ls -la /Users/les/Projects/mcp-common/messaging/
+$ ls -la ~/Projects/mcp-common/messaging/
 -rw-r--r--@ 2 les staff 7367 Jan 25 00:03 types.py
 ```
 
-**Result:** `/Users/les/Projects/mcp-common/messaging/types.py` exists with 235 lines of well-defined shared types.
+**Result:** `~/Projects/mcp-common/messaging/types.py` exists with 235 lines of well-defined shared types.
 
 **Content:**
 
@@ -86,8 +86,8 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ find /Users/les/Projects/mcp-common -name "code_graph_tools.yaml"
-/Users/les/Projects/mcp-common/.venv/lib/python3.13/site-packages/skylos/llm/analyzer.py
+$ find ~/Projects/mcp-common -name "code_graph_tools.yaml"
+~/Projects/mcp-common/.venv/lib/python3.13/site-packages/skylos/llm/analyzer.py
 ```
 
 **Result:** Only found in `.venv/lib` (not in source code). Unclear if this is implementation or dependency.
@@ -112,8 +112,8 @@ ______________________________________________________________________
 
 **Evidence:**
 
-- `/Users/les/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md` exists
-- `/Users/les/Projects/mahavishnu/docs/TESTING_STRATEGY.md` exists
+- `~/Projects/mahavishnu/docs/DEPLOYMENT_ARCHITECTURE.md` exists
+- `~/Projects/mahavishnu/docs/TESTING_STRATEGY.md` exists
 
 **Status:** ✅ **PASS** - Documentation templates created
 
@@ -302,7 +302,7 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ ls -la /Users/les/Projects/mahavishnu/mahavishnu/messaging/
+$ ls -la ~/Projects/mahavishnu/mahavishnu/messaging/
 -rw-r--r--@ 2 les staff 15194 Jan 25 03:12 repository_messenger.py
 ```
 
@@ -319,7 +319,7 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ ls -la /Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/
+$ ls -la ~/Projects/mahavishnu/mahavishnu/mcp/tools/
 -rw-r--r--@ 2 les staff 11941 Jan 25 02:48 repository_messaging_tools.py
 -rw-r--r--@ 2 les staff  9100 Jan 25 02:39 session_buddy_tools.py
 -rw-r--r--@ 2 les staff 11453 Jan 23 14:51 terminal_tools.py
@@ -435,7 +435,7 @@ ______________________________________________________________________
 **Evidence:**
 
 ```bash
-$ ls /Users/les/Projects/mcp-common/mcp_common/code_graph/
+$ ls ~/Projects/mcp-common/mcp_common/code_graph/
 # Empty directory
 
 $ python3 -c "from mcp_common.code_graph import CodeGraphAnalyzer"
@@ -612,12 +612,12 @@ ______________________________________________________________________
 
 1. **Implement Code Graph Analyzer** (CRITICAL)
 
-   - Create `/Users/les/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
+   - Create `~/Projects/mcp-common/mcp_common/code_graph/analyzer.py`
    - Implement `CodeGraphAnalyzer` class with:
      - `analyze_repository()` method
      - `find_related_files()` method
      - Node tracking (functions, classes, imports)
-   - Add tests in `/Users/les/Projects/mcp-common/tests/`
+   - Add tests in `~/Projects/mcp-common/tests/`
 
 2. **Fix Test Failures** (HIGH PRIORITY)
 
@@ -715,44 +715,44 @@ ______________________________________________________________________
 
 **Configuration:**
 
-- `/Users/les/Projects/mahavishnu/PROGRESS.md`
-- `/Users/les/Projects/mahavishnu/pyproject.toml`
-- `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml`
+- `~/Projects/mahavishnu/PROGRESS.md`
+- `~/Projects/mahavishnu/pyproject.toml`
+- `~/Projects/mahavishnu/settings/mahavishnu.yaml`
 
 **Adapters:**
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py` (170 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` (188 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py` (472 lines)
+- `~/Projects/mahavishnu/mahavishnu/engines/prefect_adapter.py` (170 lines)
+- `~/Projects/mahavishnu/mahavishnu/engines/agno_adapter.py` (188 lines)
+- `~/Projects/mahavishnu/mahavishnu/engines/llamaindex_adapter.py` (472 lines)
 
 **Core Modules:**
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/monitoring.py` (630 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/permissions.py` (227 lines)
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/resilience.py` (exists)
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/backup_recovery.py` (exists)
+- `~/Projects/mahavishnu/mahavishnu/core/monitoring.py` (630 lines)
+- `~/Projects/mahavishnu/mahavishnu/core/permissions.py` (227 lines)
+- `~/Projects/mahavishnu/mahavishnu/core/resilience.py` (exists)
+- `~/Projects/mahavishnu/mahavishnu/core/backup_recovery.py` (exists)
 
 **Messaging:**
 
-- `/Users/les/Projects/mcp-common/messaging/types.py` (235 lines) ✅
-- `/Users/les/Projects/mahavishnu/mahavishnu/messaging/repository_messenger.py` (512 lines) ✅
+- `~/Projects/mcp-common/messaging/types.py` (235 lines) ✅
+- `~/Projects/mahavishnu/mahavishnu/messaging/repository_messenger.py` (512 lines) ✅
 
 **MCP Tools:**
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/repository_messaging_tools.py`
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py`
-- `/Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/terminal_tools.py`
+- `~/Projects/mahavishnu/mahavishnu/mcp/tools/repository_messaging_tools.py`
+- `~/Projects/mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py`
+- `~/Projects/mahavishnu/mahavishnu/mcp/tools/terminal_tools.py`
 
 **Missing:**
 
-- `/Users/les/Projects/mcp-common/mcp_common/code_graph/analyzer.py` ❌ DOES NOT EXIST
+- `~/Projects/mcp-common/mcp_common/code_graph/analyzer.py` ❌ DOES NOT EXIST
 
 ### Commands Executed
 
 ```bash
 # Directory structure checks
-ls -la /Users/les/Projects/mcp-common/mcp_common/code_graph/
-ls -la /Users/les/Projects/mahavishnu/mahavishnu/mcp/tools/
+ls -la ~/Projects/mcp-common/mcp_common/code_graph/
+ls -la ~/Projects/mahavishnu/mahavishnu/mcp/tools/
 
 # Import tests
 python3 -c "from mcp_common.code_graph import CodeGraphAnalyzer"

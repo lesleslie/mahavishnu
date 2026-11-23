@@ -187,7 +187,7 @@ CREATE TRIGGER update_traces_updated_at
 
 ### Mahavishnu Configuration
 
-Update `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml`:
+Update `~/Projects/mahavishnu/settings/mahavishnu.yaml`:
 
 ```yaml
 # OpenTelemetry trace storage with semantic search
@@ -206,7 +206,7 @@ otel_storage:
 
 ### Local Configuration (Optional)
 
-Create `/Users/les/Projects/mahavishnu/settings/local.yaml` (gitignored):
+Create `~/Projects/mahavishnu/settings/local.yaml` (gitignored):
 
 ```yaml
 otel_storage:

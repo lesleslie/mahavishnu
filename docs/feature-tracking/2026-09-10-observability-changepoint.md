@@ -12,7 +12,7 @@ role: canonical
 **Owner:** bodai-orchestrator
 **Created:** 2026-09-10
 **Last updated:** 2026-11-07 (the §7 stage-1 gate now has a queryable source — see "Gate queryability")
-**Repo(s):** `/Users/les/Projects/mahavishnu`
+**Repo(s):** `~/Projects/mahavishnu`
 
 ## State — pick one
 

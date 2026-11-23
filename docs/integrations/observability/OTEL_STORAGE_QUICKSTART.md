@@ -17,7 +17,7 @@ docker run -d \
 ### 2. Run Setup Script
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 ./scripts/setup_otel_storage.sh
 ```
 
@@ -34,7 +34,7 @@ otel_storage:
 ### 4. Update Dependencies
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 uv sync
 ```
 

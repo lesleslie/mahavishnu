@@ -145,7 +145,10 @@ Provides sample repository paths.
 ```python
 def test_repos(sample_repos):
     assert len(sample_repos) == 3
-    assert all(repo.startswith("/Users/les/Projects") for repo in sample_repos)
+    assert all(
+        repo.endswith(("/mahavishnu", "/oneiric", "/crackerjack"))
+        for repo in sample_repos
+    )
 ```
 
 ## Shell Fixtures

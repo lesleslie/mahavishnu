@@ -2,7 +2,7 @@
 # Batch parse all transcripts for agent metrics
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$HOME/.claude/projects/-Users-les--claude"
+PROJECT_DIR="${CLAUDE_TRANSCRIPT_DIR:-$HOME/.claude/projects}"
 
 echo "Parsing all transcripts in $PROJECT_DIR"
 echo "========================================"

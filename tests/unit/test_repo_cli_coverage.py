@@ -9,8 +9,14 @@ from typer.testing import CliRunner
 
 from mahavishnu import repo_cli
 from mahavishnu.repo_cli import _load_catalog
+from scripts.bodai_paths import resolve_projects_root
 
-KNOWN_REPO_PATH = "/Users/les/Projects/mahavishnu"
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
+KNOWN_REPO_PATH = str(PROJECTS_ROOT / "mahavishnu")
 
 
 @pytest.fixture(autouse=True)

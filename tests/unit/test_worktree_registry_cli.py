@@ -10,16 +10,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from mahavishnu.core.worktree_session_registry import SessionWorktreeRegistry
 from mahavishnu.worktree_cli import worktree_app
+from scripts.bodai_paths import resolve_projects_root
 
-if TYPE_CHECKING:
-    from pathlib import Path
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+WORKTREE_ROOT = Path.home() / "worktrees"
 
 runner = CliRunner()
 
@@ -44,9 +48,9 @@ def _seed(
     for key in keys:
         registry.register(
             session_id_short=key,
-            worktree_path=f"/Users/les/worktrees/agent-{key}",
+            worktree_path=str(WORKTREE_ROOT / f"agent-{key}"),
             branch=f"worktree-agent-{key}",
-            repo_path="/Users/les/Projects/mahavishnu",
+            repo_path=str(PROJECTS_ROOT / "mahavishnu"),
             repo_nickname="mahavishnu",
             metadata={"hook_pid": 1234},
         )

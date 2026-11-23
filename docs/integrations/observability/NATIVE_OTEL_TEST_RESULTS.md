@@ -190,7 +190,7 @@ ______________________________________________________________________
 ### **Option 1: Quick Test (Already Done)**
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 python examples/test_hotstore_direct.py
 ```
 

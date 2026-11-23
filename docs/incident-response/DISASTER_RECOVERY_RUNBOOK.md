@@ -111,7 +111,7 @@ ______________________________________________________________________
 
 ### Backup Locations
 
-- **Primary**: `/Users/les/Projects/mahavishnu/backups/`
+- **Primary**: `~/Projects/mahavishnu/backups/`
 - **Offsite**: [To be configured - S3/GCS/Azure Blob]
 - **Encryption**: AES-256 at rest
 
@@ -293,7 +293,7 @@ sleep 10
 pkill -KILL -f "mahavishnu mcp"
 
 # Start service
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 mahavishnu mcp start
 
 # Verify startup
@@ -378,14 +378,14 @@ sqlite3 /path/to/session_buddy.db ".schema"
 
 ```bash
 # List available backups
-ls -lth /Users/les/Projects/mahavishnu/backups/
+ls -lth ~/Projects/mahavishnu/backups/
 
 # Select most recent good backup
 # (Check timestamps and verify before this incident)
 
 # Extract backup
 cd /tmp
-tar -xzf /Users/les/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz
+tar -xzf ~/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz
 
 # Verify SQL dump files
 ls -lh backup_*/session_buddy.sql
@@ -438,15 +438,15 @@ sqlite3 /path/to/session_buddy.db "SELECT * FROM sessions LIMIT 5"
 
 ```bash
 # Start Session-Buddy
-cd /Users/les/Projects/session-buddy
+cd ~/Projects/session-buddy
 session-buddy mcp start
 
 # Start Akosha
-cd /Users/les/Projects/akosha
+cd ~/Projects/akosha
 akosha mcp start
 
 # Start Mahavishnu
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 mahavishnu mcp start
 
 # Verify all services
@@ -544,18 +544,18 @@ pkill -KILL -f "mcp|mahavishnu|session-buddy"
 ```bash
 # Extract backup
 cd /tmp
-tar -xzf /Users/les/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz
+tar -xzf ~/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz
 
 # Verify backup contents
 ls -lh backup_*/config/
 
 # Restore configurations
-cp -r backup_*/config/* /Users/les/Projects/mahavishnu/
-cp -r backup_*/config/session-buddy/* /Users/les/Projects/session-buddy/
-cp -r backup_*/config/akosha/* /Users/les/Projects/akosha/
+cp -r backup_*/config/* ~/Projects/mahavishnu/
+cp -r backup_*/config/session-buddy/* ~/Projects/session-buddy/
+cp -r backup_*/config/akosha/* ~/Projects/akosha/
 
 # Verify configurations
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 cat settings/mahavishnu.yaml
 cat settings/ecosystem.yaml
 ```
@@ -571,35 +571,35 @@ cat settings/ecosystem.yaml
 1. **Session-Buddy** (foundational service)
 
    ```bash
-   cd /Users/les/Projects/session-buddy
+   cd ~/Projects/session-buddy
    session-buddy mcp start
    ```
 
 2. **Akosha** (depends on Session-Buddy)
 
    ```bash
-   cd /Users/les/Projects/akosha
+   cd ~/Projects/akosha
    akosha mcp start
    ```
 
 3. **Crackerjack** (quality control)
 
    ```bash
-   cd /Users/les/Projects/crackerjack
+   cd ~/Projects/crackerjack
    crackerjack mcp start
    ```
 
 4. **Mahavishnu** (orchestration)
 
    ```bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
    mahavishnu mcp start
    ```
 
 5. **Tool Servers** (can start in parallel)
 
    ```bash
-   cd /Users/les/Projects/excalidraw-mcp
+   cd ~/Projects/excalidraw-mcp
    excalidraw mcp start
 
    # Note: mermaid-mcp was uninstalled 2026-09-09; example removed
@@ -683,10 +683,10 @@ ps aux | grep -E "mahavishnu|session-buddy|akosha" | grep -v grep
 
 ```bash
 # List backups with timestamps
-ls -lth /Users/les/Projects/mahavishnu/backups/
+ls -lth ~/Projects/mahavishnu/backups/
 
 # Read backup metadata
-tar -xzf /Users/les/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz -O backup_*/metadata.json
+tar -xzf ~/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz -O backup_*/metadata.json
 cat backup_*/metadata.json | jq '.timestamp, .databases_backed_up'
 ```
 
@@ -753,10 +753,10 @@ sqlite3 /path/to/database.db "SELECT * FROM lost_table WHERE id IN (1, 100, 1000
 
 ```bash
 # Start services
-cd /Users/les/Projects/session-buddy
+cd ~/Projects/session-buddy
 session-buddy mcp start
 
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 mahavishnu mcp start
 
 # Monitor for issues
@@ -1024,7 +1024,7 @@ journalctl -u service -f
 
 | Environment | Path |
 |------------|------|
-| Production | `/Users/les/Projects/mahavishnu/backups/` |
+| Production | `~/Projects/mahavishnu/backups/` |
 | Offsite | [To be configured] |
 | Archive | [To be configured] |
 

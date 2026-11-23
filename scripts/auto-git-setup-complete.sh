@@ -5,7 +5,7 @@
 
 # Function to create the auto-setup mechanism
 create_auto_setup() {
-    cat > "/Users/les/.claude/scripts/mcp-git-auto-init.sh" << 'AUTOSETUP_EOF'
+    cat > "${HOME}/.claude/scripts/mcp-git-auto-init.sh" << 'AUTOSETUP_EOF'
 #!/bin/bash
 # MCP Git Auto-Initialization
 # This runs automatically to set git working directory
@@ -29,7 +29,7 @@ auto_init_git_mcp() {
 
     # Priority 3: Search for git repos in common project locations
     if [[ -z "$target_dir" ]]; then
-        for proj_dir in "/Users/les/Projects"/*; do
+        for proj_dir in "${BODAI_PROJECTS_ROOT:-$HOME/Projects}"/*; do
             if [[ -d "$proj_dir/.git" ]]; then
                 target_dir="$proj_dir"
                 echo "$target_dir" > "$WORKING_DIR_FILE"
@@ -51,7 +51,7 @@ auto_init_git_mcp() {
 auto_init_git_mcp
 AUTOSETUP_EOF
 
-    chmod +x "/Users/les/.claude/scripts/mcp-git-auto-init.sh"
+    chmod +x "~/.claude/scripts/mcp-git-auto-init.sh"
     echo "✅ Auto-setup mechanism created"
 }
 
@@ -61,7 +61,7 @@ create_auto_setup
 echo "🎯 Testing auto-setup for current project..."
 
 # Test the auto-setup
-RESULT=$(/Users/les/.claude/scripts/mcp-git-auto-init.sh)
+RESULT=$(~/.claude/scripts/mcp-git-auto-init.sh)
 
 if [[ $RESULT == AUTO_SETUP_PATH:* ]]; then
     PROJECT_PATH=${RESULT#AUTO_SETUP_PATH:}

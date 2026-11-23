@@ -124,7 +124,7 @@ def show(
 @app.command()
 def rebuild(
     skills_dir: Path = typer.Option(
-        Path("/Users/les/.claude/skills"),
+        Path(Path.home() / ".claude" / "skills"),
         "--skills-dir",
         "-s",
         help="Path to skills directory",

@@ -12,6 +12,7 @@ References:
 import os
 from pathlib import Path
 from typing import Final
+from xml.sax.saxutils import escape
 
 from platformdirs import PlatformDirs
 
@@ -32,6 +33,35 @@ RUNTIME_DIR: Final[Path] = Path(_dirs.user_runtime_dir)
 LOG_DIR: Final[Path] = STATE_DIR / "logs"
 AUDIT_DIR: Final[Path] = STATE_DIR / "audit"
 DEV_LOG_DIR: Final[Path] = STATE_DIR / "dev-log"
+
+
+def resolve_launchd_template(name: str) -> Path:
+    """Locate a launchd template in a checkout or wheel installation."""
+    repo_root = Path(__file__).resolve().parents[2]
+    checkout_path = repo_root / "config" / "launchd" / name
+    if checkout_path.is_file():
+        return checkout_path
+    return Path(__file__).resolve().parent.parent / "launchd_templates" / name
+
+
+def interpolate_launchd_paths(
+    template: str,
+    *,
+    repo_root: Path | None = None,
+    user_home: Path | None = None,
+) -> str:
+    """Render machine-independent launchd template tokens.
+
+    Launchd does not expand ``~`` or environment variables in XML values.
+    Tracked plist templates therefore use explicit tokens and the installer
+    resolves them at the last responsible moment, on the machine that will
+    run the job.
+    """
+    resolved_home = user_home if user_home is not None else Path.home()
+    resolved_repo = repo_root if repo_root is not None else Path.cwd()
+    return template.replace("%USER_HOME%", escape(str(resolved_home))).replace(
+        "%REPO_ROOT%", escape(str(resolved_repo))
+    )
 
 
 def ensure_directories() -> None:
@@ -197,12 +227,12 @@ def get_worktree_base_path() -> Path:
         With XDG_STATE_HOME unset on macOS::
 
             >>> get_worktree_base_path()
-            PosixPath('/Users/les/Library/Application Support/mahavishnu/0.3.0/worktrees')
+            PosixPath('~/Library/Application Support/mahavishnu/0.3.0/worktrees')
 
         With ``MAHAVISHNU_WORKTREE_BASE_PATH=~/.local/state/mahavishnu/worktrees``::
 
             >>> get_worktree_base_path()
-            PosixPath('/Users/les/.local/state/mahavishnu/worktrees')
+            PosixPath('~/.local/state/mahavishnu/worktrees')
     """
     explicit = os.environ.get("MAHAVISHNU_WORKTREE_BASE_PATH")
     if explicit:
@@ -228,7 +258,7 @@ def get_worktree_path(*path_parts: str) -> Path:
 
     Examples:
         >>> get_worktree_path("mahavishnu", "feature-auth")
-        PosixPath('/Users/les/worktrees/mahavishnu/feature-auth')
+        PosixPath('~/worktrees/mahavishnu/feature-auth')
     """
     return get_worktree_base_path().joinpath(*path_parts)
 

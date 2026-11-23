@@ -77,7 +77,7 @@ Stage summary (per spec §Workflow):
   commits are not squash-merge-shaped. Held back = sticky-failure
   marker + stage 6 skipped + EXIT_OK.
 - **Memory (forward ref, ships with Task 4.4):**
-  `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/feedback-bodai-merge-workflow.md`
+  `~/.claude/projects/<mahavishnu-project>/memory/feedback-bodai-merge-workflow.md`
   — the workflow contract surfaced for CLAUDE.md readers and
   dual-stored via `mcp__session-buddy__session_buddy_store_reflection` with tags
   `["feedback", "merge-workflow", "trunk-based-agent-review"]`.

@@ -9,6 +9,12 @@ import pytest
 
 from mahavishnu.jot.events import HLC, JotEvent
 from mahavishnu.jot.fold import FoldResult, JotSummary, build_states, parse_events
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 def test_fold_result_is_a_dataclass_with_three_fields() -> None:
@@ -227,7 +233,7 @@ def test_enrich_ctx_returns_repo_branch_sha(monkeypatch: pytest.MonkeyPatch) -> 
     from mahavishnu.jot.fold import _enrich_ctx
 
     fake = {
-        "rev-parse --show-toplevel": "/Users/les/Projects/mahavishnu",
+        "rev-parse --show-toplevel": str(PROJECTS_ROOT / "mahavishnu"),
         "rev-parse --abbrev-ref HEAD": "main",
         "rev-parse HEAD": "a3f9c2b1e8d74f6a9c1b2e3f4a5b6c7d",
     }
@@ -241,8 +247,8 @@ def test_enrich_ctx_returns_repo_branch_sha(monkeypatch: pytest.MonkeyPatch) -> 
         )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    enriched = _enrich_ctx({}, Path("/Users/les/Projects/mahavishnu"))
-    assert enriched["repo"] == "/Users/les/Projects/mahavishnu"
+    enriched = _enrich_ctx({}, Path(PROJECTS_ROOT / "mahavishnu"))
+    assert enriched["repo"] == str(PROJECTS_ROOT / "mahavishnu")
     assert enriched["branch"] == "main"
     assert enriched["sha"] == "a3f9c2b1e8d74f6a9c1b2e3f4a5b6c7d"
 

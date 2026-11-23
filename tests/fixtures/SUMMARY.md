@@ -6,7 +6,7 @@ Comprehensive test fixtures have been created for Mahavishnu to support workflow
 
 ## Created Files
 
-### 1. `/Users/les/Projects/mahavishnu/tests/fixtures/workflow_fixtures.py`
+### 1. `~/Projects/mahavishnu/tests/fixtures/workflow_fixtures.py`
 
 **WorkflowFixtures Class** - Factory for creating workflow test data:
 
@@ -30,7 +30,7 @@ Comprehensive test fixtures have been created for Mahavishnu to support workflow
 - `sample_task` - Sample task specification
 - `sample_repos` - Sample repository paths
 
-### 2. `/Users/les/Projects/mahavishnu/tests/fixtures/shell_fixtures.py`
+### 2. `~/Projects/mahavishnu/tests/fixtures/shell_fixtures.py`
 
 **ShellFixtures Class** - Factory for shell/terminal test data:
 
@@ -61,7 +61,7 @@ Comprehensive test fixtures have been created for Mahavishnu to support workflow
 - `mock_log_formatter` - Mock log formatter
 - `mock_repo_formatter` - Mock repo formatter
 
-### 3. `/Users/les/Projects/mahavishnu/tests/fixtures/conftest.py`
+### 3. `~/Projects/mahavishnu/tests/fixtures/conftest.py`
 
 **IntegrationFixtures Class** - Factory for integration test mocks:
 
@@ -92,11 +92,11 @@ Comprehensive test fixtures have been created for Mahavishnu to support workflow
 - `mock_logger` - Mock logger
 - `mock_filesystem` - Mock filesystem
 
-### 4. `/Users/les/Projects/mahavishnu/tests/fixtures/__init__.py`
+### 4. `~/Projects/mahavishnu/tests/fixtures/__init__.py`
 
 Package initialization with imports and documentation.
 
-### 5. `/Users/les/Projects/mahavishnu/tests/fixtures/README.md`
+### 5. `~/Projects/mahavishnu/tests/fixtures/README.md`
 
 Comprehensive documentation covering:
 
@@ -105,7 +105,7 @@ Comprehensive documentation covering:
 - Best practices
 - Troubleshooting guide
 
-### 6. `/Users/les/Projects/mahavishnu/tests/fixtures/test_fixture_integration.py`
+### 6. `~/Projects/mahavishnu/tests/fixtures/test_fixture_integration.py`
 
 Integration tests validating all fixtures work correctly:
 
@@ -114,7 +114,7 @@ Integration tests validating all fixtures work correctly:
 - Tests for async fixtures
 - Tests for resource cleanup
 
-### 7. Updated `/Users/les/Projects/mahavishnu/tests/conftest.py`
+### 7. Updated `~/Projects/mahavishnu/tests/conftest.py`
 
 Root conftest.py updated to import and expose all fixtures globally.
 
@@ -193,7 +193,7 @@ def test_with_temp_file(temp_dir):
 All fixture files are located in:
 
 ```
-/Users/les/Projects/mahavishnu/tests/fixtures/
+~/Projects/mahavishnu/tests/fixtures/
 ├── __init__.py
 ├── conftest.py
 ├── workflow_fixtures.py
@@ -206,4 +206,4 @@ All fixture files are located in:
 
 The fixtures are ready to use in all test files across the project. Simply import the fixtures needed or reference them by name in test function parameters.
 
-For more details, see `/Users/les/Projects/mahavishnu/tests/fixtures/README.md`
+For more details, see `~/Projects/mahavishnu/tests/fixtures/README.md`

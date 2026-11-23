@@ -36,7 +36,7 @@ substrate PR targets Oneiric. Phase 1 Mahavishnu consumption was gated on the
 > superseded three-adapter shape. Where the two disagree, the plan wins.
 
 **Authoritative substrate contract:** `oneiric.adapters.protocol.OneiricAdapter`
-(Protocol, structural) at `/Users/les/Projects/oneiric/oneiric/adapters/protocol.py:47-117`.
+(Protocol, structural) at `~/Projects/oneiric/oneiric/adapters/protocol.py:47-117`.
 Every Oneiric adapter conforms to it via duck typing, not inheritance. Four
 required members: `metadata: ClassVar[AdapterMetadata]`, `async init`,
 `async health`, `async cleanup`. The `Resolver` and `AdapterBridge` enforce
@@ -610,10 +610,10 @@ their workers run inside Mahavishnu's orchestration. They can consume
 
 ## References
 
-- `/Users/les/Projects/oneiric/oneiric/adapters/protocol.py:47-117` — `OneiricAdapter` Protocol
-- `/Users/les/Projects/oneiric/oneiric/adapters/metadata.py:21-58` — `AdapterMetadata`
-- `/Users/les/Projects/oneiric/oneiric/adapters/vector/pgvector.py:28, 65-66` — `VectorBaseSettings` + `VectorBase[T]` precedent
-- `/Users/les/Projects/oneiric/oneiric/adapters/bootstrap.py:79, 124` — bootstrap pattern
+- `~/Projects/oneiric/oneiric/adapters/protocol.py:47-117` — `OneiricAdapter` Protocol
+- `~/Projects/oneiric/oneiric/adapters/metadata.py:21-58` — `AdapterMetadata`
+- `~/Projects/oneiric/oneiric/adapters/vector/pgvector.py:28, 65-66` — `VectorBaseSettings` + `VectorBase[T]` precedent
+- `~/Projects/oneiric/oneiric/adapters/bootstrap.py:79, 124` — bootstrap pattern
 - `git log db06fc87` — `feat(adapters): Phase 2 — drop HybridAdapterRegistry, route through Oneiric`
 - `mahavishnu/core/task_router.py:394, 403, 430, 493, 591` — 5 live `HybridAdapterRegistry` references
 - `mahavishnu/core/health_integration.py:13, 261` — 2 docstring/comment refs

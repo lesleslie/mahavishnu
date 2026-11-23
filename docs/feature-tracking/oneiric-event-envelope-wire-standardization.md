@@ -3,7 +3,7 @@
 **Owner:** Mahavishnu core
 **Created:** 2026-07-14
 **Last updated:** 2026-07-15
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 ## State — pick one
 

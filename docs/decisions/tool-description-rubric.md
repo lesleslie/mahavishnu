@@ -93,7 +93,7 @@ user for confirmation.
 
 The description must NOT contain:
 
-- Absolute file paths (e.g. `/Users/les/Projects/mahavishnu/...`).
+- Absolute file paths (e.g. `~/Projects/mahavishnu/...`).
 - Internal-only tool names not exposed via the public MCP surface.
 - Auth-mechanism hints (token types, JWT claims, header names).
 
@@ -104,7 +104,7 @@ end-users and creates a churn burden when internals change.
 | | |
 |---|---|
 | ✅ **PASS** | "Read a file. Returns UTF-8 text or empty string for missing files. Side effect: none." |
-| ❌ **FAIL** | "Reads from /Users/les/Projects/mahavishnu/mahavishnu/settings/local.yaml using os.getenv('MAHAVISHNU_AUTH_SECRET') for JWT validation against the HS256 algorithm with a 1440-minute expiry." |
+| ❌ **FAIL** | "Reads from ~/Projects/mahavishnu/mahavishnu/settings/local.yaml using os.getenv('MAHAVISHNU_AUTH_SECRET') for JWT validation against the HS256 algorithm with a 1440-minute expiry." |
 
 ## Why these six criteria
 

@@ -14,7 +14,7 @@ scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-t
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
 **Last updated:** 2026-11-22
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 ## Decision
 

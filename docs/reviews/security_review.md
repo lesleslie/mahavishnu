@@ -2,7 +2,7 @@
 
 **Reviewer:** Security Specialist
 **Date:** 2025-01-25
-**Plan Reviewed:** `/Users/les/.claude/plans/sorted-orbiting-octopus.md`
+**Plan Reviewed:** `~/.claude/plans/sorted-orbiting-octopus.md`
 **Review Type:** Security & Data Protection Assessment
 **Previous Reviews:**
 

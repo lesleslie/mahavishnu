@@ -71,7 +71,7 @@ no module in `mahavishnu/` calls `mcp_calltime`.
 Verified in the project's venv:
 
 ```
-mcp -> /Users/les/Projects/mahavishnu/.venv/lib/python3.14/site-packages/mcp/__init__.py
+mcp -> ~/Projects/mahavishnu/.venv/lib/python3.14/site-packages/mcp/__init__.py
   mcp.put                 -> None
   mcp.get                 -> None
   mcp.list                -> None

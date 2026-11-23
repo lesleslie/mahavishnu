@@ -45,7 +45,7 @@ def example():
 @pytest.fixture
 def real_skills_dir() -> Path:
     """Path to the real skills directory."""
-    return Path("/Users/les/.claude/skills")
+    return Path(Path.home() / ".claude" / "skills")
 
 
 class TestParseSkillFile:

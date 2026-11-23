@@ -70,7 +70,7 @@ separate umbrella-plan concern and must not be implied by this backfill.
 
 ### 4.1 What shipped without tests (umbrella Phase 1a)
 
-`ls /Users/les/Projects/mcp-common/mcp_common/clients/`:
+`ls ~/Projects/mcp-common/mcp_common/clients/`:
 
 ```
 __init__.py
@@ -78,7 +78,7 @@ __pycache__
 common_mcp_client.py
 ```
 
-`ls /Users/les/Projects/mcp-common/mcp_common/health/`:
+`ls ~/Projects/mcp-common/mcp_common/health/`:
 
 ```
 __init__.py
@@ -193,7 +193,7 @@ If `mcp-common/scripts/audit_requirements.py` (or equivalent) does not exist, no
 - [ ] **Task 1.10: Commit**
 
   ```bash
-  cd /Users/les/Projects/mcp-common
+  cd ~/Projects/mcp-common
 
   git add mcp-common/tests/unit/clients/test_common_mcp_client.py \
           mcp-common/tests/unit/health/test_feed.py \

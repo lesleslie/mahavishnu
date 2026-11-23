@@ -15,6 +15,9 @@ from mahavishnu.core.worktree_providers.mcp_registry import (
     register_handles,
 )
 from mahavishnu.core.worktree_providers.pre_migrate import synthesize_handle
+from scripts.bodai_paths import resolve_projects_root
+
+PROJECTS_ROOT = resolve_projects_root()
 
 
 class FakeMCPClient:
@@ -136,7 +139,7 @@ def _make_handle(name: str = "h-1", repo: str = "mahavishnu") -> Any:
     # "storage path must live inside the worktree base" rule that
     # ``_validate_storage_path_within_base`` enforces.
     return synthesize_handle(
-        f"/Users/les/Projects/{repo}",
+        str(PROJECTS_ROOT / repo),
         {
             "worktree": str(get_worktree_base_path() / name),
             "HEAD": "abc123",

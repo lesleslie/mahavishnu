@@ -149,7 +149,7 @@ Additional supported overrides include:
 
 - `cross_project_auth_secret` — `str | null`, default `None`; cross-project authentication secret.
 - `repos_path` — `str`, default `settings/ecosystem.yaml`; repository-manifest path.
-- `allowed_repo_paths` — `list[str]`, default `["/Users/les/Projects"]`; allowed repository base paths.
+- `allowed_repo_paths` — `list[str]`, default `["~/Projects"]`; allowed repository base paths.
 - `max_concurrent_workflows` — `int`, default `10`; concurrent workflow limit (1–100).
 - `shell_enabled` — `bool`, default `True`; enables the admin shell.
 - `capability_enabled` — `bool`, default `False`; enables capability tools.

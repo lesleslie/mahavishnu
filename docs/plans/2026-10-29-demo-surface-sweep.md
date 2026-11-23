@@ -41,8 +41,8 @@ pulls Docker images, which this environment does not use).
 `Path(__file__).resolve().parents[3]` is the *projects* root, not the
 repo root — `parents[2]` is the repo. All five engine demos
 (`prefect`, `agno`, `llamaindex`, `pydantic_ai`, `hatchet`) therefore
-operated on `/Users/les/Projects`. LlamaIndex surfaced it as
-`MHV-009 No index found for repository: /Users/les/Projects` while
+operated on `~/Projects`. LlamaIndex surfaced it as
+`MHV-009 No index found for repository: ~/Projects` while
 still reporting a top-level `status: "completed"` — a false success.
 Replaced with a shared `_default_demo_repos()` helper.
 

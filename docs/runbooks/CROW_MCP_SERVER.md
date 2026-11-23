@@ -20,7 +20,7 @@ Verify:
 ```bash
 crow-mcp --help
 # or
-which crow-mcp   # → /Users/les/.local/bin/crow-mcp
+which crow-mcp   # → ~/.local/bin/crow-mcp
 ```
 
 ## MCP Tools Provided

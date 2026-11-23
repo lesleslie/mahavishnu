@@ -22,6 +22,15 @@ from agno.tools import tool
 
 from mahavishnu.core.errors import AgnoError, ErrorCode
 
+#: The projects root -- the directory that holds the fleet checkouts.
+#: This package is wheel-installable, so it cannot import the repo-local
+#: ``scripts`` package to resolve this path.
+PROJECTS_ROOT = (
+    Path(os.environ.get("BODAI_PROJECTS_ROOT", Path.home() / "Projects"))
+    .expanduser()
+    .resolve()
+)
+
 logger = logging.getLogger(__name__)
 
 # Security constraints
@@ -118,7 +127,7 @@ BLOCKED_PATHS = {
 
 # Default allowed base directories - can be overridden via configuration
 DEFAULT_ALLOWED_BASE_DIRS = [
-    Path("/Users/les/Projects"),
+    Path(PROJECTS_ROOT),
     Path(tempfile.gettempdir()),
     Path.cwd(),  # Current working directory
 ]

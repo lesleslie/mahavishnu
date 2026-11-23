@@ -2,21 +2,21 @@
 
 ## Configuration Files
 
-- [x] `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml` - Updated with `otel_storage` section
-- [x] `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py` - Added 12 OTel storage fields
-- [x] `/Users/les/Projects/mahavishnu/pyproject.toml` - Added 3 new dependencies
+- [x] `~/Projects/mahavishnu/settings/mahavishnu.yaml` - Updated with `otel_storage` section
+- [x] `~/Projects/mahavishnu/mahavishnu/core/config.py` - Added 12 OTel storage fields
+- [x] `~/Projects/mahavishnu/pyproject.toml` - Added 3 new dependencies
 
 ## Documentation Files
 
-- [x] `/Users/les/Projects/mahavishnu/docs/ONEIRIC_OTEL_STORAGE.md` - Comprehensive documentation (17KB)
-- [x] `/Users/les/Projects/mahavishnu/docs/OTEL_STORAGE_QUICKSTART.md` - Quick start guide (6.5KB)
-- [x] `/Users/les/Projects/mahavishnu/OTEL_STORAGE_SETUP_PLAN.md` - Implementation plan (6.2KB)
-- [x] `/Users/les/Projects/mahavishnu/OTEL_STORAGE_SETUP_SUMMARY.md` - Summary document (8.6KB)
+- [x] `~/Projects/mahavishnu/docs/ONEIRIC_OTEL_STORAGE.md` - Comprehensive documentation (17KB)
+- [x] `~/Projects/mahavishnu/docs/OTEL_STORAGE_QUICKSTART.md` - Quick start guide (6.5KB)
+- [x] `~/Projects/mahavishnu/OTEL_STORAGE_SETUP_PLAN.md` - Implementation plan (6.2KB)
+- [x] `~/Projects/mahavishnu/OTEL_STORAGE_SETUP_SUMMARY.md` - Summary document (8.6KB)
 
 ## Scripts and Examples
 
-- [x] `/Users/les/Projects/mahavishnu/scripts/setup_otel_storage.sh` - Database setup script (executable)
-- [x] `/Users/les/Projects/mahavishnu/examples/otel_storage_example.py` - Usage examples (10KB)
+- [x] `~/Projects/mahavishnu/scripts/setup_otel_storage.sh` - Database setup script (executable)
+- [x] `~/Projects/mahavishnu/examples/otel_storage_example.py` - Usage examples (10KB)
 
 ## Pre-Setup Validation
 

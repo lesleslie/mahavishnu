@@ -36,7 +36,7 @@ console = Console()
 def get_graph(skills_dir: Path = None) -> SkillGraph:
     """Get or build skill graph."""
     if skills_dir is None:
-        skills_dir = Path("/Users/les/.claude/skills")
+        skills_dir = Path(Path.home() / ".claude" / "skills")
 
     skills = parse_all_skills(skills_dir)
     build_reverse_references(skills)

@@ -14,7 +14,7 @@ topic: math-spec-verification
 >
 > **Reading guide**: §1 Overview → §2 Synthesis (BLOCKER/CRITICAL/HIGH taxonomy) → §3 v2→v3 mapping table → §4 Per-agent findings. §5 Notes on what's preserved verbatim vs. summarized.
 >
-> **Full agent transcripts** (raw tool-use exchanges) are available in the JSONL files at `/private/tmp/claude-501/-Users-les-Projects-mahavishnu/0fabba93-19ac-4966-8208-e34b70f3e868/tasks/*.output`. These are ephemeral temp files; the preserved summary in §4 is the durable record.
+> **Full agent transcripts** (raw tool-use exchanges) are available in the JSONL files at `/private/tmp/claude-501/<mahavishnu-project>/0fabba93-19ac-4966-8208-e34b70f3e868/tasks/*.output`. These are ephemeral temp files; the preserved summary in §4 is the durable record.
 
 ## 1. Overview
 
@@ -186,7 +186,7 @@ CRITICAL items the v3 patch addressed:
 
 ## 5. Notes on preservation
 
-This document preserves each agent's lens, key findings, and the most decision-affecting verbatim quote. The full text of each agent's response is in the ephemeral JSONL transcripts at `/private/tmp/claude-501/-Users-les-Projects-mahavishnu/0fabba93-19ac-4966-8208-e34b70f3e868/tasks/*.output`.
+This document preserves each agent's lens, key findings, and the most decision-affecting verbatim quote. The full text of each agent's response is in the ephemeral JSONL transcripts at `/private/tmp/claude-501/<mahavishnu-project>/0fabba93-19ac-4966-8208-e34b70f3e868/tasks/*.output`.
 
 The preservation strategy prioritizes **traceability of decisions** over verbatim completeness:
 

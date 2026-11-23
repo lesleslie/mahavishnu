@@ -4,7 +4,7 @@
 
 ### 1. Enable Polling (1 line)
 
-Edit `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml`:
+Edit `~/Projects/mahavishnu/settings/mahavishnu.yaml`:
 
 ```yaml
 session_buddy_polling_enabled: true
@@ -290,22 +290,22 @@ ______________________________________________________________________
 
 ### Implementation
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/integrations/session_buddy_poller.py`
+- `~/Projects/mahavishnu/mahavishnu/integrations/session_buddy_poller.py`
 
 ### Configuration
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/config.py`
-- `/Users/les/Projects/mahavishnu/settings/mahavishnu.yaml`
+- `~/Projects/mahavishnu/mahavishnu/core/config.py`
+- `~/Projects/mahavishnu/settings/mahavishnu.yaml`
 
 ### App Integration
 
-- `/Users/les/Projects/mahavishnu/mahavishnu/core/app.py`
+- `~/Projects/mahavishnu/mahavishnu/core/app.py`
 
 ### Documentation
 
-- `/Users/les/Projects/mahavishnu/SESSION_BUDDY_POLLING_USAGE.md`
-- `/Users/les/Projects/mahavishnu/SESSION_BUDDY_POLLING_SUMMARY.md`
-- `/Users/les/Projects/mahavishnu/SESSION_BUDDY_POLLING_QUICKSTART.md` (this file)
+- `~/Projects/mahavishnu/SESSION_BUDDY_POLLING_USAGE.md`
+- `~/Projects/mahavishnu/SESSION_BUDDY_POLLING_SUMMARY.md`
+- `~/Projects/mahavishnu/SESSION_BUDDY_POLLING_QUICKSTART.md` (this file)
 
 ______________________________________________________________________
 

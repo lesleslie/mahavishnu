@@ -80,7 +80,9 @@ def validate_plugin(plugin_dir: Path) -> bool:
 
 def main():
     """Validate all plugins in dot-claude marketplace."""
-    marketplace_dir = Path("/Users/les/.claude/plugins/marketplaces/dot-claude/plugins")
+    marketplace_dir = Path(
+        Path.home() / ".claude" / "plugins" / "marketplaces" / "dot-claude" / "plugins"
+    )
 
     print("✓ Validating plugin schemas...\n")
 

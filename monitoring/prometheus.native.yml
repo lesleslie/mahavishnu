@@ -36,10 +36,10 @@ global:
     environment: 'production'
 
 rule_files:
-  - /Users/les/Projects/mahavishnu/config/prometheus/alerting_rules.yml
-  - /Users/les/Projects/mahavishnu/config/prometheus/bifrost_alerts.yml
-  - /Users/les/Projects/mahavishnu/config/prometheus/error_budget_rules.yml
-  - /Users/les/Projects/mahavishnu/config/prometheus/health_aggregator_alerts.yml
+  - ~/Projects/mahavishnu/config/prometheus/alerting_rules.yml
+  - ~/Projects/mahavishnu/config/prometheus/bifrost_alerts.yml
+  - ~/Projects/mahavishnu/config/prometheus/error_budget_rules.yml
+  - ~/Projects/mahavishnu/config/prometheus/health_aggregator_alerts.yml
 
 scrape_configs:
   - job_name: "prometheus"
@@ -49,5 +49,5 @@ scrape_configs:
   - job_name: "bodai-ecosystem"
     file_sd_configs:
       - files:
-          - /Users/les/Projects/mahavishnu/monitoring/file_sd/verified_metrics_targets.yml
+          - ~/Projects/mahavishnu/monitoring/file_sd/verified_metrics_targets.yml
         refresh_interval: 1m

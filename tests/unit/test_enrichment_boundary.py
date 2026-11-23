@@ -21,10 +21,16 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # Path to mcp_common/server/telemetry.py — adjust if the submodule location differs.
 MCP_COMMON_TELEMETRY_PATH = Path(
-    "/Users/les/Projects/mcp-common/mcp_common/server/telemetry.py"
+    PROJECTS_ROOT / "mcp-common" / "mcp_common" / "server" / "telemetry.py"
 )
 
 

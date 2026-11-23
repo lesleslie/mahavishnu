@@ -1,7 +1,7 @@
 """Regression test for the lazy `canonical`/`transport` re-export contract.
 
 The contract being pinned: when `oneiric` is NOT importable
-(simulating a CWD that is not /Users/les/Projects/mahavishnu or any
+(simulating a CWD that is not ~/Projects/mahavishnu or any
 CWD where the `oneiric` peer directory is reachable), importing
 `mahavishnu.core.events.envelope` (and any other non-canonical, non-
 transport submodule) must not crash.
@@ -31,7 +31,7 @@ and `transport.py` wrap their `oneiric.core.logging.get_logger` import
 in a `try/except ImportError` that falls back to stdlib `logging`.
 
 These tests run each scenario in a FRESH subprocess that explicitly
-REMOVES `/Users/les/Projects/oneiric` from `sys.path` (mimicking the
+REMOVES `~/Projects/oneiric` from `sys.path` (mimicking the
 "oneiric not on path" environment) before doing the import. The test
 fails if the import raises `ModuleNotFoundError: No module named
 'oneiric'`, which is the exact symptom the fix prevents.
@@ -42,12 +42,18 @@ from __future__ import annotations
 import subprocess
 import sys
 import textwrap
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 
 # The path that Python's `_editable_impl_oneiric.pth` adds to sys.path
 # in the mahavishnu venv. Tests strip this before the import to
 # simulate the "oneiric not on path" environment.
-_ONEIRIC_EDITABLE_PATH = "/Users/les/Projects/oneiric"
+_ONEIRIC_EDITABLE_PATH = str(PROJECTS_ROOT / "oneiric")
 
 
 def _run_blocked_oneiric_subprocess(body: str) -> subprocess.CompletedProcess[str]:
@@ -56,7 +62,7 @@ def _run_blocked_oneiric_subprocess(body: str) -> subprocess.CompletedProcess[st
     We use the `oneiric.core.logging` `try/except ImportError` fallback
     pattern internally so the test subprocess itself doesn't accidentally
     load oneiric. We also need to ensure the subprocess's Python
-    interpreter does NOT auto-add `/Users/les/Projects/oneiric` to
+    interpreter does NOT auto-add `~/Projects/oneiric` to
     sys.path. The venv's `_editable_impl_oneiric.pth` is the source of
     that auto-add; the only reliable way to suppress it without
     mutating the user's venv is to remove the directory from sys.path
@@ -73,7 +79,7 @@ def _run_blocked_oneiric_subprocess(body: str) -> subprocess.CompletedProcess[st
         # other path or hidden mechanism is making it importable.
         sys.path = [
             p for p in sys.path
-            if p.rstrip('/') not in {{'{_ONEIRIC_EDITABLE_PATH}', '/Users/les/Projects/oneiric'}}
+            if p.rstrip('/') not in {{'{_ONEIRIC_EDITABLE_PATH}'}}
         ]
         for mod in list(sys.modules):
             if mod == 'oneiric' or mod.startswith('oneiric.'):
@@ -154,12 +160,12 @@ def test_cli_starts_from_non_mahavishnu_cwd() -> None:
     startup (which is what the post-commit hook's background process
     does) from a foreign CWD.
     """
-    venv_mahavishnu = "/Users/les/Projects/mahavishnu/.venv/bin/mahavishnu"
+    venv_mahavishnu = str(PROJECTS_ROOT / "mahavishnu" / ".venv" / "bin" / "mahavishnu")
     result = subprocess.run(
         [venv_mahavishnu, "--help"],
         capture_output=True,
         text=True,
-        cwd="/Users/les/Projects/crackerjack",
+        cwd=str(PROJECTS_ROOT / "crackerjack"),
         timeout=60,
     )
     assert result.returncode == 0, (
@@ -179,7 +185,7 @@ def test_index_repo_subcommand_runs_from_non_mahavishnu_cwd() -> None:
     lazy-import contract holds, it succeeds; otherwise it crashes
     with `ModuleNotFoundError: No module named 'oneiric'`.
     """
-    venv_mahavishnu = "/Users/les/Projects/mahavishnu/.venv/bin/mahavishnu"
+    venv_mahavishnu = str(PROJECTS_ROOT / "mahavishnu" / ".venv" / "bin" / "mahavishnu")
     result = subprocess.run(
         [
             venv_mahavishnu,
@@ -187,11 +193,11 @@ def test_index_repo_subcommand_runs_from_non_mahavishnu_cwd() -> None:
             "repo",
             "--trigger",
             "git-event",
-            "/Users/les/Projects/crackerjack",
+            str(PROJECTS_ROOT / "crackerjack"),
         ],
         capture_output=True,
         text=True,
-        cwd="/Users/les/Projects/crackerjack",
+        cwd=str(PROJECTS_ROOT / "crackerjack"),
         timeout=60,
     )
     assert result.returncode == 0, (

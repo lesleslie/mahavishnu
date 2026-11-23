@@ -192,7 +192,7 @@ live snapshot; `python scripts/audit_requirements.py` finds the marker.
 
 **Tasks:**
 
-1. In `/Users/les/Projects/oneiric`, rename the 7 registered tools:
+1. In `~/Projects/oneiric`, rename the 7 registered tools:
    `read_context` → `oneiric_read_context`, `read_progress` →
    `oneiric_read_progress`, `read_settings` → `oneiric_read_settings`,
    `schedule_task` → `oneiric_schedule_task`, `write_context` →

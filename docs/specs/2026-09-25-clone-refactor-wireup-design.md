@@ -971,7 +971,7 @@ This design is "done enough" when:
 3. Pre-commit bypass via `git -c core.hooksPath=/dev/null commit` (memory `mahavishnu-worktree-precommit-blocks-workers.md`).
 4. Git author `les@wedgwoodwebworks.com` (memory `git-author-email-correct-domain.md`).
 5. All Bodai components merge directly to `main` pre-1.0 (memory `bodai-pre-1.0-merge-policy.md`).
-6. Never hardcode `/Users/les/.../python` in any test (memory `mahavishnu-launcher-venv-discovery.md`).
+6. Never hardcode `~/.../python` in any test (memory `mahavishnu-launcher-venv-discovery.md`).
 7. Project-state corrections: no legacy-component references; no PR workflow assumptions; merge to local main.
 
 ## 13. Critical files

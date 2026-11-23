@@ -476,7 +476,7 @@ async def backup_workflow(repos: list[str]):
 
 ## Examples
 
-See `/Users/les/Projects/mahavishnu/examples/` for complete examples:
+See `~/Projects/mahavishnu/examples/` for complete examples:
 
 - `oneiric_workflow_examples.py` - Python workflow examples
 - `workflow_oneiric_examples.yaml` - YAML workflow definitions
@@ -485,11 +485,11 @@ See `/Users/les/Projects/mahavishnu/examples/` for complete examples:
 
 ```bash
 # Start Oneiric MCP server (in separate terminal)
-cd /Users/les/Projects/oneiric-mcp
+cd ~/Projects/oneiric-mcp
 python -m oneiric_mcp --port 8679
 
 # Run Python examples
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 python examples/oneiric_workflow_examples.py
 
 # Or run specific example
@@ -513,11 +513,11 @@ pytest tests/unit/test_oneiric_client.py -v
 
 ```bash
 # Start Oneiric MCP server first
-cd /Users/les/Projects/oneiric-mcp
+cd ~/Projects/oneiric-mcp
 python -m oneiric_mcp --port 8679
 
 # Run integration tests (in separate terminal)
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 pytest tests/integration/test_oneiric_integration.py -v
 ```
 
@@ -724,7 +724,7 @@ logging.getLogger("mahavishnu.core.oneiric_client").setLevel(logging.DEBUG)
 
 ## References
 
-- Oneiric MCP: `/Users/les/Projects/oneiric-mcp`
+- Oneiric MCP: `~/Projects/oneiric-mcp`
 - Integration Design: `./ONEIRIC_MCP_INTEGRATION.md` (this file)
-- Example Workflows: `/Users/les/Projects/mahavishnu/examples/`
-- MCP Tools Reference: `/Users/les/Projects/mahavishnu/docs/mcp/MCP_TOOLS_REFERENCE.md`
+- Example Workflows: `~/Projects/mahavishnu/examples/`
+- MCP Tools Reference: `~/Projects/mahavishnu/docs/mcp/MCP_TOOLS_REFERENCE.md`

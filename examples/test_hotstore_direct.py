@@ -6,10 +6,16 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sys
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # Add projects to Python path
-sys.path.insert(0, str(Path("/Users/les/Projects/mahavishnu")))
-sys.path.insert(0, str(Path("/Users/les/Projects/akosha")))
+sys.path.insert(0, str(Path(PROJECTS_ROOT / "mahavishnu")))
+sys.path.insert(0, str(Path(PROJECTS_ROOT / "akosha")))
 
 # Import only HotStore (no OtelIngester to avoid sentence-transformers)
 from akosha.models import HotRecord

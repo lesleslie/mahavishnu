@@ -23,6 +23,12 @@ import sys
 import textwrap
 
 import pytest
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -217,7 +223,7 @@ class TestCheckRepoCLI:
             capture_output=True,
             text=True,
             check=False,
-            cwd=Path("/Users/les/Projects/mahavishnu"),
+            cwd=Path(PROJECTS_ROOT / "mahavishnu"),
         )
         assert result.returncode == 0, (
             f"stdout={result.stdout!r} stderr={result.stderr!r}"
@@ -233,7 +239,7 @@ class TestCheckRepoCLI:
             capture_output=True,
             text=True,
             check=False,
-            cwd=Path("/Users/les/Projects/mahavishnu"),
+            cwd=Path(PROJECTS_ROOT / "mahavishnu"),
         )
         assert result.returncode == 1
 
@@ -254,7 +260,7 @@ class TestCheckRepoCLI:
             capture_output=True,
             text=True,
             check=False,
-            cwd=Path("/Users/les/Projects/mahavishnu"),
+            cwd=Path(PROJECTS_ROOT / "mahavishnu"),
         )
         # JSON goes to stdout regardless of pass/fail.
         data = jsonlib.loads(result.stdout)

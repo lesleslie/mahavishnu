@@ -216,23 +216,23 @@ and removes the defensive try/except.
 
 ## 6. Required Code Changes
 
-- [ ] `/Users/les/Projects/bodai/bodai/cli.py` (modify — remove defensive
+- [ ] `~/Projects/bodai/bodai/cli.py` (modify — remove defensive
   `try/except ImportError` for `shell` and `dashboard` once modules
   verify)
-- [ ] `/Users/les/Projects/mahavishnu/mahavishnu/cli/monitoring_cli.py`
+- [ ] `~/Projects/mahavishnu/mahavishnu/cli/monitoring_cli.py`
   (modify — add `@app.command("tui")` if missing; must land AFTER
   Plan A Phase 3.2.5's parallel-files consolidation)
-- [ ] `/Users/les/Projects/bodai/tests/test_shell.py` (NEW)
-- [ ] `/Users/les/Projects/bodai/tests/test_dashboard.py` (NEW)
-- [ ] `/Users/les/Projects/mahavishnu/tests/cli/test_monitor_tui.py` (NEW)
-- [ ] `/Users/les/Projects/mahavishnu/docs/decisions/2026-08-25-bodai-tui-contract.md`
+- [ ] `~/Projects/bodai/tests/test_shell.py` (NEW)
+- [ ] `~/Projects/bodai/tests/test_dashboard.py` (NEW)
+- [ ] `~/Projects/mahavishnu/tests/cli/test_monitor_tui.py` (NEW)
+- [ ] `~/Projects/mahavishnu/docs/decisions/2026-08-25-bodai-tui-contract.md`
   (NEW — documents the AdminShell reuse pattern, the
   bodai-TUI-as-aggregator pattern, and the per-component vs
   cross-component split. **Also add a row to
   `docs/decisions/README.md` index**)
-- [ ] `/Users/les/Projects/bodai/README.md` (modify — document
+- [ ] `~/Projects/bodai/README.md` (modify — document
   `bodai shell` and `bodai dashboard`)
-- [ ] `/Users/les/Projects/mahavishnu/README.md` (modify — document
+- [ ] `~/Projects/mahavishnu/README.md` (modify — document
   `mahavishnu monitor --tui`)
 
 ## 7. Decision Rule

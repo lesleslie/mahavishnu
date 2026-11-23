@@ -4,6 +4,7 @@ Add PROACTIVELY or IMMEDIATELY triggers to agent descriptions where missing.
 """
 
 import re
+from pathlib import Path
 
 # Define agents and their appropriate triggers
 TRIGGERS = {
@@ -138,7 +139,7 @@ def main():
     skipped = 0
 
     for filename, (trigger, use_case) in TRIGGERS.items():
-        file_path = f"/Users/les/.claude/agents/{filename}"
+        file_path = str(Path.home() / ".claude" / "agents" / filename)
         try:
             if add_trigger_to_description(file_path, trigger, use_case):
                 updated += 1

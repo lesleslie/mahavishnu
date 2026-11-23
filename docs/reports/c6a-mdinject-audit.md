@@ -6,7 +6,7 @@
 
 ## Audit Commands
 
-- `rg -n "event|session|memory|orchestration|storage|mcp|websocket|workspace|checkpoint|slack|discord" /Users/les/Projects/mdinject/mdinject /Users/les/Projects/mdinject/tests -g '!**/__pycache__/**'`
+- `rg -n "event|session|memory|orchestration|storage|mcp|websocket|workspace|checkpoint|slack|discord" ~/Projects/mdinject/mdinject ~/Projects/mdinject/tests -g '!**/__pycache__/**'`
 
 ## Findings
 

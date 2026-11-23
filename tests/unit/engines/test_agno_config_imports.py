@@ -103,7 +103,7 @@ def test_agno_adapter_sees_user_configured_provider() -> None:
         "_get_agno_config must return the user-configured AgnoAdapterConfig "
         "from MahavishnuSettings.agno, not construct a default."
     )
-    # local.yaml at /Users/les/Projects/mahavishnu/settings/local.yaml sets
+    # local.yaml at ~/Projects/mahavishnu/settings/local.yaml sets
     # `agno.llm.provider: minimax`. With the fix, this propagates; before the
     # fix, this would be LLMProvider.LLAMA_SERVER.
     assert adapter.agno_config.llm.provider.value == "minimax", (

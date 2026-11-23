@@ -85,7 +85,7 @@ class PathValidator:
             strict_mode: Whether to enforce strict validation (default: True)
         """
         self.allowed_base_dirs = (
-            [Path(d).resolve() for d in allowed_base_dirs]
+            [Path(d).expanduser().resolve() for d in allowed_base_dirs]
             if allowed_base_dirs
             else None
         )
@@ -162,7 +162,7 @@ class PathValidator:
             resolved_path = self._resolve_path_safely(path_obj, must_exist)
 
             base_dirs = (
-                [Path(d).resolve() for d in allowed_base_dirs]
+                [Path(d).expanduser().resolve() for d in allowed_base_dirs]
                 if allowed_base_dirs
                 else self.allowed_base_dirs
             )

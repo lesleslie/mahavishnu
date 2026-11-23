@@ -25,7 +25,7 @@ This created a critical authentication bypass vulnerability where:
 
 ## Fix Implementation
 
-### 1. Code Changes in `/Users/les/Projects/mahavishnu/mahavishnu/core/permissions.py`
+### 1. Code Changes in `~/Projects/mahavishnu/mahavishnu/core/permissions.py`
 
 **Lines 157-184**: Complete rewrite of `JWTManager.__init__()` with:
 
@@ -64,7 +64,7 @@ class JWTManager:
         self.expire_minutes = config.auth_expire_minutes
 ```
 
-### 2. Test Suite in `/Users/les/Projects/mahavishnu/tests/unit/test_permissions.py`
+### 2. Test Suite in `~/Projects/mahavishnu/tests/unit/test_permissions.py`
 
 Created comprehensive security tests:
 
@@ -155,7 +155,7 @@ xK4mN8pQ2vR7sT5wY3zA6bC9dE1fG4hJ
 export MAHAVISHNU_AUTH_SECRET="<your-secure-secret>"
 ```
 
-Or add to `/Users/les/Projects/mahavishnu/settings/local.yaml`:
+Or add to `~/Projects/mahavishnu/settings/local.yaml`:
 
 ```yaml
 auth_enabled: true
@@ -201,8 +201,8 @@ print('✓ JWT authentication configured successfully')
 
 ## Files Modified
 
-1. `/Users/les/Projects/mahavishnu/mahavishnu/core/permissions.py` - Security fix
-2. `/Users/les/Projects/mahavishnu/tests/unit/test_permissions.py` - Test coverage
+1. `~/Projects/mahavishnu/mahavishnu/core/permissions.py` - Security fix
+2. `~/Projects/mahavishnu/tests/unit/test_permissions.py` - Test coverage
 
 ## Verification Commands
 

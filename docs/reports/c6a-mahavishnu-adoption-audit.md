@@ -7,8 +7,8 @@
 ## Audit Commands
 
 ```bash
-rg -n "team_learning|list_team_skills|goal_team|learning_pipeline" /Users/les/Projects/mahavishnu
-rg -n "pool_manager|coordination_manager|approval_manager|skill_registry|session_buddy" /Users/les/Projects/mahavishnu
+rg -n "team_learning|list_team_skills|goal_team|learning_pipeline" ~/Projects/mahavishnu
+rg -n "pool_manager|coordination_manager|approval_manager|skill_registry|session_buddy" ~/Projects/mahavishnu
 ```
 
 ## Findings

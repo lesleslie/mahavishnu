@@ -394,7 +394,7 @@ Each phase is one squash-merge to local `main` per the trunk-based agent-review 
 - **Returns to / updates**: a pass/fail gate result. No persistent state.
 - **Demonstrable by**:
   ```bash
-  cd /Users/les/Projects/oneiric
+  cd ~/Projects/oneiric
   .venv/bin/python -c "from oneiric.adapters.bootstrap import builtin_adapter_metadata; print(len(builtin_adapter_metadata()))"
   # Prints a non-zero number (currently ~57).
 ````
@@ -471,7 +471,7 @@ Each phase is one squash-merge to local `main` per the trunk-based agent-review 
 - **Returns to / updates**: `oneiric.adapters.registry` (the in-memory catalog). Queryable via `oneiric.adapters.llm.bifrost.get_router().resolve(LLMProvider.ANTHROPIC)`.
 - **Demonstrable by**:
   ```bash
-  cd /Users/les/Projects/oneiric
+  cd ~/Projects/oneiric
   ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "
   from oneiric.adapters.llm.bifrost import get_router
   from oneiric.adapters.llm.llm_interface import LLMProvider
@@ -505,7 +505,7 @@ Each phase is one squash-merge to local `main` per the trunk-based agent-review 
 - **Returns to / updates**: the constructed `OpenAIChat` / `Claude` / `FallbackChain` instances carry the oneiric-resolved `base_url`. No persistent state change.
 - **Demonstrable by**:
   ```bash
-  cd /Users/les/Projects/mahavishnu
+  cd ~/Projects/mahavishnu
   ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "
   from mahavishnu.engines.agno_adapter_impl import LLMProviderFactory
   m = LLMProviderFactory.from_settings()
@@ -540,7 +540,7 @@ Each phase is one squash-merge to local `main` per the trunk-based agent-review 
 - **Returns to / updates**: the dict of env vars injected into the tmux session at spawn. No persistent state.
 - **Demonstrable by**:
   ```bash
-  cd /Users/les/Projects/mahavishnu
+  cd ~/Projects/mahavishnu
   ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "
   from mahavishnu.terminal.manager import _resolve_worker_env
   print(_resolve_worker_env('terminal-claude'))
@@ -695,31 +695,31 @@ The validation matrix below pins the explicit before/after signatures for each c
 
 | Check | Command | Expected outcome | Evidence |
 |---|---|---|---|
-| oneiric adapter infrastructure healthy (Phase 0) | `cd /Users/les/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.bootstrap import builtin_adapter_metadata; print(len(builtin_adapter_metadata()))"` | `>=58` (was 57 + 1 new) | Test log |
-| oneiric adapter registered (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import get_router, BifrostLLMRouter; print(BifrostLLMRouter.metadata.provider)"` | `bifrost` | Test log |
-| Router is NOT LLMBase subclass (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import BifrostLLMRouter; from oneiric.adapters.llm.llm_interface import LLMBase; print(issubclass(BifrostLLMRouter, LLMBase))"` | `False` | Test log |
-| Dead-flag regression — `resolve` (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_dead_flag.py -q` | Pass | Test log |
-| SSRF default (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_ssrf.py -q` | Pass | Test log |
-| env-var back-compat (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_env_compat.py -q` | Pass (warning + log line) | Test log |
-| `/health.bifrost.config` auth_env exclusion (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_health.py -q` | Pass | Test log |
-| Provider mapping is explicit (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost.py -q -k "test_provider_route_mapping"` | Pass (parametrized over 7 LLMProvider values) | Test log |
-| `reset_router_for_tests` exists (Phase 1) | `cd /Users/les/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import reset_router_for_tests; print('ok')"` | `ok` | Test log |
-| Mahavishnu Agno routes through oneiric (Phase 2) | `cd /Users/les/Projects/mahavishnu && ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "from mahavishnu.engines.agno_adapter_impl import LLMProviderFactory; m = LLMProviderFactory.from_settings(); print(m._create_anthropic_model('claude-sonnet-4-20250514').client.base_url)"` | Gateway URL | Test log |
+| oneiric adapter infrastructure healthy (Phase 0) | `cd ~/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.bootstrap import builtin_adapter_metadata; print(len(builtin_adapter_metadata()))"` | `>=58` (was 57 + 1 new) | Test log |
+| oneiric adapter registered (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import get_router, BifrostLLMRouter; print(BifrostLLMRouter.metadata.provider)"` | `bifrost` | Test log |
+| Router is NOT LLMBase subclass (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import BifrostLLMRouter; from oneiric.adapters.llm.llm_interface import LLMBase; print(issubclass(BifrostLLMRouter, LLMBase))"` | `False` | Test log |
+| Dead-flag regression — `resolve` (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_dead_flag.py -q` | Pass | Test log |
+| SSRF default (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_ssrf.py -q` | Pass | Test log |
+| env-var back-compat (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_env_compat.py -q` | Pass (warning + log line) | Test log |
+| `/health.bifrost.config` auth_env exclusion (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost_health.py -q` | Pass | Test log |
+| Provider mapping is explicit (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/adapters/llm/test_bifrost.py -q -k "test_provider_route_mapping"` | Pass (parametrized over 7 LLMProvider values) | Test log |
+| `reset_router_for_tests` exists (Phase 1) | `cd ~/Projects/oneiric && .venv/bin/python -c "from oneiric.adapters.llm.bifrost import reset_router_for_tests; print('ok')"` | `ok` | Test log |
+| Mahavishnu Agno routes through oneiric (Phase 2) | `cd ~/Projects/mahavishnu && ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "from mahavishnu.engines.agno_adapter_impl import LLMProviderFactory; m = LLMProviderFactory.from_settings(); print(m._create_anthropic_model('claude-sonnet-4-20250514').client.base_url)"` | Gateway URL | Test log |
 | Mahavishnu terminal env injection — new signature (Phase 3) | `ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=claude_route .venv/bin/python -c "from mahavishnu.terminal.manager import _resolve_worker_env; print(_resolve_worker_env('terminal-claude'))"` | `{'ANTHROPIC_BASE_URL': 'http://127.0.0.1:8471/anthropic'}` | Test log |
 | Mahavishnu terminal dead-flag (Phase 3) | `ONEIRIC_BIFROST__ENABLED=false ONEIRIC_BIFROST__ROUTES=claude_route,qwen_route .venv/bin/python -c "from mahavishnu.terminal.manager import _resolve_worker_env; print(_resolve_worker_env('terminal-claude'))"` | `{}` | Test log |
 | Mahavishnu terminal — old signature raises (Phase 3) | `.venv/bin/python -c "from mahavishnu.terminal.manager import _resolve_worker_env; _resolve_worker_env('claude', bifrost=None)"` | `TypeError: _resolve_worker_env() got an unexpected keyword argument 'bifrost'` | Test log |
 | Mahavishnu TerminalManager constructor — old signature raises (Phase 3, REQ-BIFROST-023) | `.venv/bin/python -c "from mahavishnu.terminal.manager import TerminalManager; TerminalManager(None, bifrost=None)"` | `TypeError: TerminalManager.__init__() got an unexpected keyword argument 'bifrost'` | Test log |
-| PiPool denylist (Phase 3) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/test_pi_pool_env_stripping.py -q -k "test_forbidden_env_prefixes"` | Pass | Test log |
-| PiPool allowlist defense-in-depth (Phase 3) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/pools/test_pi_pool.py -q -k "test_env_allowlist"` | Pass | Test log |
-| Session-buddy URLs (Phase 4) | `cd /Users/les/Projects/session-buddy && ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=openai,claude_route .venv/bin/python -c "from session_buddy.llm_providers import LLMManager; m = LLMManager(); print([p.base_url for p in m._chain._providers])"` | Gateway URLs | Test log |
-| Crackerjack URLs (Phase 5) | `cd /Users/les/Projects/crackerjack && ONEIRIC_BIFROST__ENABLED=true .venv/bin/python -c "from crackerjack.adapters.ai.unified import FallbackChainCodeFixer; fc = FallbackChainCodeFixer(); print([p.base_url for p in fc._chain._providers])"` | Gateway URLs | Test log |
-| Crackerjack `uses_bifrost` field removed (Phase 5) | `cd /Users/les/Projects/crackerjack && .venv/bin/python -c "from crackerjack.adapters.ai.registry import PROVIDER_INFO; assert 'uses_bifrost' not in PROVIDER_INFO['minimax']"` | No `AssertionError` | Test log |
-| Pydantic-AI audit pinned (Phase 6) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/adapters/test_pydantic_ai_no_bypass.py -q` | Pass | Test log |
-| `BifrostConfig` deleted from mahavishnu (Phase 7) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -c "from mahavishnu.core.config import BifrostConfig"` | `ModuleNotFoundError` | Test log |
-| `ProtocolFamily` deleted from mahavishnu (Phase 7) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -c "from mahavishnu.llm_gateway.client import ProtocolFamily"` | `ModuleNotFoundError` | Test log |
-| `/health.bifrost.config` reads from router (Phase 7) | `cd /Users/les/Projects/mahavishnu && ONEIRIC_BIFROST__ENABLED=true .venv/bin/python -m mahavishnu health` | Output includes `auth_env` excluded | Test log |
-| `test_bifrost_local_provider_e2e.py` imports updated (Phase 7) | `cd /Users/les/Projects/mahavishnu && .venv/bin/python -m pytest tests/integration/test_bifrost_local_provider_e2e.py -q` | Pass | Test log |
-| All call sites use oneiric (Phase 8) | `cd /Users/les/Projects/mahavishnu && python scripts/audit_bifrost_callers.py` | Exits 0 | Audit log |
+| PiPool denylist (Phase 3) | `cd ~/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/test_pi_pool_env_stripping.py -q -k "test_forbidden_env_prefixes"` | Pass | Test log |
+| PiPool allowlist defense-in-depth (Phase 3) | `cd ~/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/pools/test_pi_pool.py -q -k "test_env_allowlist"` | Pass | Test log |
+| Session-buddy URLs (Phase 4) | `cd ~/Projects/session-buddy && ONEIRIC_BIFROST__ENABLED=true ONEIRIC_BIFROST__ROUTES=openai,claude_route .venv/bin/python -c "from session_buddy.llm_providers import LLMManager; m = LLMManager(); print([p.base_url for p in m._chain._providers])"` | Gateway URLs | Test log |
+| Crackerjack URLs (Phase 5) | `cd ~/Projects/crackerjack && ONEIRIC_BIFROST__ENABLED=true .venv/bin/python -c "from crackerjack.adapters.ai.unified import FallbackChainCodeFixer; fc = FallbackChainCodeFixer(); print([p.base_url for p in fc._chain._providers])"` | Gateway URLs | Test log |
+| Crackerjack `uses_bifrost` field removed (Phase 5) | `cd ~/Projects/crackerjack && .venv/bin/python -c "from crackerjack.adapters.ai.registry import PROVIDER_INFO; assert 'uses_bifrost' not in PROVIDER_INFO['minimax']"` | No `AssertionError` | Test log |
+| Pydantic-AI audit pinned (Phase 6) | `cd ~/Projects/mahavishnu && .venv/bin/python -m pytest tests/unit/adapters/test_pydantic_ai_no_bypass.py -q` | Pass | Test log |
+| `BifrostConfig` deleted from mahavishnu (Phase 7) | `cd ~/Projects/mahavishnu && .venv/bin/python -c "from mahavishnu.core.config import BifrostConfig"` | `ModuleNotFoundError` | Test log |
+| `ProtocolFamily` deleted from mahavishnu (Phase 7) | `cd ~/Projects/mahavishnu && .venv/bin/python -c "from mahavishnu.llm_gateway.client import ProtocolFamily"` | `ModuleNotFoundError` | Test log |
+| `/health.bifrost.config` reads from router (Phase 7) | `cd ~/Projects/mahavishnu && ONEIRIC_BIFROST__ENABLED=true .venv/bin/python -m mahavishnu health` | Output includes `auth_env` excluded | Test log |
+| `test_bifrost_local_provider_e2e.py` imports updated (Phase 7) | `cd ~/Projects/mahavishnu && .venv/bin/python -m pytest tests/integration/test_bifrost_local_provider_e2e.py -q` | Pass | Test log |
+| All call sites use oneiric (Phase 8) | `cd ~/Projects/mahavishnu && python scripts/audit_bifrost_callers.py` | Exits 0 | Audit log |
 | Crackerjack merge gate (each repo) | `cd <repo> && crackerjack run -v -f` | Pass | Test log |
 | pytest | `pytest tests/unit -q` | Pass (modulo known pre-existing failures) | Test log |
 
@@ -742,7 +742,7 @@ The validation matrix below pins the explicit before/after signatures for each c
 | **Phase 6 audit degenerates to a one-line PR comment** | Low (now) | L-1 fix: `tests/unit/adapters/test_pydantic_ai_no_bypass.py` pins the audit conclusion. |
 | **Phase 7 deferral leaves the migration structurally incomplete** | Low (now) | M-4 fix: Phase 7 is non-deferrable. §9's "done" criteria are unconditional. |
 | `uses_bifrost` field on `PROVIDER_INFO["minimax"]` is a dead-flag repeat | Low (now) | H-3 fix: drop the field. The audit script in Phase 8 catches any provider that bypasses oneiric. |
-| session-buddy's `BifrostClient` is consumed by external code | Low | `grep -r "BifrostClient" /Users/les/Projects/` confirms no external consumers. |
+| session-buddy's `BifrostClient` is consumed by external code | Low | `grep -r "BifrostClient" ~/Projects/` confirms no external consumers. |
 | Multi-repo merge coordination cost (8 phases across 4 repos) | Medium | Per-repo merge via squash-merge. Each repo's `crackerjack run -v -f` gates its own merge. Sequence: oneiric (Phases 0-1) → mahavishnu (Phases 2-3) → session-buddy (Phase 4) → crackerjack (Phase 5) → mahavishnu (Phases 6-7) → cross-repo (Phase 8). With the oneiric publication block between Phase 1 and Phase 2. |
 | `test_bifrost_local_provider_e2e.py` import break in Phase 7 | Low | REQ-BIFROST-021: documented in Phase 7's required code changes. |
 

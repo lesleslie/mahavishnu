@@ -107,7 +107,7 @@ Active. Implementing in Akosha first (Wave 5 of `docs/specs/2026-09-05-akosha-ha
 - `wire-up-contract.md` — sibling decision at plan-time; this doc extends to runtime.
 - `bodai-observability-pattern.md` — observability surface for cross-component monitoring.
 - `docs/specs/2026-09-05-akosha-hardening-design.md` — first implementation wave.
-- `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/mcp-surface-health-illusion.md` — the failure pattern that motivated this rule.
+- `~/.claude/projects/<mahavishnu-project>/memory/mcp-surface-health-illusion.md` — the failure pattern that motivated this rule.
 
 ## Implementation checklist
 

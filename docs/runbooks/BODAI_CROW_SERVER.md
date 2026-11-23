@@ -2,8 +2,8 @@
 
 **Status:** Shipped in working tree (`eb47401` + `084c505`). Auditable per HANDOFF Audit Finding #7.
 
-**Plan:** `/Users/les/Projects/mahavishnu/docs/plans/2026-06-22-bodai-crow-http-server.md` (v2)
-**Spec:** `/Users/les/Projects/mahavishnu/docs/specs/2026-06-21-bodai-crow-server-design.md` (v7)
+**Plan:** `~/Projects/mahavishnu/docs/plans/2026-06-22-bodai-crow-http-server.md` (v2)
+**Spec:** `~/Projects/mahavishnu/docs/specs/2026-06-21-bodai-crow-server-design.md` (v7)
 
 ## 1. Overview
 
@@ -102,7 +102,7 @@ The default `workspace_root` is `Path.cwd()` (deliberately narrow — not `Path.
 
 ```yaml
 crow:
-  workspace_root: "/Users/les/Projects"
+  workspace_root: "~/Projects"
 ```
 
 ## 5. OWASP Memory Guard — Known Gaps

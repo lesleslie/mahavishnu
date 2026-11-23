@@ -22,7 +22,7 @@ ______________________________________________________________________
 ### 1. Start the OTel Stack
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 docker-compose -f docker-compose.buildpacks.yml up -d otel-collector jaeger prometheus elasticsearch
 ```
 

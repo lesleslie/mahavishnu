@@ -26,9 +26,15 @@ import plistlib
 import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 
 import typer
+
+from mahavishnu.core.paths import (
+    interpolate_launchd_paths,
+    resolve_launchd_template,
+)
 
 from .gateway import (
     PORT,
@@ -37,16 +43,16 @@ from .gateway import (
     port_is_listening,
 )
 from .models import HARNESSES, HarnessDescriptor
-from .paths import (
-    BIFROST_CONFIG_DIR,
-    GUI_DOMAIN,
-    LAUNCHD_LABEL,
-    READY_FILE,
-)
+from .paths import BIFROST_CONFIG_DIR, GUI_DOMAIN, LAUNCHD_LABEL, READY_FILE
 from .toggles import apply
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SOURCE_PLIST = REPO_ROOT / "config" / "launchd" / f"{LAUNCHD_LABEL}.plist"
+_CHECKOUT_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = (
+    _CHECKOUT_ROOT
+    if (_CHECKOUT_ROOT / "config").is_dir()
+    else Path(sys.prefix).resolve().parent
+)
+SOURCE_PLIST = resolve_launchd_template(f"{LAUNCHD_LABEL}.plist")
 TARGET_PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist"
 SOURCE_CONFIG = REPO_ROOT / "config" / "bifrost" / "config.template.json"
 TARGET_CONFIG = BIFROST_CONFIG_DIR / "config.json"
@@ -59,9 +65,7 @@ TARGET_CONFIG = BIFROST_CONFIG_DIR / "config.json"
 #: is a ``KeepAlive`` job, so the store grows without bound unless
 #: something sweeps it. This label is that something.
 CACHE_SWEEP_LABEL = "ai.bifrost.cache-sweep"
-SOURCE_CACHE_SWEEP_PLIST = (
-    REPO_ROOT / "config" / "launchd" / f"{CACHE_SWEEP_LABEL}.plist"
-)
+SOURCE_CACHE_SWEEP_PLIST = resolve_launchd_template(f"{CACHE_SWEEP_LABEL}.plist")
 TARGET_CACHE_SWEEP_PLIST = (
     Path.home() / "Library" / "LaunchAgents" / f"{CACHE_SWEEP_LABEL}.plist"
 )
@@ -106,9 +110,13 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def install_plist() -> None:
-    """Copy the repo plist into ~/Library/LaunchAgents."""
+    """Render and install the repo plist into ~/Library/LaunchAgents."""
     TARGET_PLIST.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(SOURCE_PLIST, TARGET_PLIST)
+    rendered = interpolate_launchd_paths(
+        SOURCE_PLIST.read_text(encoding="utf-8"),
+        repo_root=REPO_ROOT,
+    )
+    TARGET_PLIST.write_text(rendered, encoding="utf-8")
     with TARGET_PLIST.open("rb") as fh:
         plistlib.load(fh)  # validate before launchd ever sees it
 
@@ -126,7 +134,11 @@ def install_cache_sweep_plist() -> None:
     idempotent -- the file is overwritten and the agent reloaded.
     """
     TARGET_CACHE_SWEEP_PLIST.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(SOURCE_CACHE_SWEEP_PLIST, TARGET_CACHE_SWEEP_PLIST)
+    rendered = interpolate_launchd_paths(
+        SOURCE_CACHE_SWEEP_PLIST.read_text(encoding="utf-8"),
+        repo_root=REPO_ROOT,
+    )
+    TARGET_CACHE_SWEEP_PLIST.write_text(rendered, encoding="utf-8")
     with TARGET_CACHE_SWEEP_PLIST.open("rb") as fh:
         plistlib.load(fh)  # validate before launchd ever sees it
 

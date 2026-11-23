@@ -57,7 +57,7 @@ export $(cat /etc/alertmanager/.env | xargs)
 
 # Start AlertManager
 alertmanager \
-  --config.file=/Users/les/Projects/mahavishnu/monitoring/alertmanager/production_config.yml \
+  --config.file=~/Projects/mahavishnu/monitoring/alertmanager/production_config.yml \
   --storage.path=/var/lib/alertmanager \
   --web.external-url=http://localhost:9093
 ```
@@ -269,17 +269,17 @@ kill -HUP $(pgrep alertmanager)
 # Or use amtool
 amtool config reload \
   --url=http://localhost:9093 \
-  --config.file=/Users/les/Projects/mahavishnu/monitoring/alertmanager/production_config.yml
+  --config.file=~/Projects/mahavishnu/monitoring/alertmanager/production_config.yml
 ```
 
 ### Validate Alert Rules
 
 ```bash
 # Using promtool
-promtool check rules /Users/les/Projects/mahavishnu/monitoring/alertmanager/alert_rules.yml
+promtool check rules ~/Projects/mahavishnu/monitoring/alertmanager/alert_rules.yml
 
 # Check syntax
-amtool check-config /Users/les/Projects/mahavishnu/monitoring/alertmanager/production_config.yml
+amtool check-config ~/Projects/mahavishnu/monitoring/alertmanager/production_config.yml
 ```
 
 ### View Active Alerts

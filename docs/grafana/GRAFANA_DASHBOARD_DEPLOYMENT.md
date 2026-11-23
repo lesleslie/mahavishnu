@@ -20,7 +20,7 @@ Attempted to deploy Grafana dashboard for learning database monitoring. Dashboar
 
 2. **Dashboard Deployment**
 
-   - Dashboard JSON file created: `/Users/les/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
+   - Dashboard JSON file created: `~/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
    - Successfully deployed to Grafana
    - Dashboard URL: `http://localhost:3030/d/e24a0cf5-28cf-4bc7-82bc-46e876c7e4d9`
    - Contains 17 monitoring panels
@@ -41,7 +41,7 @@ Attempted to deploy Grafana dashboard for learning database monitoring. Dashboar
 
 2. **Database Status**
 
-   - Learning database exists: `/Users/les/Projects/mahavishnu/data/learning.db` (3.3 MB)
+   - Learning database exists: `~/Projects/mahavishnu/data/learning.db` (3.3 MB)
    - Database is currently locked by embedding generation process
    - Process: `python3 scripts/generate_embeddings.py`
    - `executions` table structure exists but being populated
@@ -57,7 +57,7 @@ Attempted to deploy Grafana dashboard for learning database monitoring. Dashboar
 
 Created Python HTTP server to bridge DuckDB and Grafana:
 
-**File:** `/Users/les/Projects/mahavishnu/scripts/duckdb_grafana_server.py`
+**File:** `~/Projects/mahavishnu/scripts/duckdb_grafana_server.py`
 
 **Features:**
 
@@ -163,7 +163,7 @@ The dashboard includes 17 monitoring panels organized in a grid layout:
 2. **Start the bridge server**
 
    ```bash
-   cd /Users/les/Projects/mahavishnu
+   cd ~/Projects/mahavishnu
    python scripts/duckdb_grafana_server.py --port 8080
    ```
 
@@ -268,7 +268,7 @@ Consider building a custom dashboard using:
 
 ## Database Information
 
-**Path:** `/Users/les/Projects/mahavishnu/data/learning.db`
+**Path:** `~/Projects/mahavishnu/data/learning.db`
 **Size:** 3.3 MB
 **Status:** Being populated with embeddings
 **Process:** `generate_embeddings.py`
@@ -350,9 +350,9 @@ python3 -c "import duckdb; con = duckdb.connect('data/learning.db'); print(con.e
 
 1. **New Files:**
 
-   - `/Users/les/Projects/mahavishnu/scripts/duckdb_grafana_server.py`
-   - `/Users/les/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
-   - `/Users/les/Projects/mahavishnu/scripts/setup_learning_dashboard.sh`
+   - `~/Projects/mahavishnu/scripts/duckdb_grafana_server.py`
+   - `~/Projects/mahavishnu/grafana/dashboards/learning-telemetry.json`
+   - `~/Projects/mahavishnu/scripts/setup_learning_dashboard.sh`
 
 2. **Installed:**
 

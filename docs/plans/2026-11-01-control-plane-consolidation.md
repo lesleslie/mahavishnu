@@ -319,7 +319,7 @@ Each row names a **winner** — the single place that owns the concept.
 | 8 | **Lifecycle vocabulary** | **14** enum names across **11** modules encode "where is this execution" | one **execution** lifecycle in `core/status.py` — **not** a 14-way superset | `core/status.py` is already the declared home ("Consolidated status enums for Mahavishnu… Issue: MHV-008 - Status Enum Consolidation"). `PoolStatus` (a resource), `PlanStatus` (a document), `WorkerCapabilityState` (a probe), and `SettleState` (a merge run) are **not** execution lifecycles and must stay separate — merging them yields a union where most members are invalid for most subjects |
 | 9 | **Adapter/task enums** | `AdapterType` in `core/adapters/base.py:10` (**6** members) vs `AdapterType` in `core/metrics_schema.py:34` (**3**); `TaskType` in `core/metrics_schema.py:42` (**6**) vs `TaskType` in `core/task_router.py:82` (**5**, no `CRITICAL_TASK`) | `core/adapters/base.py:AdapterType` (6 members) for the adapter enum, and `core/metrics_schema.py:TaskType` (6 members) for the task enum — **two different homes, stated separately** | **the most consequential duplication, and the first draft missed it.** `core/routing.py:25`, `core/workflow_execution.py:24` and `core/cost_optimizer.py:31` all import the **3-member** `metrics_schema` enum — so the router literally cannot name `worker`, and the plan's Phase 2 and Phase 4 instructions were `AttributeError`s as written |
 | 10 | **`AdapterRegistryConfig`** | `core/config.py:2000-2051` + the `adapter_registry:` YAML block + an untyped `feature_flags:` YAML block | **remove** | a config-only ghost. `HybridAdapterRegistry` was deleted in commit `db06fc87`; the config model outlived its implementation. `settings.adapter_registry` is read by no runtime code, and there is no `core/adapter_registry.py` |
-| 11 | **Repository allowlist** | **four** implementations of one concept with **three** different fallbacks, two of them hardcoding a personal path: `core/repository_surface.py:26` `validate_path` (fallback `[cwd, home]`), `core/bootstrap.py:197` `_validate_path` (fallback `[cwd, tmpdir]` — a line-for-line near-duplicate), `core/config.py:3044` `allowed_repo_paths` (default **`["/Users/les/Projects"]`**), and `engines/agno_tools/file_tools.py:120` `DEFAULT_ALLOWED_BASE_DIRS` (**`Path("/Users/les/Projects")`** + tmp + cwd) | `config.allowed_repo_paths`, with a **non-personal default**; `bootstrap._validate_path` deleted in favour of `repository_surface.validate_path`; agno's list derived from the same field | **new in round 2, and it is security-relevant.** `allowed_repo_paths` is set in **no** settings YAML — not `settings/mahavishnu.yaml`, not the gitignored `settings/local.yaml`. So the engine lane's repository boundary is the hardcoded `["/Users/les/Projects"]`: on any other host `validate_path` rejects **every** repository and `execute_workflow_parallel` fails before an adapter runs. Phase 5 task 5 wants to bring the pool lane *inside* this boundary — the boundary must be fixed first, or the pool lane is joined to a placeholder. |
+| 11 | **Repository allowlist** | **four** implementations of one concept with **three** different fallbacks, two of them hardcoding a personal path: `core/repository_surface.py:26` `validate_path` (fallback `[cwd, home]`), `core/bootstrap.py:197` `_validate_path` (fallback `[cwd, tmpdir]` — a line-for-line near-duplicate), `core/config.py:3044` `allowed_repo_paths` (default **`["~/Projects"]`**), and `engines/agno_tools/file_tools.py:120` `DEFAULT_ALLOWED_BASE_DIRS` (**`Path("~/Projects")`** + tmp + cwd) | `config.allowed_repo_paths`, with a **non-personal default**; `bootstrap._validate_path` deleted in favour of `repository_surface.validate_path`; agno's list derived from the same field | **new in round 2, and it is security-relevant.** `allowed_repo_paths` is set in **no** settings YAML — not `settings/mahavishnu.yaml`, not the gitignored `settings/local.yaml`. So the engine lane's repository boundary is the hardcoded `["~/Projects"]`: on any other host `validate_path` rejects **every** repository and `execute_workflow_parallel` fails before an adapter runs. Phase 5 task 5 wants to bring the pool lane *inside* this boundary — the boundary must be fixed first, or the pool lane is joined to a placeholder. |
 | 12 | **The caller-controlled `task_type`** | one string plays **four** roles: adapter-behaviour selector (`task["type"]`), routing classification (`TaskType`), workflow-id suffix (`core/workflow_execution.py:42`), and Prometheus label (`core/workflow_execution.py:51`) | **split it**: a bounded `routing_type` for routing/labels/ids, and a free-form `operation` for the adapters | **new in round 2.** `trigger_workflow`'s `task_type` is a required, **unvalidated** `str` (`mcp/server_core.py:412`) that reaches a **Prometheus label** and is spliced into the **workflow id** — unbounded metric cardinality from an untrusted input, and an id that can be minted invalid (§4.11). The `TaskType` enum is a *routing* classification (`workflow`/`ai_task`/`rag_query`/…); the adapters branch on `code_sweep`/`quality_check`/`focused_review`/`ingest`/`query` — **zero overlap**. |
 
 **A fourth adapter listing, not a fifth.** `_ENGINE_LOCATIONS`
@@ -488,7 +488,7 @@ canonical EventEnvelope mapping" — is ADR 020's Gate A, the typed
 idempotent and replayable" — is ADR 020's Gate B, and no ledger exists.
 Both are recorded here as prose so they are not lost, and neither is a
 declared requirement, because a declared requirement with no marker is an
-orphan. Each is re-declared in the same change that lands its marker, per
+orphan. Each is redeclared in the same change that lands its marker, per
 §4.10.)*
 
 ### 4.6 Nothing is costed
@@ -708,7 +708,7 @@ they hand any `trigger_workflow` caller three selectors at once.
 | `task["id"]` (the *second* carrier) | the caller's free-form string is **also** in `task["id"]` — `f"{task_type}_{adapter}_{len(target_repos)}_repos"` (`mcp/server_core.py:480`) — and `task["id"]` reaches a **Prefect flow-run name** (`engines/prefect_adapter_impl.py:891`), the **Prefect flow-parameters document** (`:890`, `parameters={"repos": repos, "task_spec": task}` — the whole task dict, persisted in Prefect's DB), **two workflow-id derivations** (`core/dlq_integration.py:298`, `core/resilience.py:1041`), the `workflow/v1/{execution_id}` store key (`workflow_execution.py:650` → `core/repository_surface.py:72`), and the **event bus** (`core/task_notifications.py:310,337,387,412,440,466` → the canonical envelope at `:268-280`). The plan's first draft of §4.11 enumerated only two sinks | `TaskEnvelope.id` is **server-derived and pattern-constrained** (`^[A-Za-z0-9._-]{1,128}$` — the same pattern the read path already enforces) and carries **no** caller-controlled fragment. The Prefect path is **live**; the DLQ and resilience paths are latent (no production caller today) but their `task.get("id", …)` fallbacks must go — a caller-shaped `task["id"]` is never a workflow id |
 | `params` (the free-form bag) | `params` is `dict[str, Any]` (`mcp/server_core.py:413`) and reaches the adapters **unchanged**. Adapters read eleven live keys from it — `query`, `index_id`, `top_k`, `file_types`, `exclude_patterns`, `id` (llamaindex); `focus`, `standards`, `target` (agno) — plus `scope` (the tool's own docstring) and `param1` (the repo's own test) | `TaskParams` keeps `extra="allow"` and a passthrough map, so **nothing is dropped**; and it is handed to the adapters as a **plain `dict`**, because agno and llamaindex call `.get()` on it |
 | `params` (as an *adapter control*) | three of the keys the adapters read at the **top level** are **controls**, not parameters: `workflow_name` (`engines/hatchet_adapter_impl.py:232` → the Hatchet dispatch target at `:246-249`, `:260-263`), `tools` (`adapters/ai/pydantic_ai_adapter.py:975` → `:976-979` — **which MCP servers the agent carries**), and `system_prompt` (`:973` → `:989` — **the agent's instruction override**). `output_type` (`:974` → `:990`) is adapter-owned. **Today the caller cannot reach them** — the caller's dict is nested under `params` while the adapters read the top level. Phase 1's projection ("hands each adapter the shape it reads") would **expose** them, because `extra="allow"` plus "nothing is dropped" delivers them | an explicit **deny-list** on the projection: `output_type`, `system_prompt`, `tools` and `workflow_name` are **never** sourced from `params`. `workflow_name` is server-derived from the adapter's registry entry; `tools` and `system_prompt` are operator/registry-owned |
-| `target` (a *path*) | `engines/agno_adapter_impl.py:2039-2043` joins a **relative** `target` to the repo, but an **absolute** `target` is used **verbatim** — the containment is skipped and the agent is instructed to read an arbitrary absolute path. Its only backstop is agno's file-tool allowlist, whose base list is the hardcoded `Path("/Users/les/Projects")` (§4.2 row 11) | `target` is validated at the envelope boundary: repo-relative only, no `..` segment, rejected outright if it resolves outside the validated repo |
+| `target` (a *path*) | `engines/agno_adapter_impl.py:2039-2043` joins a **relative** `target` to the repo, but an **absolute** `target` is used **verbatim** — the containment is skipped and the agent is instructed to read an arbitrary absolute path. Its only backstop is agno's file-tool allowlist, whose base list is the hardcoded `Path("~/Projects")` (§4.2 row 11) | `target` is validated at the envelope boundary: repo-relative only, no `..` segment, rejected outright if it resolves outside the validated repo |
 | `count` (its *default*) | `worker.py:207` — `count = task.get("count", len(repos))`: one worker **per repo**. The plan's first draft defaulted it to **1**, silently changing a worker dispatch over N repos into a single worker | the default is preserved as `len(repos)`, resolved at **projection** time (the envelope *does* know the scope — `TaskControlParams.repos` is a control field, server-owned, because the scope is what the server computed and validated). **`count` is omitted from the projected dict when it is `None`**, because `dict.get` returns the stored value when the key is *present* and a projected `None` raises `TypeError` at `worker.py:217`. The **effective** count is capped at dispatch (`min(count or len(repos), len(repos), 50)`), and `count` is `1` when `repos` is empty |
 
 There is no command injection from an arbitrary `worker_type` — an
@@ -1205,7 +1205,7 @@ the trust boundary it is now (§4.11).
      the containment is skipped, and the agent is instructed to read an
      arbitrary absolute path. Its only backstop is agno's own file-tool
      allowlist, whose base list is the hardcoded
-     `Path("/Users/les/Projects")` (§4.2 row 11). `target` is therefore
+     `Path("~/Projects")` (§4.2 row 11). `target` is therefore
      validated at the envelope boundary: repo-relative only, no `..`
      segment, and rejected outright if it resolves outside the
      validated repo.
@@ -1885,15 +1885,15 @@ path:
 `[cwd, tmpdir]` (`:216`), a line-for-line near-duplicate, live
 with three call sites (`:238`, `:239`, `:767`)
 \- `core/config.py:3044-3047` `allowed_repo_paths` — default
-**`["/Users/les/Projects"]`**
+**`["~/Projects"]`**
 \- `engines/agno_tools/file_tools.py:120-124` `DEFAULT_ALLOWED_BASE_DIRS`
-— **`Path("/Users/les/Projects")`** + tmp + cwd
+— **`Path("~/Projects")`** + tmp + cwd
 
 ```
 **`allowed_repo_paths` is set in no settings YAML** — not
 `settings/mahavishnu.yaml`, not the gitignored
 `settings/local.yaml`. So the engine lane's repository boundary is
-the hardcoded `["/Users/les/Projects"]`: on any other host
+the hardcoded `["~/Projects"]`: on any other host
 `validate_path` rejects **every** repository and
 `execute_workflow_parallel` fails before an adapter runs. **Phase 5
 joins the pool lane to this boundary, so the boundary must be
@@ -3969,7 +3969,7 @@ its Integration Contract.
 
 **Round 2's single-lens BLOCKERs** — the remaining findings are recorded
 in the phases they affect: the repository allowlist's four
-implementations and hardcoded `/Users/les/Projects` (§4.2 row 11,
+implementations and hardcoded `~/Projects` (§4.2 row 11,
 Phase 5 task 5); the caller-controlled `task_type` reaching a Prometheus
 label and the workflow id (§4.11); the write/read validation asymmetry
 in the outcome writer (§4.11, Phase 3 task 6); `cancel_workflow` being

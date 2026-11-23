@@ -12,7 +12,7 @@ role: canonical
 **Owner:** Core Eng
 **Created:** 2026-09-07
 **Last updated:** 2026-10-19
-**Repo(s):** /Users/les/Projects/mahavishnu
+**Repo(s):** ~/Projects/mahavishnu
 
 ## State — pick one
 
@@ -198,7 +198,7 @@ Removed as dead code:
 ## Related
 
 - Plan: docs/plans/2026-09-07-pi-pool-backend.md
-- Parent plan: /Users/les/.claude/plans/adaptive-hugging-mist.md
+- Parent plan: ~/.claude/plans/adaptive-hugging-mist.md
 - Integration contract: docs/plans/2026-09-07-pi-pool-backend.md §5
   Phases 2-5 (one Integration Contract per phase)
 - Audit evidence:

@@ -24,7 +24,7 @@ Exit codes:
 
 Usage:
     python scripts/audit_type_checking_runtime_refs.py [ROOT...] [--json]
-    python scripts/audit_type_checking_runtime_refs.py --root /Users/les/Projects/mahavishnu
+    python scripts/audit_type_checking_runtime_refs.py --root ~/Projects/mahavishnu
 """
 
 from __future__ import annotations
@@ -37,6 +37,18 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
 
 # Directories that should never be scanned. Path-component match (not glob)
 # so "scripts/__pycache__/foo.py" is also excluded by the "__pycache__" entry.
@@ -729,7 +741,7 @@ def parse_args() -> argparse.Namespace:
         "roots",
         nargs="*",
         type=Path,
-        help="Root directories to scan (default: /Users/les/Projects).",
+        help="Root directories to scan (default: ~/Projects).",
     )
     parser.add_argument(
         "--json",
@@ -746,8 +758,7 @@ def parse_args() -> argparse.Namespace:
         "--per-repo",
         action="store_true",
         help=(
-            "When scanning /Users/les/Projects, group violations by immediate "
-            "parent directory of each file (one report section per Bodai repo)."
+            "When scanning ~/Projects, group violations by immediate parent directory of each file (one report section per Bodai repo)."
         ),
     )
     return parser.parse_args()
@@ -756,7 +767,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     """Run the audit end-to-end and return a shell exit code."""
     args = parse_args()
-    roots = args.roots if args.roots else [Path("/Users/les/Projects")]
+    roots = args.roots if args.roots else [Path(PROJECTS_ROOT)]
     files = _walk_python_files(roots)
     results: list[FileResult] = [_scan_file(p) for p in files]
 
@@ -764,13 +775,13 @@ def main() -> int:
     if args.per_repo and not args.roots:
         by_repo: dict[Path, list[FileResult]] = defaultdict(list)
         for r in results:
-            if r.path.is_relative_to(Path("/Users/les/Projects")):
-                rel = r.path.relative_to(Path("/Users/les/Projects"))
+            if r.path.is_relative_to(Path(PROJECTS_ROOT)):
+                rel = r.path.relative_to(Path(PROJECTS_ROOT))
                 if rel.parts:
-                    repo_root = Path("/Users/les/Projects") / rel.parts[0]
+                    repo_root = Path(PROJECTS_ROOT) / rel.parts[0]
                     by_repo[repo_root].append(r)
                 else:
-                    by_repo[Path("/Users/les/Projects")].append(r)
+                    by_repo[Path(PROJECTS_ROOT)].append(r)
             else:
                 by_repo[r.path.parent].append(r)
 

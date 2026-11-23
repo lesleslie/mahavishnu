@@ -24,6 +24,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from importlib.metadata import version as metadata_version
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
 from typing import Any
 
 import typer
@@ -37,7 +43,6 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts.bodai_paths import resolve_projects_root
 
 app = typer.Typer(help="Bodai CLI surface inventory")
 

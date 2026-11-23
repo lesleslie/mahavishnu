@@ -2,9 +2,16 @@
 """Analyze session transcripts to understand token aggregation"""
 
 import json
+import os
 from pathlib import Path
 
-transcript_dir = Path.home() / ".claude/projects/-Users-les--claude"
+project_slug = Path.cwd().as_posix().replace("/", "-")
+transcript_dir = Path(
+    os.environ.get(
+        "CLAUDE_TRANSCRIPT_DIR",
+        Path.home() / ".claude" / "projects" / project_slug,
+    )
+)
 
 transcripts = [
     "45398f7f-1e89-4d8a-8826-9d4424c61559.jsonl",

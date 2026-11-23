@@ -118,6 +118,6 @@ If two callers share an instance, one can clobber the other's hint.
 1. File `Open` followup note (this file).
 2. Add `frozen=True` to the `@dataclass` decorator on `PermissionInfo`.
 3. Verify no production code mutates `PermissionInfo` fields
-   (`grep -rn 'permission_info\.' /Users/les/Projects/mahavishnu/mahavishnu/`).
+   (`grep -rn 'permission_info\.' ~/Projects/mahavishnu/mahavishnu/`).
 4. Add regression test `test_permission_info_is_frozen` in `test_permissions_extended.py`.
 5. Mark Resolved citing fix location + regression test name.

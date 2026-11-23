@@ -12,6 +12,7 @@ from collections import defaultdict
 import glob
 import re
 import sys
+from pathlib import Path
 
 
 def parse_agent_file(file_path: str) -> dict:
@@ -48,7 +49,7 @@ def parse_agent_file(file_path: str) -> dict:
 def load_all_agents() -> list[dict]:
     """Load all agent metadata."""
     agents = []
-    for file_path in glob.glob("/Users/les/.claude/agents/*.md"):
+    for file_path in glob.glob(str(Path.home() / ".claude" / "agents" / "*.md")):
         try:
             agent = parse_agent_file(file_path)
             agents.append(agent)

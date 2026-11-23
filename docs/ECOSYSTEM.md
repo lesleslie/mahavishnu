@@ -100,7 +100,7 @@ mcp_servers:
   - name: "my-server"
     type: "http"              # or "stdio"
     port: 3040                # Required for http, null for stdio
-    path: "/Users/les/Projects/my-project"
+    path: "~/Projects/my-project"
     package: "my_project"
     category: "tool"          # See role taxonomy below
     function: "Brief description"
@@ -186,7 +186,7 @@ mahavishnu ecosystem update-audit mahavishnu last_tested "2026-01-29" \
 The ecosystem.yaml file is backed up to GitLab:
 
 - **Repo**: `git@gitlab.com:lesleslie/dot-claude.git`
-- **Path**: `/Users/les/.claude`
+- **Path**: `~/.claude`
 - **Schedule**: Daily (automatic)
 
 This ensures all audit information is preserved.
@@ -246,7 +246,7 @@ maintain separate per-document counts that can drift.
 repos:
   - name: "my-repo"
     package: "my_repo"
-    path: "/Users/les/Projects/my-repo"
+    path: "~/Projects/my-repo"
     role: "tool"
     tags: ["python", "api", "integration"]
     description: "My awesome repository"
@@ -436,7 +436,7 @@ When adding or updating servers:
 **Missing path**:
 
 ```
-❌ my-server: Path does not exist: /Users/les/Projects/missing
+❌ my-server: Path does not exist: ~/Projects/missing
 ```
 
 **Solution**: Verify path or update path in ecosystem.yaml

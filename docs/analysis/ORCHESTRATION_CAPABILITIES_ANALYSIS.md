@@ -111,8 +111,8 @@ model: sonnet
 **Step 1: Create Agent File**
 ```bash
 # Create agent file in .claude/agents/
-mkdir -p /Users/les/.claude/agents/
-cat > /Users/les/.claude/agents/fastblocks-architect.md << 'EOF'
+mkdir -p ~/.claude/agents/
+cat > ~/.claude/agents/fastblocks-architect.md << 'EOF'
 ---
 name: fastblocks-architect
 description: FastBlocks framework specialist for feature architecture and planning

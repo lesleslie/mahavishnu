@@ -84,7 +84,7 @@ through the CLI.
 ## Reproduction
 
 ```bash
-$ export PATH="/Users/les/.local/bin:$PATH"   # claude on PATH for spawn
+$ export PATH="~/.local/bin:$PATH"   # claude on PATH for spawn
 $ mahavishnu pool spawn --type mahavishnu --name demo-tmux-pool \
     --min 1 --max 3 --worker-type terminal-claude
 2026-10-09 19:40:48,408 | INFO | Using tmux terminal adapter

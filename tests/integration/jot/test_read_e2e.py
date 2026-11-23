@@ -24,7 +24,7 @@ import pytest
 from mahavishnu.jot.events import HLC, JotEvent, serialize
 
 # Repo root derived from this file: tests/integration/jot/ -> tests/integration/
-# -> tests/ -> <repo_root>. Avoids hardcoding `/Users/les/Projects/mahavishnu`
+# -> tests/ -> <repo_root>. Avoids hardcoding `~/Projects/mahavishnu`
 # so the suite is portable to CI, worktrees, and other developers.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 

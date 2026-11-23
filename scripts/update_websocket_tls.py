@@ -7,7 +7,21 @@ their WebSocket server __init__ methods to support TLS parameters.
 
 from __future__ import annotations
 
+import sys
+
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.bodai_paths import resolve_projects_root
+
+#: The projects root -- the directory that holds the fleet checkouts.
+#: Resolved through the shared chain so this path is correct on every
+#: machine rather than correct on one (see ``scripts/bodai_paths``).
+PROJECTS_ROOT = resolve_projects_root()
+
 
 # TLS config template
 TLS_CONFIG_TEMPLATE = '''"""TLS configuration for {service_name} WebSocket server.
@@ -99,29 +113,57 @@ SERVICES = [
         "name": "akosha",
         "package": "akosha",
         "service_upper": "AKOSHA",
-        "server_file": "/Users/les/Projects/akosha/akosha/websocket/server.py",
-        "config_file": "/Users/les/Projects/akosha/akosha/websocket/tls_config.py",
+        "server_file": str(
+            PROJECTS_ROOT / "akosha" / "akosha" / "websocket" / "server.py"
+        ),
+        "config_file": str(
+            PROJECTS_ROOT / "akosha" / "akosha" / "websocket" / "tls_config.py"
+        ),
     },
     {
         "name": "crackerjack",
         "package": "crackerjack",
         "service_upper": "CRACKERJACK",
-        "server_file": "/Users/les/Projects/crackerjack/crackerjack/websocket/server.py",
-        "config_file": "/Users/les/Projects/crackerjack/crackerjack/websocket/tls_config.py",
+        "server_file": str(
+            PROJECTS_ROOT / "crackerjack" / "crackerjack" / "websocket" / "server.py"
+        ),
+        "config_file": str(
+            PROJECTS_ROOT
+            / "crackerjack"
+            / "crackerjack"
+            / "websocket"
+            / "tls_config.py"
+        ),
     },
     {
         "name": "excalidraw-mcp",
         "package": "excalidraw_mcp",
         "service_upper": "EXCALIDRAW",
-        "server_file": "/Users/les/Projects/excalidraw-mcp/excalidraw_mcp/websocket/server.py",
-        "config_file": "/Users/les/Projects/excalidraw-mcp/excalidraw_mcp/websocket/tls_config.py",
+        "server_file": str(
+            PROJECTS_ROOT
+            / "excalidraw-mcp"
+            / "excalidraw_mcp"
+            / "websocket"
+            / "server.py"
+        ),
+        "config_file": str(
+            PROJECTS_ROOT
+            / "excalidraw-mcp"
+            / "excalidraw_mcp"
+            / "websocket"
+            / "tls_config.py"
+        ),
     },
     {
         "name": "fastblocks",
         "package": "fastblocks",
         "service_upper": "FASTBLOCKS",
-        "server_file": "/Users/les/Projects/fastblocks/fastblocks/websocket/server.py",
-        "config_file": "/Users/les/Projects/fastblocks/fastblocks/websocket/tls_config.py",
+        "server_file": str(
+            PROJECTS_ROOT / "fastblocks" / "fastblocks" / "websocket" / "server.py"
+        ),
+        "config_file": str(
+            PROJECTS_ROOT / "fastblocks" / "fastblocks" / "websocket" / "tls_config.py"
+        ),
     },
 ]
 
