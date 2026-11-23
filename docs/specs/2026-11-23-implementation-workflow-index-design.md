@@ -239,12 +239,13 @@ implementation, not a filter expression. It must also handle:
   and are therefore invisible to any index
 
 The deferral recorded in `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`
-is the worked example: the spine declares no `blocks_on:` entry, so the
-dependency was invisible to the machine-readable layer. The deferral itself
-lives only in prose in a canonical decision document that a status-only filter
-would mis-file as an executable plan.
+is the worked example: the spine used to declare no `blocks_on:` entry, so the
+dependency was invisible to the machine-readable layer. It declares one now
+(`docs/plans/2026-11-19-fleet-standardisation.md:9-10`), and the deferral
+itself still lives only in prose in a canonical decision document that a
+status-only filter would mis-file as an executable plan.
 
-## Blocker tri-state
+## Blocker states
 
 `blocks_on` is thin substrate: 11 documents, 13 entries, and one target that
 does not exist (`docs/decisions/tool-description-rubric.md` →
@@ -252,16 +253,28 @@ does not exist (`docs/decisions/tool-description-rubric.md` →
 permits `ext:<id>` entries, which are unresolvable by construction.
 
 A missing target has three possible causes with **opposite** correct handling,
-so the classification must be explicit:
+so the classification must be explicit. A target that *exists* is a fourth
+case, and the one that carries the meaning:
 
 | Target state | Meaning | Handling |
 |---|---|---|
 | **resolved** | exists and is shipped | blocker satisfied |
+| **pending** | exists and is not shipped | **this blocks** — the dependent waits |
 | **missing** | the referenced document is gone | superseded → must not permanently demote the dependent |
 | **broken** | a typo or dangling reference | escalate as a defect |
 | **external** | `ext:<id>` | normal; never read as missing or broken |
 
-Without this policy the design silently picks one by accident.
+Without this policy the design silently picks one by accident. The `pending`
+state is the one that carries the design's thesis: a dependency that exists
+but has not shipped is the ordinary case, and it must **block**. A design
+without it can only say "satisfied" or "gone", and every open dependency
+would have to be filed under one of those — which is exactly the silent
+misreading the policy exists to prevent.
+
+This section originally read "tri-state" and listed four states, with no
+state for a target that exists and is still open. The plan
+(`docs/plans/2026-11-23-implementation-workflow-index.md`) implements the
+five states above, and the two documents travel together.
 
 ## Output shape
 
@@ -418,12 +431,13 @@ that does not build a fourth ranking path.
 
 ## Follow-up hooks these reviews surfaced
 
-- **One line, high value:** add `blocks_on:` to
+- **One line, high value — DONE.** `blocks_on:` was added to
   `docs/plans/2026-11-19-fleet-standardisation.md` pointing at
   `docs/plans/2026-11-22-fleet-green-baseline-repair.md`, so the deferral
-  recorded in prose becomes visible to the machine-readable layer. This is the
-  design's own thesis applied to the fleet's largest open plan, and it needs
-  no new code.
+  recorded in prose is visible to the machine-readable layer. It is at
+  lines 9–10 of that file. (The plan's Task 10 therefore **verifies** the
+  declaration rather than adding it — adding it a second time would put a
+  duplicate YAML key in the frontmatter.)
 - **Extend the schema** with the corpus inclusion table and a `provenance`
   convention for derived facts — in both copies of the schema.
 - **Test:** assert the inclusion table covers every `status × role × kind`

@@ -617,7 +617,7 @@ Assertions: `docs/plans/EXECUTION_INDEX.md` does not appear in its own ranked pl
       EXCLUDE = "exclude"
       NEEDS_EVIDENCE = "needs_evidence"
 
-  FEATURE_TRACKING_MAP: dict[str, str]   # wired→active, built→partial, adopted→shipped, deferred→partial
+  FEATURE_TRACKING_MAP: dict[str, str]   # wired→complete, built→partial, adopted→shipped, deferred→draft
   UNRESOLVED_STATUS_MARKERS: frozenset[str]   # {"<built|wired|adopted>"}
 
   def normalize_status(status: str) -> str | None:
@@ -627,7 +627,7 @@ Assertions: `docs/plans/EXECUTION_INDEX.md` does not appear in its own ranked pl
       unfilled template placeholder and needs human evidence.
       """
 
-  def is_in_scope(record: PlanRecordDict) -> ScopeDecision:
+  def is_in_scope(record: Mapping[str, object]) -> ScopeDecision:
       """Decide whether a plan record is open work this index should rank.
 
       INCLUDE  -- open work (draft/active/partial) that is a plan or spec
@@ -683,15 +683,15 @@ class TestNormalizeStatus:
 
     def test_feature_tracking_vocabulary_maps(self) -> None:
         assert FEATURE_TRACKING_MAP == {
-            "wired": "active",
+            "wired": "complete",
             "built": "partial",
             "adopted": "shipped",
-            "deferred": "partial",
+            "deferred": "draft",
         }
-        assert normalize_status("wired") == "active"
+        assert normalize_status("wired") == "complete"
         assert normalize_status("built") == "partial"
         assert normalize_status("adopted") == "shipped"
-        assert normalize_status("deferred") == "partial"
+        assert normalize_status("deferred") == "draft"
 
     def test_unfilled_placeholder_needs_evidence(self) -> None:
         assert normalize_status("<built|wired|adopted>") is None
@@ -3214,7 +3214,7 @@ def discover_repo_roots(
 
 **Invariants:**
 
-- The manifest is `settings/ecosystem.yaml`; each entry has `name` and `path` (verified: 90 `name:` keys, one per repo entry).
+- The manifest is `settings/ecosystem.yaml`; each entry has `name` and `path` (verified: the manifest's `repos:` list holds **37** entries, one per repo — the remaining `name:` keys in the file belong to its separate `roles:` section and are not repo entries).
 - Only repos whose `path` exists on disk are returned. A repo in the manifest but not cloned is **skipped, not an error** — the manifest catalogues the fleet, it does not claim every member is present on this machine.
 - `only` filters by `name`; `only=None` means every present repo.
 - A missing manifest, an unreadable manifest, a malformed manifest, or a `repos:` value that is not a list ⇒ `[]`, never an exception.
