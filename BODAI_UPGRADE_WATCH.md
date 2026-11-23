@@ -5,21 +5,41 @@ during Phase 3 rollout (3.14 migration).
 
 ## Weekly checklist
 
-- [ ] 3.15 beta releases (cpython devguide.python.org)
-- [ ] llama-index-core 3.15 wheel status
-- [ ] pydantic-ai-slim 3.15 wheel status
-- [ ] selectolax 3.15 wheel status
-- [ ] Other deps with no 3.15 wheel yet
-- [ ] Bodai CI matrix (each repo) currently on 3.14, ready to bump to 3.15
+- [x] 3.15 beta releases (cpython devguide.python.org) — **superseded: 3.15.0
+      final released October 2026; 3.15.2 is the current patch and is
+      installed locally. 3.16.0a2 is in alpha.**
+- [x] llama-index-core 3.15 wheel status — **cp315 wheel resolves**
+      (`uv pip install --only-binary :all: --python-version 3.15`)
+- [x] pydantic-ai-slim 3.15 wheel status — **cp315 wheel resolves**
+- [x] selectolax 3.15 wheel status — **cp315 wheel resolves**
+- [x] Other deps with no 3.15 wheel yet — **`zstandard` 0.25.0: cp39–cp314
+      only, no cp315 wheel.** Its sdist *does* resolve and build on cp315.
+      `pydantic-core` and `httpx` resolve cp315 wheels.
+- [x] Bodai CI matrix (each repo) currently on 3.14, ready to bump to 3.15 —
+      **all six core repos still pin `.python-version = 3.14`**
 
 ## Phase 4 trigger
 
 When 3.15.0 final releases AND all tracked deps have 3.15 wheels:
 
-- Open Phase 4 ADR update (move from Proposed to Accepted) — see `docs/adr/016-phase-4-streaming-tar-evolution.md`
-- Begin the 6-PR sequence: mcp-common → oneiric → session-buddy → akosha → crackerjack → mahavishnu
+- Open Phase 4 ADR update (move from Proposed to Accepted) — **DONE
+  2026-11-22**; see `docs/adr/016-phase-4-streaming-tar-evolution.md`
+- Begin the 6-PR sequence: mcp-common → oneiric → session-buddy → akosha →
+  crackerjack → mahavishnu
 - 2-week soak between each merge
 - Total window: ~3 months from 3.15.0 GA to mahavishnu on 3.15
+
+> **Trigger state, measured 2026-11-22: half-fired.** The GA half fired
+> (3.15.0 shipped October 2026). The wheels half fired for every tracked
+> dependency **except `zstandard`**, which has no cp315 wheel. Phase 4 can
+> start at `mcp-common` — the leaf, which does not depend on `zstandard` —
+> while the `zstandard` question is settled for the oneiric PR.
+> Execution plan: `docs/plans/2026-11-22-python-315-migration.md`.
+>
+> The sequence is **6 PRs, not 7**. ADR 016 lists a separate "oneiric
+> (curator substrate)" step; there is no curator repo — the curator
+> substrate was folded into `oneiric`. The ADR's list needs that step
+> removed.
 
 ## Rollout order (dependency-aware)
 
@@ -59,3 +79,13 @@ Per Bodai pre-1.0 policy: merge directly to `main`, no PRs. Branch + squash/ff-m
   - Akosha and peanutbutterpub already had 3.14 pins; no commit needed.
   - Sibling repo venvs still empty under 3.14 — user must run `uv sync`
     from network-enabled shell. Same operational prerequisite as 2026-08-23.
+- **2026-11-22**: Trigger re-assessment. 3.15.0 GA'd October 2026 (3.15.2
+  installed locally at `/usr/local/bin/python3.15`; 3.16.0a2 in alpha).
+  Wheel check on cp315 via `uv pip install --only-binary :all:
+  --python-version 3.15`: `llama-index-core`, `pydantic-ai-slim`,
+  `selectolax`, `pydantic-core`, `httpx` all resolve; **`zstandard` 0.25.0
+  does not** (cp39–cp314 wheels only), though its sdist builds on cp315.
+  ADR 016 accepted; its `blocks_on` blocker (ADR 015) is `complete`.
+  All six core repos still pin `.python-version = 3.14` and
+  `requires-python = ">=3.14"`. Phase 4 plan filed:
+  `docs/plans/2026-11-22-python-315-migration.md`.

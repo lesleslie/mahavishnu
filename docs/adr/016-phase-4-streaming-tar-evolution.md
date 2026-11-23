@@ -1,9 +1,9 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: decision
 date: 2026-08-23
-last_reviewed: 2026-08-23
+last_reviewed: 2026-11-22
 topic: streaming-tar-evolution
 supersedes: []
 blocks_on:
@@ -17,7 +17,32 @@ related:
 
 ## Status
 
-**Proposed.** Filed 2026-08-23 alongside the Phase 3 rollout closure.
+**Accepted** (2026-11-22). Filed 2026-08-23 alongside the Phase 3 rollout
+closure; accepted on re-assessment, 91 days later.
+
+The `blocks_on` blocker is satisfied: ADR 015 is `status: complete`
+(`last_reviewed: 2026-10-13`). This ADR no longer waits on Phase 3.
+
+**The Phase 4 trigger is half-fired, and the half that fired is measured:**
+
+| Trigger half | State | Evidence (2026-11-22) |
+|---|---|---|
+| "3.15.0 final releases" | **fired** | Python 3.15.2 installed at `/usr/local/bin/python3.15`; 3.16.0a2 in alpha |
+| "all tracked deps have 3.15 wheels" | **partly fired** | `llama-index-core`, `pydantic-ai-slim`, `selectolax`, `pydantic-core`, `httpx` all resolve `--only-binary :all:` on cp315. **`zstandard` 0.25.0 ships cp39–cp314 only** |
+
+The one gap is `zstandard` — the compression library the Phase 3 streaming
+`tar.zst` pipeline is built on, and a hard dependency of both
+`mahavishnu/pyproject.toml:317` (`zstandard>=0.25.0`) and
+`oneiric/pyproject.toml:555` (`zstandard>=0.23.0`).
+
+**This is a wheel-availability gap, not a compatibility gap.** `zstandard`
+0.25.0 resolves and builds on cp315 from its sdist. The migration needs a
+compiler in CI for that one package, or it waits for an upstream wheel.
+
+The Phase 4 execution plan is
+`docs/plans/2026-11-22-python-315-migration.md`.
+
+
 
 Phase 4 has two parallel tracks:
 
@@ -46,6 +71,26 @@ Phase 3 (ADR 015 v4) shipped the streaming `tar.zst` pipeline end-to-end across 
 - **Fastblocks `snob-lib` maturin Rust build fails under 3.14** — upstream pyo3 / maturin / snob-lib update still pending. Blocks fastblocks from running on 3.14 even with network access. Will re-block Phase 4 unless upstream ships a 3.15-ready release in parallel.
   > **Resolved 2026-11-07.** Fastblocks dropped `pytest-snob` and `snob-lib` from its lock in `bd82e6b` (2026-09-28) and now declares `requires-python = ">=3.14"` — it adopted 3.14 without the dependency that could not be built. The upstream pyo3 / maturin question never had to be answered. Crackerjack has since replaced its own `pytest-snob` integration with `pytest-testmon`.
 - **Tool-config pins still 3.13 in 21 of 22 sibling repos** — Ruff `target-version = "py313"`, Pyright `pythonVersion = "3.13"`, mypy `python_version = "3.13"`, Refurb `python_version = "3.13"`. Phase 3 bumped `requires-python` but did not propagate to tool-config (only mahavishnu addressed these in commit `c1f3c18`). Phase 4 must update all tool-config pins atomically with the runtime bump.
+  > **Resolved 2026-11-22 — this paragraph was stale.** The 2026-08-24
+  > status entry below records the tool-config pin sweep landing across 26
+  > sibling repos; measured today, all six core repos sit at Ruff `py314`
+  > and Pyright `3.14`. Phase 3's hygiene gap is closed. Phase 4's sweep is
+  > a `py314` → `py315` bump, not a repair.
+  >
+  > Two details changed underneath the sweep, and Phase 4's sweep list must
+  > follow the tree rather than this paragraph:
+  >
+  > - **There is no `mypy` config left.** None of the six core repos has a
+  >   `[tool.mypy]` block; all six use `ty` (`[tool.ty]`). "mypy
+  >   `python_version = 3.15`" is not a line any of them can change.
+  > - **The `Programming Language :: Python :: 3.x` classifier is missing
+  >   entirely from three repos.** `session-buddy`, `crackerjack` and
+  >   `mcp-common` carry `3.14`; `mahavishnu`, `oneiric` and `akosha` carry
+  >   **no** `Programming Language :: Python` classifier at all. Phase 4 adds
+  >   the classifier to those three and bumps it in the other three.
+  > - **`mahavishnu`'s `[tool.refurb]` has no `python_version` key** — it
+  >   carries only `ignore`. The other three repos that have Refurb do
+  >   carry `python_version = "3.14"`.
 
 ### What 3.15 is expected to bring
 
@@ -76,7 +121,14 @@ From the Phase 3 placeholder, six follow-on items. None accepted into initial Ph
 
 1. **mcp-common** (leaf; no Bodai deps) — bump `requires-python = ">=3.15"`, propagate tool-config pins (Ruff `py315`, Pyright `3.15`, mypy `3.15`, Refurb `3.15`), run `crackerjack run` to surface dependency incompatibilities. No streaming-tar coupling. 2-week soak.
 
-2. **oneiric** (adapter framework) — depends on mcp-common. Bump `requires-python` + tool-config + `StreamingCompressionAction` smoke test under 3.15 (zstandard 0.25+ already 3.15-ready). 2-week soak.
+2. **oneiric** (adapter framework) — depends on mcp-common. Bump `requires-python` + tool-config + `StreamingCompressionAction` smoke test under 3.15.
+   > **Amended 2026-11-22.** The original text read "(zstandard 0.25+ already
+   > 3.15-ready)". That was **false**: `zstandard` 0.25.0 publishes wheels for
+   > cp39–cp314 only, with no cp315 wheel. The smoke test is still required —
+   > it is now required *because* the wheel is missing, and the PR must
+   > either wait for an upstream cp315 wheel or build `zstandard` from its
+   > sdist (which resolves and builds on 3.15) with a compiler in CI. The
+   > Phase 4 plan records which.
 
 3. **oneiric** (curator) — depends on mcp-common. Bump + smoke test. 2-week soak.
 
@@ -92,9 +144,13 @@ From the Phase 3 placeholder, six follow-on items. None accepted into initial Ph
 
 - Ruff `target-version = "py315"`
 - Pyright `pythonVersion = "3.15"`
-- mypy `python_version = "3.15"`
-- Refurb `python_version = "3.15"`
 - `Programming Language :: Python :: 3.15` classifier
+- Refurb `python_version = "3.15"` — **only in the repos that carry one.**
+  `mahavishnu`'s `[tool.refurb]` has no `python_version` key.
+- ~~mypy `python_version = "3.15"`~~ — **removed 2026-11-22.** No core repo
+  has a `[tool.mypy]` block; all six type-check with `ty` (`[tool.ty]`),
+  which reads the target version from the interpreter it runs under rather
+  than from a pinned key.
 
 Tool-config drift between repos was the single largest Phase 3 hygiene issue (only mahavishnu addressed it in commit `c1f3c18`; the other 21 repos have stale `py313` pins). Phase 4 sweep is non-negotiable; tracked as an ADR-level invariant.
 
@@ -139,12 +195,17 @@ If Phase 3 7-day monitoring surfaces any of:
 ## Open Questions
 
 1. **When is 3.15.0 GA expected?** Drives the Phase 4 start date. CPython release schedule (typically October) suggests 2027-Q4, but 3.15's release manager may shift. Track via BODAI_UPGRADE_WATCH weekly.
+   > **Answered 2026-11-22: the GA estimate was a year late.** 3.15.0
+   > final released on schedule in **October 2026**; the current patch is
+   > **3.15.2**, installed locally at `/usr/local/bin/python3.15`. 3.16.0a2
+   > is already in alpha. The trigger's first half has fired.
 2. **Will upstream snob-lib / maturin / pyo3 ship 3.15-compatible wheels in time?** If not, fastblocks PR #6 in Phase 4 will block. Owner action: file upstream issue + follow up monthly.
    > **Answered 2026-11-07: moot.** The question was whether upstream would ship wheels fast enough. Fastblocks removed `pytest-snob` and `snob-lib` instead (`bd82e6b`, 2026-09-28) and adopted `requires-python = ">=3.14"`, so there is no wheel to ship. Crackerjack, the last `pytest-snob` consumer in the fleet, replaced it with `pytest-testmon` on 2026-11-07. No upstream issue was needed.
-3. **Is the streaming-tail-validation MHV-208 actually worth shipping?** Gated on Phase 3 abort-rate telemetry. Need a decision criterion (e.g. "abort rate > 0.1% of fetches → ship").
-4. **Where does the streaming-tar telemetry dashboard live?** Currently metrics are emitted to OTel but not visualized. Need a Grafana dashboard spec (or skip — the OTel exporter in the durable KV store already collects them).
-5. **PEP 750 (t-strings) readiness in fastblocks + jinja2?** Out of scope for the 3.15 bump itself, but if 3.15 GA lands before jinja2 ships t-string support, our template engine migration is delayed.
-6. **Free-threaded (no-GIL) build?** CPython 3.15 may make this default. Currently out of scope, but a Phase 5 ADR should track the readiness of `zstandard`, `pydantic-core`, and `httpx` for free-threaded builds.
+3. **Will `zstandard` publish a cp315 wheel?** This is now the binding question for the primary track, replacing snob-lib. Measured 2026-11-22: `zstandard` 0.25.0 publishes cp39–cp314 wheels and no cp315 wheel; its sdist does resolve and build on cp315. Owner action: track upstream releases; decide between "wait for the wheel" and "build from sdist in CI" in the Phase 4 plan.
+4. **Is the streaming-tail-validation MHV-208 actually worth shipping?** Gated on Phase 3 abort-rate telemetry. Need a decision criterion (e.g. "abort rate > 0.1% of fetches → ship").
+5. **Where does the streaming-tar telemetry dashboard live?** Currently metrics are emitted to OTel but not visualized. Need a Grafana dashboard spec (or skip — the OTel exporter in the durable KV store already collects them).
+6. **PEP 750 (t-strings) readiness in fastblocks + jinja2?** Out of scope for the 3.15 bump itself, but if 3.15 GA lands before jinja2 ships t-string support, our template engine migration is delayed.
+7. **Free-threaded (no-GIL) build?** CPython 3.15 may make this default. Currently out of scope, but a Phase 5 ADR should track the readiness of `zstandard`, `pydantic-core`, and `httpx` for free-threaded builds.
 
 ## Status (update weekly)
 
@@ -154,6 +215,18 @@ If Phase 3 7-day monitoring surfaces any of:
   python_version, Programming Language :: Python classifier). Akosha and
   peanutbutterpub already had 3.14 pins and were skipped. Phase 4 trigger
   unchanged: see BODAI_UPGRADE_WATCH.md.
+- **2026-11-22** (re-assessment, 91 days stale): ADR 016 accepted. The
+  `blocks_on` blocker (ADR 015) is `complete`. The trigger's first half
+  fired — 3.15.0 GA'd October 2026 and 3.15.2 is installed locally. The
+  second half is *partly* fired: every tracked dependency resolves a cp315
+  wheel except **`zstandard`**, which publishes cp39–cp314 only (its sdist
+  does build on cp315). Four claims in this ADR were corrected on the way:
+  the "zstandard 0.25+ already 3.15-ready" premise (§ Decision), the
+  "3.15 GA suggests 2027-Q4" estimate (§ Open Questions), the "21 of 22
+  repos still on py313" hygiene gap (§ Context — closed by the 2026-08-24
+  sweep), and the `mypy` line in the tool-config sweep list (no core repo
+  has a `[tool.mypy]` block any more). Phase 4 plan:
+  `docs/plans/2026-11-22-python-315-migration.md`.
 - Phase 4 trigger: see BODAI_UPGRADE_WATCH.md.
 
 ## References

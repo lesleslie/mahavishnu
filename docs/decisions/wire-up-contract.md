@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-07-16
+last_reviewed: 2026-11-22
 topic: wire-up-contract
 ---
 
@@ -96,6 +96,39 @@ reviewer fanout. Reviewers flagged these as structural, not cosmetic.
    repo, (b) exit non-zero on violations, (c) emit structured
    output with `file:line + description`. Disabled or stub audit
    scripts are treated as missing audit posture.
+
+5. **A requirement implemented in a sibling repo carries a marker
+   there** (added 2026-11-22).
+
+   A REQ entry may declare `implementation_repo: <name>` to say the
+   implementation lives in another Bodai repository. The declaration
+   is an assertion, and `scripts/audit_requirements.py` confirms it
+   by finding the requirement id in that repo's source.
+
+   **The marker.** A comment, docstring or pytest marker carrying the
+   id, in the shape the fleet already uses:
+
+   ```python
+   # req: REQ-GREENBASE-004 — the deprecation sentinel and the
+   mcp_common/config/base.py:25
+   ```
+
+   **Where it goes.** On the **test** where one exists, because the
+   test is the evidence and the source comment is the claim. On the
+   source site when no test covers the requirement.
+
+   **A requirement with no code site must not declare
+   `implementation_repo` at all.** A process rule — "the suites run one
+   repo at a time" — has no line of code to point at. Stamping it
+   anyway would make the audit green and the requirement
+   unverifiable, which is worse than the gap it fixes. Such a
+   requirement names the document that *is* its evidence (a runbook, a
+   decision) and the audit checks that anchor instead.
+
+   **Two failure modes, two buckets.** The audit reports a missing
+   clone and a missing marker separately, because the fixes differ: a
+   missing clone is the operator's environment; a missing marker is a
+   gap in the repo.
 
 ## Examples
 
