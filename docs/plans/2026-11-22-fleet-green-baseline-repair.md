@@ -471,6 +471,41 @@ and this baseline does the first:
   (`is_available()` is False from the moment it is built). Fixing that
   is a change to how jot surfacing scores, not a warning cleanup.
 
+**4.20 `validate_certificate` reported every certificate as invalid.**
+The `CryptographyDeprecationWarning` that surfaced in mahavishnu's run
+came from `mcp_common/websocket/tls.py:327-334`, and reading it showed
+the warning was the *symptom* of a defect. The function compared an
+aware `datetime.now(UTC)` with cryptography's **naive**
+`cert.not_valid_after`:
+
+```python
+now = datetime.now(UTC)
+if now > cert.not_valid_after:
+```
+
+Comparing an aware datetime with a naive one raises `TypeError` — *"can't
+compare offset-naive and offset-aware datetimes"* — and the handler at
+the bottom of the function catches `TypeError`, so the exception became
+`"Failed to validate certificate: ..."` with `valid` left `False`. The
+caller in `websocket/server.py:216` therefore saw a TLS server that could
+never be valid. Measured directly: the old comparison raises; the
+`_utc` properties compare cleanly.
+
+The fix is the `not_valid_before_utc` / `not_valid_after_utc`
+properties — the timezone-aware ones, available since cryptography 42
+(mcp-common pins `cryptography>=50.0.2`). The `.replace(tzinfo=None)`
+juggling around the naive value goes with it, because both sides of the
+subtraction are aware now.
+
+The reason this was invisible is worth recording: **`validate_certificate`
+had no test that exercised it.** `mcp-common/tests/test_websocket_server.py`
+only ever *mocks* it. A function whose every test is a mock is a
+function whose behaviour is unknown — the coverage number said the lines
+were covered, and the meaning was the opposite.
+`mcp-common/tests/test_websocket_tls.py` now drives the real function
+with a real self-signed certificate: current, expired, inside the
+warning window, and a missing file.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
