@@ -421,6 +421,12 @@ def compute_diff(
         if repo_names:
             if d.requirement_id in external_referenced:
                 external.append(d)
+            elif d.plan_status in CLOSED_PLAN_STATUSES:
+                # The plan is over, so its requirement is a historical fact
+                # rather than live work. A missing marker on a finished
+                # requirement is not drift -- there is nothing to act on.
+                # The same rule the same-repo branch applies below.
+                pass
             elif set(repo_names) & available_repos:
                 # ``implementation_repo`` is the operator's assertion that
                 # the implementation lives in a sibling repo. The audit

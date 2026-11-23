@@ -37,7 +37,7 @@ requirements:
     title: "The requirements audit distinguishes a missing clone from a missing marker"
   - id: REQ-XSTAMP-004
     title: "The stamping convention is written down in the fleet's contract"
-title: "Cross-repo requirement stamping — eleven declared requirements no repo carries"
+title: "Cross-repo requirement stamping — ten declared requirements no repo carries"
 ---
 
 # Cross-repo requirement stamping
@@ -50,7 +50,7 @@ cannot carry a marker say so honestly, in a form the audit can check.
 
 ## 2. Goals
 
-1. Close the 11-requirement gap between "declared here, implemented
+1. Close the 10-requirement gap between "declared here, implemented
    there" and "confirmed there".
 2. Stop the audit from reporting two different conditions under one
    label.
@@ -89,7 +89,8 @@ pointed at the wrong fix for every entry in it. The bucket is now split
 (`REQ-XSTAMP-003`, shipped with this plan): **`unverified`** is "the named
 clone is missing" and **`unstamped`** is "the clone is present and does
 not carry the id". Measured on 2026-11-22 after the split:
-**unverified 0, unstamped 11**.
+**unverified 0, unstamped 11** — and **10** after `REQ-GREENBASE-002` was
+re-anchored (see §4.4).
 
 ### 4.2 The convention already exists, and it works
 
@@ -114,7 +115,7 @@ So the mechanism is not broken and the convention is not new. **The 11
 requirements simply never followed it.** Three of the four stamped
 requirements come from
 `docs/plans/2026-11-22-fleet-green-baseline-repair.md` — the plan that
-wrote the convention — and its own `REQ-GREENBASE-002` does not follow
+wrote the convention — and its own `REQ-GREENBASE-002` did not follow
 it. That is the shape of the gap: the convention was applied to the
 requirements with an obvious code site and skipped on the one without.
 
@@ -132,7 +133,7 @@ requirements with an obvious code site and skipped on the one without.
 | `REQ-FLEETHOOK-004` | bodai | yes — the hook-surface registry |
 | `REQ-FLEETHOOK-005` | session-buddy | yes — the lifecycle hooks |
 | `REQ-FLEETHOOK-006` | session-buddy | yes — the memory-health tools |
-| **`REQ-GREENBASE-002`** | **5 repos** | **no — it is a process rule** |
+| **`REQ-GREENBASE-002`** | **5 repos** | **no — it is a process rule** — **resolved, see §4.4** |
 
 `REQ-TASKLINK-004` is the sharpest case. The requirement says
 "`workflow_id` is validated against the fleet's canonical pattern" — that
@@ -155,6 +156,19 @@ Asking five repos to carry a `# req: REQ-GREENBASE-002` comment would
 make the audit green and the requirement unverifiable. That is worse than
 the gap it fixes: a marker asserts "this code implements the
 requirement", and no code does.
+
+> **Resolved 2026-11-22.** `REQ-GREENBASE-002`'s declaration in
+> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` no longer carries
+> an `implementation_repo:` line, and the declaration says why — nothing in
+> the five sibling repos implements "measure one repo at a time". That is
+> Option C of Phase 2, arrived at independently and landed in the tree.
+> The audit now reports **unstamped 10**, and `REQ-GREENBASE-002` is not
+> among them: it no longer claims an implementation in a repo that has
+> none.
+>
+> The consequence for this plan: **Phase 2 is done.** The remaining work is
+> Phase 1 (ten markers across four sibling repos), Phase 3 (the gate) and
+> Phase 4 (the contract, also landed).
 
 ## 4.5 Requirements
 
@@ -218,6 +232,14 @@ that owns the code.
 ### Phase 2: Give the process-shaped requirement a real anchor
 
 **Goal:** `REQ-GREENBASE-002` names something the audit can check.
+
+> **Landed 2026-11-22 — Option C.** The declaration in
+> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` dropped its
+> `implementation_repo:` line and recorded why. The requirement is now a
+> documented process rule owned by that plan, with the runbook as its
+> evidence, and the audit no longer waits for a marker that will never
+> come. The tasks below are kept as the record of the decision that was
+> available; the chosen one is Option C.
 
 **Tasks:**
 
@@ -370,7 +392,7 @@ I write so this requirement is verifiable?" without opening the script.
 ## 9. Decision Rule
 
 **Phase 1 ships first and alone.** It is ten comments across four repos,
-it is independently correct, and it clears 10 of the 11.
+it is independently correct, and it clears all ten.
 
 **Phase 2 ships second and alone.** It is a decision about one
 requirement, and it does not depend on Phase 1.
