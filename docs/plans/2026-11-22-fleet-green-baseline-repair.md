@@ -784,6 +784,136 @@ Redis address from the store first, falling back to the seed file. The
 constant list stays constant, so the unit tests remain deterministic and
 do not depend on the operator's machine.
 
+### 4.26 The fleet re-measurement, and what is still red
+
+The three repositories whose final legs ran against a tree that changed
+while they were running were re-measured, one at a time, under the same
+exclusive lock:
+
+| Repo | Before | After | Remaining |
+|---|---|---|---|
+| mcp-common | red, 4 failed | **green**, 2042 passed, 0 failed | — |
+| crackerjack | red, 3 failed | red, **1 failed** | `test_performance_thresholds` — a timing-ratio assertion that passes in isolation; the leg ran at machine load 34 |
+| mahavishnu | red, 2 failed | red, **3 failed** | all three are another session's in-flight registry work, not this plan's |
+
+The mahavishnu result needs the attribution spelled out, because the
+count went *up*. Its two failures from the previous leg — the TUI race
+(§4.19) and the Bifrost semantic-cache assertion (§4.25) — are both
+gone. The three that replaced them are:
+
+| Failure | Belongs to |
+|---|---|
+| `test_discover_records_populates_all_14_fields` | the registry consolidation: `plan_id` is now a content hash, not `plan-docs/plans/alpha` |
+| `test_scaffolding_engine.py::test_composite_patterns` | the modified `patterns/composite/pwa-app.yaml` |
+| `test_plan_citations.py::test_no_new_citation_drift` | drift in `docs/plans/2026-11-01-control-plane-consolidation.md` and `docs/plans/2026-11-23-implementation-workflow-index.md` against a modified `mahavishnu/workers/registry.py` |
+
+The citation drift was checked against this plan's own file: it is not
+in the violations list. Every one of the three sits in a file that
+another session has staged, and none of them is in a file this plan
+touched.
+
+### 4.27 Session-buddy's 193 failures were one test leaking `HOME`
+
+Session-buddy's leg was the worst in the fleet: 193 failures, 15597
+passed, 8075 seconds. It is also the most concentrated. Nine of the
+failures carried one message, and 139 carried another:
+
+```
+_duckdb.IOException: IO Error: Extension
+"/home/user/.duckdb/extensions/v2.0.0/osx_amd64/vss.duckdb_extension"
+not found.
+Extension "vss" is an existing extension.
+```
+
+`/home/user` is a Linux container path, and this is a macOS host. The
+extension directory is DuckDB's default — `$HOME/.duckdb/extensions` —
+so `HOME` was literally `/home/user` in the test process.
+
+One test sets it. `tests/security/test_env_sanitization.py` writes six
+variables directly on `os.environ` and never restores them:
+
+```python
+os.environ["PATH"] = "/usr/bin:/bin"
+os.environ["HOME"] = "/home/user"
+...
+```
+
+Every other test in that file pairs its write with a `del`; this one
+does not. The leak reaches every test that runs after it in the same
+pytest process — and the suite runs in file order, so
+`tests/security/` precedes `tests/unit/`.
+
+`vss` provides the HNSW index type. With it unloadable, the index
+cannot be created, and the failures surface a long way from the cause:
+as *"Extension ... not found"* in tests about embedding dimensions.
+
+The proof is an ordering change and nothing else. Same two files, same
+command, only the order differs:
+
+```
+pytest tests/security/test_env_sanitization.py \
+       tests/unit/scripts/test_migrate_embedding_dim.py
+
+  before the fix: 7 failed, 11 passed
+  after the fix:  18 passed
+```
+
+The same seven tests pass alone, in 9.5 seconds.
+
+Two changes, both in the test file. The test now uses
+`monkeypatch.setenv`, which restores each variable when the test ends.
+And the module gained an autouse fixture that snapshots `os.environ` and
+restores it around every test in it — so the module cannot leak however
+the individual tests are written, including the `del os.environ[...]`
+cleanup the others use, which is skipped entirely when an assertion
+fails first.
+
+The leaked `PATH` was a second hazard in the same line: a bare
+`/usr/bin:/bin` breaks any later test that shells out.
+
+### 4.28 Four more never-awaited sites the diagnosis found
+
+The warning diagnosis finished after 6.4 hours — 29 agents, 14 clusters,
+0 errors — and its sweep found four sites beyond the fourteen clusters.
+All four are real defects, and all four are in crackerjack.
+
+`AsyncHookManager`'s four synchronous wrappers called `asyncio.run` on
+their coroutine with no running-loop probe. In a thread that already
+owns an event loop, `asyncio.run` raises *before* awaiting the
+coroutine it was handed: the coroutine is dropped, the work never
+happens, and the collector reports the never-awaited warning long
+afterwards, in an unrelated place.
+
+`WorkflowPipeline._run_fast_hooks_phase` was a different shape and a
+worse defect: a **sync** method that returned
+`self.phases.run_fast_hooks_only(options)` as if it were a bool, while
+`PhaseCoordinator.run_fast_hooks_only` is `async def`. The coroutine was
+created, returned, and never awaited — and a coroutine object is always
+truthy, so the `-> bool` annotation was a lie the type checker was
+already reporting as `invalid-explicit-return`.
+
+The pattern was copy-pasted in six places with no helper, so this adds
+one: `crackerjack/core/async_bridge.py`. It probes for a running loop
+and, when there is one, runs the coroutine on a private thread with
+`asyncio.Runner`, carrying the caller's `contextvars` context across
+explicitly — a worker thread starts with an empty context, and the
+request-scoped correlation id lives in the caller's.
+
+Measured, old pattern against new, from inside a live loop:
+
+```
+OLD: RuntimeError: asyncio.run() cannot be called from a running event loop
+     RuntimeWarning: coroutine 'work' was never awaited
+NEW: returned 'done', no warning
+```
+
+No assertion was weakened. The workflow-orchestrator test became async
+and asserts `result is True` against a real coroutine-returning mock —
+under the old shape that value was a coroutine object, so the assertion
+is what proves the await happens. The final-validation source-text check
+now looks for `await self.phases.run_fast_hooks_only(options)`, a shape
+the broken code never had.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -794,6 +924,7 @@ do not depend on the operator's machine.
 | REQ-GREENBASE-004 | The `MCPBaseSettings` deprecation warning is removed at its source |
 | REQ-GREENBASE-005 | Easily-resolvable warning classes are eliminated across the fleet |
 | REQ-GREENBASE-006 | Code and tests that depend on the running gateway's configuration read the config store the gateway loads, never the first-run seed file beside it |
+| REQ-GREENBASE-007 | No test leaks process-global state (environment variables, working directory) into the rest of the suite |
 
 ## 5. Implementation Phases
 
