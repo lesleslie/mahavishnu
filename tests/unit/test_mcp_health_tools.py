@@ -127,7 +127,14 @@ class TestRegistration:
         assert expected.issubset(set(registered_mcp._tools.keys()))
 
     def test_shared_tools_come_from_mcp_common(self, registered_mcp):
-        """Each shared name must have exactly one implementation: mcp-common's."""
+        """Each shared name must have exactly one implementation: mcp-common's.
+
+        # Implements: REQ-MCPTD-005 — Mahavishnu sources its health tools
+        # from mcp-common instead of a vendored fork: the shared six are
+        # mounted from mcp_common.health. The deprecation shim that travels
+        # with them is parameterized rather than dropped, and mahavishnu
+        # hands it its own map at mahavishnu/mcp/tools/health_tools.py.
+        """
         for name in SHARED_TOOL_NAMES:
             fn = registered_mcp._tools[name]
             assert fn.__module__ == "mcp_common.health", (

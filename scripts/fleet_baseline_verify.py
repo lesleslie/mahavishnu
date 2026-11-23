@@ -4,10 +4,11 @@
 # Implements: REQ-GREENBASE-002 — the fleet's suites must never run
 # concurrently.
 
-# Implements: REQ-XSTAMP-002 — this module is the anchor a process-shaped
-# requirement names: REQ-GREENBASE-002 is implemented by no repo the
-# baseline measures, so its declaration points here, and the marker above
-# is what the audit finds.
+This module is the anchor REQ-GREENBASE-002's declaration names. That
+requirement is a process rule ("measured one repo at a time"); the sibling
+repos are its subject, not its implementation, and the audit confirms a
+requirement by finding its id in a .py file — so the declaration points at
+this file, and the marker above is what the audit finds.
 
 The rule this script exists to enforce is not folklore. Per Bodai
 m#10085, concurrent suites manufacture load-induced failures that look

@@ -22,14 +22,6 @@ requirements:
   - id: REQ-C14
     title: "The openhands worker speaks the current OpenHands SDK API"
     description: "The worker starts a conversation with the SDK's StartConversationRequest, reads the event socket at /sockets/events/{conversation_id}, discriminates events by 'kind', and treats finished | error | stuck as terminal."
-  - id: REQ-C16
-    title: "Cross-component projection evidence uses the canonical EventEnvelope mapping"
-    description: "Workflow/session projections preserve EventEnvelope event_id, source, version, timestamp, and correlation/causation lineage while carrying the ADR 020 memory-projection fields in the typed payload or metadata profile."
-    implementation_repo: mahavishnu
-  - id: REQ-C17
-    title: "The Mahavishnu workflow/session projection ledger is idempotent and replayable"
-    description: "The first cross-component projection boundary records source, target, owner, content hash, status, attempts, errors, target identity, and deletion state, and exposes duplicate, replay, and partial-failure evidence."
-    implementation_repo: mahavishnu
 ---
 
 # Control-plane consolidation — one registry, one envelope, one workflow lane
@@ -487,6 +479,17 @@ across legs" — remains a deferral under §3 non-goal 8. It is recorded
 here as prose so it is not lost, and it is **not** a declared
 requirement, because a declared requirement with no marker is an
 orphan.)*
+
+*(Two more requirements are deferred the same way, and are **not**
+declared. **REQ-C16** — "cross-component projection evidence uses the
+canonical EventEnvelope mapping" — is ADR 020's Gate A, the typed
+`memory-projection/1.0.0` profile in mcp-common, and it is not built.
+**REQ-C17** — "the Mahavishnu workflow/session projection ledger is
+idempotent and replayable" — is ADR 020's Gate B, and no ledger exists.
+Both are recorded here as prose so they are not lost, and neither is a
+declared requirement, because a declared requirement with no marker is an
+orphan. Each is re-declared in the same change that lands its marker, per
+§4.10.)*
 
 ### 4.6 Nothing is costed
 
