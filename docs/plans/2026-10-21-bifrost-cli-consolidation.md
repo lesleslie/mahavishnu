@@ -26,6 +26,9 @@ requirements:
     title: Smoke checks are harness-parameterised
   - id: REQ-BIFROST-032
     title: No references to retired script paths remain
+related_plans:
+  - docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md
+  - docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md
 ---
 
 > **Implementation status (verified 2026-11-07).** Phases 1-3 are shipped and

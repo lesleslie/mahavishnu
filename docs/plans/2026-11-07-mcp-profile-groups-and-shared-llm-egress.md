@@ -35,6 +35,9 @@ requirements:
     title: "MCP servers share Bifrost semantic cache for internal LLM egress"
   - id: REQ-MCP-009
     title: "Registration tables derive from the registry, ending four-table drift"
+related_plans:
+  - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
+  - docs/plans/2026-11-07-mcp-tool-disambiguation.md
 ---
 
 # MCP profile groups + shared LLM egress — replacing MCP aggregation

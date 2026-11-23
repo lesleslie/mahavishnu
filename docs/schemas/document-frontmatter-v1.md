@@ -113,6 +113,49 @@ The migration replaces the following strings with the values shown. Each row is 
 
 The 12-row minimum is satisfied by the rows above. Cases where body semantics disambiguate (Complete vs. Shipped, Resolved with non-historical role) require manual review by the migrating agent.
 
+## The `docs/feature-tracking/` store — a second lifecycle vocabulary
+
+`docs/feature-tracking/` entries do **not** use the five lifecycle values
+above. They carry a four-value vocabulary of their own, tracking whether a
+feature is *built* and whether it is *reachable*:
+
+| Value | Meaning |
+|---|---|
+| `built` | The code exists and is registered, but nothing reaches it from an entry point. |
+| `wired` | The code exists and is reachable from a real entry point. |
+| `adopted` | The code exists, is reachable, and is in use in production. |
+| `deferred` | Deliberately not built yet, with the reason recorded. |
+
+This is a genuine second vocabulary, not a legacy spelling — `built` and
+`wired` are *not* the same axis as `partial` and `complete`, because they
+answer "can I get to it?" rather than "is it finished?". The mapping is
+loose and deliberately so:
+
+| Feature-tracking | Closest lifecycle value | Note |
+|---|---|---|
+| `built` | `partial` | The work exists; the wiring does not. |
+| `wired` | `complete` | Reachable and exercised. |
+| `adopted` | `shipped` | Reachable and in production use. |
+| `deferred` | `draft` + a populated `blocks_on` | Blocked on a named dependency. |
+
+**Why this matters for the index.** The PLAN_INDEX generator renders the
+Lifecycle × Role distribution from the five-value vocabulary, so these
+documents are counted in the "By Kind" and store tables but do **not**
+appear in that distribution. Fourteen entries carry a value from this
+vocabulary, and eight more carry no frontmatter at all — so the
+distribution the index publishes does not describe the corpus it indexes.
+Two rules follow, and both are enforced by review rather than by script
+today:
+
+1. **A feature-tracking entry and its plan describe different slices, and
+   must not be read as contradicting each other.** An entry marked `wired`
+   for Phases 1–2 of a plan that is `partial` overall is correct, not
+   contradictory — which is why the entry carries an explicit `scope:` key
+   naming the phases it covers. Where an entry covers the whole item, it
+   carries a `plan:` pointer to the plan that owns the rest of it.
+2. **An entry with no `status:` key is invisible to the index** and to any
+   filter over it. Add the key.
+
 ## Topic Vocabulary
 
 Topics are slug strings applied to the `topic` field. The controlled list lives in the packaged `oneiric.schemas/topic-vocabulary-v1.md`, and the validator merges that seed list with the repo-local `docs/schemas/topic-vocabulary-v1.md` additions file when present. The initial seed list contains ten well-established topics: `mcp-design`, `storage-consolidation`, `adapter-architecture`, `terminal`, `routing-composition`, `learning-pipeline`, `observability`, `auth`, `convergence-control-plane`, `worktree-management`.

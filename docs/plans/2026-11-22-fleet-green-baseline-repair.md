@@ -81,7 +81,8 @@ Measured 2026-11-22, per-repo full-suite runs:
 | oneiric | 1 failed, 4759 passed, 16 skipped | 69 |
 | akosha | 1 failed, 3383 passed, 10 skipped | 123 |
 | mahavishnu | 17 failed, 2 errors, 20062 passed, 103 skipped | 431 |
-| session-buddy | measured separately; many failures | measured separately |
+| session-buddy | 220 failed, 1 error, 15582 passed (contended run) | 16650 |
+| session-buddy (isolated) | **23 failed**, 1508 passed | 348 |
 
 Scope note: the six repositories above are the components the Bodai Kit
 project registry names. The `bodai` meta-repository was measured too and is
@@ -187,6 +188,54 @@ registers them with the component prefix (`session_buddy_create_worktree`,
 `session_buddy_subagent_marker`). That is why the worktree tests reported
 "No healthy worktree provider available" — the provider was healthy and its
 tool names were simply wrong.
+
+**4.8 session-buddy's 220 "failures" were 23.** The session-buddy suite
+(562 files, ~2h45m serially) was run while the machine was contended, and
+reported **220 failed, 1 error, 15582 passed**. Re-running only the 45
+affected files on a quiet machine produced **23 failed, 1508 passed**. The
+other 197 were load artifacts: the whole DuckDB cluster, the whole
+quality-scoring cluster, the whole lifecycle cluster and the whole
+multi-project cluster pass in isolation. Six of the 23 were one stale-test
+family (§4.9), leaving **17 real failures** across seven clusters.
+
+This is the §4.1 finding at fleet scale, and it is why the isolation re-run
+is a gate rather than a courtesy: a full-suite failure count on a shared
+machine is not a defect count.
+
+**4.9 A required dataclass field was added without updating its test call
+sites.** `session_buddy/mcp/signer_feed.py:176` declares `SignerFeedState`
+with `manifest` and `signer` as required fields — the lifespan always builds
+the state with both. Seven constructions in `tests/test_skills_signer.py`
+omitted `signer`, so each raised `TypeError` **in the constructor**, before
+reaching a single assertion. The repair routes every construction through one
+`_feed_state()` helper that mirrors the production call shape. The signer's
+keypair stays unrelated to the manifest's, exactly as in the lifespan's own
+construction: `is_ok()` reads only the manifest and `as_dict()` never touches
+the signer.
+
+**4.10 The session-buddy multi-project tables were dropped by a schema
+promotion and never recreated.** `project_groups`, `project_dependencies`
+and `session_links` lived in the retired V1 reflection schema and went with
+it on 2026-10-04. The `MultiProjectCoordinator` still reads and writes them
+in the *same* database, so every coordinator write failed with a DuckDB
+`CatalogException` ("Table with name project_groups does not exist"). The
+repair recreates them in the V2 DDL (`session_buddy/memory/schema_v2.py`)
+against that same database. This is a third real product defect, alongside
+the two in §4.7.
+
+The 17 remaining failures cluster into seven independent root causes:
+the `/health` aggregator not exposing the four mandatory wire fields
+(`feed_entities_count` and friends) that its sibling `SignerFeedState`
+does expose; `run_all_doctor_checks` running nine checks where the test
+pins ten; an intent-detection confidence formula that now scores 0.9346
+where the test pins 0.8; two checkpoint-accounting tests that expect a
+`cross_repo_work_v2` row the checkpoint's deliberate routine-skip policy
+declines to write; a migration step copying rows into `conversations_new`
+in violation of that table's `source_type` CHECK constraint; a LLM-provider
+test pinning the pre-Bifrost-cutover `minimax.io` base URL when the config
+now routes through the Bifrost gateway at `127.0.0.1:8471`; and an
+MCP-baseline test asserting a deprecated `ping` alias must *remain*, which
+the operator's no-deprecation directive makes backwards.
 
 ## 4.5 Requirements
 

@@ -2,9 +2,11 @@
 name: external-skill-pattern-port
 status: wired
 date: 2026-11-05
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-22
 owner: maintainer
 role: canonical
+plan: docs/plans/2026-11-05-external-skill-pattern-port.md
+scope: "Phases 1-2 only — the doc-drift gate and the security-finding gate. Phases 3-5 of the plan are not implemented and are not covered by this entry."
 ---
 
 # Feature: external-skill-pattern-port

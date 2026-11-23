@@ -2,7 +2,7 @@
 status: partial
 role: canonical
 date: 2026-07-27
-last_reviewed: 2026-09-19
+last_reviewed: 2026-11-22
 topic: acp-v15-followups
 ---
 
@@ -11,23 +11,39 @@ topic: acp-v15-followups
 ## Status
 
 **Open** — 7 items, 1 resolved. Originally 8 items deferred from the v1.0 ACP
-server build plan (`docs/plans/2026-07-26-mahavishnu-acp-server.md`, status
-`active`, promoted 2026-07-27 after multi-lens adversarial review and
-operator signoff 2026-09-19 — the latter is what made the frontmatter
-match the body's `Status: active, implementation` claim that had been
-in place since the multi-lens review).
+server build plan (`docs/plans/2026-07-26-mahavishnu-acp-server.md`,
+promoted 2026-07-27 after multi-lens adversarial review and operator signoff
+2026-09-19 — the latter is what made the frontmatter match the body's
+`Status: active, implementation` claim that had been in place since the
+multi-lens review).
 
-**Trigger-state audit (2026-09-19):** All six remaining items verified
-correctly partial against their triggers:
+> **Trigger-state audit refreshed 2026-11-22.** The 2026-09-19 audit below
+> was correct when it was written. Two of its trigger states have since
+> moved, and it described the v1.0 plan's status as `active` when that plan
+> is now `shipped` (it was archived, per
+> `docs/decisions/2026-10-18-archive-completed-plans.md` rule 2, which only
+> admits a plan to the archive once it is `shipped`). **v1.5.1 and v1.5.7
+> have lost the "wait for v1.0" half of their triggers** — the v1.0 ACP
+> server shipped and is in the tree (`mahavishnu/acp/server.py`; the
+> `session/load` method still answers `-32003` and `initialize` still
+> reports `loadSession=False` and `mcpCapabilities(http=False, sse=False)`,
+> so v1.5.1's work is genuinely still to do — but it is no longer waiting
+> on v1.0). v1.5.7's trigger has two halves: "v1.0 ships" is now satisfied,
+> and "Toad configured" is an operator step outside this repo.
+>
+> This file was the oldest open item in the fleet at 64 days without review.
+
+**Trigger-state audit (2026-09-19, refreshed 2026-11-22):** All six
+remaining items verified correctly partial against their triggers:
 
 | Item | Trigger | State |
 |------|---------|-------|
-| v1.5.1 (session persistence) | v1.0 reaches `adopted` | v1.0 now `active`; gate moved from "decide to build" → "ship v1.0" |
+| v1.5.1 (session persistence) | v1.0 reaches `adopted` | **v1.0 is now `shipped`** — the "ship v1.0" half of the gate fired. Residual: proof of active use. The work itself is still to do: `session/load` answers `-32003` and `initialize` reports `loadSession=False`. **Unblocked.** |
 | v1.5.2 (MCP-over-ACP) | upstream RFD lands | unchanged external blocker |
 | v1.5.3 (Remote ACP HTTP) | upstream transport draft stabilizes | unchanged external blocker |
 | v1.5.4 (UUID v7) | v1.5.1 ships | unchanged downstream |
 | v1.5.5 (additional session methods) | v1.5.1 ships | unchanged downstream |
-| v1.5.7 (Toad smoke) | v1.0 ships + Toad configured | gate moved from "decide to build" → "ship v1.0" |
+| v1.5.7 (Toad smoke) | v1.0 ships + Toad configured | **v1.0 ships is satisfied**; "Toad configured" is an operator step outside this repo. **Partially unblocked.** |
 
 The activation is paperwork — implementation work is a separate project
 and has not begun. Item statuses stay partial until the underlying

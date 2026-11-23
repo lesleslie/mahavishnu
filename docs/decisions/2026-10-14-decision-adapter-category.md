@@ -63,10 +63,30 @@ cannot reach.
 3. **Mahavishnu cannot consume the new category until the HybridAdapterRegistry
    migration in `task_router.py` is complete.** The decision adapters exist
    in the substrate; they are unreachable from Mahavishnu's routing layer
-   until the 5 references in `task_router.py:394, 403, 430, 493, 591` are
-   ported to Oneiric's `AdapterBridge.use(...)`. This is a hard sequencing
-   rule — building the Mahavishnu side before the migration is closed
-   produces a category-with-no-consumers and must not happen.
+   until the 5 references in `task_router.py` are ported to Oneiric's
+   `AdapterBridge.use(...)`. This is a hard sequencing rule — building the
+   Mahavishnu side before the migration is closed produces a
+   category-with-no-consumers and must not happen.
+
+   > **Amendment 2026-11-07 — this rule is satisfied and no longer
+   > constrains anything.** The migration it names closed before this
+   > decision was last reviewed. The live path is
+   > `Resolver.list_active("adapter")`
+   > (`mahavishnu/core/task_router.py:509-512`); the legacy
+   > `find_by_capabilities` survives only as a `hasattr` fallback for test
+   > mocks (`:513-515`); and all five `HybridAdapterRegistry` mentions are
+   > docstrings or comments, not calls — now at
+   > `mahavishnu/core/task_router.py:434, 443, 470, 501, 651` (the line
+   > numbers this rule cited are stale). `HybridAdapterRegistry` itself was
+   > deleted with `mahavishnu/core/adapter_discovery.py` in commit
+   > `db06fc87`.
+   >
+   > The rule's *shape* survives — the Mahavishnu side must not be built
+   > before the substrate side — but the gate it described is open. The
+   > plan that rescopes this work is
+   > `docs/plans/2026-10-14-decision-adapter-category.md`, whose
+   > 2026-11-07 amendment is the fuller record; this decision now points at
+   > that amendment rather than restating it.
 
 4. **The `decision` category name is singular** (matches `vector`, `cache`,
    `llm`, `embedding`, `storage` convention in `oneiric/adapters/`).

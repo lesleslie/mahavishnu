@@ -14,6 +14,9 @@ requirements:
     title: The eviction sweep never removes a live entry or a non-Bifrost key
   - id: REQ-BIFROST-044
     title: The cache tuning thresholds are justified by recorded measurement
+related_plans:
+  - docs/plans/2026-10-21-bifrost-cli-consolidation.md
+  - docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md
 ---
 
 # Plan — Bifrost cache eviction sweep and cache-tuning retune

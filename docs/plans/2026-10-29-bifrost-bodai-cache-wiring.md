@@ -14,6 +14,9 @@ requirements:
     title: The llama-server provider key resolves so the local provider is servable
   - id: REQ-BIFROST-037
     title: cache_mode translates into x-bf-cache-* request headers
+related_plans:
+  - docs/plans/2026-10-21-bifrost-cli-consolidation.md
+  - docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md
 ---
 
 # Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring

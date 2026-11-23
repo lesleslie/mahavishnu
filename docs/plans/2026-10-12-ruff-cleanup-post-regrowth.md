@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-10-13
+last_reviewed: 2026-11-22
 superseded_by:
 blocks_on: []
 # `replaces:` is a project-local convention: the predecessor plan
@@ -12,6 +12,8 @@ blocks_on: []
 # tolerates the field but does not currently emit it; the field is
 # documentation-only.
 replaces: docs/plans/.archive/2026-07-29-ruff-cleanup-waves.md
+related_plans:
+  - docs/plans/2026-10-15-ble001-triage-and-refactor.md
 topic: ruff-cleanup-post-regrowth
 title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 ---
@@ -224,7 +226,22 @@ trivial enough that the contract collapses to "ruff is green").
 
 ______________________________________________________________________
 
-### Phase 1 — BLE001 (11): narrow bare `except Exception`
+### Phase 1 — BLE001: narrow bare `except Exception`
+
+> **BLE001 is owned by `docs/plans/2026-10-15-ble001-triage-and-refactor.md`.**
+> That plan is `role: canonical` for this subject and carries the triage
+> contract, the per-site rationale format, the five-word contract vocabulary
+> and the `TICKET-` regression gate. This phase is retained only so the
+> phase-by-phase history of the 8 rules stays in one document; **the
+> checklist and the acceptance criteria live in the BLE001 plan**, which
+> measures the `mahavishnu/` `# noqa: BLE001` count (720 as of 2026-11-22)
+> while this plan measures the 6-package ruff finding count (BLE001 192 of
+> the 450). Two baselines for one rule was the defect; the two numbers are
+> now side by side in the BLE001 plan's §4.
+>
+> The remainder of this plan — Phases 2 through 8, covering RUF012, S110,
+> DTZ001, PLW1510, ASYNC221, ASYNC230, PYI036 and DTZ005 — is unaffected and
+> stays here.
 
 **Goal:** convert 11 `except Exception:` to specific exception types, or
 document an irreducible boundary handler with an inline `# noqa: BLE001`

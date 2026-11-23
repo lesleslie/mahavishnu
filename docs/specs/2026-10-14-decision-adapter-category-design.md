@@ -27,6 +27,13 @@ substrate PR targets Oneiric. Phase 1 Mahavishnu consumption was gated on the
 > **Decision 3.0 and BGE/TEI deferred to a follow-up plan**. Treat the Jev +
 > BGE/TEI + Decision 3.0 material below as the deferred shape, not the current
 > one; the Oneiric `decision/` category contract itself still stands.
+>
+> **The canonical copy of this amendment is
+> `docs/plans/2026-10-14-decision-adapter-category.md` §"Amendment — 2026-11-07".**
+> That copy is the fuller one — it carries the before/after task table and
+> the reasoning for dropping the three `task_router` selectors. This summary
+> exists so a reader who opens the spec alone does not implement the
+> superseded three-adapter shape. Where the two disagree, the plan wins.
 
 **Authoritative substrate contract:** `oneiric.adapters.protocol.OneiricAdapter`
 (Protocol, structural) at `/Users/les/Projects/oneiric/oneiric/adapters/protocol.py:47-117`.

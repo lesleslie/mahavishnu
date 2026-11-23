@@ -3,8 +3,10 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-10-15
-last_reviewed: 2026-11-08
+last_reviewed: 2026-11-22
 superseded_by:
+related_plans:
+  - docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md
 topic: lint-coverage-gap
 title: "BLE001 Triage and Per-Site Refactor — close the coverage gap behind the durable defense"
 ---
@@ -106,6 +108,30 @@ project's existing `tests/**/*.py` per-file-ignore convention.
   way around.
 
 ## 4. Current Findings
+
+### 4.0 One rule, one owner, two measurements
+
+BLE001 was owned by two plans that never named each other and reported
+different baselines: this plan counts the `# noqa: BLE001` directives in
+`mahavishnu/`, and `docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`
+counts BLE001 *findings* across six packages. **This plan is now the
+canonical owner of the subject** — it holds the triage contract, the
+per-site rationale format and the `TICKET-` regression gate. The ruff
+plan keeps its Phases 2–8 (the other seven rules) and its cross-package
+sweep, and points here for BLE001.
+
+The two measurements are different things and both are needed:
+
+| Measurement | Scope | Value (2026-11-22) | Source |
+|---|---|---:|---|
+| `# noqa: BLE001` directives | `mahavishnu/` only | **720** | `grep -rhoE 'noqa: BLE001.*' --include='*.py' mahavishnu/` |
+| BLE001 ruff findings | 6 packages | **192** of 450 | `ruff check mahavishnu/ oneiric/ session-buddy/ akosha/ crackerjack/ mcp-common/ --select BLE001,RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005 --statistics` |
+| of which carry a rationale (`- <text>`) | `mahavishnu/` only | **4** | same grep |
+
+The 192 is the *unsuppressed* finding count across the fleet — the four
+repositories outside this repo cannot add a `mahavishnu/`-scoped noqa, so
+their BLE001 findings are all live. The 720 is the count this plan
+reduces.
 
 ### 4.1 The structural defense is in place
 

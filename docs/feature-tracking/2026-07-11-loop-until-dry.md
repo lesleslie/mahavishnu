@@ -1,14 +1,35 @@
+---
+name: loop-until-dry
+status: wired
+date: 2026-07-11
+last_reviewed: 2026-11-22
+owner: mahavishnu core
+role: canonical
+plan: docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md
+scope: "Shipped and wired. The archived source plan is retained for history only; no open plan owns this feature."
+---
+
 # Feature: loop-until-dry
 
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
-**Last updated:** 2026-07-11
+**Last updated:** 2026-11-22
 **Repo(s):** /Users/les/Projects/mahavishnu
+
+> **Corrected 2026-11-22.** This entry said "Built: no", "Wired: no" and
+> "implementation pending Phase 2 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`".
+> All three were stale: the feature shipped and is wired.
+> `mahavishnu/core/loop_helpers.py` exists and exports
+> `detect_until_dry` (`:98`); `mahavishnu/mcp/tools/clone_tools.py:303` calls
+> it via the local `_detect_until_dry` wrapper. The source plan was archived
+> on 2026-07-11's cluster consolidation (`fe13b23e9`), which is what made the
+> "pending Phase 2" pointer look live — the pointer named a phase of a plan
+> that had already moved to `.archive/`.
 
 ## State — pick one
 
-- [ ] **built** (code merged, no callers wired)
-- [ ] **wired** (entry-point exists; integration contract executed end-to-end)
+- [x] **built** (code merged, no callers wired)
+- [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
 ## Wiring checklist
@@ -22,11 +43,13 @@
 
 ## Built (yes/no)
 
-no
+yes — `mahavishnu/core/loop_helpers.py` exports `detect_until_dry` (`:98`)
 
 ## Wired (yes/no)
 
-no
+yes — `mahavishnu/mcp/tools/clone_tools.py:303` calls it via
+`_detect_until_dry`; `mahavishnu/mcp/tools/git_analytics.py:301` calls it via
+`_run_detect_until_dry`
 
 ## Trigger path
 
@@ -44,7 +67,8 @@ Plus integration: `mahavishnu mcp call clone_detect_ecosystem detect_until_dry=t
 
 ## Blocker
 
-None — implementation pending Phase 2 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`.
+None — resolved 2026-11-22. The implementation this entry was waiting for
+landed; the entry was simply never updated.
 
 ## Next action
 

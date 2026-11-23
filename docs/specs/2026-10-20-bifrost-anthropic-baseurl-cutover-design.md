@@ -30,7 +30,7 @@ title: "Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1"
 After this spec lands:
 
 1. The question *"is it safe to point Claude Code's `ANTHROPIC_BASE_URL` at Bifrost today?"* has a documented, runnable answer.
-2. `scripts/bifrost_anthropic_url_cutover_smoke.py` exists as a runnable pre-flight that verifies the cutover *plumbing* without requiring the gateway to be live. Empty-PASS + zero FAILs = go; any FAIL = blocked, see logs.
+2. A runnable pre-flight exists that verifies the cutover *plumbing* without requiring the gateway to be live. Empty-PASS + zero FAILs = go; any FAIL = blocked, see logs. **The pre-flight is owned by `REQ-BIFROST-031` in `docs/plans/2026-10-21-bifrost-cli-consolidation.md`, not by this spec** — the standalone script this criterion originally named was deleted by the CLI consolidation, and the replacement is the harness-parameterised `mahavishnu bifrost smoke` command that plan is still building. Until that lands, this criterion is unmet by design rather than by oversight.
 3. The forward path is phased. Even after the gateway comes back, three stop-points separate "ready" from "Claude Code routed through it."
 
 ## 2. Current-state audit (2026-10-20)

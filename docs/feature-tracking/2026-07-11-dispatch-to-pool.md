@@ -1,8 +1,19 @@
+---
+name: dispatch-to-pool
+status: deferred
+date: 2026-07-11
+last_reviewed: 2026-11-22
+owner: mahavishnu core
+role: canonical
+superseded_by: docs/plans/2026-10-30-task-workflow-backlink.md
+scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-to-workflow dispatch edge replaced it."
+---
+
 # Feature: dispatch-to-pool
 
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
-**Last updated:** 2026-09-25
+**Last updated:** 2026-11-22
 **Repo(s):** /Users/les/Projects/mahavishnu
 
 ## Decision
@@ -17,12 +28,27 @@
   all" — answer is currently `False`, expected to flip to `True` once the
   dev-env's MCP substrate is started. No code change required; the feature
   is still un-built per the State checklist below.
+- **2026-11-22: superseded, not deferred.** The deferral above was decided
+  against a surface that no longer exists — `dispatch_to_pool` has **no
+  occurrences in live code** under `mahavishnu/`; the last live references
+  were removed in `59726f259` ("fix(agents): drop the stale
+  dispatch_to_pool reference"), and only `CHANGELOG.md` history remains.
+  The capability was not deferred for a quarter and then built: it was
+  **replaced**. The task→workflow dispatch edge is its successor —
+  `docs/plans/2026-10-30-task-workflow-backlink.md` — which reaches the pool
+  through `dispatch_workflow_async` (`mahavishnu/core/workflow_execution.py:625`)
+  and `mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow`, rather than
+  through a direct pool call from a task.
+  The 2026-09-25 deferral and the checklist below are retained as history.
+  This entry is closed.
 
 ## State — pick one
 
 - [ ] **built** (code merged, no callers wired)
 - [ ] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
+
+None of the three applies: the surface was removed, not left unwired.
 
 ## Wiring checklist
 

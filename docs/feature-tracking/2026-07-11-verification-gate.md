@@ -1,14 +1,37 @@
+---
+name: verification-gate
+status: wired
+date: 2026-07-11
+last_reviewed: 2026-11-22
+owner: mahavishnu core
+role: canonical
+plan: docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md
+scope: "Shipped and wired. The archived source plan is retained for history only; no open plan owns this feature."
+---
+
 # Feature: verification-gate
 
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
-**Last updated:** 2026-07-11
+**Last updated:** 2026-11-22
 **Repo(s):** /Users/les/Projects/mahavishnu
+
+> **Corrected 2026-11-22.** This entry said "Built: no", "Wired: no" and
+> "implementation pending Phase 1 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`".
+> All three were stale: the feature shipped and is wired.
+> `mahavishnu/core/verification.py` exists and exports `verify_proposal`
+> (alongside `RefuterStrategy` at `:146` and `VerificationResult`); the gate
+> runs at entry to **both** methods this entry named —
+> `mahavishnu/mcp/tools/clone_tools.py:185` and
+> `mahavishnu/mcp/tools/self_improvement_tools.py:576` — before the job id is
+> generated, exactly as specified. The source plan was archived on the
+> 2026-07-11 cluster consolidation (`fe13b23e9`), which is what made the
+> "pending Phase 1" pointer look live.
 
 ## State — pick one
 
-- [ ] **built** (code merged, no callers wired)
-- [ ] **wired** (entry-point exists; integration contract executed end-to-end)
+- [x] **built** (code merged, no callers wired)
+- [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
 ## Wiring checklist
@@ -22,11 +45,14 @@
 
 ## Built (yes/no)
 
-no
+yes — `mahavishnu/core/verification.py` exports `verify_proposal`,
+`RefuterStrategy` (`:146`), `RefuterVerdict` and `VerificationResult`
 
 ## Wired (yes/no)
 
-no
+yes — `mahavishnu/mcp/tools/clone_tools.py:185` and
+`mahavishnu/mcp/tools/self_improvement_tools.py:576` both call
+`await verify_proposal(proposal)` at entry, before the job id is generated
 
 ## Trigger path
 
@@ -44,7 +70,8 @@ Plus integration: `mahavishnu mcp call clone_refactor_group cluster_id=test-clus
 
 ## Blocker
 
-None — implementation pending Phase 1 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`.
+None — resolved 2026-11-22. The implementation this entry was waiting for
+landed; the entry was simply never updated.
 
 ## Next action
 

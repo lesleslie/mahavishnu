@@ -203,6 +203,8 @@ not grow with the diff, and a slow reviewer is not a slow PROMPT.
 
 ### 4.6 A quoted verdict template is read as a verdict
 
+> **The rule of record is `docs/decisions/2026-11-21-verdict-parser-single-candidate.md`** ("A reviewer's reply is read only when one block could be the answer"). That decision supersedes the "last verdict block" clause in `docs/decisions/2026-11-15-review-capture-window.md`. This section is the evidence trail for the rule — what went wrong, which fixes were tried, and why each one failed — not a second copy of it. If the two ever disagree, the decision wins.
+
 `parse_verdict` (`merge_to_main.py`) takes the **last** verdict
 block in the reply, because the prompt asks the reviewer to put its
 verdict last. Its own docstring records the failure this invites: *"an

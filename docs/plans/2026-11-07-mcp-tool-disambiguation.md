@@ -35,6 +35,8 @@ requirements:
   - id: REQ-MCPTD-007
     title: A fleet-wide guard rejects duplicate names, empty descriptions and stale validator entries
     description: A script probes every live Bodai core server and fails when a bare tool name appears on two servers, a description is empty, or KNOWN_TOOLS names a tool no server serves.
+related_plans:
+  - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
 ---
 
 # MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet
@@ -457,6 +459,26 @@ exposes it.
 **Goal:** mcp-common exposes each health/baseline tool name exactly once, and
 mahavishnu stops carrying a fork.
 
+> **Phase 2 has shipped (verified 2026-11-22).** Every task below is done in
+> the tree; this plan still read as if none of it had shipped. Measured:
+>
+> | Task | State | Evidence |
+> |---|---|---|
+> | 1 — collapse the mcp-common overlap | **done** | `mcp_common/baseline_tools.py` no longer defines `get_liveness`, `get_readiness` or `health_check_all` — only `discover_tools_handler` (`:222`) remains |
+> | 2 — un-shadow the `service_name` parameter | **done** | `register_health_tools` at `mcp_common/health/__init__.py:670` takes `server_name` |
+> | 3 — parameterize the deprecation shim | **done** | `mcp_common/health/__init__.py:676` takes `deprecated_tools: Mapping[str, str] | None = None` |
+> | 4 — de-vendor mahavishnu | **done** | `mahavishnu/mcp/tools/health_tools.py:49-50` imports `register_health_tools` from `mcp_common.health` |
+> | 5 — stop session-buddy double-registering | **done** | `session_buddy/mcp/tools/__init__.py:9` imports the shared `register_health_tools`; no fork |
+> | 6 — reconcile `discover_tools` | **done** (decision recorded) | mahavishnu keeps its own `discover_tools` (`mahavishnu/mcp/server_core.py:1611`) |
+>
+> **What this means for the plan:** Phase 2's requirement
+> (`REQ-MCPTD-004`, `REQ-MCPTD-005`) is satisfied by the tree, but the
+> requirement ids are still unstamped in `mcp-common` and mahavishnu — see
+> `docs/plans/2026-11-22-cross-repo-requirement-stamping.md`. The phase's
+> remaining work is **bookkeeping**: stamp the ids, then decide whether this
+> plan's Phase 2 is closed or whether the "Demonstrable by" row below still
+> needs running once before it is.
+
 **Tasks:**
 
 1. **Collapse the mcp-common overlap.** `mcp_common/baseline_tools.py` drops
@@ -469,12 +491,16 @@ mahavishnu stops carrying a fork.
    `wait_for_dependency` and `wait_for_all_dependencies`, so that path would
    have to grow.
 2. **Un-shadow the `service_name` parameter.** Rename the outer parameter of
-   `mcp_common/health/__init__.py:552`'s `register_health_tools` from
+   `register_health_tools` (`mcp_common/health/__init__.py:670`) from
    `service_name` to `server_name`, so the tool's own parameter becomes
    `service_name` and the public schema stops leaking `service_name_arg`.
    Update the three callers: `akosha/mcp/tools/__init__.py`,
    `crackerjack/mcp/tools/health_tools_wrapper.py:60`, and session-buddy's
    health registration.
+   > **Shipped upstream (verified 2026-11-22).** `mcp-common`'s
+   > `register_health_tools` already takes `server_name` (line 672) and
+   > `deprecated_tools` (line 676). Task 3 has landed too. The citation
+   > above was stale — it said line 552.
 3. **Parameterize the deprecation shim.** Add an optional
    `deprecated_tools: Mapping[str, str] | None = None` argument to
    `register_health_tools`, mapping tool name → replacement name. Mahavishnu
@@ -496,7 +522,7 @@ mahavishnu stops carrying a fork.
    overlaps `register_health_tools_sb`. Verify the served `get_liveness`
    description still comes from `health/__init__.py`.
 6. **Reconcile `discover_tools`.** Mahavishnu's own `discover_tools`
-   (`mahavishnu/mcp/server_core.py:1496`, params `capability` + `query`)
+   (`mahavishnu/mcp/server_core.py:1611`, params `capability` + `query`)
    differs from mcp-common's baseline `discover_tools` (param `query`). Keep
    mahavishnu's — it is the richer contract and is referenced by agent
    frontmatter. Do not fold it into the baseline.

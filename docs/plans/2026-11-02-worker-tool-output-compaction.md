@@ -594,6 +594,16 @@ small retained corpus of captured worker outputs to run it over.
 
 ### 4.11 Cross-plan integration
 
+> **The canonical cross-plan ownership ledger is
+> `docs/plans/2026-11-01-control-plane-consolidation.md` §4.12.** That plan
+> holds the collision audit — which plan owns which code path — because the
+> collision audit is a *prerequisite* for writing its Phase 1 correctly.
+> This section was a second copy of the same ledger, and two ledgers is two
+> places for ownership to drift. It is retained for the compaction plan's
+> own dependency (the control-plane plan's Phase 7 dispatch-time wiring),
+> and it defers on every question of ownership to §4.12 above. Where this
+> section and §4.12 disagree about who owns what, §4.12 wins.
+
 Seventeen other plans are live. Two collide; the rest do not.
 
 #### 4.11.1 `2026-11-01-control-plane-consolidation.md` — hard sequencing
