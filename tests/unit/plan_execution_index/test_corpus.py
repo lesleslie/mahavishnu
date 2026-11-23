@@ -192,3 +192,20 @@ def test_fleet_plans_reach_the_corpus_walk(corpus: list[PlanRecord]) -> None:
     paths = {record.path for record in corpus}
     for path in FLEET_PLANS:
         assert path in paths, f"{path} is invisible to the corpus walk"
+
+
+# req: REQ-PLANEXEC-013 — the fleet deferral is machine-readable, not prose-only
+def test_fleet_deferral_is_machine_readable() -> None:
+    """The standardisation plan declares what it waits on, in frontmatter.
+
+    The deferral is recorded in
+    `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`; the
+    machine-readable half is the `blocks_on:` entry in the deferring plan's
+    own frontmatter. Without it the deferral is prose, and nothing that
+    reads the corpus can see it.
+    """
+    text = (REPO_ROOT / "docs/plans/2026-11-19-fleet-standardisation.md").read_text(
+        encoding="utf-8"
+    )
+    assert "blocks_on:" in text
+    assert "docs/plans/2026-11-22-fleet-green-baseline-repair.md" in text
