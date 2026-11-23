@@ -393,6 +393,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `active` | `implementation` |  | `absolute-path-scrub` | Absolute Path Scrub |
 | [`docs/plans/2026-11-23-implementation-workflow-index.md`](2026-11-23-implementation-workflow-index.md) | 2026-11-23 | `complete` | `implementation` |  | `implementation-workflow-index` | Implementation Workflow Index Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention — Implementation Plan |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `private-product-doc-relocation` | Private Product Doc Relocation |
@@ -646,7 +647,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (215 entries)
+### `plan` (216 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -659,9 +660,9 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 78 | 6 | 2 | 23 | **114** |
-| `implementation` | 7 | 14 | 6 | 6 | 32 | **65** |
+| `implementation` | 7 | 15 | 6 | 6 | 32 | **66** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **12** | **92** | **12** | **8** | **102** | **226** |
+| **Total** | **12** | **93** | **12** | **8** | **102** | **227** |
