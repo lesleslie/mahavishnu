@@ -1104,6 +1104,85 @@ is 768 — a fourth value alongside the fleet's stored 1024, the gateway's
 work must say which of these is which; "the embedding width" is not one
 number.
 
+### 4.31 Sixteen of the 23 were one test deleting PATH and HOME
+
+The 23 failures in §4.30 were not 23 problems. Sixteen of them — every
+one in clusters A and C — came from a single test in
+`tests/integration/test_concurrent_sanitization.py`.
+
+`test_environment_preserves_safe_variables` writes the *process's real*
+`PATH` and `HOME` (`PATH=/usr/bin:/bin`, `HOME=/home/user`) so it can
+assert that safe variables survive sanitization. Its cleanup was:
+
+```python
+finally:
+    for key in safe_vars:
+        if key in os.environ:
+            del os.environ[key]
+```
+
+It **deleted** them instead of **restoring** them. `PATH` and `HOME` were
+not variables the test introduced; they were the ones the machine was
+running on. So from that test onward — for the rest of the session — the
+process had no `PATH` and no `HOME`.
+
+**Why no HOME breaks DuckDB.** DuckDB resolves its extension directory
+from `getenv("HOME")`, and falls back to `"/"` when that is NULL or
+empty. With `HOME` gone, the `vss` extension is looked for at
+
+```
+/.duckdb/extensions/v2.0.0/osx_amd64/vss.duckdb_extension
+```
+
+which does not exist — the extension was installed the whole time, at
+`~/.duckdb/extensions/v2.0.0/osx_amd64/`. And because `vss` had already
+been `INSTALL`ed earlier in the same process, DuckDB refused to install
+it again and reported the confusing second line:
+
+```
+IO Error: Extension "/.duckdb/extensions/v2.0.0/osx_amd64/vss.duckdb_extension" not found.
+Extension "vss" is an existing extension.
+```
+
+Fourteen tests across `tests/unit/memory/test_duckdb_open.py`,
+`tests/unit/scripts/test_migrate_embedding_dim.py` and
+`tests/unit/test_hnsw_indexing.py` failed on that. The two in
+`tests/security/test_phase2_priority2.py` failed because the safe
+environment had no `PATH` in it.
+
+**How it was found.** Reading did not find it — the file that deletes
+`PATH` is not the file that needs `PATH`. A pytest plugin was written to
+watch `HOME` and `PATH` across every test boundary and report the
+transition. It named exactly one test:
+
+```
+*** HOME: True -> False (broken by) tests/integration/test_concurrent_sanitization.py::test_environment_preserves_safe_variables
+*** PATH: True -> False (broken by) tests/integration/test_concurrent_sanitization.py::test_environment_preserves_safe_variables
+```
+
+Three candidate mechanisms were ruled out by measurement rather than by
+reading: `patch.dict` restores what it patches (measured); nothing in
+the repo unsets `HOME`; and `patch.dict(os.environ, {}, clear=True)` —
+which *does* empty the environment for the duration of its block, in 74
+places — does not reproduce it either, because the window closes before
+the failing tests run.
+
+**The fix.** The two sequential tests now use `monkeypatch.setenv`,
+which restores the previous value — or removes the key if it was not
+there before, which is the correct behaviour for both the safe
+variables and the secrets. The module also gets an autouse fixture that
+restores the environment after each test, diff-based and never clearing
+it, so the module cannot leak however the individual tests are written.
+That is REQ-GREENBASE-007's implementation, not a new requirement.
+
+Verified: the environment watcher reports **no transition at all** across
+the culprit file, the two files that depend on the environment, and the
+fourteen that depend on `HOME`.
+
+The lesson is worth more than the fix: a test that writes to the
+process environment must restore what it found, and the cheapest way to
+be sure of that is not to write to `os.environ` at all.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
