@@ -1183,6 +1183,83 @@ The lesson is worth more than the fix: a test that writes to the
 process environment must restore what it found, and the cheapest way to
 be sure of that is not to write to `os.environ` at all.
 
+### 4.32 The GCS backend had never been exercised, and it did not work
+
+With the environment leak fixed (§4.31), two more tests stopped skipping
+and started running — and failing.
+
+They had been skipping for a reason that looked like tidiness. The fake
+GCS emulator's binary is looked up with `shutil.which`, and `PATH` had
+been deleted from the process; the emulator module's autouse fixture
+skips the whole module when the binary is not found. With `HOME` gone,
+the settings did not resolve either. So the GCS backend had never been
+exercised on this host, and three real defects were underneath.
+
+1. **`register_storage_adapter` dropped `config_overrides` for an
+   already-registered backend.** It returned the cached adapter and
+   silently threw the caller's configuration away, so a caller that
+   asked for a bucket map got whoever registered first.
+2. **`ServerlessStorageAdapter` ignored its own `config` dict** —
+   documented as "mostly ignored", which is how a caller that configured
+   a GCS bucket and endpoint got the local file layout instead. The
+   adapter was handed a directory path where a bucket name belongs and
+   reported itself unavailable, so a GCS deployment silently wrote to
+   local disk. The config now translates into storage settings
+   overrides.
+3. **`StorageAdapterSettings` never populated the `gcs_*` fields**, so
+   nothing configured the GCS endpoint, bucket or project at all. They
+   now come from the environment, and when a GCS bucket is configured
+   the bucket map names buckets rather than local directories.
+
+And one more, found by the failure that followed: **`GCSStorageOneiric`
+took its bucket map straight from `settings.buckets`**, which is the
+*file* backend's layout. The SDK rejected the path with "Bucket names
+must start and end with a number or letter" — a message that points at
+neither the cause nor the fix. The adapter now derives its map from the
+configured GCS bucket, and with none configured it says "Bucket not
+configured: sessions" instead of handing the SDK a path.
+
+The emulator fixture needed three more fixes to talk to the emulator
+that is actually installed here: it starts on **HTTPS** by default while
+the endpoint was `http://`, so the SDK reached the wrong protocol and
+got a connection reset; it starts with **no buckets**, and an upload to
+a missing bucket is a 404, so the fixture creates one; and it bound a
+**fixed port** that a server left behind by an interrupted run still
+held, so it now picks a free one. Its readiness check was a TCP
+connect, which succeeds the moment the listener binds and before the
+server can answer, so the bucket creation retries until it does.
+
+161 storage tests pass, and no test was modified to get there.
+
+### 4.33 The fleet-wide embedding-config audit
+
+A read-only workflow — six finders over the fleet, then two adversarial
+verifiers per finding, one judging truth and one judging materiality
+and minimality — read the embedding-model and Bifrost live-config
+surface: **39 candidate findings, 21 confirmed, 16 rejected**. The
+rejections matter as much as the confirmations: they are the claims
+that turned out to be a matter of taste, a cosmetic prose change, or a
+finding whose "fix" was a compatibility shim the operator does not want.
+
+**Applied:**
+
+| Repo | What |
+|---|---|
+| session-buddy | `text-embedding-3-large` as the provider-chain model; the `FLOAT[1536]` docstring corrected to the canonical `FLOAT[768]`; supersession notes on the two documents that named the retired model |
+| mahavishnu | The integration fixture reads the live SQLite store instead of the seed; the sweep's `prefixes` default resolves the live namespace instead of the static constant; `live_config` no longer degrades silently; `resolve_vector_store_addr`'s docstring names the seed it actually reads |
+
+**Not yet applied** — the findings in these repos are real and
+confirmed, but the session had no budget left to apply and verify them,
+and one of them (`config/bifrost/config.template.json`) was being edited
+by another session at the time:
+
+| Repo | Finding |
+|---|---|
+| akosha | The pgvector plan and spec pin `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; both documents must change together or they contradict each other |
+| crackerjack | `services/ai/embeddings.py` pads/truncates to a constant instead of `self.config.embedding_dimension`; `tests/unit/services/test_vector_store.py:37` passes an inert `dimension=1536` kwarg that pins nothing |
+| oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
+| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:264` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound |
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -1195,6 +1272,7 @@ be sure of that is not to write to `os.environ` at all.
 | REQ-GREENBASE-006 | Code and tests that depend on the running gateway's configuration read the config store the gateway loads, never the first-run seed file beside it |
 | REQ-GREENBASE-007 | No test leaks process-global state (environment variables, working directory) into the rest of the suite |
 | REQ-GREENBASE-008 | A test that claims to prove a property asserts that property, not a proxy that happens to hold when the property fails |
+| REQ-GREENBASE-009 | A storage backend that is selected is configured for it: the configuration its caller passes reaches the adapter, and a bucket name is never a local directory path |
 
 ## 5. Implementation Phases
 
@@ -1526,71 +1604,76 @@ ______________________________________________________________________
 
 ## Resume Point
 
-State at the 2026-11-23 network reboot. Everything below is committed; the
-working trees are clean apart from two files that belong to other sessions
-(akosha `tests/unit/test_websocket_server.py`, crackerjack
-`docs/schemas/topic-vocabulary-v1.md`) and were deliberately left alone.
+State at the end of the 2026-11-23 session. Everything below is committed;
+the working trees are clean apart from files another session is editing
+(mahavishnu `config/bifrost/README.md`, `config/bifrost/config.template.json`,
+`docs/plans/2026-11-19-fleet-standardisation.md`,
+`mahavishnu/engines/agno_adapter_impl.py`,
+`tests/unit/test_bifrost_config_template.py`; akosha
+`tests/unit/test_websocket_server.py`; crackerjack
+`docs/schemas/topic-vocabulary-v1.md`), which were deliberately left
+alone.
+
+**Where the fleet stands**
+
+| Repo | Failures | Note |
+|---|---|---|
+| session-buddy | 193 → 23 → **7** | The 16 caused by the environment leak are gone (§4.31); the 7 are 3 code-indexing, 1 session-lifespan, 1 load-sensitive memory test, and 2 that the GCS fix resolved afterwards |
+| mahavishnu | not re-measured since the Bifrost repair | Its last measured state had one red leg, the seed-vs-store defect, which §4.25 fixed |
+| crackerjack | 0 | The never-awaited family is fixed (§4.28) |
+| akosha, oneiric, mcp-common | 0 | Unchanged |
 
 **Committed this session**
 
 | Repo | Commit | What |
 |---|---|---|
-| session-buddy | `542febb5` | The e2e checkpoint test now proves sibling work was captured (§4.29); the reflection adapter releases its shared DuckDB connection on `__del__`; the environment restores no longer clear `os.environ` wholesale; `uv.lock` resynced to the committed `pyproject.toml` version |
-| mahavishnu | `4b5f55a21` | REQ-C16/C17 deferred as prose rather than as orphan requirement declarations; the stamping convention pinned in the fleet contract |
-| session-buddy | `fcd984e8`, `13c617c5` | The `HOME` leak that caused 193 failures; the env-sanitization module's own guard |
-| crackerjack | `9900626b` | `core/async_bridge.py` — the never-awaited family (§4.28) |
-| mahavishnu | `e73a552a8`, `a66c66435`, `668eaf8f7` | The Bifrost live-config repair (§4.25); the re-measurement table (§4.26); `text-embedding-3-large` as the standard model |
-
-**In flight when the reboot landed**
-
-The sequential session-buddy re-measurement **completed** before the
-reboot: `passed=15770 failed=23 errors=0 skipped=97 warnings=81` in
-2153 s — down from 193 failures (§4.30). The log is at
-`/tmp/greenbaseline-20261123/session-buddy.txt` and the summary at
-`/tmp/greenbaseline-20261123/summary.json`; both live under `/tmp`, so
-copy them somewhere durable if they still matter after the reboot. The
-23 remaining failures are attributed to seven clusters in §4.30 — the
-biggest is 14 failures from one cause, `HOME` unset when DuckDB resolves
-its extension directory.
+| session-buddy | `edd548b9` | The env-leak fix — one test deleting `PATH` and `HOME` from the process (§4.31) |
+| session-buddy | `b55fd9ad` | The GCS configuration fixes (§4.32) |
+| session-buddy | `69e35ef6` | A local directory is never a GCS bucket name (§4.32) |
+| session-buddy | `5b10e973` | `text-embedding-3-large` as the provider-chain model (§4.33) |
+| session-buddy | `542febb5` | The e2e checkpoint test proves its property (§4.29) |
+| mahavishnu | `45baf8e5a` | The live store, the live prefixes, and no silent degradation (§4.33) |
+| mahavishnu | `5ed3910e9`, `4e53c3a28`, `a5fffaeea` | The plan's findings, the corrected date-bound analysis, and this resume point |
+| mahavishnu | `4b5f55a21` | REQ-C16/C17 deferred as prose, not as orphan declarations |
 
 **Next, in order**
 
-1. Chase cluster A: `HOME` unset at DuckDB connect time (§4.30). Clusters
-   A and C are probably one defect — the `PATH` missing from the safe
-   environment is the same symptom in a different place.
-2. Cluster B (mermaid toolchain), cluster D (code-indexing ingest
-   `FileNotFoundError`), and the four singletons in clusters E–G.
-3. Classify exit 128 from `git log` in an empty repository as permanent
-   rather than transient, so an empty sibling repo costs no retry backoff
-   and is not recorded as a failure (§4.29).
-4. Work through the Bifrost audit items — `tests/integration/conftest.py`
-   still reads the seed, `run_sweep`/`sweep_expired_entries` still default
-   `prefixes=CACHE_PREFIXES`, `resolve_vector_store_addr` reads the seed
-   under a name promising live semantics, `live_config.py` degrades
-   silently, the launchd plist leaves the runtime unbound, and the seven
-   cross-repo doc fixes (session-buddy `reflection/embeddings.py` plus a
-   plan, akosha's pgvector plan, crackerjack's `services/ai/README.md` plus
-   a dead `dimension=1536` kwarg in `test_vector_store.py`, oneiric's
-   `demo_settings.toml` plus `EMBEDDING_ADAPTERS.md`).
-5. Settle the embedding widths: 768 (session-buddy's local default), 1024
-   (the fleet's stored width), 3072 (the gateway's namespace), 1536 (the
-   old value). Each surface needs to name which is which (§4.30).
-6. Refresh the host-local Bifrost seed: `mahavishnu bifrost rebootstrap`.
-7. Run the merge gate per repo: `crackerjack run -v -f`.
+1. Apply the confirmed-but-unapplied audit findings in akosha, crackerjack
+   and oneiric (§4.33), and the three mahavishnu ones — after the other
+   session releases those files.
+2. Re-measure session-buddy (one repo at a time — never two). The last
+   full run was 74 minutes because a workflow was running alongside it;
+   the 3 code-indexing failures may be load-induced and have not been
+   reproduced in isolation.
+3. The 3 code-indexing failures: `KGExtractor` parses through
+   `mcp_common`'s `TreeSitterParser`, which hands the file to a
+   **process pool**. `mcp-common`'s `_get_executor` falls back to threads
+   only when `ProcessPoolExecutor()` *construction* raises — but on
+   macOS the failure comes later, when the child is spawned, as
+   `BrokenProcessPool`. The fallback never fires.
+4. `git log` exiting 128 in an empty repository is treated as transient:
+   three retries with backoff per empty sibling repo per checkpoint, and
+   the repo is recorded as a failure rather than as "no work".
+5. The embedding widths are four numbers — 768 (session-buddy's stored
+   width), 1024 (the fleet's stored width), 3072 (the gateway's
+   namespace), 1536 (retired). Each surface must name which is which.
+6. `mahavishnu bifrost rebootstrap` — refresh the host-local seed.
+7. `crackerjack run -v -f` per repo.
 8. Update §4.26's before-and-after table with the final per-repo numbers.
 
-**Notes for the next session**
+**Gotchas for the next session**
 
-* A `Workflow` audit-and-fix fan-out over the Bifrost surface was written
-  and **denied** by the classifier: the apply phase authorised edits across
-  several shared checkouts without the operator naming the files, and the
-  apply prompt overrode its own read-only rule by string substitution. Re-
-  author it with an explicit per-file scope and an explicit apply prompt —
-  do not reuse the string-replacement trick.
-* Do not push. Push is user-controlled.
-* No `Co-Authored-By:` trailer on any commit.
-
-______________________________________________________________________
+* A `Workflow` audit-and-fix fan-out over the Bifrost surface was
+  **denied** by the classifier: the apply phase authorised edits across
+  several shared checkouts without the operator naming the files, and
+  the apply prompt overrode its own read-only rule by string
+  substitution. Re-author it with an explicit per-file scope and an
+  explicit apply prompt. The read-only half of that sweep is done —
+  its 21 confirmed findings are listed in §4.33.
+* Another session was working in mahavishnu at the same time, including
+  in the Bifrost config. Read `git status` before editing anything
+  there.
+* Do not push (push is user-controlled). No `Co-Authored-By:` trailer.
 
 ## References
 
