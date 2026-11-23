@@ -983,6 +983,127 @@ empty sibling repo, per checkpoint — and then records the repo as a
 failure rather than as "no work". An empty repository is a permanent
 condition, not a transient one.
 
+### 4.30 The session-buddy re-measurement: 193 failures down to 23
+
+The sequential session-buddy measurement completed after the §4.27–§4.29
+repairs landed:
+
+```
+session-buddy   red   passed=15770  failed=23  errors=0  skipped=97  warnings=81   2153s
+```
+
+The `HOME` leak (§4.27) and the unclosed DuckDB connections (§4.28) took
+the suite from 193 failures to 23, with no errors. The remaining 23 fall
+into seven clusters.
+
+**Cluster A — the `vss` extension (14 failures).** The largest cluster, and
+one root cause across three files:
+
+| File | Failures |
+|---|---|
+| `tests/unit/test_hnsw_indexing.py` | 5 |
+| `tests/unit/scripts/test_migrate_embedding_dim.py` | 7 |
+| `tests/unit/memory/test_duckdb_open.py` | 2 |
+
+The symptom is identical in all fourteen:
+
+```
+_duckdb.IOException: IO Error: Extension
+  "/.duckdb/extensions/v2.0.0/osx_amd64/vss.duckdb_extension" not found.
+  Extension "vss" is an existing extension.
+```
+
+The extension **is** installed: it is present at
+`~/.duckdb/extensions/v2.0.0/osx_amd64/vss.duckdb_extension`, alongside
+`duckpgq`, `fts`, `httpfs` and `sqlite_scanner`. So the path is not
+missing — the *home directory* is. DuckDB resolves `~/.duckdb` from
+`getenv("HOME")`, and falls back to `"/"` when that is NULL or empty,
+which is exactly the `/.duckdb/...` in the message. So `HOME` is unset
+at the moment those tests open their DuckDB connection.
+
+Where it goes unset is still open. Ruled out so far:
+
+* `patch.dict` restores what it patches — measured, not assumed
+  (`after exit: original`), so the `patch.dict(os.environ, {"HOME": …})`
+  in `tests/conftest.py` is not the culprit.
+* There is no `del os.environ["HOME"]`, `os.environ.pop("HOME")` or
+  `unsetenv` anywhere in `tests/`, `session_buddy/` or `scripts/`.
+* The `clean_environment` fixture in `tests/conftest.py` restores only the
+  keys it changed, and never clears the environment (§4.27).
+
+The remaining suspect is a *thread* rather than a *statement*: DuckDB
+creates its TaskScheduler threads eagerly at `connect()`, and those are
+native threads invisible to `threading.active_count()`. A native thread
+reading `getenv("HOME")` concurrently with a `putenv`/`unsetenv` from the
+main thread can observe the variable mid-transition. The
+`Environment Variables` update in CPython is not atomic with respect to
+`getenv`. §4.27 fixed the *clear-then-update* pattern that made the
+window wide; this would be the narrower, thread-level version of the same
+hazard — and it would explain why the symptom appears only in the tests
+that open a DuckDB connection while another thread is mid-write.
+
+**Cluster B — the mermaid toolchain (2 failures).**
+`tests/test_mermaid_renders.py`: `could not find mermaid/dist/mermaid.core.mjs;
+install @mermaid-js/mermaid-cli`. A missing local toolchain, not a code
+defect — the same guard that is already recorded as a worktree hazard.
+
+**Cluster C — `PATH` absent from the safe environment (2 failures).**
+`tests/security/test_phase2_priority2.py::test_get_safe_environment_preserves_path`
+and `::test_concurrent_sanitization_no_interference` both see a safe
+environment with no `PATH` in it. `_get_safe_environment()` filters
+*copies* of `os.environ`, so a missing `PATH` means `PATH` was missing
+from the process environment at that moment — the same class as cluster
+A, and the two are likely one defect.
+
+**Cluster D — the code-indexing round trip (3 failures).**
+`tests/integration/test_code_indexing_round_trip.py`: ingest fails with
+`FileNotFoundError: [Errno 2] No such file or directory` on a path under
+the pytest temporary directory.
+
+**Clusters E–G — four singletons.**
+`tests/unit/test_protocol_compliance.py::TestErrorHandlingProtocol::test_async_method_error_handling`
+(`assert 'error' == 'success'`),
+`tests/integration/test_session_lifespan_warmup.py::test_session_lifespan_installs_bodai_events_publisher`
+(`assert None is not None`), and two more not yet attributed.
+
+**The 23 failing tests, in full**
+
+```
+tests/unit/test_protocol_compliance.py::TestErrorHandlingProtocol::test_async_method_error_handling
+tests/unit/test_hnsw_indexing.py::TestHNSWSearchPerformance::test_hnsw_ef_search_parameter_set
+tests/unit/test_hnsw_indexing.py::TestHNSWPerformanceBasics::test_multiple_collections_independent_indexes
+tests/unit/test_hnsw_indexing.py::TestHNSWPerformanceBasics::test_index_exists_check
+tests/unit/test_hnsw_indexing.py::TestHNSWConfigurationOptions::test_hnsw_with_different_metrics
+tests/unit/test_hnsw_indexing.py::TestHNSWConfigurationOptions::test_custom_hnsw_parameters
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_survives_a_hostile_column_name
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_rewrites_the_width
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_rebuilds_the_hnsw_index_with_its_options
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_leaves_the_original_alone
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_keeps_the_rows
+tests/unit/scripts/test_migrate_embedding_dim.py::test_the_migration_keeps_the_foreign_key
+tests/unit/scripts/test_migrate_embedding_dim.py::test_a_database_at_the_target_width_is_left_alone
+tests/unit/memory/test_duckdb_open.py::test_flush_poisoned_wal_refuses_an_index_with_a_hostile_name
+tests/unit/memory/test_duckdb_open.py::test_flush_poisoned_wal_refuses_an_index_with_a_hostile_column
+tests/test_mermaid_renders.py::TestToolchainUnavailable::test_missing_jsdom_is_toolchain_unavailable
+tests/test_mermaid_renders.py::test_all_mermaid_blocks_parse
+tests/security/test_phase2_priority2.py::test_get_safe_environment_preserves_path
+tests/security/test_phase2_priority2.py::test_concurrent_sanitization_no_interference
+tests/integration/test_session_lifespan_warmup.py::test_session_lifespan_installs_bodai_events_publisher
+tests/integration/test_code_indexing_round_trip.py::TestCodeIndexingRoundTrip::test_ingested_symbol_persists_across_adapter_instances
+tests/integration/test_code_indexing_round_trip.py::TestCodeIndexingRoundTrip::test_ingest_file_then_search_finds_symbol
+tests/integration/test_code_indexing_round_trip.py::TestCodeIndexingRoundTrip::test_ingest_directory_then_search_finds_all_files
+```
+
+**A fourth embedding width.** The migration script
+`scripts/migrate_embedding_dim.py` documents a `FLOAT[768]` column and
+an error text mentioning an array of size 4096, and
+`session_buddy/memory/embedding_dim.py` sets
+`DEFAULT_EMBEDDING_DIM = 768`. So session-buddy's local embedding width
+is 768 — a fourth value alongside the fleet's stored 1024, the gateway's
+3072, and the old 1536. The fleet-wide width audit in §4.5's remaining
+work must say which of these is which; "the embedding width" is not one
+number.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -1343,21 +1464,23 @@ working trees are clean apart from two files that belong to other sessions
 
 **In flight when the reboot landed**
 
-A sequential session-buddy re-measurement was running
-(`scripts/fleet_baseline_verify.py --repo session-buddy --out
-/tmp/greenbaseline-20261123`). It was measuring the state that includes
-`542febb5` — the `__del__` connection release, the `HOME` leak fix, the
-checkpoint fixture fix, and the strengthened e2e assertion. The reboot
-killed it. **Re-run it; it is the only measurement that covers the
-session-buddy repairs, and every earlier session-buddy number predates
-them.**
+The sequential session-buddy re-measurement **completed** before the
+reboot: `passed=15770 failed=23 errors=0 skipped=97 warnings=81` in
+2153 s — down from 193 failures (§4.30). The log is at
+`/tmp/greenbaseline-20261123/session-buddy.txt` and the summary at
+`/tmp/greenbaseline-20261123/summary.json`; both live under `/tmp`, so
+copy them somewhere durable if they still matter after the reboot. The
+23 remaining failures are attributed to seven clusters in §4.30 — the
+biggest is 14 failures from one cause, `HOME` unset when DuckDB resolves
+its extension directory.
 
 **Next, in order**
 
-1. Re-run the session-buddy measurement (one repo at a time — never two).
-2. Apply `adapter.close()` to the reflection-adapter test files that still
-   drop an adapter without closing it, if the measurement still shows
-   thread exhaustion. The `__del__` release may already have covered it.
+1. Chase cluster A: `HOME` unset at DuckDB connect time (§4.30). Clusters
+   A and C are probably one defect — the `PATH` missing from the safe
+   environment is the same symptom in a different place.
+2. Cluster B (mermaid toolchain), cluster D (code-indexing ingest
+   `FileNotFoundError`), and the four singletons in clusters E–G.
 3. Classify exit 128 from `git log` in an empty repository as permanent
    rather than transient, so an empty sibling repo costs no retry backoff
    and is not recorded as a failure (§4.29).
@@ -1370,9 +1493,12 @@ them.**
    plan, akosha's pgvector plan, crackerjack's `services/ai/README.md` plus
    a dead `dimension=1536` kwarg in `test_vector_store.py`, oneiric's
    `demo_settings.toml` plus `EMBEDDING_ADAPTERS.md`).
-5. Refresh the host-local Bifrost seed: `mahavishnu bifrost rebootstrap`.
-6. Run the merge gate per repo: `crackerjack run -v -f`.
-7. Update §4.26's before-and-after table with the final per-repo numbers.
+5. Settle the embedding widths: 768 (session-buddy's local default), 1024
+   (the fleet's stored width), 3072 (the gateway's namespace), 1536 (the
+   old value). Each surface needs to name which is which (§4.30).
+6. Refresh the host-local Bifrost seed: `mahavishnu bifrost rebootstrap`.
+7. Run the merge gate per repo: `crackerjack run -v -f`.
+8. Update §4.26's before-and-after table with the final per-repo numbers.
 
 **Notes for the next session**
 
