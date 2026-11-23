@@ -769,7 +769,7 @@ async def test_ingest_retry_on_transient_failure(mock_config, sample_repo_path):
     # Create a method that fails once then succeeds
     call_count = 0
 
-    async def flaky_reader(*args, **kwargs):
+    def flaky_reader(*args, **kwargs):
         nonlocal call_count
         call_count += 1
         if call_count < 2:

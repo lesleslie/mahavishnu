@@ -8,6 +8,8 @@ and register_shorthands functionality. All external dependencies are mocked.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import inspect
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from click.testing import CliRunner
@@ -23,6 +25,25 @@ from mahavishnu.task_cli import (
     register_shorthands,
     task_group,
 )
+
+
+def _fail_on_run_sync(coro):
+    """Close the coroutine the mocked ``run_sync`` never awaited, then fail.
+
+    ``run_sync`` is patched in these tests, so the coroutine the async
+    helper produced stays suspended. When the mock's ``side_effect`` is
+    an exception *instance*, the mock raises it before anything can
+    close the coroutine, and Python reports "coroutine ... was never
+    awaited". Raising from a callable side effect instead gives the
+    coroutine its close first, which keeps the warning away without
+    changing what the test asserts: the command still has to fail.
+
+    # req: REQ-GREENBASE-003
+    """
+    close = getattr(coro, "close", None)
+    if callable(close):
+        close()
+    raise RuntimeError("database error")
 
 
 def _make_task(
@@ -830,7 +851,7 @@ class TestCLIErrorHandling:
     def test_create_handles_exception(self) -> None:
         with patch(
             "mahavishnu.task_cli.run_sync",
-            side_effect=RuntimeError("database error"),
+            side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(
                 task_group,
@@ -846,7 +867,7 @@ class TestCLIErrorHandling:
     def test_list_handles_exception(self) -> None:
         with patch(
             "mahavishnu.task_cli.run_sync",
-            side_effect=RuntimeError("database error"),
+            side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["list"])
             assert result.exit_code != 0
@@ -854,7 +875,7 @@ class TestCLIErrorHandling:
     def test_update_handles_exception(self) -> None:
         with patch(
             "mahavishnu.task_cli.run_sync",
-            side_effect=RuntimeError("database error"),
+            side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(
                 task_group, ["update", "task-abc123", "-s", "completed"]
@@ -864,7 +885,7 @@ class TestCLIErrorHandling:
     def test_delete_handles_exception(self) -> None:
         with patch(
             "mahavishnu.task_cli.run_sync",
-            side_effect=RuntimeError("database error"),
+            side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["delete", "task-abc123", "-f"])
             assert result.exit_code != 0
@@ -872,10 +893,45 @@ class TestCLIErrorHandling:
     def test_status_handles_exception(self) -> None:
         with patch(
             "mahavishnu.task_cli.run_sync",
-            side_effect=RuntimeError("database error"),
+            side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["status", "task-abc123", "completed"])
             assert result.exit_code != 0
+
+    def test_error_path_closes_the_coroutine_it_leaves_behind(self) -> None:
+        """The coroutine the command hands ``run_sync`` must be closed.
+
+        The command builds its coroutine before handing it to
+        ``run_sync``, so a ``run_sync`` that raises instead of awaiting
+        leaves that coroutine suspended. CPython's garbage collector
+        reports it as "coroutine ... was never awaited" -- and pytest
+        sweeps the heap after every test, so the notice surfaces against
+        whichever test happens to be running at that moment rather than
+        against the test that caused it. That is why the warning cannot
+        be caught by the test that causes it.
+
+        Asserting the coroutine's own state pins the fix where it
+        belongs. A coroutine that was awaited and finished reports
+        ``CORO_CLOSED``; one that was dropped mid-flight reports
+        ``CORO_SUSPENDED``, which is the leak.
+
+        # req: REQ-GREENBASE-003
+        """
+        captured: list[Any] = []
+
+        def _capture(coro: Any) -> Any:
+            captured.append(coro)
+            return _fail_on_run_sync(coro)
+
+        with patch("mahavishnu.task_cli.run_sync", side_effect=_capture):
+            result = runner.invoke(
+                task_group,
+                ["create", "Fix", "-r", "mahavishnu"],
+            )
+
+        assert result.exit_code != 0
+        assert captured, "the command must hand a coroutine to run_sync"
+        assert inspect.getcoroutinestate(captured[0]) == "CORO_CLOSED"
 
 
 class TestTaskGroupHelp:

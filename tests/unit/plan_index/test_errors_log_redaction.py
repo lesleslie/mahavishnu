@@ -45,7 +45,7 @@ class TestErrorsLogRedaction:
         store = PlanIndexStore(FakeMCP())
         rebuilder = PlanIndexRebuilder()
 
-        async def _fake_discover(repo_root: Path | None) -> list[Any]:
+        def _fake_discover(repo_root: Path | None) -> list[Any]:
             return []
 
         monkeypatch.setattr(cron_core, "discover_records", _fake_discover)
@@ -91,7 +91,7 @@ class TestErrorsLogRedaction:
         store = PlanIndexStore(FakeMCP())
         rebuilder = PlanIndexRebuilder()
 
-        async def _fake_discover(repo_root: Path | None) -> list[Any]:
+        def _fake_discover(repo_root: Path | None) -> list[Any]:
             return []
 
         monkeypatch.setattr(cron_core, "discover_records", _fake_discover)

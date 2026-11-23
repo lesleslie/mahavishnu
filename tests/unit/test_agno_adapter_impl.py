@@ -83,6 +83,26 @@ def _disable_bifrost_router(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("oneiric.adapters.llm.bifrost.get_router", lambda: disabled)
 
 
+def _fail_on_gather(*coros, **_kwargs):
+    """Close the coroutines the mocked ``asyncio.gather`` never awaited.
+
+    ``asyncio.gather`` is patched in this module's error-path test, so the
+    per-repo coroutines the adapter built stay suspended. When the mock's
+    ``side_effect`` is an exception *instance*, the mock raises before
+    anything can close them, and Python reports "coroutine ... was never
+    awaited". Raising from a callable side effect instead closes each
+    coroutine first, which keeps the warning away without changing what
+    the test asserts: the adapter still has to wrap the failure.
+
+    # req: REQ-GREENBASE-003
+    """
+    for coro in coros:
+        close = getattr(coro, "close", None)
+        if callable(close):
+            close()
+    raise Exception("Gather failed")
+
+
 class _ConfigWithBothBlocks:
     """A settings-like object carrying both an ``agno`` block and a top-level ``llm`` block.
 
@@ -2290,7 +2310,7 @@ class TestAgnoAdapterErrorHandling:
         with (
             patch(
                 "mahavishnu.engines.agno_adapter_impl.asyncio.gather",
-                side_effect=Exception("Gather failed"),
+                side_effect=_fail_on_gather,
             ),
             pytest.raises(AgnoError, match="Agno execution failed"),
         ):
