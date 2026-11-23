@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 import anyio
 from oneiric.core.logging import get_logger
 
+from .live_config import read_semantic_cache_namespace, read_vector_store_addr
 from .paths import BIFROST_CONFIG_DIR
 
 if TYPE_CHECKING:
@@ -61,6 +62,14 @@ logger = get_logger(__name__)
 #: leftover namespace from an older Bifrost layout (``FT._LIST`` reports
 #: only the two plugin names as indexes); it is swept on the same rule.
 #: ``BifrostLocalCachePlugin:`` is Bifrost's own local cache.
+#:
+#: This list is a **constant**, so the sweep's behaviour is the same on
+#: every machine and every test. It is not, however, the whole truth
+#: about the running gateway: the semantic cache's namespace is a
+#: configured value, and a gateway whose cache was moved to a wider
+#: embedding model writes to a *different* namespace. :func:`live_cache_prefixes`
+#: reads the live one and adds it to this list, so the entries the
+#: gateway actually writes are the entries that get reclaimed.
 #:
 #: The event-bus and queue keys (``bodai:events:*``, ``oneiric-queue``) are
 #: deliberately absent.
@@ -253,6 +262,60 @@ def resolve_vector_store_addr(
         return ("localhost", 6379)
 
 
+def live_cache_prefixes(*, store_path: Path | None = None) -> tuple[str, ...]:
+    """The prefixes to sweep, including the running gateway's own namespace.
+
+    The semantic cache's namespace is a configured value, not a fixed
+    name. RediSearch cannot resize a ``VECTOR`` attribute in place, so
+    moving the cache to a wider embedding model means giving it a new
+    namespace -- and a sweeper that only knew the historical names left
+    every entry the gateway actually writes unexpired, growing the store
+    without bound. The namespace is read from the config store the
+    gateway itself loads.
+
+    Args:
+        store_path: The config store to read. Defaults to the live one.
+
+    Returns:
+        The live namespace's prefix first, then the known constants.
+
+    Implements: REQ-GREENBASE-006
+    """
+    prefixes = list(CACHE_PREFIXES)
+    namespace = read_semantic_cache_namespace(store_path=store_path)
+    if namespace:
+        prefix = f"{namespace}:"
+        if prefix not in prefixes:
+            prefixes.insert(0, prefix)
+    return tuple(prefixes)
+
+
+def resolve_live_vector_store_addr(
+    *,
+    store_path: Path | None = None,
+    config_path: Path | None = None,
+) -> tuple[str, int]:
+    """Resolve the Redis address, preferring the live config store.
+
+    The store is authoritative at runtime; the seed file beside it is
+    only what the template said when it was last copied. The address is
+    read from the store first and falls back to the seed file.
+
+    Args:
+        store_path: The config store to read. Defaults to the live one.
+        config_path: The seed config to fall back to.
+
+    Returns:
+        The ``(host, port)`` pair.
+
+    Implements: REQ-GREENBASE-006
+    """
+    addr = read_vector_store_addr(store_path=store_path)
+    if addr is not None:
+        return addr
+    return resolve_vector_store_addr(config_path)
+
+
 async def sweep_expired_entries(
     client: RedisLike,
     *,
@@ -414,15 +477,21 @@ def sweep_from_gateway_config(
 ) -> SweepResult:
     """Sweep the Redis store the gateway's own config points at.
 
+    Both the address and the namespace come from the gateway's live
+    configuration, so the sweep targets exactly the store the gateway
+    writes to -- including a semantic-cache namespace that was
+    reconfigured away from the historical default.
+
     Args:
         dry_run: When true, classify the entries but delete nothing.
-        config_path: The gateway config to read the address from.
+        config_path: The seed config to fall back to for the address.
 
     Returns:
         What the sweep found and did.
     """
-    host, port = resolve_vector_store_addr(config_path)
-    return run_sweep(host=host, port=port, dry_run=dry_run)
+    host, port = resolve_live_vector_store_addr(config_path=config_path)
+    prefixes = live_cache_prefixes()
+    return run_sweep(host=host, port=port, prefixes=prefixes, dry_run=dry_run)
 
 
 __all__ = [
@@ -433,7 +502,9 @@ __all__ = [
     "RedisLike",
     "SweepResult",
     "is_expired",
+    "live_cache_prefixes",
     "parse_expiry",
+    "resolve_live_vector_store_addr",
     "resolve_vector_store_addr",
     "run_sweep",
     "sweep_expired_entries",

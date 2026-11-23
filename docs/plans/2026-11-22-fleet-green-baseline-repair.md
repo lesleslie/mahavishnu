@@ -706,6 +706,84 @@ called `asyncio.run` in a thread that already runs a loop, which raises
 the original error and orphaning a second coroutine. The `except` now
 covers the probe alone, at all three sites.
 
+### 4.25 The last red leg: a test bound to a file the server does not read
+
+mahavishnu's leg finished with two failures. One was the TUI race (§4.19)
+and the other was a single assertion in
+`tests/integration/test_bifrost_semantic_cache_e2e.py`:
+
+```
+E  AssertionError: cache used embedding model 'text-embedding-3-large',
+E                 expected 'text-embedding-3-small'
+```
+
+The cache had done everything the test asked of it. The semantic hit
+landed, the hit type was `semantic`, the similarity cleared the
+threshold — and the *gateway* was using `text-embedding-3-large`. The
+test expected `text-embedding-3-small` because its `live_config` fixture
+read `~/.config/bifrost/config.json` and called that "the config the
+running gateway actually loaded".
+
+It is not. Bifrost v2 keeps its runtime configuration in **SQLite**
+(`~/.config/bifrost/config.db`): `config_plugins`, `config_keys`,
+`config_vector_store`, `routing_rules`. The `config.json` file beside it
+is the **first-run seed** that `mahavishnu bifrost rebootstrap` copies
+the repo template into. This repo already says so, twice, in its own
+source: `mahavishnu/bifrost/lifecycle.py`'s `sync_config` docstring —
+*"The config **database is not stale** … it is the authoritative store …
+`config.json` is only a first-run seed"* — and
+`tests/unit/test_bifrost_config_template.py` — *"The live store in
+`~/.config/bifrost/config.db` is a separate artifact, seeded from the
+template."*
+
+The two surfaces had drifted nine days apart:
+
+| Surface | `embedding_model` | `dimension` | OpenAI allowlist | Last touched |
+|---|---|---|---|---|
+| `config.json` (seed) | `text-embedding-3-small` | 1536 | small only | 2026-11-14 |
+| `config.db` (running gateway) | `text-embedding-3-large` | 3072 | small **+** large | 2026-11-22 |
+
+The gateway was right; the test was reading the wrong file. This is the
+same failure shape as §4.19's TUI race — an assertion bound to a
+representation that is not the one the component under test uses — and
+the same shape as the health-probe rule in the fleet's own memory: *a
+probe must target the live store.*
+
+The repair reads the store. A new module,
+`mahavishnu/bifrost/live_config.py`, exposes read-only accessors for the
+plugin block, the provider key allowlist, the vector-store address and
+the semantic cache's namespace; the integration test's fixtures now use
+them. No assertion was weakened — the test still demands that the cache's
+reported embedding model equal the gateway's configured one, and it now
+compares live against live.
+
+The template was repaired with it. `config/bifrost/config.template.json`
+still seeded `text-embedding-3-small` at 1536 dimensions with an OpenAI
+allowlist that did not list the model the fleet now standardises on, so
+a fresh install would have regressed the cache to the old, cheaper
+embedding and — because RediSearch cannot resize a `VECTOR` attribute
+in place — needed its own namespace to avoid writing 3072-wide vectors
+into a 1536-wide index. The template now carries
+`text-embedding-3-large` at 3072, the `BifrostSemanticCacheLarge`
+namespace, and the widened allowlist, matching the live gateway's
+verified configuration.
+
+**One more defect fell out of the same place.** The cache eviction sweep
+reclaimed expired entries by scanning a hard-coded list of Redis
+prefixes: `BifrostSemanticCachePlugin:`,
+`BifrostSemanticCachePlugin_d1:` and `BifrostLocalCachePlugin:`. The
+running gateway writes to `BifrostSemanticCacheLarge:` — the namespace
+it was given when the cache moved to the wider model — so **the sweeper
+never reclaimed a single live entry**. The store grew unbounded, in
+Redis with no `maxmemory` limit, and the TTL the plugin advertises was
+unenforced outside the plugin's own in-band check.
+
+`mahavishnu/bifrost/cache_eviction.py` now resolves the live namespace
+from the config store and adds it to the sweep list, and resolves the
+Redis address from the store first, falling back to the seed file. The
+constant list stays constant, so the unit tests remain deterministic and
+do not depend on the operator's machine.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -715,6 +793,7 @@ covers the probe alone, at all three sites.
 | REQ-GREENBASE-003 | The "coroutine was never awaited" warning class is eliminated in every repo that emits it |
 | REQ-GREENBASE-004 | The `MCPBaseSettings` deprecation warning is removed at its source |
 | REQ-GREENBASE-005 | Easily-resolvable warning classes are eliminated across the fleet |
+| REQ-GREENBASE-006 | Code and tests that depend on the running gateway's configuration read the config store the gateway loads, never the first-run seed file beside it |
 
 ## 5. Implementation Phases
 

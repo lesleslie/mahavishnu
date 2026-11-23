@@ -10,6 +10,8 @@ from __future__ import annotations
 from .cache_eviction import (
     SweepResult,
     is_expired,
+    live_cache_prefixes,
+    resolve_live_vector_store_addr,
     resolve_vector_store_addr,
     run_sweep,
     sweep_expired_entries,
@@ -22,7 +24,9 @@ __all__ = [
     "HarnessDescriptor",
     "SweepResult",
     "is_expired",
+    "live_cache_prefixes",
     "resolve_harness",
+    "resolve_live_vector_store_addr",
     "resolve_vector_store_addr",
     "run_sweep",
     "sweep_expired_entries",

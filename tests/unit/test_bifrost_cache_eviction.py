@@ -10,6 +10,8 @@ lands between the scan and the delete.
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -19,7 +21,9 @@ from mahavishnu.bifrost.cache_eviction import (
     DELETE_IF_EXPIRED_LUA,
     EXPIRES_FIELD,
     is_expired,
+    live_cache_prefixes,
     parse_expiry,
+    resolve_live_vector_store_addr,
     resolve_vector_store_addr,
     sweep_expired_entries,
 )
@@ -30,6 +34,42 @@ if TYPE_CHECKING:
 NOW = 1_700_000_000.0
 EXPIRED_AT = str(int(NOW - 60)).encode()
 LIVE_AT = str(int(NOW + 600)).encode()
+
+
+def _make_config_store(
+    directory: Path,
+    *,
+    namespace: str | None = None,
+    addr: str | None = None,
+) -> Path:
+    """Build a Bifrost-shaped config store in ``directory``.
+
+    The schema is the subset the reader touches, so the tests never read
+    -- or write -- the operator's real config store.
+    """
+    path = directory / "config.db"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE config_plugins (id INTEGER PRIMARY KEY, name TEXT, "
+        "enabled INTEGER, config_json TEXT)"
+    )
+    if namespace is not None:
+        connection.execute(
+            "INSERT INTO config_plugins (name, enabled, config_json) VALUES (?, ?, ?)",
+            ("semantic_cache", 1, json.dumps({"vector_store_namespace": namespace})),
+        )
+    connection.execute(
+        "CREATE TABLE config_vector_store (id INTEGER PRIMARY KEY, enabled INTEGER, "
+        "type TEXT, config TEXT)"
+    )
+    if addr is not None:
+        connection.execute(
+            "INSERT INTO config_vector_store (enabled, type, config) VALUES (?, ?, ?)",
+            (1, "redis", json.dumps({"addr": {"value": addr, "type": "plain_text"}})),
+        )
+    connection.commit()
+    connection.close()
+    return path
 
 
 class FakeRedis:
@@ -286,6 +326,67 @@ class TestResolveVectorStoreAddr:
         config = tmp_path / "config.json"
         config.write_text("{not json", encoding="utf-8")
         assert resolve_vector_store_addr(config) == ("localhost", 6379)
+
+
+class TestLiveCachePrefixes:
+    """The sweep must reach the namespace the running gateway writes to.
+
+    The semantic cache's namespace is a configured value, not a fixed
+    name. Moving the cache to a wider embedding model gives it a new
+    namespace, because RediSearch cannot resize a ``VECTOR`` attribute in
+    place -- and a sweeper that only knew the historical names left every
+    entry the gateway actually writes unexpired, so the store grew
+    without bound.
+    """
+
+    def test_the_live_namespace_is_swept(self, tmp_path: Path) -> None:
+        store = _make_config_store(tmp_path, namespace="BifrostSemanticCacheLarge")
+        prefixes = live_cache_prefixes(store_path=store)
+        assert "BifrostSemanticCacheLarge:" in prefixes
+
+    def test_the_historical_namespaces_are_still_swept(self, tmp_path: Path) -> None:
+        store = _make_config_store(tmp_path, namespace="BifrostSemanticCacheLarge")
+        prefixes = live_cache_prefixes(store_path=store)
+        for prefix in CACHE_PREFIXES:
+            assert prefix in prefixes
+
+    def test_the_live_namespace_comes_first(self, tmp_path: Path) -> None:
+        store = _make_config_store(tmp_path, namespace="BifrostSemanticCacheLarge")
+        assert live_cache_prefixes(store_path=store)[0] == (
+            "BifrostSemanticCacheLarge:"
+        )
+
+    def test_a_missing_store_falls_back_to_the_constants(self, tmp_path: Path) -> None:
+        prefixes = live_cache_prefixes(store_path=tmp_path / "absent.db")
+        assert prefixes == CACHE_PREFIXES
+
+
+class TestResolveLiveVectorStoreAddr:
+    """The address comes from the store the gateway loads, not the seed."""
+
+    def test_the_store_wins(self, tmp_path: Path) -> None:
+        store = _make_config_store(tmp_path, addr="cache.internal:6380")
+        assert resolve_live_vector_store_addr(store_path=store) == (
+            "cache.internal",
+            6380,
+        )
+
+    def test_the_seed_file_is_the_fallback(self, tmp_path: Path) -> None:
+        config = tmp_path / "config.json"
+        config.write_text(
+            '{"vector_store": {"type": "redis", '
+            '"config": {"addr": "seed.internal:6381"}}}',
+            encoding="utf-8",
+        )
+        assert resolve_live_vector_store_addr(
+            store_path=tmp_path / "absent.db", config_path=config
+        ) == ("seed.internal", 6381)
+
+    def test_both_absent_falls_back_to_the_default(self, tmp_path: Path) -> None:
+        assert resolve_live_vector_store_addr(
+            store_path=tmp_path / "absent.db",
+            config_path=tmp_path / "absent.json",
+        ) == ("localhost", 6379)
 
 
 @pytest.mark.parametrize("prefix", CACHE_PREFIXES)

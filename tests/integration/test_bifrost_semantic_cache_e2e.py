@@ -19,6 +19,23 @@ the running gateway:
 2. ``test_live_config_is_in_semantic_mode`` -- the *running* config
    (not just the repo template) is in semantic mode and its embedding
    model is allowed by the provider's key allowlist.
+
+Where the running configuration comes from
+------------------------------------------
+Bifrost v2 keeps its runtime configuration in **SQLite**
+(``~/.config/bifrost/config.db``). The ``config.json`` file beside it
+is only the first-run seed that ``mahavishnu bifrost rebootstrap``
+copies the repo template into -- ``mahavishnu.bifrost.lifecycle.sync_config``
+copies the template and deliberately leaves the database alone, because
+the database is what the gateway loads.
+
+These tests read the **store**. Reading the seed file instead answers
+"what did the template say when it was last copied?", and the two
+answer different questions: on this host the seed file still declared
+``text-embedding-3-small`` at 1536 dimensions while the running gateway
+had been reconfigured to ``text-embedding-3-large`` at 3072, so a test
+bound to the seed file reported a working cache as broken.
+
 3. ``test_exact_repeat_is_a_direct_cache_hit`` -- the same prompt
    twice: the second is served from cache.
 4. ``test_paraphrase_is_a_semantic_cache_hit`` -- a *reworded* prompt:
@@ -37,13 +54,13 @@ credential, or the embedding provider is unavailable, matching the
 project's ``bifrost_reachable`` convention in
 ``tests/integration/conftest.py``. A missing local dependency is not
 a defect in the cache.
+
+req: REQ-GREENBASE-006
 """
 
 from __future__ import annotations
 
-import json
 import os
-from pathlib import Path
 import time
 from typing import Any
 import uuid
@@ -51,10 +68,14 @@ import uuid
 import pytest
 import requests
 
+from mahavishnu.bifrost.live_config import (
+    read_plugin_config,
+    read_provider_key_models,
+)
+
 pytestmark = [pytest.mark.integration, pytest.mark.requires_network]
 
 BIFROST_BASE = os.environ.get("BIFROST_BASE_URL", "http://127.0.0.1:8471")
-LIVE_CONFIG = Path.home() / ".config" / "bifrost" / "config.json"
 
 #: Candidate upstream models for the LLM call, most-preferred first.
 #: The local llama-server is preferred because it is free and
@@ -83,11 +104,23 @@ CACHE_WRITE_TIMEOUT = 180
 
 
 @pytest.fixture(scope="module")
-def live_config() -> dict[str, Any]:
-    """The Bifrost config the running gateway actually loaded."""
-    if not LIVE_CONFIG.exists():
-        pytest.skip(f"live Bifrost config not present at {LIVE_CONFIG}")
-    return json.loads(LIVE_CONFIG.read_text(encoding="utf-8"))
+def semantic_cache_config() -> dict[str, Any]:
+    """The semantic cache plugin's configuration, as the gateway loaded it.
+
+    Read from the **config store** -- ``~/.config/bifrost/config.db`` --
+    rather than from ``config.json`` beside it. The JSON file is the
+    first-run seed the repo template is copied into; the database is
+    what the gateway actually loads. The two drift apart, and reading
+    the seed reports the gateway's configuration as something it stopped
+    being.
+    """
+    config = read_plugin_config("semantic_cache")
+    if config is None:
+        pytest.skip(
+            "the Bifrost config store holds no semantic_cache plugin config; "
+            "the running gateway's configuration is not readable"
+        )
+    return config
 
 
 @pytest.fixture(scope="module")
@@ -101,17 +134,6 @@ def virtual_key() -> str:
     if not key:
         pytest.skip("BIFROST_VIRTUAL_KEY is not available")
     return key
-
-
-@pytest.fixture(scope="module")
-def semantic_cache_config(live_config: dict[str, Any]) -> dict[str, Any]:
-    """The ``semantic_cache`` plugin config from the live gateway config."""
-    for plugin in live_config.get("plugins", []):
-        if plugin.get("name") == "semantic_cache":
-            config = plugin.get("config")
-            assert isinstance(config, dict)
-            return config
-    pytest.skip("semantic_cache plugin is not present in the live Bifrost config")
 
 
 @pytest.fixture(scope="module")
@@ -291,15 +313,14 @@ def test_embedding_model_is_callable(embedding_model: str) -> None:
 
 
 def test_live_config_is_in_semantic_mode(
-    live_config: dict[str, Any],
     semantic_cache_config: dict[str, Any],
     embedding_model: str,
 ) -> None:
     """The running gateway is configured for semantic matching, not direct-hash.
 
     Guards against a live config that drifted from the repo template
-    -- ``mahavishnu bifrost rebootstrap`` re-seeds it, but an operator
-    can also edit ``~/.config/bifrost/config.json`` directly.
+    -- the store is seeded from the template, but an operator can also
+    reconfigure the gateway directly.
     """
     dimension = semantic_cache_config.get("dimension")
     assert isinstance(dimension, int) and dimension > 1, (
@@ -311,12 +332,10 @@ def test_live_config_is_in_semantic_mode(
         "live semantic_cache config declares no embedding provider"
     )
 
-    keys = (live_config.get("providers") or {}).get(provider, {}).get("keys") or []
-    allowed: set[str] = set()
-    for key in keys:
-        models = key.get("models")
-        if isinstance(models, list):
-            allowed.update(str(m) for m in models)
+    allowed = read_provider_key_models(provider)
+    assert allowed, (
+        f"the live config store holds no enabled key for the {provider!r} provider"
+    )
     assert embedding_model in allowed, (
         f"live {provider!r} provider does not allow {embedding_model!r}; Bifrost "
         "rejects the embedding locally with 'no_key_supports_model' and never "

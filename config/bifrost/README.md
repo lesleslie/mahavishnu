@@ -301,7 +301,7 @@ The template is intentionally conservative:
 - OpenAI-compatible MiniMax provider configured for chat/completions traffic
 - dedicated Redis Stack cache backend configured on `127.0.0.1:6379`
 - semantic cache plugin enabled in **semantic mode** (embedding provider: OpenAI
-  `text-embedding-3-small`, vector dimension 1536)
+  `text-embedding-3-large`, vector dimension 3072)
 
 This means:
 
@@ -1032,9 +1032,13 @@ As of 2026-04-08:
 - Bifrost now reports `semantic_cache - active`
 - repeated requests with `x-bf-cache-type: direct` and a fixed `x-bf-cache-key` return the same message id on the second request and complete much faster, confirming direct cache hits
 - as of 2026-10-29 the semantic cache is no longer inert: it stores real
-  1536-dim vectors, a reworded prompt is served from cache via similarity
+  3072-dim vectors, a reworded prompt is served from cache via similarity
   (0.9828 against a 0.86 threshold), and an unrelated prompt is not. See
   "Semantic Cache" below and `tests/integration/test_bifrost_semantic_cache_e2e.py`.
+  The embedding model moved from `text-embedding-3-small` (1536-dim) to
+  `text-embedding-3-large` (3072-dim) on 2026-11-22, into its own Redis
+  namespace `BifrostSemanticCacheLarge` — RediSearch cannot resize a
+  `VECTOR` attribute in place, so a wider vector needs a wider index.
 - the launch wrapper now prefers the cached Bifrost `bin.js` under `~/.npm/_npx` and falls back to `npx` only when the cache is missing
 
 ## Important Bifrost Behavior
@@ -1302,8 +1306,9 @@ Configured values and why each one is what it is:
 | Key | Value | Reason |
 |---|---|---|
 | `provider` | `openai` | The plugin generates embeddings through this provider's keys. |
-| `embedding_model` | `text-embedding-3-small` | 1536-dim; matches the Redis index exactly. |
-| `dimension` | `1536` | **Must** equal the model's native output size. The Redis `VECTOR` attribute is created with a fixed `dim` and RediSearch cannot resize it in place. |
+| `embedding_model` | `text-embedding-3-large` | 3072-dim; matches the Redis index exactly. |
+| `dimension` | `3072` | **Must** equal the model's native output size. The Redis `VECTOR` attribute is created with a fixed `dim` and RediSearch cannot resize it in place. |
+| `vector_store_namespace` | `BifrostSemanticCacheLarge` | The Redis namespace the cache writes to. It is **not** a constant: moving the cache to a wider embedding model needs a wider index, and RediSearch cannot resize a `VECTOR` attribute in place, so the wider model gets its own namespace. Anything that sweeps or inspects the cache must read this name from the live config store rather than assume it — `mahavishnu.bifrost.cache_eviction.live_cache_prefixes` does. |
 | `threshold` | `0.95` | Cosine floor for a similarity hit. `0.8` is Bifrost's generic default, tuned for single short prompts; here the embedding covers a whole conversation, so it is loose. `resolveCacheThreshold` takes `max(config, per-request)`, so a higher floor can only be raised. Retuned from `0.86` on 2026-11-01: all 8 measured legitimate paraphrases score ≥ `0.9545`, and the `0.870` same-session collision class now misses instead of serving the prior turn's response. |
 | `conversation_history_threshold` | `16` | Bifrost skips caching **entirely** — both layers — for requests with more than this many messages. Its default of `3` disables the cache for nearly all agentic traffic, which resends the full transcript every turn. Raised from `8` on 2026-11-01: 98.6% of the admitted population exceeds the embedding ceiling and therefore runs the safe direct path, so only 1.4% can reach the collision-prone semantic path. That last part only holds because the client does **not** pin the lookup with `x-bf-cache-type` — see [`cache_mode`](#cache_mode). **The name reads the wrong way round:** it is the point *past which caching stops*, not a count of messages included in the key. Bifrost's Helm chart docs still carry the older wording, and lowering it skips *more* traffic, not less. |
 | `exclude_system_prompt` | `false` | **Upstream's default, and it is the safe one.** The system prompt carries the persona, the working directory, the date and the project instructions — the things that distinguish one session from another. Dropping it from the key lets two requests with identical messages but different system prompts share an entry, and one be served the other's cached response. That collision was reproduced live against this gateway before the setting was reverted. **Cost:** the system prompt now counts against the embedding model's input budget (see the 8192-token limit below), so a long session can fall off the *semantic* path sooner. The *direct* path hashes the input rather than embedding it, so it is unaffected. |
@@ -1315,7 +1320,7 @@ Two upstream requirements that are easy to miss:
 
 1. **The embedding model must be in the provider's key allowlist.** The `openai`
    provider's key declares `models: [...]`, and Bifrost resolves a key *before*
-   dispatching upstream. If `text-embedding-3-small` is absent from that list,
+   dispatching upstream. If `text-embedding-3-large` is absent from that list,
    every embedding attempt fails locally with `no_key_supports_model` and the
    request never reaches OpenAI — so no amount of upstream credit fixes it.
 

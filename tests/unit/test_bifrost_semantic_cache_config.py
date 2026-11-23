@@ -214,7 +214,7 @@ def test_embedding_dimension_matches_model(plugin_config: dict[str, Any]) -> Non
     """``dimension`` must equal the embedding model's native output size.
 
     The Redis Stack index backing the cache is created with a fixed
-    ``dim`` (1536 today) and RediSearch cannot resize a VECTOR
+    ``dim`` (3072 today) and RediSearch cannot resize a VECTOR
     attribute in place. A dimension that disagrees with the model
     makes the vector store reject writes.
     """
@@ -366,7 +366,7 @@ def test_tool_call_responses_are_not_cached(plugin_config: dict[str, Any]) -> No
     than left to the default so an upgrade cannot silently widen it.
 
     Verified against the live store: 0 of the 67 entries in the
-    ``BifrostSemanticCachePlugin`` Redis namespace carry a client tool
+    ``BifrostSemanticCacheLarge`` Redis namespace carry a client tool
     call.
     """
     cache_tool_calls = plugin_config.get("cache_tool_call_responses", False)

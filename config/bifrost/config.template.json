@@ -403,12 +403,13 @@
         "cache_tool_call_responses": false,
         "cleanup_on_shutdown": true,
         "conversation_history_threshold": 16,
-        "dimension": 1536,
-        "embedding_model": "text-embedding-3-small",
+        "dimension": 3072,
+        "embedding_model": "text-embedding-3-large",
         "exclude_system_prompt": false,
         "provider": "openai",
         "threshold": 0.95,
-        "ttl": "30m"
+        "ttl": "30m",
+        "vector_store_namespace": "BifrostSemanticCacheLarge"
       },
       "enabled": true,
       "name": "semantic_cache"
@@ -549,7 +550,8 @@
             "gpt-5.4-mini",
             "gpt-5.6-luna",
             "gpt-5.3-codex",
-            "text-embedding-3-small"
+            "text-embedding-3-small",
+            "text-embedding-3-large"
           ],
           "name": "openai-primary",
           "value": "env.OPENAI_API_KEY",
