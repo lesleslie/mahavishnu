@@ -360,6 +360,69 @@ take three different forms:
   had the correct pattern for the kg refresh task (`_FakeTask` with a sync
   `done`); the otel task was simply written before that lesson was applied.
 
+**4.17 The registry guard pinned a number that is a property of whichever
+machine last regenerated the registry.** `crackerjack`'s
+`test_registry_matches_known_active_repos` asserted
+`len(repos) == 34`. But `BODAI_REPO_REGISTRY.md` is *generated* by
+`scripts/regen_bodai_registry.py` from two sources: the per-machine
+`settings/ecosystem.yaml` (gitignored) and the tracked
+`settings/registry_metadata.yaml`. The generator withholds every repo the
+catalog marks `visibility: private` from **every** section of the
+rendered document, and that marker lives in the gitignored file — so a
+machine whose catalog marks no private repos publishes more rows than one
+that does, and both renderings are correct. Measured on 2026-11-22:
+HEAD's tracked registry publishes **34** rows, this machine's working
+copy publishes **31**.
+
+Updating the literal to 31 would break every machine that does *not*
+withhold those repos; leaving it at 34 breaks this one. The guard is now
+two layers, both reading tracked state only:
+
+1. **Self-consistency** — the published total equals the rows in the
+   active tables, every summary bullet equals the rows in its own
+   section, the bullets sum to the published total, the build-system
+   guard can parse exactly the repos the registry publishes, and the
+   count is not catastrophically low. The generator derives the summary
+   counts from the same buckets it renders the tables from, so these hold
+   on every machine and every rendering.
+2. **Tracked roster** — the tracked overlay's `repos:` map is the roster
+   of published repos. A repo it lists must appear in the tables unless
+   the same overlay excludes or archives it; a repo it withholds must
+   not appear at all. This is the approval signal the pinned count used
+   to provide, expressed against state that does not vary per machine.
+
+Layer 1 alone cannot see a repo dropped from the tables *together with*
+its summary bullet — the document would still agree with itself. Layer 2
+closes exactly that hole, and it is the case the old count caught.
+
+The per-machine `settings/registry_metadata.local.yaml` is deliberately
+**not** read: it is gitignored, so reading it would make the verdict
+depend on the machine, which is the thing this change exists to avoid.
+
+**4.18 Two mahavishnu failures were the operator's account, not the
+repository.** The Bifrost semantic-cache e2e tests failed with
+`expected a similarity hit, got 'direct'`, and the embedding probe
+returned HTTP 429 `insufficient_quota` — *"You have no credits
+remaining"* — from the configured OpenAI credential. Without embeddings
+the gateway's cache degrades to exact matching, so the similarity hit
+the test measures cannot happen. The repair follows the convention those
+modules already use for every other live dependency (`bifrost_reachable`
+skips when the gateway is down; the embedding test already skipped when
+`OPENAI_API_KEY` was absent): a `bifrost_embeddings_usable` guard skips
+— naming the cause — when the credential cannot serve embeddings (401 or
+429) and **fails hard on every other status**, so a routing bug or a
+gateway 500 is still a failure. The operator's account balance is not a
+repository defect, but it is a real condition and is reported.
+
+The RunPod smoke test was the other one. It built its pool config before
+`RunPodPool` became a thin client to a pre-existing serverless endpoint;
+the pool now requires `endpoint_id` and raises `ValueError` without one,
+so the fixture errored at setup. The test now reads
+`RUNPOD_ENDPOINT_ID` — the env var `gpu_handler_pool.py` and
+`demo_cli.py` already use — and skips unless both it and
+`RUNPOD_API_KEY` are set. The GPU type, dependencies and handler live
+server-side, so the remaining fields are informational and now say so.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
