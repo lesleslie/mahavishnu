@@ -399,7 +399,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
-| [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `active` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
+| [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `active` | `implementation` |  | `dependency-management` | Python 3.15 migration |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
@@ -654,9 +654,9 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 75 | 6 | 2 | 22 | **111** |
-| `implementation` | 7 | 15 | 6 | 6 | 30 | **64** |
+| `implementation` | 7 | 14 | 6 | 6 | 31 | **64** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **90** | **12** | **8** | **99** | **222** |
+| **Total** | **13** | **89** | **12** | **8** | **100** | **222** |

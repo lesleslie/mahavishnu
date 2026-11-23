@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 superseded_by:
 topic: private-repo-leak-scrub
 title: "Private Repository Leak Scrub — keep proprietary names out of published artifacts"
@@ -266,3 +266,52 @@ fails loudly when it finds none.
 4. **`docs/legal/GDPR_POSTURE.md` still describes one proprietary
    product in depth.** It is a dated record by this plan's rule, and the
    operator may want it moved out of the public repository.
+
+## 11. Outcome
+
+All three phases shipped. The three repositories publish wheels with no
+proprietary name anywhere in them, and their live tracked files carry
+none either.
+
+| Repo | Merge | What changed |
+|---|---|---|
+| crackerjack | `4f24784a` | Generic Xcode defaults in six modules; the CLI reference's operator path and private project replaced with placeholders; a private GitLab project id replaced with an obvious placeholder; comments rewritten to describe the incident class rather than the project it happened to; guard added |
+| mahavishnu | `3ff9276d7` | The private worker moved to a gitignored per-machine overlay; the audit script's special case derived from the per-machine catalog and its dead out-of-scope list deleted; two scripts' hardcoded project lists replaced by discovery; the live docs, the patterns' provenance, the machine-local marketplace report and the test fixtures cleaned; guard added |
+| bodai | `c0e3689` | The portmap's private allocation recorded without its holder; the portmap document follows; the third-source assertion's search root derived from the tracked registry and made to fail loudly when it discovers nothing; guard added |
+
+Two deviations from the plan as written, both forced by what the code
+turned out to be:
+
+**The per-machine worker overlay is a new mechanism, not the existing
+one.** The plan said the private worker would move to the
+capability-driven `worker_registry:` block. It cannot: `WorkerEntry`
+has no `mcp_server` field, `extra="forbid"`, and the legacy
+`get_worker_config()` never consults the settings — the projection
+into `WorkerEntry` documents that `mcp_server` is "intentionally
+dropped". The worker moves to a new gitignored
+`settings/workers.local.yaml`, merged into the registry at import. The
+plan's intent — the operator's machine keeps the worker, the published
+package does not carry the name — holds; the mechanism is different.
+
+**The private worker turned out to be inert.** `WorkerConfig.mcp_server`
+is read by no code outside the registry's own definition, and the
+worker's `runtime_kind` is `NONE`, so `_create_worker()` would raise
+before constructing it. The entry is metadata, not a live dispatch path.
+It was still moved rather than deleted, because the operator asked for
+that and because a private component is going private next and will
+need the same door — but it is worth knowing that nothing was riding on
+it.
+
+The published artifacts were checked rather than assumed: the wheels
+are clean, and every remaining hit in the source distributions is in a
+dated record — the CHANGELOG, dated ADRs, dated plans, dated audits,
+dated reviews, the archive index, the dated legal posture, and the
+dated security verification. Those keep their names by the operator's
+decision, and the names were already public in git history and in the
+artifacts already on PyPI.
+
+`docs/legal/GDPR_POSTURE.md` remains the one live-sounding document
+that describes a proprietary product in depth. It is a point-in-time
+analysis bound to a dated ADR review, so it is treated as a dated
+record here. Moving it out of the public repository is a stronger
+action than this plan takes, and it is the operator's call.
