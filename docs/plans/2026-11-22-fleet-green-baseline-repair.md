@@ -1247,6 +1247,8 @@ finding whose "fix" was a compatibility shim the operator does not want.
 |---|---|
 | session-buddy | `text-embedding-3-large` as the provider-chain model; the `FLOAT[1536]` docstring corrected to the canonical `FLOAT[768]`; supersession notes on the two documents that named the retired model |
 | mahavishnu | The integration fixture reads the live SQLite store instead of the seed; the sweep's `prefixes` default resolves the live namespace instead of the static constant; `live_config` no longer degrades silently; `resolve_vector_store_addr`'s docstring names the seed it actually reads |
+| mcp-common | `TreeSitterParser.parse_file` catches worker-spawn failures at the submission boundary and falls back from the process pool to threads; the regression test covers both `BrokenProcessPool` and the bare `FileNotFoundError` produced when a child cannot enter a deleted working directory |
+| session-buddy | An empty sibling repository is reported with an empty work list rather than retried and recorded as a failure; the existing transient-retry path remains intact |
 
 **Not yet applied** — the findings in these repos are real and
 confirmed, but the session had no budget left to apply and verify them,
@@ -1259,6 +1261,43 @@ by another session at the time:
 | crackerjack | `services/ai/embeddings.py` pads/truncates to a constant instead of `self.config.embedding_dimension`; `tests/unit/services/test_vector_store.py:37` passes an inert `dimension=1536` kwarg that pins nothing |
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
 | mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:264` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound |
+
+### 4.34 The two final fixes are committed and verified
+
+**mcp-common — `e6f3f46`.** `TreeSitterParser._get_executor` only
+caught failures from constructing `ProcessPoolExecutor`. In the actual
+failure mode, construction succeeds and the first task fails when the
+worker is spawned. Two exception shapes are possible:
+
+* `BrokenProcessPool` when the worker cannot start under a sandbox or
+  spawn policy;
+* a bare `FileNotFoundError(2, "No such file or directory")` when the
+  child inherits a working directory that was deleted underneath the
+  parent and cannot `chdir` into it.
+
+`parse_file` now catches both at the submission boundary, shuts down
+the broken process pool, and retries on a thread pool. The regression
+test uses distinct source content for both exception shapes so the
+parser's content cache cannot bypass the executor. The full tree-sitter
+suite passes: **95 tests**.
+
+The first probe used to validate this was a standalone process with a
+deleted current directory; it reproduced the exact bare
+`FileNotFoundError`.
+
+**session-buddy — `5e27454d`.** `AmbientPuller` treated git's exit 128
+as transient in every case. An empty repository produces that same code,
+but `git rev-parse --verify --quiet HEAD` returns 1 for the specific
+state "repository exists, but has no commits". The puller now diverts
+only that proven case to an empty capture, without retry or failure;
+any other probe result leaves the existing transient-retry behaviour
+intact. The accountant still gets a row for the visited sibling.
+The puller and checkpoint tests pass: **11 tests**.
+
+The session-buddy venv still imports the released mcp-common 0.37.1,
+so the code-indexing round-trip was validated against the fixed local
+mcp-common source with `PYTHONPATH=/Users/les/Projects/mcp-common`:
+**4 passed**. The dependency was not silently mutated or version-bumped.
 
 ## 4.5 Requirements
 
