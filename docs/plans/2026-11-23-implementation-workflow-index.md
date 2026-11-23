@@ -51,6 +51,68 @@ title: "Implementation Workflow Index — Advisory ranking for open plans"
 
 **Spec:** `docs/specs/2026-11-23-implementation-workflow-index-design.md` — read it; this plan argues from it and the two travel together.
 
+## Implementation status
+
+**All twelve tasks shipped on 2026-11-23.** The tracked index is live at
+`docs/plans/EXECUTION_INDEX.md` (38 ranked plans, 6 bundles), the
+generator is `scripts/regenerate_execution_index.py`, the CI gate is in
+`tests/integration/test_ci_gates.py::test_execution_index_is_current`,
+and the plan-scoped requirement count reports **13/13 referenced, no
+orphans**.
+
+Four places where the shipped code says something the Interfaces blocks
+above did not. Each is recorded here rather than left for a reader to
+discover by diffing.
+
+> **NOTE (D23) — `build_index` takes the corpus, not a status map.**
+> The Interfaces block below names a `statuses: Mapping[str, str]`
+> parameter. The shipped signature takes
+> `corpus: Mapping[str, BlockerTarget] | None` instead, because a status
+> map cannot carry the plan ids that make `RESOLVED` reachable: without
+> them a corpus entry looks like "not a plan document" and resolves
+> EXTERNAL. `corpus_from_records` already produces exactly that map, so
+> this keeps **one** vocabulary for the corpus in the package rather
+> than two that mean nearly the same thing. The parameter remains
+> explicit and remains the caller's to supply, which is what D21 and
+> Task 11 needed.
+
+> **NOTE (D24) — a blocker that does not block still leaves a trace.**
+> `PlanRecommendation.signals` carries the four shapes Task 5 pins. It
+> also carries `blocker:<state>:<target>` — one shape per resolved
+> `blocks_on` target. A blocker that has shipped and a blocker that no
+> longer exists both leave the plan free to start, so neither produces
+> an edge; without a trace the index could not tell "the work is done"
+> from "the plan is gone", and the second would read exactly like the
+> first.
+
+> **NOTE (D25) — a shared implementation repo must be a SIBLING.**
+> The signal table says "overlapping `implementation_repo`", and the
+> signal's own phrase — "sharing a sibling implementation repo" — is
+> false of a plan's own repository. Two plans that both implement into
+> `mahavishnu` are not sharing a sibling; they are two plans in the
+> same place, which is not a coordination signal at all. On the live
+> corpus the own-repo value is near-universal (`mahavishnu` appears in
+> five in-scope plans), so allowing it merged nine unrelated plans into
+> one execution unit on the strength of the weakest signal there is.
+> The rule now excludes a plan's own repository, and the phrase is
+> true of every reason the index renders. Measured after the change:
+> 38 in-scope plans, 6 bundles, largest 7.
+
+> **NOTE (D26) — `PlanFacts.repo` carries the MANIFEST name.**
+> The Interfaces blocks say the corpus key and `PlanFacts.repo` are
+> "the ecosystem manifest's name, the same string". That was true of
+> the corpus — `corpus_from_records` keys by the mapping's key — but
+> NOT of the fact: the store's `record["repo"]` is a git remote URL,
+> and it has to stay one, because the plan id is derived from it
+> (`sha256(normalized_repo + ":" + path)[:32]`). Changing it to a
+> friendlier name would mint new ids for every plan in the fleet.
+> `facts_from_record` therefore takes the manifest name and overrides
+> the record's field with it. Without that, a caller that keys the
+> corpus by the manifest name and passes `facts.repo` to
+> `resolve_blocker` looks in two namespaces at once, and every target
+> comes back MISSING — which reads as "superseded" rather than as the
+> wiring mistake it is.
+
 ## Global Constraints
 
 - **Python 3.14.** `except ValueError, TypeError:` without parentheses is valid (PEP 758) and is the existing house style in `mahavishnu/core/task_ordering.py`.
@@ -509,6 +571,12 @@ The plan **must add** `test_two_runs_are_byte_identical` to `tests/unit/plan_exe
 
 ### Task 0: Corpus-level end-to-end regression on the real corpus
 
+> **Status — shipped 2026-11-23.** Both substrate changes landed: the real YAML parse
+> (earlier) and `EXECUTION_INDEX.md` in `_EXCLUDED_FILE_NAMES` (this wave).
+> The suite is `tests/unit/plan_execution_index/test_corpus_e2e.py` — 7 tests over a
+> copy of the real `docs/` tree, with no hand-built records anywhere in it.
+
+
 **Files:**
 - Modify: `mahavishnu/plan_index/cron_core.py` (`_EXCLUDED_FILE_NAMES`)
 - Create: `tests/unit/plan_execution_index/test_corpus_e2e.py`
@@ -600,6 +668,11 @@ Assertions: `docs/plans/EXECUTION_INDEX.md` does not appear in its own ranked pl
 - any hand-built record dicts or fixture-specific data.
 
 ### Task 1: Corpus inclusion table
+
+> **Status — shipped 2026-11-23.** `scope.py`, 22 tests. The table is a
+> function of status x role x kind, and `normalize_status` is total: it never
+> raises and never guesses.
+
 
 **Files:**
 - Create: `mahavishnu/plan_execution_index/__init__.py`
@@ -1091,6 +1164,12 @@ Expected: PASS. A failure here means the extension broke a live consumer — fix
 
 ### Task 2b: Type the facts' provenance
 
+> **Status — shipped 2026-11-23.** `facts.py`, 26 tests. Every field but the two
+> advisory ones is verified; `named_files` and `named_symbols` are scraped at
+> index-build time and never persisted. `PlanFacts.repo` carries the manifest
+> name — see D26.
+
+
 **Files:**
 - Create: `mahavishnu/plan_execution_index/facts.py`
 - Modify: `mahavishnu/plan_execution_index/__init__.py` (Task 1's file; export the new names)
@@ -1294,6 +1373,11 @@ and must not bloat a live store."
 ---
 
 ### Task 3: Resolve what each plan is waiting on
+
+> **Status — shipped 2026-11-23.** `dependencies.py`, 39 tests. The graph is
+> id-space on both sides, closed over the ranked set, and the corpus covers
+> every document the index read — in scope or not.
+
 
 **Files:**
 - Create: `mahavishnu/plan_execution_index/dependencies.py`
@@ -1572,6 +1656,10 @@ superseded, EXTERNAL is not a local document, and BROKEN escalates."
 
 ### Task 4: Bundle related work from verified signals only
 
+> **Status — shipped 2026-11-23.** `bundles.py`, 26 tests. A bundle is a set,
+> not a pair, and the shared implementation repo must be a sibling — see D25.
+
+
 **Files:**
 - Create: `mahavishnu/plan_execution_index/bundles.py`
 - Create: `tests/unit/plan_execution_index/test_bundles.py`
@@ -1803,6 +1891,12 @@ id regardless of input order."
 ---
 
 ### Task 5: Rank the plans with the ranker that already exists
+
+> **Status — shipped 2026-11-23.** `ranking.py`, 24 tests. The ranker is wired:
+> the §9 clause 3 production-importer scan now finds
+> `mahavishnu/plan_execution_index/ranking.py` importing
+> `mahavishnu.core.task_ordering` at module level.
+
 
 **Files:**
 - Create: `mahavishnu/plan_execution_index/ranking.py`
@@ -2104,6 +2198,13 @@ always RULE in v1 because there is no model arbitration layer."
 
 ### Task 6: Recommend an execution surface from the live registries
 
+> **Status — shipped 2026-11-23.** `surfaces.py`, 41 tests. The skill
+> catalog is read from the skills directories, because `SkillRegistry` has no
+> module-level singleton and a fresh one holds nothing. Three of the five enum
+> members are not producible from the live catalog, and the module says so
+> rather than letting a reader assume otherwise.
+
+
 **Files:**
 - Create: `mahavishnu/plan_execution_index/surfaces.py`
 - Create: `tests/unit/plan_execution_index/test_surfaces.py`
@@ -2359,6 +2460,11 @@ plan still needs somewhere to go, and the index says it does not know where."
 
 ### Task 7: Build and render the index
 
+> **Status — shipped 2026-11-23.** `index.py` and `render.py`, 35 tests.
+> The corpus is the caller's to supply, and a blocker that does not block
+> still leaves a trace — see D23 and D24.
+
+
 **Files:**
 - Create: `mahavishnu/plan_execution_index/index.py`
 - Create: `mahavishnu/plan_execution_index/render.py`
@@ -2380,6 +2486,8 @@ plan still needs somewhere to go, and the index says it does not know where."
       facts: list[PlanFacts],
       *,
       catalog: SurfaceCatalog,
+      corpus: Mapping[str, BlockerTarget] | None = None,
+      generated_at: str | None = None,
   ) -> ExecutionIndex:
       """Assemble the advisory index. Pure: same facts in, same index out."""
 
@@ -2554,7 +2662,7 @@ def build_index(
 
 - `build_index` is a pure function of its inputs: the same facts + catalog + statuses ⇒ the same plans, bundles and reasons. The only wall-clock value is `generated_at`, which is the document's date stamp, not part of any recommendation.
 - Assembly order: resolve blockers → build the graph → detect bundles → rank → attach surfaces. Each step consumes the previous one's output.
-- **The status map used for blocker resolution must cover every plan in the corpus, not only the in-scope ones.** See D5 below. `statuses` is therefore an explicit parameter, and the caller supplies the map built from **all** discovered records.
+- **The status map used for blocker resolution must cover every plan in the corpus, not only the in-scope ones.** See D5 below. `statuses` is therefore an explicit parameter, and the caller supplies the map built from **all** discovered records. — **shipped as `corpus`**, see D23: the map carries the plan ids as well as the statuses, because without them `RESOLVED` is unreachable.
 - `execution_surface` is the surface's `.value` — a string — because `PlanRecommendation.execution_surface` is typed `str | None`.
 - `confidence` is the minimum of the ranking confidence and the surface's confidence. When the surface is not confident, the drop is **recorded in `signals`** (e.g. `surface_unconfident`), not applied silently.
 - `generated_at` is a date (`YYYY-MM-DD`), not a timestamp.
@@ -2641,6 +2749,14 @@ Advisory only. Nothing in this module dispatches anything."
 ---
 
 ### Task 8: Ship the index as a tracked document, with a gate
+
+> **Status — shipped 2026-11-23.** `scripts/regenerate_execution_index.py`,
+> the tracked `docs/plans/EXECUTION_INDEX.md`, the CI gate in
+> `tests/integration/test_ci_gates.py`, and 10 generator tests. The generator
+> runs 9.1s; the two date fields are normalised before the staleness comparison,
+> so a calendar rollover is not reported as drift. The fleet view refuses the
+> tracked path and names the path it would not write.
+
 
 **Files:**
 - Create: `scripts/regenerate_execution_index.py`
@@ -3086,6 +3202,12 @@ own thesis applied to the fleet's largest open plan."
 ---
 
 ### Task 11: Cross-repo discovery for the fleet-wide view
+
+> **Status — shipped 2026-11-23.** `repos.py`, 4 tests. The manifest is read for
+> its real shape; a missing, empty, binary or malformed manifest yields an empty
+> list rather than an exception, and a repo whose path is not on this
+> machine is skipped rather than treated as an error.
+
 
 **Files:**
 - Create: `mahavishnu/plan_execution_index/repos.py`
