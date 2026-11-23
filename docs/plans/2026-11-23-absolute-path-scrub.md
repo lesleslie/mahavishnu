@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-23
@@ -323,6 +323,36 @@ gate reports 17/18, and the unmodified baseline reports the same 17/18
 with the same scanner crash — so that one is environmental by
 comparison, not by assertion. The gate did not modify the tree.
 
+**A gate that rewrote files the generator owns was caught before the
+landing.** The consumer repository's branch carried a 16,922-line diff
+across 24 files under `splashstand/adapters/schemas/_generated/`. None
+of it was this plan's work: the base `_generated/` tree contains **zero**
+absolute paths, so the diff was the gate's formatter stripping trailing
+whitespace. That is a regression rather than a cleanup, because the
+committed generated tree is compared **byte-for-byte** against regenerated
+output by `tests/unit/test_codegen/test_drift.py`, and the generator
+legitimately emits those spaces — its Jinja `Environment` is built without
+`trim_blocks=True`, so every `{% for %}` and `{% if %}` control line
+renders as a 4-space-only line. The churn was reverted from the branch
+before the landing; the branch diff is 133 insertions and 133 deletions
+across 14 files, all of it prose.
+
+**Both drift tests skip without network access.** The generator needs the
+schemaorg snapshots, which are gitignored and downloaded at codegen time,
+so a green local suite does not clear that gate — it is vacuous offline,
+and the failure would only appear in CI. The whitespace divergence was
+found by reading the generator's output contract, not by running it.
+
+**The landings.** Each change is squashed onto its repository's local
+`main`; nothing is pushed, because pushing is the operator's.
+
+| Repository | Landing | Scope |
+|---|---|---|
+| framework (public) | `af85e5a` | 86 files — the guard, the derived paths, the prose |
+| consumer (private) | `86e73571eb` | 14 files — prose, the codegen test, the MCP path |
+| control plane | `6d04e023b` | this plan and the regenerated index |
+
+
 ## 11. The same class in a private repository
 
 The framework repository was not the only one. The proprietary
@@ -364,9 +394,11 @@ That is a publish, and a publish is the operator's.
 unmodified baseline in a matched environment, because the primary
 checkout's virtual environment had been synced from a *different* lock
 revision and was not comparable. With the lock matched and the
-hypothesis seed pinned, both trees fail the **same six** pre-existing
-tests; the scrubbed tree passes **three more** and skips **three
-fewer** — the three that had been silently skipping.
+hypothesis seed pinned, both trees fail the **same three** pre-existing
+tests — `test_admin.py`'s manifest-endpoint and video-preview cases,
+which fail identically on the unmodified base commit — and the scrubbed
+tree passes **three more** and skips **three fewer**, the three that had
+been silently skipping.
 
 ## References
 
