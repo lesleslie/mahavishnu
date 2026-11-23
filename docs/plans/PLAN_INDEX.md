@@ -231,6 +231,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `active` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
+| [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` |  | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | `active` | `canonical` | `decision` | `merge-review` | A reviewer's reply is read only when one block could be the answer |
 | [`docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md`](../../docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md) | 2026-11-20 | `active` | `canonical` |  | `bifrost-config-store-contention` | 2026 11 20 bifrost config store lock contention |
 | [`docs/decisions/2026-11-16-no-grpc-in-forking-processes.md`](../../docs/decisions/2026-11-16-no-grpc-in-forking-processes.md) | 2026-11-16 | `active` | `canonical` |  | `no-grpc-in-forking-processes` | A process that forks must not have grpcio loaded |
@@ -391,14 +392,15 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `draft` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
+| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
-| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `draft` | `implementation` |  | `routing-composition` | Heal loop consolidation |
-| [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `draft` | `implementation` |  | `mcp-design` | MCP surface prefix and allowlist consistency |
-| [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `draft` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
+| [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  | `fleet-registry-consolidation` | Fleet Registry Consolidation |
+| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Heal loop consolidation |
+| [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | MCP surface prefix and allowlist consistency |
+| [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
-| [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `draft` | `implementation` |  | `dependency-management` | Python 3.15 migration |
-| [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `draft` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
+| [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `active` | `implementation` |  | `dependency-management` | Python 3.15 migration |
+| [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` |  | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
@@ -635,7 +637,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (208 entries)
+### `plan` (210 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -647,10 +649,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 74 | 6 | 2 | 22 | **109** |
-| `implementation` | 13 | 7 | 6 | 6 | 29 | **61** |
+| `canonical` | 5 | 75 | 6 | 2 | 22 | **110** |
+| `implementation` | 7 | 13 | 6 | 6 | 30 | **62** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **18** | **81** | **12** | **8** | **98** | **217** |
+| **Total** | **12** | **88** | **12** | **8** | **99** | **219** |

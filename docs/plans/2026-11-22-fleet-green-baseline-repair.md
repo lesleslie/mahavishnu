@@ -438,7 +438,7 @@ sync code, so the semantic fallback can never score anything.** The
 is `async def` (`mahavishnu/core/embeddings_oneiric.py:262`) — it awaits
 the oneiric service — so the call returns a coroutine. `_semantic_score`
 is **sync**, and it is reached from `cmd_resurface`
-(`mahavishnu/jot/cli.py:379`), a sync CLI command with no event loop to
+(`mahavishnu/jot/cli.py:360`), a sync CLI command with no event loop to
 await on.
 
 The coroutine then fell through the *defensive* branch
@@ -546,7 +546,7 @@ supported by Typer and will be removed entirely in a future release.
 
 It reads as a fleet defect, and it was recorded as one. It is not.
 
-**Typer's own source** (`typer/models.py:478`) warns when
+**Typer's own source** (`models.py:478` inside the `typer` package) warns when
 `is_flag is not None` and then **never passes the value to Click** — the
 flag-ness is derived from the type annotation instead. So the parameter is
 a no-op in Typer, and dropping it is behaviour-preserving.
@@ -563,7 +563,7 @@ six repositories is:
 | `session-buddy/.../_is_flag_with_value` | an unrelated helper of that name |
 
 None of them is `typer.Option`. The warning's reported location,
-`typer/params.py:788`, is useless for attribution: `warnings.warn(...,
+`params.py:788` inside the `typer` package, is useless for attribution: `warnings.warn(...,
 stacklevel=2)` inside `ParameterInfo.__init__` always points at Typer's
 own `Option()` wrapper, never at the code that called it.
 

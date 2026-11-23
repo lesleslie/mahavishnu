@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-22
@@ -12,8 +12,25 @@ related_plans:
   - docs/plans/2026-11-07-mcp-tool-disambiguation.md
   - docs/plans/2026-11-21-fleet-session-start-status-banners.md
 requirements:
-  - id: REQ-XSTAMP-001
-    title: "Every requirement declared with implementation_repo carries a marker in the named repo"
+  # REQ-XSTAMP-001 is deliberately NOT declared yet, and this frontmatter is a
+  # deliberate SUBSET of §4.5, which lists four requirement ids.
+  #
+  # REQ-XSTAMP-001 is this plan's Phase 1 goal — every requirement declared
+  # with implementation_repo carries a marker in the named repo — and Phase 1
+  # has not shipped: while any such declaration lacks a marker in its named
+  # repo, the requirement cannot be honestly stamped. Per §4.4 and §8, a
+  # marker that asserts nothing is worse than the gap it fixes.
+  #
+  # The declaration is withheld, and it must be RE-ADDED IN THE SAME CHANGE
+  # as the marker that implements it. Both couplings are load-bearing:
+  #   - a marker for REQ-XSTAMP-001 in a LOCAL .py file with no declaration
+  #     is a PHANTOM (referenced, never declared) and takes the audit's exit
+  #     code to 1 — the marker and the re-declaration land together, or not
+  #     at all;
+  #   - a marker in a SIBLING repo is invisible to the audit unless the
+  #     declaration names that repo in implementation_repo, because the
+  #     external scan only looks for ids that declare one.
+  # The requirement stays in the body (§4.5, Phase 1 task 5).
   - id: REQ-XSTAMP-002
     title: "A process-shaped requirement names an anchor the audit can actually check"
   - id: REQ-XSTAMP-003
@@ -88,7 +105,7 @@ Live examples across two sibling repos:
 
 | Requirement | Stamped in | Site |
 |---|---|---|
-| `REQ-GREENBASE-003` | mcp-common, crackerjack | `tests/cli/test_cli_factory.py:29`, `tests/test_mcp_workflow_executor.py:28` |
+| `REQ-GREENBASE-003` | mcp-common, crackerjack | `mcp-common/tests/cli/test_cli_factory.py:29`, `crackerjack/tests/test_mcp_workflow_executor.py:28` |
 | `REQ-GREENBASE-004` | mcp-common | `mcp_common/config/base.py:25` |
 | `REQ-GREENBASE-005` | mcp-common, crackerjack | `mcp_common/websocket/auth.py:24` |
 | `REQ-MCPTD-001` | crackerjack | the one requirement the audit confirmed as external-and-verified |

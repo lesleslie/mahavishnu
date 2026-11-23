@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-22
@@ -175,7 +175,7 @@ made it (the wheel inventory in §4.1, the sdist build result in §4.2).
 
 - **Triggered from**: the CI image build for whichever repo installs
   `zstandard` under 3.15 — currently `oneiric/pyproject.toml:555` and
-  `mahavishnu/pyproject.toml:317`.
+  `pyproject.toml:317`.
 - **Returns to / updates**: the dependency install for that repo, and
   `BODAI_UPGRADE_WATCH.md`'s weekly checklist, which records the outcome
   so the next reader does not re-measure it.
