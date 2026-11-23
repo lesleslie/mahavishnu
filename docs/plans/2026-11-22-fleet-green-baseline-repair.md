@@ -10,19 +10,19 @@ title: "Fleet Green Baseline Repair — six Bodai core repos to a genuinely gree
 requirements:
   - id: REQ-GREENBASE-001
     title: "Every test failing on a repo's committed main state passes, with no test weakened to achieve it"
-    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-GREENBASE-002
     title: "The green baseline is measured one repo at a time, never concurrently across repos"
-    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-GREENBASE-003
     title: "The 'coroutine was never awaited' warning class is eliminated in every repo that emits it"
-    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-GREENBASE-004
     title: "The MCPBaseSettings deprecation warning is removed at its source"
     implementation_repo: mcp-common
   - id: REQ-GREENBASE-005
     title: "Easily-resolvable warning classes are eliminated across the fleet"
-    implementation_repo: oneiric, akosha, crackerjack, mcp-common, session-buddy
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
 ---
 
 # Fleet Green Baseline Repair
@@ -237,6 +237,72 @@ now routes through the Bifrost gateway at `127.0.0.1:8471`; and an
 MCP-baseline test asserting a deprecated `ping` alias must *remain*, which
 the operator's no-deprecation directive makes backwards.
 
+**4.11 The cross-repo accounting path could never write a row.** The
+`conversation_id` was typed as a 26-character ULID, but the live
+conversation id is a 32-character UUID7 hex: `SessionLifecycleManager`
+mints it as `uuid7().hex` and `session_windows.id` — the join key —
+holds that form. Every `CrossRepoWorkRowCreate` therefore raised
+`ValidationError("String should have at most 26 characters")`, so the
+accountant wrote nothing for **any** session. The G6 sentinel swallowed
+it into a `cross_repo_capture_failed` warning, which is why the symptom
+was "got 0 rows" rather than a traceback. The MCP tool
+`session_buddy_store_cross_repo_work` carried the same stale
+constraint, so it could not accept a conversation id that exists. The
+`ulid_to_uuid7` migration UDF confirms the direction of travel: the
+fleet converted ULIDs *to* UUID7, and the type annotation was left
+behind.
+
+**4.12 Migration 007's CHECK constraint contradicted its own schema
+reference.** `007_id_swap_load_bearing.sql` rebuilds `conversations` with
+a `source_type` CHECK constraint whose vocabulary
+(`conversation`, `reflection`, `code_graph`, `session_window`,
+`memory_access`, `imported`) is **disjoint** from the one
+`schema_v2.py:76-80` declares (`claude_code`, `crackerjack`,
+`mahavishnu_workflow`, `manual`, `migration`) — even though the
+migration's own header cites `schema_v2.py` as its schema reference.
+Rows the bundle itself writes carry `migration` (001, line 259) and rows
+carried over from `conversations_v2` carry the live adapter's values,
+so the copy failed with a DuckDB `ConstraintError` on any database that
+had such a row.
+
+**4.13 The intent-detection fixture was ambiguous by construction.** The
+accuracy test paired each tool's *pattern* phrase with a topic lifted
+from a *sibling* tool's *semantic example*: "search for database
+patterns" is `quick_search`'s example ("Quick search for database
+patterns") minus "quick", and "Any insights on error handling?" is
+`search_by_concept`'s example ("Anything about error handling?"). With
+the semantic arm reachable, the detector resolved both to the sibling
+tool — which is exactly the contract
+`tests/unit/test_intent_detection_tools.py:405-408` already pins (the
+higher-confidence arm wins, the other is offered as an alternative, and
+the result is flagged `disambiguation_needed`). The fixture now uses
+each tool's own pattern and its own vocabulary, and a new
+`TestAmbiguousRouting` case keeps the original phrasings covered by
+asserting the disambiguation contract.
+
+**4.14 Two wire shapes for the same feed still coexist across the fleet.**
+The canonical cross-component wire contract is `mcp_common.health.aggregator.FeedSnapshot`
+— the bare names `entities_count`, `last_updated_timestamp`,
+`cycles_total`, `errors_total`. The `/health` endpoint emits those. But a
+component's own feed `as_dict()` still emits the pre-rename
+`feed_entities_count` / `feed_last_updated_timestamp` spelling, in
+`session_buddy/mcp/signer_feed.py:220`, `mahavishnu/mcp/signer_feed.py`,
+`mahavishnu/mcp/eval_feed.py:113`, `mahavishnu/plan_index/health.py:87`
+and `akosha/mcp/signer_feed.py:107` — and each of those payloads is pinned
+by its own repo's tests (108 references in mahavishnu, 47 in akosha).
+
+The two layers do not actually collide: the aggregator copies the
+`HealthFeedState` **attributes**, never a component's `as_dict()`, so the
+`feed_`-prefixed payloads are inert with respect to `/health`. What *is*
+wrong is `mahavishnu/mcp/eval_feed.py:5`, whose docstring claims the
+canonical aggregator "expects `feed_entities_count`" — it does not, and
+that claim would mislead the next person to touch the feed contract.
+
+Renaming the `as_dict()` payloads fleet-wide is a **contract change, not a
+test repair**: it would touch four repos and every test that pins the
+current spelling, and it needs its own plan. This baseline records the
+observation; it does not make the change.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -409,7 +475,31 @@ new warning class is introduced.
       relative timestamps instead of hardcoded dates that had expired
 - [ ] `mahavishnu/tests/` — remaining service-dependent integration tests,
       audited per failure
-- [ ] `session-buddy/tests/` — audited per failure
+- [x] `session-buddy/session_buddy/memory/schema_v2.py` — recreate the three
+      multi-project coordination tables the V1 promotion dropped (real product
+      defect, §4.10)
+- [x] `session-buddy/session_buddy/memory/cross_repo_work.py` — the
+      conversation id is a 32-char UUID7 hex, not a 26-char ULID (real
+      product defect, §4.11)
+- [x] `session-buddy/session_buddy/migrations/2026_10_11_uuid7_consolidation/007_id_swap_load_bearing.sql`
+      — align the `source_type` CHECK constraint with `schema_v2.py` (real
+      product defect, §4.12)
+- [x] `session-buddy/tests/integration/test_health_aggregator_endpoint.py` —
+      the canonical wire names are the bare ones (§4.7's shape rule)
+- [x] `session-buddy/tests/integration/test_doctor_command.py` — derive the
+      check count from `DOCTOR_CHECK_NAMES` so it cannot drift again
+- [x] `session-buddy/tests/integration/test_intent_detection_accuracy.py` —
+      fixture no longer borrows sibling tools' examples (§4.13)
+- [x] `session-buddy/tests/integration/test_cross_repo_accounting_wiring.py` —
+      commit the sibling repo's work inside the session window
+- [x] `session-buddy/tests/integration/test_zai_fallback_chain.py` — pin all
+      three branches of the Bifrost-router URL resolution
+- [x] `session-buddy/tests/test_mcp_baseline.py` — assert the deprecated bare
+      `ping` alias is not served
+- [x] `session-buddy/session_buddy/utils/sqlite_adapters.py` — register
+      byte-identical replacements for sqlite3's deprecated datetime adapters
+- [x] `session-buddy/session_buddy/backends/` — delete the deprecated
+      `LocalFileStorage`/`S3Storage`/`RedisStorage` (no deprecation policy)
 
 ## 7. Validation Matrix
 
