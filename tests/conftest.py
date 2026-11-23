@@ -201,9 +201,23 @@ def fake_workflow_substrate(monkeypatch):
 def fake_embeddings_service(monkeypatch):
     """Deterministic embeddings stub; ``.deterministic`` flag is True.
 
-    Patches ``_build_embeddings_adapter`` to return a sync stub that hashes
+    Patches ``_build_embeddings_adapter`` to return a stub that hashes
     each input string and projects the first 8 bytes into ``[0.0, 1.0]``.
     Identical inputs produce identical vectors.
+
+    ``embed`` is **async**, matching the real
+    ``OneiricEmbeddingsAdapter``. The scorer in ``jot.drain`` is
+    synchronous, so it receives the coroutine and closes it rather than
+    awaiting it -- that is why no "coroutine was never awaited" warning
+    is raised.
+
+    Do not make this stub synchronous. The semantic path is degraded
+    while the adapter is async, and
+    ``tests/property/jot/test_drain_surfacing_ranking.py`` asserts that a
+    jot with no lexical overlap never surfaces -- an invariant that only
+    holds while the semantic path is degraded.
+
+    # req: REQ-GREENBASE-003
     """
     from mahavishnu.jot import drain
 

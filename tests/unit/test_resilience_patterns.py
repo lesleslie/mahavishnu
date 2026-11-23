@@ -1092,16 +1092,26 @@ class TestStartMonitoringService:
 
         # Patch asyncio.wait_for to use very short timeouts so the loop
         # proceeds quickly through the error-and-continue path.
-        with patch("mahavishnu.core.resilience.asyncio.wait_for") as mock_wait:
+        #
+        # ``asyncio.wait_for`` is a coroutine function that AWAITS the
+        # awaitable it is handed. ``patch`` builds an ``AsyncMock`` for an
+        # async target, and an AsyncMock never awaits its arguments: it
+        # records the ``asyncio.Event.wait()`` coroutine the product
+        # passes in and drops it un-awaited ("RuntimeWarning: coroutine
+        # 'Event.wait' was never awaited"). Keep the real semantics
+        # instead - the awaitable is awaited, cancelled when the (tiny)
+        # timeout fires, and ``TimeoutError`` is raised on timeout - so
+        # the product's "except TimeoutError: continue" branch is
+        # exercised exactly as in production.
+        real_wait_for = asyncio.wait_for
+
+        async def _short_wait_for(awaitable, timeout):
+            return await real_wait_for(awaitable, timeout=0.01)
+
+        with patch("mahavishnu.core.resilience.asyncio.wait_for", new=_short_wait_for):
             # First call: normal 300s timeout in the try block -> TimeoutError
             # Second call: 60s timeout in the except block -> TimeoutError
             # Third call: normal 300s timeout -> event is set, returns
-            mock_wait.side_effect = [
-                TimeoutError(),
-                TimeoutError(),
-                None,  # shutdown event set, returns immediately
-            ]
-
             await patterns.start_monitoring_service()
             await asyncio.sleep(0.2)
             assert patterns._shutdown_event.is_set()

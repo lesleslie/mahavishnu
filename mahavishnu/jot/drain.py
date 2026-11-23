@@ -1322,7 +1322,15 @@ def _build_embeddings_adapter() -> Any:
     """Instantiate the embeddings adapter lazily (heavy import).
 
     Returns the OneiricEmbeddingsAdapter instance. Tests monkeypatch this
-    to provide a sync stub matching the embed() contract.
+    to provide a stub matching the ``embed()`` contract, which is ASYNC:
+    the real adapter's ``embed`` is a coroutine function, so the
+    synchronous scorer receives a coroutine, closes it, and degrades
+    with ``embeddings_down``.
+
+    The adapter being async while the scorer is synchronous is the
+    defect recorded in the fleet green-baseline plan (§4.19). Repairing
+    it needs the two to agree on an event loop, which is a feature
+    change with its own plan -- not a test-double change.
     """
     from mahavishnu.core.embeddings_oneiric import OneiricEmbeddingsAdapter
 
