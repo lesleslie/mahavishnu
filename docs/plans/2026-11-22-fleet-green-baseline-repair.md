@@ -506,6 +506,35 @@ were covered, and the meaning was the opposite.
 with a real self-signed certificate: current, expired, inside the
 warning window, and a missing file.
 
+### 4.21 The mid-session sequential measurement is stale by construction
+
+`scripts/fleet_baseline_verify.py` was run over the whole fleet under the
+exclusive lock, one repo at a time. Its record:
+
+| Repo | Result | Warnings | Wall clock |
+|---|---|---|---|
+| mcp-common | green — 2038 passed, 0 failed, 20 skipped | **0** | 107.8 s |
+| oneiric | green — 4760 passed, 0 failed, 16 skipped | 41 | 274.2 s |
+| akosha | green — 3384 passed, 0 failed, 10 skipped | 45 | 336.7 s |
+| crackerjack | red — 11770 passed, **1 failed**, 125 skipped | 98 | 1037.1 s |
+| mahavishnu | red — 20035 passed, **9 failed**, 105 skipped | 137 | 1941.8 s |
+
+**This table is evidence of the fixes, not of the current state.** Every
+one of those legs was captured *before* the repairs it would have counted.
+The akosha leg ran 17:38→17:51 and still reports the 31-byte HMAC warning
+that `2e0fb96` fixed at 18:18. The mahavishnu leg ran 17:47→18:41 and
+still reports the 9-byte HMAC key and the cryptography naive-datetime
+deprecation that the later commits removed. Only the session-buddy leg,
+which started after every session-buddy fix was committed, is current.
+
+The five failures the mahavishnu leg reports map one-for-one onto repairs
+that landed afterwards — the RunPod `endpoint_id` contract (§4.18), the
+health-tool deprecation assertion, the requirements audit, the Bifrost
+embedding credential, and the jot property test — and the one crackerjack
+failure is the registry row-count guard that `7552128e` replaced with a
+self-consistency guard (§4.17). A fresh measurement is the only thing
+that closes the loop, which is what Phase 4 does.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
