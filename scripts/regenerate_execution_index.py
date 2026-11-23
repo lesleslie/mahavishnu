@@ -81,22 +81,34 @@ def _normalize_dates(text: str) -> str:
     )
 
 
-def collect_facts(repo_root: Path, *, repo_name: str | None = None) -> list[PlanFacts]:
+def collect_facts(
+    repo_root: Path,
+    *,
+    repo_name: str | None = None,
+    records: list[PlanRecordDict] | None = None,
+) -> list[PlanFacts]:
     """The in-scope plans of one repository.
 
     ``repo_name`` is the ecosystem manifest's name for the repository --
     the corpus's namespace, and the way a ``blocks_on`` or
     ``related_plans`` target spells a sibling repo's plan. It defaults
     to the directory's own name.
+
+    ``records`` may be supplied when the caller has already walked the
+    repository, so the corpus and the facts come from one walk rather
+    than two.
     """
     name = repo_name or repo_root.name
-    records = discover_records(repo_root)
+    if records is None:
+        records = [
+            cast("PlanRecordDict", asdict(record))
+            for record in discover_records(repo_root)
+        ]
     facts: list[PlanFacts] = []
-    for record in records:
-        payload = asdict(record)
+    for payload in records:
         if is_in_scope(payload) is not ScopeDecision.INCLUDE:
             continue
-        body = _read_body(repo_root, record.path)
+        body = _read_body(repo_root, str(payload.get("path", "")))
         facts.append(facts_from_record(payload, body, repo=name))
     return facts
 
@@ -145,7 +157,7 @@ def _render(
 
     facts: list[PlanFacts] = []
     for name, root in repo_roots:
-        facts.extend(_facts_for(by_repo[name], root, name))
+        facts.extend(collect_facts(root, repo_name=name, records=by_repo[name]))
 
     index = build_index(
         facts,
@@ -154,21 +166,6 @@ def _render(
     )
     document = render_markdown(index)
     return document, len(index.plans), len(index.bundles)
-
-
-def _facts_for(
-    records: list[PlanRecordDict],
-    repo_root: Path,
-    repo_name: str,
-) -> list[PlanFacts]:
-    """The in-scope plans of one repository, from its own records."""
-    facts: list[PlanFacts] = []
-    for payload in records:
-        if is_in_scope(payload) is not ScopeDecision.INCLUDE:
-            continue
-        body = _read_body(repo_root, str(payload.get("path", "")))
-        facts.append(facts_from_record(payload, body, repo=repo_name))
-    return facts
 
 
 def build_parser() -> argparse.ArgumentParser:

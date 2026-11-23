@@ -331,7 +331,7 @@ def _build_bundle(members: Sequence[str], signals: list[_Signal]) -> Bundle:
     confidence = max(signal.confidence for signal in signals)
     return Bundle(
         bundle_id=_bundle_id(plans),
-        purpose=_describe_purpose(plans, signals),
+        purpose=_describe_purpose(plans, reasons),
         plans=plans,
         shared_reasons=reasons,
         confidence=confidence,
@@ -361,10 +361,27 @@ def _bundle_id(plans: Sequence[str]) -> str:
     return f"bundle-{digest[:12]}"
 
 
-def _describe_purpose(plans: Sequence[str], signals: list[_Signal]) -> str:
-    """One line naming the shared work."""
-    names = [_SIGNAL_PHRASES[signal.signal] for signal in _dedupe_signals(signals)]
+def _describe_purpose(
+    plans: Sequence[str],
+    reasons: Sequence[SharedReason],
+) -> str:
+    """One line naming the shared work.
+
+    The reasons are ordered by the signal that produced them, so the
+    line reads the same way whatever order the signals were found in.
+    """
+    names = [
+        _describe(_signal_of(reason.reason)) for reason in _ordered_reasons(reasons)
+    ]
     return f"{len(plans)} plans: {', '.join(names)}"
+
+
+def _ordered_reasons(reasons: Sequence[SharedReason]) -> list[SharedReason]:
+    """The distinct reasons, in the canonical signal order."""
+    by_signal: dict[str, SharedReason] = {}
+    for reason in reasons:
+        by_signal.setdefault(_signal_of(reason.reason), reason)
+    return [by_signal[signal] for signal in _SIGNAL_ORDER if signal in by_signal]
 
 
 def _describe(signal: str) -> str:
@@ -375,11 +392,18 @@ def _describe(signal: str) -> str:
 def _signal_of(description: str) -> str:
     """The signal a rendered description came from.
 
-    The inverse of :func:`_describe`. It exists for a caller that holds
-    a phrase and wants the signal's key -- and deliberately does NOT
-    carry the confidence, which travels with the signal itself.
+    The inverse of :func:`_describe`. It matches on the phrase the
+    description STARTS with, because the description carries the shared
+    target after it -- "waiting on the same dependency:
+    docs/plans/x.md".
+
+    The confidence never comes from here: it travels with the signal
+    itself. This is used only to ORDER the reasons.
     """
-    return _PHRASE_TO_SIGNAL[description]
+    for phrase, signal in _PHRASE_TO_SIGNAL.items():
+        if description.startswith(phrase):
+            return signal
+    raise KeyError(f"no signal for {description!r}")
 
 
 def _resolve_related(

@@ -37,6 +37,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from mahavishnu.core.task_ordering import OrderingStrategy, Priority, TaskOrderer
+from mahavishnu.plan_execution_index.dependencies import blocking_plans
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -132,7 +133,7 @@ def rank_plans(
         return []
 
     ordered = sorted(facts, key=lambda fact: (fact.repo, fact.path))
-    blocking = _blocking_plans(graph)
+    blocking = blocking_plans(graph)
     bundle_of = _bundle_of(bundles)
 
     tasks: list[dict[str, object]] = []
@@ -186,15 +187,6 @@ def rank_plans(
             )
         )
     return recommendations
-
-
-def _blocking_plans(graph: Mapping[str, list[str]]) -> dict[str, list[str]]:
-    """Invert the graph: plan_id -> the plan_ids it blocks."""
-    inverse: dict[str, list[str]] = {}
-    for plan_id, blockers in graph.items():
-        for blocker in blockers:
-            inverse.setdefault(blocker, []).append(plan_id)
-    return inverse
 
 
 def _bundle_of(bundles: Sequence[Bundle]) -> dict[str, str]:
