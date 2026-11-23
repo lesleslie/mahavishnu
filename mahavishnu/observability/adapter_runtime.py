@@ -1,5 +1,8 @@
 """Adapter runtime observability substrate (Spec #8, Phase 3).
 
+naming-exempt: rule-5c -- this module's subject is the Oneiric adapter
+registry's settings activation, so it may carry the word it polices.
+
 This module is the seam between Mahavishnu's adapter subsystem and the
 operational telemetry substrate described in
 ``docs/specs/2026-06-22-adapter-runtime-observability-design.md``.
