@@ -1296,7 +1296,7 @@ The puller and checkpoint tests pass: **11 tests**.
 
 The session-buddy venv still imports the released mcp-common 0.37.1,
 so the code-indexing round-trip was validated against the fixed local
-mcp-common source with `PYTHONPATH=/Users/les/Projects/mcp-common`:
+mcp-common source with `PYTHONPATH=$BODAI_PROJECTS_ROOT/mcp-common`:
 **4 passed**. The dependency was not silently mutated or version-bumped.
 
 ## 4.5 Requirements
