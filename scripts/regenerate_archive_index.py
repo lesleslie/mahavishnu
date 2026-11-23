@@ -53,19 +53,37 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.regenerate_plan_index import extract_frontmatter as extract_frontmatter_shared  # noqa: E402
 
 # Archive directories, in the order they appear in the index. Each entry
-# is (path relative to docs/, human label).
-ARCHIVE_DIRS: tuple[tuple[str, str], ...] = (
-    ("plans/.archive", "Plans (`docs/plans/.archive/`)"),
-    ("specs/.archive", "Specs (`docs/specs/.archive/`)"),
-    ("adr/.archive", "ADRs (`docs/adr/.archive/`)"),
-    ("decisions/.archive", "Decisions (`docs/decisions/.archive/`)"),
-    ("followups/.archive", "Follow-ups (`docs/followups/.archive/`)"),
+# is (path relative to docs/, human label, lifecycle).
+#
+# The lifecycle matters: the archive policy
+# (``docs/decisions/2026-10-18-archive-completed-plans.md``) governs
+# *plans*, and ``docs/plans/.archive/`` is its canonical per-document
+# path. The other directories are governed by their own lifecycles — a
+# superseded ADR legitimately keeps ``status: draft``, a followup has
+# its own closing policy, and ``docs/.archive/`` is bulk provenance that
+# never carried per-document frontmatter at all. Applying the plans
+# rule to all of them produces a number that overstates the problem by
+# more than three times.
+ARCHIVE_DIRS: tuple[tuple[str, str, str], ...] = (
+    ("plans/.archive", "Plans (`docs/plans/.archive/`)", "plans-archive-policy"),
+    ("specs/.archive", "Specs (`docs/specs/.archive/`)", "spec-frontmatter"),
+    ("adr/.archive", "ADRs (`docs/adr/.archive/`)", "adr-lifecycle"),
+    ("decisions/.archive", "Decisions (`docs/decisions/.archive/`)", "decision-frontmatter"),
+    (
+        "followups/.archive",
+        "Follow-ups (`docs/followups/.archive/`)",
+        "followups-lifecycle",
+    ),
     (
         "decisions/workflows/.archive",
         "Workflow decisions (`docs/decisions/workflows/.archive/`)",
+        "decision-frontmatter",
     ),
-    (".archive", "Legacy top-level archive (`docs/.archive/`)"),
+    (".archive", "Legacy top-level archive (`docs/.archive/`)", "bulk-provenance"),
 )
+
+# The lifecycle whose documents the archive policy governs.
+POLICY_LIFECYCLE = "plans-archive-policy"
 
 # Statuses that mean "this document's work is finished". They are the
 # ones worth re-assessing, so the index marks them.
@@ -137,7 +155,7 @@ def _date_str(value: Any) -> str:
 def collect() -> list[dict[str, Any]]:
     """Collect every archived document's metadata."""
     rows: list[dict[str, Any]] = []
-    for rel_dir, _label in ARCHIVE_DIRS:
+    for rel_dir, _label, lifecycle in ARCHIVE_DIRS:
         directory = DOCS_DIR / rel_dir
         if not directory.is_dir():
             continue
@@ -151,6 +169,7 @@ def collect() -> list[dict[str, Any]]:
             rows.append(
                 {
                     "archive": rel_dir,
+                    "lifecycle": lifecycle,
                     "path": path.relative_to(REPO_ROOT).as_posix(),
                     "link": path.relative_to(DOCS_DIR).as_posix(),
                     "title": _title(meta, path),
@@ -186,13 +205,24 @@ def render(rows: list[dict[str, Any]]) -> str:
 
     closed = [r for r in rows if r["status"] in CLOSED_STATUSES]
     undated = [r for r in rows if not r["date"]]
-    undated_status = [r for r in rows if not r["status"]]
-    off_vocabulary = [r for r in rows if r["status"] and r["status"] not in STATUS_VOCABULARY]
-    drafts = [r for r in rows if r["status"] == "draft"]
-    gate_violations = [
-        r for r in rows if r["status"] and r["status"] != STATUS_REQUIRED_FOR_ARCHIVE
+
+    # The policy check applies to the documents the policy governs. The
+    # other archive directories have their own lifecycles, and a document
+    # that is correct under *its* lifecycle is not a violation of this
+    # one.
+    governed = [r for r in rows if r["lifecycle"] == POLICY_LIFECYCLE]
+    off_vocabulary = [
+        r
+        for r in governed
+        if r["status"] and r["status"] not in STATUS_VOCABULARY
     ]
-    missing_gate = [r for r in rows if not r["status"]]
+    drafts = [r for r in governed if r["status"] == "draft"]
+    gate_violations = [
+        r
+        for r in governed
+        if r["status"] and r["status"] != STATUS_REQUIRED_FOR_ARCHIVE
+    ]
+    missing_gate = [r for r in governed if not r["status"]]
 
     lines: list[str] = [
         "---",
@@ -227,10 +257,18 @@ def render(rows: list[dict[str, Any]]) -> str:
         "",
         f"- **{len(rows)}** archived documents across **{len(by_archive)}** archive",
         "  directories.",
+        f"- **{len(governed)}** of them are archived **plans**, which are the",
+        "  documents the archive policy governs (`docs/plans/.archive/`).",
         f"- **{len(closed)}** carry a closed status (`shipped`, `complete` or",
         "  `superseded`) — their work is finished, and they are the documents",
         "  worth re-assessing when a feature is revived.",
         f"- **{len(undated)}** carry no `date` in their frontmatter.",
+        "",
+        "The other archive directories hold documents under **their own**",
+        "lifecycles, not the archive policy: specs, ADRs, follow-up notes,",
+        "workflow decisions, and a legacy bulk-provenance directory whose",
+        "documents never carried per-document frontmatter. The policy check",
+        "below counts only the plans.",
         "",
         "The archived documents themselves are NOT in git. This index lists their",
         "paths, titles and dispositions so a reader knows what exists, what",
@@ -238,7 +276,7 @@ def render(rows: list[dict[str, Any]]) -> str:
         "",
         "## Archive-policy check",
         "",
-        "A measurement of the archived corpus against the policy recorded in",
+        "A measurement of the archived **plans** against the policy recorded in",
         "`docs/decisions/2026-10-18-archive-completed-plans.md` (rule 2: a",
         "document is archived only once its status is `shipped`; rule 7: a",
         "`draft` is not archived). This section reports what the corpus",
@@ -249,10 +287,12 @@ def render(rows: list[dict[str, Any]]) -> str:
         "scan scope is the live stores, and `.archive/` is skipped — so the",
         "numbers below come from this generator's own pass over the archive.",
         "",
+        f"Scope: the {len(governed)} archived plans in `docs/plans/.archive/`.",
+        "",
         "| Condition | Count |",
         "|---|---|",
         f"| Archived with `status: {STATUS_REQUIRED_FOR_ARCHIVE}` | "
-        f"{len(rows) - len(gate_violations) - len(missing_gate)} |",
+        f"{len(governed) - len(gate_violations) - len(missing_gate)} |",
         f"| Archived with a different status | {len(gate_violations)} |",
         f"| ...of which `draft` | {len(drafts)} |",
         f"| Archived with no `status` field | {len(missing_gate)} |",
@@ -283,7 +323,7 @@ def render(rows: list[dict[str, Any]]) -> str:
         ]
     )
 
-    for rel_dir, label in ARCHIVE_DIRS:
+    for rel_dir, label, _lifecycle in ARCHIVE_DIRS:
         group = by_archive.get(rel_dir)
         if not group:
             continue

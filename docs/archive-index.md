@@ -30,10 +30,18 @@ changing what git stores.
 
 - **421** archived documents across **7** archive
   directories.
+- **262** of them are archived **plans**, which are the
+  documents the archive policy governs (`docs/plans/.archive/`).
 - **267** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **86** carry no `date` in their frontmatter.
+
+The other archive directories hold documents under **their own**
+lifecycles, not the archive policy: specs, ADRs, follow-up notes,
+workflow decisions, and a legacy bulk-provenance directory whose
+documents never carried per-document frontmatter. The policy check
+below counts only the plans.
 
 The archived documents themselves are NOT in git. This index lists their
 paths, titles and dispositions so a reader knows what exists, what
@@ -41,7 +49,7 @@ state it was in, and where to look for it in a working checkout.
 
 ## Archive-policy check
 
-A measurement of the archived corpus against the policy recorded in
+A measurement of the archived **plans** against the policy recorded in
 `docs/decisions/2026-10-18-archive-completed-plans.md` (rule 2: a
 document is archived only once its status is `shipped`; rule 7: a
 `draft` is not archived). This section reports what the corpus
@@ -52,15 +60,17 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
+Scope: the 262 archived plans in `docs/plans/.archive/`.
+
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 246 |
-| Archived with a different status | 89 |
-| ...of which `draft` | 41 |
-| Archived with no `status` field | 86 |
-| Carrying a status outside the schema's five-value vocabulary | 14 |
+| Archived with `status: shipped` | 207 |
+| Archived with a different status | 33 |
+| ...of which `draft` | 21 |
+| Archived with no `status` field | 22 |
+| Carrying a status outside the schema's five-value vocabulary | 1 |
 
-The out-of-vocabulary statuses present in the corpus are: `archived`, `in-review`, `superseded`. The schema's lifecycle vocabulary is `draft | active | partial | shipped | complete`; `superseded` appears in the schema as a **role** value, not a lifecycle value.
+The out-of-vocabulary statuses present in the corpus are: `superseded`. The schema's lifecycle vocabulary is `draft | active | partial | shipped | complete`; `superseded` appears in the schema as a **role** value, not a lifecycle value.
 
 ## Re-assessment candidates
 
