@@ -24,6 +24,8 @@ requirements:
   - id: REQ-PRIVSCRUB-007
     title: "A public repository carries no name of a repository that exists on one machine only"
     implementation_repo: fastblocks
+  - id: REQ-PRIVSCRUB-008
+    title: "The IPC client library hardcodes no path belonging to a one-machine application"
 ---
 
 # Private Product Doc Relocation
@@ -382,4 +384,16 @@ cannot publish what it withholds. A discovery that finds nothing fails
 loudly, so a missing catalog or a filter that matches nothing cannot
 read as a clean audit.
 
-**REQ-PRIVSCRUB-007.**
+The guard is not one implementation copied. Each repository carries its
+own, in that repository's test language, reading the same per-machine
+catalog. A shared library would be a published version of the rule
+lagging behind the code it guards.
+
+**REQ-PRIVSCRUB-007** (the framework repository), **REQ-PRIVSCRUB-008**
+(the IPC client library).
+
+The requirements audit walks `*.py` files for its markers, so the Swift
+repository's marker is there for a human reader rather than for the
+audit. Widening that walk is a separate change, because one existing
+Swift file in the fleet carries a bare `REQ-305` reference that the
+audit would then report as informal.
