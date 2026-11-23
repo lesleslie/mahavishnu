@@ -87,8 +87,12 @@ def _get_register_functions(filepath: Path) -> list[tuple[str, str]]:
 class TestInlineToolSchemas:
     """Validate inline MCP tools in server_core.py."""
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # class-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning).
     @pytest.fixture(scope="class")
-    def inline_tools(self):
+    @staticmethod
+    def inline_tools():
         return _parse_tool_functions(SERVER_CORE)
 
     def test_inline_tools_found(self, inline_tools):
@@ -137,8 +141,12 @@ class TestInlineToolSchemas:
 class TestToolModules:
     """Validate MCP tool registration modules."""
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # class-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning).
     @pytest.fixture(scope="class")
-    def module_tools(self):
+    @staticmethod
+    def module_tools():
         """Collect tools from all tool modules."""
         all_tools = []
         for filepath in TOOLS_DIR.glob("*.py"):
@@ -242,8 +250,12 @@ class TestVersionRegistry:
 class TestReturnSchemaConsistency:
     """Validate that tools follow consistent return patterns."""
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # class-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning).
     @pytest.fixture(scope="class")
-    def inline_tools(self):
+    @staticmethod
+    def inline_tools():
         return _parse_tool_functions(SERVER_CORE)
 
     def test_error_returns_include_error_key(self, inline_tools):
@@ -266,8 +278,12 @@ class TestReturnSchemaConsistency:
 class TestParameterValidation:
     """Validate tool parameter type annotations."""
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # class-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning).
     @pytest.fixture(scope="class")
-    def inline_tools(self):
+    @staticmethod
+    def inline_tools():
         return _parse_tool_functions(SERVER_CORE)
 
     def test_parameters_have_type_annotations(self, inline_tools):
