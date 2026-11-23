@@ -2155,7 +2155,7 @@ always RULE in v1 because there is no model arbitration layer."
 | Condition | Surface | Detail | Reason |
 |---|---|---|---|
 | `role == "umbrella"` | ENGINE | first engine in `catalog.engines` | "aggregates child plans — a durable workflow" |
-| no `requirements:` entries | SKILL | first skill in `catalog.skills` | "no implementation requirements declared — analysis or decomposition" |
+| no `requirements:` entries | SKILL | first skill in `catalog.skills` | "no declared requirements — analysis or decomposition" |
 | requirements span ≥2 `implementation_repo` values | POOL | first pool in `catalog.pools` | "requirements span N repositories — cross-repo execution" |
 | otherwise | POOL | first pool in `catalog.pools` | "single-repo implementation" |
 | the chosen category is empty in the catalog | POOL | `""` | confident=False, "no live <category> is registered" |
@@ -2311,7 +2311,7 @@ def recommend_surface(facts: PlanFacts, catalog: SurfaceCatalog) -> SurfaceRecom
 | Condition | Surface | Detail | Reason |
 |---|---|---|---|
 | `role == "umbrella"` | ENGINE | the catalog entry matching `topic`, else the first engine | "aggregates child plans — a durable workflow" |
-| no `requirements:` entries | SKILL | the catalog entry matching `topic`, else the first skill | "no implementation requirements declared — analysis or decomposition" |
+| no `requirements:` entries | SKILL | the catalog entry matching `topic`, else the first skill | "no declared requirements — analysis or decomposition" |
 | requirements span ≥2 `implementation_repo` values | POOL | topic match, else the first pool | "requirements span N repositories — cross-repo execution" |
 | otherwise | POOL | topic match, else the first pool | "single-repo implementation" |
 | the chosen category is empty in the catalog | POOL | `""` | `confident=False`, "no live <category> is registered" |
@@ -2565,6 +2565,13 @@ def build_index(
 > **NOTE (D11) — `build_index` is not pure.** The docstring says "Pure: same facts in, same index out" and the body stamps `generated_at=datetime.now(tz=UTC).date().isoformat()`. `test_index_is_pure` compares only plan ids and reasons, so it passes regardless. Either drop the purity claim or move the timestamp to the caller.
 >
 > **NOTE (D12) — the confidence expression is opaque.** `min(recommendation.confidence, surface.confident and 1.0 or 0.5)` selects a float by `and`/`or` chaining. Write the branch explicitly, and record the drop as a signal.
+>
+> **Note (D22) — the reason phrase is pinned in two places, and they disagreed.**
+> §Review Focus item 2 and Task 0 Step 5 both require the phrase `no declared requirements`; this
+> table pinned `no implementation requirements declared`. The first two are the plan's own
+> list of what must not break, and the third is one table row, so the phrase is now
+> `no declared requirements — analysis or decomposition`. The reason a reader sees is the one
+> the plan called out as the thing that must not break.
 >
 > **NOTE (D21) — Task 11 cannot deliver what it promises.** Task 11 Step 4 requires "the `statuses` mapping used for blocker resolution **across every repo in the fleet**", but `build_index(facts, *, catalog)` derives statuses internally and has no parameter to pass them through. The `statuses` parameter above is what makes Task 11 implementable.
 

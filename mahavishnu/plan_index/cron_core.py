@@ -103,7 +103,12 @@ _EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
         "runbooks",
     }
 )
-_EXCLUDED_FILE_NAMES: frozenset[str] = frozenset({"PLAN_INDEX.md"})
+# The generated indexes. Both are rendered FROM the corpus, so neither
+# may be part of it: a document that indexes itself is a document whose
+# own row changes every time it is regenerated.
+_EXCLUDED_FILE_NAMES: frozenset[str] = frozenset(
+    {"PLAN_INDEX.md", "EXECUTION_INDEX.md"}
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -576,7 +581,7 @@ def _iter_plan_documents(repo_root: Path) -> Iterator[Path]:
         plan_dir = repo_root / "docs" / name
         if not plan_dir.is_dir():
             continue
-        for md in sorted(plan_dir.rglob("*.md")):
+        for md in sorted(_iter_markdown(plan_dir)):
             if md.name in _EXCLUDED_FILE_NAMES:
                 continue
             if any(
@@ -584,6 +589,21 @@ def _iter_plan_documents(repo_root: Path) -> Iterator[Path]:
             ):
                 continue
             yield md
+
+
+def _iter_markdown(root: Path) -> Iterator[Path]:
+    """Every markdown file under *root*, pruning the excluded directories.
+
+    ``rglob`` descends into a directory before the caller can filter it
+    out, so an excluded tree is walked in full and only then thrown
+    away. On this repository that is 269 files under a 105-level-deep
+    ``.archive`` nest, read on every corpus walk for nothing.
+    """
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [name for name in dirnames if name not in _EXCLUDED_DIR_NAMES]
+        for name in sorted(filenames):
+            if name.endswith(".md"):
+                yield Path(dirpath) / name
 
 
 def _resolve_dates(fm: dict[str, Any]) -> tuple[str, str]:

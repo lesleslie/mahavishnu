@@ -114,7 +114,7 @@ class TestDecisionTable:
         recommendation = recommend_surface(facts, _CATALOG)
         assert recommendation.surface is ExecutionSurface.SKILL
         assert recommendation.reason == (
-            "no implementation requirements declared — analysis or decomposition"
+            "no declared requirements — analysis or decomposition"
         )
         assert recommendation.confident is True
 
@@ -332,6 +332,7 @@ class TestExecutionSurface:
 
 
 class TestBuildSurfaceCatalog:
+    # req: REQ-PLANEXEC-009 — Execution surfaces are resolved from the live registries
     def test_catalog_reads_live_registries(self) -> None:
         catalog = build_surface_catalog()
         assert catalog.pools

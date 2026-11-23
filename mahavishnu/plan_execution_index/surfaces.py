@@ -213,7 +213,7 @@ def recommend_surface(
             catalog.skills,
             ExecutionSurface.SKILL,
             facts.topic,
-            "no implementation requirements declared — analysis or decomposition",
+            "no declared requirements — analysis or decomposition",
             "skill",
         )
 
