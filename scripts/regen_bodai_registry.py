@@ -116,8 +116,8 @@ def render_repo_path(repo_path: str, root: Path | None) -> str:
 # ---------------------------------------------------------------------------
 # NAME_SECTION overrides the role-based default. Use this for repos whose
 # logical home in the registry differs from a naive role->section mapping.
-# The Core 6 are listed explicitly. splashstand and excalidraw-mcp are
-# logically MCP servers even though their roles are `app` and `visualizer`.
+# The Core 6 are listed explicitly. excalidraw-mcp is logically an MCP
+# server even though its role is `visualizer`.
 # The fastblocks transitives are listed under Web/framework though their
 # roles are `extension` (they're conceptually part of fastblocks).
 
@@ -137,7 +137,6 @@ NAME_SECTION: dict[str, str] = {
     "starlette-async-jinja": "web_framework",
     # MCP servers (overrides for visualizer + app roles)
     "excalidraw-mcp": "mcp_server",
-    "splashstand": "mcp_server",
 }
 
 # Role-based default for repos not in NAME_SECTION
@@ -240,20 +239,73 @@ def parse_requires_python(repo_path: str) -> str:
     return str(rp) if rp else "n/a"
 
 
+def is_private(repo: dict) -> bool:
+    """Whether the catalog marks this repo private.
+
+    The comparison is case-insensitive and whitespace-tolerant. An exact
+    match would make the withholding a spelling convention rather than a
+    rule: a marker written ``Private`` or ``private `` would publish the
+    name instead of withholding it.
+    """
+    return str(repo.get("visibility", "")).strip().lower() == "private"
+
+
+def private_names(repos: list[dict]) -> set[str]:
+    """The names the catalog marks private."""
+    return {str(r["name"]) for r in repos if is_private(r)}
+
+
+def withhold_private(overlay: dict, repos: list[dict]) -> dict:
+    """Remove private repos from every part of the overlay.
+
+    ``filter_active`` drops a private repo from the active tables, but
+    the Deprecated/Archived and Excluded sections are rendered straight
+    from the overlay. Without this filter a private repo that was later
+    excluded or archived would be published through that other door,
+    with its name, its archive path, and a summary count.
+
+    # Implements: REQ-FLEETREG-004
+    """
+    private = private_names(repos)
+    if not private:
+        return overlay
+
+    filtered = dict(overlay)
+    for section in ("excluded_repos", "archived_repos"):
+        entries = filtered.get(section)
+        if entries:
+            filtered[section] = {
+                name: spec for name, spec in entries.items() if name not in private
+            }
+    return filtered
+
+
 def filter_active(repos: list[dict], excluded: Collection[str] = ()) -> list[dict]:
-    """Keep the active repos that are not excluded.
+    """Keep the active repos that are not excluded and not private.
 
     A repo named in the overlay's ``excluded_repos`` is dropped even when the
     per-machine catalog still lists it as active. The registry's own stated
     criterion is that a Bodai repo has a ``pyproject.toml``; a repo that
     fails it must not appear in the active tables *and* in the Excluded
     section at the same time.
+
+    A repo marked ``visibility: private`` is dropped for a different reason.
+    The registry is tracked in a *public* repository, and the name and role
+    of a proprietary component are not public information. It is dropped
+    without being added to ``excluded_repos``, so it appears in no section
+    of the rendered document at all -- not the active tables, not the
+    Excluded section, not the summary counts. ``withhold_private`` applies
+    the same rule to the overlay sections the active filter never sees.
+
+    # Implements: REQ-FLEETREG-004
     """
     excluded_names = set(excluded)
     return [
         r
         for r in repos
-        if r.get("status") == "active" and r["name"] not in excluded_names
+        if r.get("status") == "active"
+        and r["name"] not in excluded_names
+        and not is_private(r)
     ]
 
 
@@ -412,20 +464,20 @@ machine-independent and safe to publish.
 Resolve the projects root in this order:
 
 1. `${PROJECTS_ROOT_ENV_VAR}` — explicit override.
-1. The parent of this repository — this file lives at
+2. The parent of this repository — this file lives at
    `<projects root>/mahavishnu/BODAI_REPO_REGISTRY.md`.
-1. `~/Projects` — the standard developer layout.
+3. `~/Projects` — the standard developer layout.
 
 A repo's location is then `<projects root>/<Path column>`.
 
 ## Discovery process (per Phase 0.0)
 
 1. Read MEMORY.md for inventory hints (e.g., `bodai-mcp-servers-not-mycelium-core.md`)
-1. `ls ~/Projects/` for git repos
-1. For each candidate, read `pyproject.toml` head; confirm Bodai-authored + Python-pinned
-1. Document in `settings/ecosystem.yaml` (gitignored per-machine catalog) — copy [`settings/ecosystem.yaml.example`](settings/ecosystem.yaml.example) and populate
-1. Add registry-only annotations (Phase, FastMCP pin, provenance) to [`settings/registry_metadata.yaml`](settings/registry_metadata.yaml)
-1. **Verification step** — every entry below is generated from the YAML files above; run `python3 scripts/regen_bodai_registry.py --check` to detect registry-vs-source drift.
+2. `ls ~/Projects/` for git repos
+3. For each candidate, read `pyproject.toml` head; confirm Bodai-authored + Python-pinned
+4. Document in `settings/ecosystem.yaml` (gitignored per-machine catalog) — copy [`settings/ecosystem.yaml.example`](settings/ecosystem.yaml.example) and populate
+5. Add registry-only annotations (Phase, FastMCP pin, provenance) to [`settings/registry_metadata.yaml`](settings/registry_metadata.yaml)
+6. **Verification step** — every entry below is generated from the YAML files above; run `python3 scripts/regen_bodai_registry.py --check` to detect registry-vs-source drift.
 
 A repo is **Bodai-maintained** if: (a) `pyproject.toml` exists, (b) author = `Les Leslie`
 (variants: `les@wedgwoodwebworks.com`, `les@wedgwood.us`, `les@lesleslie.com`) or the
@@ -433,7 +485,6 @@ A repo is **Bodai-maintained** if: (a) `pyproject.toml` exists, (b) author = `Le
 or higher.
 
 ## Confirmed Bodai repos (>=3.13 currently; bumping to >=3.14 in Phases 0.1–0.N)
-
 """
 
 
@@ -469,8 +520,12 @@ def generate(
     eco = load_yaml(ecosystem_path)
     overlay = load_yaml(overlay_path)
     overlay = merge_overlay_with_local(overlay, local_overlay_path)
+    catalog_repos = eco.get("repos", [])
+    # A private repo must reach no section of the rendered document, so
+    # the overlay sections are filtered before anything reads them.
+    overlay = withhold_private(overlay, catalog_repos)
     excluded_repos = overlay.get("excluded_repos", {})
-    repos = filter_active(eco.get("repos", []), excluded_repos)
+    repos = filter_active(catalog_repos, excluded_repos)
 
     # The projects root is inferred from the catalog's own geometry so the
     # published paths stay relative (and leak-free). See the "Projects root"

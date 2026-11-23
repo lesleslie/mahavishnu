@@ -194,7 +194,7 @@ class MahavishnuAgent:
     async def sweep_repos(self, request: SweepReposRequest) -> SweepReposResult:
         """Execute AI sweep with adaptive routing across tagged repos.
 
-        Resolves tag -> repo list via repos.yaml, routes to optimal
+        Resolves tag -> repo list via ecosystem.yaml, routes to optimal
         adapter based on strategy, and falls back through the adapter
         chain on failure.
 

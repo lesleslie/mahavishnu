@@ -229,8 +229,7 @@ See [Getting Started Guide](docs/GETTING_STARTED.md) for detailed installation i
 ### 1. Configure Repositories
 
 Edit `settings/ecosystem.yaml` to define your repositories. This is the
-canonical repository manifest. A legacy `repos.yaml` fallback remains only for
-older tooling that has not yet been migrated:
+canonical repository manifest, and the only one:
 
 ```yaml
 repos:

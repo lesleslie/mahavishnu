@@ -321,7 +321,7 @@ class WorktreePathValidator:
         path traversal attacks.
 
         Args:
-            repo_nickname: Repository nickname (safe, from repos.yaml)
+            repo_nickname: Repository nickname (safe, from ecosystem.yaml)
             branch: Branch name (will be sanitized)
             base_dir: Base directory for worktrees
                 (default: ``get_worktree_base_path()`` from ``paths.py``)

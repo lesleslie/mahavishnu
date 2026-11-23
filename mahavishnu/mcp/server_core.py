@@ -517,7 +517,7 @@ class FastMCPServer:
                 task_type: Workflow task type (e.g., `code_review`, `ingest`,
                     `deploy`). Adapter-specific.
                 params: Optional workflow parameters. Allowlisted keys only.
-                tag: Optional tag to filter target repos (from `repos.yaml`).
+                tag: Optional tag to filter target repos (from `ecosystem.yaml`).
                 repos: Optional list of repo paths to scope the workflow to.
                 timeout: Optional max seconds for the workflow to run.
                 user_id: Optional user ID for quota / attribution.

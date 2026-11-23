@@ -300,11 +300,6 @@ COMMAND_CATEGORIES: dict[str, dict[str, Any]] = {
     "Configuration": {
         "description": "Configuration validation and setup",
         "commands": {
-            "init": {
-                "usage": "mahavishnu init",
-                "description": "Initialize default configuration",
-                "examples": ["mahavishnu init"],
-            },
             "config validate": {
                 "usage": "mahavishnu config validate",
                 "description": "Validate configuration files",

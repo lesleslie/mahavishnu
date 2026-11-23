@@ -155,3 +155,118 @@ class TestPublishedArtifact:
             assert not path_cell.startswith("/"), (
                 f"absolute path in the registry catalog: {path_cell!r}"
             )
+
+
+class TestPrivateComponents:
+    """A repo marked private must not reach the published registry.
+
+    The registry doc is tracked in a *public* repository, so a proprietary
+    component's name and role are not public information. A visibility
+    marker in the catalog must remove the repo from every section of the
+    rendered document, not move it to another one.
+    """
+
+    @staticmethod
+    def _catalog(tmp_path: Path) -> tuple[Path, Path]:
+        eco = tmp_path / "ecosystem.yaml"
+        eco.write_text(
+            "repos:\n"
+            "  - name: public-app\n"
+            "    path: /Users/someone/Projects/public-app\n"
+            "    role: tool\n"
+            "    status: active\n"
+            "  - name: secret-app\n"
+            "    path: /Users/someone/Projects/secret-app\n"
+            "    role: tool\n"
+            "    status: active\n"
+            "    visibility: private\n"
+        )
+        overlay = tmp_path / "registry_metadata.yaml"
+        overlay.write_text("repos: {}\n")
+        return eco, overlay
+
+    def test_private_repo_is_filtered_out_of_the_active_set(
+        self, generator: ModuleType, tmp_path: Path
+    ) -> None:
+        eco, _ = self._catalog(tmp_path)
+
+        kept = generator.filter_active(generator.load_yaml(eco)["repos"], ())
+
+        assert [r["name"] for r in kept] == ["public-app"]
+
+    def test_private_component_never_reaches_the_rendered_registry(
+        self, generator: ModuleType, tmp_path: Path
+    ) -> None:
+        eco, overlay = self._catalog(tmp_path)
+
+        content = generator.generate(eco, overlay, None)
+
+        assert "public-app" in content
+        assert "secret-app" not in content
+
+    def test_private_component_stays_out_of_the_excluded_section(
+        self, generator: ModuleType, tmp_path: Path
+    ) -> None:
+        """A private repo that was later excluded is still private.
+
+        The Excluded section is rendered straight from the overlay, so
+        without an explicit filter the name lands in the published
+        document through a different door.
+        """
+        eco, overlay = self._catalog(tmp_path)
+        overlay.write_text(
+            "repos: {}\n"
+            "excluded_repos:\n"
+            "  secret-app:\n"
+            "    exclusion_reason: dropped from the fleet\n"
+        )
+
+        content = generator.generate(eco, overlay, None)
+
+        assert "secret-app" not in content
+
+    def test_private_component_stays_out_of_the_archived_section(
+        self, generator: ModuleType, tmp_path: Path
+    ) -> None:
+        """A private repo that was later archived is still private."""
+        eco, overlay = self._catalog(tmp_path)
+        overlay.write_text(
+            "repos: {}\n"
+            "archived_repos:\n"
+            "  secret-app:\n"
+            "    archive_path: /Users/someone/Projects/ARCHIVED/secret-app\n"
+        )
+
+        content = generator.generate(eco, overlay, None)
+
+        assert "secret-app" not in content
+        assert "Deprecated/Archived: 0" in content
+
+    def test_the_visibility_marker_is_matched_regardless_of_case(
+        self, generator: ModuleType, tmp_path: Path
+    ) -> None:
+        """A marker written ``Private`` withholds the same way.
+
+        The comparison used to be exact, so the withholding was a
+        spelling convention rather than a rule.
+        """
+        eco = tmp_path / "ecosystem.yaml"
+        eco.write_text(
+            "repos:\n"
+            "  - name: public-app\n"
+            "    path: /Users/someone/Projects/public-app\n"
+            "    role: tool\n"
+            "    status: active\n"
+            "  - name: secret-app\n"
+            "    path: /Users/someone/Projects/secret-app\n"
+            "    role: tool\n"
+            "    status: active\n"
+            "    visibility: Private\n"
+        )
+        overlay = tmp_path / "registry_metadata.yaml"
+        overlay.write_text("repos: {}\n")
+
+        content = generator.generate(eco, overlay, None)
+
+        assert "public-app" in content
+        assert "secret-app" not in content

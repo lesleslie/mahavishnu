@@ -10,6 +10,7 @@ dispatch spawns a terminal session and bills a model provider.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -92,9 +93,17 @@ async def test_durable_flow_node_is_not_dispatched(
 
 
 async def test_defaults_to_the_repo_root(dispatched: list[dict[str, Any]]) -> None:
+    """The dispatch defaults to the repository root.
+
+    The root is derived from the module path, so the assertion names
+    this checkout rather than one machine's path. The intent is
+    unchanged, and the test now holds in a worktree as well as in the
+    main checkout.
+    """
     await _run(DAG, dispatched)
 
-    assert dispatched[0]["repos"] == ["/Users/les/Projects/mahavishnu"]
+    expected = str(Path(_main_cli.__file__).resolve().parent.parent)
+    assert dispatched[0]["repos"] == [expected]
 
 
 async def test_explicit_repo_is_used(dispatched: list[dict[str, Any]]) -> None:

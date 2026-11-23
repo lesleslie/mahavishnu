@@ -105,7 +105,7 @@ For the full design rationale and tradeoffs, see `docs/followups/2026-07-16-sess
 
 ## Other Configuration Files
 
-- `settings/repos.yaml` — Repository manifest with tags and metadata.
+- `settings/ecosystem.yaml` — Repository manifest with tags and metadata.
 - `settings/embeddings.yaml` — Embedding model configuration used by content-ingestion components.
 - `settings/models.yaml` — LLM provider and task-routing model registry. Its `task_routing` blocks are the **live** routing: edit one and the next dispatch uses it.
 - `oneiric.yaml` — Legacy Oneiric config (backward compatible).

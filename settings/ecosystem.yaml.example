@@ -6,7 +6,8 @@
 #
 # Mahavishnu loads this via settings/mahavishnu.yaml: `repos_path: settings/ecosystem.yaml`.
 # Required fields per repo: name, package, path, role, tags, description, status.
-# Optional fields: nickname(s), mcp, publish (for private package indexes).
+# Optional fields: nickname(s), mcp, visibility (private), publish (for private
+# package indexes).
 #
 # See settings/README.md, settings/registry_metadata.yaml, and docs/CLI_REFERENCE.md
 # (section "Private package indexes") for how Crackerjack consumes publish blocks.
@@ -166,6 +167,16 @@ roles:
 #   description:            Brief one-paragraph purpose statement.
 #   status:                 active | archived | disabled
 #   mcp:                    native | 3rd-party - omit if not MCP-related
+#   visibility (optional):  private - withholds the repo from the published
+#                           registry (BODAI_REPO_REGISTRY.md), which is tracked
+#                           in a public repository. Set it on any repo whose
+#                           name or role is not public information: the name
+#                           then appears in no section of the rendered
+#                           document -- not the active tables, not the
+#                           Deprecated/Archived section, not the Excluded
+#                           section, and not the summary counts. The match is
+#                           case-insensitive.
+#     visibility: private
 #   publish (optional):     Private-index upload target.
 #     url:                  Package-index endpoint URL.
 #     token_env:            NAME of env var holding the bearer token;

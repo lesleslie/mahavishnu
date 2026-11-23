@@ -372,7 +372,7 @@ class EcosystemBackupManager:
         config_patterns = [
             "**/settings/*.yaml",
             "**/*.env",
-            "**/repos.yaml",
+            "**/ecosystem.yaml",
             "**/.mcp.json",
             "**/pyproject.toml",
         ]

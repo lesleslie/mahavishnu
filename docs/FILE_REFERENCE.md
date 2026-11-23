@@ -65,7 +65,7 @@
 
 ## Configuration & Architecture
 
-- `settings/repos.yaml` — Repository manifest
+- `settings/ecosystem.yaml` — Repository manifest
 - `settings/mahavishnu.yaml` — Main configuration (committed)
 - `settings/local.yaml` — Local overrides (gitignored)
 - `settings/models.yaml` — LLM provider routing (its `task_routing` blocks are live)

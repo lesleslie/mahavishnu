@@ -1506,7 +1506,7 @@ def _run_cleanup(worktree_root: Path) -> tuple[int, str]:
     repository, when the owning repository's scan fails, and when the
     scan succeeds but yields no removal candidate for a worktree that
     still exists. The first is a configuration gap — the repository is
-    not in ``settings/repos.yaml``, so the cleanup was never possible —
+    not in ``settings/ecosystem.yaml``, so the cleanup was never possible —
     and the other two are unknown answers. All three land on
     ``EXIT_CLEANUP_FAILURE = 5``, and all three land AFTER the squash
     merge and the push have already succeeded: the merge itself

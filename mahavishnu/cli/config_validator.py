@@ -83,7 +83,7 @@ def _load_settings_from_dir(config_dir: Path) -> MahavishnuSettings:
         merged = _deep_merge(merged, _load_yaml_mapping(config_dir / filename))
 
     if "repos_path" not in merged:
-        merged["repos_path"] = str((config_dir / "repos.yaml").resolve())
+        merged["repos_path"] = str((config_dir / "ecosystem.yaml").resolve())
 
     return MahavishnuSettings.model_validate(merged)
 

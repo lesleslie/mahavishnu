@@ -4,7 +4,6 @@ Tests cover:
 - Validation results
 - Repository validation
 - Settings validation
-- Configuration wizard
 """
 
 from __future__ import annotations
@@ -12,10 +11,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-import yaml
 
 from mahavishnu.core.config_validator import (
-    ConfigurationWizard,
     ConfigValidationReport,
     ConfigValidator,
     ValidationResult,
@@ -136,7 +133,7 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating missing file."""
-        report = validator.validate_repos_yaml(temp_dir / "missing.yaml")
+        report = validator.validate_manifest(temp_dir / "missing.yaml")
         assert report.valid is False
         assert "not found" in report.results[0].message.lower()
 
@@ -144,10 +141,10 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating invalid YAML."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("invalid: yaml: content: [")
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert "yaml" in report.results[0].message.lower()
 
@@ -155,10 +152,10 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating non-dict config."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("- item1\n- item2")
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert "dictionary" in report.results[0].message.lower()
 
@@ -166,10 +163,10 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating non-list repos."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("repos:\n  not: a list")
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert "list" in report.results[0].message.lower()
 
@@ -177,10 +174,10 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating empty repos list."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("repos: []")
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is True  # Empty is valid, just warning
         assert len(report.warnings) == 1
 
@@ -188,7 +185,7 @@ class TestConfigValidator:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating valid repository."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("""
 repos:
   - name: test-repo
@@ -197,7 +194,7 @@ repos:
     tags: [python]
 """)
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         # Valid structure, though path may not exist (warning)
         assert report.valid is True
 
@@ -205,14 +202,14 @@ repos:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating missing required field."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("""
 repos:
   - name: test-repo
     # missing path
 """)
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert any("path" in r.message.lower() for r in report.results)
 
@@ -220,14 +217,14 @@ repos:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating invalid repository name."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("""
 repos:
   - name: Invalid_Name!
     path: /tmp/test
 """)
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert any("name" in r.message.lower() for r in report.results)
 
@@ -235,7 +232,7 @@ repos:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating unknown role."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("""
 repos:
   - name: test-repo
@@ -243,7 +240,7 @@ repos:
     role: unknown-role
 """)
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         # Unknown role is a warning, not error
         assert report.valid is True
         assert any("role" in w.message.lower() for w in report.warnings)
@@ -252,13 +249,13 @@ repos:
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:
         """Test validating non-dict repo entry."""
-        yaml_path = temp_dir / "repos.yaml"
+        yaml_path = temp_dir / "ecosystem.yaml"
         yaml_path.write_text("""
 repos:
   - "not a dict"
 """)
 
-        report = validator.validate_repos_yaml(yaml_path)
+        report = validator.validate_manifest(yaml_path)
         assert report.valid is False
         assert "dictionary" in report.results[0].message.lower()
 
@@ -280,54 +277,6 @@ repos:
         assert report.valid is True  # Missing is OK (optional)
 
 
-class TestConfigurationWizard:
-    """Test ConfigurationWizard."""
-
-    @pytest.fixture
-    def temp_dir(self, tmp_path: Path) -> Path:
-        """Create temp directory."""
-        return tmp_path
-
-    def test_add_repository(self, temp_dir: Path) -> None:
-        """Test adding repository."""
-        wizard = ConfigurationWizard(temp_dir)
-        wizard.add_repository(
-            name="test-repo",
-            path="/tmp/test",
-            role="tool",
-            tags=["python"],
-            description="Test repo",
-        )
-
-        assert len(wizard.repos) == 1
-        assert wizard.repos[0]["name"] == "test-repo"
-
-    def test_save(self, temp_dir: Path) -> None:
-        """Test saving configuration."""
-        wizard = ConfigurationWizard(temp_dir)
-        wizard.add_repository(name="test", path="/tmp/test")
-        saved_path = wizard.save()
-
-        assert saved_path.exists()
-        assert saved_path.name == "repos.yaml"
-
-        # Verify content
-        with open(saved_path) as f:
-            config = yaml.safe_load(f)
-        assert "repos" in config
-        assert len(config["repos"]) == 1
-
-    def test_create_default_config(self, temp_dir: Path) -> None:
-        """Test creating default configuration."""
-        wizard = ConfigurationWizard(temp_dir)
-        saved_path = wizard.create_default_config()
-
-        assert saved_path.exists()
-        assert len(wizard.repos) == 1
-        assert wizard.repos[0]["name"] == "mahavishnu"
-        assert wizard.repos[0]["role"] == "orchestrator"
-
-
 class TestValidateConfig:
     """Test validate_config function."""
 
@@ -343,7 +292,7 @@ class TestValidateConfig:
 
     def test_validate_with_valid_files(self, temp_dir: Path) -> None:
         """Test validating with valid files."""
-        repos_path = temp_dir / "repos.yaml"
+        repos_path = temp_dir / "ecosystem.yaml"
         repos_path.write_text("""
 repos:
   - name: test-repo

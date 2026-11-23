@@ -187,7 +187,7 @@ class TestCLIWithRealConfig:
     """Integration tests that use the real configuration."""
 
     def test_all_roles_exist_in_config(self):
-        """Verify all roles shown by list-roles exist in repos.yaml."""
+        """Verify all roles shown by list-roles exist in the manifest."""
         runner = CliRunner()
         result = runner.invoke(app, ["list-roles"])
 
@@ -198,7 +198,7 @@ class TestCLIWithRealConfig:
         assert "MANAGER" in result.stdout
 
     def test_nicknames_match_config(self):
-        """Verify nicknames match what's in repos.yaml."""
+        """Verify nicknames match what's in the manifest."""
         runner = CliRunner()
         result = runner.invoke(app, ["list-nicknames"])
 

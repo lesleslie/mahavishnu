@@ -26,10 +26,8 @@ pip install mahavishnu
 ### 1. Initialize Configuration
 
 ```bash
-# Create default configuration
-mahavishnu init
-
-# Or manually create settings/ecosystem.yaml
+# Seed the repository catalog from the tracked template
+cp settings/ecosystem.yaml.example settings/ecosystem.yaml
 ```
 
 ### 2. Configure Your Repositories

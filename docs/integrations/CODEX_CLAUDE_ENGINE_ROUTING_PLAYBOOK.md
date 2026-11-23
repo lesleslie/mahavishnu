@@ -11,7 +11,7 @@ Codex and Claude are **capable** of using Mahavishnu engines, but they typically
 ## Prerequisites
 
 1. Mahavishnu MCP server reachable.
-2. Repository catalog configured (`settings/repos.yaml` or `settings/ecosystem.yaml`).
+2. Repository catalog configured (`settings/ecosystem.yaml`).
 3. Engine adapters configured/enabled in `settings/mahavishnu.yaml`.
 4. Optional: PostgreSQL metrics configured via `MAHAVISHNU_PERSISTENCE__POSTGRES_URL` for historical engine usage.
 

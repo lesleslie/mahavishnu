@@ -1,16 +1,21 @@
 """Guard against drift between the Mahavishnu registry files.
 
-settings/ecosystem.yaml is canonical (read by load_repos() at
-mahavishnu/core/bootstrap.py:187). settings/repos.yaml is legacy but still
-consumed by mahavishnu/repo_cli.py. These assertions exist because the two
-files diverged silently for four months: canonical held 8 repos while the
-legacy file held 32, so 24 repositories were invisible to list_repos,
-role-based routing, and tag sweeps while both files looked authoritative.
+settings/ecosystem.yaml is the canonical repository manifest (read by
+load_repos() at mahavishnu/core/bootstrap.py:187). settings/repos.yaml was a
+legacy second copy of the same catalog; it was retired on 2026-11-22 because
+nothing reads it and its presence invited two files with the same name and
+incompatible schemas to be mistaken for each other.
+
+These assertions exist because the two files diverged silently for four
+months: canonical held 8 repos while the legacy file held 32, so 24
+repositories were invisible to list_repos, role-based routing, and tag
+sweeps while both files looked authoritative.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
 from typing import Any
 
 import pytest
@@ -19,9 +24,39 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETTINGS_DIR = REPO_ROOT / "settings"
 ECOSYSTEM_PATH = SETTINGS_DIR / "ecosystem.yaml"
-LEGACY_PATH = SETTINGS_DIR / "repos.yaml"
 
 NEW_SERVERS = ("archive-org-mcp", "medium-mcp", "scapy-mcp")
+
+
+def _git_committable_files() -> list[Path]:
+    """Files git would let you commit, as absolute paths.
+
+    The guard scans this set rather than the raw filesystem. A
+    filesystem walk reaches into archives, virtualenvs and caches --
+    every one of them is gitignored, and each is a chance for the
+    guard to fail on content nobody can commit. A tracked file that
+    matches an ignore rule is still listed, because git would accept
+    a commit of it.
+
+    ``--others --exclude-standard`` adds the new untracked files a
+    developer is about to stage, so a reintroduced reference is caught
+    before it is committed rather than after.
+    """
+    completed = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    return [REPO_ROOT / name for name in completed.stdout.split("\0") if name]
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -49,11 +84,6 @@ class TestNewServerRegistration:
     def test_new_server_is_registered(self, server_name: str) -> None:
         assert server_name in _names(ECOSYSTEM_PATH)
 
-    @pytest.mark.parametrize("server_name", NEW_SERVERS)
-    def test_new_server_not_added_to_legacy(self, server_name: str) -> None:
-        """repos.yaml is being deprecated; new entries must not be written there."""
-        assert server_name not in _names(LEGACY_PATH)
-
 
 @pytest.mark.unit
 class TestRegistryIntegrity:
@@ -79,49 +109,26 @@ class TestRegistryIntegrity:
         }
         assert offenders == {}, f"roles absent from taxonomy: {offenders}"
 
-    def test_legacy_roles_are_migratable(self) -> None:
-        """Every role used in the legacy file must exist in the canonical
-        taxonomy, or Task 5's migration will introduce unroutable entries."""
-        taxonomy = _role_names(ECOSYSTEM_PATH)
-        legacy_roles = {repo.get("role") for repo in _repos(LEGACY_PATH)}
-        assert legacy_roles <= taxonomy, (
-            f"legacy roles missing from taxonomy: {sorted(legacy_roles - taxonomy)}"
-        )
+    def test_example_template_points_at_canonical_manifest(self) -> None:
+        """The shipped example must resolve the canonical manifest.
 
-    def test_canonical_is_superset_of_legacy(self) -> None:
-        """Anything in the legacy file must also be in canonical, or it is
-        invisible to the runtime — which read canonical only."""
-        stranded = _names(LEGACY_PATH) - _names(ECOSYSTEM_PATH)
-        assert stranded == set(), (
-            f"{len(stranded)} repos are in repos.yaml but not ecosystem.yaml, so "
-            f"the runtime cannot see them: {sorted(stranded)}"
-        )
-
-    # Pinned 2026-09-06 by Plan 0a. Raising this requires a matching
-    # ecosystem.yaml addition; lowering it requires deleting this assertion
-    # deliberately, with a reason in the commit message.
-    # Lowered 32 → 31 on 2026-10-30: the retired standalone MCP server
-    # component was dropped from the legacy catalog along with the rest of
-    # its fleet membership.
-    LEGACY_PINNED_COUNT = 31
-
-    def test_legacy_count_has_not_decreased(self) -> None:
-        """A one-directional superset assertion passes trivially if entries are
-        deleted from the legacy file. Pinning the count makes deletion explicit."""
-        actual = len(_repos(LEGACY_PATH))
-        assert actual >= self.LEGACY_PINNED_COUNT, (
-            f"settings/repos.yaml shrank from {self.LEGACY_PINNED_COUNT} to {actual}. "
-            "If this was deliberate, lower LEGACY_PINNED_COUNT in the same commit."
-        )
+        A fresh install copies settings/mahavishnu.yaml.example over
+        settings/mahavishnu.yaml. If the example names a different manifest
+        than the runtime reads, the install starts against the wrong file —
+        and since settings/repos.yaml was retired on 2026-11-22, against a
+        file that no longer exists.
+        """
+        example = SETTINGS_DIR / "mahavishnu.yaml.example"
+        data = yaml.safe_load(example.read_text())
+        assert data["repos_path"] == "settings/ecosystem.yaml"
 
     def test_no_credentials_in_registry(self) -> None:
         """No api_key/token/secret/password/private_key fields in any manifest entry."""
         secret_keys = {"api_key", "token", "secret", "password", "private_key"}
-        for manifest in (SETTINGS_DIR / "ecosystem.yaml", SETTINGS_DIR / "repos.yaml"):
-            data = yaml.safe_load(manifest.read_text())
-            # Walk all entries and assert no secret keys.
-            for entry in data.get("repos") or []:
-                assert not (set(entry.keys()) & secret_keys), entry
+        data = yaml.safe_load(ECOSYSTEM_PATH.read_text())
+        # Walk all entries and assert no secret keys.
+        for entry in data.get("repos") or []:
+            assert not (set(entry.keys()) & secret_keys), entry
 
 
 @pytest.mark.unit
@@ -148,7 +155,7 @@ class TestMigrationOutcome:
         assert names == sorted(names)
 
     def test_session_buddy_role_conflict_resolved_to_builder(self) -> None:
-        """repos.yaml wins on field conflicts (spec §7.1 rule 4)."""
+        """The canonical manifest is the single authority for the role."""
         entry = next(
             repo for repo in _repos(ECOSYSTEM_PATH) if repo["name"] == "session-buddy"
         )
@@ -210,18 +217,162 @@ class TestRepoCLICatalogSource:
 
 
 @pytest.mark.unit
-class TestLegacyDeprecation:
-    """The legacy file must announce its status to anyone who opens it."""
+class TestLegacyFileRetired:
+    """settings/repos.yaml was retired on 2026-11-22 and must not come back."""
 
-    def test_legacy_file_has_deprecation_header(self) -> None:
-        head = LEGACY_PATH.read_text().split("\n", 12)[:12]
-        joined = "\n".join(head).upper()
-        assert "DEPRECATED" in joined
-        assert "ECOSYSTEM.YAML" in joined
+    def test_legacy_file_is_gone(self) -> None:
+        """Neither the manifest nor its example template may exist.
 
-    def test_legacy_entries_unchanged_count(self) -> None:
-        """Deprecating must not mutate entries — the guard in Task 9 depends on
-        this file staying stable as the migration's reference point."""
-        # 32 → 31 on 2026-10-30: the retired standalone MCP server component
-        # was removed from the legacy catalog.
-        assert len(_repos(LEGACY_PATH)) == 31
+        The file was functionally dead, but the config validator's
+        ConfigurationWizard could still write it, and a second copy of the
+        catalog under a name that also exists in another repository is the
+        confusion this retirement removes.
+        """
+        assert not (SETTINGS_DIR / "repos.yaml").exists()
+        assert not (SETTINGS_DIR / "repos.yaml.example").exists()
+
+    LIVE_SOURCE_DIRS = ("mahavishnu", "settings", "monitoring", "scripts", ".claude")
+    LIVE_DOC_DIR = "docs"
+    SOURCE_SUFFIXES = frozenset({".py", ".yaml", ".yml"})
+    MARKDOWN_SUFFIXES = frozenset({".md"})
+
+    # The date the file was retired. A mention is only excused when it
+    # carries this date, so a reintroduction -- a restored fallback
+    # branch, an error message pointing at the old file -- cannot borrow
+    # the vocabulary of a retirement note to pass.
+    RETIREMENT_DATE = "2026-11-22"
+
+    # Directories that hold dated records: ADRs, dated plans, dated
+    # reviews and audits. They describe what was true at the time and
+    # are left alone.
+    DATED_HISTORY_DIRS = frozenset(
+        {
+            "adr",
+            "analysis",
+            "audit-inventory",
+            "feature-tracking",
+            "followups",
+            "plans",
+            "proposals",
+            "reviews",
+        }
+    )
+
+    # Dated records that do not live under a dated directory.
+    HISTORY_DOCUMENTS = frozenset(
+        {
+            "CHANGELOG.md",
+            "docs/security/PHASE_1_SECURITY_VERIFICATION.md",
+        }
+    )
+
+    # Archived trees hold dated records by nature. An archive is not
+    # live documentation even when a file inside it is tracked, so the
+    # archive is excluded on its own terms rather than only because
+    # git happens to ignore most of it.
+    ARCHIVED_DIR_NAMES = frozenset({".archive", "archive"})
+
+    def _live_source_files(self) -> list[Path]:
+        """Source files an operator or an agent reads to decide what to run."""
+        files: list[Path] = []
+        for path in _git_committable_files():
+            relative = path.relative_to(REPO_ROOT)
+            if not relative.parts or relative.parts[0] not in self.LIVE_SOURCE_DIRS:
+                continue
+            if path.suffix not in self.SOURCE_SUFFIXES:
+                continue
+            files.append(path)
+        return files
+
+    def _live_doc_files(self) -> list[Path]:
+        """Live documentation, excluding the dated records."""
+        files: list[Path] = []
+        for path in _git_committable_files():
+            relative = path.relative_to(REPO_ROOT)
+            if not relative.parts or relative.parts[0] != self.LIVE_DOC_DIR:
+                continue
+            if path.suffix not in self.MARKDOWN_SUFFIXES:
+                continue
+            if relative.as_posix() in self.HISTORY_DOCUMENTS:
+                continue
+            if self.DATED_HISTORY_DIRS & set(relative.parts):
+                continue
+            if self.ARCHIVED_DIR_NAMES & set(relative.parts):
+                continue
+            files.append(path)
+        return files
+
+    def test_live_code_does_not_reference_the_retired_manifest(self) -> None:
+        """No live source may name the retired manifest outside a retirement note.
+
+        The filename survives only where it is explained, and the
+        explanation carries the date it was retired. A mention without
+        the date is a live instruction: a docstring promising a fallback
+        that no longer exists, or an error message sending an operator
+        to a file that is gone.
+        """
+        offenders: list[str] = []
+        for path in self._live_source_files():
+            text = path.read_text(errors="replace")
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if "repos.yaml" not in line:
+                    continue
+                if self.RETIREMENT_DATE in line:
+                    continue
+                rel = path.relative_to(REPO_ROOT)
+                offenders.append(f"{rel}:{lineno}: {line.strip()}")
+        assert offenders == [], (
+            "live references to the retired manifest:\n" + "\n".join(offenders)
+        )
+
+    def test_live_documentation_does_not_reference_the_retired_manifest(self) -> None:
+        """Live documentation must not send a reader to the retired file.
+
+        A dated record may mention it; an operator-facing document that
+        tells someone to configure ``settings/repos.yaml`` sends them to
+        a file that no longer exists, and the server ignores it.
+        """
+        offenders: list[str] = []
+        for path in self._live_doc_files():
+            text = path.read_text(errors="replace")
+            if "repos.yaml" not in text:
+                continue
+            if self.RETIREMENT_DATE in text:
+                continue
+            rel = path.relative_to(REPO_ROOT)
+            offenders.append(str(rel))
+        assert offenders == [], (
+            "live documentation references the retired manifest:\n"
+            + "\n".join(offenders)
+        )
+
+    def test_the_scan_covers_only_files_git_would_commit(self) -> None:
+        """The scan must not reach into ignored trees.
+
+        A raw filesystem walk reaches into archives, virtualenvs and
+        caches. Every one of those is gitignored, and each is a chance
+        for the guard to fail on content nobody can commit -- a
+        mis-encoded byte in a vendored package once took the whole
+        guard down with a UnicodeDecodeError.
+
+        ``git check-ignore`` consults the index, so it reports an
+        untracked ignored path and stays silent about a tracked one.
+        That is the distinction the scan needs.
+        """
+        scanned = sorted(self._live_source_files()) + sorted(self._live_doc_files())
+        assert scanned, "the scan found no files at all"
+        completed = subprocess.run(
+            ["git", "check-ignore", "--stdin", "-z"],
+            cwd=REPO_ROOT,
+            input="\0".join(str(p.relative_to(REPO_ROOT)) for p in scanned) + "\0",
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        ignored = {REPO_ROOT / name for name in completed.stdout.split("\0") if name}
+        assert not (set(scanned) & ignored), (
+            "the scan reached into ignored trees:\n"
+            + "\n".join(
+                str(p.relative_to(REPO_ROOT)) for p in sorted(set(scanned) & ignored)
+            )
+        )

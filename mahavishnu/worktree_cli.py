@@ -1014,19 +1014,20 @@ def _scan_parse_age_thresholds(raw: str) -> tuple[float, float]:
 
 
 def _scan_resolve_repos_path() -> Path | None:
-    """Resolve the manifest path via MahavishnuSettings; fall back to settings/repos.yaml.
+    """Resolve the manifest path via MahavishnuSettings.
 
-    Emits the canonical stderr message and returns None when neither exists.
+    Emits the canonical stderr message and returns None when it does not
+    exist. ``settings/repos.yaml`` was retired on 2026-11-22 and is not a
+    fallback.
+
+    # Implements: REQ-FLEETREG-001
     """
     cfg = MahavishnuSettings()
     repos_path = Path(cfg.repos_path)
     if repos_path.exists():
         return repos_path
-    fallback = Path("settings/repos.yaml")
-    if fallback.exists():
-        return fallback
     typer.echo(
-        "mahavishnu.worktree_scan.config: both ecosystem.yaml and repos.yaml missing",
+        f"mahavishnu.worktree_scan.config: {repos_path} missing",
         err=True,
     )
     return None

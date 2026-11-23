@@ -19,7 +19,7 @@ operator can decide what to remove — the skill itself does NOT auto-remove.
   worktrees", "audit bodai worktrees", "list orphaned worktrees").
 - The user mentions orphan cleanup in an explicit worktree context.
 - The user wants a tier-grouped report of all non-main worktrees across
-  every Bodai repo registered in `repos.yaml` / `ecosystem.yaml`.
+  every Bodai repo registered in `settings/ecosystem.yaml`.
 
 ## Do NOT use for
 

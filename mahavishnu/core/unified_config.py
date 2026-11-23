@@ -1,7 +1,7 @@
 """UnifiedConfig — cross-file schema validation for all Mahavishnu config files.
 
 Covers five YAML files: mahavishnu.yaml, local.yaml, models.yaml, embeddings.yaml,
-and repos.yaml / ecosystem.yaml. Extends the existing ConfigValidator with
+and ecosystem.yaml. Extends the existing ConfigValidator with
 Pydantic-level validation of MahavishnuSettings.
 
 Design doc: docs/plans/2026-05-07-unified-config-design.md

@@ -51,7 +51,7 @@ def complete_repository(
 ) -> list[str]:
     """Provide repository name completions.
 
-    Reads from repos.yaml or environment.
+    Reads from the MAHAVISHNU_REPOS environment variable.
     """
     repositories = []
 

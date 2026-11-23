@@ -194,7 +194,7 @@ class MahavishnuApp:
 
     This class provides:
     - Configuration loading from Oneiric-compatible sources
-    - Repository manifest loading from ecosystem.yaml (falls back to repos.yaml)
+    - Repository manifest loading from ecosystem.yaml
     - Adapter initialization and management
     - Type-safe operations throughout
     - Concurrency control for workflow execution

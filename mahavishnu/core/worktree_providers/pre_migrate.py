@@ -80,7 +80,7 @@ def infer_repo(worktree_path: str) -> str:
     For paths like ``/Users/les/worktrees/mahavishnu/feature-auth``
     this returns ``feature-auth`` (the leaf). For better accuracy,
     pass the result of a ``git -C <path> rev-parse --show-toplevel``
-    and look at the basename, or cross-reference with repos.yaml.
+    and look at the basename, or cross-reference with ecosystem.yaml.
     """
     m = _REPO_NAME_RE.match(worktree_path)
     if m:

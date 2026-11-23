@@ -557,7 +557,7 @@ cp -r backup_*/config/akosha/* /Users/les/Projects/akosha/
 # Verify configurations
 cd /Users/les/Projects/mahavishnu
 cat settings/mahavishnu.yaml
-cat repos.yaml
+cat settings/ecosystem.yaml
 ```
 
 **Critical**: Check for any environment-specific changes needed

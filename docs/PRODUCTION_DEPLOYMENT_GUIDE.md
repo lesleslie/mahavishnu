@@ -316,7 +316,7 @@ auth_algorithm: "RS256"
 auth_token_expiry: 3600
 
 # Repositories
-repos_path: "/etc/mahavishnu/repos.yaml"
+repos_path: "/etc/mahavishnu/ecosystem.yaml"
 
 # Concurrency
 max_concurrent_workflows: 10

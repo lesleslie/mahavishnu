@@ -174,7 +174,9 @@ class TestMahavishnuError:
         err = MahavishnuError("Config bad", ErrorCode.CONFIGURATION_ERROR)
         # Should use RECOVERY_GUIDANCE for this code
         assert len(err.recovery) > 0
-        assert "repos.yaml" in err.recovery[0] or "validate" in err.recovery[0].lower()
+        assert "ecosystem.yaml" in err.recovery[0]
+        # The retired manifest must not be offered as a place to look.
+        assert "repos.yaml" not in err.recovery[0].replace("ecosystem.yaml", "")
 
     def test_unknown_code_gets_default_recovery(self):
         err = MahavishnuError("Unknown", ErrorCode.INTERNAL_ERROR)
@@ -1329,7 +1331,8 @@ class TestFormatErrorForCliExtended:
         lines = output.split("\n")
         try_line = [l for l in lines if l.startswith("Try:")]
         assert len(try_line) == 1
-        assert "repos.yaml" in try_line[0] or "validate" in try_line[0].lower()
+        assert "ecosystem.yaml" in try_line[0]
+        assert "repos.yaml" not in try_line[0].replace("ecosystem.yaml", "")
 
 
 # ============================================================================

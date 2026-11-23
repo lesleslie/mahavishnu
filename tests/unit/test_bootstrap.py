@@ -236,38 +236,33 @@ class TestResolveReposPath:
         mock_config = type("Config", (), {"repos_path": str(primary)})()
         mock_app = type("App", (), {"config": mock_config})()
 
-        class MockLogger:
-            def warning(self, *args, **kwargs):
-                pass
+        assert _resolve_repos_path(mock_app) == primary
 
-        result_path, using_fallback = _resolve_repos_path(mock_app, MockLogger())
-        assert result_path == primary
-        assert using_fallback is False
+    def test_does_not_fall_back_to_repos_yaml(self, tmp_path, monkeypatch):
+        """settings/repos.yaml is retired and is never a fallback.
 
-    def test_falls_back_to_repos_yaml(self, tmp_path, monkeypatch):
-        """Falls back to settings/repos.yaml when primary not found."""
+        A machine holding only the legacy manifest must get a
+        ConfigurationError naming the canonical path, not a silent load of a
+        deprecated file.
+        """
         monkeypatch.chdir(tmp_path)
-        # Create only fallback
-        fallback = tmp_path / "settings" / "repos.yaml"
-        fallback.parent.mkdir()
-        fallback.write_text("repos: []\n")
+        # Create only the retired legacy manifest
+        legacy = tmp_path / "settings" / "repos.yaml"
+        legacy.parent.mkdir()
+        legacy.write_text("repos: []\n")
 
         primary = tmp_path / "ecosystem.yaml"  # does not exist
         mock_config = type("Config", (), {"repos_path": str(primary)})()
         mock_app = type("App", (), {"config": mock_config})()
 
-        warning_messages = []
-
-        class MockLogger:
-            def warning(self, msg, *args, **kwargs):
-                warning_messages.append(msg % args if args else msg)
-
-        result_path, using_fallback = _resolve_repos_path(mock_app, MockLogger())
-        assert result_path == fallback
-        assert using_fallback is True
+        with pytest.raises(ConfigurationError) as excinfo:
+            _resolve_repos_path(mock_app)
+        message = str(excinfo.value)
+        assert str(primary) in message
+        assert str(legacy) not in message
 
     def test_raises_when_no_config_found(self, tmp_path, monkeypatch):
-        """Raises ConfigurationError when neither primary nor fallback exists."""
+        """Raises ConfigurationError naming only the canonical manifest."""
         monkeypatch.chdir(tmp_path)
         primary = tmp_path / "ecosystem.yaml"  # does not exist
         tmp_path / "settings" / "repos.yaml"  # does not exist
@@ -275,14 +270,13 @@ class TestResolveReposPath:
         mock_config = type("Config", (), {"repos_path": str(primary)})()
         mock_app = type("App", (), {"config": mock_config})()
 
-        class MockLogger:
-            def warning(self, *args, **kwargs):
-                pass
-
         with pytest.raises(
             ConfigurationError, match="No repository configuration found"
-        ):
-            _resolve_repos_path(mock_app, MockLogger())
+        ) as excinfo:
+            _resolve_repos_path(mock_app)
+        message = str(excinfo.value)
+        assert str(primary) in message
+        assert str(tmp_path / "settings" / "repos.yaml") not in message
 
 
 class TestLoadRepos:

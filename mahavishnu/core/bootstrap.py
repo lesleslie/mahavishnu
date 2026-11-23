@@ -240,29 +240,25 @@ def _validate_path(path_str: str, allowed_base_paths: list[str] | None = None) -
     return abs_path
 
 
-def _resolve_repos_path(app: Any, logger: Any) -> tuple[Path, bool]:
+def _resolve_repos_path(app: Any) -> Path:
+    """Resolve the canonical repository manifest path.
+
+    ``settings/repos.yaml`` was retired on 2026-11-22. It was a second copy
+    of the same catalog under a name that also existed in another
+    repository, and nothing read it. There is exactly one manifest path now.
+
+    # Implements: REQ-FLEETREG-001
+    """
     primary_path = _validate_path(app.config.repos_path).expanduser()
-    fallback_path = _validate_path("settings/repos.yaml").expanduser()
 
     if primary_path.exists():
-        return primary_path, False
-    if fallback_path.exists() and fallback_path != primary_path:
-        logger.warning(
-            "Repository config fallback: %s not found, using %s. "
-            "Consider creating ecosystem.yaml for richer configuration "
-            "(roles taxonomy, coordination tracking).",
-            primary_path,
-            fallback_path,
-        )
-        return fallback_path, True
+        return primary_path
     raise ConfigurationError(
-        message=f"No repository configuration found. Tried: {primary_path}, {fallback_path}",
+        message=f"No repository configuration found. Tried: {primary_path}",
         details={
             "repos_path": str(primary_path),
-            "fallback_path": str(fallback_path),
             "suggestion": (
-                "Create settings/ecosystem.yaml (preferred) or "
-                "settings/repos.yaml with repository configurations"
+                "Create settings/ecosystem.yaml with repository configurations"
             ),
         },
     )
@@ -290,7 +286,7 @@ def _parse_repos_config_file(repos_path: Path) -> dict:
         return raw_config
     except ConfigurationError:
         raise
-    except Exception as exc:  # bootstrap init — broad catch wraps repos.yaml failure into ConfigurationError
+    except Exception as exc:  # bootstrap init — broad catch wraps manifest failure into ConfigurationError
         raise ConfigurationError(
             message=f"Failed to load {repos_path.name}: {exc}",
             details={"repos_path": str(repos_path), "error": str(exc)},
@@ -298,16 +294,17 @@ def _parse_repos_config_file(repos_path: Path) -> dict:
 
 
 def load_repos(app: Any) -> None:
-    """Load repository configurations with fallback chain."""
-    repos_path, using_fallback = _resolve_repos_path(app, logger)
+    """Load repository configurations from the canonical manifest."""
+    repos_path = _resolve_repos_path(app)
     raw_config = _parse_repos_config_file(repos_path)
 
     app.roles_config = raw_config.get("roles", [])
     app.repos_config = {"repos": raw_config["repos"], "roles": app.roles_config}
 
-    source = "repos.yaml (fallback)" if using_fallback else "ecosystem.yaml"
     logger.info(
-        "Loaded %d repositories from %s", len(raw_config.get("repos", [])), source
+        "Loaded %d repositories from %s",
+        len(raw_config.get("repos", [])),
+        repos_path.name,
     )
 
 

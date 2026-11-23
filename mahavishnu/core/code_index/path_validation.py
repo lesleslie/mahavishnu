@@ -8,7 +8,7 @@ from mahavishnu.core.config import MahavishnuSettings
 
 
 def get_registered_repos() -> set[str]:
-    """Load registered repo paths from settings/repos.yaml or settings/ecosystem.yaml.
+    """Load registered repo paths from settings/ecosystem.yaml.
 
     Returns absolute paths as strings.
     """

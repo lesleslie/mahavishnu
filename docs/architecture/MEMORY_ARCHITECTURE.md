@@ -321,7 +321,7 @@ needs.
 
 | Tool | Layer | Caller (typical) | What it writes / does |
 |------|-------|------------------|-----------------------|
-| `list_repos` | workflow | user, agents | (read — paginated repos from `repos.yaml`) |
+| `list_repos` | workflow | user, agents | (read — paginated repos from `settings/ecosystem.yaml`) |
 | `trigger_workflow` | workflow | agents | Creates `WorkflowRun`; returns `workflow_id` immediately (fire-and-forget per C-NEW-5) |
 | `get_workflow_status` | workflow | agents, dashboards | (read — polls `workflow-results/{id}/`) |
 | `list_workflows` / `cancel_workflow` | workflow | agents | Cancel transitions a `WorkflowRun` to `cancelled` |

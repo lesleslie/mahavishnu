@@ -21,7 +21,7 @@ Mahavishnu uses a role-based taxonomy to organize repositories and enable intell
 
 ## Repository Metadata
 
-Each repository in `settings/repos.yaml` includes:
+Each repository in `settings/ecosystem.yaml` includes:
 
 ```yaml
 repos:

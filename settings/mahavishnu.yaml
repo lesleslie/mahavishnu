@@ -4,7 +4,6 @@
 #   - settings/models.yaml     - LLM model registry (embeddings, cloud)
 #   - settings/embeddings.yaml - Detailed embedding configuration
 #   - settings/ecosystem.yaml  - Repository manifest (preferred; has roles + coordination)
-#   - settings/repos.yaml      - Repository manifest (fallback for standalone users)
 
 # Server settings
 server_name: "Mahavishnu Orchestrator"
@@ -14,7 +13,7 @@ health_ttl_seconds: 60.0
 # Logging
 log_level: INFO
 
-# Repository manifest path (falls back to settings/repos.yaml if not found)
+# Repository manifest path
 repos_path: settings/ecosystem.yaml
 
 # Base paths a worktree-isolated dispatch may isolate a repository from.

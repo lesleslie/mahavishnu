@@ -23,7 +23,7 @@ def _populate_catalog() -> None:
 def test_load_catalog_returns_empty_when_missing(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Line 25: _load_catalog returns {} when settings/repos.yaml does not exist."""
+    """_load_catalog returns {} when the manifest does not exist."""
     monkeypatch.setattr(repo_cli, "REPOS_CATALOG_PATH", tmp_path / "missing.yaml")
     assert _load_catalog() == {}
 

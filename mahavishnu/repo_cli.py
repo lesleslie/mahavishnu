@@ -1,7 +1,7 @@
 """CLI commands for repo diff and PR creation (Plan 3 Tier 1).
 
 Provides two thin wrappers around the system ``git`` and ``gh`` CLIs, scoped
-to paths registered in ``settings/repos.yaml``. The catalog is loaded once at
+to paths registered in ``settings/ecosystem.yaml``. The catalog is loaded once at
 module import; paths not in the catalog raise ``ValueError``.
 """
 
@@ -13,8 +13,7 @@ import subprocess
 import typer
 import yaml
 
-# Canonical manifest (settings/repos.yaml is deprecated — see
-# docs/specs/2026-09-06-mcp-stub-activation-design.md §4.6).
+# Canonical manifest. settings/repos.yaml was retired on 2026-11-22.
 REPOS_CATALOG_PATH = Path("settings/ecosystem.yaml")
 
 repo_app = typer.Typer(help="Repository diff and PR creation commands")

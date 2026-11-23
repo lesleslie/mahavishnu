@@ -279,7 +279,7 @@ results = await aggregator.cross_pool_search("API implementation", pool_mgr)
 
 ## Configuration Files
 
-**repos.yaml**: Repository manifest with tags and metadata
+**ecosystem.yaml**: Repository manifest with tags and metadata
 
 ```yaml
 repos:

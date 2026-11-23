@@ -29,7 +29,7 @@ def _make_report(valid: bool = True, errors: list | None = None):
 class TestUnifiedConfigValidate:
     def test_returns_valid_report_when_all_ok(self, tmp_path):
         # Create minimal valid YAML files
-        (tmp_path / "repos.yaml").write_text("repos: []\n")
+        (tmp_path / "ecosystem.yaml").write_text("repos: []\n")
         (tmp_path / "mahavishnu.yaml").write_text("")
         (tmp_path / "models.yaml").write_text("providers: {}\n")
         (tmp_path / "embeddings.yaml").write_text("models: {}\n")

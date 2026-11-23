@@ -86,9 +86,9 @@ Mahavishnu uses multiple configuration sources with the following precedence (la
 
 - `MAHAVISHNU_AUTH_SECRET`: JWT secret (required if auth is enabled)
 - `MAHAVISHNU_LLM_API_KEY`: API key for LLM provider
-- `MAHAVISHNU_REPOS_PATH`: Path to repos.yaml file
+- `MAHAVISHNU_REPOS_PATH`: Path to the repository manifest file
 
-#### repos.yaml
+#### ecosystem.yaml
 
 Repository manifest defining projects and their tags:
 
@@ -142,7 +142,7 @@ mahavishnu/
 │       └── messaging/      # Shared messaging types
 │           ├── __init__.py
 │           └── types.py
-├── repos.yaml              # Your repo manifest
+├── ecosystem.yaml           # Your repo manifest
 └── settings/               # Configuration files
     ├── mahavishnu.yaml     # Main config
     └── local.yaml          # Local overrides (gitignored)

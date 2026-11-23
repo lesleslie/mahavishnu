@@ -6,7 +6,8 @@ Validates configuration files on startup:
 - Type validation
 - Helpful error messages
 
-Note: repos.yaml is legacy. Use ecosystem.yaml as the single source of truth.
+Note: settings/repos.yaml was retired on 2026-11-22. ecosystem.yaml is
+the single source of truth.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ class ConfigValidationReport:
 class ConfigValidator:
     """Validates Mahavishnu configuration."""
 
-    # Required fields in repos.yaml
+    # Required fields in the repository manifest
     REQUIRED_REPO_FIELDS: ClassVar[list[str]] = ["name", "path"]
 
     # Optional fields with expected types
@@ -112,11 +113,16 @@ class ConfigValidator:
     def __init__(self) -> None:
         self.report = ConfigValidationReport(valid=True)
 
-    def validate_repos_yaml(self, repos_path: str | Path) -> ConfigValidationReport:
-        """Validate repos.yaml file.
+    def validate_manifest(self, repos_path: str | Path) -> ConfigValidationReport:
+        """Validate a repository manifest file.
+
+        A manifest carries a top-level ``repos`` list. ``settings/ecosystem.yaml``
+        is the canonical one; ``settings/repos.yaml`` was retired on 2026-11-22.
+
+        # Implements: REQ-FLEETREG-001
 
         Args:
-            repos_path: Path to repos.yaml
+            repos_path: Path to the manifest
 
         Returns:
             Validation report
@@ -134,8 +140,8 @@ class ConfigValidator:
                     message=f"Configuration file not found: {path}",
                     path=str(path),
                     suggestions=[
-                        "Create a repos.yaml file in your settings directory",
-                        "Run 'mahavishnu init' to create a default configuration",
+                        "Copy settings/ecosystem.yaml.example to settings/ecosystem.yaml",
+                        "Then fill in your own repositories and paths",
                     ],
                 )
             )
@@ -188,7 +194,7 @@ class ConfigValidator:
                     valid=True,
                     message="No repositories configured",
                     path=str(path),
-                    suggestions=["Add at least one repository to repos.yaml"],
+                    suggestions=["Add at least one repository to ecosystem.yaml"],
                 )
             )
             return self.report
@@ -389,10 +395,10 @@ def validate_config(config_dir: str | Path | None = None) -> ConfigValidationRep
     validator = ConfigValidator()
     combined_report = ConfigValidationReport(valid=True)
 
-    # Validate repos.yaml
-    repos_path = config_dir / "repos.yaml"
+    # Validate the canonical repository manifest
+    repos_path = config_dir / "ecosystem.yaml"
     if repos_path.exists():
-        report = validator.validate_repos_yaml(repos_path)
+        report = validator.validate_manifest(repos_path)
         for result in report.results:
             combined_report.add_result(result)
         for warning in report.warnings:
@@ -450,74 +456,3 @@ def check_skill_mcp_drift(project_root: Path) -> list[str]:
                         f"but .mcp.json says :{actual_port}"
                     )
     return issues
-
-
-class ConfigurationWizard:
-    """Interactive configuration wizard."""
-
-    def __init__(self, config_dir: str | Path = "settings") -> None:
-        self.config_dir = Path(config_dir)
-        self.repos: list[dict[str, Any]] = []
-
-    def add_repository(
-        self,
-        name: str,
-        path: str,
-        role: str = "tool",
-        tags: list[str] | None = None,
-        description: str = "",
-    ) -> None:
-        """Add a repository to the configuration.
-
-        Args:
-            name: Repository name
-            path: Repository path
-            role: Repository role
-            tags: Optional tags
-            description: Optional description
-        """
-        repo = {
-            "name": name,
-            "path": path,
-            "role": role,
-        }
-        if tags:
-            repo["tags"] = tags
-        if description:
-            repo["description"] = description
-        self.repos.append(repo)
-
-    def save(self) -> Path:
-        """Save configuration to repos.yaml.
-
-        Returns:
-            Path to saved file
-        """
-        self.config_dir.mkdir(parents=True, exist_ok=True)
-        repos_path = self.config_dir / "repos.yaml"
-
-        config = {"repos": self.repos}
-
-        with open(repos_path, "w") as f:
-            yaml.dump(config, f, default_flow_style=False, sort_keys=False)
-
-        logger.info(f"Configuration saved to {repos_path}")
-        return repos_path
-
-    def create_default_config(self) -> Path:
-        """Create a default configuration.
-
-        Returns:
-            Path to created file
-        """
-        self.repos = [
-            {
-                "name": "mahavishnu",
-                "path": str(Path.cwd()),
-                "role": "orchestrator",
-                "tags": ["python", "orchestration", "core"],
-                "description": "Mahavishnu orchestration platform",
-                "mcp": "native",
-            }
-        ]
-        return self.save()

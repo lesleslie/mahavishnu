@@ -222,7 +222,10 @@ def test_default_demo_repos_points_at_the_repo_not_the_projects_root() -> None:
     repos = _default_demo_repos()
     assert len(repos) == 1
     resolved = Path(repos[0]).resolve()
-    assert resolved.name == "mahavishnu"
+    # The repo root, wherever the checkout lives. Asserting the directory
+    # is named "mahavishnu" would fail in every worktree, whose directory
+    # carries the branch name instead.
+    assert resolved == Path(__file__).resolve().parents[3]
     assert (resolved / "mahavishnu" / "cli" / "demo_cli.py").is_file()
 
 

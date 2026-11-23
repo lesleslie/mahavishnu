@@ -718,3 +718,44 @@ class TestInitializeCoordinatorRaises:
             )
             result = runner.invoke(worktree_app, ["list"])
             assert result.exit_code != 0
+
+
+class TestScanResolveReposPath:
+    """The worktree scan resolves exactly one manifest path."""
+
+    def test_returns_canonical_path_when_it_exists(self, tmp_path, monkeypatch):
+        from mahavishnu import worktree_cli
+
+        primary = tmp_path / "ecosystem.yaml"
+        primary.write_text("repos: []\n")
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            worktree_cli,
+            "MahavishnuSettings",
+            lambda: type("C", (), {"repos_path": str(primary)})(),
+        )
+
+        assert worktree_cli._scan_resolve_repos_path() == primary
+
+    def test_does_not_fall_back_to_repos_yaml(self, tmp_path, monkeypatch):
+        """settings/repos.yaml is retired and is never a fallback.
+
+        A machine holding only the legacy manifest gets the "missing" report,
+        not a silent scan against a deprecated file.
+        """
+        from mahavishnu import worktree_cli
+
+        legacy = tmp_path / "settings" / "repos.yaml"
+        legacy.parent.mkdir()
+        legacy.write_text("repos: []\n")
+        primary = tmp_path / "ecosystem.yaml"  # does not exist
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            worktree_cli,
+            "MahavishnuSettings",
+            lambda: type("C", (), {"repos_path": str(primary)})(),
+        )
+
+        assert worktree_cli._scan_resolve_repos_path() is None

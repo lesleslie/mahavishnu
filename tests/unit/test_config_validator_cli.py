@@ -842,8 +842,13 @@ class TestLoadSettingsFromDir:
         assert settings.server_name == "override"
 
     def test_sets_default_repos_path(self, tmp_path):
+        """The default must be the canonical manifest.
+
+        settings/repos.yaml was retired on 2026-11-22; defaulting to it
+        would point a config directory at a file that no longer exists.
+        """
         settings = _load_settings_from_dir(tmp_path)
-        assert "repos.yaml" in settings.repos_path
+        assert settings.repos_path.endswith("ecosystem.yaml")
 
 
 # ---------------------------------------------------------------------------

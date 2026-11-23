@@ -40,7 +40,7 @@ def index_status():
 
     repos = get_registered_repos()
     if not repos:
-        typer.echo("No repositories registered in repos.yaml")
+        typer.echo("No repositories registered in ecosystem.yaml")
         return
 
     typer.echo(f"Registered repos: {len(repos)}")

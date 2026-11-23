@@ -4,13 +4,13 @@
 
 The `ecosystem.yaml` file is the **single source of truth** for your entire development ecosystem. It tracks:
 
-- **35 git repositories** with roles, tags, and audit timestamps
+- **37 git repositories** with roles, tags, and audit timestamps
 - **16 role definitions** for repository classification
 
 > **Note:** Earlier drafts of `ecosystem.yaml` separated `mcp_servers`, `agents`, `workflows`, `skills`, and `tools` into dedicated sections. The current schema has collapsed those into the unified `repos:` section — every component is a repo entry with a `role:` field. See [Role Taxonomy](#role-taxonomy) for what each role covers.
 
-Legacy consumers may still read `settings/repos.yaml`, but new configuration and
-documentation should treat `settings/ecosystem.yaml` as canonical.
+Configuration and documentation treat `settings/ecosystem.yaml` as the single
+canonical manifest. The legacy `settings/repos.yaml` was retired on 2026-11-22.
 
 This guide is manually maintained. Run `mahavishnu docs audit` after catalog
 updates to confirm the counts below still match `settings/ecosystem.yaml`.
@@ -42,7 +42,6 @@ mahavishnu ecosystem update-audit crackerjack last_validated "2026-01-29" --note
 mahavishnu/
 ├── settings/
 │   ├── mahavishnu.yaml       # Runtime configuration (Oneiric)
-│   ├── repos.yaml            # Repository manifest (legacy, deprecated)
 │   └── ecosystem.yaml         # ⭐ ECOSYSTEM CATALOG (this file)
 ├── core/
 │   ├── ecosystem.py          # Config loader and manager
@@ -50,18 +49,18 @@ mahavishnu/
 └── ecosystem_cli.py           # CLI commands
 ```
 
-### Relationship to repos.yaml
+### Relationship to the retired repos.yaml
 
-The `repos.yaml` file is a legacy compatibility path. The `repos` section in
-`ecosystem.yaml` now contains the 35 repositories currently defined in this
-checkout with enhanced audit tracking:
+`settings/repos.yaml` was a second copy of this same catalogue under a name
+that also existed in another repository. It was retired on 2026-11-22: the
+`repos` section in `ecosystem.yaml` holds every repository, with the enhanced
+audit tracking, and nothing reads a second manifest.
 
 For day-to-day Bodai work:
 
-- use `ecosystem.yaml` for new repo and operator inventory entries
-- use `ecosystem.yaml` for docs and examples unless you are explicitly
-  maintaining a compatibility path
-- treat `repos.yaml` as legacy input only
+- use `ecosystem.yaml` for repo and operator inventory entries
+- use `ecosystem.yaml` for docs and examples
+- there is no second manifest to keep in step
 
 ### Canonical surfaces
 
@@ -79,7 +78,7 @@ Session-Buddy code-intel helpers such as `index_code_graph`,
 retained as compatibility shims and should not be the default choice for new
 work.
 
-**Before** (repos.yaml only):
+**Before** (the older catalog shape):
 
 - name, path, role, tags, description, mcp
 
@@ -222,7 +221,7 @@ or `mahavishnu ecosystem list`.
 
 | Catalog | Authoritative source | Count |
 |---------|---------------------|-------|
-| Bodai repositories | [`BODAI_REPO_REGISTRY.md`](../BODAI_REPO_REGISTRY.md) | 34 active (sources: `settings/ecosystem.yaml` + `settings/registry_metadata.yaml`) |
+| Bodai repositories | [`BODAI_REPO_REGISTRY.md`](../BODAI_REPO_REGISTRY.md) | 31 active (sources: `settings/ecosystem.yaml` + `settings/registry_metadata.yaml`; private repos are withheld) |
 | MCP tools (registered) | [`mcp/MCP_TOOLS_REFERENCE.md`](mcp/MCP_TOOLS_REFERENCE.md) and [`mcp/MCP_TOOLS_SPECIFICATION.md`](mcp/MCP_TOOLS_SPECIFICATION.md) | 197 (170 decorated + 27 inline core) |
 | MCP tool profiles | [`mahavishnu/mcp/tools/profiles.py`](../mahavishnu/mcp/tools/profiles.py) | 19 profile-gated groups |
 | Claude Code agents | `.claude/agents/*.md` (active; `.archive/` excluded) | 48 active |
@@ -404,9 +403,10 @@ When adding or updating servers:
 - Mahavishnu will use this for dependency-ordered startup
 - Validate dependencies before committing
 
-## Migration from repos.yaml
+## The retired repos.yaml
 
-The `repos.yaml` file remains a legacy compatibility input. Key differences:
+`settings/repos.yaml` was a legacy compatibility input. It was retired on
+2026-11-22, and the differences below are the reason it existed:
 
 | repos.yaml | ecosystem.yaml |
 |------------|----------------|
@@ -414,12 +414,12 @@ The `repos.yaml` file remains a legacy compatibility input. Key differences:
 | No timestamps | Full audit history |
 | Separate file | Integrated with ecosystem catalog |
 
-**Migration plan**:
+**Migration status**:
 
 1. ✅ All repos are now in ecosystem.yaml
-2. ✅ Update tools to read from ecosystem.yaml instead of repos.yaml (`repos_path` defaults to `settings/ecosystem.yaml`)
-3. ✅ Deprecate repos.yaml (deprecation warning added to `config_validator.py`)
-4. ⏳ Eventually remove repos.yaml (after compatibility window)
+2. ✅ Tools read from ecosystem.yaml (`repos_path` defaults to `settings/ecosystem.yaml`)
+3. ✅ `repos.yaml` was deprecated, then removed along with its fallback path
+4. ✅ `repos.yaml` was deleted, along with the writer that could recreate it
 
 ## Troubleshooting
 
@@ -463,7 +463,7 @@ If `generate-claude-config` fails:
 - **README.md**: General project documentation
 - **docs/architecture/**: Architecture Decision Records
 - **settings/mahavishnu.yaml**: Runtime configuration
-- **settings/repos.yaml**: Legacy repository manifest
+- **settings/ecosystem.yaml**: Canonical repository manifest
 
 ## Getting Help
 

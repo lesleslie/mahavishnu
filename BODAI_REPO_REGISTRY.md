@@ -85,18 +85,10 @@ or higher.
 | porkbun-domain-mcp | porkbun-domain-mcp/ | >=3.14 | **Phase 0.8** |
 | raindropio-mcp | raindropio-mcp/ | >=3.14 | also named in bodai-mcp-servers-not-mycelium-core.md |
 | scapy-mcp | scapy-mcp/ | >=3.14 | requires-python >=3.14 |
-| splashstand | splashstand/ | >=3.14 | **Phase 0.8** |
 | spline-mcp | spline-mcp/ | >=3.14 | discovered |
 | synxis-crs-mcp | synxis-crs-mcp/ | >=3.14 | discovered |
 | synxis-pms-mcp | synxis-pms-mcp/ | >=3.14 | discovered |
 | unifi-mcp | unifi-mcp/ | >=3.14 | discovered |
-
-### Desktop / GUI
-
-| Repo | Path | Current `requires-python` | Notes |
-|---|---|---|---|
-| flowscape | flowscape/ | >=3.14 | active |
-| mdinject | mdinject/ | >=3.14 | PySide6 desktop app; also exposes MCP server (mdinject-mcp) |
 
 ### Meta
 
@@ -115,13 +107,13 @@ or higher.
 
 - Core 6 (in-scope for streaming tar Phase 3): 6
 - Web / framework libraries: 5
-- Bodai MCP servers (standalone; per `bodai-mcp-servers-not-mycelium-core.md`): 20
+- Bodai MCP servers (standalone; per `bodai-mcp-servers-not-mycelium-core.md`): 19
 - Extensions: 0
-- Desktop / GUI: 2
+- Desktop / GUI: 0
 - Meta: 1
 - Deprecated/Archived: 2
 
-**Total active Bodai repos: 34**
+**Total active Bodai repos: 31**
 
 ## Per-project MCP server and agent scoping
 
@@ -146,8 +138,6 @@ _(Hand-maintained footer. Not generated.)_
 
 ## Excluded from scope (not a fleet member)
 
-- `jinja2-custom-delimiters/` — IntelliJ Platform plugin (Gradle/Kotlin), not a Python package
-  Removed from `settings/ecosystem.yaml` 2026-10-28.
 - `www-mcp-servers/` — no pyproject.toml; docs-only
   Removed from `settings/ecosystem.yaml` 2026-09-09.
   Archived at: `www-mcp-servers/`.
