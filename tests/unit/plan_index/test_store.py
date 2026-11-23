@@ -168,6 +168,43 @@ class TestCorruptedValues:
         assert await store.search("foo") == []
 
 
+class TestDeclaredFacts:
+    """requirements / related_plans / kind reach the store and come back."""
+
+    @pytest.mark.asyncio
+    async def test_the_three_facts_roundtrip(self, store: PlanIndexStore) -> None:
+        rec = replace(
+            _sample_record(),
+            requirements=[
+                {
+                    "id": "REQ-X-001",
+                    "title": "Does a thing",
+                    "implementation_repo": "akosha",
+                }
+            ],
+            related_plans=["docs/plans/y.md"],
+            kind="spec",
+        )
+        await store.upsert(rec)
+        result = await store.get(rec.plan_id)
+        assert result is not None
+        assert result["requirements"] == [
+            {
+                "id": "REQ-X-001",
+                "title": "Does a thing",
+                "implementation_repo": "akosha",
+            }
+        ]
+        assert result["related_plans"] == ["docs/plans/y.md"]
+        assert result["kind"] == "spec"
+
+    def test_to_dict_serializes_the_defaults(self) -> None:
+        d = PlanIndexStore._to_dict(_sample_record())
+        assert d["requirements"] == []
+        assert d["related_plans"] == []
+        assert d["kind"] == "plan"
+
+
 class TestValidation:
     @pytest.mark.asyncio
     async def test_list_by_status_invalid(self, store: PlanIndexStore) -> None:

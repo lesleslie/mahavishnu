@@ -1,17 +1,23 @@
 """PlanRecord — frozen dataclass for plan-index entries.
 
-13 fields per spec §Data Model. kw_only=True prevents positional mistakes.
+17 fields per spec §Data Model. kw_only=True prevents positional mistakes.
 status/role/lifecycle_state use Literal; invalid values raise ValueError
 at construction (mypy checks at static time, runtime check is defensive).
+
+``kind`` is deliberately a plain ``str``, not a Literal: its vocabulary is
+extensible by design. A Literal plus a ``__post_init__`` check would turn
+a new kind into a scan-wide ValueError, because the corpus feed does not
+pre-check it (the same hazard already exists for ``role``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from mahavishnu.plan_index import PlanId
+    from mahavishnu.plan_index.types import RequirementDict
 
 __all__ = ["PlanRecord"]
 
@@ -47,6 +53,9 @@ class PlanRecord:
     sha: str
     repo: str
     lifecycle_state: Literal["built", "wired", "adopted"] | None = None
+    requirements: list[RequirementDict] = field(default_factory=list)
+    related_plans: list[str] = field(default_factory=list)
+    kind: str = "plan"
     updated_at_ms: int
 
     def __post_init__(self) -> None:

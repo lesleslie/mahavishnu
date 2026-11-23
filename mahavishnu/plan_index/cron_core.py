@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from mahavishnu.plan_index.store import PlanIndexStore
+    from mahavishnu.plan_index.types import RequirementDict
 
 __all__ = [
     "RebuildOutcome",
@@ -363,6 +364,84 @@ def _coerce_blocks_on(value: Any) -> list[str]:
     return []
 
 
+def _optional_frontmatter_str(entry: dict[str, Any], key: str) -> str | None:
+    """Return a declared, non-empty string field, or ``None``.
+
+    A missing key, a non-string value, and a value that is empty after
+    stripping all yield ``None``: the store carries VERIFIED facts only,
+    and a placeholder is not a fact.
+    """
+    value = entry.get(key)
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _requirements_from_frontmatter(fm: dict[str, Any]) -> list[RequirementDict]:
+    """Carry the requirements a plan declared, and only those.
+
+    A requirement entry without a non-empty ``id`` is DROPPED, not carried:
+    a requirement without an id cannot be traced, and
+    ``scripts/audit_requirements.py`` would report it either way. Every
+    other field is carried only when it is present and non-empty after
+    stripping.
+
+    A ``requirements:`` value that is not a list yields ``[]`` — never an
+    exception. A malformed frontmatter degrades; it does not vanish.
+    """
+    raw = fm.get("requirements")
+    if not isinstance(raw, list):
+        return []
+    out: list[RequirementDict] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        requirement_id = _optional_frontmatter_str(entry, "id")
+        if requirement_id is None:
+            continue
+        requirement: RequirementDict = {"id": requirement_id}
+        title = _optional_frontmatter_str(entry, "title")
+        if title is not None:
+            requirement["title"] = title
+        description = _optional_frontmatter_str(entry, "description")
+        if description is not None:
+            requirement["description"] = description
+        origin_plan = _optional_frontmatter_str(entry, "origin_plan")
+        if origin_plan is not None:
+            requirement["origin_plan"] = origin_plan
+        implementation_repo = _optional_frontmatter_str(entry, "implementation_repo")
+        if implementation_repo is not None:
+            requirement["implementation_repo"] = implementation_repo
+        file_ref = _optional_frontmatter_str(entry, "file")
+        if file_ref is not None:
+            requirement["file"] = file_ref
+        anchor = _optional_frontmatter_str(entry, "anchor")
+        if anchor is not None:
+            requirement["anchor"] = anchor
+        out.append(requirement)
+    return out
+
+
+def _related_plans_from_frontmatter(fm: dict[str, Any]) -> list[str]:
+    """Carry the plan paths a plan declared as related.
+
+    Only non-empty strings survive, stripped. A ``related_plans:`` value
+    that is not a list yields ``[]`` — never an exception.
+    """
+    raw = fm.get("related_plans")
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for entry in raw:
+        if not isinstance(entry, str):
+            continue
+        stripped = entry.strip()
+        if stripped:
+            out.append(stripped)
+    return out
+
+
 def _git_blob_shas(repo_root: Path) -> dict[str, str]:
     """Return ``{rel_path: blob_sha}`` for every file tracked at HEAD.
 
@@ -558,6 +637,36 @@ class _DefaultRepoResolver:
         return self._resolved
 
 
+def _derive_title(text: str, *, fallback: str) -> str:
+    """Derive a document's title the way the tracked plan index does.
+
+    Mirrors ``scripts/regenerate_plan_index.py:_title_from_text``: the first
+    level-1 heading in the document body, or the filename stem when the
+    document has no H1.
+
+    The two paths MUST agree. ``docs/plans/PLAN_INDEX.md`` and this live
+    store are the same corpus read two ways, and a title that differs
+    between them is the dual-track divergence that the YAML parser fix
+    (commit d3b9a634d) closed for the other fields.
+
+    The schema does not list ``title`` as a required key -- its required
+    keys are ``status``, ``role``, ``date``, ``last_reviewed`` and
+    ``topic``. Requiring one here made a plan with a perfectly valid
+    frontmatter invisible to the store, and two of the fleet's largest
+    open plans were invisible for exactly that reason.
+    """
+    body = text
+    if text.startswith("---"):
+        fence = text.find("\n---", 3)
+        if fence != -1:
+            body = text[fence + 4 :]
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("# "):
+            return stripped[2:].strip()
+    return fallback
+
+
 def _build_record(
     md: Path,
     repo_root: Path,
@@ -582,11 +691,19 @@ def _build_record(
         return None
     fm = _parse_frontmatter(text)
     status = _coerce_str(fm.get("status"))
-    title = _coerce_str(fm.get("title"))
-    if not status or not title or status not in accepted_statuses:
+    # A missing ``title`` is NOT a reason to skip the document: the schema
+    # never required one, and skipping on it made the fleet's two largest
+    # open plans invisible to every reader of this store. The title is
+    # derived from the document's own H1, exactly as the tracked plan index
+    # derives it, so the two paths stay in step.
+    title = _coerce_str(fm.get("title")) or _derive_title(
+        text, fallback=md.stem.replace("-", " ").replace("_", " ")
+    )
+    if not status or status not in accepted_statuses:
         return None
 
     role = _coerce_str(fm.get("role")) or "implementation"
+    kind = _coerce_str(fm.get("kind")).strip() or "plan"
     topic = _coerce_str(fm.get("topic"))
     date, last_reviewed = _resolve_dates(fm)
     blocks_on = _coerce_blocks_on(fm.get("blocks_on"))
@@ -607,6 +724,9 @@ def _build_record(
         sha=blob_shas.get(rel, ""),
         repo=repo,
         lifecycle_state=None,
+        requirements=_requirements_from_frontmatter(fm),
+        related_plans=_related_plans_from_frontmatter(fm),
+        kind=kind,
         updated_at_ms=int(datetime.now(tz=UTC).timestamp() * 1000),
     )
 

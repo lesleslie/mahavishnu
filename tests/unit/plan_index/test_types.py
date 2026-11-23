@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import get_args, get_type_hints
+from typing import NotRequired, get_args, get_type_hints
 
+from mahavishnu.plan_index import types as plan_index_types
 from mahavishnu.plan_index.types import (
     PlanDegradedDict,
     PlanListResultDict,
@@ -12,6 +13,7 @@ from mahavishnu.plan_index.types import (
     PlanRecordDict,
     PlanVitalsDict,
     RebuildErrorCtx,
+    RequirementDict,
     TripwireState,
 )
 
@@ -43,6 +45,40 @@ class TestPlanRecordDict:
             "updated_at_ms",
         ):
             assert required in hints, f"missing required field: {required}"
+
+    def test_the_declared_facts_are_optional_keys(self) -> None:
+        """requirements/related_plans/kind arrive from the frontmatter.
+
+        ``get_type_hints(..., include_extras=True)`` is the honest check:
+        ``from __future__ import annotations`` leaves TypedDict's
+        ``__required_keys__`` seeing the raw string annotations, so it
+        cannot distinguish a required key from a ``NotRequired`` one.
+        """
+        hints = get_type_hints(PlanRecordDict, include_extras=True)
+        assert hints["requirements"] == NotRequired[list[RequirementDict]]
+        assert hints["related_plans"] == NotRequired[list[str]]
+        assert hints["kind"] == NotRequired[str]
+
+
+class TestRequirementDict:
+    def test_only_id_is_required(self) -> None:
+        hints = get_type_hints(RequirementDict, include_extras=True)
+        assert hints["id"] is str
+
+    def test_every_optional_field_is_declared(self) -> None:
+        hints = get_type_hints(RequirementDict, include_extras=True)
+        for optional in (
+            "title",
+            "description",
+            "origin_plan",
+            "implementation_repo",
+            "file",
+            "anchor",
+        ):
+            assert hints[optional] == NotRequired[str], optional
+
+    def test_is_exported(self) -> None:
+        assert "RequirementDict" in plan_index_types.__all__
 
 
 class TestRebuildErrorCtx:

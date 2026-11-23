@@ -26,6 +26,26 @@ class RebuildErrorCtx(TypedDict, total=False):
     attempt: NotRequired[int]
 
 
+class RequirementDict(TypedDict):
+    """A requirement declared in a plan's frontmatter.
+
+    ``implementation_repo`` names the sibling repo that carries the
+    implementation, per docs/decisions/wire-up-contract.md §5.
+
+    Only ``id`` is required: a requirement without a traceable id is
+    dropped by the corpus feed rather than carried. Every other key is
+    optional and is carried only when the plan actually declared it.
+    """
+
+    id: str
+    title: NotRequired[str]
+    description: NotRequired[str]
+    origin_plan: NotRequired[str]
+    implementation_repo: NotRequired[str]
+    file: NotRequired[str]
+    anchor: NotRequired[str]
+
+
 class PlanRecordDict(TypedDict):
     plan_id: str
     path: str
@@ -41,6 +61,9 @@ class PlanRecordDict(TypedDict):
     repo: str
     lifecycle_state: NotRequired[str]
     updated_at_ms: int
+    requirements: NotRequired[list[RequirementDict]]
+    related_plans: NotRequired[list[str]]
+    kind: NotRequired[str]
 
 
 class PlanVitalsDict(TypedDict):
@@ -99,5 +122,6 @@ __all__ = [
     "PlanRecordDict",
     "PlanVitalsDict",
     "RebuildErrorCtx",
+    "RequirementDict",
     "TripwireState",
 ]

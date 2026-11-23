@@ -157,6 +157,9 @@ class PlanIndexStore:
             "sha": record.sha,
             "repo": record.repo,
             "updated_at_ms": record.updated_at_ms,
+            "requirements": list(record.requirements),
+            "related_plans": list(record.related_plans),
+            "kind": record.kind,
         }
         if record.superseded_by is not None:
             result["superseded_by"] = record.superseded_by

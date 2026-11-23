@@ -74,3 +74,39 @@ class TestPlanRecordBlocksOn:
     def test_blocks_on_empty_default(self) -> None:
         rec = _sample()
         assert rec.blocks_on == []
+
+
+def test_record_carries_requirements_and_related_plans() -> None:
+    """The record keeps what the plan actually declared."""
+    record = _sample(
+        requirements=[{"id": "REQ-X-001", "title": "Does a thing"}],
+        related_plans=["docs/plans/y.md"],
+    )
+    assert record.requirements[0]["id"] == "REQ-X-001"
+    assert record.related_plans == ["docs/plans/y.md"]
+
+
+def test_requirements_and_related_plans_default_to_empty() -> None:
+    """Existing construction sites keep working unchanged."""
+    record = _sample()
+    assert record.requirements == []
+    assert record.related_plans == []
+
+
+def test_kind_defaults_to_plan() -> None:
+    record = _sample()
+    assert record.kind == "plan"
+
+
+def test_kind_is_a_plain_str_and_accepts_an_unseen_vocabulary() -> None:
+    """A new kind must not raise: the vocabulary is extensible by design."""
+    record = _sample(kind="audit")
+    assert record.kind == "audit"
+
+
+def test_requirements_default_is_not_shared_between_records() -> None:
+    """The mutable default must not be shared (slots dataclass)."""
+    first = _sample()
+    second = _sample()
+    first.requirements.append({"id": "REQ-X-001"})
+    assert second.requirements == []
