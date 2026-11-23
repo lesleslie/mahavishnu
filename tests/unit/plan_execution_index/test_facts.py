@@ -118,6 +118,41 @@ class TestPlanFacts:
         assert not hasattr(facts, "__dict__")
 
 
+class TestRepoNamespace:
+    """The repo name a fact carries is the manifest's, not the store's.
+
+    The store's ``repo`` field is a git remote URL, and it has to stay
+    one: the plan id is derived from it, so changing it would mint new
+    ids for every plan in the fleet. The corpus, on the other hand, names
+    a plan by the ecosystem manifest's repo name, because that is how a
+    ``blocks_on`` or ``related_plans`` target spells a sibling repo's
+    plan. Two namespaces, two jobs.
+    """
+
+    def test_the_record_repo_is_kept_when_no_name_is_given(self) -> None:
+        facts = facts_from_record(_record(repo="https://github.com/lesleslie/x"), "")
+        assert facts.repo == "https://github.com/lesleslie/x"
+
+    def test_an_explicit_repo_name_overrides_the_record(self) -> None:
+        facts = facts_from_record(
+            _record(repo="https://github.com/lesleslie/mahavishnu"),
+            "",
+            repo="mahavishnu",
+        )
+        assert facts.repo == "mahavishnu"
+
+    def test_the_manifest_name_is_what_a_target_spells(self) -> None:
+        """A sibling repo's target is spelled with the manifest name.
+
+        This is the reason the fact must carry that name: the corpus key
+        is ``<manifest-name>/<path>``, so a resolver given anything else
+        looks in a namespace that holds nothing.
+        """
+        facts = facts_from_record(_record(), "", repo="mahavishnu")
+        assert facts.repo == "mahavishnu"
+        assert facts.related_plans == ("docs/plans/z.md",)
+
+
 class TestAdvisoryExtraction:
     def test_advisory_paths_ignores_non_paths(self) -> None:
         paths = advisory_paths("Mentions `README` and `docs/plans/x.md`")

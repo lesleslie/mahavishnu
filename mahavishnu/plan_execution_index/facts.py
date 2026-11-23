@@ -71,6 +71,12 @@ class PlanFacts:
     Every field carries a default, so a caller can build a partial
     record; :func:`facts_from_record` is the constructor that fills one
     in from a real record.
+
+    ``repo`` is the **ecosystem manifest's** name for the repository --
+    ``mahavishnu``, ``akosha`` -- not the git remote URL the store
+    carries. The manifest name is the corpus's namespace: it is how a
+    ``blocks_on`` or ``related_plans`` target spells a sibling repo's
+    plan. See :func:`facts_from_record` for why the two differ.
     """
 
     plan_id: str = ""
@@ -151,7 +157,12 @@ def advisory_symbols(body: str) -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
-def facts_from_record(record: Mapping[str, object], body: str) -> PlanFacts:
+def facts_from_record(
+    record: Mapping[str, object],
+    body: str,
+    *,
+    repo: str | None = None,
+) -> PlanFacts:
     """Build one plan's facts from its store record and its body.
 
     ``record`` is the shape the plan index store hands out (a
@@ -161,10 +172,28 @@ def facts_from_record(record: Mapping[str, object], body: str) -> PlanFacts:
 
     The advisory fields are scraped from ``body`` and are never read from
     the record -- they are computed here and never persisted.
+
+    ``repo`` names the repository in the **ecosystem manifest's**
+    vocabulary, and overrides the record's own ``repo`` field. The two
+    are not the same string, and the difference matters:
+
+    - The record's ``repo`` is a git remote URL. It is an *identity
+      input* -- the plan id is derived from it -- so it cannot be
+      changed to a friendlier name without minting new ids for every
+      plan in the fleet.
+    - The corpus names a plan by ``<manifest-repo-name>/<path>``, because
+      that is how a ``blocks_on`` or ``related_plans`` target spells a
+      sibling repo's plan: ``akosha/docs/plans/2026-11-17-....md``.
+
+    So the manifest name is what :attr:`PlanFacts.repo` must carry. A
+    caller that has the manifest in hand passes it; a caller that does
+    not gets the record's URL, which is honest but is not the corpus's
+    namespace -- and a corpus keyed one way while a resolver is given
+    the other makes every target MISSING.
     """
     return PlanFacts(
         plan_id=_as_str(record.get("plan_id")),
-        repo=_as_str(record.get("repo")),
+        repo=repo if repo is not None else _as_str(record.get("repo")),
         path=_as_str(record.get("path")),
         title=_as_str(record.get("title")),
         status=_as_str(record.get("status")),
