@@ -281,7 +281,7 @@ patterns") minus "quick", and "Any insights on error handling?" is
 `search_by_concept`'s example ("Anything about error handling?"). With
 the semantic arm reachable, the detector resolved both to the sibling
 tool — which is exactly the contract
-`tests/unit/test_intent_detection_tools.py:405-408` already pins (the
+`session-buddy/tests/unit/test_intent_detection_tools.py:405-408` already pins (the
 higher-confidence arm wins, the other is offered as an alternative, and
 the result is flagged `disambiguation_needed`). The fixture now uses
 each tool's own pattern and its own vocabulary, and a new
