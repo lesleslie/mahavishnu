@@ -12,7 +12,7 @@ Mahavishnu uses a role-based taxonomy to organize repositories and enable intell
 | **inspector** | Validates code quality and enforces development standards | crackerjack |
 | **builder** | Builds applications and web interfaces | fastblocks |
 | **soothsayer** | Reveals hidden patterns and insights across distributed systems | akosha |
-| **app** | End-user applications with graphical interfaces | mdinject, splashstand |
+| **app** | End-user applications with graphical interfaces | — |
 | **asset** | UI libraries, component collections, and style guides | fastbulma |
 | **foundation** | Foundational utilities, libraries, and shared code | mcp-common |
 | **visualizer** | Creates visual diagrams and documentation | excalidraw-mcp |

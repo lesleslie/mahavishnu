@@ -92,8 +92,8 @@ Hooks must be installed **per-repo** since `.git/hooks/` is repo-local:
 
 ```bash
 # Install on all Bodai repos
-for repo in mahavishnu crackerjack session-buddy akosha oneiric mcp-common mdinject; do
-  mahavishnu index install-hooks /Users/les/Projects/$repo --force
+for repo in mahavishnu crackerjack session-buddy akosha oneiric mcp-common; do
+  mahavishnu index install-hooks ~/Projects/$repo --force
 done
 ```
 
@@ -130,7 +130,6 @@ mahavishnu index repo /path/to/repo --full
 | mahavishnu | ✅ Indexed | 833 |
 | akosha | ✅ Indexed | 145 |
 | mcp-common | ✅ Indexed | 175 |
-| mdinject | ✅ Indexed | 84 |
 | oneiric | ✅ Indexed | 418 |
 | crackerjack | ✅ Indexed | 992 |
 | session-buddy | ✅ Indexed | 541 |

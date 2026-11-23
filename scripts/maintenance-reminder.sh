@@ -33,7 +33,14 @@ echo ""
 
 # Check project file counts
 echo "Project Agent Counts:"
-PROJECTS=("crackerjack" "acb" "session-buddy" "fastblocks" "splashstand")
+# Discover the projects that carry a .claude/agents directory rather
+# than naming them: this script ships in the mahavishnu source
+# distribution, and a private project's name is not public.
+PROJECTS=()
+for candidate in "$HOME"/Projects/*/.claude/agents; do
+  [ -d "$candidate" ] || continue
+  PROJECTS+=("$(basename "$(dirname "$(dirname "$candidate")")")")
+done
 for project in "${PROJECTS[@]}"; do
   PROJECT_DIR="$HOME/Projects/$project"
   if [ -d "$PROJECT_DIR/.claude/agents" ]; then

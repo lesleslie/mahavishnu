@@ -76,6 +76,20 @@ def _role_names(path: Path) -> set[str]:
     return {role["name"] for role in _load(path).get("roles", [])}
 
 
+def _publish_block_repos() -> list[str]:
+    """Every repo that declares a publish block, by name.
+
+    The set is read from the per-machine catalog rather than hardcoded.
+    A tracked list of the private repositories would publish the very
+    names the catalog exists to withhold.
+    """
+    if not ECOSYSTEM_PATH.exists():
+        return []
+    return sorted(
+        repo["name"] for repo in _repos(ECOSYSTEM_PATH) if "publish" in repo
+    )
+
+
 @pytest.mark.unit
 class TestNewServerRegistration:
     """The three new MCP servers must be registered in the canonical manifest."""
@@ -138,8 +152,8 @@ class TestMigrationOutcome:
     def test_entry_count_is_thirty_seven(self) -> None:
         # Bumped 36 → 37 when dhara was added to the canonical manifest (see
         # settings/ecosystem.yaml). Renamed the test method in lockstep.
-        # Bumped 35 → 36 when flowscape was added to the canonical manifest
-        # as a private GitLab repo with a publish block (see
+        # Bumped 35 → 36 when a private GitLab repo was added to the
+        # canonical manifest with a publish block (see
         # settings/ecosystem.yaml). Renamed the test method in lockstep.
         assert len(_repos(ECOSYSTEM_PATH)) == 37, (
             "update pinned count to match current canonical manifest"
@@ -178,13 +192,13 @@ class TestMigrationOutcome:
         }
         assert offenders == {}, f"entries missing required keys: {offenders}"
 
-    # Repos that publish to a private GitLab PyPI registry. The publish block
-    # is read by crackerjack's PublishSettings resolution layer when
-    # BODAI_ECOSYSTEM_CONFIG points at this file. Adding a repo here without
-    # updating the pin below is a contract violation that ships silently.
-    PRIVATE_GITLAB_PUBLISH_REPOS = ("mdinject", "flowscape", "splashstand")
-
-    @pytest.mark.parametrize("repo_name", PRIVATE_GITLAB_PUBLISH_REPOS)
+    # Repos that publish to a private GitLab PyPI registry carry a publish
+    # block, and crackerjack's PublishSettings resolution layer reads it
+    # when BODAI_ECOSYSTEM_CONFIG points at this file. The repos are named
+    # in the per-machine catalog rather than here: naming them in a tracked
+    # file would publish the private repositories the catalog withholds.
+    # Every publish block is checked instead, whichever repo owns it.
+    @pytest.mark.parametrize("repo_name", _publish_block_repos())
     def test_private_gitlab_repos_have_publish_block(self, repo_name: str) -> None:
         entry = next(
             repo for repo in _repos(ECOSYSTEM_PATH) if repo["name"] == repo_name

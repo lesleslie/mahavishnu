@@ -444,7 +444,7 @@ Mahavishnu uses a role-based taxonomy to organize repositories:
 | `manager` | Manages state | session-buddy |
 | `inspector` | Validates quality | crackerjack |
 | `builder` | Builds applications | fastblocks |
-| `app` | End-user apps | mdinject |
+| `app` | End-user apps | — |
 | `asset` | UI libraries | fastbulma |
 | `foundation` | Shared utilities | mcp-common |
 | `visualizer` | Creates diagrams | excalidraw-mcp |

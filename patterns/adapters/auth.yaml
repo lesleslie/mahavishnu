@@ -2,8 +2,7 @@ id: adapters/auth
 name: Auth Adapter
 description: Session-based authentication adapter with JWT tokens.
 version: 1.0.0
-source_repos:
-  - splashstand
+source_repos: []
 tags:
   - auth
   - session

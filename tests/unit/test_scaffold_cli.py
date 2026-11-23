@@ -43,7 +43,7 @@ def patterns_root(tmp_path: Path) -> Path:
         "name": "Navigation",
         "version": "1.0.0",
         "description": "Top navigation component",
-        "source_repos": ["splashstand"],
+        "source_repos": ["example-project"],
         "tags": ["nav", "ui"],
         "depends": [],
         "structure": {"dirs": [], "files": []},
@@ -56,7 +56,7 @@ def patterns_root(tmp_path: Path) -> Path:
         "name": "Admin",
         "version": "1.0.0",
         "description": "Admin panel adapter",
-        "source_repos": ["splashstand"],
+        "source_repos": ["example-project"],
         "tags": ["admin", "db"],
         "depends": [{"id": "scaffolding/project", "version": ">=1.0.0"}],
         "structure": {"dirs": [], "files": []},
@@ -154,7 +154,7 @@ class TestPatternsShow:
             assert "Name:        Navigation" in result.output
             assert "Version:     1.0.0" in result.output
             assert "Description: Top navigation component" in result.output
-            assert "splashstand" in result.output
+            assert "example-project" in result.output
             assert "Tags:" in result.output
 
     def test_show_pattern_with_dependencies(self, patterns_root: Path) -> None:
@@ -254,16 +254,21 @@ class TestPatternsSearch:
             assert result.exit_code == 0
             assert "No patterns matching" in result.output
 
-    def test_search_with_source_repos_filter(
-        self, real_library: PatternLibrary
-    ) -> None:
-        """--source-repos filters by source_repos containing the value."""
-        with patch(
-            "mahavishnu.cli.scaffold_cli._get_library", return_value=real_library
-        ):
+    def test_search_with_source_repos_filter(self, patterns_root: Path) -> None:
+        """--source-repos filters by source_repos containing the value.
+
+        The fixture patterns carry a known source, so the filter is
+        exercised without depending on the tracked patterns' provenance --
+        a pattern's source repo is not public information.
+        """
+        with patch("mahavishnu.cli.scaffold_cli._get_library") as get_lib:
+            lib = PatternLibrary(patterns_root)
+            lib.load_all()
+            get_lib.return_value = lib
+
             result = runner.invoke(
                 app,
-                ["patterns", "search", "admin", "--source-repos", "splashstand"],
+                ["patterns", "search", "admin", "--source-repos", "example-project"],
             )
             assert result.exit_code == 0
             assert "Found" in result.output

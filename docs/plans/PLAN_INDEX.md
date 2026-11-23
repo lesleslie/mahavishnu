@@ -399,6 +399,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
+| [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `active` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `active` | `implementation` |  | `dependency-management` | Python 3.15 migration |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
@@ -640,7 +641,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (211 entries)
+### `plan` (212 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -653,9 +654,9 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 75 | 6 | 2 | 22 | **111** |
-| `implementation` | 7 | 14 | 6 | 6 | 30 | **63** |
+| `implementation` | 7 | 15 | 6 | 6 | 30 | **64** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 12 | **12** |
 
-| **Total** | **13** | **89** | **12** | **8** | **99** | **221** |
+| **Total** | **13** | **90** | **12** | **8** | **99** | **222** |

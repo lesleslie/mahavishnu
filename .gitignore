@@ -121,6 +121,10 @@ Thumbs.db
 settings/local.yaml
 settings/ecosystem.yaml
 settings/registry_metadata.local.yaml
+# Per-machine worker overlay. Ignored so it can never be committed: the
+# file exists to carry workers for private projects, and the mahavishnu
+# package publishes to PyPI.
+settings/workers.local.yaml
 .envrc.local
 
 # ============================================================================
@@ -374,6 +378,7 @@ test-results/
 settings/local.yaml
 settings/ecosystem.yaml
 settings/registry_metadata.local.yaml
+settings/workers.local.yaml
 
 # Editor / pre-edit backups (foo.py.backup, foo.py.backup.json)
 *.backup

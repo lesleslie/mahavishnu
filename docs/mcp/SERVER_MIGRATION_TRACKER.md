@@ -52,11 +52,12 @@ source of truth for the repo list.
 |---|---|---|---|---|
 | mcp-common | `mcp-common/` | done | bdbdcb4 (2026-09-26) | Phase 1 — `mcp_common.server.launcher.launch()` + `load_secrets` / `warm_settings_feed` / `run_with_uvicorn_config` helpers + `tests/server/test_launcher.py` (TDD) + `docs/mcp/launcher-cookbook.md` + signal-handling smoke (REQ-014) |
 
-## Standalone MCP servers (defer-to-cookbook, 20)
+## Standalone MCP servers (defer-to-cookbook, 19)
 
 Authoritative source: `settings/ecosystem.yaml` (`mcp: 3rd-party` entries that are NOT
-Core or foundation). BODAI_REPO_REGISTRY's standalone MCP table adds `splashstand`
-(`mcp: 3rd-party` in ecosystem.yaml BUT `mcp: native` per registry) as a special row.
+Core or foundation). A repo whose transport is not FastMCP is tracked separately
+as a special row; the private repositories that hold those transports are
+recorded in the per-machine catalog, not here.
 
 | repo | path | status | migrated_at_commit | notes |
 |---|---|---|---|---|
@@ -79,9 +80,8 @@ Core or foundation). BODAI_REPO_REGISTRY's standalone MCP table adds `splashstan
 | synxis-crs-mcp | `synxis-crs-mcp/` | planned-cookbook | — | Phase 5b |
 | synxis-pms-mcp | `synxis-pms-mcp/` | planned-cookbook | — | Phase 5b |
 | unifi-mcp | `unifi-mcp/` | planned-cookbook | — | Phase 5b |
-| **splashstand** | `splashstand/` | **special** | — | `mcp: 3rd-party` per `settings/ecosystem.yaml`; BODAI_REPO_REGISTRY flags as a non-FastMCP transport (`mcp: native` per the architecture review's note). Needs separate discovery subtask before per-server cookbook migration. **Do not** migrate via cookbook until transport investigation completes |
 
-## Out-of-scope (~10)
+## Out-of-scope (~8)
 
 These repos do not adopt `mcp_common.server.launcher` because they are: not MCP servers,
 desktop applications, Swift-only clients, libraries without MCP servers, or the meta-project.
@@ -95,8 +95,6 @@ desktop applications, Swift-only clients, libraries without MCP servers, or the 
 | jinja2-async-environment | `jinja2-async-environment/` | out-of-scope | fastblocks transitive library; no MCP server |
 | jinja2-inflection | `jinja2-inflection/` | out-of-scope | fastblocks transitive library; no MCP server |
 | starlette-async-jinja | `starlette-async-jinja/` | out-of-scope | fastblocks transitive library; no MCP server |
-| flowscape | `flowscape/` | out-of-scope | Desktop application; no MCP server |
-| mdinject | `mdinject/` | out-of-scope | PySide6 desktop app. **Not Core** — clarified by user 2026-09-26 (per Phase 3 architecture-review correction). May expose `mdinject-mcp` later, which would be a separate per-server cookbook migration |
 | swiftui-ipc-client | `swiftui-ipc-client/` | out-of-scope | Swift Package Manager client (Unix Domain Socket / JSON-RPC 2.0). Not Python; not an MCP server |
 
 ## How to update this tracker
@@ -110,7 +108,7 @@ When a per-server PR lands:
 When starting a migration:
 
 1. Change `status` from `todo` / `planned-cookbook` to `in-progress`.
-1. Append the planned commit ID placeholder (e.g. `2.5a` or `5b.splashstand-discovery`).
+1. Append the planned commit ID placeholder (e.g. `2.5a` or `5b.discovery`).
 
 When the transport is non-FastMCP and the cookbook does not apply:
 

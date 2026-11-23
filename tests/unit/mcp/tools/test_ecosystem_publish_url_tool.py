@@ -39,11 +39,11 @@ def ecosystem_yaml(tmp_path: Path) -> Path:
     p.write_text(
         """\
 repos:
-  - name: mdinject
-    package: mdinject
-    path: /Users/les/Projects/mdinject
+  - name: example-project
+    package: example-project
+    path: /Users/les/Projects/example-project
     publish:
-      url: https://gitlab.com/api/v4/projects/77841268/packages/pypi/upload
+      url: https://gitlab.com/api/v4/projects/12345/packages/pypi/upload
       token_env: GITLAB_PERSONAL_ACCESS_TOKEN
   - name: crackerjack
     package: crackerjack
@@ -125,16 +125,15 @@ class TestLoadPublishUrl:
         ecosystem_env: None,
         ecosystem_yaml: Path,
     ) -> None:
-        repo_path = str(Path("/Users/les/Projects/mdinject"))
+        repo_path = str(Path("/Users/les/Projects/example-project"))
         # When the path resolves identically, the entry matches.
         # We use the actual entry path so resolve() yields equality.
         actual = _load_publish_url(repo_path)
-        # The path /Users/les/Projects/mdinject resolves to whatever
-        # the local cwd says; if mdinject doesn't exist locally the
-        # test isn't valid. So compare against the yaml's stored path
-        # instead.
+        # The path resolves to whatever the local cwd says; if the
+        # project doesn't exist locally the test isn't valid. So
+        # compare against the yaml's stored path instead.
         assert (
-            actual == "https://gitlab.com/api/v4/projects/77841268/packages/pypi/upload"
+            actual == "https://gitlab.com/api/v4/projects/12345/packages/pypi/upload"
         )
 
     def test_returns_none_for_unmatched_repo(
@@ -162,7 +161,7 @@ class TestLoadPublishUrl:
         defaults to public PyPI)."""
         monkeypatch.delenv("MAHAVISHNU_ECOSYSTEM_PATH", raising=False)
         monkeypatch.chdir(tmp_path)  # tmp_path has no settings/ecosystem.yaml
-        assert _load_publish_url("/Users/les/Projects/mdinject") is None
+        assert _load_publish_url("/Users/les/Projects/example-project") is None
 
     def test_returns_none_on_malformed_yaml(
         self,
@@ -174,7 +173,7 @@ class TestLoadPublishUrl:
         bad = tmp_path / "ecosystem.yaml"
         bad.write_text(":\n  - this is: invalid: yaml: [")
         monkeypatch.setenv("MAHAVISHNU_ECOSYSTEM_PATH", str(bad))
-        assert _load_publish_url("/Users/les/Projects/mdinject") is None
+        assert _load_publish_url("/Users/les/Projects/example-project") is None
 
     def test_returns_none_when_repos_field_missing(
         self,
@@ -186,7 +185,7 @@ class TestLoadPublishUrl:
         no_repos = tmp_path / "ecosystem.yaml"
         no_repos.write_text("settings:\n  log_level: INFO\n")
         monkeypatch.setenv("MAHAVISHNU_ECOSYSTEM_PATH", str(no_repos))
-        assert _load_publish_url("/Users/les/Projects/mdinject") is None
+        assert _load_publish_url("/Users/les/Projects/example-project") is None
 
     def test_path_match_is_resolved_both_sides(
         self,

@@ -197,7 +197,6 @@ class TestWorkerRegistry:
             "application-gimp",
             "application-inkscape",
             "application-blender",
-            "application-mdinject",
             "application-vscode",
             "application-penpot",
             "application-grafana",

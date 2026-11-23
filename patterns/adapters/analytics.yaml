@@ -2,8 +2,7 @@ id: adapters/analytics
 name: Analytics Adapter
 description: Analytics tracking adapter for page views and events.
 version: 1.0.0
-source_repos:
-  - splashstand
+source_repos: []
 tags:
   - analytics
   - tracking

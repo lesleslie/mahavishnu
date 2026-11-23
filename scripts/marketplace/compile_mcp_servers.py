@@ -9,15 +9,25 @@ from pathlib import Path
 import re
 from typing import Any
 
-# Active projects with .mcp.json files
-ACTIVE_PROJECTS = [
-    "acb",
-    "crackerjack",
-    "fastblocks",
-    "splashstand",
-]
-
 PROJECTS_DIR = Path.home() / "Projects"
+
+
+def _active_projects() -> list[str]:
+    """The projects that carry a ``.mcp.json``, discovered rather than listed.
+
+    The list used to be hardcoded, which put private project names in a
+    published file. Discovery is also more correct: a project that gains
+    a ``.mcp.json`` is picked up without an edit here.
+    """
+    if not PROJECTS_DIR.is_dir():
+        return []
+    return sorted(
+        path.name
+        for path in PROJECTS_DIR.iterdir()
+        if path.is_dir()
+        and not path.name.startswith(".")
+        and (path / ".mcp.json").is_file()
+    )
 
 
 def parse_version(version_str: str | None) -> tuple[int, ...]:
@@ -87,7 +97,7 @@ def compile_mcp_servers() -> dict[str, dict[str, Any]]:
     servers_map: dict[str, list[tuple[dict[str, Any], str]]] = {}
 
     # Read all .mcp.json files
-    for project in ACTIVE_PROJECTS:
+    for project in _active_projects():
         mcp_file = PROJECTS_DIR / project / ".mcp.json"
         if not mcp_file.exists():
             print(f"⚠️  {project}/.mcp.json not found")

@@ -2,8 +2,7 @@ id: adapters/admin
 name: Admin Adapter
 description: SQL admin panel adapter for database management.
 version: 1.0.0
-source_repos:
-  - splashstand
+source_repos: []
 tags:
   - admin
   - sqladmin

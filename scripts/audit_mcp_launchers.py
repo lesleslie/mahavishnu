@@ -67,31 +67,10 @@ CORE_REPOS: tuple[str, ...] = (
 )
 FOUNDATION_REPO: str = "mcp-common"
 
-# Per plan §4 - special case: splashstand is mcp:native in ecosystem.yaml (not
-# mcp:3rd-party) — needs separate investigation per architecture council's note
-# that some servers use non-FastMCP transport.
-SPECIAL_CASE_REPO: str = "splashstand"
-
 # Per registry "Excluded from scope": docs-only, no pyproject.toml, marked for
 # removal from ecosystem.yaml on 2026-09-09 but still present. Skip from the
 # standalone-MCP count to match the plan's 19-named-server list.
 EXCLUDED_FROM_STANDALONE: frozenset[str] = frozenset({"www-mcp-servers"})
-
-# Repo paths documented in the plan's §4 as out-of-scope. Used to label
-# excluded rows in the footer summary.
-OUT_OF_SCOPE_REPOS: frozenset[str] = frozenset(
-    {
-        "bodai",
-        "fastblocks",
-        "fastblocks-ui",
-        "jinja2-async-environment",
-        "jinja2-custom-delimiters",
-        "jinja2-inflection",
-        "starlette-async-jinja",
-        "flowscape",
-        "mdinject",
-    }
-)
 
 # Detection probes per the plan's audit-table heuristics. All patterns are
 # substring matches; we don't use a real regex engine to keep behavior
@@ -475,10 +454,24 @@ def _classify_transport(hits: list[str]) -> str:
     return "unknown (entry file present but no transport kwarg detected)"
 
 
+def _native_transport_repos(ecosystem: dict[str, dict[str, Any]]) -> set[str]:
+    """The repos whose ecosystem entry declares a native (non-FastMCP) transport.
+
+    The set is read from the per-machine catalog rather than named here.
+    The catalog is gitignored and this script ships in the ``mahavishnu``
+    source distribution, so a private project's name is not something a
+    tracked file may carry.
+    """
+    return {
+        name for name, entry in ecosystem.items() if entry.get("mcp") == "native"
+    }
+
+
 def _classify_migration_status(
     repo: str,
     entry_point: str,
     hits: dict[str, list[str]],
+    native_repos: set[str],
 ) -> str:
     """Per plan §5 Phase 3 + Phase 4a/4b.
 
@@ -495,7 +488,7 @@ def _classify_migration_status(
     if "Phase 1" in entry_point:
         return "done"
 
-    if repo == SPECIAL_CASE_REPO:
+    if repo in native_repos:
         return "out-of-scope (mcp: native - separate investigation)"
 
     if repo == FOUNDATION_REPO:
@@ -518,6 +511,7 @@ def _build_record(
     candidates: list[ProbeCandidate],
     hits: dict[str, list[str]],
     notes: list[str],
+    native_repos: set[str],
 ) -> RepoRecord:
     """Compose one row of the audit output."""
     entry_point = _classify_entry_point(repo, candidates)
@@ -528,7 +522,9 @@ def _build_record(
         health_route=_classify_health_route(hits["health_route"]),
         secrets_loader=_classify_secrets_loader(hits["secrets_loader"]),
         transport=_classify_transport(hits["transport_http"]),
-        migration_status=_classify_migration_status(repo, entry_point, hits),
+        migration_status=_classify_migration_status(
+            repo, entry_point, hits, native_repos
+        ),
         notes=notes,
     )
 
@@ -544,7 +540,8 @@ def _gather_audit_set(
     - mcp-common (foundation)
     - 19 standalone MCP servers (mcp:3rd-party in ecosystem.yaml, excluding
       www-mcp-servers per registry's "Excluded from scope")
-    - splashstand (mcp:native, special case per plan §4)
+    - the native-transport repos (mcp:native), read from the per-machine
+      catalog
     """
     notes_by_repo: dict[str, list[str]] = {}
 
@@ -562,8 +559,11 @@ def _gather_audit_set(
                 continue
             notes_by_repo.setdefault(repo_name, [])
 
-    # Special case: splashstand.
-    notes_by_repo.setdefault(SPECIAL_CASE_REPO, ["mcp: native in ecosystem.yaml"])
+    # Special case: a native (non-FastMCP) transport. Read from the
+    # per-machine catalog, so the private repos that hold one are not
+    # named in a tracked file.
+    for repo_name in _native_transport_repos(ecosystem):
+        notes_by_repo.setdefault(repo_name, ["mcp: native in ecosystem.yaml"])
 
     # Build (name, path, notes) tuples. Use ecosystem.yaml as authoritative
     # for paths (registry cross-checked).
@@ -581,7 +581,13 @@ def _gather_audit_set(
     return out
 
 
-def _audit_repo(repo: str, path_str: str, notes: list[str], root: Path) -> RepoRecord:
+def _audit_repo(
+    repo: str,
+    path_str: str,
+    notes: list[str],
+    root: Path,
+    native_repos: set[str],
+) -> RepoRecord:
     """Probe one repo and build its audit row.
 
     The repo is probed at its absolute location; the emitted row shows the
@@ -595,7 +601,7 @@ def _audit_repo(repo: str, path_str: str, notes: list[str], root: Path) -> RepoR
     # the registry publishes it, so the tracker's cells can be pasted
     # straight from this output.
     display_path = render_repo_path(path_str, root) if path_str else ""
-    return _build_record(repo, display_path, candidates, hits, notes)
+    return _build_record(repo, display_path, candidates, hits, notes, native_repos)
 
 
 def _render_markdown_table(records: list[RepoRecord]) -> str:
@@ -634,7 +640,7 @@ def _render_footer(
     """Summary footer matching the task's expected shape."""
     return (
         f"\n\nTotal: {len(records)} audited "
-        "(5 Core + mcp-common + 19 standalone MCP + splashstand special case)\n"
+        "(5 Core + mcp-common + 19 standalone MCP + native-transport rows)\n"
         f"Out-of-scope: {', '.join(out_of_scope_repos)}\n"
     )
 
@@ -662,6 +668,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ecosystem = _load_ecosystem(args.ecosystem)
     registry_paths = _parse_registry_paths(args.registry)
+    native_repos = _native_transport_repos(ecosystem)
 
     root = resolve_projects_root(args.registry.resolve().parent)
     audit_set = _gather_audit_set(ecosystem, registry_paths)
@@ -679,7 +686,7 @@ def main(argv: list[str] | None = None) -> int:
 
     records: list[RepoRecord] = []
     for repo, path, notes in audit_set:
-        records.append(_audit_repo(repo, path, notes, root))
+        records.append(_audit_repo(repo, path, notes, root, native_repos))
 
     if args.json:
         json.dump(

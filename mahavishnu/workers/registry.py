@@ -18,9 +18,14 @@ Capability-driven lookup (added in Task 2.5):
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import yaml
 
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
 
@@ -172,6 +177,74 @@ PROMPT_ENV_VAR = "MAHAVISHNU_PROMPT"
 #: the CLI starts. The content still never reaches a shell as text: it is
 #: captured by command substitution into a variable and expanded quoted.
 PROMPT_FILE_ENV_VAR = "MAHAVISHNU_PROMPT_FILE"
+
+
+#: Environment variable overriding the per-machine worker overlay path.
+LOCAL_WORKERS_ENV_VAR = "MAHAVISHNU_LOCAL_WORKERS"
+
+#: Per-machine worker overlay.
+#:
+#: The tracked registry below ships in the ``mahavishnu`` source
+#: distribution, so it carries the public fleet only. A worker for a
+#: private project belongs in this gitignored file instead: the project
+#: name then stays on the operator's machine rather than reaching every
+#: install.
+LOCAL_WORKERS_PATH = Path(
+    os.environ.get(LOCAL_WORKERS_ENV_VAR)
+    or Path(__file__).resolve().parents[2] / "settings" / "workers.local.yaml"
+)
+
+
+def _worker_config_from_mapping(raw: dict[str, Any]) -> WorkerConfig:
+    """Build a :class:`WorkerConfig` from a plain mapping.
+
+    The mapping uses the field names of :class:`WorkerConfig` verbatim, so
+    the overlay file reads like the registry it extends. The three enum
+    fields take their lowercase value.
+
+    Raises:
+        ValueError: If the mapping names a field the registry does not
+            have, or a value the registry cannot represent.
+    """
+    known = {field.name for field in dataclasses.fields(WorkerConfig)}
+    unknown = sorted(set(raw) - known)
+    if unknown:
+        raise ValueError(
+            f"unknown worker field(s) {unknown}; expected a subset of {sorted(known)}"
+        )
+    values = dict(raw)
+    values["category"] = WorkerCategory(values["category"])
+    values["auth_kind"] = AuthKind(values["auth_kind"])
+    values["runtime_kind"] = RuntimeKind(values["runtime_kind"])
+    return WorkerConfig(**values)
+
+
+def _load_local_workers(path: Path = LOCAL_WORKERS_PATH) -> dict[str, WorkerConfig]:
+    """Worker entries declared in the per-machine overlay file.
+
+    A missing file is not an error: a machine with no private workers
+    simply has no overlay.
+
+    Args:
+        path: The overlay file to read.
+
+    Returns:
+        The overlay's worker entries, keyed by worker type.
+
+    Raises:
+        ValueError: If an entry names a field the registry does not have.
+            A malformed overlay fails loudly rather than silently dropping
+            a worker the operator asked for.
+    """
+    if not path.is_file():
+        return {}
+    data = yaml.safe_load(path.read_text()) or {}
+    entries: dict[str, WorkerConfig] = {}
+    for raw in data.get("workers") or []:
+        config = _worker_config_from_mapping(raw)
+        entries[config.worker_type] = config
+    return entries
+
 
 
 # Worker type registry - all available workers
@@ -625,20 +698,6 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         one_shot=False,
         endpoint=None,
     ),
-    "application-mdinject": WorkerConfig(
-        name="MDInject",
-        worker_type="application-mdinject",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Markdown prompt injection and management via MCP server",
-        mcp_server="mdinject",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
     "application-vscode": WorkerConfig(
         name="VS Code",
         worker_type="application-vscode",
@@ -879,6 +938,12 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         endpoint=None,  # credential resolved from a2a.agents[*].api_key settings
     ),
 }
+
+
+# The per-machine overlay is merged in here. An overlay worker replaces a tracked
+# entry of the same type, so an operator can also adjust a public worker on their
+# own machine.
+WORKER_REGISTRY.update(_load_local_workers())
 
 
 def get_worker_config(worker_type: str) -> WorkerConfig | None:

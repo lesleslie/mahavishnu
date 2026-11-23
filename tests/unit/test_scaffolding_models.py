@@ -84,7 +84,7 @@ class TestPattern:
             name="Auth Adapter",
             description="Session-based auth",
             version="1.0.0",
-            source_repos=["splashstand"],
+            source_repos=["example-project"],
             tags=["auth", "session"],
             structure={
                 "dirs": [

@@ -2,8 +2,7 @@ id: composite/pwa-app
 name: PWA Application
 description: Progressive Web App with service worker, manifest, and offline support.
 version: 1.0.0
-source_repos:
-  - splashstand
+source_repos: []
 tags:
   - pwa
   - composite
