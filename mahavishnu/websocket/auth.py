@@ -16,7 +16,11 @@ logger = logging.getLogger(__name__)
 
 # Get JWT secret from environment - REQUIRED in production
 # No default for security - must be explicitly set
-_DEFAULT_DEV_SECRET = "dev-secret-change-in-production"
+# req: REQ-GREENBASE-005 — PyJWT refuses to sign or verify with an HMAC
+# key shorter than the SHA256 digest size (32 bytes) and raises
+# ``InsecureKeyLengthWarning``. The default dev secret is therefore at
+# least 32 bytes long.
+_DEFAULT_DEV_SECRET = "dev-secret-change-in-production-now"
 JWT_SECRET = os.getenv("MAHAVISHNU_JWT_SECRET", _DEFAULT_DEV_SECRET)
 
 # Get token expiry from environment (default: 1 hour)
@@ -47,7 +51,7 @@ def get_authenticator() -> WebSocketAuthenticator | None:
         logger.info("WebSocket authentication disabled (development mode)")
         return None
 
-    if JWT_SECRET == "dev-secret-change-in-production":
+    if JWT_SECRET == "dev-secret-change-in-production-now":
         logger.warning(
             "Using default JWT secret - please set MAHAVISHNU_JWT_SECRET "
             "environment variable in production"
