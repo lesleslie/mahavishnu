@@ -652,6 +652,60 @@ semantic path is degraded. The stub stays async (it matches the real
 coroutine the sync scorer cannot await, and the docstring now records
 why the stub must not be made synchronous.
 
+### 4.24 The measurement caught a regression the earlier legs could not
+
+The first leg of the final sequential measurement turned mcp-common
+**red** — four failures in `tests/unit/test_websocket_tls.py`, the file
+this session's own certificate fix had been sitting next to.
+
+The earlier legs had all shown mcp-common green, so this looked like new
+damage. It was not: it was a defect that had been there the whole time,
+in a file the earlier legs never exercised, and that the earlier
+measurement could not have found.
+
+`tests/unit/test_websocket_tls.py` already existed, with seventeen
+tests, and its `_FakeCertificate` double modelled the certificate API
+this way:
+
+```python
+self.not_valid_before = not_valid_before   # aware datetime
+self.not_valid_after = not_valid_after     # aware datetime
+```
+
+Real `cryptography` does not do that. Since 42 it returns a **naive**
+datetime from the deprecated `not_valid_before`/`not_valid_after` and an
+**aware** one from `not_valid_before_utc`/`not_valid_after_utc`. The
+double modelled only the deprecated pair, and gave it values the real
+API never returns.
+
+That is why the double passed before the fix and failed after it. Before,
+the product compared `datetime.now(UTC)` with `cert.not_valid_after` —
+the double's aware value — and the comparison worked. The real bug was
+invisible: against a real certificate that property is naive, so the same
+comparison raised `TypeError` and every certificate was reported invalid.
+
+After the fix, the product reads `cert.not_valid_after_utc`. The double
+had no such attribute, the handler turned the `AttributeError` into
+"Failed to validate certificate", and all four tests that assert a
+certificate validates failed.
+
+The double now models both properties the way `cryptography` does —
+naive from the deprecated pair, aware from the `_utc` pair. No assertion
+changed. The lesson is the one this plan keeps re-learning: **a test
+double that does not model the real API cannot exercise a fix that moves
+onto the real API**, and the only way to find that out is to run the
+suite that contains it.
+
+A second finding came out of the same review, in a different repo.
+`crackerjack/managers/hook_manager.py` wrapped its whole orchestration
+branch in `try: ... except RuntimeError:` — the `except` was meant to
+catch the `asyncio.get_running_loop()` probe failing, but it also caught
+any `RuntimeError` the orchestrated run itself raised. The fallback then
+called `asyncio.run` in a thread that already runs a loop, which raises
+*"asyncio.run() cannot be called from a running event loop"*, masking
+the original error and orphaning a second coroutine. The `except` now
+covers the probe alone, at all three sites.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
