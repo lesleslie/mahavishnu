@@ -195,8 +195,8 @@ that owns the code.
    Use the shape already in the fleet:
    - source: a comment on the function or constant that implements it;
    - test: a comment on the test that proves it.
-   Prefer the **test** site where one exists, because the test is the
-   evidence and the source comment is the claim.
+     Prefer the **test** site where one exists, because the test is the
+     evidence and the source comment is the claim.
 2. `session-buddy` carries 5 of the 10. They belong together:
    - `REQ-TASKLINK-002..005` → the `tasks_link_workflow` implementation
      and its tests;
@@ -351,8 +351,7 @@ I write so this requirement is verifiable?" without opening the script.
   every plan author and by the plan-index tooling.
 - **Returns to / updates**: the contract document, and the module
   docstring of `scripts/audit_requirements.py` that cites it.
-- **Demonstrable by**: `grep -n 'implementation_repo'
-  docs/decisions/wire-up-contract.md` returns the new section.
+- **Demonstrable by**: `grep -n 'implementation_repo' docs/decisions/wire-up-contract.md` returns the new section.
 - **Rollback signal**: none. A documentation-only deliverable — the
   absence of the section is the signal, and the audit's `unstamped`
   bucket is what it prevents.
@@ -361,7 +360,7 @@ I write so this requirement is verifiable?" without opening the script.
 ## 6. Required Code Changes
 
 - [ ] `session-buddy` — 5 markers (`REQ-TASKLINK-002..005`,
-      `REQ-FLEETHOOK-001`, `-005`, `-006`)
+  `REQ-FLEETHOOK-001`, `-005`, `-006`)
 - [ ] `mcp-common` — 1 marker (`REQ-MCPTD-004`)
 - [ ] `akosha` — 1 marker (`REQ-MCPTD-006`)
 - [ ] `bodai` — 1 marker (`REQ-FLEETHOOK-004`)

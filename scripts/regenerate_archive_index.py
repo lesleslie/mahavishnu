@@ -50,7 +50,9 @@ if str(REPO_ROOT) not in sys.path:
 # The plan index already owns a line-anchored frontmatter parser, and
 # getting it subtly different is how a corpus ends up with two readings
 # of the same file. Reuse it.
-from scripts.regenerate_plan_index import extract_frontmatter as extract_frontmatter_shared  # noqa: E402
+from scripts.regenerate_plan_index import (
+    extract_frontmatter as extract_frontmatter_shared,
+)
 
 # Archive directories, in the order they appear in the index. Each entry
 # is (path relative to docs/, human label, lifecycle).
@@ -68,7 +70,11 @@ ARCHIVE_DIRS: tuple[tuple[str, str, str], ...] = (
     ("plans/.archive", "Plans (`docs/plans/.archive/`)", "plans-archive-policy"),
     ("specs/.archive", "Specs (`docs/specs/.archive/`)", "spec-frontmatter"),
     ("adr/.archive", "ADRs (`docs/adr/.archive/`)", "adr-lifecycle"),
-    ("decisions/.archive", "Decisions (`docs/decisions/.archive/`)", "decision-frontmatter"),
+    (
+        "decisions/.archive",
+        "Decisions (`docs/decisions/.archive/`)",
+        "decision-frontmatter",
+    ),
     (
         "followups/.archive",
         "Follow-ups (`docs/followups/.archive/`)",
@@ -174,10 +180,16 @@ def collect() -> list[dict[str, Any]]:
                     "link": path.relative_to(DOCS_DIR).as_posix(),
                     "title": _title(meta, path),
                     "status": status if isinstance(status, str) else "",
-                    "role": meta.get("role") if isinstance(meta.get("role"), str) else "",
-                    "kind": meta.get("kind") if isinstance(meta.get("kind"), str) else "plan",
+                    "role": meta.get("role")
+                    if isinstance(meta.get("role"), str)
+                    else "",
+                    "kind": meta.get("kind")
+                    if isinstance(meta.get("kind"), str)
+                    else "plan",
                     "date": _date_str(meta.get("date")),
-                    "topic": meta.get("topic") if isinstance(meta.get("topic"), str) else "",
+                    "topic": meta.get("topic")
+                    if isinstance(meta.get("topic"), str)
+                    else "",
                     "superseded_by": (
                         meta.get("superseded_by")
                         if isinstance(meta.get("superseded_by"), str)
@@ -212,9 +224,7 @@ def render(rows: list[dict[str, Any]]) -> str:
     # one.
     governed = [r for r in rows if r["lifecycle"] == POLICY_LIFECYCLE]
     off_vocabulary = [
-        r
-        for r in governed
-        if r["status"] and r["status"] not in STATUS_VOCABULARY
+        r for r in governed if r["status"] and r["status"] not in STATUS_VOCABULARY
     ]
     drafts = [r for r in governed if r["status"] == "draft"]
     gate_violations = [
@@ -233,7 +243,7 @@ def render(rows: list[dict[str, Any]]) -> str:
         "last_reviewed: " + date.today().isoformat(),
         "superseded_by: null",
         "topic: archive-index",
-        "title: \"Archive Index — every archived document in this repo\"",
+        'title: "Archive Index — every archived document in this repo"',
         "---",
         "",
         "# Archive Index",

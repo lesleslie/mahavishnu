@@ -132,7 +132,7 @@ alone.
 >
 > NOTE: the original 2026-10-12 table claimed 181 in-scope errors; the
 > 2026-10-13 re-measurement showed 427; the 2026-11-22 re-measurement shows
-> 450. The 181 figure was an estimate that undercounted by 2.4x. The 8
+> 450\. The 181 figure was an estimate that undercounted by 2.4x. The 8
 > phases still cover the same 8 rules in the same order; the per-phase
 > deltas are larger.
 >

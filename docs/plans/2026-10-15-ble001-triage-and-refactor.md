@@ -43,8 +43,7 @@ title: "BLE001 Triage and Per-Site Refactor — close the coverage gap behind th
 > Phase 3's `TICKET-` justification gate is unbuilt in both `crackerjack`
 > and this repo.
 >
-> **Measured 2026-11-22**, by `grep -rhoE 'noqa: BLE001.*' --include='*.py'
-> mahavishnu/`: 720 total. 637 use the `, RUF100` form, of which 2 carry a
+> **Measured 2026-11-22**, by `grep -rhoE 'noqa: BLE001.*' --include='*.py' mahavishnu/`: 720 total. 637 use the `, RUF100` form, of which 2 carry a
 > rationale; 83 use the plain form, of which 2 carry a rationale. So the
 > RUF100 self-defence covers 637 of 720 sites and the 83 plain-form sites
 > are exposed to an isolated `ruff check --select RUF100 --fix` run.
@@ -266,6 +265,7 @@ Categorization rules:
 > having no contract at all. Either adopt the tree's free-text form, or
 > migrate the 42 sites that do carry text to a fixed vocabulary — but do
 > not start the triage with a vocabulary that has no referent.
+
 - **Refactor** if the except is in a function whose purpose is
   specific (e.g., a `pyautogui` wrapper should enumerate the
   pyautogui-specific exceptions). The replacement must be one of:

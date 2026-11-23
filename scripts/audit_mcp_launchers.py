@@ -462,9 +462,7 @@ def _native_transport_repos(ecosystem: dict[str, dict[str, Any]]) -> set[str]:
     source distribution, so a private project's name is not something a
     tracked file may carry.
     """
-    return {
-        name for name, entry in ecosystem.items() if entry.get("mcp") == "native"
-    }
+    return {name for name, entry in ecosystem.items() if entry.get("mcp") == "native"}
 
 
 def _classify_migration_status(

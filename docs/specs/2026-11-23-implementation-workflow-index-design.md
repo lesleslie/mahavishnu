@@ -4,7 +4,7 @@ role: canonical
 kind: spec
 date: 2026-11-23
 last_reviewed: 2026-11-23
-superseded_by: null
+superseded_by:
 topic: implementation-workflow-index
 title: "Implementation Workflow Index — Advisory ranking for active and partial plans"
 ---
@@ -100,9 +100,7 @@ one owner. It is two things with two owners, and the boundary matters.
 
 ### L1 — Plan facts (Mahavishnu, `mahavishnu/plan_index/`)
 
-Extend, do not rebuild. `PlanRecord` already carries `plan_id, path, title,
-status, role, topic, date, last_reviewed, superseded_by, blocks_on, sha, repo,
-lifecycle_state, updated_at_ms`.
+Extend, do not rebuild. `PlanRecord` already carries `plan_id, path, title, status, role, topic, date, last_reviewed, superseded_by, blocks_on, sha, repo, lifecycle_state, updated_at_ms`.
 
 Additions:
 

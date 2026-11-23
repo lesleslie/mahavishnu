@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-23
@@ -21,6 +21,9 @@ requirements:
   - id: REQ-DOCRELOC-005
     title: "The generated indexes agree with the tree after relocation"
     implementation_repo: mahavishnu
+  - id: REQ-PRIVSCRUB-007
+    title: "A public repository carries no name of a repository that exists on one machine only"
+    implementation_repo: fastblocks
 ---
 
 # Private Product Doc Relocation
@@ -74,6 +77,9 @@ the product repository's documentation pointers resolve.
    tracked plan that carries it.
 6. Repair every pointer the move breaks, in both directions.
 7. Tighten the leak guard so the relocated paths cannot be re-populated.
+8. Remove every hardcoded one-machine project name from the live
+   source, live tests and live documentation of the public
+   repositories, and guard each against reintroduction.
 
 ## 3. Non-goals
 
@@ -320,21 +326,60 @@ history, which is why the enumeration in §6 survives it. Two changes:
    workflow files are staged for deletion there. The relocation must not
    disturb them.
 
-## 11. Open decisions for the operator
+## 11. Decisions taken
 
-1. **Does the product's implementation plan and design specification
-   become tracked files in the product repository?** This plan says
-   yes, on clean-room audit-trail grounds. The counter-argument is
-   size — the specification is roughly a hundred kilobytes — and the
-   fact that the product repository may later gain contributors who
-   should not read the full design.
-2. **Does the fleet principle survive in the public repository at all,
-   or does the product repository keep it?** This plan says a short
-   name-free record survives, because the principle applies to any
-   consumer-side integration and the fleet needs it. The alternative is
-   to let the distinction live only with the product.
-3. **Is the CHANGELOG's naming accepted for good?** It is one of the two
-   remaining dated records. Rewriting a changelog would make the record
-   false, so this plan proposes accepting it — but it is the operator's
-   call whether to accept it or to leave the name in place and widen the
-   allowlist to cover the dated plans as well.
+The operator settled the three open questions on 2026-11-23.
+
+1. **The product's implementation plan and design specification become
+   tracked files in the product repository.** On clean-room audit-trail
+   grounds: a specification unreachable from any clone is a hole in the
+   trail whose stated purpose is to be reviewable.
+2. **The fleet principle survives in the public repository** as a short
+   name-free decision record. It applies to any consumer-side
+   integration, not only to this product.
+3. **The CHANGELOG's naming is accepted permanently.** Rewriting a
+   changelog would make the record false about what was said.
+
+The operator also widened the rule this plan started from, and the
+widening is a separate phase below:
+
+> No maintained repository, public or private, carries the name of a
+> project that exists only in the current user's environment.
+
+That rule is about a *hardcoded* name in a tracked file, and it reaches
+further than the relocation does: a live source file that hardcodes a
+one-machine project is a disclosure whether or not a document moves.
+The relocation moves documents; this phase removes the hardcoding.
+
+## 12. Phase F — the naming rule across public repositories
+
+**Phase F1 — the hardcoded scope.** The adapter naming audit in the
+public repository wrote down the eight repositories it covers, and the
+list named a repository that exists on one machine only. It was also a
+snapshot: a repository that grew an adapter package after the list was
+written stopped being audited, and the repositories it excluded were
+excluded by assertion rather than by property.
+
+The scope is now derived. A repository is in scope when it registers the
+adapter entry-point group, when its package carries an adapters
+directory, or when it has a module whose name borrows the word. Two
+things follow: a server that is oneiric-based comes into scope the
+moment it grows an adapter, and a repository with an adapters package
+that was never scanned had five modules at the wrong depth that nothing
+was reporting.
+
+**Phase F2 — the live surface.** A second public repository carried a
+one-machine project in its live source, its live tests, its agent
+instructions and two live documents. The references were provenance
+pointers -- "mirrors the pattern from the consumer application" -- and
+they still say that; they just do not name the project. Dated records
+keep their names.
+
+**Phase F3 — the guard.** A guard in each public repository fails when a
+one-machine project name reappears in a live tracked file. The names
+live outside every repository, in the per-machine catalog, so the guard
+cannot publish what it withholds. A discovery that finds nothing fails
+loudly, so a missing catalog or a filter that matches nothing cannot
+read as a clean audit.
+
+**REQ-PRIVSCRUB-007.**

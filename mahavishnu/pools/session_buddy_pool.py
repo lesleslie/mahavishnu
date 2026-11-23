@@ -432,7 +432,8 @@ class SessionBuddyPool(BasePool):
             # Structured response handling.
             if not result.get("success"):
                 error_msg = result.get(
-                    "error", "session_buddy_execute_batch_on_pool returned success=False"
+                    "error",
+                    "session_buddy_execute_batch_on_pool returned success=False",
                 )
                 raise MCPServerError(error_msg)
 

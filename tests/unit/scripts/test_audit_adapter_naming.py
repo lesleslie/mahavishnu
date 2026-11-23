@@ -22,6 +22,7 @@ import sys
 from typing import Any
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "audit_adapter_naming.py"
@@ -350,17 +351,129 @@ class TestTestModules:
         assert "mahavishnu/tests/unit/test_terminal_adapters_base.py" in review
 
 
+class TestScopeDerivation:
+    """The scope is a property of each repository, not a list of names.
+
+    A list of names is a snapshot. It stops auditing a repository the
+    moment that repository grows an adapter -- and an ``*-mcp`` server is
+    built on oneiric, so it may legitimately grow one at any time. It is
+    also a list of names, which a repository that exists only on one
+    machine has no business carrying.
+    """
+
+    @staticmethod
+    def _manifest(tmp_path: Path, repos: list[dict[str, Any]]) -> Path:
+        manifest = tmp_path / "ecosystem.yaml"
+        manifest.write_text(yaml.safe_dump({"repos": repos}), encoding="utf-8")
+        return manifest
+
+    @staticmethod
+    def _repo(root: Path, name: str, package: str, **extra: Any) -> dict[str, Any]:
+        root.mkdir(parents=True, exist_ok=True)
+        pyproject = root / "pyproject.toml"
+        if not pyproject.exists():
+            pyproject.write_text(f'[project]\nname = "{name}"\n', encoding="utf-8")
+        return {"name": name, "package": package, "path": str(root), **extra}
+
+    def test_the_scope_is_not_written_down_as_a_list_of_names(self):
+        """The scope is derived from the repositories, not declared here."""
+        assert not hasattr(checker, "SCOPE")
+
+    def test_a_repo_whose_package_carries_an_adapters_directory_is_in_scope(
+        self, tmp_path
+    ):
+        root = tmp_path / "thing-mcp"
+        (root / "thing_mcp" / "adapters").mkdir(parents=True)
+        manifest = self._manifest(
+            tmp_path, [self._repo(root, "thing-mcp", "thing_mcp")]
+        )
+        assert [r.name for r in checker.load_repos(manifest, None)] == ["thing-mcp"]
+
+    def test_a_repo_that_registers_the_entry_point_group_is_in_scope(self, tmp_path):
+        root = tmp_path / "thing-mcp"
+        root.mkdir(parents=True)
+        (root / "pyproject.toml").write_text(
+            '[project]\nname = "thing-mcp"\n\n'
+            '[project.entry-points."oneiric.adapters"]\n'
+            'pgvector = "thing_mcp.adapters.vector.pgvector"\n',
+            encoding="utf-8",
+        )
+        manifest = self._manifest(
+            tmp_path, [self._repo(root, "thing-mcp", "thing_mcp")]
+        )
+        assert [r.name for r in checker.load_repos(manifest, None)] == ["thing-mcp"]
+
+    def test_a_repo_with_an_adapter_named_module_is_in_scope(self, tmp_path):
+        """A module that borrows the word is in scope without a package."""
+        root = tmp_path / "thing-mcp"
+        (root / "thing_mcp").mkdir(parents=True)
+        (root / "thing_mcp" / "shell_adapter.py").write_text("x = 1\n", encoding="utf-8")
+        manifest = self._manifest(
+            tmp_path, [self._repo(root, "thing-mcp", "thing_mcp")]
+        )
+        assert [r.name for r in checker.load_repos(manifest, None)] == ["thing-mcp"]
+
+    def test_a_repo_with_no_adapter_surface_is_out_of_scope(self, tmp_path):
+        root = tmp_path / "thing-mcp"
+        (root / "thing_mcp").mkdir(parents=True)
+        (root / "thing_mcp" / "__init__.py").write_text("", encoding="utf-8")
+        manifest = self._manifest(
+            tmp_path, [self._repo(root, "thing-mcp", "thing_mcp")]
+        )
+        assert checker.load_repos(manifest, None) == []
+
+    def test_an_excluded_repo_is_out_of_scope(self, tmp_path):
+        root = tmp_path / "retired"
+        (root / "retired" / "adapters").mkdir(parents=True)
+        manifest = self._manifest(
+            tmp_path,
+            [self._repo(root, "retired", "retired", status="excluded")],
+        )
+        assert checker.load_repos(manifest, None) == []
+
+
+class TestLoudFailures:
+    """A discovery that finds nothing must say so, not pass quietly."""
+
+    def test_a_missing_manifest_is_an_error_not_a_pass(self, tmp_path):
+        assert checker.main(["--manifest", str(tmp_path / "absent.yaml")]) != 0
+
+    def test_a_manifest_with_no_adapter_surface_is_an_error_not_a_pass(self, tmp_path):
+        root = tmp_path / "thing-mcp"
+        (root / "thing_mcp").mkdir(parents=True)
+        manifest = tmp_path / "ecosystem.yaml"
+        manifest.write_text(
+            yaml.safe_dump(
+                {
+                    "repos": [
+                        {
+                            "name": "thing-mcp",
+                            "package": "thing_mcp",
+                            "path": str(root),
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert checker.main(["--manifest", str(manifest)]) != 0
+
+    def test_a_filter_that_matches_nothing_is_an_error_not_a_pass(self):
+        assert checker.main(["--repos", "no-such-repository"]) != 0
+
+
 class TestLiveFleet:
     """The fleet's own numbers, so a scope change is visible."""
 
-    def test_the_live_fleet_is_scanned_in_full(self):
+    def test_the_live_fleet_is_scanned(self):
         repos = checker.load_repos(checker.DEFAULT_MANIFEST, None)
-        assert {r.name for r in repos} == checker.SCOPE
+        assert repos
+        assert {"mahavishnu", "crackerjack", "oneiric"} <= {r.name for r in repos}
 
-    def test_the_manifest_scope_is_the_bodai_core_plus_two(self):
-        assert "dhara" not in checker.SCOPE
-        assert "mcp-common" in checker.SCOPE
-        assert len(checker.SCOPE) == 8
+    def test_every_scanned_repo_has_an_adapter_surface(self):
+        """The scope is the property, not a curated set."""
+        for repo in checker.load_repos(checker.DEFAULT_MANIFEST, None):
+            assert checker.has_adapter_surface(repo), repo.name
 
     def test_the_checker_runs_inside_the_audit_budget(self):
         """docs/decisions/wire-up-contract.md: every audit script runs < 60 s."""
@@ -375,7 +488,11 @@ class TestLiveFleet:
     ("rule", "expected"),
     [
         ("R1", 3),
-        ("R2", 78),
+        # R2 rose from 78 when the scope stopped being a list of names. A
+        # repository with an ``adapters/`` package that was never scanned
+        # had five modules sitting at the wrong depth, and nothing was
+        # reporting them.
+        ("R2", 83),
         ("R3", 4),
         ("R6", 3),
     ],

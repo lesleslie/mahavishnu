@@ -42,8 +42,6 @@ compiler in CI for that one package, or it waits for an upstream wheel.
 The Phase 4 execution plan is
 `docs/plans/2026-11-22-python-315-migration.md`.
 
-
-
 Phase 4 has two parallel tracks:
 
 - **Primary track: Python 3.15 ecosystem migration.** Tracked via `BODAI_UPGRADE_WATCH.md`. Triggers when 3.15.0 final releases AND all critical Bodai dependencies have published 3.15 wheels. Sequence: mcp-common → oneiric (adapter framework) → oneiric (curator substrate) → session-buddy → akosha → crackerjack → mahavishnu. 2-week soak between each merge; total window ~3 months from 3.15.0 GA to mahavishnu on 3.15.
@@ -122,6 +120,7 @@ From the Phase 3 placeholder, six follow-on items. None accepted into initial Ph
 1. **mcp-common** (leaf; no Bodai deps) — bump `requires-python = ">=3.15"`, propagate tool-config pins (Ruff `py315`, Pyright `3.15`, mypy `3.15`, Refurb `3.15`), run `crackerjack run` to surface dependency incompatibilities. No streaming-tar coupling. 2-week soak.
 
 2. **oneiric** (adapter framework) — depends on mcp-common. Bump `requires-python` + tool-config + `StreamingCompressionAction` smoke test under 3.15.
+
    > **Amended 2026-11-22.** The original text read "(zstandard 0.25+ already
    > 3.15-ready)". That was **false**: `zstandard` 0.25.0 publishes wheels for
    > cp39–cp314 only, with no cp315 wheel. The smoke test is still required —

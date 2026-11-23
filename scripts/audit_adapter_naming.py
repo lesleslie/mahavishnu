@@ -68,23 +68,17 @@ ENTRY_POINT_GROUP: Final[str] = "oneiric.adapters"
 #: that declares an ``AdapterMetadata`` is therefore registered.
 SUBSTRATE_PACKAGE: Final[str] = "oneiric"
 
-#: The repos this convention binds. The Bodai core six, plus the two
-#: maintained repos that carry their own adapter-shaped trees. The manifest
-#: lists more repos than this -- the ``*-mcp`` servers are not Bodai
-#: components and carry no adapters -- so the scope is stated positively
-#: rather than by exclusion.
-SCOPE: Final[frozenset[str]] = frozenset(
-    {
-        "mahavishnu",
-        "oneiric",
-        "crackerjack",
-        "session-buddy",
-        "akosha",
-        "mcp-common",
-        "fastblocks",
-        "splashstand",
-    }
-)
+#: The repos this convention binds are the ones that could carry an adapter
+#: at all. That is a property of each repository, not a list of names: a
+#: repository declares the ``oneiric.adapters`` entry-point group, or its
+#: package carries an ``adapters/`` directory, or it has a module whose name
+#: borrows the word.
+#:
+#: Stating the scope positively is not a style preference. A list of names
+#: is a snapshot: it stops auditing a repository the moment that repository
+#: grows an adapter, and every ``*-mcp`` server is oneiric-based, so any of
+#: them may legitimately grow one. It is also a list of names, and the
+#: private repositories in it name projects that exist on one machine only.
 
 #: Modules that legitimately carry "adapter" in their name while not being
 #: provider modules: contracts, registries, and shared metadata.
@@ -214,13 +208,70 @@ class Module:
         return len(parts) == 4 and parts[0] == self.package and parts[1] == "adapters"
 
 
+def _declares_adapter_entry_points(repo: Repo) -> bool:
+    """Whether the repo registers adapters in the convention's entry-point group."""
+    pyproject = repo.path / "pyproject.toml"
+    if not pyproject.is_file():
+        return False
+    try:
+        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError, OSError:
+        return False
+    groups = data.get("project", {}).get("entry-points", {}) or {}
+    return ENTRY_POINT_GROUP in groups
+
+
+def _has_adapter_package(repo: Repo) -> bool:
+    """Whether the repo's package carries an ``adapters/`` directory."""
+    return (repo.path / repo.package / "adapters").is_dir()
+
+
+def _has_adapter_named_module(repo: Repo) -> bool:
+    """Whether the repo has a module whose name borrows the word.
+
+    Only the package directory is walked. A repository's tests and docs
+    legitimately mention adapters; the package is where a provider module
+    would live.
+    """
+    package_dir = repo.path / repo.package
+    if not package_dir.is_dir():
+        return False
+    for dirpath, dirnames, filenames in os.walk(package_dir):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for filename in filenames:
+            if _ADAPTER_IN_NAME.search(filename):
+                return True
+    return False
+
+
+def has_adapter_surface(repo: Repo) -> bool:
+    """Whether this repository could carry an adapter at all.
+
+    This is the scope of the convention, expressed as a property so that it
+    follows the fleet instead of being a snapshot of it.
+    """
+    return (
+        _declares_adapter_entry_points(repo)
+        or _has_adapter_package(repo)
+        or _has_adapter_named_module(repo)
+    )
+
+
 def load_repos(manifest: Path, only: set[str] | None) -> list[Repo]:
-    """Read the ecosystem manifest and return the repos to audit."""
+    """Read the ecosystem manifest and return the repos the convention binds.
+
+    The manifest is per-machine and gitignored; its tracked companion is
+    ``settings/ecosystem.yaml.example``. Every repository it lists is
+    considered, and the ones that could carry an adapter are the ones
+    scanned.
+    """
     raw = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
     repos: list[Repo] = []
     for entry in raw.get("repos", []) or []:
         name = str(entry.get("name") or "")
-        if not name or name not in SCOPE:
+        if not name:
+            continue
+        if str(entry.get("status") or "active") == "excluded":
             continue
         if only is not None and name not in only:
             continue
@@ -228,7 +279,11 @@ def load_repos(manifest: Path, only: set[str] | None) -> list[Repo]:
         if not path_value:
             continue
         package = str(entry.get("package") or name.replace("-", "_"))
-        repos.append(Repo(name=name, package=package, path=Path(str(path_value))))
+        repo = Repo(name=name, package=package, path=Path(str(path_value)))
+        if not repo.path.is_dir():
+            continue
+        if has_adapter_surface(repo):
+            repos.append(repo)
     return repos
 
 
@@ -464,8 +519,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON, not a table")
     args = parser.parse_args(argv)
 
+    if not args.manifest.is_file():
+        print(
+            f"the ecosystem manifest is not present: {args.manifest}\n"
+            "it is per-machine and gitignored; copy settings/ecosystem.yaml.example "
+            "to settings/ecosystem.yaml to run this audit",
+            file=sys.stderr,
+        )
+        return 2
+
     only = {r.strip() for r in args.repos.split(",") if r.strip()} or None
     repos = load_repos(args.manifest, only)
+    if not repos:
+        scope = f" (filtered to {sorted(only)})" if only else ""
+        print(
+            f"no repository with an adapter surface was found in "
+            f"{args.manifest}{scope} -- there is nothing to audit",
+            file=sys.stderr,
+        )
+        return 2
 
     modules: list[Module] = []
     missing_entry_points: list[str] = []

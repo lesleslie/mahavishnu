@@ -58,12 +58,15 @@ anything that is already correct.
 
 ## Global Constraints
 
-- **Scope is the eight repos in `SCOPE`** (`scripts/audit_adapter_naming.py`):
-  the Bodai core six (`mahavishnu`, `oneiric`, `crackerjack`,
-  `session-buddy`, `akosha`, `mcp-common`) plus the two maintained repos
-  with their own adapter trees (`fastblocks`, `splashstand`). The
-  `*-mcp` servers in the ecosystem manifest are not Bodai components and
-  carry no adapters.
+- **Scope is derived, not declared** (`scripts/audit_adapter_naming.py`):
+  every repository in the ecosystem manifest that could carry an adapter
+  is in scope — one that registers the `oneiric.adapters` entry-point
+  group, one whose package carries an `adapters/` directory, or one with
+  a module whose name borrows the word. The `*-mcp` servers are
+  oneiric-based and may legitimately grow one, so they come into scope
+  the moment they do. A list of names would be a snapshot of the fleet,
+  and it would also carry the names of repositories that exist on one
+  machine only.
 - **Never push to origin.** Commits are local; the operator pushes.
 - **One repo per commit.** A rename that spans repos is several commits.
 - **No `Co-Authored-By` trailer.** Author email `les@wedgwoodwebworks.com`.
@@ -95,7 +98,7 @@ owns the code.
 5. **A test named after its subject.** `test_eventbridge_adapter.py` is
    renamed when `eventbridge_adapter.py` is, and is not itself a provider.
 
----
+______________________________________________________________________
 
 ## 1. Outcome
 
@@ -297,7 +300,7 @@ Declared in the frontmatter (authoritative). Markers land in code as
 | REQ-ADAPTERNAME-007 | The checker covers the fleet within the audit budget | `tests/unit/scripts/test_audit_adapter_naming.py` |
 | REQ-ADAPTERNAME-008 | The checker gates the fleet once residue is clear | `scripts/audit_adapter_naming.py` (Phase 8) |
 
----
+______________________________________________________________________
 
 ## 5. The Convention
 
@@ -367,7 +370,7 @@ EventBridge. It does not register. Rule 4 applies: the module is named for
 what it is — a publisher — and the file becomes `eventbridge_publisher.py`.
 The class was already right; only the filename was wrong.
 
----
+______________________________________________________________________
 
 ## 6. Why this shape
 
@@ -391,7 +394,7 @@ three that leaves the 65 correct Oneiric adapters untouched, gives every
 one of the 686 modules exactly one verdict, and produces a checker whose
 output is a worklist rather than a style opinion.
 
----
+______________________________________________________________________
 
 ## 7. Implementation Phases
 
@@ -825,7 +828,7 @@ introduced and 0 on a clean fleet; the fleet job is green.
 
 **REQ:** REQ-ADAPTERNAME-008
 
----
+______________________________________________________________________
 
 ## 8. Required Code Changes
 
@@ -907,7 +910,7 @@ introduced and 0 on a clean fleet; the fleet job is green.
 | Oneiric's `llm` category is a router, not an adapter, and renaming the class lies | Medium | Phase 7's exit criterion is that `oneiric_get_adapter` still resolves all four. If a class genuinely is not an adapter, the fix is to unregister it, not rename it — and that decision belongs to the oneiric owner. |
 | 60 renames in one phase is unreviewable | High | One family per commit (§5.1–5.5), each with its own test run; the checker is report-only until Phase 8. |
 | The exemption in Rule 5 becomes a loophole | Medium | Every exemption carries the `naming-exempt: rule-5c` marker in the module's own docstring, so the exemption is visible wherever the module is read. The marker has to be written to count. |
-| The fleet-wide scope drifts as new repos appear | Low | `SCOPE` is a positive list, so a new repo is out of scope until someone adds it deliberately. |
+| The fleet-wide scope drifts as new repos appear | Low | Scope is derived from each repository's adapter surface, so a repository that grows one is in scope on the next run. |
 | Renaming fastblocks' and splashstand's local `AdapterRegistry` overrides their own vocabulary | Medium | Step 8 of Phase 6 renames a public MCP tool name. It is the one step that needs the repo owners' agreement, and Phase 6 can be narrowed to steps 1–7 without it. |
 
 ## 11. Decision Rule
@@ -937,8 +940,8 @@ a local registry called "adapter" until their owners agree. Everything
 else in this plan is inside the Bodai core and needs no one's permission
 but the operator's.
 
-**A scope that is deliberately narrow.** The two `*-mcp` servers and the
-other manifest repos are outside `SCOPE` and are not renamed. If a repo
+**A scope that is deliberately narrow.** The manifest repositories with no
+adapter surface are outside the scope and are not renamed. If a repo
 outside the scope turns out to import an in-scope module's internals, that
 import is the thing to fix — not the scope.
 

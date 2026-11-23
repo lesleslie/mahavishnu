@@ -6,17 +6,17 @@ during Phase 3 rollout (3.14 migration).
 ## Weekly checklist
 
 - [x] 3.15 beta releases (cpython devguide.python.org) — **superseded: 3.15.0
-      final released October 2026; 3.15.2 is the current patch and is
-      installed locally. 3.16.0a2 is in alpha.**
+  final released October 2026; 3.15.2 is the current patch and is
+  installed locally. 3.16.0a2 is in alpha.**
 - [x] llama-index-core 3.15 wheel status — **cp315 wheel resolves**
-      (`uv pip install --only-binary :all: --python-version 3.15`)
+  (`uv pip install --only-binary :all: --python-version 3.15`)
 - [x] pydantic-ai-slim 3.15 wheel status — **cp315 wheel resolves**
 - [x] selectolax 3.15 wheel status — **cp315 wheel resolves**
 - [x] Other deps with no 3.15 wheel yet — **`zstandard` 0.25.0: cp39–cp314
-      only, no cp315 wheel.** Its sdist *does* resolve and build on cp315.
-      `pydantic-core` and `httpx` resolve cp315 wheels.
+  only, no cp315 wheel.** Its sdist *does* resolve and build on cp315.
+  `pydantic-core` and `httpx` resolve cp315 wheels.
 - [x] Bodai CI matrix (each repo) currently on 3.14, ready to bump to 3.15 —
-      **all six core repos still pin `.python-version = 3.14`**
+  **all six core repos still pin `.python-version = 3.14`**
 
 ## Phase 4 trigger
 
@@ -81,8 +81,7 @@ Per Bodai pre-1.0 policy: merge directly to `main`, no PRs. Branch + squash/ff-m
     from network-enabled shell. Same operational prerequisite as 2026-08-23.
 - **2026-11-22**: Trigger re-assessment. 3.15.0 GA'd October 2026 (3.15.2
   installed locally at `/usr/local/bin/python3.15`; 3.16.0a2 in alpha).
-  Wheel check on cp315 via `uv pip install --only-binary :all:
-  --python-version 3.15`: `llama-index-core`, `pydantic-ai-slim`,
+  Wheel check on cp315 via `uv pip install --only-binary :all: --python-version 3.15`: `llama-index-core`, `pydantic-ai-slim`,
   `selectolax`, `pydantic-core`, `httpx` all resolve; **`zstandard` 0.25.0
   does not** (cp39–cp314 wheels only), though its sdist builds on cp315.
   ADR 016 accepted; its `blocks_on` blocker (ADR 015) is `complete`.

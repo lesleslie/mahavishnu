@@ -4,7 +4,7 @@ role: canonical
 kind: reference
 date: 2026-11-23
 last_reviewed: 2026-11-23
-superseded_by: null
+superseded_by:
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
 ---
@@ -315,7 +315,7 @@ where the current truth lives.
 | 2026-09-29 | shipped | implementation | plan | bodai-task-system-v1 | [Bodai Task System Implementation Plan](plans/.archive/2026-09-29-task-system.md) |
 | 2026-10-02 | shipped | implementation | plan | bodai-task-system-v1-1 | [Bodai Task System v1.1 Implementation Plan](plans/.archive/2026-10-02-bodai-task-system-v1.1.md) |
 | 2026-10-03 | shipped | implementation | plan | trunk-based-agent-review | [Trunk-Based Agent-Reviewed Dev Workflow Implementation Plan](plans/.archive/2026-10-03-trunk-based-agent-review.md) |
-| 2026-10-04 | shipped | superseded | plan | session-buddy-lifespan-publisher-inline | [Plan: Inline BodaiEventsPublisher install into session_lifecycle; delete _lifespan_with_dhara_cleanup → superseded by `docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md`](plans/.archive/2026-10-04-session-buddy-lifespan-publisher-inline.md) |
+| 2026-10-04 | shipped | superseded | plan | session-buddy-lifespan-publisher-inline | [Plan: Inline BodaiEventsPublisher install into session_lifecycle; delete \_lifespan_with_dhara_cleanup → superseded by `docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md`](plans/.archive/2026-10-04-session-buddy-lifespan-publisher-inline.md) |
 | 2026-10-09 | shipped | implementation | plan | mcp-design | [Bodai MCP Search Infrastructure Fix — akosha / crackerjack / session-buddy](plans/.archive/2026-10-09-bodai-search-infrastructure-fix.md) |
 | 2026-10-09 | shipped | implementation | plan | mcp-design | [Bodai MCP `/health` Enrichment — Fleet-Wide Feed Aggregation + 503 on Degraded](plans/.archive/2026-10-09-mcp-health-check-enrichment.md) |
 | 2026-10-11 | shipped | implementation | plan | prefect-adapter-bug-fixes-cli | [Plan: Fix 3 Prefect adapter bugs + `mahavishnu demo prefect` + `mahavishnu launchd prefect`](plans/.archive/2026-10-11-prefect-adapter-bug-fixes-demo-cli-launchd.md) |
@@ -329,13 +329,13 @@ where the current truth lives.
 | 2026-10-12 | shipped | implementation | plan | stale-noqa-cleanup | [Stale `# noqa` Marker Cleanup (RUF100, 2026-10-12)](plans/.archive/2026-10-12-stale-noqa-cleanup.md) |
 | 2026-10-12 | shipped | implementation | plan | mcp-tool-profile-ecosystem-doc | [Generate docs/ecosystem/MCP_TOOL_PROFILES.md via scripts/generate_tool_profiles_doc.py](plans/.archive/2026-10-12-tool-profile-ecosystem-doc.md) |
 | 2026-10-12 | shipped | canonical | plan | ulid-surface-elimination | [Phase 9: ULID Surface Elimination](plans/.archive/2026-10-12-ulid-surface-elimination.md) |
-| 2026-10-13 | shipped | implementation | plan | bodai-maintained-mcp-promotion | [Promote Bodai-maintained *-mcp servers to active adopters (cmux-mcp + chat-bridge-mcp)](plans/.archive/2026-10-13-bodai-maintained-mcp-promotion.md) |
+| 2026-10-13 | shipped | implementation | plan | bodai-maintained-mcp-promotion | [Promote Bodai-maintained \*-mcp servers to active adopters (cmux-mcp + chat-bridge-mcp)](plans/.archive/2026-10-13-bodai-maintained-mcp-promotion.md) |
 | 2026-10-14 | shipped | implementation | plan | shared-frontmatter-validator | [Shared Frontmatter Validator Move — Implementation Plan](plans/.archive/2026-10-14-shared-frontmatter-validator-move.md) |
 | 2026-10-15 | shipped | canonical | plan | archive-dir-canonical | [Archive Directory Canonical Migration Plan](plans/.archive/2026-10-15-archive-dir-canonical.md) |
 | 2026-10-15 | shipped | superseded | plan | bifrost-gateway-wiring | [Bifrost Gateway Wiring — Implementation Plan (off spec v1.5) → superseded by `docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](plans/.archive/2026-10-15-bifrost-gateway-wiring.md) |
 | 2026-10-15 | shipped | umbrella | plan | mcp-server-fleet-modernization | [MCP Server Fleet Modernization — Consolidated Parent Plan](plans/.archive/2026-10-15-mcp-server-fleet-modernization.md) |
 | 2026-10-15 | shipped | umbrella | plan | oneiric-substrate-rollout | [Oneiric Substrate Rollout — Consolidated Parent Plan](plans/.archive/2026-10-15-oneiric-substrate-rollout.md) |
-| 2026-10-15 | shipped | implementation | plan | session-buddy-cleanup | [Session-Buddy Wrapper Cleanup — Delete _lifespan_with_dhara_cleanup](plans/.archive/2026-10-15-session-buddy-wrapper-cleanup.md) |
+| 2026-10-15 | shipped | implementation | plan | session-buddy-cleanup | [Session-Buddy Wrapper Cleanup — Delete \_lifespan_with_dhara_cleanup](plans/.archive/2026-10-15-session-buddy-wrapper-cleanup.md) |
 | 2026-10-16 | shipped | implementation | plan | drop-ollama-favor-llama-server | [Drop Ollama in favor of llama-server (llama.cpp) across the Bodai stack](plans/.archive/2026-10-16-drop-ollama-favor-llama-server.md) |
 | 2026-10-18 | shipped | implementation | plan | session-buddy-autocheckpoint-move | [Plan 4b — Move AutoCheckpointLoop from the dead wrapper into session_lifecycle](plans/.archive/2026-10-18-session-buddy-autocheckpoint-loop-move.md) |
 | 2026-10-19 | shipped | implementation | plan | master-plan-index | [Master Plan Index + Centralized Regenerator Implementation Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-and-regenerator.md) |

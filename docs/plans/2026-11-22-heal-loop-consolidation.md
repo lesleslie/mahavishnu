@@ -180,8 +180,7 @@ implementations of the same idea, in two repos, with no shared contract.
    fixed "no_failed_workflows" string.
 5. Stamp `REQ-HEAL-001` and `REQ-HEAL-002`.
 
-**Exit criteria:** with pending dead-letter tasks present, `mahavishnu
-workflows heal` reports them and heals them; the MCP tool reports the
+**Exit criteria:** with pending dead-letter tasks present, `mahavishnu workflows heal` reports them and heals them; the MCP tool reports the
 same population.
 
 #### Integration Contract — `mahavishnu workflows heal`

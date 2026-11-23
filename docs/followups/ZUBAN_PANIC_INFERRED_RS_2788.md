@@ -37,7 +37,7 @@ upstream bug is worth knowing about: `zuban 0.8.0` panics at
 `session_buddy/analytics/time_series.py`. The panic is in zuban, not in the
 analysed code.
 
----
+______________________________________________________________________
 
 ## Summary
 

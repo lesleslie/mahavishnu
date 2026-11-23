@@ -1,5 +1,4 @@
 ---
-
 name: m-workflow-outcome
 status: wired
 date: 2026-08-10
@@ -7,10 +6,9 @@ last_reviewed: 2026-09-06
 owner: mahavishnu core
 role: canonical
 state_history:
-- "2026-08-10: wired (initial v1 ship — Task 4)"
-- "2026-08-10: built (multi-agent review surfaced missing feature flag + producer/consumer getattr gates)"
-- "2026-09-06: wired (verified all 3 critical gaps closed; tracker was stale)"
-
+  - "2026-08-10: wired (initial v1 ship — Task 4)"
+  - "2026-08-10: built (multi-agent review surfaced missing feature flag + producer/consumer getattr gates)"
+  - "2026-09-06: wired (verified all 3 critical gaps closed; tracker was stale)"
 ---
 
 # Feature: workflow-outcome pipeline (validate-on-write + validate-on-read)
@@ -30,8 +28,8 @@ state_history:
 > **State correction (2026-09-06):** flipped from `built` back to `wired`. All three Critical gaps that prompted the original `built` re-flip have since closed in production code:
 >
 > 1. **`WORKFLOW_OUTCOME_V1_ENABLED` feature flag** — present at `mahavishnu/core/workflow/outcome_writer.py:57` (`_workflow_outcome_v1_enabled()` reads the env var with default 'true'; mirrors `_approval_log_v1_enabled`).
-> 1. **`getattr(mcp, "put", None)` runtime gate in producer body** — present at `mahavishnu/core/workflow/outcome_writer.py:78` (`put = mcp_calltime("put")` from the `_mcp_substrate_compat` helper; `if put is not None:` gates the actual call at line 80; logs `workflow_outcome_persistence_skipped` with `reason='mcp.put_unbound'` on the failure path).
-> 1. **`getattr(mcp, "get", None)` runtime gate in consumer body** — present at `mahavishnu/mcp/tools/workflow_tools.py:52` (`get_fn = getattr(mcp, "get", None)`; `if get_fn is None:` returns `None` and logs `workflow_outcome_read_skipped` with `reason='mcp.get_unbound'`).
+> 2. **`getattr(mcp, "put", None)` runtime gate in producer body** — present at `mahavishnu/core/workflow/outcome_writer.py:78` (`put = mcp_calltime("put")` from the `_mcp_substrate_compat` helper; `if put is not None:` gates the actual call at line 80; logs `workflow_outcome_persistence_skipped` with `reason='mcp.put_unbound'` on the failure path).
+> 3. **`getattr(mcp, "get", None)` runtime gate in consumer body** — present at `mahavishnu/mcp/tools/workflow_tools.py:52` (`get_fn = getattr(mcp, "get", None)`; `if get_fn is None:` returns `None` and logs `workflow_outcome_read_skipped` with `reason='mcp.get_unbound'`).
 >
 > The 2026-08-10 multi-agent-review gaps closed in subsequent commits (between 2026-08-10 and 2026-09-06) without a corresponding tracker update; the tracker was stale. Verified 2026-09-06 by re-reading the current source files.
 >
@@ -59,11 +57,11 @@ yes — Task 4 round-trip test locks the validate-on-write + validate-on-read co
 ## Trigger path
 
 1. Workflow completes (success, failure, or cancellation) inside `finalize_workflow_execution()` at `mahavishnu/core/workflow_execution.py:331`.
-1. Boundary call to `record_workflow_outcome(workflow_id, status, started_at, finished_at, metadata=None)` constructs a `WorkflowOutcome` msgspec Struct, validates via `msgspec.convert(payload, WorkflowOutcome)`, and persists via `mcp.put(f"workflow-results/{workflow_id}/", validated)`.
-1. Status mapping at the boundary: `"completed"` → `"succeeded"`, `"partial"` → `"cancelled"` (see `workflow_execution.py:380-388`).
-1. MCP consumer side: any registered FastMCP caller invokes `mcp__mahavishnu__workflow_get_outcome(workflow_id)`.
-1. `validate_workflow_id(workflow_id)` from `mahavishnu/mcp/tools/_workflow_id_guard.py` gates against `^[A-Za-z0-9._-]{1,128}$` before touching the durable store; on mismatch returns `{"workflow_id": workflow_id, "status": "invalid_workflow_id"}` sentinel.
-1. `mcp.get(f"workflow-results/{workflow_id}/")` reads back the persisted dict; `None` propagates as `None` (no record → no validation); otherwise `msgspec.convert(payload, WorkflowOutcome)` returns a typed `WorkflowOutcome`.
+2. Boundary call to `record_workflow_outcome(workflow_id, status, started_at, finished_at, metadata=None)` constructs a `WorkflowOutcome` msgspec Struct, validates via `msgspec.convert(payload, WorkflowOutcome)`, and persists via `mcp.put(f"workflow-results/{workflow_id}/", validated)`.
+3. Status mapping at the boundary: `"completed"` → `"succeeded"`, `"partial"` → `"cancelled"` (see `workflow_execution.py:380-388`).
+4. MCP consumer side: any registered FastMCP caller invokes `mcp__mahavishnu__workflow_get_outcome(workflow_id)`.
+5. `validate_workflow_id(workflow_id)` from `mahavishnu/mcp/tools/_workflow_id_guard.py` gates against `^[A-Za-z0-9._-]{1,128}$` before touching the durable store; on mismatch returns `{"workflow_id": workflow_id, "status": "invalid_workflow_id"}` sentinel.
+6. `mcp.get(f"workflow-results/{workflow_id}/")` reads back the persisted dict; `None` propagates as `None` (no record → no validation); otherwise `msgspec.convert(payload, WorkflowOutcome)` returns a typed `WorkflowOutcome`.
 
 ## Integration point
 
@@ -83,10 +81,10 @@ yes — Task 4 round-trip test locks the validate-on-write + validate-on-read co
 Tests cover:
 
 1. `test_round_trip_succeeded_outcome_round_trips` — succeeded status, custom metadata, struct equality on all 5 fields.
-1. `test_round_trip_failed_outcome_round_trips` — failed status survives the boundary (no metadata provided).
-1. `test_round_trip_cancelled_outcome_round_trips` — cancelled status survives the boundary.
-1. `test_round_trip_default_metadata_round_trips` — default `metadata={}` is preserved through both validate calls.
-1. `test_round_trip_consumer_returns_none_when_writer_missing` — consumer pre-condition (no record) returns `None`, independent of producer.
+2. `test_round_trip_failed_outcome_round_trips` — failed status survives the boundary (no metadata provided).
+3. `test_round_trip_cancelled_outcome_round_trips` — cancelled status survives the boundary.
+4. `test_round_trip_default_metadata_round_trips` — default `metadata={}` is preserved through both validate calls.
+5. `test_round_trip_consumer_returns_none_when_writer_missing` — consumer pre-condition (no record) returns `None`, independent of producer.
 
 `tests/unit/mcp/tools/test_workflow_tools.py` adds 7 tests (5 from Task 2/3 + 2 RED→GREEN path-traversal tests from the Task 3 fix round). Combined with `tests/unit/workflow/test_outcome_writer.py` (2 tests) and `tests/unit/workflow/test_outcome_round_trip.py` (5 tests), the validate-on-write + validate-on-read contract is exercised by 14 tests on the producer/consumer pair.
 
@@ -107,11 +105,11 @@ None blocking. Three security findings from Task 3 review remain as `wired`-stat
 Owner: mahavishnu core. Target: v1.1 hardening cycle.
 
 1. **HIGH `missing-authorization`** — Add RBAC `user_id` + `Permission.VIEW_WORKFLOW_STATUS` check on `workflow_get_outcome_tool`. Currently any MCP caller can read any workflow's outcome.
-1. **MEDIUM `under-validated-sink-arg`** — Tighten `WORKFLOW_ID_PATTERN` from `^[A-Za-z0-9._-]{1,128}$` to producer shape `^wf_[0-9a-f]{8}_.+$` (per `workflow_execution.py:39`). Stops traversal but doesn't currently narrow to the producer's actual key format.
-1. **MEDIUM `sensitive-to-observability`** — `str(outcome_err)` in `workflow_execution.py:407-415` may leak sensitive data; log `type(outcome_err).__name__` only.
-1. **Minor** — Remove back-compat aliases (`_WORKFLOW_ID_PATTERN`, `_validate_workflow_id`) from `_workflow_id_guard.py:32-33` after one release cycle.
-1. **Minor** — Add docstring note that `started_at` is derived from `finished_at - timedelta(seconds=execution_time)` (approximate, not observed).
-1. **Minor** — Promote the C901 noqa to a per-file-ignore in `pyproject.toml`.
+2. **MEDIUM `under-validated-sink-arg`** — Tighten `WORKFLOW_ID_PATTERN` from `^[A-Za-z0-9._-]{1,128}$` to producer shape `^wf_[0-9a-f]{8}_.+$` (per `workflow_execution.py:39`). Stops traversal but doesn't currently narrow to the producer's actual key format.
+3. **MEDIUM `sensitive-to-observability`** — `str(outcome_err)` in `workflow_execution.py:407-415` may leak sensitive data; log `type(outcome_err).__name__` only.
+4. **Minor** — Remove back-compat aliases (`_WORKFLOW_ID_PATTERN`, `_validate_workflow_id`) from `_workflow_id_guard.py:32-33` after one release cycle.
+5. **Minor** — Add docstring note that `started_at` is derived from `finished_at - timedelta(seconds=execution_time)` (approximate, not observed).
+6. **Minor** — Promote the C901 noqa to a per-file-ignore in `pyproject.toml`.
 
 ## Related
 

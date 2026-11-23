@@ -246,7 +246,6 @@ def _load_local_workers(path: Path = LOCAL_WORKERS_PATH) -> dict[str, WorkerConf
     return entries
 
 
-
 # Worker type registry - all available workers
 WORKER_REGISTRY: dict[str, WorkerConfig] = {
     # AI Assistants

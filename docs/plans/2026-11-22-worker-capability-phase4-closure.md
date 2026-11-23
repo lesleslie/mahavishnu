@@ -327,7 +327,7 @@ used is recorded in the decision.
 
 - [ ] `mahavishnu/engines/emit_node_dispatch.py` — `emit_worker_node`
 - [ ] `mahavishnu/core/capabilities.py` — new `CapabilityState` members,
-      TTL, `deprecated_after`
+  TTL, `deprecated_after`
 - [ ] `mahavishnu/mcp/tools/capability_tools.py` — `MultiAuthHandler`
 - [ ] `mahavishnu/core/conductor.py` — the fallback selection
 - [ ] `tests/unit/core/test_conductor.py`

@@ -470,15 +470,13 @@ def _cutoff_commit(root: Path, days: int) -> str | None:
             capture_output=True,
             text=True,
         )
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except subprocess.CalledProcessError, FileNotFoundError:
         return None
     sha = result.stdout.strip()
     return sha or None
 
 
-def _fetch_old_sources(
-    root: Path, cutoff: str, rel_paths: list[str]
-) -> dict[str, str]:
+def _fetch_old_sources(root: Path, cutoff: str, rel_paths: list[str]) -> dict[str, str]:
     """Fetch the pre-cutoff content of each path in one batched git call.
 
     ``git cat-file --batch`` answers one request per input line, in order,
@@ -500,7 +498,7 @@ def _fetch_old_sources(
             text=True,
             errors="surrogateescape",
         )
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except subprocess.CalledProcessError, FileNotFoundError:
         return {}
 
     out: dict[str, str] = {}
@@ -579,7 +577,6 @@ def changed_symbols(
                 moved.add(key)
         changed[path] = moved
     return changed
-
 
 
 def find_registrations(path: Path) -> set[str]:
@@ -1273,7 +1270,7 @@ def load_baseline(path: Path) -> set[tuple[str, str, str]]:
     """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return set()
     keys: set[tuple[str, str, str]] = set()
     for entry in payload.get("orphans", []) if isinstance(payload, dict) else []:

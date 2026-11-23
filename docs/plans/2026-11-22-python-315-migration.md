@@ -61,8 +61,7 @@ have 3.15 wheels."* Measured on 2026-11-22:
 | 3.15.0 final releases | **fired** | 3.15.2 installed at `/usr/local/bin/python3.15`; 3.16.0a2 in alpha |
 | all tracked deps have 3.15 wheels | **partly fired** | 5 of 6 tracked deps resolve cp315 wheels; `zstandard` does not |
 
-The wheel test is `uv pip install --dry-run --python-version 3.15
---only-binary :all:` — `--only-binary` is what makes it discriminating.
+The wheel test is `uv pip install --dry-run --python-version 3.15 --only-binary :all:` — `--only-binary` is what makes it discriminating.
 Without it, uv happily falls back to an sdist and the check passes whether
 or not a wheel exists.
 
@@ -79,8 +78,7 @@ or not a wheel exists.
 
 `zstandard` 0.25.0 publishes wheels for cp39 through cp314 and no cp315
 wheel. Its **sdist resolves and builds on cp315** — the same
-`uv pip install --python-version 3.15` that fails under `--only-binary
-:all:` succeeds without it.
+`uv pip install --python-version 3.15` that fails under `--only-binary :all:` succeeds without it.
 
 So the migration is not blocked by an incompatibility. It is blocked by a
 packaging choice: either the upstream wheel arrives, or the fleet builds
@@ -136,8 +134,7 @@ means the 3.15 sweep for the type checker is "run it on 3.15" rather than
 
 ## 4.6 Requirements
 
-- **REQ-PY315-001** — Every core repo declares `requires-python =
-  ">=3.15"` and pins `.python-version` to `3.15`.
+- **REQ-PY315-001** — Every core repo declares `requires-python = ">=3.15"` and pins `.python-version` to `3.15`.
 - **REQ-PY315-002** — Every core repo's tool-config targets Python 3.15.
 - **REQ-PY315-003** — The streaming `tar.zst` path runs under 3.15 with a
   recorded `zstandard` build strategy.
@@ -179,9 +176,7 @@ made it (the wheel inventory in §4.1, the sdist build result in §4.2).
 - **Returns to / updates**: the dependency install for that repo, and
   `BODAI_UPGRADE_WATCH.md`'s weekly checklist, which records the outcome
   so the next reader does not re-measure it.
-- **Demonstrable by**: `uv pip install --dry-run --python-version 3.15
-  --only-binary :all: zstandard` fails **and** `uv pip install
-  --dry-run --python-version 3.15 zstandard` succeeds — the two together
+- **Demonstrable by**: `uv pip install --dry-run --python-version 3.15 --only-binary :all: zstandard` fails **and** `uv pip install --dry-run --python-version 3.15 zstandard` succeeds — the two together
   are the discriminating pair that proves the build path works.
 - **Rollback signal**: the `zstandard` install step fails in CI on a
   runner that has the toolchain — visible as a non-zero exit in that
@@ -247,8 +242,7 @@ round-trips under 3.15.
 - **Returns to / updates**: the compressed bundle written to the storage
   backend, and the decompressed staging directory on the way back.
 - **Demonstrable by**: oneiric's streaming-compression test passes on
-  3.15, asserting a byte-identical round trip; and `pytest -k
-  streaming -q` in oneiric is green.
+  3.15, asserting a byte-identical round trip; and `pytest -k streaming -q` in oneiric is green.
 - **Rollback signal**: the round-trip test fails with a byte-count or
   checksum mismatch — visible as the assertion's diff, naming the
   expected and actual size.

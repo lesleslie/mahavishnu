@@ -24,7 +24,7 @@ All five of this spec's §2 scope items shipped in `akosha`:
    `(received_at_unix_nano, span_id)`).
 3. Summary tool — same file, `:133` `akosha_spans_summary`.
 4. Rewired analyzer — `akosha/processing/fitness_analyzer.py:3` now reads
-   "spans from the ``spans_substrate`` table via ``SpanQuery.summary``",
+   "spans from the `spans_substrate` table via `SpanQuery.summary`",
    `:33` imports `SpanQuery, SpanSummary`, `:161` calls
    `await self._span_query.summary(...)`. The HTTP fan-out §1.1 called out
    is gone.

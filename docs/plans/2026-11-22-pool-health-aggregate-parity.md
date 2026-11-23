@@ -117,8 +117,7 @@ exist, not whether any feed is producing.
 
 The decision's own motivating case: "a Bodai MCP server can pass all
 tests, return 200 OK on `/health`, and register N tools, while being
-functionally empty." A pool surface that reports `{"status": "healthy",
-"pools_active": 3}` while a feed behind those pools is dead is the same
+functionally empty." A pool surface that reports `{"status": "healthy", "pools_active": 3}` while a feed behind those pools is dead is the same
 illusion in a smaller window.
 
 ### 4.4 No open plan owns this

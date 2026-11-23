@@ -319,8 +319,7 @@ attempting them; the status stays `partial` until then.
 **Two corrections to this plan's own text.** §7's validation row
 "`python scripts/audit_doc_drift.py --json` → exit 0, zero error-severity
 drift" is stale: without `--baseline` the live tree exits 1 with 93 errors.
-The baselined form is the one that exits 0. And §4's "`.claude/agents/
-.security-auditor.md` exists only under `.claude/agents/.archive/`" is wrong —
+The baselined form is the one that exits 0. And §4's "`.claude/agents/ .security-auditor.md` exists only under `.claude/agents/.archive/`" is wrong —
 there is no `.archive/` directory under `.claude/agents/` in this repo.
 
 **One portability caveat, observed not claimed.**

@@ -49,7 +49,9 @@ from pathlib import Path
 _PATH = r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:py|md|ya?ml|toml|json|sh|txt)"
 
 # ``path::symbol``
-_SYMBOL_CITATION = re.compile(r"`(?P<path>" + _PATH + r")::(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)`")
+_SYMBOL_CITATION = re.compile(
+    r"`(?P<path>" + _PATH + r")::(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)`"
+)
 
 # ``symbol` at `path:line``  /  ``symbol` (`path:line`)``
 _SYMBOL_AT_LINE = re.compile(
@@ -59,7 +61,9 @@ _SYMBOL_AT_LINE = re.compile(
 )
 
 # A bare ``path:line`` citation.
-_PATH_AT_LINE = re.compile(r"`(?P<path>" + _PATH + r"):(?P<line>\d+)(?:-(?P<line2>\d+))?`")
+_PATH_AT_LINE = re.compile(
+    r"`(?P<path>" + _PATH + r"):(?P<line>\d+)(?:-(?P<line2>\d+))?`"
+)
 
 # A symbol *defined* in a Python file: a function, a class, or a
 # module-level assignment (which is how a constant table such as
@@ -157,7 +161,7 @@ def _iter_documents(root: Path, stores: list[str], statuses: set[str]):
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 continue
             front = _parse_frontmatter(text)
             if front.get("status") not in statuses:
@@ -198,7 +202,10 @@ def _resolve_path(raw: str, root: Path) -> tuple[Path | None, str]:
         if not sibling_root.is_dir():
             return None, f"sibling repo '{sibling_dir}' is not cloned here"
         rest = raw.split("/", 1)[1]
-        for candidate in (sibling_root / rest, sibling_root / head.replace("-", "_") / rest):
+        for candidate in (
+            sibling_root / rest,
+            sibling_root / head.replace("-", "_") / rest,
+        ):
             if candidate.exists():
                 return candidate, ""
         return None, ""
@@ -209,7 +216,7 @@ def _definitions(path: Path) -> set[str]:
     """Return the names defined in a Python file."""
     try:
         source = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return set()
     names: set[str] = set()
     for m in _DEFINITION.finditer(source):
@@ -226,7 +233,7 @@ def _definition_lines(path: Path, symbol: str) -> list[tuple[int, bool]]:
     """
     try:
         source = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return []
     out: list[tuple[int, bool]] = []
     for m in _DEFINITION.finditer(source):
@@ -347,7 +354,7 @@ def audit(root: Path, stores: list[str], statuses: set[str]) -> list[Violation]:
                 continue
             try:
                 total = len(resolved.read_text(encoding="utf-8").splitlines())
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 continue
             if line_no > total:
                 violations.append(
@@ -377,7 +384,7 @@ def load_baseline(path: Path) -> set[str]:
     """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return set()
     keys: set[str] = set()
     for entry in payload.get("violations", []) if isinstance(payload, dict) else []:

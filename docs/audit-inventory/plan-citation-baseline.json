@@ -1,585 +1,585 @@
 {
   "violations": [
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 174,
-      "category": "missing_path",
-      "reference": "mahavishnu/automation/backends/pyautogui.py",
-      "description": "cited path does not exist"
+      "reference": "mahavishnu/automation/backends/pyautogui.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 175,
-      "category": "missing_path",
-      "reference": "mahavishnu/automation/backends/pyautogui.py",
-      "description": "cited path does not exist"
+      "reference": "mahavishnu/automation/backends/pyautogui.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 207,
-      "category": "missing_path",
-      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
-      "description": "cited path does not exist"
+      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 210,
-      "category": "missing_path",
-      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
-      "description": "cited path does not exist"
+      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 408,
-      "category": "missing_path",
-      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
-      "description": "cited path does not exist"
+      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 410,
-      "category": "missing_path",
-      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
-      "description": "cited path does not exist"
+      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-10-15-ble001-triage-and-refactor.md",
       "line": 411,
-      "category": "missing_path",
-      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md",
-      "description": "cited path does not exist"
+      "reference": "docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'NEEDED_KEYS' is defined in mahavishnu/bifrost/gateway.py but not within 2-5 lines of line 43",
       "document": "docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md",
       "line": 109,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/bifrost/gateway.py:43",
-      "description": "'NEEDED_KEYS' is defined in mahavishnu/bifrost/gateway.py but not within 2-5 lines of line 43"
+      "reference": "mahavishnu/bifrost/gateway.py:43"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'restart' is defined in mahavishnu/bifrost/lifecycle.py but not within 2-5 lines of line 251",
       "document": "docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md",
       "line": 166,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/bifrost/lifecycle.py:251",
-      "description": "'restart' is defined in mahavishnu/bifrost/lifecycle.py but not within 2-5 lines of line 251"
+      "reference": "mahavishnu/bifrost/lifecycle.py:251"
     },
     {
+      "category": "symbol_missing",
+      "description": "'build_post_start_lifespan' is not defined in mahavishnu/mcp/lifecycle.py",
       "document": "docs/plans/2026-10-30-task-workflow-backlink.md",
       "line": 244,
-      "category": "symbol_missing",
-      "reference": "mahavishnu/mcp/lifecycle.py::build_post_start_lifespan",
-      "description": "'build_post_start_lifespan' is not defined in mahavishnu/mcp/lifecycle.py"
+      "reference": "mahavishnu/mcp/lifecycle.py::build_post_start_lifespan"
     },
     {
+      "category": "symbol_missing",
+      "description": "'sync_config' is not defined in mahavishnu/bifrost/lifecycle.py",
       "document": "docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md",
       "line": 330,
-      "category": "symbol_missing",
-      "reference": "mahavishnu/bifrost/lifecycle.py::sync_config",
-      "description": "'sync_config' is not defined in mahavishnu/bifrost/lifecycle.py"
+      "reference": "mahavishnu/bifrost/lifecycle.py::sync_config"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'WorkflowSpec' is defined in mahavishnu/distill/decorator.py but not within 2-5 lines of line 46",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 296,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/distill/decorator.py:46",
-      "description": "'WorkflowSpec' is defined in mahavishnu/distill/decorator.py but not within 2-5 lines of line 46"
+      "reference": "mahavishnu/distill/decorator.py:46"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 306,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/core/workflow_execution.py:182",
-      "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182"
+      "reference": "mahavishnu/core/workflow_execution.py:182"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 325,
-      "category": "missing_path",
-      "reference": "core/pools/manager.py",
-      "description": "cited path does not exist"
+      "reference": "core/pools/manager.py"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 329,
-      "category": "symbol_off_target",
-      "reference": "core/config.py:2000",
-      "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000"
+      "reference": "core/config.py:2000"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 383,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:635",
-      "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635"
+      "reference": "core/workflow_execution.py:635"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 1554",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 383,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:1554",
-      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 1554"
+      "reference": "mcp/server_core.py:1554"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'enable_cost_tracking' is defined in core/app.py but not within 2-5 lines of line 1251",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 498,
-      "category": "symbol_off_target",
-      "reference": "core/app.py:1251",
-      "description": "'enable_cost_tracking' is defined in core/app.py but not within 2-5 lines of line 1251"
+      "reference": "core/app.py:1251"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 203",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 686,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:203",
-      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 203"
+      "reference": "core/workflow_execution.py:203"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 477",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 689,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:477",
-      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 477"
+      "reference": "mcp/server_core.py:477"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'_create_worker' is defined in workers/manager.py but not within 2-5 lines of line 483",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 697,
-      "category": "symbol_off_target",
-      "reference": "workers/manager.py:483",
-      "description": "'_create_worker' is defined in workers/manager.py but not within 2-5 lines of line 483"
+      "reference": "workers/manager.py:483"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 54",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 702,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:54",
-      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 54"
+      "reference": "core/workflow_execution.py:54"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 707,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:975",
-      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:975"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 707,
-      "category": "symbol_off_target",
-      "reference": "engines/hatchet_adapter_impl.py:232",
-      "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232"
+      "reference": "engines/hatchet_adapter_impl.py:232"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 708,
-      "category": "symbol_off_target",
-      "reference": "engines/agno_adapter_impl.py:2039",
-      "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039"
+      "reference": "engines/agno_adapter_impl.py:2039"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'dispatch_workflow_async' is defined in core/workflow_execution.py but not within 2-5 lines of line 574",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 887,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:574",
-      "description": "'dispatch_workflow_async' is defined in core/workflow_execution.py but not within 2-5 lines of line 574"
+      "reference": "core/workflow_execution.py:574"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'deadline_seconds' is defined in mcp/server_core.py but not within 2-5 lines of line 416",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1112,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:416",
-      "description": "'deadline_seconds' is defined in mcp/server_core.py but not within 2-5 lines of line 416"
+      "reference": "mcp/server_core.py:416"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'id' is defined in mcp/server_core.py but not within 2-5 lines of line 477",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1152,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:477",
-      "description": "'id' is defined in mcp/server_core.py but not within 2-5 lines of line 477"
+      "reference": "mcp/server_core.py:477"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1199,
-      "category": "symbol_off_target",
-      "reference": "engines/agno_adapter_impl.py:2039",
-      "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039"
+      "reference": "engines/agno_adapter_impl.py:2039"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'preference_order' is defined in core/task_router.py but not within 2-5 lines of line 849",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1214,
-      "category": "symbol_off_target",
-      "reference": "core/task_router.py:849",
-      "description": "'preference_order' is defined in core/task_router.py but not within 2-5 lines of line 849"
+      "reference": "core/task_router.py:849"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'count' is defined in mcp/tools/worker_tools.py but not within 2-5 lines of line 67",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1237,
-      "category": "symbol_off_target",
-      "reference": "mcp/tools/worker_tools.py:67",
-      "description": "'count' is defined in mcp/tools/worker_tools.py but not within 2-5 lines of line 67"
+      "reference": "mcp/tools/worker_tools.py:67"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'repos' is defined in core/workflow_execution.py but not within 2-5 lines of line 116",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1254,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:116",
-      "description": "'repos' is defined in core/workflow_execution.py but not within 2-5 lines of line 116"
+      "reference": "core/workflow_execution.py:116"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 415",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1298,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:415",
-      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 415"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:415"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1307,
-      "category": "symbol_off_target",
-      "reference": "engines/hatchet_adapter_impl.py:232",
-      "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232"
+      "reference": "engines/hatchet_adapter_impl.py:232"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1308,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:975",
-      "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:975"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'system_prompt' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 973",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1309,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:973",
-      "description": "'system_prompt' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 973"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:973"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'output_type' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 974",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1310,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:974",
-      "description": "'output_type' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 974"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:974"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 479",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1313,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:479",
-      "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 479"
+      "reference": "mcp/server_core.py:479"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 470",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1426,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:470",
-      "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 470"
+      "reference": "core/workflow_execution.py:470"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'params' is defined in core/task_router.py but not within 2-5 lines of line 831",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1482,
-      "category": "symbol_off_target",
-      "reference": "core/task_router.py:831",
-      "description": "'params' is defined in core/task_router.py but not within 2-5 lines of line 831"
+      "reference": "core/task_router.py:831"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1491,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:635",
-      "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635"
+      "reference": "core/workflow_execution.py:635"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'_ENGINE_LOCATIONS' is defined in engines/__init__.py but not within 2-5 lines of line 109",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1603,
-      "category": "symbol_off_target",
-      "reference": "engines/__init__.py:109",
-      "description": "'_ENGINE_LOCATIONS' is defined in engines/__init__.py but not within 2-5 lines of line 109"
+      "reference": "engines/__init__.py:109"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'PydanticAISettings' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 286",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1635,
-      "category": "symbol_off_target",
-      "reference": "adapters/ai/pydantic_ai_adapter.py:286",
-      "description": "'PydanticAISettings' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 286"
+      "reference": "adapters/ai/pydantic_ai_adapter.py:286"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'generate_fallback_chain' is defined in core/routing.py but not within 2-5 lines of line 164",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1861,
-      "category": "symbol_off_target",
-      "reference": "core/routing.py:164",
-      "description": "'generate_fallback_chain' is defined in core/routing.py but not within 2-5 lines of line 164"
+      "reference": "core/routing.py:164"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'load_settings' is defined in core/config.py but not within 2-5 lines of line 3437",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1920,
-      "category": "symbol_off_target",
-      "reference": "core/config.py:3437",
-      "description": "'load_settings' is defined in core/config.py but not within 2-5 lines of line 3437"
+      "reference": "core/config.py:3437"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'app' is defined in agents/mahavishnu_agent.py but not within 2-5 lines of line 190",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1946,
-      "category": "symbol_off_target",
-      "reference": "agents/mahavishnu_agent.py:190",
-      "description": "'app' is defined in agents/mahavishnu_agent.py but not within 2-5 lines of line 190"
+      "reference": "agents/mahavishnu_agent.py:190"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'WorkerEntry' is defined in core/config.py but not within 2-5 lines of line 1851",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 1980,
-      "category": "symbol_off_target",
-      "reference": "core/config.py:1851",
-      "description": "'WorkerEntry' is defined in core/config.py but not within 2-5 lines of line 1851"
+      "reference": "core/config.py:1851"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2035,
-      "category": "missing_path",
-      "reference": "core/workflow_state.py",
-      "description": "cited path does not exist"
+      "reference": "core/workflow_state.py"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'limit' is defined in core/task_router.py but not within 2-5 lines of line 320",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2089,
-      "category": "symbol_off_target",
-      "reference": "core/task_router.py:320",
-      "description": "'limit' is defined in core/task_router.py but not within 2-5 lines of line 320"
+      "reference": "core/task_router.py:320"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2181,
-      "category": "symbol_off_target",
-      "reference": "core/config.py:2000",
-      "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000"
+      "reference": "core/config.py:2000"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'PoolManager' is defined in pools/manager.py but not within 2-5 lines of line 170",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2191,
-      "category": "symbol_off_target",
-      "reference": "pools/manager.py:170",
-      "description": "'PoolManager' is defined in pools/manager.py but not within 2-5 lines of line 170"
+      "reference": "pools/manager.py:170"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'workers_running' is defined in core/app.py but not within 2-5 lines of line 913",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2201,
-      "category": "symbol_off_target",
-      "reference": "core/app.py:913",
-      "description": "'workers_running' is defined in core/app.py but not within 2-5 lines of line 913"
+      "reference": "core/app.py:913"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'process_single_repo' is defined in core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2416,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:182",
-      "description": "'process_single_repo' is defined in core/workflow_execution.py but not within 2-5 lines of line 182"
+      "reference": "core/workflow_execution.py:182"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'WorkflowOutcome' is defined in core/models/persistence.py but not within 2-5 lines of line 55",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2421,
-      "category": "symbol_off_target",
-      "reference": "core/models/persistence.py:55",
-      "description": "'WorkflowOutcome' is defined in core/models/persistence.py but not within 2-5 lines of line 55"
+      "reference": "core/models/persistence.py:55"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'ttl' is defined in core/state_backends/mcp.py but not within 2-5 lines of line 212",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2512,
-      "category": "symbol_off_target",
-      "reference": "core/state_backends/mcp.py:212",
-      "description": "'ttl' is defined in core/state_backends/mcp.py but not within 2-5 lines of line 212"
+      "reference": "core/state_backends/mcp.py:212"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'TOOL_VERSIONS' is defined in mcp/tool_versions.py but not within 2-5 lines of line 71",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2650,
-      "category": "symbol_off_target",
-      "reference": "mcp/tool_versions.py:71",
-      "description": "'TOOL_VERSIONS' is defined in mcp/tool_versions.py but not within 2-5 lines of line 71"
+      "reference": "mcp/tool_versions.py:71"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 836",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2858,
-      "category": "symbol_off_target",
-      "reference": "pools/manager.py:836",
-      "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 836"
+      "reference": "pools/manager.py:836"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 663",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 2910,
-      "category": "symbol_off_target",
-      "reference": "pools/manager.py:663",
-      "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 663"
+      "reference": "pools/manager.py:663"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'execute_workflow_parallel' is defined in core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3098,
-      "category": "symbol_off_target",
-      "reference": "core/workflow_execution.py:182",
-      "description": "'execute_workflow_parallel' is defined in core/workflow_execution.py but not within 2-5 lines of line 182"
+      "reference": "core/workflow_execution.py:182"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3114,
-      "category": "missing_path",
-      "reference": "core/session/checkpoint.py",
-      "description": "cited path does not exist"
+      "reference": "core/session/checkpoint.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3119,
-      "category": "missing_path",
-      "reference": "core/session/checkpoint.py",
-      "description": "cited path does not exist"
+      "reference": "core/session/checkpoint.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3128,
-      "category": "missing_path",
-      "reference": "core/session/checkpoint.py",
-      "description": "cited path does not exist"
+      "reference": "core/session/checkpoint.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3129,
-      "category": "missing_path",
-      "reference": "core/session/checkpoint.py",
-      "description": "cited path does not exist"
+      "reference": "core/session/checkpoint.py"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'task_type' is defined in mcp/server_core.py but not within 2-5 lines of line 410",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3312,
-      "category": "symbol_off_target",
-      "reference": "mcp/server_core.py:410",
-      "description": "'task_type' is defined in mcp/server_core.py but not within 2-5 lines of line 410"
+      "reference": "mcp/server_core.py:410"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'demo_workflow_multi_pool_handoff' is defined in cli/demo_cli.py but not within 2-5 lines of line 3642",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 3813,
-      "category": "symbol_off_target",
-      "reference": "cli/demo_cli.py:3642",
-      "description": "'demo_workflow_multi_pool_handoff' is defined in cli/demo_cli.py but not within 2-5 lines of line 3642"
+      "reference": "cli/demo_cli.py:3642"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'initialize_workflow_state' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 4006,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/core/workflow_execution.py:182",
-      "description": "'initialize_workflow_state' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182"
+      "reference": "mahavishnu/core/workflow_execution.py:182"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
       "line": 4007,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/core/workflow_execution.py:635",
-      "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 635"
+      "reference": "mahavishnu/core/workflow_execution.py:635"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'EmbeddingConfig' is defined in mahavishnu/core/embeddings_oneiric.py but not within 2-5 lines of line 96",
       "document": "docs/plans/2026-11-05-config-that-nobody-reads.md",
       "line": 132,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/core/embeddings_oneiric.py:96",
-      "description": "'EmbeddingConfig' is defined in mahavishnu/core/embeddings_oneiric.py but not within 2-5 lines of line 96"
+      "reference": "mahavishnu/core/embeddings_oneiric.py:96"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'count' is defined in mahavishnu/mcp/sweepers/task_orphan_sweeper.py but not within 2-5 lines of line 94",
       "document": "docs/plans/2026-11-05-config-that-nobody-reads.md",
       "line": 168,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/mcp/sweepers/task_orphan_sweeper.py:94",
-      "description": "'count' is defined in mahavishnu/mcp/sweepers/task_orphan_sweeper.py but not within 2-5 lines of line 94"
+      "reference": "mahavishnu/mcp/sweepers/task_orphan_sweeper.py:94"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 163,
-      "category": "missing_path",
-      "reference": "fastmcp/server/server.py",
-      "description": "cited path does not exist"
+      "reference": "fastmcp/server/server.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 163,
-      "category": "missing_path",
-      "reference": "fastmcp/server/server.py",
-      "description": "cited path does not exist"
+      "reference": "fastmcp/server/server.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 290,
-      "category": "missing_path",
-      "reference": "mcpm/clients/base.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/clients/base.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 292,
-      "category": "missing_path",
-      "reference": "mcpm/clients/managers/claude_code.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/clients/managers/claude_code.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 293,
-      "category": "missing_path",
-      "reference": "mcpm/clients/managers/claude_code.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/clients/managers/claude_code.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 296,
-      "category": "missing_path",
-      "reference": "mcpm/commands/client.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/commands/client.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 300,
-      "category": "missing_path",
-      "reference": "mcpm/commands/client.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/commands/client.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 305,
-      "category": "missing_path",
-      "reference": "mcpm/fastmcp_integration/proxy.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/fastmcp_integration/proxy.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 309,
-      "category": "missing_path",
-      "reference": "fastmcp/settings.py",
-      "description": "cited path does not exist"
+      "reference": "fastmcp/settings.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 686,
-      "category": "missing_path",
-      "reference": "mcpm/clients/base.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/clients/base.py"
     },
     {
+      "category": "missing_path",
+      "description": "cited path does not exist",
       "document": "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
       "line": 686,
-      "category": "missing_path",
-      "reference": "mcpm/clients/base.py",
-      "description": "cited path does not exist"
+      "reference": "mcpm/clients/base.py"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'pycharm_health' is defined in crackerjack/mcp/tools/pycharm_tools.py but not within 2-5 lines of line 345",
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
       "line": 184,
-      "category": "symbol_off_target",
-      "reference": "crackerjack/mcp/tools/pycharm_tools.py:345",
-      "description": "'pycharm_health' is defined in crackerjack/mcp/tools/pycharm_tools.py but not within 2-5 lines of line 345"
+      "reference": "crackerjack/mcp/tools/pycharm_tools.py:345"
     },
     {
+      "category": "symbol_off_target",
+      "description": "'require_mcp_auth' is defined in mahavishnu/mcp/auth.py but not within 2-5 lines of line 183",
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
       "line": 256,
-      "category": "symbol_off_target",
-      "reference": "mahavishnu/mcp/auth.py:183",
-      "description": "'require_mcp_auth' is defined in mahavishnu/mcp/auth.py but not within 2-5 lines of line 183"
+      "reference": "mahavishnu/mcp/auth.py:183"
     },
     {
+      "category": "symbol_missing",
+      "description": "'BodaiComponentClient' is not defined in mahavishnu/mcp/bodai_component_client.py",
       "document": "docs/specs/2026-10-30-task-workflow-backlink-design.md",
       "line": 204,
-      "category": "symbol_missing",
-      "reference": "mahavishnu/mcp/bodai_component_client.py::BodaiComponentClient",
-      "description": "'BodaiComponentClient' is not defined in mahavishnu/mcp/bodai_component_client.py"
+      "reference": "mahavishnu/mcp/bodai_component_client.py::BodaiComponentClient"
     }
   ]
 }

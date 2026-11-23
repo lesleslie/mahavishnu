@@ -3,7 +3,7 @@ status: active
 role: implementation
 date: 2026-11-22
 last_reviewed: 2026-11-22
-superseded_by: null
+superseded_by:
 blocks_on: []
 topic: fleet-green-baseline
 title: "Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline"
@@ -417,7 +417,7 @@ modules already use for every other live dependency (`bifrost_reachable`
 skips when the gateway is down; the embedding test already skipped when
 `OPENAI_API_KEY` was absent): a `bifrost_embeddings_usable` guard skips
 — naming the cause — when the credential cannot serve embeddings (401 or
-429) and **fails hard on every other status**, so a routing bug or a
+429\) and **fails hard on every other status**, so a routing bug or a
 gateway 500 is still a failure. The operator's account balance is not a
 repository defect, but it is a real condition and is reported.
 
@@ -563,8 +563,7 @@ six repositories is:
 | `session-buddy/.../_is_flag_with_value` | an unrelated helper of that name |
 
 None of them is `typer.Option`. The warning's reported location,
-`params.py:788` inside the `typer` package, is useless for attribution: `warnings.warn(...,
-stacklevel=2)` inside `ParameterInfo.__init__` always points at Typer's
+`params.py:788` inside the `typer` package, is useless for attribution: `warnings.warn(..., stacklevel=2)` inside `ParameterInfo.__init__` always points at Typer's
 own `Option()` wrapper, never at the code that called it.
 
 **The real source is the installed wheel.** Each repo's virtualenv
@@ -934,6 +933,7 @@ the broken code never had.
 repos, with each failure attributed to a root cause rather than a symptom.
 
 **Tasks:**
+
 1. Run each repo's suite **sequentially**, one repo at a time, with
    `--no-cov` and `-p no:randomly` for determinism.
 2. Re-run every failure in isolation to separate load-induced artifacts
@@ -963,6 +963,7 @@ and a proposed minimal repair.
 **Goal:** Every genuine failure and error passes, with no test weakened.
 
 **Tasks:**
+
 1. Repair broken tests so they prove the same property more correctly
    (REQ-GREENBASE-001) — equal-length inputs, interleaved sampling and
    robust statistics for the constant-time test.
@@ -993,6 +994,7 @@ isolation.
 REQ-GREENBASE-004, REQ-GREENBASE-005).
 
 **Tasks:**
+
 1. Fix the async-mock defect at the class level where it is systemic —
    `AsyncMock` where an async callable is patched — rather than instance by
    instance.
@@ -1029,6 +1031,7 @@ new warning class is introduced.
 **Goal:** A trustworthy, reproducible green baseline across all six repos.
 
 **Tasks:**
+
 1. Run each repo's suite **sequentially**, one repo at a time (REQ-GREENBASE-002).
    The runner is `scripts/fleet_baseline_verify.py`: it walks the fleet in a
    fixed order, runs exactly one suite at a time, and holds an exclusive
@@ -1058,168 +1061,168 @@ new warning class is introduced.
 ## 6. Required Code Changes
 
 - [x] `oneiric/tests/core/test_security.py` — sound the constant-time timing
-      test (equal-length arms, interleaved sampling, median, late-difference
-      arm covering index 3)
+  test (equal-length arms, interleaved sampling, median, late-difference
+  arm covering index 3)
 - [x] `oneiric/oneiric/cli/{base,__init__}.py` — drop Typer's deprecated
-      `is_flag=True`
+  `is_flag=True`
 - [x] `mcp-common/mcp_common/config/base.py` — delete the deprecation emission
 - [x] `mcp-common/mcp_common/schemas/__init__.py` — drop the deprecated
-      `json_encoders` key
+  `json_encoders` key
 - [x] `mcp-common/mcp_common/websocket/auth.py` — 32-byte minimum HMAC secret
 - [x] `akosha/tests/unit/test_main_entrypoints.py` — widen the marginal
-      subprocess timeout to 120 s (a cold `import akosha` alone measured
-      23.9 s on this machine)
+  subprocess timeout to 120 s (a cold `import akosha` alone measured
+  23.9 s on this machine)
 - [x] `akosha/akosha/api/middleware.py` — `require_role`/`require_permission`
-      are factories, not coroutines (real product defect, §4.7)
+  are factories, not coroutines (real product defect, §4.7)
 - [x] `akosha/tests/conftest.py` — uninstrument OpenTelemetry's asyncio
-      wrapper so cancelled-before-first-step tasks stop leaking coroutines
+  wrapper so cancelled-before-first-step tasks stop leaking coroutines
 - [x] `akosha/`, `oneiric/`, `crackerjack/`, `mcp-common/` test doubles —
-      async-mock correction (close the coroutine the mock receives)
+  async-mock correction (close the coroutine the mock receives)
 - [x] `crackerjack/crackerjack/models/protocols.py` — `__test__ = False` on the
-      `Test*` class
+  `Test*` class
 - [x] `crackerjack/crackerjack/core/service_watchdog.py` — do not build a
-      coroutine when there is no running loop
+  coroutine when there is no running loop
 - [x] `crackerjack/pyproject.toml` — restore `.*` to `norecursedirs`
 - [x] `mahavishnu/mahavishnu/core/worktree_providers/session_buddy.py` and
-      `mahavishnu/mahavishnu/pools/session_buddy_pool.py` — correct
-      Session-Buddy MCP tool names (real product defect, §4.7)
+  `mahavishnu/mahavishnu/pools/session_buddy_pool.py` — correct
+  Session-Buddy MCP tool names (real product defect, §4.7)
 - [x] `mahavishnu/mahavishnu/mcp/tools/session_buddy_tools.py` — remove the
-      deprecation warnings but **keep** `mahavishnu_index_code_graph` (§4.6)
+  deprecation warnings but **keep** `mahavishnu_index_code_graph` (§4.6)
 - [x] `mahavishnu/mahavishnu/core/workflow_state.py` — delete the legacy,
-      test-only module and repoint its importers at `mahavishnu.core.status`
+  test-only module and repoint its importers at `mahavishnu.core.status`
 - [x] `mahavishnu/tests/property/test_properties.py` — port the four
-      workflow-state properties onto the canonical `StateManager`
+  workflow-state properties onto the canonical `StateManager`
 - [x] `mahavishnu/tests/unit/test_bifrost_config_store_contention.py` —
-      relative timestamps instead of hardcoded dates that had expired
+  relative timestamps instead of hardcoded dates that had expired
 - [ ] `mahavishnu/tests/` — remaining service-dependent integration tests,
-      audited per failure
+  audited per failure
 - [x] `session-buddy/session_buddy/memory/schema_v2.py` — recreate the three
-      multi-project coordination tables the V1 promotion dropped (real product
-      defect, §4.10)
+  multi-project coordination tables the V1 promotion dropped (real product
+  defect, §4.10)
 - [x] `session-buddy/session_buddy/memory/cross_repo_work.py` — the
-      conversation id is a 32-char UUID7 hex, not a 26-char ULID (real
-      product defect, §4.11)
+  conversation id is a 32-char UUID7 hex, not a 26-char ULID (real
+  product defect, §4.11)
 - [x] `session-buddy/session_buddy/migrations/2026_10_11_uuid7_consolidation/007_id_swap_load_bearing.sql`
-      — align the `source_type` CHECK constraint with `schema_v2.py` (real
-      product defect, §4.12)
+  — align the `source_type` CHECK constraint with `schema_v2.py` (real
+  product defect, §4.12)
 - [x] `session-buddy/tests/integration/test_health_aggregator_endpoint.py` —
-      the canonical wire names are the bare ones (§4.7's shape rule)
+  the canonical wire names are the bare ones (§4.7's shape rule)
 - [x] `session-buddy/tests/integration/test_doctor_command.py` — derive the
-      check count from `DOCTOR_CHECK_NAMES` so it cannot drift again
+  check count from `DOCTOR_CHECK_NAMES` so it cannot drift again
 - [x] `session-buddy/tests/integration/test_intent_detection_accuracy.py` —
-      fixture no longer borrows sibling tools' examples (§4.13)
+  fixture no longer borrows sibling tools' examples (§4.13)
 - [x] `session-buddy/tests/integration/test_cross_repo_accounting_wiring.py` —
-      commit the sibling repo's work inside the session window
+  commit the sibling repo's work inside the session window
 - [x] `session-buddy/tests/integration/test_zai_fallback_chain.py` — pin all
-      three branches of the Bifrost-router URL resolution
+  three branches of the Bifrost-router URL resolution
 - [x] `session-buddy/tests/test_mcp_baseline.py` — assert the deprecated bare
-      `ping` alias is not served
+  `ping` alias is not served
 - [x] `session-buddy/session_buddy/utils/sqlite_adapters.py` — register
-      byte-identical replacements for sqlite3's deprecated datetime adapters
+  byte-identical replacements for sqlite3's deprecated datetime adapters
 - [x] `session-buddy/session_buddy/backends/` — delete the deprecated
-      `LocalFileStorage`/`S3Storage`/`RedisStorage` (no deprecation policy)
+  `LocalFileStorage`/`S3Storage`/`RedisStorage` (no deprecation policy)
 - [x] `mahavishnu/scripts/fleet_baseline_verify.py` — the sequential fleet
-      runner that implements REQ-GREENBASE-002 (one suite at a time, under
-      an exclusive advisory lock)
+  runner that implements REQ-GREENBASE-002 (one suite at a time, under
+  an exclusive advisory lock)
 - [x] `mahavishnu/websocket/auth.py`, `session_buddy/realtime/auth.py`,
-      `akosha/websocket/auth.py` — the default dev JWT secret is 35 bytes,
-      above PyJWT's 32-byte HMAC floor (§4.15)
+  `akosha/websocket/auth.py` — the default dev JWT secret is 35 bytes,
+  above PyJWT's 32-byte HMAC floor (§4.15)
 - [x] `akosha/tests/unit/test_websocket_server.py`,
-      `akosha/tests/unit/test_cli.py`,
-      `akosha/tests/unit/test_local_traces_ok.py` — the mock-shape defects:
-      `websocket.user`, `shell_instance.start`, `task.done()` (§4.16)
+  `akosha/tests/unit/test_cli.py`,
+  `akosha/tests/unit/test_local_traces_ok.py` — the mock-shape defects:
+  `websocket.user`, `shell_instance.start`, `task.done()` (§4.16)
 - [x] `mahavishnu/mahavishnu/jot/drain.py` — close the embeddings
-      coroutine the sync scorer cannot await (§4.19; the feature repair
-      that makes the semantic path score is recorded there, not done here)
+  coroutine the sync scorer cannot await (§4.19; the feature repair
+  that makes the semantic path score is recorded there, not done here)
 - [x] `mahavishnu/tests/unit/jot/test_drain_surfacing.py` — pin that the
-      coroutine is *closed*, not merely unwarned
+  coroutine is *closed*, not merely unwarned
 - [x] `mcp-common/mcp_common/websocket/tls.py` — validate certificates
-      against the aware `not_valid_*_utc` properties (real product defect,
-      §4.20)
+  against the aware `not_valid_*_utc` properties (real product defect,
+  §4.20)
 - [x] `mcp-common/tests/test_websocket_tls.py` — the first test that
-      exercises `validate_certificate` rather than mocking it (§4.20)
+  exercises `validate_certificate` rather than mocking it (§4.20)
 - [x] `crackerjack/tests/unit/test_bodai_build_system_guard.py` — the
-      registry guard asserts self-consistency and tracked-roster agreement
-      instead of pinning a per-machine row count (§4.17)
+  registry guard asserts self-consistency and tracked-roster agreement
+  instead of pinning a per-machine row count (§4.17)
 - [x] `crackerjack/crackerjack/utils/sqlite_adapters.py` and
-      `crackerjack/crackerjack/services/metrics.py` — byte-identical
-      replacements for sqlite3's deprecated datetime adapters
+  `crackerjack/crackerjack/services/metrics.py` — byte-identical
+  replacements for sqlite3's deprecated datetime adapters
 - [x] `crackerjack/crackerjack/config/global_lock_config.py` — read
-      `model_fields` from the class, not the instance (Pydantic 2.11)
+  `model_fields` from the class, not the instance (Pydantic 2.11)
 - [x] `crackerjack/tests/`, `mahavishnu/tests/` — the deprecated
-      `asyncio.iscoroutinefunction` alias, `datetime.utcnow()`, and the
-      instance-method fixtures pytest has deprecated
+  `asyncio.iscoroutinefunction` alias, `datetime.utcnow()`, and the
+  instance-method fixtures pytest has deprecated
 - [x] `mahavishnu/tests/unit/test_mcp_utility_tools.py` — assert the
-      absence of a health-tool deprecation instead of its presence
+  absence of a health-tool deprecation instead of its presence
 - [x] `mahavishnu/tests/property/jot/test_drain_state_invariants.py` —
-      reset the log per hypothesis example, and drop the deadline on an
-      I/O-bound property
+  reset the log per hypothesis example, and drop the deadline on an
+  I/O-bound property
 - [x] `mahavishnu/tests/integration/conftest.py` and the two Bifrost e2e
-      modules — the `bifrost_embeddings_usable` guard for a credential
-      that cannot serve embeddings (§4.18)
+  modules — the `bifrost_embeddings_usable` guard for a credential
+  that cannot serve embeddings (§4.18)
 - [x] `mahavishnu/tests/integration/pools/test_runpod_pool_smoke.py` —
-      supply the `endpoint_id` the pool now requires, and skip unless the
-      endpoint is configured (§4.18)
+  supply the `endpoint_id` the pool now requires, and skip unless the
+  endpoint is configured (§4.18)
 - [x] `mahavishnu/tests/unit/test_websocket_auth.py` — stop the tests
-      leaking `MAHAVISHNU_AUTH_ENABLED` into the session, and pin the
-      signing secret they use
+  leaking `MAHAVISHNU_AUTH_ENABLED` into the session, and pin the
+  signing secret they use
 - [x] `mahavishnu/tests/unit/test_task_cli.py` — the mocked `run_sync`
-      raised an exception instance, so it never closed the coroutine the
-      command had already built; it raises from a callable side effect
-      that closes it first, and a regression test pins the coroutine's
-      state (§4.23)
+  raised an exception instance, so it never closed the coroutine the
+  command had already built; it raises from a callable side effect
+  that closes it first, and a regression test pins the coroutine's
+  state (§4.23)
 - [x] `mahavishnu/tests/unit/plan_index/test_errors_log_redaction.py` —
-      `discover_records` is a plain function, but the test replaced it
-      with an async stub (§4.23)
+  `discover_records` is a plain function, but the test replaced it
+  with an async stub (§4.23)
 - [x] `mahavishnu/tests/unit/test_adapters/test_llamaindex_adapter.py` —
-      `SimpleDirectoryReader.load_data` is called without `await`, so the
-      async stub's coroutine was dropped (§4.23)
+  `SimpleDirectoryReader.load_data` is called without `await`, so the
+  async stub's coroutine was dropped (§4.23)
 - [x] `mahavishnu/tests/unit/test_agno_adapter_impl.py` — the mocked
-      `asyncio.gather` raised without awaiting the per-repo coroutines
-      the adapter had built (§4.23)
+  `asyncio.gather` raised without awaiting the per-repo coroutines
+  the adapter had built (§4.23)
 - [x] `mahavishnu/tests/conftest.py` — the embeddings stub's docstring
-      claimed a *sync* stub while the code was async; correcting the
-      code instead broke a property test, so the docstring now records
-      why the stub must stay async (§4.23)
+  claimed a *sync* stub while the code was async; correcting the
+  code instead broke a property test, so the docstring now records
+  why the stub must stay async (§4.23)
 - [x] `crackerjack/crackerjack/core/timeout_manager.py` — `with_timeout`
-      takes an already-created awaitable and, when the circuit breaker
-      is open, dropped it instead of releasing it (real product defect,
-      §4.23)
+  takes an already-created awaitable and, when the circuit breaker
+  is open, dropped it instead of releasing it (real product defect,
+  §4.23)
 - [x] `crackerjack/crackerjack/core/runtime_facts.py` — the tool
-      enumeration fallback called `asyncio.run` unconditionally; in a
-      thread that already runs a loop that raises and drops the
-      coroutine. It now drives it on a private thread (real product
-      defect, §4.23)
+  enumeration fallback called `asyncio.run` unconditionally; in a
+  thread that already runs a loop that raises and drops the
+  coroutine. It now drives it on a private thread (real product
+  defect, §4.23)
 - [x] `crackerjack/tests/unit/managers/test_hook_manager_extended.py` —
-      the mocked `asyncio.run` never awaited the coroutine the hook
-      manager built, and three `len(results) >= 0` assertions were
-      vacuous (§4.23)
+  the mocked `asyncio.run` never awaited the coroutine the hook
+  manager built, and three `len(results) >= 0` assertions were
+  vacuous (§4.23)
 - [x] `mahavishnu/tests/unit/test_resilience_patterns.py` — the patched
-      `asyncio.wait_for` was an `AsyncMock`, which records the
-      `asyncio.Event.wait()` coroutine the product passes in and drops
-      it; it is now a real async wrapper with a tiny timeout (§4.23)
+  `asyncio.wait_for` was an `AsyncMock`, which records the
+  `asyncio.Event.wait()` coroutine the product passes in and drops
+  it; it is now a real async wrapper with a tiny timeout (§4.23)
 - [x] `mahavishnu/mahavishnu/jot/drain.py` — the
-      `_build_embeddings_adapter` docstring claimed the `embed()`
-      contract is synchronous; the real adapter's `embed` is a coroutine
-      function, and that docstring is what led a diagnosis to propose
-      flipping the test doubles (§4.23)
+  `_build_embeddings_adapter` docstring claimed the `embed()`
+  contract is synchronous; the real adapter's `embed` is a coroutine
+  function, and that docstring is what led a diagnosis to propose
+  flipping the test doubles (§4.23)
 - [x] `crackerjack/crackerjack/core/resource_manager.py` — `__del__` asked
-      `get_event_loop()` for the current loop but handed the cleanup
-      coroutine to `asyncio.create_task`, which resolves the loop with
-      `get_running_loop()`; the two can disagree, and the coroutine was
-      orphaned when the scheduling raised (real product defect, §4.23)
+  `get_event_loop()` for the current loop but handed the cleanup
+  coroutine to `asyncio.create_task`, which resolves the loop with
+  `get_running_loop()`; the two can disagree, and the coroutine was
+  orphaned when the scheduling raised (real product defect, §4.23)
 - [x] `crackerjack/tests/mcp/test_client_runner.py` — the
-      KeyboardInterrupt test was the only one of four that did not close
-      the coroutine its mocked `asyncio.run` was handed (§4.23)
+  KeyboardInterrupt test was the only one of four that did not close
+  the coroutine its mocked `asyncio.run` was handed (§4.23)
 - [x] `crackerjack/tests/unit/managers/test_async_orchestration.py` —
-      the test patched `asyncio.run` to raise, dropping the coroutine the
-      sync wrapper had built; the awaited executor raises instead, so the
-      real `asyncio.run` awaits the real coroutine (§4.23)
+  the test patched `asyncio.run` to raise, dropping the coroutine the
+  sync wrapper had built; the awaited executor raises instead, so the
+  real `asyncio.run` awaits the real coroutine (§4.23)
 - [x] `crackerjack/tests/unit/managers/test_publish_manager_gaps.py` —
-      both the `ThreadPoolExecutor` and the `asyncio.run` were mocked, so
-      neither ran the coroutine and the assertion passed against a canned
-      value; the real executor drives the branch now and the assertion
-      tightened to `result is expected` (§4.23)
+  both the `ThreadPoolExecutor` and the `asyncio.run` were mocked, so
+  neither ran the coroutine and the assertion passed against a canned
+  value; the real executor drives the branch now and the assertion
+  tightened to `result is expected` (§4.23)
 
 ## 7. Validation Matrix
 
@@ -1248,7 +1251,7 @@ either (a) fixed, or (b) recorded as residual with the reason it is
 deliberate. A repo with an unexplained residual warning does not block
 completion; a repo with a red suite does.
 
----
+______________________________________________________________________
 
 ## References
 
