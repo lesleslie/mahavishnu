@@ -7,6 +7,16 @@ Three tiers, cheapest-signal-first:
   Tier 3  pytest --collect-only every block that is a complete test file
 
 Exit 0 = clean. Exit 1 = findings (for CI-style gating).
+
+``--fleet`` adds a fleet-wide check of the ``blocks_on`` dependency graph:
+every target declared in a schema-governed doc store must resolve to a
+file that exists under one of the fleet's repo roots. A target that does
+not resolve is a broken link, and it is named rather than skipped -- the
+deferral it encodes stays invisible to the machine-readable layer until
+somebody reports it.
+
+The two modes are additive: passing a plan still runs the three tiers
+exactly as before, and ``--fleet`` adds the link check on top.
 """
 
 from __future__ import annotations
@@ -16,7 +26,10 @@ import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 FENCE = re.compile(
     r"^(?P<indent>[ ]{0,3})```(?P<lang>[\w+-]*)\s*$\n(?P<body>.*?)^(?P=indent)```",
@@ -34,6 +47,57 @@ REPO_ROOTS = [
     Path("/Users/les/Projects/oneiric"),
     Path("/Users/les/Projects/mcp-common"),
 ]
+
+# ---------------------------------------------------------------------------
+# Fleet-wide blocks_on link check
+# ---------------------------------------------------------------------------
+
+#: Stores the document frontmatter schema governs. This is the same list
+#: ``scripts/audit_doc_frontmatter.py`` walks (its ``SCHEMA_STORES``); the
+#: two are kept in step by
+#: ``tests/unit/scripts_tests/test_verify_plan_blocks_fleet.py``.
+#:
+#: The scan must cover every governed store, not just ``docs/plans/``. The
+#: corpus's dangling target is declared in ``docs/decisions/``, a directory
+#: a plans-only scan never reads -- so a plans-only scan reports nothing
+#: and passes while the fleet deferral it encodes is broken.
+SCHEMA_STORES: tuple[str, ...] = (
+    "docs/plans/",
+    "docs/specs/",
+    "docs/decisions/",
+    "docs/adr/",
+    "docs/followups/",
+    "docs/initiatives/",
+)
+
+#: Directory names that hold superseded history. A document under one of
+#: them still records the links it recorded while it was live; those links
+#: are not current obligations.
+_ARCHIVE_DIR_NAMES = frozenset({"archive", ".archive"})
+
+#: Drafts are work in progress, not part of the governed corpus.
+_DRAFTS_PREFIX = "docs/plans/drafts/"
+
+#: The plan index is generated output ("Do not edit by hand"). It is a
+#: navigation map, not a document that declares dependencies.
+_GENERATED_INDEX_REL = "docs/plans/PLAN_INDEX.md"
+
+#: Backups are copies of a document, not documents.
+_BACKUP_SUFFIXES = (".backup", ".backup.json")
+
+#: A ``blocks_on`` target with this prefix names something outside the doc
+#: corpus (an external tracker id), so it is not a path to resolve.
+_EXTERNAL_PREFIX = "ext:"
+
+
+@dataclass(frozen=True)
+class FleetReport:
+    """The outcome of one fleet-wide ``blocks_on`` scan."""
+
+    documents: int
+    entries: int
+    external: int
+    findings: tuple[str, ...]
 
 
 def line_of(text: str, idx: int) -> int:
@@ -96,7 +160,7 @@ def tier1_syntax(blocks: list[dict]) -> list[dict]:
         raw_err = _syntax_fail(src, str(b["line"]))
         if raw_err is None:
             continue
-        ded_err = _syntax_fail(textwrap.dedent(src), f"{b['line']}:dedent")
+        ded_err = _syntax_fail(textwrap.dedent(src), f"{b['line']}:dedented")
         if ded_err is None:
             fragments += 1
             continue
@@ -226,27 +290,179 @@ def tier3_collect(blocks: list[dict]) -> list[dict]:
     return results
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("plan", type=Path)
-    ap.add_argument("--tier", type=int, default=3)
-    args = ap.parse_args()
+# ---------------------------------------------------------------------------
+# Fleet-wide blocks_on link check
+# ---------------------------------------------------------------------------
 
-    blocks = extract(args.plan)
+
+def _frontmatter_block(text: str) -> str | None:
+    """Return the raw YAML frontmatter block, or None when there is none."""
+    lines = text.splitlines()
+    if not lines or lines[0].rstrip() != "---":
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].rstrip() == "---":
+            return "\n".join(lines[1:index])
+    return None
+
+
+def _frontmatter_unreadable(text: str) -> bool:
+    """True when *text* carries a frontmatter block that is not parseable YAML.
+
+    A document we cannot parse is a document whose ``blocks_on`` we cannot
+    check, so it has to be reported rather than skipped -- the same silent
+    gap the frontmatter audit exists to close.
+    """
+    block = _frontmatter_block(text)
+    if block is None:
+        return False
+    try:
+        yaml.safe_load(block)
+    except yaml.YAMLError:
+        return True
+    return False
+
+
+def _blocks_on_targets(text: str) -> list[str]:
+    """Return the ``blocks_on`` targets declared in *text*'s frontmatter.
+
+    YAML, not a hand-rolled subset: the corpus declares block lists
+    (``blocks_on:`` with ``- path`` entries) and flow sequences
+    (``blocks_on: []``), and a scalar-only parser reads both as strings.
+    """
+    block = _frontmatter_block(text)
+    if block is None:
+        return []
+    try:
+        parsed = yaml.safe_load(block)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(parsed, dict):
+        return []
+    value = parsed.get("blocks_on")
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+
+
+def _is_excluded(rel: str) -> bool:
+    """True when *rel* sits outside the governed corpus."""
+    if rel == _GENERATED_INDEX_REL:
+        return True
+    if rel.startswith(_DRAFTS_PREFIX):
+        return True
+    if any(part in _ARCHIVE_DIR_NAMES for part in rel.split("/")):
+        return True
+    return any(rel.endswith(suffix) for suffix in _BACKUP_SUFFIXES)
+
+
+def _store_documents(root: Path, store: str) -> list[Path]:
+    """Return every governed document under one store of one repo root."""
+    directory = root / store.rstrip("/")
+    if not directory.is_dir():
+        return []
+    out = []
+    for path in sorted(directory.rglob("*.md")):
+        if _is_excluded(path.relative_to(root).as_posix()):
+            continue
+        out.append(path)
+    return out
+
+
+def _resolves(target: str, repo_roots: list[Path]) -> bool:
+    """True when *target* names a file that exists under any repo root.
+
+    Every root is a candidate: a plan in one repo may block on a document
+    that lives in another.
+    """
+    candidate = Path(target)
+    if candidate.is_absolute():
+        return candidate.exists()
+    return any((root / candidate).exists() for root in repo_roots)
+
+
+def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
+    """Scan every governed store under every root for broken ``blocks_on``.
+
+    A finding names the referring document, the target path, and the
+    resolution state -- the three things a reader needs to fix it.
+    """
+    findings: list[str] = []
+    documents = 0
+    entries = 0
+    external = 0
+    for root in repo_roots:
+        if not root.is_dir():
+            continue
+        for store in SCHEMA_STORES:
+            for path in _store_documents(root, store):
+                rel = path.relative_to(root).as_posix()
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if _frontmatter_unreadable(text):
+                    findings.append(
+                        f"{rel}: frontmatter is not parseable YAML -- "
+                        "blocks_on could not be checked"
+                    )
+                    continue
+                targets = _blocks_on_targets(text)
+                if not targets:
+                    continue
+                documents += 1
+                for target in targets:
+                    if target.startswith(_EXTERNAL_PREFIX):
+                        external += 1
+                        continue
+                    entries += 1
+                    if not _resolves(target, repo_roots):
+                        findings.append(f"{rel}: blocks_on target not found: {target}")
+    return FleetReport(
+        documents=documents,
+        entries=entries,
+        external=external,
+        findings=tuple(findings),
+    )
+
+
+def check_fleet_links(repo_roots: list[Path]) -> list[str]:
+    """Return one finding per ``blocks_on`` target that does not resolve."""
+    return list(scan_fleet_links(repo_roots).findings)
+
+
+def _report_fleet(repo_roots: list[Path]) -> int:
+    """Print the fleet report and return the number of findings."""
+    report = scan_fleet_links(repo_roots)
+    print(
+        f"FLEET blocks_on: {report.entries} entries checked across "
+        f"{report.documents} documents, {len(SCHEMA_STORES)} stores, "
+        f"{len(repo_roots)} repo roots"
+    )
+    if report.external:
+        print(f"  ({report.external} external 'ext:' targets skipped)")
+    for finding in report.findings:
+        print(f"  {finding}")
+    print(f"\nFLEET FINDINGS: {len(report.findings)}")
+    return len(report.findings)
+
+
+def _plan_tiers(plan: Path, tier: int) -> int:
+    """Run the three plan tiers and return the number of findings."""
+    blocks = extract(plan)
     py = sum(1 for b in blocks if b["lang"] == "python")
     sh = sum(1 for b in blocks if b["lang"] in ("bash", "sh", ""))
     print(f"blocks: {len(blocks)} total, {py} python, {sh} bash\n")
 
     total = 0
-    if args.tier >= 1:
+    if tier >= 1:
         bad = tier1_syntax(blocks)
         print(f"TIER 1 — python syntax: {len(bad)}/{py} blocks fail")
         for b in bad:
             print(f"  L{b['line']}: {b['err']}")
         total += len(bad)
 
-    if args.tier >= 2:
-        bad = tier2_paths(blocks, args.plan.read_text())
+    if tier >= 2:
+        bad = tier2_paths(blocks, plan.read_text())
         print(f"\nTIER 2 — bash paths: {len(bad)} findings")
         seen = set()
         for b in bad:
@@ -257,7 +473,7 @@ def main() -> int:
             print(f"  L{b['line']}: {b['err']}")
         total += len(bad)
 
-    if args.tier >= 3:
+    if tier >= 3:
         bad = tier3_collect(blocks)
         print(f"\nTIER 3 — pytest collect: {len(bad)} failures")
         for b in bad:
@@ -265,6 +481,45 @@ def main() -> int:
         total += len(bad)
 
     print(f"\nTOTAL FINDINGS: {total}")
+    return total
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "plan",
+        type=Path,
+        nargs="?",
+        help="plan file to validate (optional when --fleet is given)",
+    )
+    parser.add_argument("--tier", type=int, default=3)
+    parser.add_argument(
+        "--fleet",
+        action="store_true",
+        help="check every blocks_on target across the fleet's doc stores",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        action="append",
+        dest="repo_roots",
+        help="repository root to scan (repeatable; default: the fleet roots)",
+    )
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if args.plan is None and not args.fleet:
+        parser.error("a plan path is required unless --fleet is given")
+
+    total = 0
+    if args.plan is not None:
+        total += _plan_tiers(args.plan, args.tier)
+    if args.fleet:
+        total += _report_fleet(args.repo_roots or REPO_ROOTS)
     return 1 if total else 0
 
 

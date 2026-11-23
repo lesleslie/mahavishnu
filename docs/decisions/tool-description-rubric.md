@@ -3,10 +3,8 @@ status: active
 role: canonical
 kind: decision
 date: 2026-09-27
-last_reviewed: 2026-09-27
+last_reviewed: 2026-11-23
 superseded_by:
-blocks_on:
-  - docs/plans/2026-09-26-tool-surface-quality.md
 topic: mcp-tool-design
 shipped_with: REQ-TSQ-010 (Plan Phase 2 Task 2.2)
 ---
@@ -171,9 +169,20 @@ not per-tool compliance. Per-tool compliance is a code-review concern.
 
 ## Related
 
-- `docs/plans/2026-09-26-tool-surface-quality.md` — Phase 2 source plan.
-- `docs/plans/drafts/2026-09-27-akosha-tool-call-feed-lifecycle.md` —
-  follow-on plan that depends on Task 2.3 actually landing.
+- `docs/plans/.archive/2026-09-26-tool-surface-quality.md` — the Phase 2
+  source plan. **It was archived** by `fe13b23e9` ("docs: consolidate topic
+  clusters and archive legacy plans") after its work shipped, and it used to
+  be named here as a `blocks_on:` target. That entry was removed on
+  2026-11-23: `blocks_on` means *this document waits on that one*, and the
+  rubric does not wait on a plan whose work is done. The link was also
+  dangling — the plan is no longer at its old path — and the fleet-wide
+  `blocks_on` checker
+  (`scripts/verify_plan_blocks.py --fleet`) reported it as the corpus's one
+  broken dependency. The decision stands on its own, enforced by the
+  structural validator below.
+- `docs/plans/.archive/2026-09-27-akosha-tool-call-feed-lifecycle.md` —
+  the follow-on plan that depended on Task 2.3 actually landing. Also
+  archived.
 - `docs/decisions/mcp-backend-wiring-discipline.md` — sibling
   decision covering the wire-up side of the same surface.
 - `tests/unit/test_tool_description_rubric.py` — structural validator.
