@@ -28,9 +28,7 @@ language.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
-from pathlib import Path
 import shutil
 import socket
 import subprocess
@@ -42,8 +40,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
-BIFROST_LIVE_CONFIG = Path.home() / ".config" / "bifrost" / "config.json"
-"""The config the running Bifrost gateway loaded."""
 
 
 def _redis_reachable(host: str = "127.0.0.1", port: int = 6379) -> bool:
@@ -126,17 +122,19 @@ def bifrost_embeddings_usable() -> bool:
     import requests
 
     from mahavishnu.bifrost.gateway import load_secrets_env
+    from mahavishnu.bifrost.live_config import live_store_path, read_plugin_config
 
-    if not BIFROST_LIVE_CONFIG.exists():
-        pytest.skip(f"live Bifrost config not present at {BIFROST_LIVE_CONFIG}")
-    config = json.loads(BIFROST_LIVE_CONFIG.read_text(encoding="utf-8"))
-    model: object = None
-    for plugin in config.get("plugins", []):
-        if plugin.get("name") == "semantic_cache":
-            plugin_config = plugin.get("config")
-            if isinstance(plugin_config, dict):
-                model = plugin_config.get("embedding_model")
-            break
+    # The RUNNING gateway's configuration lives in the SQLite store the
+    # gateway loaded, not in the first-run seed beside it. Reading the
+    # seed answers a different question: what the template said, which
+    # is not what the gateway is serving.
+    store = live_store_path()
+    if not store.exists():
+        pytest.skip(f"live Bifrost config store not present at {store}")
+    plugin_config = read_plugin_config("semantic_cache")
+    if plugin_config is None:
+        pytest.skip("the Bifrost config store holds no semantic_cache plugin config")
+    model: object = plugin_config.get("embedding_model")
     if not isinstance(model, str) or not model:
         pytest.skip("live semantic_cache config declares no embedding_model")
 

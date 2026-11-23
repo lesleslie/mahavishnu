@@ -228,9 +228,14 @@ def resolve_vector_store_addr(
     address comes from the gateway's own config rather than a constant
     here.
 
+    This reads the **seed** config -- ``~/.config/bifrost/config.json``,
+    the file the first run copied from the repo template. The gateway's
+    *running* configuration lives in the SQLite store beside it. For the
+    live address, use :func:`resolve_live_vector_store_addr`.
+
     Args:
-        config_path: The gateway config to read. Defaults to the live
-            config under ``~/.config/bifrost``.
+        config_path: The gateway config to read. Defaults to the seed
+            config at ``~/.config/bifrost/config.json``.
 
     Returns:
         The ``(host, port)`` pair. Falls back to ``localhost:6379`` when
@@ -319,7 +324,7 @@ def resolve_live_vector_store_addr(
 async def sweep_expired_entries(
     client: RedisLike,
     *,
-    prefixes: Sequence[str] = CACHE_PREFIXES,
+    prefixes: Sequence[str] | None = None,
     now: float | None = None,
     dry_run: bool = False,
     batch_size: int = SCAN_COUNT,
@@ -328,8 +333,9 @@ async def sweep_expired_entries(
 
     Args:
         client: The Redis client to sweep through.
-        prefixes: The key prefixes to sweep. Defaults to the Bifrost
-            cache namespaces.
+        prefixes: The key prefixes to sweep. Defaults to the live set --
+            the Bifrost cache namespaces plus the running gateway's own
+            semantic-cache namespace, read from the config store.
         now: The time to compare against, in epoch seconds. Defaults to
             the current time.
         dry_run: When true, classify the entries but delete nothing.
@@ -371,6 +377,9 @@ async def sweep_expired_entries(
                 logger.exception("Could not delete a batch of expired cache entries")
                 errors += len(pending)
         pending.clear()
+
+    if prefixes is None:
+        prefixes = live_cache_prefixes()
 
     field = EXPIRES_FIELD.encode("utf-8")
     for prefix in prefixes:
@@ -422,7 +431,7 @@ def run_sweep(
     *,
     host: str = "localhost",
     port: int = 6379,
-    prefixes: Sequence[str] = CACHE_PREFIXES,
+    prefixes: Sequence[str] | None = None,
     now: float | None = None,
     dry_run: bool = False,
 ) -> SweepResult:

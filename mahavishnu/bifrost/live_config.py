@@ -65,7 +65,11 @@ def _connect(store_path: Path) -> sqlite3.Connection | None:
     written into the operator's config directory.
     """
     if not store_path.exists():
-        logger.debug(f"No Bifrost config store at {store_path}")
+        # A missing store is not a debug detail: every caller that asks
+        # for live configuration gets ``None`` back, and a caller cannot
+        # tell "there is no live config" from "the live config is
+        # broken". That difference is worth a line in the log.
+        logger.warning(f"No Bifrost config store at {store_path}")
         return None
     try:
         return sqlite3.connect(f"file:{store_path}?mode=ro", uri=True, timeout=5.0)
@@ -81,7 +85,7 @@ def _load_json_object(raw: t.Any) -> dict[str, t.Any] | None:
     try:
         parsed = json.loads(raw)
     except ValueError:
-        logger.warning("Bifrost config store holds a malformed JSON column")
+        logger.exception("Bifrost config store holds a malformed JSON column")
         return None
     return parsed if isinstance(parsed, dict) else None
 
@@ -93,7 +97,7 @@ def _load_json_list(raw: t.Any) -> list[t.Any]:
     try:
         parsed = json.loads(raw)
     except ValueError:
-        logger.warning("Bifrost config store holds a malformed JSON column")
+        logger.exception("Bifrost config store holds a malformed JSON column")
         return []
     return parsed if isinstance(parsed, list) else []
 
