@@ -311,6 +311,55 @@ test repair**: it would touch four repos and every test that pins the
 current spelling, and it needs its own plan. This baseline records the
 observation; it does not make the change.
 
+**4.15 Three repos shipped the same 31-byte default dev JWT secret, and
+PyJWT's HMAC floor is 32 bytes.** `mahavishnu/websocket/auth.py`,
+`session_buddy/realtime/auth.py` and `akosha/websocket/auth.py` each
+defaulted their signing secret to `"dev-secret-change-in-production"` —
+**31 bytes**. PyJWT's `HMACAlgorithm.check_key_length()` refuses to sign
+with an HMAC key shorter than the SHA256 digest size and raises
+`InsecureKeyLengthWarning`, so every websocket token minted in dev mode
+without the env var set emitted that warning. The default is now 35 bytes
+in all three, and the "you are using the default secret" equality guard in
+each `get_authenticator()` was updated to match, so the guard still fires
+on the new default. An operator-supplied secret shorter than 32 bytes still
+warns — that warning is about their key, not ours.
+
+The same class of defect was already solved once in the fleet:
+`mcp_common/websocket/auth.py` declares `DEFAULT_TEST_SECRET` at 40 bytes
+for exactly this reason, under `REQ-GREENBASE-005`. The three siblings had
+drifted from it.
+
+**4.16 The akosha "coroutine was never awaited" warnings are three
+distinct mock-shape defects, and one of them was silently flipping a
+boolean.** All eight trace to the same rule §4.4 states — an async callable
+replaced by a mock whose shape does not match the real object — but they
+take three different forms:
+
+- **`websocket.user` on a bare `AsyncMock`.** `on_connect` reads
+  `getattr(websocket, "user", None)`. On an `AsyncMock` *every* attribute
+  exists, so `websocket.user` is a mock and the `user.get("user_id")` inside
+  `on_connect` returns a coroutine nobody awaits — **six** of the eight
+  warnings. The file already sets `mock_websocket.user = None` at five other
+  call sites; the six that warned had simply missed it.
+- **`shell_instance.start` as an `AsyncMock`.** `akosha/cli.py:317` calls
+  `start()` **synchronously** — `AkoshaShell.start` intentionally overrides
+  the already-sync `AdminShell.start`, and the IPython shell blocks until
+  exit. The test's `AsyncMock` made `start()` return a coroutine that
+  production never awaits. Using a sync mock also *pins* the contract: if
+  `start` ever became a coroutine function, the `await` production would
+  need would fail loudly in the test instead of silently leaking a
+  coroutine.
+- **`otel_poll_task.done()` on an `AsyncMock`.** The production probe
+  calls `task.done()` synchronously — it is `asyncio.Task.done()`. The mock
+  returned a coroutine, so `not otel_poll_task.done()` evaluated
+  `not <coroutine>` as **False**: the poll task computed as *not* alive,
+  even though the test's own comment said `otel_task_alive=True` and the
+  case under test is an alive poll task. The formula happened to reach the
+  same verdict through `otel_running`, so no assertion changed — but the
+  mock was lying about the state it claimed to model. The same file already
+  had the correct pattern for the kg refresh task (`_FakeTask` with a sync
+  `done`); the otel task was simply written before that lesson was applied.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
