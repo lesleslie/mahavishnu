@@ -29,24 +29,33 @@ def test_parse_porcelain_empty() -> None:
 
 
 def test_parse_porcelain_single_worktree() -> None:
-    output = (
-        'worktree ~/worktrees/agent-abc\nHEAD abc123\nbranch refs/heads/feature/auth\n'
-    )
+    worktree_path = Path.home() / "worktrees" / "agent-abc"
+    output = f"worktree {worktree_path}\nHEAD abc123\nbranch refs/heads/feature/auth\n"
     entries = parse_porcelain(output)
     assert len(entries) == 1
-    assert entries[0]["worktree"] == str(Path.home() / "worktrees" / "agent-abc")
+    assert entries[0]["worktree"] == str(worktree_path)
     assert entries[0]["HEAD"] == "abc123"
     assert entries[0]["branch"] == "refs/heads/feature/auth"
 
 
 def test_parse_porcelain_multiple_worktrees() -> None:
+    worktree_paths = (
+        Path.home() / "worktrees" / "agent-1",
+        Path.home() / "worktrees" / "agent-2",
+    )
     output = (
-        'worktree ~/worktrees/agent-1\nHEAD aaaa\nbranch refs/heads/main\n\nworktree ~/worktrees/agent-2\nHEAD bbbb\ndetached\n'
+        f"worktree {worktree_paths[0]}\n"
+        "HEAD aaaa\n"
+        "branch refs/heads/main\n"
+        "\n"
+        f"worktree {worktree_paths[1]}\n"
+        "HEAD bbbb\n"
+        "detached\n"
     )
     entries = parse_porcelain(output)
     assert len(entries) == 2
-    assert entries[0]["worktree"] == str(Path.home() / "worktrees" / "agent-1")
-    assert entries[1]["worktree"] == str(Path.home() / "worktrees" / "agent-2")
+    assert entries[0]["worktree"] == str(worktree_paths[0])
+    assert entries[1]["worktree"] == str(worktree_paths[1])
     assert "branch" not in entries[1]  # detached
     assert entries[1]["HEAD"] == "bbbb"
 

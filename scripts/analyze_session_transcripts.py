@@ -5,7 +5,8 @@ import json
 import os
 from pathlib import Path
 
-project_slug = Path.cwd().as_posix().replace("/", "-")
+project_root = Path(__file__).resolve().parents[1]
+project_slug = project_root.as_posix().replace("/", "-")
 transcript_dir = Path(
     os.environ.get(
         "CLAUDE_TRANSCRIPT_DIR",

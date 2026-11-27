@@ -20,11 +20,17 @@ import logging
 from pathlib import Path
 import shutil
 import sqlite3
+import sys
 import tarfile
 import tempfile
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
 from scripts.bodai_paths import resolve_projects_root
 
 #: The projects root -- the directory that holds the fleet checkouts.
