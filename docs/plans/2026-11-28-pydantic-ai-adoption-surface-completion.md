@@ -2101,11 +2101,19 @@ section records the gap.
    `mcp__session-buddy__code_search_symbols` does not exist — the live name is
    `mcp__session-buddy__session_buddy_code_search_symbols`. A stale
    allowlist entry is a *permission that silently does not apply*.
-3. **The folded-YAML blocker applies to every Markdown parser.** 46 of 48
-   agent descriptions use `description: >-` (YAML folded-block syntax),
-   which Pax's disk-Markdown parser does not implement (§4.4.2). Upstream's
+3. **The folded-YAML blocker applies only to non-YAML parsers.** 46 of 48
+   `.claude/agents/` descriptions use `description: >-` (YAML folded-block
+   syntax); the three MCP-published agents
+   (`mahavishnu/mcp/agents/`) use none. **The folded form is valid YAML** —
+   `yaml.safe_load` parses it and returns the joined string — so any
+   frontmatter reader that hands the block to a YAML library is unaffected.
+   The only consumer that trips on it is Pax's disk-Markdown parser, which
+   implements its own scanner and does not use one (§4.4.2). Upstream's
    `Agent.from_file()` is **not** a Markdown frontmatter parser at all — it
-   reads YAML or JSON specs — so it does not fix this either.
+   reads YAML or JSON specs — so it does not fix this either, and is not
+   blocked by it. **So the folded form is a portability wart, not a
+   correctness bug**, and the reason to remove it is that it makes the
+   catalogue depend on the reader using a YAML parser.
 4. **The value vocabulary is unnormalised.** Observed values: `Read` (29),
    `Bash(echo:*)` (13), `Bash` (3), `Write` (1), fully-qualified
    `mcp__<server>__<tool>`, wildcards (`mcp__session-buddy__tasks_*`,
@@ -2631,11 +2639,18 @@ included (§4.4.2).
      fleet on a decision nobody has made; making it invisible loses the
      signal.
    Add the same check to `mahavishnu/scripts/agent_metadata_audit.py`.
-3. **Fold the folded-block descriptions.** 46 of 48 agent descriptions use
-   `description: >-`, which no Markdown frontmatter parser implements
-   (§4.4.2). Fold them to a single-line scalar or a literal block that a
-   parser can read. This is mechanical and is the blocker for both Pax's
-   parser and any future `Agent.from_file` conversion.
+3. **Decide the folded-block question — it is smaller than it looks.** 46 of
+   48 `.claude/agents/` descriptions use `description: >-`. That form is
+   **valid YAML**; it only trips a reader that does not use a YAML library,
+   which today means Pax's disk-Markdown parser (§4.4.2, §4.18.2 item 3).
+   Two acceptable outcomes, and the decision is which one the fleet wants:
+   (a) **normalise to a single-line scalar** — a mechanical diff that removes
+   the dependency on the reader using a YAML parser at all, at the cost of
+   46 long lines; or (b) **leave the folded form and require every reader to
+   use a YAML parser** — zero diff, and it makes the parser requirement
+   explicit. Do not fold them "because folded YAML is broken"; it is not.
+   `Agent.from_file` is unaffected either way (it reads YAML/JSON, not
+   Markdown frontmatter).
 4. **Decide the three-copy question.** The tool-restriction list exists as
    Markdown frontmatter, as the Python static catalog
    (`mahavishnu/mcp/tools/skill_tools.py:93`, `:116`, `:140`) and as the
@@ -2811,7 +2826,7 @@ They are independently shippable and depend on no decision recorded here.
 | `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate |
 | `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite |
 | `python scripts/tool_frontmatter_validator.py` | Passes on the fleet's estate; fails on a file with a stale `mcp__<server>__<tool>` name and on a bare `tools:` key | Phase R exit criteria |
-| `grep -rn "^description: >-" .claude/agents/` | Zero hits after the folded-block descriptions are folded | Phase R exit criteria |
+| `grep -rn "^description: >-" .claude/agents/` | Zero hits — **or** unchanged, if the Phase R decision was to require a YAML-parsing reader (§4.18.2 item 3) | Phase R exit criteria |
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase S exit criteria |
 | `grep -rn "max_messages\|max_turns\|token_budget\|max_context_tokens" session_buddy/ mahavishnu/` | Non-zero after Phase T — the fleet has a trimming tier | Phase T exit criteria |
 | `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) |
