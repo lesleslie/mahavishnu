@@ -4004,7 +4004,7 @@ the non-sibling repos against their own trees.
 | `python scripts/regenerate_plan_index.py` | This plan indexed | Repo hygiene | — |
 | `python scripts/audit_doc_frontmatter.py` | Passes, except for peer files another session has in flight | Repo hygiene | — |
 | `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) | — |
-| `docs/decisions/frontmatter-tool-restriction-convention.md` exists | The D5, D6 and D7 answers are recorded **once**, in the decision record — not only inside Phase R's task list, where §6.3's D11-style decisions otherwise live | Phase R task 5 | R |
+| `docs/decisions/frontmatter-tool-restriction-convention.md` exists | The D5, D6 and D7 answers are recorded **once**, in the decision record — not only inside Phase R's task list, where they would otherwise have no home of their own | Phase R task 5 | R |
 | the D10 trigger is written down and reachable | §4.17.4 states the trigger in the form *"the first component that needs a tool-calling loop on a native model path must, in that same change, add `tool_call_id` pairing, widen the MCP signature, and handle `tool_calls` in the response parser"* — so a future author finds it without re-deriving the pairing argument | §6.3's D10; §4.17.4 | — |
 
 ## 9. Risks
