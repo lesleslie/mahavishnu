@@ -29,14 +29,37 @@ that audit did not reach**, and exists because that audit's own Decision Rule
 
 ## 1. Outcome
 
-A recorded verdict — replace, wrap, or reject — on the adoption surfaces the
-first audit did not examine, with the evidence that produced each verdict.
+A recorded verdict on the adoption surfaces the first audit did not examine,
+with the evidence that produced each verdict.
+
+**The verdict vocabulary this document uses.** The prior audit's rule said
+*"replace, wrap, or reject"*; the body of both documents has long since used
+a richer set, and a rule nobody can check mechanically is not a rule. So the
+vocabulary is declared here, and §10's completion criterion is checked
+against this list:
+
+| Verdict | Meaning |
+|---|---|
+| **ADOPT** | take the upstream feature as the implementation |
+| **WRAP** | take it behind a fleet-owned seam that keeps the fleet's contract |
+| **EVALUATE** | a named pilot decides; no commitment yet |
+| **REJECT** | do not take it; the fleet's own code stays |
+| **COMPOSE** | keep both sides and let each do what it is good at |
+| **KEEP** | the fleet's existing thing stays; no upstream involvement |
+| **DEFER** | not now; a re-open trigger is recorded |
+| **PARTIALLY SUBSUMED** | upstream covers part of it; the rest stays |
+| **NARROW** | keep the good parts, drop the rest |
+| **NO ADOPTION SURFACE** | there is nothing here to adopt into |
+
+The prior audit's *"replace, wrap, or reject"* maps onto **ADOPT / WRAP /
+REJECT**; the extra members record outcomes the prior audit's three words
+could not express without contradicting themselves.
 
 The two largest gaps are **pydantic-evals** (mentioned once, in a version
 baseline) and **pydantic-graph** (dismissed in a single table row). Both gaps
 are load-bearing, and they resolve in opposite directions:
 
-- **pydantic-evals: ADOPT.** It hides roughly four thousand lines of live,
+- **pydantic-evals: ADOPT.** It hides roughly three and a half thousand lines of live,
   hand-maintained evaluation machinery, about half of which is a direct
   reimplementation of a shipped library feature — including the LLM-as-judge
   capability the fleet's own origin plan deferred to a "Phase 2" that never
@@ -177,7 +200,7 @@ baseline (§4.1.1). It has no adoption-surface analysis at all.
 
 Plus the surrounding surfaces: `mahavishnu/cli/eval_cli.py` (350),
 `mahavishnu/mcp/tools/eval_tools.py` (473), `mahavishnu/mcp/eval_feed.py`
-(193), `mahavishnu/pools/eval_pool.py` (323) — **1,887 more lines**.
+(193), `mahavishnu/pools/eval_pool.py` (323) — **1,339 more lines**.
 
 It is wired, not vestigial: three MCP tools are registered
 (`eval_register_dataset`, `eval_run_suite`, `eval_get_run` —
@@ -236,7 +259,7 @@ trajectory evaluation — as a library the fleet already half-built around.
 
 **Net: roughly 1,200 of the 2,266 lines in `core/eval/` are direct
 reimplementations** — about half the package — and the surrounding MCP, CLI,
-pool and health-feed surfaces (1,887 lines) stay, because they are the fleet's
+pool and health-feed surfaces (1,339 lines) stay, because they are the fleet's
 integration surface, not the evaluation machinery.
 
 #### 4.2.3 Three places pydantic-evals does *not* win, and must not be adopted naively
@@ -637,7 +660,7 @@ Three consequences worth naming:
    the next prompt (`:842`: `current_prompt = result.output or ""`).
 3. **The `context` parameters are dead.** `execute_agent` (`:708`) and
    `chain_agents` (`:791`) accept `context: dict[str, Any]` and never use it;
-   both docstrings say "reserved for future use" (`:715`, `:799`).
+   both docstrings say "reserved for future use" (`:715`, `:800`).
 
 **Two bugs, both live:**
 
@@ -652,7 +675,7 @@ Three consequences worth naming:
   reached by `chain_agents` (`:826`).
 - **`pydantic_ai_adapter.py:361`** — the capability claims
   `can_sync_state=True,  # State management via RunContext`, but the file
-  contains no `RunContext` and no `deps_type`.
+  uses no `RunContext` type and declares no `deps_type`.
 
 Neither survives because **no test exercises a real `Agent.run()`**:
 `tests/unit/adapters/ai/test_pydantic_ai_adapter.py` is 495 lines with 30
@@ -684,7 +707,7 @@ Two repos hand-roll exactly what `output_type=` plus `ModelRetry` gives:
 
 Inside mahavishnu, the one output-validation implementation is
 `core/verification.py:449` `_parse_refuter_response()`, which strips fences,
-parses, rejects a non-dict (`:465`) and requires a `"verdict"` key (`:471`).
+parses, rejects a non-dict (`:465`) and requires a `"verdict"` key (`:469`).
 **The path is unwired**: `_invoke_llm()` (`:320`) is a stub returning `""`, so
 the refuter returns `ABSTAIN`/`INTERNAL` in production.
 
@@ -700,7 +723,7 @@ pydantic-ai's `ModelRetry` does not model. The mahavishnu adapter's own
 `UserError: Unknown model: minimax:MiniMax-M3`. The fleet therefore routes
 MiniMax as `openai:` with `OPENAI_BASE_URL` set — which
 `mahavishnu/cli/demo_cli.py:1491-1503` already does, with a comment at
-`:1393-1399` saying pydantic-ai "doesn't have a first-class 'minimax'
+`:1484-1486` saying pydantic-ai "doesn't have a first-class 'minimax'
 provider". `ModelConfig.to_model_string()` (`:106-117`) falls through to
 `f"{prefix}:{model_name}"` (`:117`) for unmapped providers, so the adapter
 would produce that invalid string.
@@ -743,7 +766,7 @@ with the first audit's Phase E being unauthorised — but it also means the
 harness capabilities in §4.5 would arrive with an already-installed
 dependency.
 
-Two smaller drifts found while reading: `mahavishnu/CLAUDE.md:42` claims "39
+Two smaller drifts found while reading: `CLAUDE.md:42` claims "39
 profile-gated groups" while `mcp/tools/profiles.py` declares **31** distinct
 `_register_*` group keys (45 `REGISTRATION_MAP` entries); and the first
 audit's "coverage 30.68%" is not reproducible (§4.4.8).
@@ -774,7 +797,7 @@ That family maps onto fleet surfaces the fleet maintains today:
 | `ToolCallJudge(model, question=..., tools=...)` | A second model decides whether each selected tool call should run | the fleet's `mahavishnu_review_and_fix` + `request_approval` split | **EVALUATE** |
 | `ApprovalReviewer(model, question=..., tools=...)` | A second model approves low-risk calls; a person is asked about the rest | the fleet's review-vs-approve split | **EVALUATE** |
 | `PromptInjectionDefender` | Detects indirect prompt injection in content returned by tools | the fleet ingests untrusted content (content ingester, OTel spans, web reader, mail) | **EVALUATE** |
-| `InputGuardrail` / `OutputGuardrail` / `ToolGuardrail` | block / replace / retry / approve, with `redact_secrets` and `redact_personal_data` detectors | no fleet equivalent found | **ADOPT-worthy** |
+| `InputGuardrail` / `OutputGuardrail` / `ToolGuardrail` | block / replace / retry / approve, with `redact_secrets` and `redact_personal_data` detectors | **partial** — the fleet has a credential-redaction surface (`core/secrets_scanner.py`, 617 lines; `core/secure_logging.py`, 541 lines) but no injection/PII/policy guardrail | **ADOPT-worthy** — see §4.20.5 for the mapping |
 | `RepairToolArguments()` | Runs `json-repair` over raw tool-call argument strings | the fleet's MiniMax / llama.cpp tools can emit malformed JSON | **EVALUATE** — cheap, and `json-repair` is a base dependency |
 | `AskUser(answerer=...)` | The model asks the user a multiple-choice question and waits | the fleet's approval flow, but synchronous and in-run | **EVALUATE** |
 | `SystemReminders` | Counter instruction fade in long runs, cache-safe | no fleet equivalent found | **EVALUATE** |
@@ -1161,7 +1184,7 @@ version.** The installed harness's sandbox roster is: remote cloud
 cannot reach the host workspace without a mount story the harness does not
 provide); `DockerContainer` — which the package explicitly renamed because
 *"the old names implied a security sandbox, but a container shares the host
-kernel"* (`docker_sandbox/__init__.py:15`); `BubblewrappedWorkspace` — which
+kernel"* (`docker_sandbox/__init__.py:19-22`); `BubblewrappedWorkspace` — which
 the reference calls *"not a security boundary and not a sandbox for untrusted
 code or untrusted agents"* (installed ref `:561-565`), and which is
 Linux-only; and `LocalWorkspace` — *"This isolates nothing: tools reach
@@ -1201,7 +1224,7 @@ reference for correct capability attenuation against a real agent SDK
 
 ### 4.11 OpenHands — PARTIALLY SUBSUMED, and its "quality score" is fake
 
-`workers/openhands.py` (231 lines) is an HTTP + WebSocket client to an
+`workers/openhands.py` (230 lines) is an HTTP + WebSocket client to an
 external OpenHands server (`base_url` default `http://localhost:3000`), with
 `create_conversation`, `get_status`, `stream_events`, `cancel_conversation`,
 and `health_check`. `mcp/tools/openhands_tools.py` (143 lines) exposes four
@@ -1235,7 +1258,7 @@ Three findings:
 **Neither `CodeMode` (Monty) nor `IPythonCodeMode` is a substitute.**
 `IPythonCodeMode` is explicitly *"!!! warning 'Not a sandbox' — Code runs as
 a full CPython process with your user's permissions"*
-(`ipython_code_mode/_capability.py:22-26`) — strictly worse than an external
+(`ipython_code_mode/_capability.py:19-23`) — strictly worse than an external
 service for untrusted work. `CodeMode` is the restricted one, but it is a
 code-execution wrapper, not a coding agent, and its `run_code` re-executes on
 replay under durable execution.
@@ -1380,13 +1403,13 @@ column Akosha is about to start filling. The fix is
    **no `instrument=` keyword** (verified by AST, `agent/__init__.py:685-705`);
    the supported forms are the capability, the `agent.instrument` property
    setter (`:1345-1351`), `Agent.instrument_all(True)` (`:1340-1342`), and an
-   explicit `InstrumentedModel` (`:478-484`).
+   explicit `InstrumentedModel` (`:1963-1971`).
 
 #### 4.12.5 The blocker: the adapter has no model on the live path
 
 Instrumenting the adapter alone would yield **zero spans**. The live
 emit-node path constructs `PydanticAIAdapter()` with no model
-(`engines/emit_node_dispatch.py:307`), and `PydanticAISettings.primary_model`
+(`engines/emit_node_dispatch.py:306`), and `PydanticAISettings.primary_model`
 defaults to `None` (`pydantic_ai_adapter.py:186-188`), so
 `_execute_with_fallback` raises *"No models configured"* (`:994-998`) and
 `execute()` converts it to a FAILED result (`:561-575`). **The only
@@ -1450,7 +1473,7 @@ reachable in production and always fails.
   `akosha/observability/tracing.py:108-114` is skipped. Akosha's spans reach
   the substrate only via the mcp-common launcher's provider.
 - **A legacy provider installer with a namespace that would be quarantined.**
-  `mahavishnu/monitoring/otel.py:67`/`:90` builds a provider with namespace
+  `monitoring/otel.py:67`/`:90` builds a provider with namespace
   `"mcp-ecosystem"`, which is **not** on Akosha's live allowlist
   (`akosha/observability/resource_validator.py:108`).
 
@@ -1604,7 +1627,7 @@ Four causes, all in `mahavishnu/acp/protocol.py`:
 | `protocol.py:186-192` | `SessionPromptRequest` expects `content`; the spec field is `prompt` |
 
 The `initialize` **response** omits the spec-required `agentInfo` and
-`authMethods` (`server.py:441-450`), and `docs/acp/USAGE.md:32` teaches the
+`authMethods` (`server.py:441-450`), and `docs/acp/USAGE.md:35` teaches the
 operator the same non-spec shape (`"protocolVersion":"0.0.1"`, no
 `clientCapabilities`).
 
@@ -1736,7 +1759,7 @@ comparison:
   client (Zed/Toad) is configured; at that point prefer it over building
   anything.
 - **The fleet's `mahavishnu/acp/` — NARROW: retire the wire layer, keep the
-  discipline.** 4,486 lines (2,188 src + 2,298 tests) currently buy a server
+  discipline.** 4,236 lines (2,019 src + 2,217 tests) currently buy a server
   that (i) rejects the first three messages any real client sends, (ii) never
   streams, (iii) cannot cancel a prompt, and (iv) has an orphaned
   synthesizer. **Keep and port:** the bearer gate (`auth.py` — constant-time
@@ -1819,7 +1842,7 @@ cross-component compaction verdict.
 | **`Thinking`** | WRAP | 5 of 6 levels are already spelled identically. Upstream has **no** value meaning "send no effort field" — fleet `adaptive` maps to *not attaching the capability*, not to `Thinking(effort=True)` |
 | **Toolset algebra** | REJECT as replacement; 1 narrow transplant | Upstream's toolsets are per-run composable objects; the fleet's profile is a **server-lifetime registration filter** — and the wiring-discipline contract is written against the word "registered" |
 | **`Hooks`** | EVALUATE, scoped to the adapter | 34 in-agent lifecycle slots; the fleet's retry lives *below* the agent boundary in oneiric's `FallbackChain` and serves four engines, not one |
-| **`ProcessHistory`** | ADOPT `SlidingWindowCompaction` (+ `ClearToolResults`); WRAP `ProcessHistory` | Upstream's `ProcessHistory` is a 39-line hook wrapper with no mechanism; the *taxonomy* around it contains a zero-LLM trimming tier the fleet has in no form |
+| **`ProcessHistory`** | ADOPT `SlidingWindowCompaction` (+ `ClearToolResults`); WRAP `ProcessHistory` | Upstream's `ProcessHistory` is a 19-line class in a 65-line module, with no mechanism of its own; the *taxonomy* around it contains a zero-LLM trimming tier the fleet has in no form |
 | **`ConversationStore`** | REJECT; ADOPT the `conversation_id` semantic contract | Upstream's store is a *transcript*; the fleet's `conversations_v2` is a *memory/knowledge* table with embedding, tier, importance, progressive search and consolidation — a different corpus |
 | **Message model** | REJECT | The fleet's flat role/content messages match its provider SDKs; the pydantic-ai adapter already delegates entirely to upstream and never touches `ModelMessage` |
 | **`image_generation` / `TemplateStr`** | REJECT | No image-generation implementation and no prompt-template corpus to replace |
@@ -1865,8 +1888,8 @@ backoff** before the chain moves on. Backoff is `2**attempt` with **no
 jitter** (`:160`), across four engines on one machine.
 
 The fleet already owns the classifier and never wires it in:
-`mahavishnu/core/resilience.py:477-540` `classify_error()` — substring
-matching on `str(error).lower()` (`:483-518`) over `ErrorCategory`
+`mahavishnu/core/resilience.py:477-578` `classify_error()` — substring
+matching on `str(error).lower()` (`:479-578`) over `ErrorCategory`
 TRANSIENT/PERMANENT/RESOURCE/PERMISSION/NETWORK/VALIDATION (`:393-402`).
 Neither `cloud_worker.py` nor `fallback.py` ever calls it.
 
@@ -1877,7 +1900,7 @@ Neither `cloud_worker.py` nor `fallback.py` ever calls it.
 
 Upstream's `RetryOnModelErrors`
 (`pydantic_ai/capabilities/retry_on_model_errors.py:72`) is the reference
-design for the fix: a typed `TRANSIENT_MODEL_ERRORS` set (`:43-49` =
+design for the fix: a typed `TRANSIENT_MODEL_ERRORS` set (`:46-51` =
 `ModelRateLimitError`, `ModelUnavailableError`, `ModelServerError`,
 `ModelConnectionError`), `max_attempts`/`initial_delay`/`max_delay`, and
 `_jitter()` (`:332`).
@@ -1984,7 +2007,7 @@ vocabulary is `adaptive|low|medium|high|xhigh|max`, enforced by
 **Is `adaptive` expressible upstream? Only as absence, not as a value.**
 `Thinking(effort=True)` does **not** mean "omit the field" —
 `OPENAI_REASONING_EFFORT_MAP[True] == 'medium'`
-(`pydantic_ai/models/profiles/openai.py:42`), so it sends
+(`pydantic_ai/profiles/openai.py:42`), so it sends
 `reasoning_effort='medium'`. The fleet's `adaptive` maps to upstream's
 `thinking` being **unset entirely**
 (`pydantic_ai/models/openai/_chat_model.py:461-462` → OMIT). There is no
@@ -2078,9 +2101,9 @@ and that every client MUST call it before writing to `~/.claude/skills/` or
 `~/.claude/agents/`, and "must NEVER silently fall back to 'unsigned but
 trust me'". A fleet-wide grep finds **zero non-test callers** — only the
 definition, the `__init__` re-export, and
-`mahavishnu/tests/test_skills_signer.py`. (The other production hits are an
+`tests/test_skills_signer.py`. (The other production hits are an
 unrelated adapter-registry `verify_signatures: false` at
-`mahavishnu/settings/mahavishnu.yaml:413`.) The Phase 2/6 installer does not
+`settings/mahavishnu.yaml:413`.) The Phase 2/6 installer does not
 exist in any of the seven repos; the only materializer is
 `.claude/hooks/bodai-agent-mirror.py` (14 KB, 7 Nov), which handles **agents
 only** (`_stub_for_agent :158`, `_materialize :201`) and does not install
@@ -2110,7 +2133,7 @@ the model currently cannot reach; and the `${CLAUDE_SKILL_DIR}` /
 
 **And `allowed-tools` is accepted but NOT implemented upstream.**
 `skills/_loader.py:31-47` `_BEHAVIORAL_FRONTMATTER_FIELDS` includes
-`allowed-tools` (and `agent`, `disallowed-tools`, `effort`, `hooks`, `model`,
+`allowed-tools` (and `agent`, `argument-hint`, `arguments`, `context`, `dependencies`, `disallowed-tools`, `effort`, `hooks`, `model`,
 `paths`, `shell`, `tools`), and `_loader.py:125-126` says so in as many
 words: *"Frontmatter fields such as `allowed-tools` whose behavior `Skills`
 does not implement."* Each skill records them in `ignored_behavioral_fields`.
@@ -2128,8 +2151,9 @@ section records the gap.
 | Surface | Frontmatter key sets observed | Count |
 |---|---|---|
 | `SKILL.md` (fleet-wide) | `{name, description}` (31 files); `{name, description, license, compatibility, metadata}` (2 files — both pydantic-ai's own vendored skills) | 33 total, **all in mahavishnu**; crackerjack, session-buddy, akosha, oneiric, mcp-common, bodai have **0** each |
-| `.claude/agents/*.md` | `allowed-tools:` (hyphen) in 6 agent files; `tools:` (bare) in 4 | 48 agent files, **47 declare no tool restriction at all** |
-| `.claude/commands/*.md`, `mahavishnu/commands/*.md` | `allowed-tools:` | 2 commands |
+| `.claude/agents/*.md` | `allowed-tools:` (hyphen) in **0** files; `tools:` (bare) in **1** (`.claude/agents/mahavishnu-orchestrator.md:11`, the block-list form) | 48 agent files, **47 declare no tool restriction at all** |
+| `mahavishnu/mcp/agents/*.md` | `tools:` (bare) in **3**, all at `:5` | 3 MCP-published agents |
+| `.claude/commands/*.md`, `mahavishnu/commands/*.md` | `allowed-tools:` | **3 files** (`.claude/commands/jot.md`, `.claude/commands/merge-to-main.md`, `mahavishnu/commands/jot.md` — the last holds 11 separate `allowed-tools: []` blocks, one per command definition) |
 | `mahavishnu/mcp/skills_catalog/*.md` | `name` / `description` / `allowed-tools` | 3 server-published skills |
 
 `allowed-tools` appears in **zero** `SKILL.md` files. The keys `scripts`,
@@ -2147,8 +2171,8 @@ section records the gap.
    `session_buddy/mcp/tools/skill_tools.py:98,121,144,179`,
    `akosha/mcp/tools/skill_tools.py:85,105,123`,
    `mcp-common/mcp_common/skills_tools.py:134`. **No validator reads it:**
-   `mahavishnu/scripts/agent_metadata_audit.py` (382 lines) and
-   `mahavishnu/scripts/tool_frontmatter_validator.py` (829 lines) both return
+   `scripts/agent_metadata_audit.py` (382 lines) and
+   `scripts/tool_frontmatter_validator.py` (829 lines) both return
    **zero hits** for "allowed". The closest is
    `mahavishnu/core/skill_mcp_validator.py:176-195` `validate_agent_file()`,
    which checks description length ≤ 300 (`:188-190`) and MCP-ref liveness
@@ -2172,8 +2196,8 @@ section records the gap.
    blocked by it. **So the folded form is a portability wart, not a
    correctness bug**, and the reason to remove it is that it makes the
    catalogue depend on the reader using a YAML parser.
-4. **The value vocabulary is unnormalised.** Observed values: `Read` (29),
-   `Bash(echo:*)` (13), `Bash` (3), `Write` (1), fully-qualified
+4. **The value vocabulary is unnormalised.** Observed values: `Read` (24),
+   `Bash` (4), `Bash(echo:*)` (4), `Write` (1), fully-qualified
    `mcp__<server>__<tool>`, wildcards (`mcp__session-buddy__tasks_*`,
    `mcp__akosha__tasks_*`), and `allowed-tools: []`. The separator is
    comma-space in a **flat scalar**, not a YAML list (except
@@ -2402,6 +2426,177 @@ Phase B's trigger is also worth fixing on its own: a file-count heuristic is
 not a context-pressure signal. `should_suggest_compact()`
 (`server_optimized.py:1101-1135`) should become token-based.
 
+### 4.20 What the coverage sweep found — the misses this document had
+
+A coverage reviewer enumerated the installed public API by AST-parsing each
+package's `__all__` and module-level public names, and compared it against
+both plans. The result: the audit assessed the *headline* surfaces and did
+genuinely new work, but it did not sweep the whole API. Fourteen of the 43
+`pydantic_ai/capabilities/` modules and most of the 128
+`pydantic_ai_harness` top-level names were never named. Most are
+out-of-scope — 60 of the 69 unassessed `pydantic_ai/models/` names are
+provider-specific model classes (Bedrock, Cerebras, Groq, Mistral, xAI…) for
+a MiniMax-primary fleet, and most of the harness names are third-party SaaS
+integrations (Exa, Notion, Posthog, Slack, Macroscope).
+
+Three of the gaps are not cosmetic.
+
+#### 4.20.1 The sharpest miss: the fleet already has a plan for this, and upstream solves it better
+
+`docs/plans/2026-11-02-worker-tool-output-compaction.md` — *"Worker
+tool-output compaction — RTK-style savings without a second gateway"* — is
+an **active fleet plan**: `status: draft`, `role: implementation`,
+`last_reviewed: 2026-11-28`. It has six requirements, and **neither plan
+mentions it** (grep: 0 hits for the plan's filename, for `ToolOutputLimits`,
+for `OverflowingToolOutput`, for `Spill`).
+
+Upstream ships precisely that mechanism as `ToolOutputLimits`
+(`pydantic_ai_harness/tool_output_limits/_capability.py:138`), with three
+modes:
+
+- **`Truncate`** — zero-LLM, lossy.
+- **`Spill`** — zero-LLM, **lossless**: the full payload is persisted to a
+  `WorkspaceOverflowStore` and the model is given a handle plus a preview,
+  readable back through `read_tool_result` / `grep_tool_result`
+  (`_capability.py:149`). The default band is `Spill(then=Truncate())`
+  (`:120`), so a store failure degrades to truncation rather than losing the
+  result.
+- **`Summarize`** — one LLM call.
+
+**Why this is the sharpest gap and not merely a duplicate.** The fleet plan's
+REQ-COMP-02 says *"compaction changes only what the model reads, never what
+the worker does"*, and §4.17.4 records that the fleet's own message model
+**cannot represent tool calls or tool results at all** — so a fleet-authored
+trimmer would have to special-case tool-call/tool-result pairs. Upstream's
+`Spill` is lossless and has that pairing for free. REQ-COMP-06's *"no
+gateway, no second failure-management stack, and no second envelope"* also
+fits: `ToolOutputLimits` is a local capability, not a hop.
+
+**Verdict: ADOPT, and reconcile the two plans.** Upstream's `Spill` answers
+the fleet plan's hardest constraint better than a fleet-authored filter
+could. The fleet plan's own Phase 1 is measurement-first ("nothing ships
+until Phase 1 establishes how much of a worker's billed context is tool
+output"), which is exactly what upstream's zero-LLM tier should be measured
+against. **Phase T gains this as its tool-output half.**
+
+#### 4.20.2 The Decisions protocol — a better answer to the verdict-parsing problem than `ToolOutput`
+
+`pydantic_ai/models/decision.py` (14 public names) is never mentioned in
+either plan, despite the audit naming the fleet's free-text verdict parsing
+as its most fragile hand-rolled code in three places:
+`mahavishnu/core/merge_review_dispatcher.py` (988 lines, parsing
+`<verdict>decision: pass|needs_adjustment|block</verdict>` out of prose),
+`mahavishnu/core/verification.py:449` `_parse_refuter_response()`, and
+`mahavishnu/core/eval/scorer.py`.
+
+A decision model is sent a *state* plus named typed questions — yes/no
+(`NoulQuestion`, answered with a probability), pick-one (`ChoiceQuestion`,
+answered with a confidence and a full probability distribution), rubric
+(`ScoreQuestion`) — and answers each in one piece, with route hand-off for
+`UnfillableRoute` (→ `FallbackModel`) and low-confidence `UnsureRoute`.
+
+**It works on MiniMax, which is what makes it interesting.** The decision
+protocol rides on **tool calls**, not `response_format`:
+`decision.py:915` and `:1027` build `ToolCallPart(route.name, args, …)`, and
+`decision_model_profile` (`pydantic_ai/profiles/decision.py:47`) sets
+`default_structured_output_mode='tool'` and `supports_tools=True`. That
+sidesteps the whole MiniMax structured-output constraint §4.4.10 /
+§4.4.11 documents — `NativeOutput` raises `UserError` on MiniMax because
+MiniMax has no `response_format`, and the Decisions protocol never asks for
+one.
+
+**The catch the audit must record:** upstream ships decision backends only
+for OpenAI's Decisions API (`models/openai_decisions.py:141`), Google Gemini
+(`models/google_decisions.py:67`), SystemOne and TypeSafe. **There is no
+MiniMax or generic OpenAI-compatible backend**, so the fleet would have to
+write a `DecisionModel` subclass (the `decide()` method at `decision.py:685`).
+
+**Verdict: ADOPT, and prefer it over `ToolOutput` for verdict surfaces.**
+`ToolOutput` gives the model a typed envelope to *return*; the Decisions
+protocol gives the model typed *questions* with probabilities, which is what
+a verdict surface actually needs — and it is the only one of the two that
+works on MiniMax's structured-output path. Phase I gains it.
+
+#### 4.20.3 Four seams the audit foreclosed without recording they existed
+
+| Seam | file:line | What it is | Why it matters here |
+|---|---|---|---|
+| **`ResolveModelId`** | `pydantic_ai/capabilities/resolve_model_id.py:20` | A sync/async callable resolving a model id to a `Model`, per request | The sanctioned seam for the fleet's 781-line `mahavishnu/core/model_routing.py`. Phase N says "keep the fleet's routing by handing pydantic-ai an already-resolved provider" — which forecloses the upstream hook **without the audit ever recording that it exists** |
+| **`ReinjectSystemPrompt`** | `pydantic_ai/capabilities/reinject_system_prompt.py:22` | Re-injects the agent's `system_prompt` at the head of the first `ModelRequest` when a reconstructed history lacks it; `replace_existing=True` makes the server's prompt win over an untrusted history | The fleet reconstructs history from a **stored single-blob row** (`session_buddy/core/conversation_storage.py:175`) — exactly upstream's stated use case ("UI frontends, database persistence layers, conversation compaction pipelines"). The plan's grep for "system prompt" returns **0 hits**: the hole was never named |
+| **`NativeOrLocalTool`** | `pydantic_ai/capabilities/native_or_local.py:26` | Pairs a provider-native tool with a local fallback; when the model supports the native one the local is removed, and vice versa | The fleet's search is Tavily MCP (local) while MiniMax/OpenAI have native web search. Upstream's pairing rule is exactly the mechanism that picks the better one |
+| **`UseThreadExecutor`** | `pydantic_ai/capabilities/thread_executor.py:17` | Replaces the default ephemeral `anyio.to_thread` threads with a bounded `ThreadPoolExecutor` scoped to agent runs | Upstream names **thread accumulation in long-running servers** as the motivation. The fleet runs three long-lived MCP servers full of sync tool functions, and its own `mahavishnu/core/process_pool_executor.py` is a *process* pool, not a thread pool. The plan's grep for "ThreadPoolExecutor" returns **0 hits** |
+
+**Verdict: EVALUATE each;** `ResolveModelId` and `ReinjectSystemPrompt` are
+the two that close a hole the audit opened and never named. Phase K gains
+them.
+
+#### 4.20.4 Five more capability shapes, and one the plan missed entirely
+
+| Capability | file:line | Verdict | Reason |
+|---|---|---|---|
+| **`ToolBudgets`** | `pydantic_ai_harness/tool_budgets/_capability.py:26` | EVALUATE | Caps how many times the model may call each tool in one run, and refuses an exact repeat. §4.4.3 records that the fleet's `BudgetSpec` caps tokens/turns/wallclock with **no request-count cap** — this is the per-tool analogue and the natural companion to `UsageLimits.tool_calls_limit` (Phase J task 6) |
+| **`DetectLoops`** | `pydantic_ai_harness/detect_loops/_capability.py:250` | EVALUATE | Interrupts the agent repeating the same action with the same result 3×, before the budget is spent. Distinct from §4.17.3's finding: that one is about the *provider* retrying a 401, this is about the *agent loop* repeating itself. The fleet's autonomous paths have no such guard |
+| **`RefineOutput`** | `pydantic_ai_harness/refine_output/_capability.py:35` | EVALUATE | An iterative output-refinement loop. The fleet has `mahavishnu_review_and_fix` and `mahavishnu_self_improvement_generate` — both hand-rolled refine loops the audit never compared |
+| **`Advisor`** | `pydantic_ai_harness/advisor/_capability.py:80` | EVALUATE | An executor model consults a *separate* advisor model first. The audit assessed `TrajectoryJudge`, `ToolCallJudge` and `ApprovalReviewer` (§4.5) but not this fourth judge shape; the fleet's `merge_review_dispatcher.py` is a judge loop |
+| **`PGTaskDurability`** | `pydantic_ai_harness/pgtask/_capability.py:34` | EVALUATE | Crash-resume with each finished model request and tool call saved as a Postgres step. §4.3.3 rejects durable state as "already settled" and names `StepPersistence` as the alternative — **without mentioning this one**. The fleet runs Postgres (session-buddy, akosha). Grep "pgtask" in the plan: **0 hits** |
+| **`RaiseContentFilterError`** | `pydantic_ai/capabilities/content_filter.py:18` | ADOPT (small) | Raises `ContentFilterError` when a response has `finish_reason='content_filter'`, serialising the partial response into the error body. **§4.4.4's provider-error taxonomy of 14 errors does not include `ContentFilterError`**, and `mahavishnu/workers/cloud_worker.py` classifies provider errors by hand. MiniMax does content-filter. Phase K gains it |
+
+#### 4.20.5 A correction to §4.5: the fleet does have a redaction surface
+
+§4.5 called the guardrail family *"ADOPT-worthy — no fleet equivalent
+found"*. That is **wrong for the redaction half**, and the sweep found it:
+
+- `mahavishnu/core/secrets_scanner.py` — **617 lines** —
+  `class SecretsScanner` (`:147`), `async def scan_directory()` (`:190`),
+  and a `SECRET REDACTOR` section (`:461`) with `redact_code()` (`:476`),
+  `redact_file()` (`:501`), and a placeholder format
+  `[REDACTED:{SECRET_TYPE}]` (`:496`).
+- `mahavishnu/core/secure_logging.py` — **541 lines**.
+
+Upstream's counterparts are `redact_secrets` / `redact_personal_data`
+(`pydantic_ai_harness/guardrails/detectors.py:346`, `:349`). So the mapping
+exists, and §4.5 should have named the fleet side. The other guardrail
+families in §4.5 (injection, PII beyond redaction, policy) still have no
+fleet equivalent.
+
+#### 4.20.6 A naming collision the plan never flagged
+
+Upstream's "capability" means a composable unit of agent behaviour
+(`AbstractCapability`, `Agent(capabilities=[...])`). The fleet's
+`mahavishnu/core/capabilities.py` means the **orchestration capability
+registry** — `CapabilityId`, `CapabilityKind`, `CostHint` — plus
+`core/capabilities_loader.py`. Upstream's `CapabilityCreation` /
+`RuntimeAuthoring` (`pydantic_ai_harness/capability_creation/_capability.py:43`)
+extend the *upstream* sense. This document uses "capability" in the upstream
+sense throughout §4.4, §4.5, §4.17 and §4.19 without noting that the fleet
+already owns a different concept by the same name — and the fleet's own
+`CapabilityRegistration` / `provides` machinery (`mahavishnu/core/capabilities.py`)
+is what §4.8's engine verdicts are actually about.
+
+**Verdict: a documentation hazard, not a design conflict.** The two senses
+never meet in code — upstream's capabilities live inside an `Agent`, the
+fleet's inside a workflow. But any future reader crossing §4.8 and §4.17
+will collide on the word. Phase R's decision record is the natural place to
+fix the vocabulary.
+
+#### 4.20.7 The sweep's verdict table
+
+| Group | Verdict | Note |
+|---|---|---|
+| `ToolOutputLimits` | **ADOPT** — reconcile the fleet's own plan | §4.20.1. The sharpest miss |
+| `models/decision.py` (Decisions protocol) | **ADOPT** — prefer it over `ToolOutput` for verdicts | §4.20.2. The only verdict mechanism that works on MiniMax's structured-output path |
+| `ResolveModelId`, `ReinjectSystemPrompt`, `NativeOrLocalTool`, `UseThreadExecutor` | **EVALUATE** | §4.20.3 |
+| `ToolBudgets`, `DetectLoops`, `RefineOutput`, `Advisor`, `PGTaskDurability` | **EVALUATE** | §4.20.4 |
+| `RaiseContentFilterError` | **ADOPT** (small) | §4.20.4 — a gap in §4.4.4's taxonomy |
+| `Citations`, `BatchModelRequests`, `XSearch`, `WindowsWorkspace` | REJECT | MiniMax has no citations endpoint; no batch API; no X integration; macOS fleet |
+| `PrefixTools`, `PrepareTools`/`PrepareOutputTools`, `IncludeToolReturnSchemas`, `SetToolMetadata` | REJECT | Capability twins of toolsets already ruled on (§4.4.1, §4.17.7) |
+| `models/concurrency.py` (`ConcurrencyLimitedModel`) | EVALUATE | The fleet has `mahavishnu/core/concurrency_gate.py` (98 lines) with a documented per-process limitation; never assessed |
+| `models/mcp_sampling.py` | REJECT | Speculative for the fleet |
+| `capabilities/abstract.py`, `capabilities/combined.py` internal helpers | REJECT | Internal mechanics |
+| Harness `ModelRouter` | REJECT (with a note) | Upstream's chooses the model with *another LLM*; the fleet's `core/model_routing.py` is rule-based (category → model). Different mechanism — not a drop-in |
+| `CapabilityCreation` / `RuntimeAuthoring` | DEFER | See §4.20.6's naming collision |
+| Harness third-party SaaS integrations (Exa, Notion, Slack, Macroscope, Posthog…) | REJECT | Out of scope |
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -2546,11 +2741,38 @@ contracts; adopt `redact_secrets` / `redact_personal_data` in the guardrails.
 
 **Goal:** stop parsing verdicts out of free text.
 
-**Tasks:** change the review prompt's output contract from a
+**Tasks:**
+
+1. Change the review prompt's output contract from a
 `<verdict>...</verdict>` text block to `ToolOutput` with a typed verdict model,
 because `NativeOutput` raises `UserError` on MiniMax (first audit §4.12) and
 `ToolOutput` is the structured-output path that works there; keep the
 fail-loud behaviour for a malformed or missing verdict.
+2. **Evaluate the Decisions protocol as the better mechanism**
+   (`pydantic_ai/models/decision.py`, §4.20.2). It sends the model named
+   typed questions — `NoulQuestion` (yes/no, answered with a probability),
+   `ChoiceQuestion` (pick-one, answered with a confidence and a full
+   probability distribution), `ScoreQuestion` (rubric) — and takes a route
+   hand-off for `UnfillableRoute` (→ `FallbackModel`) and low-confidence
+   `UnsureRoute`. It **works on MiniMax**, because it rides on tool calls
+   (`decision.py:915`, `:1027` build `ToolCallPart(route.name, args, …)`) and
+   `decision_model_profile` (`pydantic_ai/profiles/decision.py:47`) sets
+   `default_structured_output_mode='tool'`, `supports_tools=True` — so it
+   never asks for a `response_format` and never trips MiniMax's
+   structured-output gap.
+
+   The catch, which the fleet must record: upstream ships decision backends
+   only for OpenAI's Decisions API (`models/openai_decisions.py:141`),
+   Google Gemini (`models/google_decisions.py:67`), SystemOne and TypeSafe.
+   **There is no MiniMax or generic OpenAI-compatible backend**, so adopting
+   it means writing one `DecisionModel` subclass (the `decide()` method at
+   `decision.py:685`).
+
+**Why the Decisions protocol and not `ToolOutput`:** `ToolOutput` gives the
+model a typed envelope to *return*; the Decisions protocol gives it typed
+*questions with probabilities*, which is what a verdict surface actually
+needs, and it is the only one of the two that works on MiniMax's path. Task
+1 is the cheap version; task 2 is the better one.
 
 **Integration Contract (proposed)**
 
@@ -2591,7 +2813,7 @@ identity.**
    (`getattr(result, "usage", {}).get("total_tokens")` on a `RunUsage`).
 2. Correct the false `can_sync_state=True` claim at `:361` — there is no
    `RunContext` and no `deps_type`.
-3. Give `emit_node_dispatch.py:307` a real `primary_model`, and construct the
+3. Give `emit_node_dispatch.py:306` a real `primary_model`, and construct the
    model with `OpenAICompatibleProvider('minimax', …)` so
    `gen_ai.provider.name` reads `minimax`.
 4. Pass the four dropped knobs: `temperature`, `max_tokens` and `timeout`
@@ -2653,13 +2875,13 @@ oneiric's `FallbackChain` and serves four engines, and must not be replaced.
    `except Exception` (`:1062`) and `continue`s to the next model — so it
    retries a **401 identically to a 503**. Adopt
    `pydantic_ai/capabilities/retry_on_model_errors.py:72` with its typed
-   `TRANSIENT_MODEL_ERRORS` (`:43-49`) and `_jitter()` (`:332`).
+   `TRANSIENT_MODEL_ERRORS` (`:46-51`) and `_jitter()` (`:332`).
 2. **Wire the fleet's own classifier into oneiric's LLM path.**
    `oneiric/adapters/llm/fallback.py:156-157` catches broad
    `except Exception`, so a 401 is retried three times with exponential
    backoff before the chain moves on, and the backoff (`:160`) has **no
    jitter** across four engines on one machine. The fleet already owns
-   `classify_error()` (`mahavishnu/core/resilience.py:477-540`) and never
+   `classify_error()` (`mahavishnu/core/resilience.py:477-578`) and never
    calls it from the LLM path. Upstream's typed taxonomy is the reference
    design for the fix; the fix belongs in oneiric, and it is a **cross-repo**
    change.
@@ -2682,6 +2904,27 @@ oneiric's `FallbackChain` and serves four engines, and must not be replaced.
    `before_tool_execute` / `on_tool_execute_error` (route failures into the
    DLQ at `mahavishnu/core/dead_letter_queue.py:293` instead of swallowing
    them), and `on_event` (bridge run events into the pool broadcaster).
+5. **Close the taxonomy gap.** `ContentFilterError` is missing from §4.4.4's
+   provider-error taxonomy, and `mahavishnu/workers/cloud_worker.py`
+   classifies provider errors by hand. Adopt
+   `RaiseContentFilterError`
+   (`pydantic_ai/capabilities/content_filter.py:18`), which raises when a
+   response has `finish_reason='content_filter'` and serialises the partial
+   response into the error body.
+6. **Evaluate the four seams the audit foreclosed without recording**
+   (§4.20.3): `ResolveModelId`
+   (`pydantic_ai/capabilities/resolve_model_id.py:20`) — the sanctioned seam
+   for the fleet's 781-line `core/model_routing.py`, which Phase N's
+   "hand pydantic-ai an already-resolved provider" forecloses;
+   `ReinjectSystemPrompt`
+   (`capabilities/reinject_system_prompt.py:22`) — the fleet reconstructs
+   history from a stored single-blob row
+   (`session_buddy/core/conversation_storage.py:175`), which is upstream's
+   stated use case; `NativeOrLocalTool`
+   (`capabilities/native_or_local.py:26`) — the native-vs-local pairing rule
+   the fleet's Tavily-MCP-plus-native-search mix needs; and
+   `UseThreadExecutor` (`capabilities/thread_executor.py:17`) — bounded
+   threads in long-running MCP servers.
 
 **Non-goal for this phase:** replacing oneiric's `FallbackChain` with
 upstream hooks. It sits below the agent boundary and serves the Agno,
@@ -2993,7 +3236,7 @@ included (§4.4.2).
    to the hyphen form, and make bare `tools:` a **validation error** rather
    than a third accepted spelling.
 2. **Write the validator that does not exist.** Extend
-   `mahavishnu/scripts/tool_frontmatter_validator.py` (currently 829 lines,
+   `scripts/tool_frontmatter_validator.py` (currently 829 lines,
    zero hits for "allowed") with a tool-restriction check that:
    - rejects an unknown key spelling;
    - rejects an unnormalised value (`mcp__<server>__<tool>` fully qualified,
@@ -3006,7 +3249,7 @@ included (§4.4.2).
      restriction — 47 of 48 today. Making that an error would block the
      fleet on a decision nobody has made; making it invisible loses the
      signal.
-   Add the same check to `mahavishnu/scripts/agent_metadata_audit.py`.
+   Add the same check to `scripts/agent_metadata_audit.py`.
 3. **Decide the folded-block question — it is smaller than it looks.** 46 of
    48 `.claude/agents/` descriptions use `description: >-`. That form is
    **valid YAML**; it only trips a reader that does not use a YAML library,
@@ -3040,8 +3283,8 @@ Phase R only makes answerable, by removing the folded-YAML blocker.
 
 - **Triggered from**: the agent, command and skill frontmatter across the
   fleet's markdown estate, plus
-  `mahavishnu/scripts/tool_frontmatter_validator.py` and
-  `mahavishnu/scripts/agent_metadata_audit.py`.
+  `scripts/tool_frontmatter_validator.py` and
+  `scripts/agent_metadata_audit.py`.
 - **Returns to / updates**: the canonical schema's `allowed_tools` field
   (`mcp-common/mcp_common/canonical_schemas/skill.py:114`) becomes the
   single source; the per-repo static catalogs and every Markdown frontmatter
@@ -3154,13 +3397,42 @@ adds the cheap tier.
    companion tier — it blanks old tool *results* in place while keeping the
    last `keep_pairs`.
 3. **Keep the fleet's summariser as the last tier**, not the first. The
-   first audit's Phase B mapped it onto `TieredCompaction`; this phase
-   corrects the mapping by putting the zero-LLM tiers in front of it.
+   prior audit did **not** map the fleet's `ConversationSummarizer` onto
+   `TieredCompaction`; its Phase B said to *"evaluate Pydantic's
+   `TieredCompaction` and provider-native compaction against it **before
+   adopting either**"* (§4.19.5). This phase supplies the tier that
+   evaluation was waiting on, and puts it *in front of* the summariser.
+4. **Adopt `ToolOutputLimits` as the tool-output half, and reconcile the
+   fleet's own plan** (§4.20.1). `ToolOutputLimits`
+   (`pydantic_ai_harness/tool_output_limits/_capability.py:138`) reduces a
+   tool return *once* and lets the reduced form persist, in three modes:
+   `Truncate` (zero-LLM, lossy), `Spill` (zero-LLM, **lossless** — the full
+   payload is persisted and the model gets a handle plus a preview, readable
+   via `read_tool_result` / `grep_tool_result`), and `Summarize` (one LLM
+   call). The default band is `Spill(then=Truncate())` (`:120`), so a store
+   failure degrades to truncation rather than losing the result.
+
+   Tasks 1-3 are **message-history** trimming; task 4 is **tool-output**
+   reduction, and it is the mechanism the fleet's own
+   `docs/plans/2026-11-02-worker-tool-output-compaction.md` (an active plan,
+   `last_reviewed: 2026-11-28`) is trying to build. Upstream's `Spill`
+   answers that plan's REQ-COMP-02 — *"compaction changes only what the
+   model reads, never what the worker does"* — in a way a fleet-authored
+   filter could not, because the fleet's message model cannot represent tool
+   results at all (§4.17.4). **The two plans must be reconciled, not run in
+   parallel**: this task's outcome decides whether upstream's capability
+   replaces the fleet plan's mechanism or sits under it.
+
+**Dependency:** Phase T needs Phase J task 7 — `message_history=` — because
+the adapter is stateless today and has no history to trim
+(`pydantic_ai_adapter.py:750`, `:1029`; §4.19.3). Without it, tasks 1-3
+are a no-op.
 
 **Non-goal for this phase:** the summariser itself, and any change to
-Session-Buddy's memory store. Whether the compaction taxonomy is usable in
-Session-Buddy is a separate question with a separate answer — see
-§4.19.
+Session-Buddy's memory store. Session-Buddy's compaction is **Phase S**, and
+§4.19.1 shows why it is a different job: upstream's strategies take
+`list[ModelMessage] -> list[ModelMessage]`, and Session-Buddy has no
+message list to feed them.
 
 **Integration Contract (proposed)**
 
@@ -3197,7 +3469,7 @@ skill can still carry a malicious body.**
    primitive; upstream has *no* signing, so the two are complements rather
    than alternatives.
 2. **Make `verify_signature()` actually called.**
-   `mahavishnu/skills_signer/verify.py:35-95` exists and its module
+   `mahavishnu/skills_signer/verify.py:35` exists and its module
    docstring (`:1-17`) states that it *"is the trust boundary"* and that
    every client MUST call it before writing to `~/.claude/skills/` or
    `~/.claude/agents/`, and "must NEVER silently fall back to 'unsigned but
@@ -3303,6 +3575,12 @@ do not, with the reason each is not carried:
 | `ConversationStore` as a store replacement | §4.17.5 | REJECTED, and the `conversation_id` half it did yield is Phase V task 1 |
 | AG-UI, `TemplateStr`, image generation | §4.17.1 | REJECTED with no surviving half |
 | `ConversationStore` / `SessionStore` as persistence for ACP | §4.19 | The ACP `SessionStore` would forfeit `revision`/`branch`/`fork`/`scope`; it is Phase Q's decision if the pilot succeeds |
+| `Citations`, `BatchModelRequests`, `XSearch`, `WindowsWorkspace` | §4.20.7 | MiniMax has no citations endpoint; no batch API on the fleet's path; no X integration; a macOS fleet does not need `WindowsWorkspace` |
+| `PrefixTools`, `PrepareTools`/`PrepareOutputTools`, `IncludeToolReturnSchemas`, `SetToolMetadata` | §4.20.7 | Capability twins of toolsets already ruled on (§4.4.1, §4.17.7) |
+| `models/mcp_sampling.py`, harness `ModelRouter` | §4.20.7 | Sampling-over-MCP is speculative here; upstream's `ModelRouter` chooses the model with *another LLM*, while the fleet's `core/model_routing.py` is rule-based (category to model) — a different mechanism, not a drop-in |
+| `CapabilityCreation` / `RuntimeAuthoring` | §4.20.6 | Deferred behind the "capability" naming collision being settled in Phase R's decision record |
+| The harness's third-party SaaS integrations (Exa, Notion, Slack, Macroscope, Posthog, …) | §4.20.7 | Out of scope for a fleet whose integrations are its own MCP servers |
+| `core/concurrency_gate.py` vs `models/concurrency.py` (`ConcurrencyLimitedModel`) | §4.20.7 | EVALUATE, but the fleet's 98-line gate has a documented per-process limitation and no pydantic-ai caller yet |
 
 ## 7. Required Code Changes
 
@@ -3367,6 +3645,8 @@ recorded verdict, and every candidate phase carries a recorded status in
 §6.1 -- `ready`, `conditional`, or `sequenced` -- with the condition named.
 The surfaces are:
 
+- **availability and version drift** (§4.1 — the fleet's pin is four
+  releases behind upstream, and one capability is unreachable at it)
 - **pydantic-evals** (§4.2)
 - **pydantic-graph** in three sub-questions (§4.3)
 - **pydantic-ai core** — instrumentation, adapter completeness, deferred tool
@@ -3374,20 +3654,18 @@ The surfaces are:
   validation, the MiniMax structured-output constraint, deferred-tool
   approval, and the four no-overlap areas (§4.4)
 - **pydantic-ai-harness control-and-safety** (§4.5)
+- **the skills estate** (§4.6 — installed, untracked, and the signing plane's
+  verification half unwired)
 - **the engine layer** — Prefect, Agno, LlamaIndex, Hatchet (§4.8)
 - **terminal workers, the jail, and Pax** (§4.9)
 - **shepherd-ai** (§4.10)
 - **OpenHands** (§4.11)
 - **OpenTelemetry across the ecosystem** (§4.12)
+- **the stale harness reference** (§4.13 — a prerequisite for any sandbox
+  decision, with no owner)
 - **crow** (§4.14)
 - **the ACP surface** (§4.15 — the fleet's server vs. pydantic-ai's, with a
   re-open trigger)
-- **availability and version drift** (§4.1 — the fleet's pin is four
-  releases behind upstream, and one capability is unreachable at it)
-- **the skills estate** (§4.6 — installed, untracked, and the signing plane's
-  verification half unwired)
-- **the stale harness reference** (§4.13 — a prerequisite for any sandbox
-  decision, with no owner)
 - **the lowercase `bodai` repository** (§4.16 — no adoption surface)
 - **the nine unassessed capability surfaces** (§4.17 — AG-UI, Skills,
   Thinking, the toolset algebra, Hooks, ProcessHistory/compaction,
@@ -3396,20 +3674,28 @@ The surfaces are:
   validator across agents, skills, commands, docs, specs and plans)
 - **compaction across the core components** (§4.19 — what pydantic-ai's
   compaction taxonomy can and cannot reach in Session-Buddy and the rest)
+- **the API coverage sweep** (§4.20 — the surfaces a full enumeration of the
+  installed public API found missing: tool-output limits, the Decisions
+  protocol, four seams, five more capability shapes, the guardrail mapping
+  correction, and the "capability" naming collision)
+
+§4.7 (the plan index) is **not** an adoption surface and carries no verdict;
+it is repo hygiene, listed in §8's validation rows.
 
 The candidate phases are F (pydantic-evals), G (deferred tool loading),
 H (harness control-and-safety), I (structured verdicts on the MiniMax path),
-J (complete the adapter and emit `gen_ai.*` spans), K (give the adapter a
-model and fix the two live bugs), L (emit the `gen_ai.*` spans into Akosha's
-existing columns), M (settle the durable-approval question with a Temporal
-pilot), N (pilot one Agno single-agent slice), O (add a harness-backed worker
-type without retiring the jail), P (repair the three defects in the ACP
-server the fleet ships), Q (settle ACP with a pilot, then choose the
-wire), R (normalize the fleet's frontmatter), S (give Session-Buddy a real
-compactor and a token-based trigger), T (put a zero-LLM trimming tier in
-front of the fleet's summariser), U (scan skill bodies before install, and
-enforce the signature the signer already produces), and V (two fleet-internal
-naming fixes).
+J (complete the pydantic-ai adapter — one ordered task list, absorbing the
+old K), K (the adapter's own runtime: typed retry, hooks, client-side
+toolset), L (land the `gen_ai.*` spans in Akosha's existing columns — the
+`Instrumentation` capability itself is J task 5), M (settle the
+durable-approval question with a Temporal pilot), N (pilot one Agno
+single-agent slice), O (add a harness-backed worker type without retiring the
+jail), P (repair the two live defects in the ACP server the fleet ships),
+Q (settle ACP with a pilot, then choose the wire), R (normalize the fleet's
+frontmatter), S (give Session-Buddy a real compactor and a token-based
+trigger), T (put a zero-LLM trimming tier in front of the fleet's summariser),
+U (scan skill bodies before install, and enforce the signature the signer
+already produces), and V (two fleet-internal naming fixes).
 
 Reopening a settled decision requires an operator decision, not a new
 argument.
@@ -3427,3 +3713,13 @@ argument.
   contract this document must not reopen.
 - `docs/decisions/mcp-backend-wiring-discipline.md` — why the eval health feed
   and SQLite history are fleet contracts rather than library features.
+- `docs/plans/2026-11-02-worker-tool-output-compaction.md` — the fleet's own
+  active plan for the same problem upstream's `ToolOutputLimits` solves
+  (§4.20.1); the two must be reconciled rather than run in parallel.
+- `docs/followups/2026-07-27-acp-v15-followups.md` — the fleet's ACP roadmap;
+  §4.15 reads against it, and v1.5.7's Toad smoke is the re-open trigger for
+  Phase Q.
+- `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md` — the
+  convention Phase K task 3 enforces on the adapter's client side.
+- `docs/decisions/2026-10-09-slash-commands-multi-call-only.md` — why skills
+  are the cross-harness layer (§4.17.8).
