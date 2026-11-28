@@ -205,12 +205,12 @@ small, additive capability — not a substrate.
 
 **Neither Kit nor Session-Buddy has context compaction.**
 
-- `session_buddy_auto_compact` (`session_buddy/mcp/server_optimized.py:1130`)
+- `session_buddy_auto_compact` (`session_buddy/server_optimized.py:1130`)
   calls `_execute_auto_compact()` (`:1117`), whose body is a comment plus
   `return "✅ Context automatically optimized via intelligent memory management"`
   — no compaction, no summarisation, no database write.
 - `pre_compact_sync` stores *metadata about* the compaction, not a summary.
-- The real summariser exists but is unwired: `session_buddy/memory/memory_optimizer.py`
+- The real summariser exists but is unwired: `session_buddy/memory_optimizer.py`
   provides `ConversationSummarizer` with extractive, template-based and
   keyword-based strategies and `summarize_conversation` (`:316`), but its only
   outside reference is a `find_spec` probe with **no caller**.
@@ -455,7 +455,7 @@ replacing); agent *intent*, converted into `Agent` definitions.
   equivalents for some needs, but they require explicit policy/plugin work.
 
 **The migration seam already exists.**
-`mahavishnu/mahavishnu/bodai_hook_bridge.py:648` exposes
+`mahavishnu/bodai_hook_bridge.py:648` exposes
 `handle(event_name, *, harness: str, payload) -> int` over **19 event types**
 (SessionStart/End, UserPromptSubmit, PreToolUse, SubagentStop, Stop,
 UserPromptExpansion, PostToolUseFailure, SessionDelete, MessageDisplay,
@@ -482,6 +482,10 @@ discovers agents by walking `.claude/agents/` would load **144 agents, not
 `RouteKind.CLAUDE_ROUTE`, so a Pax harness needs its own branch and its own
 model-id routing (currently pinned to MiniMax through
 `ANTHROPIC_DEFAULT_*_MODEL`).
+
+*(Updated 2026-11-28: the Bifrost gateway was retired on 2026-11-27, so that
+per-route base-URL injection goes with it — a Pax harness no longer needs a
+"branch" for the gateway, only its own model-id routing.)*
 
 ### 4.7.2 Empirical comparison: the two cloned MCP Python REPLs
 
@@ -785,6 +789,15 @@ Four things the fleet has that Pydantic does not, and would keep:
    single source of truth, per-route gateway URL resolution, and the Bifrost
    observability counters. The gateway would be an
    `OpenAICompatibleProvider(base_url=...)`; the *routing* stays in oneiric.
+
+   *(Updated 2026-11-28: the Bifrost gateway was retired on 2026-11-27 and
+   is no longer used by the fleet. The native routing service takes this
+   seat — the oneiric routing library is still the single source of truth,
+   the gateway is still an `OpenAICompatibleProvider(base_url=...)`, and the
+   per-route URL resolution and the observability counters carry over. What
+   changes is the auth: the virtual key is replaced by a static token in
+   `~/.config/secrets.env`. See
+   `docs/decisions/2026-11-27-native-llm-routing-service.md`.)*
 2. **The file-backed routing table.** `settings/models.yaml` is an operator
    file edited without a redeploy, with a `MAHAVISHNU_MODELS_PATH` override.
    Pydantic's `ModelRouter` is configured in Python and does not publish an
@@ -810,6 +823,12 @@ shape is reviewable before anyone commits to it.
 
 ### Phase A: Fix the Pydantic adapter's wiring before extending it
 
+> **SUPERSEDED — carried by the completion plan.** This phase is implemented
+> by `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`
+> **Phase J**, task 10 (the `pydantic_ai_enabled` gate) plus tasks 1, 2 and
+> 11 (the two live adapter bugs and the real-`Agent.run()` test). See that
+> plan's §6.1.
+
 **Goal:** the capability is either correctly gated and exercised, or not
 offered.
 
@@ -833,10 +852,20 @@ only the demo CLI; raise coverage off 30.68%; decide whether
 
 ### Phase B: Compaction (the one strictly-ahead surface)
 
+> **SUPERSEDED — carried by the completion plan, with one change of
+> destination.** This phase is implemented by
+> `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`
+> **Phase S**. The change: this plan writes the summary to `reflections_v2`;
+> Phase S writes it to the stored conversation in `conversations_v2`, because
+> `auto_compact` operates on the conversation text
+> (`session_buddy/core/conversation_storage.py:175-219`). Phase S also
+> corrects the trigger from a file-count heuristic to a token measurement.
+> See that plan's §4.19.5 and §6.1.
+
 **Goal:** long-running agents stop losing context, and the fleet stops
 advertising a compaction tool that does not compact.
 
-**Tasks:** wire `session_buddy/memory/memory_optimizer.py`'s
+**Tasks:** wire `session_buddy/memory_optimizer.py`'s
 `ConversationSummarizer` into `auto_compact`; then evaluate Pydantic's
 `TieredCompaction` and provider-native compaction against it before adopting
 either.
@@ -844,7 +873,7 @@ either.
 **Integration Contract (proposed)**
 
 - **Triggered from**: `session_buddy_auto_compact`
-  (`session_buddy/mcp/server_optimized.py:1130`) and `pre_compact_sync`
+  (`session_buddy/server_optimized.py:1130`) and `pre_compact_sync`
   (`session_buddy/mcp/tools/session/session_tools.py:1257`).
 - **Returns to / updates**: a stored summary in `reflections_v2`
   (`session_buddy/memory/schema_v2.py:86`) with a `source_session_id` and
