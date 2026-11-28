@@ -603,7 +603,12 @@ are workflow spans, not LLM spans. The pydantic-ai adapter emits nothing:
 
 **Verdict: WRAP — adopt the capability, keep the fleet's span vocabulary.**
 Zero fleet code is deleted; the `gen_ai.*` semantic-convention attributes
-start landing in Akosha's existing columns.
+start landing in Akosha's existing columns — **with two caveats this
+section initially omitted**: `gen_ai.usage.cost` stays NULL without the
+SpanProcessor, because pydantic-ai emits `operation.cost` (§4.12.3), and all
+six columns are **write-only** until Akosha's read path projects them
+(§4.12.2). The capability is the producer half; it is not yet the whole
+story.
 
 #### 4.4.8 The adapter is pydantic-ai at roughly 10% usage, and it has two live bugs
 
@@ -1009,10 +1014,15 @@ Two facts make the substitution question concrete:
    token, payload)` with token `<workflow ID>:<event key>` — structurally
    near-identical to Hatchet's `client.event.push(key, payload=…)`.
 
-**This corrects the first audit.** Its §4.11 (`:703-705`) states that
-*"durable **parking** awaiting a human decision (only Temporal and AWS Lambda
-durable functions record that wait)"*. For the **installed** 2.71.0 that is
-**wrong** — Temporal refuses. It is right for upstream ≥ 2.75.0.
+**This is a version-drift finding, not a correction of the first audit.**
+Its §4.11 (`:703-705`) states that *"durable **parking** awaiting a human
+decision (only Temporal and AWS Lambda durable functions record that
+wait)"*. That was **right for the version it cited** — the prior audit's
+§4.1.1 baseline was upstream 2.76.0, which does ship
+`durable_exec/temporal/_external_events.py`. The finding here is that **the
+fleet's pin is four releases behind upstream** and lacks the external-event
+waiter: for the **installed** 2.71.0, Temporal refuses. The upstream
+capability is real; the fleet cannot reach it at its current pin.
 
 Two facts about the fleet's own usage bound the prize:
 
@@ -1117,8 +1127,11 @@ framing."*
 - **The isolated worker factory** accepts **only** shepherd —
   `workers/manager.py:134`: `WORKER_SUPPORTED_TYPES = frozenset({"shepherd"})`
 
-The fleet already distrusts the CLI for unattended work; the CLI is the
-default only where a human or an agent asks for a worker through MCP.
+So the CLI is the default on **two** paths — the MCP/adapter request path
+*and* the merge-review pipeline (`core/merge_review_dispatcher.py:318`) —
+while the jail is the default for pools and the only type the isolated
+worker factory accepts. The fleet distrusts the CLI for unattended work, but
+the merge-review pipeline is unattended and uses it anyway.
 
 #### 4.9.6 Verdict
 
@@ -1554,8 +1567,9 @@ The crow terminal adapter is already **a weaker duplicate of tmux**. It calls ex
 
 ### 4.15 The ACP surface, head to head — the fleet's server is not ACP v1
 
-The first audit (§4.13 of this document, and the ACP-adjacent rows of the
-prior audit) treated ACP as a gap to close. It is not. A line-by-line
+The prior audit deferred pydantic-ai's ACP module (§4.8 of that document)
+and **never examined the fleet's own ACP server at all** — it is not in that
+document. This section examines it. A line-by-line
 comparison against `pydantic_ai_harness.experimental.acp/` — verified
 empirically against the fleet's own Pydantic models, not inferred from
 reading — shows the fleet's `mahavishnu/acp/` is **not an ACP
@@ -1790,8 +1804,11 @@ A separate sweep read the installed 2.71.0 package for nine capability areas
 neither the first audit nor §4.1-§4.16 examined: AG-UI, the `Skills`
 capability, the `Thinking` capability, the toolset algebra, `Hooks`, the
 compaction taxonomy, `ConversationStore`, the message model, and
-`image_generation` / `TemplateStr`. Verdicts below; the four adoptions
-become Phases R-T.
+`image_generation` / `TemplateStr`. Verdicts below; the adoptions they
+produce become Phase K (adapter runtime: typed retry, hooks, client-side
+toolset), Phase S (Session-Buddy's compactor and token-based trigger) and
+Phase T (the adapter's zero-LLM trimming tier). §4.19 carries the
+cross-component compaction verdict.
 
 #### 4.17.1 Verdict table
 
@@ -1809,8 +1826,16 @@ become Phases R-T.
 
 #### 4.17.2 The compaction taxonomy changes the first audit's Phase B
 
-The first audit mapped the fleet's `ConversationSummarizer` onto upstream's
-`TieredCompaction` — the *expensive, one-LLM-call* end. Upstream's
+The first audit did **not** map the fleet's `ConversationSummarizer` onto
+upstream's `TieredCompaction`; its Phase B said to *"evaluate Pydantic's
+`TieredCompaction` and provider-native compaction against it **before
+adopting either**"* (§4.19.5). The evaluation now has an answer, and the
+answer is that the fleet's summariser is the *only* tier it has — and it is
+a **string-in/string-out heuristic**, not a one-LLM-call tier:
+`ConversationSummarizer.summarize_conversation(content: str, strategy)`
+(`session_buddy/memory_optimizer.py:316-329`) runs extractive
+(`:72`), template-based (`:135`) and keyword-based (`:218`) strategies with
+**no LLM call at all**. Upstream's
 `TieredCompaction` runs the **zero-LLM tiers first**
 (`pydantic_ai_harness/compaction/README.md:47`: *"Runs cheap passes first,
 summarizes only if still over `target_tokens`"*). The fleet's summariser is
@@ -1909,11 +1934,34 @@ things:
    (`conversation_id=trace_id`), `akosha/ingestion/otel_ingester.py:403`
    (`f"{system_id}:{span.get('spanId','')}"`), `oneiric/adapters/vector/duckdb_hot_store.py:701`.
 
-**Verdict: REJECT `ConversationStore` as a replacement** — the two solve
-opposite problems (continuity vs. recall) and upstream's store has none of the
-fleet's memory affordances. **ADOPT the `conversation_id` semantic
-contract**: exactly one id, one meaning, and a different name for the trace-id
-usage. That is a naming/ownership fix, not an upstream dependency.
+**Verdict: REJECT `ConversationStore` as a replacement for `conversations_v2`
+— and this does not reverse the prior audit.** The prior audit's §4.9.1
+(`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md:593`) recorded that
+*"the `Conversation` / `ConversationStore` pair is a genuine gap-filler for
+Session-Buddy's conversation store"*. That remains **true**: Session-Buddy
+has no *transcript* store — it stores conversation blobs, one row per
+conversation (`session_buddy/core/conversation_storage.py:217-219`) — and
+`ConversationStore` is a transcript store.
+
+The REJECT here is aimed at a **different object**. `conversations_v2` is a
+*memory/knowledge* table: embedding, importance score, memory tier,
+category, namespace, progressive search, consolidation. Upstream's store has
+none of those affordances, and the two solve opposite problems — continuity
+vs. recall. So:
+
+- **`ConversationStore` as a replacement for `conversations_v2`: REJECT.**
+- **`ConversationStore` as a new transcript surface beside it: the prior
+  audit's gap-filler, still open.** If the fleet ever wants multi-turn agent
+  continuity through its pydantic-ai adapter, a `ConversationStore` subclass
+  over DuckDB is **a new surface**, not a replacement — and note that
+  choosing the ACP `SessionStore` path instead would forfeit
+  `revision`/`branch`/`fork`/`scope`, because the two protocols do not
+  compose upstream either (§4.19.3).
+
+**ADOPT the `conversation_id` semantic contract** alongside both: exactly one
+id, one meaning — *"the key to store it under"* — and a different name for
+the trace-id usage. That is a naming/ownership fix, not an upstream
+dependency, and it is Phase V task 1.
 
 #### 4.17.6 The `Thinking` mapping, and the one line that must be written down
 
@@ -1989,6 +2037,16 @@ word *"registered"*:
 - §1 (`:32-40`) and §3 (`:55-60`) are not affected, but
   `MAHAVISHNU_MANDATORY_GROUPS` (`mahavishnu/mcp/tools/profiles.py:330-363`)
   must be preserved or the `/health` aggregate regresses at MINIMAL.
+
+**The line to hold: this objection is about *server-side registration*, not
+client-side composition.** The prior audit's §4.6 says *"profile gating
+survives unchanged"* for its Phase D, and this document's Phase G (deferred
+tool loading) composes *client-side* over a still-gated server — so Phase G
+and the prior audit's Phase D are **not** in conflict with this verdict.
+What would violate the contract is moving the gate itself to run-time
+composition, which composes all 178 tools at every profile. Every transplant
+this document proposes (Phase G, Phase K task 3) is client-side for exactly
+that reason.
 
 **One narrow, safe transplant:** `PrefixedToolset` + `SetMetadataToolset` on
 the **client side** of the pydantic-ai adapter.
@@ -2152,6 +2210,198 @@ absent validator, or its stale entries. Phase R adds them.
 This is a **fleet-internal** gap, and it is the one gap in this document that
 does not depend on an upstream decision — it can be closed on its own merits.
 
+### 4.19 Compaction across the core components — the taxonomy is message-list-shaped, and almost nothing in the fleet has a message list
+
+This section answers the question *"would pydantic-ai's compaction features be
+useful in Session-Buddy and the other core components?"* It also settles the
+prior audit's highest-confidence adoption (§4.5: *"This is the highest-
+confidence adoption in the whole assessment"*) and its Phase B, which this
+document had left dangling.
+
+#### 4.19.1 The upstream contract: one Protocol, one shape
+
+Every compaction strategy in `pydantic_ai_harness/compaction/` (22 modules)
+implements a single public Protocol — `CompactionStrategy`
+(`_shared.py:836`):
+
+```python
+async def compact(
+    self, messages: list[ModelMessage], ctx: RunContext[AgentDepsT]
+) -> list[ModelMessage]: ...
+```
+
+The docstring (`_shared.py:837-843`) states the invariant every
+implementation must honour: *"Implementations must preserve tool-call /
+tool-return pairing."* All twelve components match that signature exactly
+(`_clamp_oversized_messages.py:159`, `_clear_tool_results.py:130`,
+`_deduplicate_file_reads.py:103`, `_sliding_window_compaction.py:141`,
+`_summarizing_compaction.py:853`, `_relevance_compaction.py:342`,
+`_tiered_compaction.py:254`, `_fallback_compaction.py:182`, plus
+`ReportContextUsage` (`:121`), `WarnNearLimits` (`:250`),
+`PruneToolResults` (`:78`), `CompactOnRequest` (`:217`)).
+
+**There is no text-blob-shaped or dict-shaped entry point.** The three public
+estimators are all message-list typed (`_shared.py:314`, `:329`, `:387`), and
+the one text-level function — `estimate_text_tokens(text, tokenizer)`
+(`_shared.py:298`) — is **private**: `from pydantic_ai_harness.compaction
+import estimate_text_tokens` raises `ImportError`.
+
+The one genuinely type-agnostic public function is
+`resolve_context_window(model: AbstractModel | str) -> int | None`
+(`_context_window.py:45`). Its string path has **no runtime `pydantic_ai`
+import** (`AbstractModel` is `TYPE_CHECKING`-only, `:18-19`); its only
+runtime dependency is `genai_prices` (`:59`). Verified live:
+`resolve_context_window('minimax:MiniMax-M3')` → `1000000`.
+
+`compact_now(strategy, messages, *, model, ...)`
+(`_manual.py:51-62`) is the standalone entry point — but it still takes a
+message list and a model.
+
+#### 4.19.2 Session-Buddy has no message list to compact
+
+Session-Buddy's message type is `LLMMessage`
+(`session_buddy/llm/models.py:47-58`): `role: str`, `content: str`,
+`timestamp`, `metadata` — **no tool-call field, no tool-result field, no
+parts**. And the history is never long-lived: every LLM call site constructs
+one or two messages inline.
+
+| Call site | Messages |
+|---|---|
+| `session_buddy/mcp/tools/intelligence/llm_tools.py:278-302` | 1 user message |
+| `session_buddy/mcp/tools/intelligence/llm_tools.py:305-327` | caller-supplied, short |
+| `session_buddy/rewriting/query_rewriter.py:509-524` | exactly 2 (system + user) |
+| `session_buddy/memory/entity_extractor.py:361-368` | exactly 2 (system + user) |
+| `session_buddy/llm_providers.py:683` | 1 |
+
+All three provider adapters emit `{"role", "content"}` and nothing else —
+`openai_provider.py:75-77`, `anthropic_provider.py:84-100`,
+`gemini_provider.py:45-67` — so tool calls and tool results are
+**unrepresentable** at the provider boundary, not just in the dataclass.
+
+What Session-Buddy stores is a **text blob**:
+`session_buddy/core/conversation_storage.py:175` captures
+`conversation_text`, truncated at `conversation_storage_max_length`
+(`:203-210`), and stored as one row (`:217-219`).
+
+**The gap is real, and it is a different gap from upstream's.** Two facts
+about the fleet's existing "compaction" surface:
+
+1. `session_buddy/server_optimized.py:1138-1147` `_execute_auto_compact()` is
+   a **stub**: the body is a comment plus
+   `return "✅ Context automatically optimized via intelligent memory
+   management"`. It compacts nothing, writes nothing, and reads nothing.
+   The tool wrapper is `session_buddy/mcp/tools/session/session_tools.py:682-705`
+   (calling the stub at `:695`, invoked from `:957`).
+2. Its **trigger is a file-count and git-activity heuristic, not a token
+   measurement**: `should_suggest_compact()`
+   (`session_buddy/server_optimized.py:1101-1135`) counts *source files*
+   (`_count_significant_files`), *git commits*, and *project type*; the
+   thresholds live in `session_buddy/utils/quality/compaction.py:114-135`
+   (`file_count > 50` → recommend compaction; `recent_commits >= 3`).
+
+And the closest thing Session-Buddy has to a context assembler is
+`session_buddy/context/optimizer.py:186-253` `optimize_context_for_task()`,
+which assembles a **single text blob** (project context + patterns + task
+guidance) and truncates it, against a hardcoded
+`max_tokens=180000` (`context/optimizer.py:17-20`) and a
+`len(text)//4` token estimate (`:72-82`).
+
+**Verdict: WRAP — the algorithms are portable, the machinery is not.**
+Upstream's message-list strategies have no input here. But the *taxonomy* is
+exactly the right shape for the gap that does exist, and two pieces port
+cleanly:
+
+- **`resolve_context_window(model_id)`** (`_context_window.py:45`) — turns
+  Session-Buddy's hardcoded `180000` into a per-model number drawn from the
+  real context window, which is the exact mechanism upstream uses to replace
+  "an absolute budget" with "a fraction of the real window". Its runtime
+  dependency is `genai_prices`, not pydantic-ai.
+- **`estimate_text_tokens`'s pricing behaviour** (`_shared.py:250-295`) — a
+  *dense-surcharge* correction for non-ASCII, base64-like runs and compact
+  JSON, which `len(text)//4` under-counts on exactly the content
+  Session-Buddy stores (JSON reflections, code, embeddings). The function is
+  private, so this is a port of the algorithm, not a dependency.
+
+#### 4.19.3 The rest of the core components
+
+| Component | Verdict | Reason | Insertion point |
+|---|---|---|---|
+| **mahavishnu's pydantic-ai adapter** | **ADOPT as capability configuration** | The only place in the fleet running a real pydantic-ai `Agent`. Upstream compaction is a `capabilities=[...]` argument, not an invasive change | `pydantic_ai_adapter.py:679` and `:1016` — `Agent(..., capabilities=[TieredCompaction(tiers=[...])])`; `message_history` would be plumbed at `:750` / `:1029` |
+| **akosha** | **REJECT** | It makes **no LLM calls at all** — a grep for `openai\|anthropic\|llm\|LLM` across `akosha/akosha/**.py` matches only inside `allowlist`/`fullmatch`. No context window, no message list | none exists |
+| **crackerjack** | **REJECT** | Its only LLM path is a **single-message** call — `crackerjack/adapters/ai/unified.py:111` `"messages": [{"role": "user", "content": prompt}]` | none exists |
+| **mcp-common** | **REJECT** | Holds no message list and makes no LLM calls; its `anthropic`/`openai` references are auth-provider modules only (`mcp_common/auth/providers/anthropic.py`) | none exists |
+| **oneiric** | **REJECT** upstream; **WRAP** one helper | It *has* the fleet's only tool-capable message model (`llm_interface.py:47-52`) and knows each model's `context_length` (`:96`) — but **never acts on it**: a grep for `truncat\|compact\|overflow\|too long` across `oneiric/adapters/llm/*.py` returns zero hits. Adopting upstream would mean fabricating pydantic-ai parts and adding a `pydantic-ai` dependency to a repo that deliberately has none | `oneiric/adapters/llm/llm_interface.py:377-385` (`_count_tokens`) is where a token-budget check against `llm_interface.py:96`'s `context_length` would go |
+
+**The dependency reality is decisive:** `pydantic_ai` and
+`pydantic_ai_harness` are installed in **mahavishnu's venv only**. The
+session-buddy, akosha, crackerjack, oneiric and mcp-common venvs have
+neither. In mahavishnu's own `pyproject.toml`, `pydantic-ai-harness[ipython]>=0.71.0`
+is a **core** dependency (`:159`) while `pydantic-ai-slim` sits in the
+optional `ai` group (`:341-344`). **No other fleet repo's `pyproject.toml`
+mentions `pydantic-ai` at all.**
+
+#### 4.19.4 Provider-native compaction is unavailable on the fleet's path
+
+- **`CompactionPart`** (`pydantic_ai/messages.py:4076-4134`): Anthropic puts
+  readable text in `content`; OpenAI puts an encrypted blob in
+  `provider_details` with `content is None`. A summary written by an
+  app-level capability (e.g. `SummarizingCompaction`) lives in a
+  `ModelRequest` with no `provider_name`/`id`/`provider_details` — and
+  validation (`messages.py:4614`, `:4631-4636`) rejects a `CompactionPart`
+  in a request that claims a provider produced it.
+- **Anthropic-native**: the `compact-2026-09-04` beta
+  (`pydantic_ai/models/anthropic/_compaction.py:16`), with its own
+  summarization prompt (`:19-38`).
+- **OpenAI-native**: `OpenAICompaction`
+  (`pydantic_ai/models/openai/_compaction.py:22`), in two modes —
+  stateful server-side `context_management` on `/responses` (`:137-154`) and
+  stateless `POST /responses/compact` (`:165-201`).
+  **Chat Completions does not support it**:
+  `pydantic_ai/models/openai/_chat_model.py:1092-1093` — *"Provider-produced
+  compaction parts are not sent back to the Chat Completions API."*
+- **The fleet's MiniMax path is Chat Completions.** `settings/models.yaml:36`
+  sets `base_url: "https://api.minimax.io/v1"`, and oneiric's OpenAI adapter
+  calls `client.chat.completions.create(**params)`
+  (`oneiric/adapters/llm/openai.py:167`, `:306`) — never `/responses`, never
+  `/responses/compact`. The fleet's Claude Code sessions go through
+  MiniMax's Anthropic-compatible proxy (`https://api.minimax.io/anthropic`),
+  which is not Anthropic's API either.
+
+**Net: on the fleet's default path, every compaction capability must be
+client-side.** That is an argument for the client-side taxonomy — and
+against the provider-native path, which is unreachable here.
+
+#### 4.19.5 What this does to the prior audit's Phase B
+
+The prior audit's §4.5 called compaction *"the highest-confidence adoption
+in the whole assessment"*, and its **Phase B** proposed wiring
+`session_buddy/memory/memory_optimizer.py`'s `ConversationSummarizer` into
+`auto_compact`, *then evaluating* pydantic-ai's `TieredCompaction` and
+provider-native compaction **before adopting either**.
+
+**Phase B's own ordering was right, and this document does not overturn
+it.** What it adds is that the evaluation now has an answer, and the answer
+is narrower than the prior audit assumed:
+
+| Prior audit's Phase B expectation | What this survey found |
+|---|---|
+| Wire `ConversationSummarizer` into `auto_compact` | Still correct — the stub at `server_optimized.py:1138-1147` is the hole. But note `ConversationSummarizer.summarize_conversation(content: str, strategy)` (`memory_optimizer.py:316-329`) is **string in / string out** with **no LLM call**; it is a heuristic summariser, not upstream's `SummarizingCompaction` |
+| Evaluate pydantic-ai's `TieredCompaction` | Evaluated: **WRAP.** The taxonomy is message-list-shaped; Session-Buddy has no message list. Its *algorithms* port, its machinery does not |
+| Evaluate provider-native compaction | Evaluated: **REJECT on this path.** Chat Completions cannot carry provider compaction parts; the Anthropic beta is Anthropic-only; MiniMax is neither |
+
+**The prior audit's Phase B therefore stands, with one correction to its
+trigger.** The prior audit described the fleet's summariser as mapping onto
+`TieredCompaction`; the accurate statement is that the fleet has *no*
+trimming tier at all (§4.17.2), so its summariser is the only tier and
+therefore the expensive one. Adding `SlidingWindowCompaction` in the
+pydantic-ai adapter (Phase T) puts a cheap tier in front of the *adapter's*
+history — **which is not Session-Buddy's history**, and does not discharge
+Phase B.
+
+Phase B's trigger is also worth fixing on its own: a file-count heuristic is
+not a context-pressure signal. `should_suggest_compact()`
+(`server_optimized.py:1101-1135`) should become token-based.
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -2161,8 +2411,44 @@ authorised. Requirements belong with the spec that follows an authorisation.
 
 ## 6. Candidate phases
 
-Not authorised. Each carries the Integration Contract it would need, so the
-shape is reviewable before anyone commits to it.
+Not authorised as a body of work. Each phase below carries the Integration
+Contract it would need, so the shape is reviewable before anyone commits to
+it.
+
+### 6.1 Phase status and ordering
+
+The phases are **not** independent, and this document does not leave the
+ordering to the reader. Three rules govern the sequence:
+
+1. **J is first.** The adapter cannot run, so nothing that depends on a real
+   pydantic-ai run -- L (spans), T (compaction) -- can be demonstrated
+   before it lands.
+2. **L and T are sequenced after J**, not merely "after". L's
+   demonstrable-by needs `gen_ai.request.model` on a span from a
+   *successful* run; T needs `message_history=` (J task 7), because the
+   adapter is stateless today.
+3. **P is conditional on Q.** P repairs the dispatcher Q's likely outcome
+   retires; the discipline assets P protects are kept either way.
+
+| Phase | Status | Waits on |
+|---|---|---|
+| F | ready | `pydantic-evals` installed in the `ai` group |
+| G | conditional | only if deferred tool loading proves insufficient |
+| H | ready | -- |
+| I | ready | -- |
+| **J** | **first** | -- (prerequisite for L and T) |
+| K | sequenced | J task 3 (a runnable model) |
+| L | sequenced | J task 5 (the `Instrumentation` capability) |
+| M | ready | -- |
+| N | ready | -- |
+| O | ready | -- |
+| P | conditional | likely discarded if Q's outcome adopts pydantic-ai's wire |
+| Q | ready | the `acp` extra, authorised by Q's own outcome |
+| R | ready | **no upstream dependency** -- the fleet's to own |
+| S | ready | cross-repo: session-buddy |
+| T | sequenced | J task 7 (`message_history=`) |
+| U | ready | -- |
+| V | ready | -- |
 
 ### Phase F: Adopt pydantic-evals for the evaluation surface
 
@@ -2280,22 +2566,53 @@ fail-loud behaviour for a malformed or missing verdict.
 - **Observability added**: a span attribute carrying the verdict source
   (`tool_output` vs `text_fallback`).
 
-### Phase J: Complete the Pydantic-AI adapter and emit `gen_ai.*` spans
+### Phase J: Complete the pydantic-ai adapter — one file, one ordered task list
 
-**Goal:** the fleet already depends on pydantic-ai and uses about a tenth of
-it. This phase closes the gap inside the existing adapter, fixes two live
-bugs, and turns on the `gen_ai.*` spans that Akosha already expects to
-receive.
+**Goal:** the fleet's pydantic-ai adapter is its only pydantic-ai caller, and
+it is broken in four independent ways: it cannot run on the live emit-node
+path, it raises `AttributeError` on every successful `execute_agent()`, it
+silently drops four operator-facing knobs, and its on/off gate is wired to
+the wrong thing. None of this depends on an adoption decision, so it lands
+first.
 
-**Tasks:** fix `pydantic_ai_adapter.py:773`; correct the `can_sync_state`
-claim at `:361`; pass `base_url`/`temperature`/`max_tokens`/`timeout` through
-to the `Agent` via `model_settings=`; add the `Instrumentation` capability;
-add `usage_limits=UsageLimits(request_limit=..., tool_calls_limit=...)`; use
-`message_history=` for real chaining in place of the string concatenation at
-`:842`; make the provider mapping explicit so a renamed MiniMax model cannot
-silently change its structured-output mode; delete or implement the dead
-`enable_streaming` field; and add one test that exercises a real
-`Agent.run()` so the bugs cannot recur unseen.
+**This phase absorbs what was previously two phases (J and K).** They were
+near-duplicates — six of eight tasks in common — and they disagreed on a
+material point: `model_settings=` cannot carry `base_url`, so the
+"pass the knobs via `model_settings=`" instruction and the "use an
+`OpenAICompatibleProvider`" instruction are *different changes*, and applying
+both double-applies. The merged task list resolves it: **`model_settings=`
+for `temperature` / `max_tokens` / `timeout`, and an
+`OpenAICompatibleProvider('minimax', …)` for `base_url` and the provider
+identity.**
+
+**Tasks (ordered — later tasks depend on earlier ones):**
+
+1. Fix the `AttributeError` at `pydantic_ai_adapter.py:773`
+   (`getattr(result, "usage", {}).get("total_tokens")` on a `RunUsage`).
+2. Correct the false `can_sync_state=True` claim at `:361` — there is no
+   `RunContext` and no `deps_type`.
+3. Give `emit_node_dispatch.py:307` a real `primary_model`, and construct the
+   model with `OpenAICompatibleProvider('minimax', …)` so
+   `gen_ai.provider.name` reads `minimax`.
+4. Pass the four dropped knobs: `temperature`, `max_tokens` and `timeout`
+   via `model_settings=`, `base_url` via the provider.
+5. Add the `Instrumentation` **capability** on the adapter's two `Agent`
+   constructions (`:679-684`, `:1016-1021`) — the capability form, not the
+   `InstrumentedModel` wrapper, so it survives `agent.override(model=…)`.
+   **Phase L depends on this**; L does not add it.
+6. Add `usage_limits=UsageLimits(request_limit=..., tool_calls_limit=...)`.
+7. Use `message_history=` for real chaining in place of the string
+   concatenation at `:842`. This is also what makes Phase T's compaction tier
+   meaningful — without a history there is nothing to compact.
+8. Make the provider mapping explicit so a renamed MiniMax model cannot
+   silently change its structured-output mode.
+9. Delete or implement the dead `enable_streaming` field (`:207`).
+10. **Fix the `pydantic_ai_enabled` gate.** The flag gates the demo CLI, not
+    the adapter and the emitter — so a capability advertised as disabled is
+    reachable in production and always fails (the prior audit's Phase A, which
+    this document had dropped).
+11. Add one test that exercises a real `Agent.run()` against a `TestModel`,
+    so the bugs cannot recur unseen.
 
 **Integration Contract (proposed)**
 
@@ -2304,12 +2621,16 @@ silently change its structured-output mode; delete or implement the dead
   (`mahavishnu/engines/emit_node_dispatch.py:270`) and the demo path
   (`mahavishnu/cli/demo_cli.py:1491-1503`).
 - **Returns to / updates**: the same `CapabilityEnvelope` and the same
-  `NodeHandle`; OTel gains `gen_ai.*` attributes on the LLM spans.
+  `NodeHandle`; the node envelope stops reporting `status="failed"` for the
+  "No models configured" path (`:994-998`, `:561-575`); OTel gains
+  `gen_ai.*` attributes on the LLM spans.
 - **Demonstrable by**: `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py`
   passing with at least one test that runs a real `Agent.run()` against a
-  `TestModel`; and an OTel span from a pydantic-ai run carrying
-  `gen_ai.request.model` and `gen_ai.usage.input_tokens`, assertable through
-  Akosha's existing `otlp_receiver` columns.
+  `TestModel`; a pydantic-ai node dispatch returning a non-failed envelope;
+  a `usage.total_tokens` value present on the node's result rather than an
+  `AttributeError`; `pydantic_ai_enabled=false` making the emit-node path
+  unreachable; and an OTel span from a pydantic-ai run carrying
+  `gen_ai.request.model` and `gen_ai.usage.input_tokens`.
 - **Rollback signal**: `mahavishnu_list_capabilities` losing the
   `engine:pydantic-ai-agent` capability, or the adapter's node envelope
   turning `status="failed"` where it previously succeeded.
@@ -2318,54 +2639,96 @@ silently change its structured-output mode; delete or implement the dead
   (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
   receives.
 
-### Phase K: Give the pydantic-ai adapter a model, and fix the two live bugs
+### Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset
 
-**Goal:** the adapter currently cannot run on the live emit-node path, raises
-`AttributeError` on every successful `execute_agent()`, and silently drops
-four operator-facing knobs. None of this depends on an adoption decision.
+**Goal:** with the adapter runnable (Phase J), three of its own behaviours
+are still wrong. They are scoped to this one file, which is what makes them
+safe: the fleet's *provider-level* retry lives below the agent boundary in
+oneiric's `FallbackChain` and serves four engines, and must not be replaced.
 
-**Tasks:** fix `pydantic_ai_adapter.py:773`; correct the `can_sync_state`
-claim at `:361`; pass `base_url`/`temperature`/`max_tokens`/`timeout` through
-to the `Agent` via `model_settings=` (or an `OpenAIChatModel` with an
-`OpenAICompatibleProvider`); give `emit_node_dispatch.py:307` a real
-`primary_model`; use `OpenAICompatibleProvider('minimax', …)` so
-`gen_ai.provider.name` reads `minimax`; delete or implement the dead
-`enable_streaming` field; and add one test that exercises a real
-`Agent.run()` against a `TestModel` so the bugs cannot recur unseen.
+**Tasks:**
+
+1. **Replace the hand-rolled retry with `RetryOnModelErrors`.** The
+   adapter's fallback loop (`pydantic_ai_adapter.py:1014-1074`) catches
+   `except Exception` (`:1062`) and `continue`s to the next model — so it
+   retries a **401 identically to a 503**. Adopt
+   `pydantic_ai/capabilities/retry_on_model_errors.py:72` with its typed
+   `TRANSIENT_MODEL_ERRORS` (`:43-49`) and `_jitter()` (`:332`).
+2. **Wire the fleet's own classifier into oneiric's LLM path.**
+   `oneiric/adapters/llm/fallback.py:156-157` catches broad
+   `except Exception`, so a 401 is retried three times with exponential
+   backoff before the chain moves on, and the backoff (`:160`) has **no
+   jitter** across four engines on one machine. The fleet already owns
+   `classify_error()` (`mahavishnu/core/resilience.py:477-540`) and never
+   calls it from the LLM path. Upstream's typed taxonomy is the reference
+   design for the fix; the fix belongs in oneiric, and it is a **cross-repo**
+   change.
+3. **Enforce the component-prefix convention on the adapter's client side.**
+   `pydantic_ai_adapter.py:915-930` builds `MCPToolset(StdioTransport(...))`
+   per configured server and passes it straight to `Agent(toolsets=...)`
+   (`:683`) with no filtering, renaming, prefixing or metadata. Wrap it in
+   `PrefixedToolset` + `SetMetadataToolset`
+   (`pydantic_ai/toolsets/prefixed.py:12`, `set_metadata.py:13`) so the
+   convention in
+   `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md:44-45`
+   is enforced on the fleet's own client-side view. **Client side only** —
+   this must not touch the server's registration-time gate, which the
+   wiring-discipline contract depends on (§4.17.7).
+4. **Add the hooks that earn their keep.** `Hooks`
+   (`pydantic_ai/capabilities/hooks.py:773`) gives 34 lifecycle slots.
+   The four with a fleet counterpart: `prepare_model_request` (inject the
+   per-model `reasoning_effort` policy into `ModelSettings`),
+   `prepare_tools` (the component-prefix convention),
+   `before_tool_execute` / `on_tool_execute_error` (route failures into the
+   DLQ at `mahavishnu/core/dead_letter_queue.py:293` instead of swallowing
+   them), and `on_event` (bridge run events into the pool broadcaster).
+
+**Non-goal for this phase:** replacing oneiric's `FallbackChain` with
+upstream hooks. It sits below the agent boundary and serves the Agno,
+Prefect, LlamaIndex and worker adapters too. Task 2 is a fix *inside*
+oneiric, not a migration of it.
 
 **Integration Contract (proposed)**
 
-- **Triggered from**: `emit_pydanticai_node()`
-  (`mahavishnu/engines/emit_node_dispatch.py:270`) and `execute_agent()`
-  (`mahavishnu/adapters/ai/pydantic_ai_adapter.py:708`).
-- **Returns to / updates**: the same `CapabilityEnvelope` and `NodeHandle`;
-  the node envelope stops reporting `status="failed"` for the
-  "No models configured" path (`:994-998`, `:561-575`).
-- **Demonstrable by**: a pydantic-ai node dispatch returning a non-failed
-  envelope against a `TestModel` or a configured MiniMax endpoint; and a
-  `usage.total_tokens` value present on the node's result rather than an
-  `AttributeError`.
-- **Rollback signal**: the pydantic-ai node envelope turning `status="failed"`
-  where it previously succeeded.
-- **Observability added**: `gen_ai.provider.name` = `minimax` on the model's
-  chat span, once Phase L lands.
+- **Triggered from**: `mahavishnu/adapters/ai/pydantic_ai_adapter.py` — the
+  `Agent(...)` construction (`:679-684`, `:1016-1021`), the fallback loop
+  (`:1014-1074`), and the client-side toolset build (`:915-930`).
+- **Returns to / updates**: the same adapter contract, plus oneiric's
+  `FallbackChain` classification and the DLQ's intake.
+- **Demonstrable by**: a 401 from the provider is **not** retried three
+  times before the chain advances; a tool failure reaches the DLQ with a
+  `FailedTask` record; and the adapter's MCP tool names carry the component
+  prefix.
+- **Rollback signal**: the adapter's success rate on the MiniMax path
+  regresses, or a tool error that used to be swallowed now surfaces as an
+  unhandled failure in a worker.
+- **Observability added**: the DLQ's intake becomes countable for the
+  pydantic-ai path, and per-reason retry counts become derivable from the
+  typed taxonomy rather than from a string match.
 
-### Phase L: Emit the `gen_ai.*` spans into Akosha's existing columns
+### Phase L: Land the `gen_ai.*` spans in Akosha's existing columns
 
 **Goal:** Akosha already has six `gen_ai_*` columns and a
 `has_gen_ai_attrs` flag; they are structurally always NULL. This is the one
 place where the fleet has built the consumer half and not the producer half.
 
-**Tasks:** add `Instrumentation` as a **capability** on the adapter's two
-`Agent` constructions (`:679-684`, `:1016-1021`) — the capability form, not
-the `InstrumentedModel` wrapper, so it survives `agent.override(model=…)`;
-install a small `SpanProcessor` that copies `operation.cost` →
+**This phase is telemetry-only.** The `Instrumentation` capability itself is
+Phase J task 5; L owns what happens to the spans after they are produced.
+
+**Tasks:** install a small `SpanProcessor` that copies `operation.cost` →
 `gen_ai.usage.cost` on `chat` spans and stamps `task.class="agent_run"` plus
 `outcome` on `invoke_agent` spans; **keep**
 `use_aggregated_usage_attribute_names` at its default `True`; then open the
 cross-repo Akosha change to project the six columns into `SpanHit` and
 `_SELECT_COLS`, and add `has_gen_ai_attrs` as a filter on
 `akosha_search_spans`.
+
+**Why the Akosha read-path change is not optional:** the columns are
+**write-only** today. `akosha/storage/span_query.py` — `SpanHit` (`:25-40`)
+and `_SELECT_COLS` (`:49-53`) — projects no `gen_ai_*` column, so the
+receiver stores them (`akosha/observability/otlp_receiver.py:1942-1959`) and
+no query can read them back. Without this change the producer half is
+unobservable.
 
 **Integration Contract (proposed)**
 
@@ -2488,12 +2851,21 @@ first-token only, where `_exec_guard.py:14-60` is not.
   `service.name`/`service.namespace` as the CLI path, so the two are
   comparable in Akosha.
 
-### Phase P: Repair the three defects in the ACP server the fleet ships
+### Phase P: Repair the two live defects in the ACP server the fleet ships
 
 **Goal:** `mahavishnu acp serve` is a shipped CLI command with two live
 defects and one unwired capability (§4.15.2, §4.15.3). These are defects and
 a wire-up-contract violation, **not** adoption work: they are independently
 shippable and depend on no decision recorded in §4.15.7.
+
+**Expect the dispatcher work to be discarded if Phase Q succeeds.** §4.15.7's
+verdict is to *retire the bespoke wire layer* in favour of pydantic-ai's, and
+Phase Q's likely outcome deletes the dispatcher this phase repairs. That is
+stated here rather than left implicit: Phase P buys a **shipped server that
+is correct** in the interval before any real client is configured, and it
+buys the *discipline* assets (auth gate, error table, input hardening,
+session cap, OTel span) that Phase Q's outcome **keeps and ports**. The
+dispatcher work itself is the discardable part.
 
 **Tasks:**
 
@@ -2507,10 +2879,6 @@ shippable and depend on no decision recorded in §4.15.7.
    is imported by `server.py` and its `session/update` notifications are
    written to stdout alongside the JSON-RPC responses. Unknown topics keep
    their JSON-text fallback (`events.py:224-232`) so nothing is dropped.
-3. **Disambiguate `channel_sessions`.** Rename the multi-channel messaging
-   tracker so it cannot be mistaken for the agent protocol (§4.15.6). It
-   keeps its behaviour; only the name changes.
-
 **Non-goal for this phase:** making the server ACP-v1 wire compatible. That
 is Phase Q's gate, and doing it here would commit the fleet to a bespoke
 wire implementation before the pilot has answered whether it should have
@@ -2689,72 +3057,81 @@ Phase R only makes answerable, by removing the folded-YAML blocker.
   becomes a countable signal, so "how many agents can touch the fleet" is
   answerable from the repo rather than from memory.
 
-### Phase S: Complete the pydantic-ai adapter's own loop — typed retry, hooks, client-side toolset
+### Phase S: Give Session-Buddy a real compactor, and a token-based trigger
 
-**Goal:** the fleet's pydantic-ai adapter is the fleet's only pydantic-ai
-caller, and it is the one place where upstream's in-agent machinery applies
-without disturbing anything that serves four engines. Three concrete gaps,
-all inside one file.
+**Goal:** the prior audit's highest-confidence adoption — *"compaction is the
+highest-confidence adoption in the whole assessment"* (§4.5) — needs a
+carrier. Session-Buddy's `auto_compact` is a **stub** that returns a fixed
+string and compacts nothing
+(`session_buddy/server_optimized.py:1138-1147`), and its trigger is a
+**file-count and git-activity heuristic**, not a context-pressure signal
+(`should_suggest_compact()`, `:1101-1135`;
+`session_buddy/utils/quality/compaction.py:114-135`).
+
+This phase implements the prior audit's Phase B — wire the fleet's own
+`ConversationSummarizer` into `auto_compact` — with one correction: the
+trigger becomes token-based (§4.19.2, §4.19.5). It does **not** adopt
+pydantic-ai's compaction machinery, which §4.19.1 shows is message-list-shaped
+and Session-Buddy has no message list to feed it.
 
 **Tasks:**
 
-1. **Replace the hand-rolled retry with `RetryOnModelErrors`.** The
-   adapter's fallback loop (`pydantic_ai_adapter.py:1014-1074`) catches
-   `except Exception` (`:1062`) and `continue`s to the next model — so it
-   retries a **401 identically to a 503**. Adopt
-   `pydantic_ai/capabilities/retry_on_model_errors.py:72` with its typed
-   `TRANSIENT_MODEL_ERRORS` (`:43-49`) and `_jitter()` (`:332`).
-2. **Wire the fleet's own classifier into oneiric's LLM path.**
-   `oneiric/adapters/llm/fallback.py:156-157` catches broad
-   `except Exception`, so a 401 is retried three times with exponential
-   backoff before the chain moves on, and the backoff (`:160`) has **no
-   jitter** across four engines on one machine. The fleet already owns
-   `classify_error()` (`mahavishnu/core/resilience.py:477-540`) and never
-   calls it from the LLM path. Upstream's typed taxonomy is the reference
-   design for the fix; the fix belongs in oneiric, and it is a **cross-repo**
-   change.
-3. **Enforce the component-prefix convention on the adapter's client side.**
-   `pydantic_ai_adapter.py:915-930` builds `MCPToolset(StdioTransport(...))`
-   per configured server and passes it straight to `Agent(toolsets=...)`
-   (`:683`) with no filtering, renaming, prefixing or metadata. Wrap it in
-   `PrefixedToolset` + `SetMetadataToolset`
-   (`pydantic_ai/toolsets/prefixed.py:12`, `set_metadata.py:13`) so the
-   convention in
-   `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md:44-45`
-   is enforced on the fleet's own client-side view. **Client side only** —
-   this must not touch the server's registration-time gate, which the
-   wiring-discipline contract depends on (§4.17.7).
-4. **Add the hooks that earn their keep.** `Hooks`
-   (`pydantic_ai/capabilities/hooks.py:773`) gives 34 lifecycle slots.
-   The four with a fleet counterpart: `prepare_model_request` (inject the
-   per-model `reasoning_effort` policy into `ModelSettings`),
-   `prepare_tools` (the component-prefix convention), `before_tool_execute` /
-   `on_tool_execute_error` (route failures into the DLQ at
-   `mahavishnu/core/dead_letter_queue.py:293` instead of swallowing them),
-   and `on_event` (bridge run events into the pool broadcaster).
+1. **Make `auto_compact` real.** Replace the stub at
+   `session_buddy/server_optimized.py:1138-1147` with a path that
+   summarises-and-truncates the conversation text and writes the result —
+   currently `session_buddy/core/conversation_storage.py:175-219` captures
+   `conversation_text` and stores it as one blob, truncated at
+   `conversation_storage_max_length` (`:203-210`).
+2. **Make the trigger token-based.** Replace the file-count/git heuristic at
+   `server_optimized.py:1101-1135` with a token measurement against the real
+   context window. Use `resolve_context_window(model_id)`
+   (`pydantic_ai_harness/compaction/_context_window.py:45`) to derive the
+   budget per model — its string path has **no runtime `pydantic_ai`
+   import** (`AbstractModel` is `TYPE_CHECKING`-only, `:18-19`), so it is a
+   `genai_prices` dependency, not a pydantic-ai one. This replaces
+   Session-Buddy's hardcoded `max_tokens=180000`
+   (`session_buddy/context/optimizer.py:17-20`).
+3. **Replace `len(text)//4` with a real estimate.**
+   `session_buddy/context/optimizer.py:72-82` and
+   `oneiric/adapters/llm/llm_interface.py:377-386` both use
+   `len(text)//4`, which under-counts the dense non-ASCII, base64-like and
+   compact-JSON content Session-Buddy actually stores. Upstream's estimator
+   carries a dense-surcharge correction
+   (`pydantic_ai_harness/compaction/_shared.py:250-295`); it is **private**
+   (`estimate_text_tokens` raises `ImportError` on a public import), so this
+   is a port of the algorithm, not a dependency.
+4. **Keep `pre_compact_sync` as a metadata checkpoint.**
+   `session_buddy/mcp/tools/session/session_tools.py:1049-1138` stores a
+   reflection before compaction. That behaviour is right; it is not
+   compaction, and this phase does not change it.
 
-**Non-goal for this phase:** replacing oneiric's `FallbackChain` with
-upstream hooks. It sits below the agent boundary and serves the Agno,
-Prefect, LlamaIndex and worker adapters too. Task 2 is a fix *inside*
-oneiric, not a migration of it.
+**Non-goal for this phase:** adopting pydantic-ai's `SummarizingCompaction`
+or `TieredCompaction` in Session-Buddy. §4.19.1: every upstream strategy
+takes `list[ModelMessage] -> list[ModelMessage]`, and Session-Buddy's
+message model has no tool fields and no growing history. **Session-Buddy
+has no `pydantic-ai` dependency at all**, and adding one for a strategy that
+cannot accept its data would be the wrong trade.
 
 **Integration Contract (proposed)**
 
-- **Triggered from**: `mahavishnu/adapters/ai/pydantic_ai_adapter.py` — the
-  `Agent(...)` construction (`:679-684`, `:1016-1021`), the fallback loop
-  (`:1014-1074`), and the client-side toolset build (`:915-930`).
-- **Returns to / updates**: the same adapter contract, plus oneiric's
-  `FallbackChain` classification and the DLQ's intake.
-- **Demonstrable by**: a 401 from the provider is **not** retried three
-  times before the chain advances; a tool failure reaches the DLQ with a
-  `FailedTask` record; and the adapter's MCP tool names carry the component
-  prefix.
-- **Rollback signal**: the adapter's success rate on the MiniMax path
-  regresses, or a tool error that used to be swallowed now surfaces as an
-  unhandled failure in a worker.
-- **Observability added**: the DLQ's intake becomes countable for the
-  pydantic-ai path, and per-reason retry counts become derivable from the
-  typed taxonomy rather than from a string match.
+- **Triggered from**: `session_buddy_auto_compact`
+  (`session_buddy/mcp/tools/session/session_tools.py:682-705`, invoked at
+  `:957`) and the suggestion heuristic at
+  `session_buddy/server_optimized.py:1101-1135`.
+- **Returns to / updates**: the stored conversation in `conversations_v2` —
+  today one truncated blob per row; after this phase, a summarised one.
+- **Demonstrable by**: `session_buddy_auto_compact` returning a summary that
+  differs from the input and writing a row whose content is shorter than the
+  pre-compaction capture; and the suggestion heuristic firing on **token
+  pressure** rather than on `file_count > 50` — asserted by a test that
+  presents a 51-file project with a small context and expects no
+  recommendation.
+- **Rollback signal**: the summarised conversation loses information the
+  later search path needs, or the suggestion heuristic stops firing on a
+  genuinely over-budget context.
+- **Observability added**: compaction becomes countable — tokens before and
+  after, and how often it fires — so "is the context actually under
+  pressure" becomes answerable instead of guessed from file counts.
 
 ### Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser
 
@@ -2801,6 +3178,132 @@ Session-Buddy is a separate question with a separate answer — see
   tokens saved), so "how much is compaction actually saving" is answerable
   from the fleet's own telemetry.
 
+### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces
+
+**Goal:** the fleet's signing plane proves **origin**, not **safety**, and its
+verification half is unwired (§4.17.8). Upstream's `ArtifactScanner` is the
+exact complement: it matches skill descriptions and bodies for `injection`,
+`exfiltration`, `invisible_unicode` and `custom` threats, and a flagged
+skill is excluded from the catalog with `SkippedSkill(reason='flagged')`
+(`pydantic_ai_harness/artifact_scanning/_scanner.py:190`;
+`pydantic_ai_harness/skills/_capability.py:556`, `:212-215`). **A signed
+skill can still carry a malicious body.**
+
+**Tasks:**
+
+1. **Scan third-party and federated skill bodies before install.** Run the
+   upstream scanner over a candidate skill's description and body, and refuse
+   to install a flagged one. The scanner is upstream's only safety
+   primitive; upstream has *no* signing, so the two are complements rather
+   than alternatives.
+2. **Make `verify_signature()` actually called.**
+   `mahavishnu/skills_signer/verify.py:35-95` exists and its module
+   docstring (`:1-17`) states that it *"is the trust boundary"* and that
+   every client MUST call it before writing to `~/.claude/skills/` or
+   `~/.claude/agents/`, and "must NEVER silently fall back to 'unsigned but
+   trust me'". It has **zero non-test callers** fleet-wide — the signature,
+   `server_pubkey_id` and `content_hash` fields on `SkillCanonicalSchema`
+   are decorative on the consumer side. Build the missing install path that
+   verifies against the published pubkey manifest
+   (`skills_signer/manifest.py:85-121`, surfaced at `/health` →
+   `checks.skills_signer.pubkeys`).
+3. **Extend the only materializer.** `.claude/hooks/bodai-agent-mirror.py`
+   (14 KB, 7 Nov) handles **agents only** (`_stub_for_agent :158`,
+   `_materialize :201`) and installs no skills. The Phase 2/6 installer does
+   not exist in any of the seven repos.
+
+**Non-goal for this phase:** replacing the fleet's distribution plane with
+upstream's `Skills` capability. Upstream has no signing and does not
+implement `allowed-tools` — adopting it wholesale would be a strict downgrade
+on the fleet's two strongest skill properties (§4.17.8).
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: the skill install path — currently
+  `.claude/hooks/bodai-agent-mirror.py`, reached by the hook that mirrors
+  fleet agents into `~/.claude/agents/`.
+- **Returns to / updates**: the same `SkillCanonicalSchema` contract
+  (`mcp-common/mcp_common/canonical_schemas/skill.py:27`), now with its
+  `signature`, `server_pubkey_id` and `content_hash` fields actually
+  enforced at the point of installation.
+- **Demonstrable by**: a skill whose signature does not verify against the
+  published manifest is **not** written to `~/.claude/skills/`; and a skill
+  body carrying an injection pattern is refused with the scanner's reason
+  recorded — both asserted by tests that fail against the current code.
+- **Rollback signal**: legitimate skills stop installing, or the install
+  path begins accepting an unverified skill (the exact failure the
+  `verify.py` docstring forbids).
+- **Observability added**: installs become countable by outcome — verified,
+  signature-failed, scanner-flagged, unsigned — so "how much of the skill
+  estate is actually trusted" becomes answerable.
+
+### Phase V: Two fleet-internal naming fixes
+
+**Goal:** two names in the fleet carry more than one meaning, and both
+invite exactly the confusion this audit had to resolve. Neither depends on
+an upstream decision.
+
+**Tasks:**
+
+1. **Give `conversation_id` one meaning.** Upstream defines
+   `Conversation.conversation_id` as *"The identifier every run in this
+   conversation shares, and the key to store it under"*
+   (`pydantic_ai/conversation.py:90-91`). The fleet uses the name for two
+   things: Session-Buddy's session uuid7
+   (`session_buddy/core/session_manager.py:223`, minted `:1278`, persisted
+   `:1312`; the idempotency key with `repo_name` in
+   `core/checkpoint/merge_primitive.py:141-142`) and the **OTel trace id**
+   (`mahavishnu/ingesters/otel_ingester.py:761`;
+   `akosha/ingestion/otel_ingester.py:403`;
+   `oneiric/adapters/vector/duckdb_hot_store.py:701`). Adopt the upstream
+   semantic contract for the first and **rename the second**. Note that the
+   session uuid7 is *not* the `conversations_v2` row primary key — that
+   table's `id` is minted independently per stored conversation, so the
+   naming fix is not optional bookkeeping.
+2. **Rename `channel_sessions`.** The multi-channel messaging tracker
+   (`mahavishnu/mcp/tools/session_buddy_tools.py:260`, `:336`) has zero
+   overlap with the agent protocol beyond the word "session" (§4.15.6) —
+   its vocabulary is `{channel_session_start, channel_session_end,
+   channel_heartbeat}` (`:21-23`) over scopes `{conversation, thread, day}`
+   (`:24-25`). Rename it so it cannot be mistaken for one. Its behaviour
+   does not change.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: the Session-Buddy session minting path
+  (`session_buddy/core/session_manager.py:1278`, `:1312`) and the three OTel
+  ingestion paths that write a `conversation_id`.
+- **Returns to / updates**: the same row and span shapes, with unambiguous
+  column and attribute names.
+- **Demonstrable by**: a `grep` for the renamed trace-id attribute returns
+  zero hits in the session-minting path, and the channel-session tool's new
+  name no longer appears in any agent-protocol context.
+- **Rollback signal**: a stored session or a recorded span loses the
+  attribute it was written with, or a migration drops historical rows.
+- **Observability added**: the two identifiers become separately countable,
+  so "sessions" and "traces" stop sharing a metric.
+
+### 6.2 Deliberately not phased
+
+Every verdict in §4 has a carrier or appears below. These are the ones that
+do not, with the reason each is not carried:
+
+| Verdict | Where | Why no phase |
+|---|---|---|
+| pydantic-graph consolidation (5 circuit breakers, 2 workflow DAGs, 2 dependency graphs, 19 status enums) | §4.3.4 | Real duplication, but pydantic-graph is the wrong tool for it. Route on its own merits — the duplication is larger than pydantic-graph would have solved |
+| Output validation WRAP (crackerjack `_extract_json_from_response`, session-buddy `entity_extractor.py`) | §4.4.9 | Cross-repo and needs each call site's own answer-type; a wrapper cannot infer it |
+| OpenHands PARTIALLY SUBSUMED, `Macroscope` for `run_quality_check` | §4.11 | Its replacement needs a chosen sandbox provider — which is Phase O's output, so it is sequenced behind O rather than carried here |
+| Stale harness reference refresh | §4.13 | A prerequisite for any sandbox decision, with no owner; it belongs with whoever authorises Phase O |
+| `capture_run_conversation` / `direct.model_request_sync` | §4.4.5 | EVALUATE, small, and independent of any decision here |
+| `AskUser`, `SystemReminders` | §4.5 | EVALUATE; the human-in-the-loop approval surface is Phase M's subject, and these two are not in its path |
+| Prefect COMPOSE (compose `PrefectDurability` once an agent lives in a fleet `@flow`) | §4.8.1 | The composition point does not exist yet — it requires an agent inside a Prefect flow, which no phase creates |
+| Fleet-side human-in-the-loop approval | §4.4.6 | Phase M uses upstream's `HandleDeferredToolCalls` only as the Temporal-pilot mechanism; the fleet-side approval system is a separate design |
+| The prior audit's per-agent scratch notebook | prior audit §4.4 | A sanctioned, additive allowance with no carrier here; it needs a decision on whether the fleet runs its own pydantic-ai agents at all |
+| The prior audit's Embedder provider fan-out inside Oneiric's chain | prior audit §4.9.2 | The client seat is reaffirmed in §4.8.3; the fan-out replacement is a oneiric-internal change with its own owner |
+| `ConversationStore` as a store replacement | §4.17.5 | REJECTED, and the `conversation_id` half it did yield is Phase V task 1 |
+| AG-UI, `TemplateStr`, image generation | §4.17.1 | REJECTED with no surviving half |
+| `ConversationStore` / `SessionStore` as persistence for ACP | §4.19 | The ACP `SessionStore` would forfeit `revision`/`branch`/`fork`/`scope`; it is Phase Q's decision if the pilot succeeds |
+
 ## 7. Required Code Changes
 
 None yet. Section 6 describes candidate phases, not committed work.
@@ -2812,25 +3315,34 @@ They are independently shippable and depend on no decision recorded here.
 
 ## 8. Validation Matrix
 
-| Tool / command | Expected outcome | Evidence location |
-|---|---|---|
-| `python scripts/audit_orphans.py` | No newly orphaned symbols | Phase F exit criteria |
-| `python scripts/regenerate_plan_index.py` | This plan indexed | Repo hygiene |
-| `pytest tests/integration/ -k eval` | Passes before and after the Phase F port | Phase F exit criteria |
-| `python -c "import pydantic_evals"` | Succeeds in the `ai` group | Phase F prerequisite |
-| `pytest tests/unit/ -k budget` | Passes after the `SpendLimits` evaluation | Phase H exit criteria |
-| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria |
-| `grep -rn "gen_ai\." mahavishnu/` after Phase J | Non-zero — the producer half exists | Phase J exit criteria |
-| `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite |
-| `pytest tests/unit/acp/` | Passes with a cancel test and a synthesizer-wiring test covered | Phase P exit criteria |
-| `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate |
-| `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite |
-| `python scripts/tool_frontmatter_validator.py` | Passes on the fleet's estate; fails on a file with a stale `mcp__<server>__<tool>` name and on a bare `tools:` key | Phase R exit criteria |
-| `grep -rn "^description: >-" .claude/agents/` | Zero hits — **or** unchanged, if the Phase R decision was to require a YAML-parsing reader (§4.18.2 item 3) | Phase R exit criteria |
-| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase S exit criteria |
-| `grep -rn "max_messages\|max_turns\|token_budget\|max_context_tokens" session_buddy/ mahavishnu/` | Non-zero after Phase T — the fleet has a trimming tier | Phase T exit criteria |
-| `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) |
-| `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria |
+| Tool / command | Expected outcome | Evidence location | Phase |
+|---|---|---|---|
+| `python scripts/audit_orphans.py` | No newly orphaned symbols | Phase F exit criteria | F |
+| `pytest tests/integration/ -k eval` | Passes before and after the Phase F port | Phase F exit criteria | F |
+| `python -c "import pydantic_evals"` | Succeeds in the `ai` group | Phase F prerequisite | F |
+| `pytest tests/unit/ -k deferred_tool` (new) | Deferred tool loading measured against the code-mode baseline | Phase G exit criteria | G |
+| `pytest tests/unit/ -k budget` | Passes after the `SpendLimits` evaluation | Phase H exit criteria | H |
+| merge-review verdict parsing returns a typed verdict | The structured verdict replaces free-text parsing on the MiniMax path | Phase I exit criteria | I |
+| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria | J |
+| `grep -rn "gen_ai\." mahavishnu/` | Non-zero — the producer half exists | Phase J exit criteria | J |
+| `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` then a pydantic-ai node dispatch | The emit-node path is unreachable — the flag gates the capability, not just the demo CLI | Phase J exit criteria | J |
+| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
+| `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria | L |
+| `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite | M |
+| the pilot's agent envelope carries the MiniMax structured-output mode | The Agno slice runs on pydantic-ai with the same output mode | Phase N exit criteria | N |
+| a pool task runs under the new worker type inside the same Seatbelt profile | The jail refuses a write outside the granted root — asserted by a test that fails against a non-jailed run | Phase O exit criteria | O |
+| `pytest tests/unit/acp/` | Passes with a cancel test and a synthesizer-wiring test covered | Phase P exit criteria | P |
+| `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate | Q |
+| `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite | Q |
+| `python scripts/tool_frontmatter_validator.py` | Passes on the fleet's estate; fails on a file with a stale `mcp__<server>__<tool>` name and on a bare `tools:` key | Phase R exit criteria | R |
+| `grep -rn "^description: >-" .claude/agents/` | Zero hits — **or** unchanged, if the Phase R decision was to require a YAML-parsing reader (§4.18.2 item 3) | Phase R exit criteria | R |
+| `session_buddy_auto_compact` on a long conversation | Returns a summary that differs from the input and writes a shorter row; the suggestion heuristic fires on token pressure, not on `file_count > 50` | Phase S exit criteria | S |
+| `grep -rn "max_messages\|max_turns\|token_budget\|max_context_tokens" mahavishnu/adapters/` | Non-zero after Phase T — the adapter has a trimming tier | Phase T exit criteria | T |
+| an unverified skill and a scanner-flagged skill | Neither is written to `~/.claude/skills/`; the refusal reason is recorded | Phase U exit criteria | U |
+| `grep -rn "conversation_id" session_buddy/core/ akosha/ingestion/ oneiric/adapters/vector/` | The trace-id usage no longer shares the session-id name | Phase V exit criteria | V |
+| `python scripts/regenerate_plan_index.py` | This plan indexed | Repo hygiene | — |
+| `python scripts/audit_doc_frontmatter.py` | Passes, except for peer files another session has in flight | Repo hygiene | — |
+| `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) | — |
 
 ## 9. Risks
 
@@ -2851,8 +3363,9 @@ They are independently shippable and depend on no decision recorded here.
 ## 10. Decision Rule
 
 This document is complete when every adoption surface named in §4 carries a
-recorded verdict, and each candidate phase has either been authorised or
-explicitly deferred with a reason. The surfaces are:
+recorded verdict, and every candidate phase carries a recorded status in
+§6.1 -- `ready`, `conditional`, or `sequenced` -- with the condition named.
+The surfaces are:
 
 - **pydantic-evals** (§4.2)
 - **pydantic-graph** in three sub-questions (§4.3)
@@ -2869,6 +3382,13 @@ explicitly deferred with a reason. The surfaces are:
 - **crow** (§4.14)
 - **the ACP surface** (§4.15 — the fleet's server vs. pydantic-ai's, with a
   re-open trigger)
+- **availability and version drift** (§4.1 — the fleet's pin is four
+  releases behind upstream, and one capability is unreachable at it)
+- **the skills estate** (§4.6 — installed, untracked, and the signing plane's
+  verification half unwired)
+- **the stale harness reference** (§4.13 — a prerequisite for any sandbox
+  decision, with no owner)
+- **the lowercase `bodai` repository** (§4.16 — no adoption surface)
 - **the nine unassessed capability surfaces** (§4.17 — AG-UI, Skills,
   Thinking, the toolset algebra, Hooks, ProcessHistory/compaction,
   ConversationStore, the message model, image generation and TemplateStr)
@@ -2885,9 +3405,11 @@ existing columns), M (settle the durable-approval question with a Temporal
 pilot), N (pilot one Agno single-agent slice), O (add a harness-backed worker
 type without retiring the jail), P (repair the three defects in the ACP
 server the fleet ships), Q (settle ACP with a pilot, then choose the
-wire), R (normalize the fleet's frontmatter), S (complete the pydantic-ai
-adapter's own loop — typed retry, hooks, client-side toolset), and T (put a
-zero-LLM trimming tier in front of the fleet's summariser).
+wire), R (normalize the fleet's frontmatter), S (give Session-Buddy a real
+compactor and a token-based trigger), T (put a zero-LLM trimming tier in
+front of the fleet's summariser), U (scan skill bodies before install, and
+enforce the signature the signer already produces), and V (two fleet-internal
+naming fixes).
 
 Reopening a settled decision requires an operator decision, not a new
 argument.
