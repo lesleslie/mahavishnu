@@ -4,7 +4,7 @@ role: canonical
 topic: adapter-naming-convention
 title: "\"Adapter\" names one thing in the Bodai fleet: a registered Oneiric adapter"
 date: 2026-11-23
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-28
 ---
 
 # "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter
@@ -20,10 +20,10 @@ manifest are not Bodai components and carry no adapters):
 
 | | Count |
 |---|---|
-| Adapter-shaped modules examined | 687 |
+| Adapter-shaped modules examined | 693 |
 | Registered Oneiric adapters | 69 |
-| Modules that borrow the word without registering | 60 (35 product, 25 test) |
-| Modules under an `adapters/` directory at the wrong depth | 78 |
+| Modules that borrow the word without registering | 59 (34 product, 25 test) |
+| Modules under an `adapters/` directory at the wrong depth | 83 |
 | Category directories claiming the adapter path with nothing registered | 29 (109 modules) |
 | Registered adapters off the canonical path | 3 |
 | Registered adapters whose class is not `*Adapter` | 4 |
@@ -151,7 +151,7 @@ the canonical path), R2 (a module under `adapters/` at the wrong depth), R3
 the word without registering), R5 (an entry point naming a module that does
 not exist), R6 (a registered adapter's category disagrees with its
 directory), and R7 (a category directory claiming the adapter path with
-nothing registered). The checker's 31 unit tests live in
+nothing registered). The checker's 40 unit tests live in
 `tests/unit/scripts/test_audit_adapter_naming.py` and pin the fleet's
 measured counts, so a scope change is visible rather than silent.
 
@@ -163,6 +163,15 @@ so the one step that needed another team's agreement — fastblocks'
 `AdapterRegistry` → `ProviderRegistry` and splashstand's
 `splashstand_configure_adapter` → `splashstand_configure_provider` — is
 unblocked and in scope.
+
+The counts above were re-measured on 2026-11-28: 693 adapter-shaped
+modules, 69 registered, and 248 modules with at least one violation
+(R1 3, R2 83, R3 4, R4 59, R6 3, R7 109). The fleet grew since the
+decision, so the baseline moved with it. Phase 1 is closed apart from
+one item: the `naming-exempt: rule-5c` marker is on mahavishnu's
+`observability/adapter_runtime.py` but not on crackerjack's vendored
+copy, which has no module docstring to carry it and is still reported
+as R4.
 
 The checker runs report-only today. It becomes a gate in the plan's
 Phase 8, once the residue is cleared; flipping it earlier would make the

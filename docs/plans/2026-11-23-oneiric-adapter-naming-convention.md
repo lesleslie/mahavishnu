@@ -191,14 +191,19 @@ what one repo already does.
 | | Count |
 |---|---|
 | Repos in scope | 8 |
-| Adapter-shaped modules examined | 687 |
+| Adapter-shaped modules examined | 693 |
 | Registered Oneiric adapters | 69 |
-| Modules that borrow the word "adapter" without registering | 60 (35 product, 25 test) |
+| Modules that borrow the word "adapter" without registering | 59 (34 product, 25 test) |
 | Tests carrying the word whose subject a reviewer must identify | 281 |
-| Modules under an `adapters/` directory at the wrong depth | 78 |
+| Modules under an `adapters/` directory at the wrong depth | 83 |
 | Category directories claiming the adapter path with nothing registered | 29 (109 modules) |
 | Registered adapters at a non-canonical path | 3 |
 | Registered adapters whose class is not `*Adapter` | 4 |
+
+Re-measured 2026-11-28: 693 adapter-shaped modules, 69 registered, and
+248 modules with at least one violation (R1 3, R2 83, R3 4, R4 59, R6 3,
+R7 109). These counts are a snapshot of a fleet that keeps growing, not
+a target: the plan's exit criteria are the rule counts reaching zero.
 
 ### 4.3 Three registered adapters sit at the wrong path
 
@@ -433,21 +438,27 @@ against it, without gating anything yet.
    **Written** — the record carries the six clauses, the two rejected
    alternatives, the two narrower decisions, and the measured baseline;
    the rule now has one home that a reader reaches without this plan.
-4. `docs/plans/PLAN_INDEX.md` — add this plan's row.
+4. `docs/plans/PLAN_INDEX.md` — this plan's row. **Regenerated, not
+   hand-edited**: the file is rendered from the corpus by
+   `scripts/regenerate_plan_index.py`, and the sync is a publish-time
+   phase rather than a commit-time edit.
 5. Add the `naming-exempt: rule-5c` marker to the two modules that
    qualify: `mahavishnu/observability/adapter_runtime.py` and
    `crackerjack/mahavishnu/observability/adapter_runtime.py`. Both
    observe the Oneiric adapter registry's settings activation, so the
    word is their subject.
+   **Half done** — the mahavishnu copy carries the marker; the
+   crackerjack copy has no module docstring to carry it and is still
+   reported as R4.
 
 **The rules the checker enforces:**
 
 | Rule | Meaning | Count today |
 |---|---|---|
 | R1 | a registered adapter off the canonical path | 3 |
-| R2 | a module under `adapters/` at a non-canonical depth | 78 |
+| R2 | a module under `adapters/` at a non-canonical depth | 83 |
 | R3 | a registered adapter's class is not `*Adapter` | 4 |
-| R4 | a module that borrows "adapter" without registering | 60 |
+| R4 | a module that borrows "adapter" without registering | 59 |
 | R5 | an entry point naming a module that does not exist | 0 |
 | R6 | a registered adapter's category disagrees with its directory | 3 |
 | R7 | a category directory claiming the adapter path with nothing registered | 109 (29 dirs) |
@@ -462,7 +473,7 @@ counts; the unit tests pass; the decision record exists.
 - **Returns to / updates:** stdout (table) or stdout (JSON with
   `--json`). Nothing is written.
 - **Demonstrable by:** `python scripts/audit_adapter_naming.py --report-only`
-  prints `repos audited: 8`, `adapter-shaped modules: 687`,
+  prints `repos audited: 8`, `adapter-shaped modules: 693`,
   `registered in oneiric.adapters: 69`, and a per-rule count.
 - **Rollback signal:** the script exits non-zero on an internal error
   (traceback) rather than on violations — violations alone exit 0 in
@@ -858,11 +869,11 @@ ______________________________________________________________________
 
 ### Phase 1
 
-- [ ] `scripts/audit_adapter_naming.py` (new)
-- [ ] `tests/unit/scripts/test_audit_adapter_naming.py` (new)
-- [ ] `docs/decisions/2026-11-23-adapter-naming-convention.md` (new)
-- [ ] `docs/decisions/README.md` (row)
-- [ ] `docs/plans/PLAN_INDEX.md` (row)
+- [x] `scripts/audit_adapter_naming.py` (new)
+- [x] `tests/unit/scripts/test_audit_adapter_naming.py` (new)
+- [x] `docs/decisions/2026-11-23-adapter-naming-convention.md` (new)
+- [x] `docs/decisions/README.md` (row)
+- [x] `docs/plans/PLAN_INDEX.md` (row, regenerated)
 
 ### Phase 2
 
@@ -913,7 +924,7 @@ ______________________________________________________________________
 
 | # | Check | Command | Expected | Evidence |
 |---|---|---|---|---|
-| 1 | The checker sees the fleet | `python scripts/audit_adapter_naming.py --report-only` | `repos audited: 8`, `adapter-shaped modules: 687`, `registered in oneiric.adapters: 69` | stdout |
+| 1 | The checker sees the fleet | `python scripts/audit_adapter_naming.py --report-only` | `repos audited: 8`, `adapter-shaped modules: 693`, `registered in oneiric.adapters: 69` | stdout |
 | 2 | The checker is inside the budget | `time python scripts/audit_adapter_naming.py --report-only` | under 60 s (measures 3.1 s) | timing |
 | 3 | The rule set is unit-tested | `pytest tests/unit/scripts/test_audit_adapter_naming.py -q` | passes | pytest |
 | 4 | The registered adapters resolve | `mcp__mahavishnu__mahavishnu_list_adapters` | lists `prefect`, `agno`, `worker` | MCP result |
