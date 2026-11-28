@@ -143,15 +143,17 @@ mcp__mahavishnu__mahavishnu_pool_spawn(
 )
 
 # Send task to security auditor
-mcp__mahavishnu__pool_execute(
-    pool_id="security-review",
+mcp__mahavishnu__mahavishnu_pool_route_execute(
+    pool_selector="affinity",
+    pool_affinity="security-review",
     prompt="Review [FILE] for security vulnerabilities...",
     timeout=1800,
 )
 
 # Send task to python pro
-mcp__mahavishnu__pool_execute(
-    pool_id="security-review",
+mcp__mahavishnu__mahavishnu_pool_route_execute(
+    pool_selector="affinity",
+    pool_affinity="security-review",
     prompt="Review [FILE] for Python code quality...",
     timeout=1800,
 )

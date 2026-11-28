@@ -184,6 +184,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | `active` | `canonical` | `decision` | `discover-tools-contract` | The `discover_tools` Contract Divergence |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | `active` | `canonical` | `decision` | `pax-harness` | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
@@ -353,7 +354,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
-| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `active` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
+| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-28 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `active` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
@@ -541,12 +542,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (80 entries)
+### `decision` (81 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | The `discover_tools` Contract Divergence |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | 2026 11 22 fleet plan execution deferral |
@@ -640,10 +642,10 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 81 | 4 | 2 | 23 | **115** |
-| `implementation` | 6 | 21 | 5 | 6 | 35 | **73** |
+| `canonical` | 5 | 82 | 4 | 2 | 23 | **116** |
+| `implementation` | 6 | 20 | 5 | 6 | 36 | **73** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 16 | **16** |
 
-| **Total** | **11** | **103** | **9** | **8** | **109** | **240** |
+| **Total** | **11** | **103** | **9** | **8** | **110** | **241** |
