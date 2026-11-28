@@ -889,6 +889,21 @@ Two consequences, both relevant to the first audit's Phase C:
    estates". If Phase C is authorised, deciding whether `.agents/skills/` is
    committed or provisioned is a prerequisite, not an afterthought.
 
+   **Resolved: committed** (`1d747abde`, 2026-11-28 — D8 below). The
+   install's shape is not obvious from a file listing and is worth
+   recording: **`.agents/skills/` is the single source of content** (23
+   entries, 110 files, 1.1 MB) and every other harness root holds
+   **symlinks** into it — `.claude/skills/`, `.crush/skills/`,
+   `.goose/skills/`, `.hermes/skills/`, `.junie/skills/`,
+   `.minimax/skills/` and `.openhands/skills/`. Committing the content
+   alone would have left every harness root empty on a fresh clone, so
+   the commit carries the whole unit: 113 files, 145 symlinks (stored as
+   mode 120000 with their relative targets intact) and
+   `skills-lock.json`, the manifest that pins each of the 22 pinned
+   skills to its upstream source and commit sha with a computed content
+   hash. That manifest is what makes drift detectable — the failure
+   §4.13 already found in `.claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md`.
+
 ### 4.7 What the fleet's own plan index says about this
 
 `docs/plans/PLAN_INDEX.md` already indexes
@@ -3947,7 +3962,7 @@ them. This section consolidates them.
 | **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise 46 agent descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | (a) is a mechanical 46-file diff producing long lines; (b) is zero diff, and the fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
 | **D6** | Which copy of the tool-restriction list is the single source? | Phase R task 4 | (a) the canonical schema in mcp-common; (b) keep the per-repo Python tables and enforce agreement with the validator | (a) makes the per-repo tables thin wrappers; (b) keeps the duplication and relies on the validator forever | Phase R |
 | **D7** | Must every agent declare a tool restriction? | Phase R task 2 and the decision record | (a) yes — an agent with no restriction is a validator error; (b) no — report the count, do not fail | 47 of 48 agents declare none today. (a) blocks the fleet on an unmade decision; (b) loses nothing and keeps the count visible | Phase R's exit criteria; the "how many agents can touch the fleet" signal |
-| **D8** | Are the pydantic-ai skills committed or provisioned? | §4.6 | (a) commit `.agents/skills/`; (b) provision them with a script; (c) leave them machine-local | (c) is the status quo, and it is why "a pilot on another machine lacks them" is the one §9 risk that is already true | the prior audit's Phase C (Pax); any harness pilot |
+| **D8** | Are the pydantic-ai skills committed or provisioned? **→ DECIDED: (a), committed** (`1d747abde`, 2026-11-28) | §4.6 | (a) commit `.agents/skills/`; (b) provision them with a script; (c) leave them machine-local | (c) is the status quo, and it is why "a pilot on another machine lacks them" is the one §9 risk that is already true | **Closed.** The prior audit's Phase C (Pax) and any harness pilot now find the estate on any machine |
 | **D9** | Which sandbox provider backs Phase O? | §4.13; Phase O | (a) keep the Seatbelt/Landlock jail and swap the agent inside it; (b) Pax; (c) an Apple container | the stale harness reference must be refreshed first (§4.13) — it has no owner today | Phase O; OpenHands' `Macroscope` replacement (§6.2) |
 | **D10** | Must the fleet's native message model learn to pair a tool result to its call? | §4.17.4; §4.19.2 | (a) accept the constraint and record a trigger; (b) extend the model now; (c) separately, wire or stop advertising oneiric's declared tool support | see the note below — (b) adds a field nothing reads, in a repo that deliberately has no pydantic-ai dependency | Session-Buddy's compaction (Phase S); **nothing** in the pydantic-ai path |
 | **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
@@ -4207,7 +4222,7 @@ the non-sibling repos against their own trees.
 | Guardrails silently alter tool behaviour on the worker path | Medium | `ToolGuardrail` `replace` and `retry` verdicts change outcomes; assert the verdict in the tool-result envelope so a change is visible rather than silent |
 | `RepairToolArguments` masks a malformed tool schema behind a silent repair | Medium | Upstream notes it is heuristic and does not use the tool schema; count repairs in a span attribute and alert on a rising rate |
 | The Logfire-backed eval path stalls on auth | Medium | §4.2.3. Adopt pydantic-evals without Logfire first; treat the hosted-dataset path as a separate decision with its own key scopes |
-| The pydantic-ai skills are untracked, so a pilot on another machine lacks them | High — already true | §4.6. Decide whether `.agents/skills/` is committed or provisioned **before** Phase C |
+| The pydantic-ai skills are untracked, so a pilot on another machine lacks them | **Closed** — committed as `1d747abde` (2026-11-28) | §4.6. The estate, its six harness symlink roots and `skills-lock.json` are now in the repo, so the skills travel with a clone and the lockfile makes upstream drift detectable |
 | The adapter's mocked test suite keeps a real `Agent.run()` unexercised, so the next SDK upgrade breaks it again | High — this is how the `:773` bug survived | §4.4.8. Add one test that runs a real `Agent.run()` against a `TestModel`; Phase J lists it as a demonstrable-by condition, not an optional extra |
 | Enabling `Instrumentation` changes what Akosha receives, and the consumer half was written against an empty column set | Low | §4.4.7. The columns already exist and are parsed; the values were always zero. Rollback signal is a span-count change, not a schema change |
 
