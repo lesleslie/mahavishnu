@@ -12,17 +12,19 @@ if TYPE_CHECKING:
 
 # Canonical MCP tool registry: tool names must match exactly what the running MCP server exposes.
 # Triple-underscore tools arise when FastMCP converts Python names from servers with hyphens.
+#
+# This is a hand-maintained snapshot, and it drifts in both directions: a name
+# the fleet stopped serving stays here and vouches for a tool that does not
+# exist, and a tool the fleet added stays missing and makes a live reference
+# look stale. ``tests/unit/test_config_validator_mcp.py`` pins both halves
+# against the checked-in surface snapshot, so a drift surfaces as a failing
+# test rather than as a quietly wrong report.
 KNOWN_TOOLS: frozenset[str] = frozenset(
     {
         # crackerjack (port 8676)
-        "mcp__crackerjack__crackerjack_run",
         "mcp__crackerjack__crackerjack_search_code",
-        "mcp__crackerjack__smart_error_analysis",
-        "mcp__crackerjack__get_skills_for_issue",
         "mcp__crackerjack__crackerjack_get_comprehensive_status",
-        "mcp__crackerjack__execute_crackerjack",
         "mcp__crackerjack__crackerjack_get_stage_status",
-        "mcp__crackerjack__analyze_crackerjack",
         # akosha (port 8682)
         "mcp__akosha__akosha_search_all_systems",
         "mcp__akosha__akosha_search_code_patterns",
@@ -123,13 +125,39 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "mcp__mahavishnu__get_liveness",
         "mcp__mahavishnu__get_readiness",
         # crackerjack (port 8676) — additional live tools
-        "mcp__crackerjack__execute_skill",
         "mcp__crackerjack__crackerjack_list_skills",
-        "mcp__crackerjack__search_skills",
-        "mcp__crackerjack__find_workflow_patterns",
         "mcp__crackerjack__health_check_all",
         "mcp__crackerjack__get_liveness",
         "mcp__crackerjack__get_readiness",
+        # mahavishnu (port 8680) — named by the agent and skill estate
+        "mcp__mahavishnu__discover_tools",
+        "mcp__mahavishnu__mahavishnu_execute_capability",
+        "mcp__mahavishnu__mahavishnu_get_bodai_status",
+        "mcp__mahavishnu__mahavishnu_kv_list",
+        "mcp__mahavishnu__mahavishnu_mcp_get_metrics",
+        "mcp__mahavishnu__mahavishnu_plan_list",
+        "mcp__mahavishnu__mahavishnu_pool_route_execute",
+        "mcp__mahavishnu__mahavishnu_pool_spawn",
+        # mahavishnu jot store (port 8680)
+        "mcp__mahavishnu__mahavishnu_jot_add",
+        "mcp__mahavishnu__mahavishnu_jot_defer",
+        "mcp__mahavishnu__mahavishnu_jot_delete",
+        "mcp__mahavishnu__mahavishnu_jot_dispatch",
+        "mcp__mahavishnu__mahavishnu_jot_done",
+        "mcp__mahavishnu__mahavishnu_jot_drain",
+        "mcp__mahavishnu__mahavishnu_jot_edit",
+        "mcp__mahavishnu__mahavishnu_jot_export_markdown",
+        "mcp__mahavishnu__mahavishnu_jot_list",
+        "mcp__mahavishnu__mahavishnu_jot_reopen",
+        "mcp__mahavishnu__mahavishnu_jot_resurface",
+        "mcp__mahavishnu__mahavishnu_jot_retry",
+        "mcp__mahavishnu__mahavishnu_jot_search",
+        "mcp__mahavishnu__mahavishnu_jot_show",
+        "mcp__mahavishnu__mahavishnu_jot_vitals",
+        # session-buddy (port 8678) — task list
+        "mcp__session-buddy__session_buddy_tasks_create",
+        "mcp__session-buddy__session_buddy_tasks_update",
+        "mcp__session-buddy__session_buddy_tasks_complete",
     }
 )
 

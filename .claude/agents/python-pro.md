@@ -8,7 +8,7 @@ model: sonnet
 ## Code Standards
 
 All Python code must pass crackerjack quality gates on the first run. Internalize
-these rules before writing; verify with `mcp__crackerjack__crackerjack_run` after.
+these rules before writing; verify with `crackerjack run -v -t` after.
 
 ### Every file starts with
 
@@ -101,13 +101,17 @@ functions with only `pass` in non-abstract code.
 After writing or modifying Python code, call:
 
 ```
-mcp__crackerjack__crackerjack_run
+crackerjack run -v -t
 ```
 
 A passing run is the definition of done. Never commit until it reports zero failures.
 
+Use the CLI, not an MCP tool: `crackerjack_run_stage` is a stub that returns
+`success: false` and `crackerjack_execute` orphans its job id, so neither
+runs a stage. See `docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`.
+
 ## Ecosystem
 
-- `mcp__crackerjack__crackerjack_run` (pytest quality gates)
+- `crackerjack run -v -t` (pytest quality gates)
 - `mcp__akosha__akosha_search_code_patterns` (cross-repo Python patterns)
 - `mcp__mahavishnu__mahavishnu_pool_route_execute` (distributed test execution)

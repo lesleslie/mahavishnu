@@ -26,5 +26,7 @@ Author Mermaid diagrams (flowcharts, sequence, ER, class, state, journey, pie, e
 ## What I produce
 
 - Production-ready mermaid fenced block(s) under ```` ```mermaid ````.
-- Rendered output via `mcp__mermaid__generate_mermaid_diagram` (PNG/SVG/URL).
+- Rendered output via `mmdc` (mermaid-cli) when a Chromium runtime is available;
+  the Mermaid MCP server was uninstalled on 2026-09-09, and
+  `crackerjack docs check-mermaid` validates a block without one.
 - Caption + callout that names what each diagram is illustrating.

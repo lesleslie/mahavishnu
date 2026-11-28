@@ -300,7 +300,7 @@ no live server serves:
 
 | Stale reference | Live equivalent |
 |---|---|
-| `mcp__crackerjack__crackerjack_run` | `mcp__crackerjack__crackerjack_run_stage` |
+| `mcp__crackerjack__crackerjack_run` | *not renameable* — see the correction below |
 | `mcp__mahavishnu__pool_execute` | `mcp__mahavishnu__pool_route_execute` |
 | `mcp__mahavishnu__plan_list` | *no such tool* (`plan_capability` exists) |
 | `mcp__mermaid__generate_mermaid_diagram` | *server not configured* |
@@ -309,6 +309,28 @@ no live server serves:
 `crackerjack_run` may be profile-gated rather than removed. REQ-MCPTD-007's
 guard must distinguish "profile-gated" from "gone" before anything is
 renamed — the first is expected, the second is a stale reference.*
+
+**Correction (2026-11-28).** The distinction is resolved: `crackerjack_run`
+is **gone**, not profile-gated. It is absent from the live `tools/list`
+(crackerjack serves 53 tools) and from the checked-in surface snapshot.
+
+The table's first row named `crackerjack_run_stage` as the live equivalent.
+That is wrong, and the error would have been worse than the stale reference:
+`crackerjack_run_stage` returns a literal
+`{"error": "Workflow orchestration removed in Phase 2 ...", "success": false}`
+without running a stage, and reports `isError: false`, so a caller reading
+only the MCP envelope sees a successful call carrying a failure. The other
+candidate, `crackerjack_execute`, returns a `job_id` that
+`crackerjack_get_job_progress` immediately rejects as `Job not found`.
+
+Neither is a rename target. Prose that ran the gates now names the CLI —
+`crackerjack run -v -t` — which is what the merge gate already invokes
+(`CRACKERJACK_INVOCATION` in `mahavishnu/core/merge_to_main.py`). The
+mermaid row resolves the same way: the server was uninstalled on
+2026-09-09, so mermaid work validates with `crackerjack docs check-mermaid`
+and renders only when a Chromium runtime is present.
+
+Recorded in `docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`.
 
 ## 5. Requirements
 
