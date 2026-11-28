@@ -1552,6 +1552,238 @@ The crow terminal adapter is already **a weaker duplicate of tmux**. It calls ex
 7. `mahavishnu/mcp/tools/terminal_tools.py:353` describes crow as *"PTY via
    bodai-crow HTTP MCP bridge"* — the adapter is one-shot.
 
+### 4.15 The ACP surface, head to head — the fleet's server is not ACP v1
+
+The first audit (§4.13 of this document, and the ACP-adjacent rows of the
+prior audit) treated ACP as a gap to close. It is not. A line-by-line
+comparison against `pydantic_ai_harness.experimental.acp/` — verified
+empirically against the fleet's own Pydantic models, not inferred from
+reading — shows the fleet's `mahavishnu/acp/` is **not an ACP
+implementation**. It is a self-consistent JSON-RPC server with ACP-flavoured
+method names.
+
+#### 4.15.1 The wire format fails at the first three messages
+
+The ACP v1 spec sends `protocolVersion` as an **integer**, carries
+`clientCapabilities` on `initialize`, `cwd` on `session/new`, and `prompt`
+(not `content`) on `session/prompt`. Running the fleet's own request models
+against those payloads:
+
+```
+initialize       REJECTED -> string_type: Input should be a valid string
+                           + ('clientInfo',): Field required
+                           + ('clientCapabilities',): Extra inputs are not permitted
+session/new      REJECTED -> extra_forbidden: Extra inputs are not permitted
+                           + ('mcpServers',): Extra inputs are not permitted
+session/prompt   REJECTED -> missing: Field required
+                           + ('content',): Field required
+                           + ('prompt',): Extra inputs are not permitted
+```
+
+Four causes, all in `mahavishnu/acp/protocol.py`:
+
+| Location | Defect |
+|---|---|
+| `protocol.py:100` | `protocolVersion: Annotated[str, ...]` — the spec requires an integer |
+| `protocol.py:95-102` | `InitializeRequest` forbids extras, so a real client's `clientCapabilities` is rejected; it also models a request-side `agentCapabilities` (`:102`) the spec has no field for |
+| `protocol.py:135-142` | `SessionNewRequest` has **no fields**, so a real client's `cwd` / `mcpServers` are rejected as extras |
+| `protocol.py:186-192` | `SessionPromptRequest` expects `content`; the spec field is `prompt` |
+
+The `initialize` **response** omits the spec-required `agentInfo` and
+`authMethods` (`server.py:441-450`), and `docs/acp/USAGE.md:32` teaches the
+operator the same non-spec shape (`"protocolVersion":"0.0.1"`, no
+`clientCapabilities`).
+
+**Net:** `mahavishnu acp serve` cannot be driven by Zed, Toad, Gemini CLI or
+`claude-agent-acp`. It fails at `initialize` with `-32602`. No real client has
+ever driven it — the fleet's own v1.5.7 Toad smoke is still open after 64+
+days (`docs/followups/2026-07-27-acp-v15-followups.md:140-152`).
+
+#### 4.15.2 Cancel is unreachable, by two independent mechanisms
+
+- **`session.task` is never assigned.** `ACPSession` declares it
+  (`server.py:174-187`), it is read at `:546` and `:622`, and cancelled at
+  `:629` — but nothing ever assigns it. `_handle_session_prompt` awaits
+  `self._execute_fn(...)` inline (`server.py:557-580`) and never stores a
+  task. So `_handle_session_cancel` always takes the
+  `session.task is None` branch (`server.py:622-626`) and returns an
+  idempotent ack, **cancelling nothing**.
+- **The dispatcher is structurally single-threaded.** The serve loop awaits
+  `self._handle_one_line(line, stdout)` (`server.py:296`), which awaits
+  `_dispatch` (`:380`), which awaits `_handle_session_prompt` (`:423`),
+  which awaits the whole `execute_fn` (`:580`). A `session/cancel` arriving
+  mid-prompt is therefore **never even read from stdin**.
+
+`CANCEL_GRACE_SECONDS = 5.0` (`server.py:109`) is stored but never read.
+
+#### 4.15.3 The EventBridge synthesizer is built, tested, and unwired
+
+`mahavishnu/acp/events.py:154-235` is a table-driven mapper:
+`workflow.started/completed/failed` → `StatusUpdate`; `stage.completed` and
+`crackerjack.gate_raised` → `AgentMessageChunk`; `tool_call.started/completed`
+→ `ToolCallUpdate` (`events.py:187-222`); unknown topics fall through to a
+JSON-text chunk so nothing is silently dropped (`events.py:224-232`).
+
+**`server.py` never imports it, and never writes a notification to stdout.**
+The only stdout writers are `_write_response` and `_write_error_response`
+(`server.py:641-676`). The synthesizer is exported at
+`mahavishnu/acp/__init__.py:40` and covered by
+`tests/unit/acp/test_events.py` (312 lines) — a unit test of a function
+nothing calls. This is exactly the "built but not wired" state that
+`CLAUDE.md`'s Process Discipline section and `docs/decisions/wire-up-contract.md`
+prohibit.
+
+#### 4.15.4 pydantic-ai's harness ACP is built on the official SDK
+
+`pydantic_ai_harness/experimental/acp/` — 10 modules, 2,139 lines. It imports
+the official `agent-client-protocol` SDK (`_adapter.py:23-26`) and ends the
+stdio server with `await acp.run_agent(adapter, use_unstable_protocol=True)`
+(`_server.py:80`). **The SDK owns JSON-RPC framing, method routing and
+error codes**, so the wire format *is* the spec's, by construction. It adds
+streaming `session/update` (11 update subtypes, `_adapter.py:801-895`),
+`session/request_permission` (`_adapter.py:985-1018`), client-backed `fs/*`
+and `terminal/*` primitives (`_client_toolsets.py:106-127`, `:208-250`),
+`session/load` persistence via a pluggable `SessionStore`
+(`_store.py:34-67`), and rich tool presentation with inline diffs
+(`_presentation.py:70-164`).
+
+Two constraints on adoption:
+
+- **`agent-client-protocol` is absent from the fleet venv.** The harness
+  declares it as an extra (`METADATA:30-31`:
+  `agent-client-protocol<0.12,>=0.11; extra == 'acp'`), but the fleet's
+  dependency is `pydantic-ai-harness[ipython]>=0.71.0` (`pyproject.toml:159`)
+  — **without** the `acp` extra. `import acp` fails today.
+- **It is the sole remaining experimental capability upstream.** The harness
+  `AGENTS.md` states verbatim: *"The experimental tier is retired; ACP is the
+  sole remaining experimental capability."* The other ten `experimental/`
+  sub-modules (`authoring`, `compaction`, `context`, `docs`,
+  `dynamic_workflow`, `media`, `overflow`, `planning`, `step_persistence`,
+  `subagents`) are each a *"Deprecated import location … This capability
+  graduated out of `experimental`"* shim. The warning text
+  (`experimental/_warn.py:36-42`) says the API *"may change or be removed in
+  any release, without a deprecation period."*
+
+#### 4.15.5 What each side is genuinely better at
+
+| Capability | Fleet | pydantic-ai | Better |
+|---|---|---|---|
+| Wire-compatible with ACP v1 | ✗ verified rejected (§4.15.1) | ✓ official SDK | **pydantic-ai** |
+| `session/load` | always `-32003` (`server.py:505-516`) | ✓ replays transcript | **pydantic-ai** |
+| `session/update` streaming | ✗ never emitted | ✓ 11 subtypes | **pydantic-ai** |
+| `session/request_permission` | ✗ not implemented | ✓ 4 options, session-scoped "always" | **pydantic-ai** |
+| `fs/*`, `terminal/*` | ✗ not implemented | ✓ client-backed | **pydantic-ai** |
+| `initialize` response | omits `agentInfo`/`authMethods` | ✓ full capability set | **pydantic-ai** |
+| Rich tool presentation (kind/locations/diff) | ✗ `ToolCallUpdate` carries only title/content (`protocol.py:224-241`) | ✓ diffs via `acp.tool_diff_content` | **pydantic-ai** |
+| Cancel | ✗ broken twice (§4.15.2) | ✓ `stop_reason='cancelled'` | **pydantic-ai** |
+| `authenticate` | ✓ bearer, fail-closed, constant-time, env-popped, redacted (`auth.py:56-199`) | no-op (`_adapter.py:1051-1053`) | **Fleet** |
+| Input hardening | ✓ `extra="forbid"` + length caps + 1 MB stdin cap + batch rejection (`server.py:97,143-168,361-368`) | SDK-level | **Fleet** |
+| Concurrency limits | ✓ 16 sessions ⇒ `-32004` (`server.py:101,492-496`) | per-session lock; **no global cap** | **Fleet** |
+| Observability | ✓ OTel `session_span` (`observability.py:125`), `acp.session_completed` | usage counters on `PromptResponse` | **Fleet** |
+| Experimental risk | none (fleet-owned) | ✗ removable without deprecation | **Fleet** |
+| Install cost | already installed | needs a new extra | **Fleet** |
+
+The honest summary: **the fleet's ACP and pydantic-ai's ACP are the same layer
+(agent side of editor↔agent) and are directly comparable. The fleet's is the
+weaker of the two on every protocol axis, and the stronger of the two on
+auth discipline, input hardening, concurrency caps and observability.** So
+the answer is not "pick one" — it is *keep the fleet's discipline, adopt the
+other one's wire*.
+
+#### 4.15.6 Two things that are not ACP
+
+The survey had to resolve two near-misses, because both invite the wrong
+comparison:
+
+- **`mahavishnu/mahavishnu/bodai_hook_bridge.py` — KEEP.** `handle(event_name,
+  *, harness, payload) -> int` over 19 harness events; `CanonicalEnvelope`
+  (`:126`), `_normalize` (`:159`), `_publish` (`:190`), `_channel_for`
+  (`:371`). It is a **one-way, harness→fleet lifecycle-event publication
+  seam**. ACP is a **bidirectional client↔agent request/response protocol**
+  with sessions, file primitives and permission round-trips. Different layer,
+  different direction, different cardinality. It cannot serve an editor, and
+  ACP cannot carry its events.
+- **`channel_sessions` — KEEP, but rename.** `mahavishnu/mcp/tools/session_buddy_tools.py:260`
+  / `:336`; event types `{channel_session_start, channel_session_end,
+  channel_heartbeat}` (`:21-23`), scopes `{conversation, thread, day}`
+  (`:24-25`), fields `channel_type`, `channel_id`, `sender_id`, `thread_id`,
+  `workspace`, `platform`, `message_preview` (`:270-282`). It is an
+  IRC/Slack/Discord-style *"who is talking in which channel"* tracker. There
+  is no editor, no agent, no request/response, no permission. Zero overlap
+  with ACP beyond the word "session" — a name collision, not a concept.
+
+#### 4.15.7 Verdict
+
+- **pydantic-ai's ACP module — DEFER, with a re-open trigger.** It is the
+  only one of the two that is actually ACP v1 on the wire, and it is a
+  *depend on, never build yourself* surface — but it is the sole remaining
+  experimental capability upstream (removable without deprecation) and it
+  needs an extra the fleet does not declare. Re-open the moment a real
+  client (Zed/Toad) is configured; at that point prefer it over building
+  anything.
+- **The fleet's `mahavishnu/acp/` — NARROW: retire the wire layer, keep the
+  discipline.** 4,486 lines (2,188 src + 2,298 tests) currently buy a server
+  that (i) rejects the first three messages any real client sends, (ii) never
+  streams, (iii) cannot cancel a prompt, and (iv) has an orphaned
+  synthesizer. **Keep and port:** the bearer gate (`auth.py` — constant-time
+  compare, env-pop, redaction, mode-0600 file), the error-code table
+  (`errors.py`), the input-hardening discipline (1 MB stdin cap, batch
+  rejection, `extra="forbid"` models, length caps), the 16-session cap, and
+  the OTel session span. **Retire:** the bespoke JSON-RPC dispatcher and its
+  non-spec wire models.
+- **The EventBridge synthesizer is fleet-specific value that pydantic-ai
+  cannot replicate.** Its mapping table renders *fleet orchestration* —
+  Mahavishnu pools, Crackerjack gates, workflow stages — into a client's
+  timeline; no pydantic-ai code path knows about a Crackerjack gate. Adopting
+  pydantic-ai's module would lose the **capability**, not the code: the
+  mapping must be re-homed as a pydantic-ai `tool_presenter`/event bridge,
+  or (cleaner) as an EventBridge subscription the agent calls.
+
+**§4.15 falsifies the premise of Phase P** as originally drafted. Phase P
+assumed the fleet's server was a working ACP implementation whose three gaps
+could be closed by borrowing pydantic-ai's. It is not; Phase P is rewritten
+accordingly, and the decisive question becomes *should the fleet invest in
+ACP at all*, not *which three gaps should it close*.
+
+### 4.16 The lowercase `bodai` repository — no adoption surface at all
+
+The question was scoped to *"the bodai core components"*, and the lowercase
+`bodai` repository is the meta-project for the wider Bodai ecosystem. It
+warrants a verdict so the scope is closed.
+
+**It has no pydantic-ai surface.** The repo carries **16 Python source
+files** (an earlier count of 16,909 was inflated by a `.crackerjack/uv/cache`
+tree of wheel archives):
+
+| File | Lines | Role |
+|---|---|---|
+| `bodai/cli.py` | 409 | Typer CLI (`[shell]` extra bundles `ipython` + `textual`) |
+| `bodai/core/operations.py` | 677 | `EcosystemOperations` — start/stop components, `ProcessInfo`, `ComponentHealth`, `EcosystemHealth` |
+| `bodai/core/config.py` | 117 | `load_ecosystem` / `load_portmap` / `load_storage_map` |
+| `bodai/core/health.py` | 92 | `check_all` / `check_component` |
+| `bodai/tui/dashboard.py` | 91 | Textual dashboard |
+| `bodai/admin/shell.py` | 68 | IPython admin shell |
+| `bodai/models/ecosystem.py` | 100 | `Component`, `Ecosystem` |
+| `bodai/models/config.py` | 18 | config models |
+| `bodai/workers/__init__.py` | 0 | empty |
+
+Its dependencies are `oneiric>=0.19.0`, `typer`, `rich`, `textual`,
+`ipython`, `pydantic>=2.0.0`, `pydantic-settings>=2.0.0`, `httpx`, `pyyaml` —
+**no `pydantic-ai`, and no `pydantic_ai` import anywhere in the tree.**
+
+**The one surface that could look like a candidate is not.** `bodai/admin/shell.py:11-64`
+launches IPython with a pre-loaded namespace (the ecosystem, portmap, storage
+map, health functions, every `Component` object) — that is a *human* console
+for operating the ecosystem, not an LLM executing code. pydantic-ai's
+`IPythonCodeMode` is the opposite: an agent driving an IPython kernel as a
+tool. Nothing in the repo runs a model.
+
+**Verdict: NO ADOPTION SURFACE.** The lowercase `bodai` repo is a process
+manager, a health model and a TUI. Its dependency footprint stays as it is.
+The Bodai *application* (the Kit) is not in these repositories, so its
+assessment is out of scope for this document — and its own surfaces are
+reached through the MCP servers surveyed above.
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -1888,37 +2120,120 @@ first-token only, where `_exec_guard.py:14-60` is not.
   `service.name`/`service.namespace` as the CLI path, so the two are
   comparable in Akosha.
 
-### Phase P: Close the three ACP gaps pydantic-ai's implementation has
+### Phase P: Repair the three defects in the ACP server the fleet ships
 
-**Goal:** the fleet already ships a 2,188-line ACP server; pydantic-ai's
-experimental ACP has three capabilities the fleet's lacks. Adopt the
-capabilities, keep the fleet's server and its EventBridge synthesis.
+**Goal:** `mahavishnu acp serve` is a shipped CLI command with two live
+defects and one unwired capability (§4.15.2, §4.15.3). These are defects and
+a wire-up-contract violation, **not** adoption work: they are independently
+shippable and depend on no decision recorded in §4.15.7.
 
-**Tasks:** decide whether to close the fleet's `session/load` gap (persistence
-is deferred to v1.5 in `mahavishnu/acp/protocol.py:76`) using pydantic-ai's
-`SessionStore`/`InMemorySessionStore`; decide whether to implement
-`session/request_permission`, which pydantic-ai maps onto `requires_approval`
-tools and which the fleet's approval system would use directly; decide
-whether the fleet's ACP server should expose client-side `fs/*` and
-`terminal/*` primitives — note these let the *agent* ask the *client* to do
-the I/O, which is the opposite direction from a fleet that wants the agent to
-reach the disk directly.
+**Tasks:**
+
+1. **Make `session/cancel` reachable.** Assign the prompt's `asyncio.Task` to
+   `ACPSession.task` in `_handle_session_prompt` (`server.py:557-580`), and
+   move the prompt handling off the serve loop's inline await
+   (`server.py:296` → `:380` → `:423` → `:580`) so the dispatcher can read a
+   `session/cancel` frame while a prompt is in flight. Honour the stored
+   `CANCEL_GRACE_SECONDS` (`server.py:109`), which today is never read.
+2. **Wire the EventSynthesizer into the dispatcher.** `mahavishnu/acp/events.py:154-235`
+   is imported by `server.py` and its `session/update` notifications are
+   written to stdout alongside the JSON-RPC responses. Unknown topics keep
+   their JSON-text fallback (`events.py:224-232`) so nothing is dropped.
+3. **Disambiguate `channel_sessions`.** Rename the multi-channel messaging
+   tracker so it cannot be mistaken for the agent protocol (§4.15.6). It
+   keeps its behaviour; only the name changes.
+
+**Non-goal for this phase:** making the server ACP-v1 wire compatible. That
+is Phase Q's gate, and doing it here would commit the fleet to a bespoke
+wire implementation before the pilot has answered whether it should have
+one at all.
 
 **Integration Contract (proposed)**
 
 - **Triggered from**: `mahavishnu/acp/server.py` — the ACP method dispatch
-  for `session/new`, `session/prompt`, `session/cancel`.
-- **Returns to / updates**: the same ACP session model and the same
-  EventBridge → `session/update` synthesis (`mahavishnu/acp/events.py`),
-  which is the fleet-specific value pydantic-ai has no equivalent for.
-- **Demonstrable by**: an ACP client completing a `session/prompt` round-trip
-  against the fleet's server with the added capability exercised, and the
-  `tool_call_update` notifications still arriving from the EventBridge path.
-- **Rollback signal**: the ACP server's method coverage regresses, or the
-  `session/update` notification stream stops carrying `tool_call_update`.
+  for `session/prompt` and `session/cancel`, and the stdout writer that
+  carries `session/update` notifications.
+- **Returns to / updates**: the same ACP session model, and the
+  EventBridge → `session/update` synthesis (`mahavishnu/acp/events.py`) now
+  actually reachable from the dispatcher.
+- **Demonstrable by**: a cancel issued while a prompt is in flight returns
+  promptly with the prompt's result marked cancelled rather than an
+  idempotent ack that cancels nothing; and a `tool_call.started` EventBridge
+  event produces a `tool_call_update` notification on the server's stdout —
+  both asserted by tests that fail against the current code.
+- **Rollback signal**: the ACP method coverage regresses, or the `session/update`
+  notification stream stops carrying `tool_call_update`.
 - **Observability added**: the existing ACP observability module
-  (`mahavishnu/acp/observability.py`) unchanged, plus per-capability spans
-  for the newly added methods.
+  (`mahavishnu/acp/observability.py`) unchanged, plus a `session_cancelled`
+  span so a cancelled turn is distinguishable from an idle one.
+
+### Phase Q: Settle ACP with a pilot, then choose the wire
+
+**Goal:** answer *should the fleet invest in ACP at all* — and, in one pass,
+*whose wire*. Phase P makes the shipped server correct; this phase decides
+whether it should exist, and against which implementation.
+
+**Tasks:**
+
+1. **Run the decisive pilot (≈30 minutes, no fleet code changes).**
+   - Install the ACP SDK into a scratch environment:
+     `uv pip install "agent-client-protocol>=0.11,<0.12"`, then verify
+     `python -c "import acp; print(acp.PROTOCOL_VERSION)"`. (The fleet's
+     declared dependency `pydantic-ai-harness[ipython]>=0.71.0`,
+     `pyproject.toml:159`, omits the `acp` extra; adopting the module means
+     adding it.)
+   - Write a throwaway script **outside every repo** that builds a minimal
+     pydantic-ai `Agent` and calls `run_acp_stdio_sync(agent,
+     session_config=...)`, with the `session_config` wiring one
+     `mcp__mahavishnu__*` tool so the agent exercises the fleet's actual
+     orchestration.
+   - Point Zed at it (`settings.json` → `agent_servers`), and exercise five
+     cases: a plain prompt; a prompt that triggers a fleet tool; a tool that
+     requires approval (`session/request_permission`); a long prompt cancelled
+     mid-flight (`session/cancel`); and a session reopen (`session/load`).
+   - **Control arm, same client, one command:** point Zed at the fleet's own
+     server and send Zed's `initialize` frame. Expect `-32602` at the first
+     request (§4.15.1). Capture the exact error — that is the evidence for
+     "the fleet server is not ACP v1".
+2. **Record the verdict**, which has three outcomes:
+   - *Pilot works, fleet arm fails at `initialize`* → adopt pydantic-ai's
+     module as the editor-facing shell, port the fleet's bearer gate, error
+     table, input hardening, concurrency cap and OTel span into it, and
+     re-home the EventBridge synthesizer as a `tool_presenter`/event bridge.
+     Retire the bespoke dispatcher and its non-spec wire models.
+   - *Pilot works but the `MahavishnuApp`-backed `execute_fn` is unusably
+     slow or too coarse for an editor loop* → narrow to "ACP shell yes,
+     fleet orchestration behind it no".
+   - *Pilot fails inside the harness while Zed's error is unambiguous* → the
+     harness is the blocker, not ACP. Defer ACP entirely and archive the
+     bespoke server with a recorded re-open trigger.
+3. **Set the re-open trigger either way.** Re-open the moment a real client
+   (Zed/Toad) is configured for the fleet. Until then, pydantic-ai's ACP
+   module stays **DEFER** — it is the sole remaining experimental capability
+   upstream and may be removed without deprecation (§4.15.4).
+
+**Non-goal for this phase:** implementing `session/load` persistence, MCP
+bridging, remote ACP/HTTP, UUID v7, or the additional session methods. Those
+are the fleet's own v1.5.1-v1.5.5 roadmap
+(`docs/followups/2026-07-27-acp-v15-followups.md:86-138`) and stay deferred
+behind the pilot's verdict.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: a scratch ACP agent script and the `mahavishnu acp
+  serve` entry point — both outside the fleet's declared dependencies
+  until the pilot's verdict authorises the extra.
+- **Returns to / updates**: a recorded ACP verdict in this plan, and either
+  the `acp` extra added to `pyproject.toml:159` or an archived bespoke
+  server with a re-open trigger.
+- **Demonstrable by**: a pilot log showing the pydantic-ai arm streaming
+  text, invoking a fleet tool, honouring an approval prompt, cancelling
+  promptly and reopening a session — with the control arm's `-32602` captured
+  verbatim.
+- **Rollback signal**: the pilot's positive arm cannot be reproduced in Zed,
+  or the fleet's MCP tools prove unusable behind the ACP session loop.
+- **Observability added**: the ACP pilot's own traces; the fleet's OTel
+  session span carries over unchanged if the shell is replaced.
 
 ## 7. Required Code Changes
 
@@ -1941,7 +2256,9 @@ They are independently shippable and depend on no decision recorded here.
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria |
 | `grep -rn "gen_ai\." mahavishnu/` after Phase J | Non-zero — the producer half exists | Phase J exit criteria |
 | `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite |
-| `pytest tests/unit/acp/` | Passes with the added capability covered | Phase P exit criteria |
+| `pytest tests/unit/acp/` | Passes with a cancel test and a synthesizer-wiring test covered | Phase P exit criteria |
+| `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate |
+| `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite |
 | `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) |
 | `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria |
 
@@ -1980,7 +2297,8 @@ explicitly deferred with a reason. The surfaces are:
 - **OpenHands** (§4.11)
 - **OpenTelemetry across the ecosystem** (§4.12)
 - **crow** (§4.14)
-- **the ACP surface** (§4.13 and Phase P)
+- **the ACP surface** (§4.15 — the fleet's server vs. pydantic-ai's, with a
+  re-open trigger)
 
 The candidate phases are F (pydantic-evals), G (deferred tool loading),
 H (harness control-and-safety), I (structured verdicts on the MiniMax path),
@@ -1988,7 +2306,9 @@ J (complete the adapter and emit `gen_ai.*` spans), K (give the adapter a
 model and fix the two live bugs), L (emit the `gen_ai.*` spans into Akosha's
 existing columns), M (settle the durable-approval question with a Temporal
 pilot), N (pilot one Agno single-agent slice), O (add a harness-backed worker
-type without retiring the jail), and P (close the three ACP gaps).
+type without retiring the jail), P (repair the three defects in the ACP
+server the fleet ships), and Q (settle ACP with a pilot, then choose the
+wire).
 
 Reopening a settled decision requires an operator decision, not a new
 argument.
