@@ -3805,7 +3805,7 @@ them. This section consolidates them.
 
 | # | Decision | Where | Options | What each option costs | Blocks |
 |---|---|---|---|---|---|
-| **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §6.2's scratch-notebook row | (a) yes — the fleet owns agents, and `Agent.from_file` is a candidate catalogue format; (b) no — pydantic-ai is a library the fleet's runners call; (c) undecided, so nothing depending on it starts | (a) makes J3 live and gives the 48-agent catalogue a second consumer; (b) keeps J3 permanently EVALUATE and makes the notebook allowance moot | J3, N, O, and the prior audit's per-agent notebook |
+| **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §6.2's scratch-notebook row | (a) the fleet **runs** agents — it hosts them, gives each an identity, keeps per-agent state, and exposes them over MCP; (b) the fleet **authors** agents in a pydantic-ai-native format (`AgentSpec`) while someone else's runtime executes them; (c) pydantic-ai is only ever a library the fleet's runners call; (d) undecided, so nothing depending on it starts | (a) is greenfield — a catalogue, a runtime, a per-agent lifecycle — and competes with the fleet's MCP-first posture; (b) is a 48-file format conversion plus a registry; (c) keeps J3 permanently EVALUATE and makes the notebook allowance moot | **No phase.** It gates two *unphased* items: J3 and the prior audit's per-agent scratch notebook |
 | **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
 | **D3** | Is an Agno single-agent slice worth a pilot? | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | Phase N |
 | **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | the two plans, which must be reconciled rather than run in parallel |
@@ -3917,31 +3917,62 @@ forward-looking constraint with a recorded trigger, and the plan's own
 phases are unaffected by it. What *is* worth addressing is the adjacent
 hygiene item in (c), and D14's dead provider layer.
 
-#### D1 in detail — the question the other questions hang off
+#### D1 in detail — the question that sounds load-bearing and is not
 
-D1 is upstream of most of this table, and it is the one the plan cannot
-answer from the source. The prior audit's per-agent scratch notebook was
-left open for exactly this reason (§6.2's first two rows): *"it needs a
-decision on whether the fleet runs its own pydantic-ai agents at all."*
+D1 is the one the plan cannot answer from the source. The prior audit's
+per-agent scratch notebook was left open for exactly this reason (§6.2's
+first two rows): *"it needs a decision on whether the fleet runs its own
+pydantic-ai agents at all."*
 
-The three downstream consequences:
+**First, a correction to this plan's own earlier framing of D1.** An
+earlier revision of this section claimed D1 "silently gates four of the
+plan's seventeen phases", and listed N and O among them. It does not.
+Phase N is an *engine* question — porting one Agno task type to
+pydantic-ai — and Phase O packages **upstream's own `Coder` agent** as a
+worker entry point, not a fleet-authored one. Neither needs the fleet to
+own agents. Phase J does not care either. So:
 
-- **Under (a)** — the fleet owns agents. J3 (`Agent.from_file`) becomes a
-  live candidate rather than an EVALUATE, the 48-agent catalogue gains a
-  second consumer, and Phase O's harness-backed worker type has a purpose
-  beyond the existing jail.
-- **Under (b)** — pydantic-ai is a library. Phase J's work (complete the
-  adapter) still stands and is still worth doing: the adapter is broken
-  today. But J3, the notebook allowance, and most of Phase O's value
-  proposition evaporate, because the fleet would be improving a dependency
-  it calls rather than a surface it owns.
-- **Under (c)** — the phases that need it wait. Nothing breaks; they simply
-  stay `ready` without becoming authorised.
+> **D1 gates no phase at all.** It gates two *unphased* items: **J3**
+> (§4.18.3's "an agent-spec format pydantic-ai can load directly") and
+> the prior audit's per-agent scratch notebook.
 
-The plan does not need the answer to ship J, and J is the only phase marked
-`first`. So **(c) is a safe default** while D1 is being answered — but it
-is not a permanent state, because D1 silently gates four of the plan's
-seventeen phases.
+That changes how D1 should be read: it is a **future** question, not a
+blocker, and it can be answered at leisure.
+
+**Second, D1 as originally written conflated two different readings of
+"owns", with an order-of-magnitude difference in cost:**
+
+| | Reading | What it means | What it costs |
+|---|---|---|---|
+| **(a)** | the fleet **runs** agents | The fleet hosts them: loads a catalogue, gives each an identity, keeps per-agent state, exposes them over MCP | Greenfield — a catalogue, a runtime, a per-agent lifecycle, and an agent surface competing with the 178 MCP tools the fleet exposes today |
+| **(b)** | the fleet **authors** agents | The fleet writes specs in a pydantic-ai-native format (`AgentSpec` YAML/JSON); someone else's runtime executes them | A 48-file conversion plus a registry — but note the target runtimes do not read `AgentSpec` today either, so it is a build, not a config change |
+
+Under (a) and (b) alike, J3 stops being hypothetical and the scratch
+notebook gains a subject. Under (c) both stay EVALUATE.
+
+**Third, D1 does not need to be answered in a vacuum — two steps already
+scheduled produce its evidence as a byproduct:**
+
+- **The prior audit's Phase C pilot** (Pax), case 1, is a direct test:
+  *"invoke one named Mahavishnu agent with repo instructions; verify the
+  role, description and declared tools actually reach the run. Include a
+  folded `description: >-` agent, because 46/48 use that syntax."* If a
+  fleet agent definition survives that, the estate has a second consumer
+  and J3 stops being hypothetical. (It is also the same folded-YAML
+  question Phase R's J2 closes — which is why D8 and D5 are prerequisites
+  for a Phase C that measures anything.)
+- **Phase C's own decision rule already contains an implicit answer**:
+  *"If agent routing, hooks or worktree controls fail, keep the
+  architecture harness-agnostic and scope Pax to tasks where its gains are
+  real."* "Harness-agnostic" **is** option (c) — pydantic-ai as a library.
+
+**So the recommended sequence is: answer D1 with (d) — undecided — now,
+and revisit it after Phase C's pilot, when there is evidence rather than a
+preference.** Nothing in F–V waits on it. What genuinely unlocks work is
+elsewhere in this table: **D8** (commit `.agents/skills/` — one `git add`)
+unblocks any harness pilot on another machine; **D5/D6/D7** (Phase R) are
+unconditional and cheap; and **Phase J** fixes two live adapter bugs with
+no decision required at all.
 
 ## 7. Required Code Changes
 
