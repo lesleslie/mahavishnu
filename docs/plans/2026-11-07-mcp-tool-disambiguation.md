@@ -35,8 +35,13 @@ requirements:
   - id: REQ-MCPTD-007
     title: A fleet-wide guard rejects duplicate names, empty descriptions and stale validator entries
     description: A script probes every live Bodai core server and fails when a bare tool name appears on two servers, a description is empty, or KNOWN_TOOLS names a tool no server serves.
+  - id: REQ-MCPTD-008
+    title: The fleet's markdown estate is checked against the tool surface its servers actually serve
+    description: A script reads the fleet's markdown estate, resolves every mcp__<server>__<tool> reference against the named server's served surface (accepting the bare or the component-prefixed name), and reports the references that name a tool no server serves. The inventory it renders also states each server's discover_tools contract, so a contract divergence cannot go unnoticed.
+    implementation_repo: mahavishnu
 related_plans:
   - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
+  - docs/decisions/2026-11-28-discover-tools-contract-divergence.md
 ---
 
 # MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet
@@ -318,6 +323,7 @@ See the frontmatter `requirements:` block. Summary:
 | REQ-MCPTD-005 | Mahavishnu sources its health tools from mcp-common instead of a vendored fork | mahavishnu |
 | REQ-MCPTD-006 | Tools whose names collide across components carry a component-scoped name | akosha |
 | REQ-MCPTD-007 | A fleet-wide guard rejects duplicate names, empty descriptions and stale validator entries | mahavishnu |
+| REQ-MCPTD-008 | The fleet's markdown estate is checked against the tool surface its servers actually serve | mahavishnu |
 
 ## 6. Implementation Phases
 

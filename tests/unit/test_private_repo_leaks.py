@@ -21,8 +21,8 @@ when; the audit trail is worth more than the redaction.
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
+import re
 
 import pytest
 
@@ -123,7 +123,7 @@ def _violations(names: tuple[str, ...]) -> dict[str, str]:
 
 def test_no_live_tracked_file_names_a_proprietary_repository() -> None:
     """No proprietary project name may appear in a live tracked file."""
-    # req: REQ-PRIVSCRUB-001, REQ-PRIVSCRUB-003
+    # req: REQ-PRIVSCRUB-001, REQ-PRIVSCRUB-003, REQ-DOCRELOC-001, REQ-DOCRELOC-003
     names = _private_names()
     if not names:
         pytest.skip(

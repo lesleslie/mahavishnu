@@ -196,6 +196,8 @@ class TestRBACManager:
             Permission.EXECUTE_WORKFLOW,
             Permission.LIST_WORKFLOWS,
             Permission.VIEW_WORKFLOW_STATUS,
+            Permission.READ_EVENT_BUS,
+            Permission.EXECUTE_MERGE_PIPELINE,
         ]
 
         assert dev_role.permissions == expected_permissions
@@ -209,6 +211,7 @@ class TestRBACManager:
             Permission.READ_REPO,
             Permission.LIST_WORKFLOWS,
             Permission.VIEW_WORKFLOW_STATUS,
+            Permission.READ_EVENT_BUS,
         ]
 
         assert viewer_role.permissions == expected_permissions

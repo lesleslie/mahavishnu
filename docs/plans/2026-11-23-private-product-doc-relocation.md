@@ -13,11 +13,13 @@ requirements:
     implementation_repo: mahavishnu
   - id: REQ-DOCRELOC-002
     title: "The private product repository carries its own design, privacy-posture, and feature records"
+    implementation_repo: private-product
   - id: REQ-DOCRELOC-003
     title: "The fleet's MCP wiring rule names no proprietary product"
     implementation_repo: mahavishnu
   - id: REQ-DOCRELOC-004
     title: "Every cross-reference between a public repository and the private product repository resolves"
+    implementation_repo: private-product
   - id: REQ-DOCRELOC-005
     title: "The generated indexes agree with the tree after relocation"
     implementation_repo: mahavishnu
@@ -26,9 +28,26 @@ requirements:
     implementation_repo: fastblocks
   - id: REQ-PRIVSCRUB-008
     title: "The IPC client library hardcodes no path belonging to a one-machine application"
+    implementation_repo: private-product
 ---
 
 # Private Product Doc Relocation
+
+> **How the requirements are marked.** The three requirements this plan
+> implements in the product's own repository (`REQ-DOCRELOC-002`,
+> `REQ-DOCRELOC-004`, `REQ-PRIVSCRUB-008`) carry
+> `implementation_repo: private-product`. That is **not** a repository
+> name — it is the description, deliberately, because naming the
+> repository here would publish the name this plan exists to withhold.
+> `scripts/audit_requirements.py` resolves `implementation_repo` against
+> the sibling repositories on disk; a name that does not resolve is filed
+> as **unverified** ("the sibling clone is not on disk") rather than as
+> an orphan, so the requirement stops being an unwritten promise without
+> the name ever entering a public repository. The three
+> mahavishnu-side requirements are stamped in the files that enforce
+> them: `REQ-DOCRELOC-001` and `REQ-DOCRELOC-003` on
+> `tests/unit/test_private_repo_leaks.py`, `REQ-DOCRELOC-005` on the
+> generated-index gates in `tests/integration/test_ci_gates.py`.
 
 ## 1. Outcome
 

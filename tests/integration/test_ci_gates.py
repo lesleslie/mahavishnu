@@ -166,6 +166,7 @@ class TestCIGates:
         confident list that is wrong.
 
         # Implements: REQ-XSTAMP-003
+        # req: REQ-DOCRELOC-005
         """
         result = subprocess.run(
             [sys.executable, "scripts/regenerate_archive_index.py", "--check"],

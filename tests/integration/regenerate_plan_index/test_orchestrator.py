@@ -8,13 +8,14 @@ checks so the new flags are wired even when MCP is not reachable.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 import pytest
 
-from scripts.regenerate_plan_index import build_parser
 from scripts.bodai_paths import resolve_projects_root
+from scripts.regenerate_plan_index import build_parser
 
 #: The projects root -- the directory that holds the fleet checkouts.
 #: Resolved through the shared chain so this path is correct on every
@@ -334,7 +335,13 @@ class TestDiscoverRecords14Fields:
         rec = by_path["docs/plans/alpha.md"]
 
         # All 14 fields present, non-default values where expected.
-        assert rec.plan_id == "plan-docs/plans/alpha"
+        # plan_id is a repo-scoped 32-hex id derived from (repo, path).
+        # The path-shaped form this test used to assert was retired on
+        # 2026-11-23, when the ids became repo-scoped; the shape and the
+        # determinism are the properties that matter.
+        assert re.fullmatch(r"[0-9a-f]{32}", rec.plan_id), (
+            f"plan_id must be a repo-scoped 32-hex id, got {rec.plan_id!r}"
+        )
         assert rec.path == "docs/plans/alpha.md"
         assert rec.title == "Alpha"
         assert rec.status == "active"
@@ -350,6 +357,11 @@ class TestDiscoverRecords14Fields:
         assert isinstance(rec.repo, str)
         assert rec.lifecycle_state is None
         assert isinstance(rec.updated_at_ms, int) and rec.updated_at_ms > 0
+
+        # The id is derived, not stored: the same (repo, path) must mint the
+        # same id on every pass.
+        rediscovered = {r.path: r for r in discover_records(tmp_path)}
+        assert rediscovered["docs/plans/alpha.md"].plan_id == rec.plan_id
 
     def test_discover_records_applies_role_default_when_missing(
         self,
