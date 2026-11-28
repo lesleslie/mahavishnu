@@ -649,7 +649,7 @@ Everything else is absent, verified by grep over the file: `Instrumentation`,
 `retries`, `agent.override`, `agent.iter`, `run_stream`, `FallbackModel`/
 `SelectModel`, `capabilities=`, and every toolset-composition class.
 
-Three consequences worth naming:
+Four consequences worth naming:
 
 1. **Four declared knobs are never read.** `ModelConfig.base_url` (`:95`),
    `temperature` (`:96`), `max_tokens` (`:99`) and `timeout` (`:102`) are
@@ -663,6 +663,25 @@ Three consequences worth naming:
 3. **The `context` parameters are dead.** `execute_agent` (`:708`) and
    `chain_agents` (`:791`) accept `context: dict[str, Any]` and never use it;
    both docstrings say "reserved for future use" (`:715`, `:800`).
+4. **The adapter has no live entry point.** `AdapterType.PYDANTIC_AI` appears
+   in **no** `DEFAULT_FALLBACK_CHAINS` entry
+   (`mahavishnu/core/routing.py:138-166` — every chain is AGNO,
+   LLAMAINDEX or PREFECT), and no factory in `mahavishnu/factories.py`
+   builds one. There are exactly **two** non-test constructions of the
+   adapter in the whole repo: the demo CLI
+   (`mahavishnu/cli/demo_cli.py:1417`) and the emit-node dispatcher
+   (`mahavishnu/engines/emit_node_dispatch.py:306`), and the second
+   constructs it with **no model at all** — which is the `:773` bug below,
+   reached by a path that can only be entered if something routes to the
+   `pydantic-ai` engine id, which nothing does. `create_agent`,
+   `execute_agent` and `chain_agents` have **zero non-test callers**; the
+   only callers are `tests/unit/adapters/ai/test_pydantic_ai_adapter.py`.
+
+   This matters for the phase list: completing the adapter (Phase J) is
+   **necessary but not sufficient**. A correct adapter that nothing routes
+   to is a better demo, not a live capability. The entry point — a routing
+   entry, an explicit engine selection, or a decision that the adapter stays
+   a demo — is a separate piece of work, and the plan did not have it.
 
 **Two bugs, both live:**
 
@@ -2679,6 +2698,84 @@ fix the vocabulary.
 | `CapabilityCreation` / `RuntimeAuthoring` | DEFER | See §4.20.6's naming collision |
 | Harness third-party SaaS integrations (Exa, Notion, Slack, Macroscope, Posthog…) | REJECT | Out of scope |
 
+### 4.21 The agent catalogue — twelve consumers, and none of them executes
+
+§6.3's D1 asks whether the fleet should run its own pydantic-ai agents. That
+decision needs one fact first: **does anything in the fleet execute an agent
+definition today?** The answer was checked across every fleet repo, and it
+is unambiguous.
+
+**Twelve distinct consumers read agent markdown. Zero of them execute an
+agent.**
+
+| Class | Count | What they do |
+|---|---|---|
+| **Catalogue** | 2 | `mahavishnu_list_agents` / `mahavishnu_get_agent` (delegated to the shared factory `mcp_common/agents_tools.py`) and `mahavishnu_dispatch_specialist` (`mahavishnu/mcp/tools/dispatch_specialist.py:241`) with `mahavishnu_list_specialists` (`mahavishnu/mcp/tools/dispatch_specialist.py:354`) — read the body, hash it, sign it, **return it** |
+| **Mirror** | 1 | `.claude/hooks/bodai-agent-mirror.py` — writes a YAML-only stub to `~/.claude/agents/` for the Claude Code picker; never fetches a body, never runs anything |
+| **Validate** | 3 | `mahavishnu/core/skill_mcp_validator.py:176,224`, `mahavishnu/cli/config_validator.py:605,653`, `scripts/agent_metadata_audit.py` |
+| **List / metrics / version / search** | 4 | `scripts/auto_agent_metrics.py`, `scripts/agent_versioning.py`, `scripts/discover_agent.py`, `scripts/batch_version_init.py` — all over `~/.claude/agents/*.md` |
+| **Packaging / manifest** | 2 | `scripts/package_remaining_agents.py` (+ `fix_plugin_manifests.py`, `verify_plugin_files.py`, `validate_plugin_schema.py`) |
+| **Docstring only** | 1 | `mahavishnu/mcp/tools/pool_tools.py:1632` — no read at all |
+
+The single strongest piece of evidence is that the **only** place fleet code
+ever touches an agent *body* is the shared factory's `_build_unsigned_metadata`
+(`mcp_common/agents_tools.py:151-192`), whose result becomes a `system_prompt`
+string inside a metadata dict. The body is returned alongside it at
+`mcp_common/agents_tools.py:342-346`. It is read, SHA-256'd,
+ed25519-signed and returned. It is **never** handed to a model, a
+subprocess, or an `Agent()` constructor. The only thing in the entire fleet
+that ever *runs* an agent definition is the **Claude Code harness** reading
+`~/.claude/agents/*.md`.
+
+`mahavishnu_dispatch_specialist` is the sharpest case of a name that
+promises more than the code does: its docstring is *"Return the matching
+specialist agent's full definition"*, and its own module docstring says the
+fleet's agents are *"discoverable via `list_agents` but no automated
+workflow can select them"* (`dispatch_specialist.py:11-13`).
+
+**The same pattern holds in every sibling repo** — akosha, session-buddy
+and crackerjack all use the same `_STATIC_AGENTS` + `_body_loader` factory
+pattern (3 published bodies each); oneiric synthesises **17** "specialists"
+from its adapter tree (`oneiric/mcp/agents_tools.py:96-98`), with zero
+markdown and zero LLM.
+
+**What exists, counted:**
+
+| Artifact | Count | Executed by |
+|---|---|---|
+| Claude Code subagents — project `.claude/agents/` | 48 | the Claude Code harness |
+| Claude Code subagents — user-global `~/.claude/agents/` | 62 | the Claude Code harness |
+| Server-published agent bodies (mahavishnu, akosha, session-buddy, crackerjack) | 12 (3 each) | fleet code returns them; the harness consumes them |
+| Oneiric adapter-domain "specialists" | 17 synthetic | nothing |
+
+**The verdict D1 needs: the runtime side is GREENFIELD, the catalogue side
+is a MIGRATION.**
+
+- **Runtime: greenfield.** "Load a spec file → build an `Agent` → run it →
+  keep per-agent state" exists nowhere. `PydanticAIAdapter` has no
+  catalogue, no spec file, no name-keyed identity (only a runtime UUID7 at
+  `:664`), and no per-agent persistent state — `self._agents` is an
+  in-memory dict keyed by that UUID and cleared at `:877`. Building "the
+  fleet owns its own pydantic-ai agents" means writing the spec loader, the
+  name-keyed registry, the per-agent state store, and the wiring into
+  pools/workers. None of that exists.
+- **Catalogue: a migration.** The fleet already has a federated, signed,
+  five-server agent catalogue with a settled wire shape
+  (`AgentCanonicalSchema`), a path-traversal allowlist, a body content
+  hash, a signer feed, and a working installer
+  (`~/.claude/skills/ecosystem-agent-loader`). An `AgentSpec` YAML could
+  ride that as the metadata source — but it would still have to be
+  translated into whatever the runtime consumes, and there is no runtime
+  consumer yet.
+
+**One cost the "just point at a different spec format" framing understates:
+"agent" already means three different things in this codebase** — a Claude
+Code subagent, a Claude Code picker entry, and an oneiric adapter-domain
+specialist (which has no LLM at all). Any `AgentSpec` migration has to
+disambiguate that first. Relatedly, `mahavishnu/agents/mahavishnu_agent.py`
+is a module named "agent" whose `MahavishnuAgent` (`:146`) is a plain typed
+tool façade over `MahavishnuApp` with four methods and **no LLM in it**.
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -2961,8 +3058,24 @@ identity.**
     this document had dropped).
 11. Add one test that exercises a real `Agent.run()` against a `TestModel`,
     so the bugs cannot recur unseen.
+12. **Decide the entry point, or say plainly that there is none.** §4.4.8's
+    fourth consequence: `AdapterType.PYDANTIC_AI` is in **no**
+    `DEFAULT_FALLBACK_CHAINS` entry
+    (`mahavishnu/core/routing.py:138-166`), no factory in
+    `mahavishnu/factories.py` builds one, and the adapter's own
+    `create_agent` / `execute_agent` / `chain_agents` have **zero non-test
+    callers**. The only two non-test constructions in the repo are the demo
+    CLI (`mahavishnu/cli/demo_cli.py:1417`) and the emit-node dispatcher
+    (`mahavishnu/engines/emit_node_dispatch.py:306`), and the second builds
+    the adapter with **no model**, so it can only be reached if something
+    routes to the `pydantic-ai` engine id — which nothing does. Task 10's
+    gate fix makes the path *safe*; it does not make it *reachable*.
+    **Task: pick one — add a routing entry, add an explicit engine
+    selection, or record that the adapter is a demo and a library
+    reference — and write the answer down.** Do not ship a correct adapter
+    that nothing routes to.
 
-**Exit criteria:** `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` passes with a real `Agent.run()` case; a pydantic-ai node dispatch returns a non-failed envelope; `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` makes the emit-node path unreachable; and `grep -rn "gen_ai\." mahavishnu/` is non-zero.
+**Exit criteria:** `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` passes with a real `Agent.run()` case; a pydantic-ai node dispatch returns a non-failed envelope; `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` makes the emit-node path unreachable; the entry-point decision is recorded (task 12); and `grep -rn "gen_ai\." mahavishnu/` is non-zero.
 
 **Integration Contract (proposed)**
 
@@ -3805,7 +3918,7 @@ them. This section consolidates them.
 
 | # | Decision | Where | Options | What each option costs | Blocks |
 |---|---|---|---|---|---|
-| **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §6.2's scratch-notebook row | (a) the fleet **runs** agents — it hosts them, gives each an identity, keeps per-agent state, and exposes them over MCP; (b) the fleet **authors** agents in a pydantic-ai-native format (`AgentSpec`) while someone else's runtime executes them; (c) pydantic-ai is only ever a library the fleet's runners call; (d) undecided, so nothing depending on it starts | (a) is greenfield — a catalogue, a runtime, a per-agent lifecycle — and competes with the fleet's MCP-first posture; (b) is a 48-file format conversion plus a registry; (c) keeps J3 permanently EVALUATE and makes the notebook allowance moot | **No phase.** It gates two *unphased* items: J3 and the prior audit's per-agent scratch notebook |
+| **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §4.21 (the consumption inventory), §6.2's scratch-notebook row | (a) the fleet **runs** agents — it hosts them, gives each an identity, keeps per-agent state, and exposes them over MCP; (b) the fleet **authors** agents in a pydantic-ai-native format (`AgentSpec`) while someone else's runtime executes them; (c) pydantic-ai is only ever a library the fleet's runners call; (d) undecided, so nothing depending on it starts | (a) is greenfield — a catalogue, a runtime, a per-agent lifecycle — and competes with the fleet's MCP-first posture; (b) is a 48-file format conversion plus a registry, and the target runtimes do not read `AgentSpec` today; (c) keeps J3 permanently EVALUATE and makes the notebook allowance moot | **No phase.** It gates two *unphased* items: J3 and the prior audit's per-agent scratch notebook |
 | **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
 | **D3** | Is an Agno single-agent slice worth a pilot? | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | Phase N |
 | **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | the two plans, which must be reconciled rather than run in parallel |
@@ -3950,7 +4063,28 @@ blocker, and it can be answered at leisure.
 Under (a) and (b) alike, J3 stops being hypothetical and the scratch
 notebook gains a subject. Under (c) both stay EVALUATE.
 
-**Third, D1 does not need to be answered in a vacuum — two steps already
+**Third, the factual input D1 needed has now been gathered (§4.21).**
+Twelve code paths read agent markdown across the fleet and **zero of them
+execute an agent** — the catalogue is federated, signed and complete, and
+the only thing that ever runs an agent definition is the Claude Code
+harness. So the fleet *catalogues* agents and does not *run* them, which
+splits the cost of the two readings of "owns":
+
+- **Reading (a), the fleet runs agents — GREENFIELD.** The runtime half
+  ("load a spec → build an `Agent` → run it → keep per-agent state")
+  exists nowhere. `PydanticAIAdapter` has no catalogue, no spec file, no
+  name-keyed identity (only a runtime UUID7), no per-agent state, and —
+  per §4.4.8's fourth consequence — **no live entry point at all**:
+  `AdapterType.PYDANTIC_AI` is in no `DEFAULT_FALLBACK_CHAINS` entry and
+  the adapter's own `create_agent` / `execute_agent` / `chain_agents` have
+  zero non-test callers.
+- **Reading (b), the fleet authors agents — MIGRATION on the catalogue
+  side, still a build on the runtime side.** The federated, signed
+  five-server catalogue and its `AgentCanonicalSchema` are the vehicle;
+  but the target runtimes do not read `AgentSpec` today, so pointing at a
+  different format does not by itself produce a running agent.
+
+**Fourth, D1 does not need to be answered in a vacuum — two steps already
 scheduled produce its evidence as a byproduct:**
 
 - **The prior audit's Phase C pilot** (Pax), case 1, is a direct test:
@@ -4018,6 +4152,7 @@ the non-sibling repos against their own trees.
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria | J |
 | `grep -rn "gen_ai\." mahavishnu/` | Non-zero — the producer half exists | Phase J exit criteria | J |
 | `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` then a pydantic-ai node dispatch | The emit-node path is unreachable — the flag gates the capability, not just the demo CLI | Phase J exit criteria | J |
+| `grep -rn "AdapterType.PYDANTIC_AI" mahavishnu/core/routing.py` | Either non-zero — a routing entry exists — or the entry-point decision records that the adapter stays a demo. Today it is zero, and the adapter has no live caller (§4.4.8 consequence 4) | Phase J exit criteria | J |
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
 | `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria | L |
 | `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite | M |
@@ -4101,6 +4236,9 @@ The surfaces are:
   installed public API found missing: tool-output limits, the Decisions
   protocol, four seams, five more capability shapes, the guardrail mapping
   correction, and the "capability" naming collision)
+- **the agent catalogue** (§4.21 — twelve consumers read agent markdown and
+  none of them execute an agent, so D1's runtime side is a greenfield build
+  while its catalogue side is a migration)
 
 §4.7 (the plan index) is **not** an adoption surface and carries no verdict;
 it is repo hygiene, listed in §8's validation rows.
