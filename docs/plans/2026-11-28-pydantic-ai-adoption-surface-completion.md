@@ -1454,6 +1454,104 @@ which is exactly how a "pydantic-ai has no sandbox" conclusion gets reached
 wrongly. **Refreshing the repo's copy against the installed package is a
 prerequisite for any sandbox decision.**
 
+The same applies to the **plugin's** skill docs (v0.1.0), which are written
+against a newer API than the installed 2.71.0. Verified absent from 2.71.0:
+`builtin_tools=[...]` (native tools register as
+`capabilities=[NativeTool(...)]`); `MCPServerStdio` / `MCPServerSSE` /
+`MCPServerStreamableHTTP` (**removed in V2** — `pydantic_ai/mcp.py:2405-2410`;
+use `MCPToolset` at `:781`); `agent.to_a2a()`; `tool_from_aci` /
+`ACIToolset`; and `history_processors=` (use `ProcessHistory`,
+`pydantic_ai/capabilities/process_history.py:26`).
+
+### 4.14 Crow — KEEP-AS-FALLBACK, and the usage is mostly documentation
+
+**Two different servers exist and must not be conflated:**
+
+| Namespace | Server | Source | Transport |
+|---|---|---|---|
+| `mcp__crow__*` | **external** `crow-mcp` 0.1.34 (uv tool) | `~/.local/share/uv/tools/crow-mcp/lib/python3.14/site-packages/crow_mcp/` | stdio, spawned on demand |
+| `mcp__bodai-crow__*` | **fleet-owned re-implementation** | `mahavishnu/mcp/crow_server.py:125` | HTTP `127.0.0.1:8693/mcp` |
+
+The fleet-owned server proxies the external one over raw JSON-RPC
+(`mahavishnu/mcp/crow/raw_jsonrpc.py`) and adds **workspace containment and
+SSRF mitigation the upstream server lacks**
+(`mahavishnu/mcp/crow/path_security.py:1-15`). It is registered in **no**
+`.mcp.json` — the `mcp__bodai-crow__*` prefix is aspirational
+(`docs/runbooks/BODAI_CROW_SERVER.md:14-17`).
+
+External crow-mcp's eleven tools, read from source:
+`read` (line-numbered, binary-refusing, 10 MB cap), `write`, `edit`
+(**fuzzy** — nine cascading matchers, `crow_mcp/editor/main.py:337-347`),
+`terminal` (a **real PTY** — `pty.openpty()` at
+`crow_mcp/terminal/backend.py:90`, one persistent bash per server process),
+`web_fetch` (readabilipy → markdownify), `web_search` (**SearXNG** at
+`SEARXNG_URL`, default `http://localhost:2946`), `capture_webcam` (OpenCV,
+device index 6, MJPG 640×480@30), `read_image_file`, and three memory tools
+(`list_sessions`, `query_memory`, `query_session`) reading the crow-cli
+SQLite DB at `~/.agents/crow/crow.db` by **BM25/FTS5 keyword**.
+
+#### 4.14.1 The mapping
+
+| crow tool | pydantic-ai / harness counterpart | Verdict |
+|---|---|---|
+| `read` | harness `FileSystem.read_file` (`file_system/_toolset.py:76`) — adds `expected_hash` CAS, `read_only_patterns`, `max_read_lines=2000` | **KEEP-AS-FALLBACK** |
+| `write` | `FileSystem.write_file` (`:77`) — adds `expected_hash` optimistic concurrency | **KEEP-AS-FALLBACK** |
+| `edit` | `FileSystem.edit_file` (`:78`) — **exact + hash-guarded**, where crow's is **fuzzy by design** | **KEEP-AS-FALLBACK** |
+| `terminal` | harness `Shell.run_command`/`start_command`/`check_command`/`stop_command` (`shell/_toolset.py:39-45`) — **no PTY**, but adds background jobs and an opt-in persistent shell | **KEEP-AS-FALLBACK** |
+| `web_fetch` | core `WebFetch` capability (`capabilities/web_fetch.py:17`), `web_fetch_tool()` (`common_tools/web_fetch.py:685`), native `WebFetchTool` | **REPLACE for pydantic-ai agents / KEEP-AS-FALLBACK for the chain** |
+| `web_search` | `WebSearch` (`capabilities/web_search.py:19`), `tavily_search_tool()` (`common_tools/tavily.py:92`), `exa_search_tool()` (`:263`), native `WebSearchTool` — **but no SearXNG strategy exists in `pydantic_ai.common_tools`** | **KEEP-AS-FALLBACK** — SearXNG is the fleet's **keyless, always-local bottom tier** |
+| `capture_webcam` | **NONE** — Pax's `computer_use` screenshots a **sandbox display**, not a camera | **KEEP** |
+| `read_image_file` | message-side `BinaryContent` (`messages.py:793`), `FilePart` (`:4153`), `ImageUrl` (`:549`), `FileUnderstanding` — an *input* shape, not a tool | **KEEP-AS-FALLBACK** |
+| `list_sessions` | no model-facing equivalent — `list_runs`/`list_snapshots` are store-level APIs, not tools | **KEEP** |
+| `query_memory` / `query_session` | `ConversationSearch.search_conversation_history` (`conversation_search/_toolset.py:423`) — same BM25 family, **different corpus** | **KEEP** |
+| **crow terminal adapter** (`terminal/adapters/crow.py`) | **none** — no attachable multi-session PTY anywhere in pydantic-ai, the harness, or Pax | **KEEP** |
+
+#### 4.14.2 The decisive consideration: the usage is documentation, not code
+
+`mcp__crow__*` appears in **7 lines of `mahavishnu/CLAUDE.md`** (`:550`,
+`:560-563`, `:565`), plus 4 permission-allowlist entries. **Zero Python
+source files in the entire fleet invoke `mcp__crow__*`.** No agent `.md`,
+command file, script, or skill references crow's tools.
+
+So if crow went away, what breaks is **documentation debt, not a runtime
+break**: the cross-harness alias contract (crow's tools are the portable
+substitutes for Claude-Code-only built-ins, so artifacts written for
+Goose/OpenHands/Aider would have no portable file tool), and the
+**web-search chain's bottom tier** — Tavily (needs `TAVILY_API_KEY`) →
+MiniMax MCP (always-on) → crow's SearXNG (keyless, local). DuckDuckGo needs
+an extra; Tavily needs a key; there is no SearXNG strategy. **No pydantic-ai
+search backend is a drop-in.**
+
+What does **not** break: the terminal adapter (pydantic-ai has no PTY
+manager to migrate it *to*), the fleet's own `bodai-crow` server (fleet-owned
+source, not a crow dependency), and the Bodai memory layer (untouched — crow's
+corpus is crow-cli session transcripts in `~/.agents/crow/crow.db`, not the
+Kit).
+
+`★ Insight ─────────────────────────────────────`
+The crow terminal adapter is already **a weaker duplicate of tmux**. It calls exactly one MCP method — `call_tool("terminal", {"command": ...})` — and synthesizes session ids locally with UUID4 plus a local output cache (`terminal/adapters/crow.py:113`, `:126`, `:162-165`); `columns`/`rows` are explicitly ignored (`:101-103`). Its own module docstring says the crow-mcp server *"does NOT yet expose the per-session `crow_terminal_open`/`exec`/`read`/`close` family this adapter was originally written against."* `crow_enabled` defaults `False`; the deployed `adapter_preference` is `tmux`. **tmux is the fleet's real PTY** — so this role was never crow's to lose.
+`─────────────────────────────────────────────────`
+
+#### 4.14.3 Defects found alongside the survey
+
+1. `crow_mcp/terminal/main.py:39-41` — the `terminal` tool's docstring wrongly
+   claims a fresh shell per call; the implementation keeps **one persistent
+   PTY bash** (`clear_screen()` only clears the output buffer,
+   `terminal/backend.py:201-204`). `docs/runbooks/CROW_MCP_SERVER.md:30` is
+   correct; `mahavishnu/terminal/adapters/crow.py:1-11` inherits the error.
+2. `docs/runbooks/BODAI_CROW_SERVER.md:44` draws a `pty.openpty()` path the
+   shipped adapter never takes.
+3. `mahavishnu/mcp/crow/settings.py:39` — `searxng_url` is **dead config**;
+   the bundled server ships no `web_search` tool.
+4. `mahavishnu/mcp/crow_server.py:71`, `:76` docstrings say port 8675; the
+   constants at `:50-51` say 8693.
+5. `crow_enabled=false` + `adapter_preference="crow"` **silently degrades to
+   mock** (`terminal/adapters/__init__.py:158-160`) rather than erroring.
+6. `docs/runbooks/CROW_MCP_SERVER.md:28-35` lists 6 tools; the installed
+   build has 11.
+7. `mahavishnu/mcp/tools/terminal_tools.py:353` describes crow as *"PTY via
+   bodai-crow HTTP MCP bridge"* — the adapter is one-shot.
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -1881,6 +1979,7 @@ explicitly deferred with a reason. The surfaces are:
 - **shepherd-ai** (§4.10)
 - **OpenHands** (§4.11)
 - **OpenTelemetry across the ecosystem** (§4.12)
+- **crow** (§4.14)
 - **the ACP surface** (§4.13 and Phase P)
 
 The candidate phases are F (pydantic-evals), G (deferred tool loading),
