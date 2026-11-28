@@ -427,7 +427,7 @@ Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 - `standard`: Core 12 groups (terminal, pool, worker, messaging, git, session-buddy, coordination, ecosystem, health, capability, ...)
 - `minimal`: Health probes only
 
-Profile configuration is in `mahavishnu/mcp/tools/profiles.py`. A `discover_tools(query)` meta-tool is always registered so Claude can find unloaded tools.
+Profile configuration is in `mahavishnu/mcp/tools/profiles.py`. A `discover_tools(query, capability)` meta-tool is always registered so Claude can find unloaded tools; `capability="ready"` adds the routable-worker snapshot. The fleet does **not** share one contract for this tool — see `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`.
 
 ## Tool Preferences
 
