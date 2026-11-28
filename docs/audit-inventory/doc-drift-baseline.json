@@ -1,308 +1,353 @@
 {
   "findings": [
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/jot/drain_async.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/jot/drain_core.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/jot/drain_sync.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/jot/offsets.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_jot/test_no_any.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "docs/ZODB_COMPARISON.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "docs/ops/persistence-modes.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "docs/runbooks/bodai-mcp-incident.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "docs/runbooks/hook-migration.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/bus_subscribers/"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/core/adapter_registry.py:495"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/core/ecosystem_state_store.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/events"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/mcp/tools/ecosystem_state.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "monitoring/grafana/alertmanager-rules.yaml"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_hook_bridge_e2e.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_query_local_traces_fitness_e2e.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_qwen_hook_bridge_e2e.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/adapters/test_tracked_settings.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_mcp_adapter_registry_tools.py:85-289"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_profiles.py"
     },
     {
-      "category": "missing_symbol",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "category": "missing_symbol",
       "reference": "mahavishnu/mcp/tool_versions.py:TOOL_VERSIONS"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-25-clone-refactor-wireup-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/state_backends/test_mcp_state_backend.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "scripts/audit_session_buddy_settings_wiring.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "scripts/migrate_sb_reflection_duckdb_to_pgvector.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/e2e/test_cold_acl_enforced.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/e2e/test_cold_tier_round_trip.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_cross_component_embedding_alignment.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_health_feed_state_aggregated.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_sb_migrated_from_duckdb.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-09-27-shared-bodai-substrate-design.md",
+      "category": "missing_path",
       "reference": "tests/performance/test_sb_pgvector_p99.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-02-bodai-task-system-v1.1.md",
+      "category": "missing_path",
       "reference": "tests/integration/test_bodai_events_publisher_e2e.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-02-bodai-task-system-v1.1.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_tasks_tools.py:2022-2029"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-02-bodai-task-system-v1.1.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_tasks_tools.py::test_tasks_search_enforces_visibility_public"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-14-decision-adapter-category-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/cli/decision_cli.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-14-decision-adapter-category-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/decision/router.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-14-decision-adapter-category-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/mcp/tools/decision_tools.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway.build_gateway_envelope()"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/build_gateway_envelope()"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/client.py:74-96"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/contract.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/contract.py:20-30"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/contract.py:202-217"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "mahavishnu/llm_gateway/contract.py:route_headers"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "scripts/bifrost-gateway.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "scripts/bifrost-gateway.py:120-126"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_agno_adapter.py::TestAgnoAdapterBifrost"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_config.py::TestBifrostConfigSchema::test_local_provider_enabled_default"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_llm_gateway_client.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_llm_gateway_contract.py"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_llm_gateway_contract.py::test_classify_routes_via_classify_route_class"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_provider_probes.py::TestProviderProbesBifrost"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_path",
       "reference": "tests/unit/test_worker_contract.py"
     },
     {
-      "category": "missing_symbol",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_symbol",
       "reference": "tests/unit/test_config.py::TestBifrostConfigSchema"
     },
     {
-      "category": "missing_symbol",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "category": "missing_symbol",
       "reference": "tests/unit/test_terminal_worker_settings.py::TestTerminalWorkerSettingsBifrost"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-19-bodai-substrate-otel-v7.md",
+      "category": "missing_path",
       "reference": ".archive/2026-10-19-bodai-substrate-otel-v6.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-19-bodai-substrate-otel-v7.md",
+      "category": "missing_path",
       "reference": "docs/plans/2026-10-19-bodai-substrate-otel-v7-implementation.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-19-bodai-substrate-otel-v7.md",
+      "category": "missing_path",
       "reference": "settings/akosha.yaml:193"
     },
     {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
       "category": "missing_path",
+      "reference": "scripts/bifrost-ctl"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-gateway.py"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-gateway.py:178-193"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-gateway.py:42-44"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-gateway.py:87-117"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-toggle-claude-url"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-toggle-claude-url:18-22"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/bifrost-toggle-claude-url:67-76"
+    },
+    {
+      "document": "docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md",
+      "category": "missing_path",
+      "reference": "scripts/verify_qwen_bifrost_gate.sh"
+    },
+    {
       "document": "docs/specs/2026-10-20-bodai-otel-substrate-read-path.md",
+      "category": "missing_path",
       "reference": "docs/plans/2026-10-19-bodai-substrate-otel-v7-implementation.md"
     },
     {
-      "category": "missing_path",
       "document": "docs/specs/2026-10-20-bodai-otel-substrate-read-path.md",
+      "category": "missing_path",
       "reference": "docs/plans/2026-10-20-bodai-otel-substrate-read-path-implementation.md"
     },
     {
-      "category": "missing_symbol",
       "document": "docs/specs/2026-10-30-task-workflow-backlink-design.md",
+      "category": "missing_symbol",
       "reference": "mahavishnu/mcp/bodai_component_client.py::BodaiComponentClient"
     }
   ]

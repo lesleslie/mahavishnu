@@ -462,15 +462,22 @@ ______________________________________________________________________
 
 ## /jot slash command
 
-File at `mahavishnu/commands/jot.md` (registered in Mahavishnu plugin manifest).
+Now a skill at `.claude/skills/jot/SKILL.md`. The copy that shipped with
+the Mahavishnu plugin was retired with the 2026-11-28 slash-command
+consolidation, which moved every methodology playbook into the skills
+directory and left the slash-command directory empty. The skill's
+`name:` is `jot`, so the invocation is unchanged.
 
 ```yaml
 ---
-description: Show jot inbox vitals
-allowed-tools: []
+name: jot
+title: Jot Lifecycle
+description: >-
+  "Show jot inbox vitals and drive the jot lifecycle — drain, add, list,
+  show, edit, done, reopen, search and resurface — when the user asks
+  what is queued in the jot store, wants to capture a quick note, or
+  wants a jot resolved. Backed by the mahavishnu_jot_* MCP tools."
 ---
-
-Run `mahavishnu jot vitals` and display the output verbatim.
 ```
 
 Behavior: invokes `mahavishnu jot vitals` and shows output. No arguments (R6 — mandated by union spec).
