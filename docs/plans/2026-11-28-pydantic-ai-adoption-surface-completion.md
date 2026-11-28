@@ -19,7 +19,10 @@ related:
 # Pydantic AI adoption across the fleet — the surfaces the first audit did not reach
 
 **Date:** 2026-11-28
-**Status:** research record. No implementation is authorised by this document.
+**Status:** active. This is a research record: every surface carries a verdict
+and the phases below are sequenced and ready, but **no phase is authorised for
+implementation yet**. The operator's outstanding decisions are consolidated
+in §6.3.
 **Companion:** `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` (the first
 audit) covers memory, compaction, code mode, Pax, ACP, durable execution, the
 engine adapters, embeddings and the model layer. **This document covers what
@@ -1915,12 +1918,22 @@ envelope, not a conversation message. The two actual LLM message types:
 | Location | `oneiric/adapters/llm/llm_interface.py:46-52` | `session_buddy/llm/models.py:46-59` |
 | Role | `MessageRole` StrEnum (`:38-43`) | plain `str` (`:50`) |
 | Tool fields | `tool_calls: list[dict[str, Any]] \| None` (`:52`) | **none** |
-| Tool *result* | **no type at all** (`:78-79` is `list[dict] \| None`) | **no type at all** |
+| Tool *result* | no dedicated field — but `MessageRole.TOOL` (`:43`) makes one representable as a message with `role="tool"` | **no type at all** |
+| Tool *pairing* (`tool_call_id`) | **absent** | **absent** |
 
-The divergence is a latent bug: session-buddy constructs `LLMMessage` from
-role/content only (`session_buddy/llm_providers.py:663`, `:718`), so **tool
-calls and tool results are literally not representable** in Session-Buddy's
-message model.
+The two models fail differently, and the difference matters. session-buddy
+constructs `LLMMessage` from role/content only
+(`session_buddy/llm_providers.py:663`, `:718`), so **tool calls and tool
+results are literally not representable** in Session-Buddy's message model.
+oneiric can carry a tool *call* and a tool *result* — but **neither model
+can pair a result to its call**, because `tool_call_id` appears in
+neither.
+
+That pairing is the invariant upstream's compaction strategies exist to
+preserve (`_shared.py:837-843`), which is why **none** of them port to a
+native-model path (§4.19.1). It is also why the plan's tool-output phase
+(Phase T) is unaffected: the adapter's `message_history=` is upstream
+`ModelMessage`, not a fleet type.
 
 Upstream's model (`pydantic_ai/messages.py`, 438 KB) is part-level with a
 discriminated union: `ModelRequest`/`ModelResponse` (`:3781`, `:5721`) over
@@ -1937,6 +1950,16 @@ upstream — it never touches `ModelMessage`
 (`pydantic_ai_adapter.py:679-684`, `:1016-1021`, `:1033` — no
 `message_history=`). The one action worth taking is **fleet-internal**:
 de-duplicate the two divergent dataclasses.
+
+**One further finding, in the same family.** oneiric's adapters *can*
+carry tools on the wire (`oneiric/adapters/llm/openai.py:259-260`,
+`anthropic.py:251-252`) and parse tool calls back (`openai.py:264-280`),
+and **12 models declare `supports_tools=True`** (`anthropic.py:390-474`,
+`openai.py:475-562`) — but **no production caller outside the adapter
+layer passes `tools=` or calls `function_call()`**; only tests do. That is
+the "built but not wired" class the repo's Process Discipline exists to
+catch, and unlike the dataclass de-duplication it is a **oneiric-internal**
+item with no cross-repo API decision attached. See §6.3's D10.
 
 #### 4.17.5 `conversation_id` has two meanings under one name
 
@@ -2300,6 +2323,16 @@ All three provider adapters emit `{"role", "content"}` and nothing else —
 `openai_provider.py:75-77`, `anthropic_provider.py:84-100`,
 `gemini_provider.py:45-67` — so tool calls and tool results are
 **unrepresentable** at the provider boundary, not just in the dataclass.
+A second grep confirms the limit is structural rather than a gap in the
+search: `tool_calls` and `tools=` return **zero** hits across
+`session_buddy/llm_providers.py` and `session_buddy/llm/` — session-buddy's
+own provider path never sends a tool.
+
+Note that this is **session-buddy's** limit, not the fleet's generally.
+oneiric's `LLMMessage` *can* carry a tool call and a tool result
+(`§4.17.4`), but neither native model can **pair** them, and pairing is
+what upstream's strategies manipulate — see §6.3's D10 for the full
+statement and the recorded trigger.
 
 What Session-Buddy stores is a **text blob**:
 `session_buddy/core/conversation_storage.py:175` captures
@@ -3708,6 +3741,120 @@ do not, with the reason each is not carried:
 | `CapabilityCreation` / `RuntimeAuthoring` | §4.20.6 | Deferred behind the "capability" naming collision being settled in Phase R's decision record |
 | The harness's third-party SaaS integrations (Exa, Notion, Slack, Macroscope, Posthog, …) | §4.20.7 | Out of scope for a fleet whose integrations are its own MCP servers |
 | `core/concurrency_gate.py` vs `models/concurrency.py` (`ConcurrencyLimitedModel`) | §4.20.7 | EVALUATE, but the fleet's 98-line gate has a documented per-process limitation and no pydantic-ai caller yet |
+| De-duplicating the two divergent fleet message models | §4.17.4 | It is a **cross-repo API change** — the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`), and unifying them couples session-buddy to oneiric's API in a repo that deliberately carries no pydantic-ai dependency. It needs an owner and an answer to D12, not a compaction phase |
+| oneiric's declared-but-unwired tool support (`supports_tools=True` on 12 models, zero production callers) | §4.17.4 | A **oneiric-internal** hygiene item with no cross-repo decision attached: either wire `function_call()` into a real caller, or stop advertising the capability. It is neither an upstream adoption nor a pydantic-ai surface — see §6.3's D10 |
+
+### 6.3 Decisions the operator still owns
+
+The phases above are sequenced and their exits are measurable, but a phase
+cannot be *authorised* until the decision it depends on is made. Each of
+these currently lives inside a task list or a footnote, so an operator
+reading only §6.1's status table would not know the plan is waiting on
+them. This section consolidates them.
+
+| # | Decision | Where | Options | What each option costs | Blocks |
+|---|---|---|---|---|---|
+| **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §6.2's scratch-notebook row | (a) yes — the fleet owns agents, and `Agent.from_file` is a candidate catalogue format; (b) no — pydantic-ai is a library the fleet's runners call; (c) undecided, so nothing depending on it starts | (a) makes J3 live and gives the 48-agent catalogue a second consumer; (b) keeps J3 permanently EVALUATE and makes the notebook allowance moot | J3, N, O, and the prior audit's per-agent notebook |
+| **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
+| **D3** | Is an Agno single-agent slice worth a pilot? | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | Phase N |
+| **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | the two plans, which must be reconciled rather than run in parallel |
+| **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise 46 agent descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | (a) is a mechanical 46-file diff producing long lines; (b) is zero diff, and the fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
+| **D6** | Which copy of the tool-restriction list is the single source? | Phase R task 4 | (a) the canonical schema in mcp-common; (b) keep the per-repo Python tables and enforce agreement with the validator | (a) makes the per-repo tables thin wrappers; (b) keeps the duplication and relies on the validator forever | Phase R |
+| **D7** | Must every agent declare a tool restriction? | Phase R task 2 and the decision record | (a) yes — an agent with no restriction is a validator error; (b) no — report the count, do not fail | 47 of 48 agents declare none today. (a) blocks the fleet on an unmade decision; (b) loses nothing and keeps the count visible | Phase R's exit criteria; the "how many agents can touch the fleet" signal |
+| **D8** | Are the pydantic-ai skills committed or provisioned? | §4.6 | (a) commit `.agents/skills/`; (b) provision them with a script; (c) leave them machine-local | (c) is the status quo, and it is why "a pilot on another machine lacks them" is the one §9 risk that is already true | the prior audit's Phase C (Pax); any harness pilot |
+| **D9** | Which sandbox provider backs Phase O? | §4.13; Phase O | (a) keep the Seatbelt/Landlock jail and swap the agent inside it; (b) Pax; (c) an Apple container | the stale harness reference must be refreshed first (§4.13) — it has no owner today | Phase O; OpenHands' `Macroscope` replacement (§6.2) |
+| **D10** | Must the fleet's native message model learn to pair a tool result to its call? | §4.17.4; §4.19.2 | (a) accept the constraint and record a trigger; (b) extend the model now; (c) separately, wire or stop advertising oneiric's declared tool support | see the note below — (b) adds a field nothing reads, in a repo that deliberately has no pydantic-ai dependency | Session-Buddy's compaction (Phase S); **nothing** in the pydantic-ai path |
+| **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
+| **D12** | Should the two divergent fleet message models be unified? | §4.17.4 | (a) one shared dataclass; (b) leave them separate | (a) couples session-buddy to oneiric's API, and the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`) | nothing today — §6.2 records why it has no carrier |
+| **D13** | The prior audit's Phases C, D and E stay open: Pax, code mode, durable-execution scope | prior audit §6 | — | this document does not close them | — |
+
+#### D10 in detail — the fleet's message model and tool results
+
+The plan's phrasing — *"the fleet's message model can't represent tool
+results at all"* — is **narrower than the truth, and the truth is more
+useful**. The fleet has **two** native message models, and they fail
+differently:
+
+| | oneiric | session-buddy |
+|---|---|---|
+| Message type | `LLMMessage` (`oneiric/adapters/llm/llm_interface.py:46-52`) | `LLMMessage` (`session_buddy/llm/models.py:46-59`) |
+| Role vocabulary | `MessageRole` StrEnum (`:38-43`), **including `TOOL = "tool"`** | plain `str` (`:50`) |
+| Tool *call* field | `tool_calls: list[dict[str, Any]] \| None` (`:52`) | **none** |
+| Tool *result* | representable only as a message with `role="tool"` — there is no dedicated field | **not representable at all** |
+| Tool *pairing* | **no `tool_call_id` anywhere** | **no `tool_call_id` anywhere** |
+
+What neither model has is the field that **pairs** a result to its call.
+That is the invariant upstream states verbatim — *"Implementations must
+preserve tool-call / tool-return pairing"*
+(`pydantic_ai_harness/compaction/_shared.py:837-843`) — and it is what
+upstream's strategies actually manipulate. Upstream represents it
+structurally, as `ToolCallPart` / `ToolReturnPart` in a discriminated
+union (`pydantic_ai/messages.py:4446`, `:2730`).
+
+So the precise constraint is:
+
+> **The fleet's native message models cannot pair a tool result to its
+> call. Upstream's compaction strategies exist to manipulate exactly that
+> pairing, which is why they do not port to a native-model path.**
+
+Three further facts bound the blast radius, and all three were checked
+against the source rather than inferred:
+
+1. **The fleet's live tool-calling path is not a native-model path.** It is
+   the pydantic-ai adapter, whose `message_history=` is upstream
+   `ModelMessage` and which never touches a fleet message type
+   (`pydantic_ai_adapter.py:679-684`, `:1016-1021`). Phase T — the phase
+   that actually needs the pairing invariant — is therefore unaffected.
+2. **oneiric's tool support is declared and unwired.** Its adapters can
+   carry tools on the wire (`oneiric/adapters/llm/openai.py:259-260`,
+   `anthropic.py:251-252`) and parse tool calls back
+   (`openai.py:264-280`), and **11 models declare `supports_tools=True`**
+   (`anthropic.py:390-474`, `openai.py:475-562`) — but **no production
+   caller in oneiric passes `tools=` or calls `function_call()`**; only
+   tests do. This is the "built but not wired" class the repo's Process
+   Discipline exists to catch, in the same family as the ACP synthesizer
+   (§4.15.3).
+3. **session-buddy's own provider path has no tool support at all** — zero
+   hits for `tool_calls` or `tools=` across `session_buddy/llm_providers.py`
+   and `session_buddy/llm/`. Its calls are one or two inline messages
+   (§4.19.2's table).
+
+**Recommendation: (a) plus (c).** Accept the constraint and record the
+trigger — *the first fleet component that needs to run a tool-calling loop
+on a native model path must, in that same change, add `tool_call_id`
+pairing to whichever model it uses* — and handle oneiric's advertised tool
+support separately, as a small hygiene item: wire `function_call()` into a
+real caller, or stop advertising `supports_tools=True`. Option (b),
+extending the model now, would add a field nothing reads, in a repo that
+deliberately carries no pydantic-ai dependency, and would force a decision
+about *which* of the two models is canonical — which is D12, and D12's
+answer should not be forced by a compaction phase.
+
+#### D1 in detail — the question the other questions hang off
+
+D1 is upstream of most of this table, and it is the one the plan cannot
+answer from the source. The prior audit's per-agent scratch notebook was
+left open for exactly this reason (§6.2's first two rows): *"it needs a
+decision on whether the fleet runs its own pydantic-ai agents at all."*
+
+The three downstream consequences:
+
+- **Under (a)** — the fleet owns agents. J3 (`Agent.from_file`) becomes a
+  live candidate rather than an EVALUATE, the 48-agent catalogue gains a
+  second consumer, and Phase O's harness-backed worker type has a purpose
+  beyond the existing jail.
+- **Under (b)** — pydantic-ai is a library. Phase J's work (complete the
+  adapter) still stands and is still worth doing: the adapter is broken
+  today. But J3, the notebook allowance, and most of Phase O's value
+  proposition evaporate, because the fleet would be improving a dependency
+  it calls rather than a surface it owns.
+- **Under (c)** — the phases that need it wait. Nothing breaks; they simply
+  stay `ready` without becoming authorised.
+
+The plan does not need the answer to ship J, and J is the only phase marked
+`first`. So **(c) is a safe default** while D1 is being answered — but it
+is not a permanent state, because D1 silently gates four of the plan's
+seventeen phases.
 
 ## 7. Required Code Changes
 
@@ -3782,6 +3929,12 @@ This document is complete when every adoption surface named in §4 carries a
 recorded verdict, and every candidate phase carries a recorded status in
 §6.1 -- `first`, `ready`, `conditional`, or `sequenced` -- with the
 condition named.
+
+A second, separate completeness condition applies to the *operator*, not
+to the document: every decision a phase depends on is listed in **§6.3**
+with its options and what each option costs. A phase whose decision is
+unmade is `ready` but not authorisable, and §6.3's "Blocks" column names
+which phases that is. §6.3 is the list to work through, in order.
 The surfaces are:
 
 - **availability and version drift** (§4.1 — the fleet's pin is four

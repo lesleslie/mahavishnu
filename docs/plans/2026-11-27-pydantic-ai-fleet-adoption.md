@@ -20,7 +20,10 @@ related:
 # Pydantic AI adoption across the fleet
 
 **Date:** 2026-11-27
-**Status:** research record. No implementation is authorised by this document.
+**Status:** active. This is a research record: every surface carries a verdict
+and the phases below are sequenced and ready, but **no phase is authorised for
+implementation yet**. The operator's outstanding decisions are consolidated
+in §6.3.
 **Companion:** the routing surface is already resolved in
 `docs/plans/2026-11-27-native-llm-routing-evaluation.md` (§12, "Resolved
 2026-11-27: Option D"). This document covers the surfaces that plan does not.
