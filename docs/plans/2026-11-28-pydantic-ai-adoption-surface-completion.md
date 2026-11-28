@@ -1907,7 +1907,7 @@ design for the fix: a typed `TRANSIENT_MODEL_ERRORS` set (`:46-51` =
 `ModelConnectionError`), `max_attempts`/`initial_delay`/`max_delay`, and
 `_jitter()` (`:332`).
 
-#### 4.17.4 The fleet has two divergent message models, and no tool-result type
+#### 4.17.4 The fleet has two divergent message models, and neither can pair a tool result to its call
 
 Exactly one fleet class is named `Message`:
 `mahavishnu/mcp/protocols/message_bus.py:43` — a pool-to-pool pub/sub
@@ -1918,16 +1918,44 @@ envelope, not a conversation message. The two actual LLM message types:
 | Location | `oneiric/adapters/llm/llm_interface.py:46-52` | `session_buddy/llm/models.py:46-59` |
 | Role | `MessageRole` StrEnum (`:38-43`) | plain `str` (`:50`) |
 | Tool fields | `tool_calls: list[dict[str, Any]] \| None` (`:52`) | **none** |
-| Tool *result* | no dedicated field — but `MessageRole.TOOL` (`:43`) makes one representable as a message with `role="tool"` | **no type at all** |
+| Tool *result* | no dedicated field — but `MessageRole.TOOL` (`:43`) makes one representable as a message with `role="tool"` | no dedicated field; `role` is an unconstrained `str` (`:50`), so a `role="tool"` turn *can* be smuggled through the OpenAI-compatible path |
 | Tool *pairing* (`tool_call_id`) | **absent** | **absent** |
 
 The two models fail differently, and the difference matters. session-buddy
 constructs `LLMMessage` from role/content only
 (`session_buddy/llm_providers.py:663`, `:718`), so **tool calls and tool
-results are literally not representable** in Session-Buddy's message model.
+results are not representable** in Session-Buddy's message model.
 oneiric can carry a tool *call* and a tool *result* — but **neither model
 can pair a result to its call**, because `tool_call_id` appears in
 neither.
+
+**"Not representable at all" is slightly too strong, and the correction
+matters.** session-buddy's `role` is an unconstrained `str`, and oneiric's
+`OpenAICompatibleProvider` passes `task["messages"]` through verbatim
+(`oneiric/adapters/llm/provider.py:222`) — so a `{"role": "tool",
+"content": "..."}` turn *would* reach the wire. What is genuinely
+unrepresentable is a tool **call** (an assistant turn carrying a
+`tool_calls` array with name, arguments and id) and a tool result
+**correlated to** a specific call. And the smuggling is not portable: the
+Anthropic converter drops every role that is not `user`/`assistant`
+(`session_buddy/llm/providers/anthropic_provider.py:92-101`) and the
+Gemini converter coerces unknown roles to `"user"`
+(`gemini_provider.py:65-67`).
+
+The **hard** structural bar is the public MCP surface:
+`session_buddy_chat_with_llm(messages: list[dict[str, str]], ...)`
+(`session_buddy/mcp/tools/intelligence/llm_tools.py:404-406`) types every
+message value as a `str`, so a `tool_calls` array or a `tool_call_id`
+cannot be *expressed* through the tool at all — only through the Python
+API.
+
+Three near-misses exist in the fleet, and none of them is a chat turn:
+`CanonicalEnvelope` carries `tool_name`, `tool_input`, `tool_use_id` and
+`tool_call_id` (`mahavishnu/bodai_hook_bridge.py:142`) but models a
+**hook event**, not a conversation; `LearningEvidence.tool_calls:
+list[str]` (`mahavishnu/core/skill_governance.py:58`) records tool *names*
+as run evidence; and Agno carries `role="tool"` turns in **its own**
+message type (`mahavishnu/engines/agno_fallback_model.py:15-19`).
 
 That pairing is the invariant upstream's compaction strategies exist to
 preserve (`_shared.py:837-843`), which is why **none** of them port to a
@@ -1956,8 +1984,17 @@ carry tools on the wire (`oneiric/adapters/llm/openai.py:259-260`,
 `anthropic.py:251-252`) and parse tool calls back (`openai.py:264-280`),
 and **12 models declare `supports_tools=True`** (`anthropic.py:390-474`,
 `openai.py:475-562`) — but **no production caller outside the adapter
-layer passes `tools=` or calls `function_call()`**; only tests do. That is
-the "built but not wired" class the repo's Process Discipline exists to
+layer passes `tools=` or calls `function_call()`**; only tests do. The
+sharpest form of it: the tool-capable adapter (`OpenAILLMAdapter`) is
+**not the one on the fleet's path at all**.
+`FallbackChain.from_settings` constructs `OpenAICompatibleProvider` per
+config (`oneiric/adapters/llm/fallback.py:112-116`), and that provider
+never sends `tools` and never reads `tool_calls` — it parses
+`response.choices[0].message.content` and nothing else
+(`oneiric/adapters/llm/provider.py:243-244`). A tool-call payload on that
+path would be **silently discarded**, and the model would look like it
+returned empty content. That is the "built but not wired" class the
+repo's Process Discipline exists to
 catch, and unlike the dataclass de-duplication it is a **oneiric-internal**
 item with no cross-repo API decision attached. See §6.3's D10.
 
@@ -2319,14 +2356,27 @@ one or two messages inline.
 | `session_buddy/memory/entity_extractor.py:361-368` | exactly 2 (system + user) |
 | `session_buddy/llm_providers.py:683` | 1 |
 
-All three provider adapters emit `{"role", "content"}` and nothing else —
-`openai_provider.py:75-77`, `anthropic_provider.py:84-100`,
-`gemini_provider.py:45-67` — so tool calls and tool results are
-**unrepresentable** at the provider boundary, not just in the dataclass.
-A second grep confirms the limit is structural rather than a gap in the
-search: `tool_calls` and `tools=` return **zero** hits across
-`session_buddy/llm_providers.py` and `session_buddy/llm/` — session-buddy's
-own provider path never sends a tool.
+**The provider boundary is oneiric's, not session-buddy's.** The three
+session-buddy adapters this section used to cite —
+`session_buddy/llm/providers/openai_provider.py:75-77`,
+`anthropic_provider.py:84-100`, `gemini_provider.py:45-67` — are **dead
+code**: nothing in production instantiates those classes (the only
+non-test import is the re-export at `session_buddy/llm/__init__.py:19-22`),
+and the swap to oneiric is in git history (`2e4e65f3`,
+`merge: feature/phase4-oneiric-llm-swap -> main`). The live transport for
+**both** session-buddy's `LLMManager` and mahavishnu's cloud worker is
+oneiric's `OpenAICompatibleProvider`
+(`oneiric/adapters/llm/provider.py:46`): its `execute` method
+(`:200-248`) builds a request carrying
+`model`, `messages`, `max_tokens`, `temperature` and optionally
+`reasoning_effort`/`extra_headers` — **never a `tools` array** — and the
+response is parsed as `response.choices[0].message.content` alone, never
+`tool_calls`.
+
+The consequence for compaction is unchanged, and now better grounded: the
+fleet's own LLM path is a **plain text-completion path with no tool loop at
+all**. `tool_calls` and `tools=` return **zero** hits across
+`session_buddy/llm_providers.py` and `session_buddy/llm/`.
 
 Note that this is **session-buddy's** limit, not the fleet's generally.
 oneiric's `LLMMessage` *can* carry a tool call and a tool result
@@ -3743,6 +3793,7 @@ do not, with the reason each is not carried:
 | `core/concurrency_gate.py` vs `models/concurrency.py` (`ConcurrencyLimitedModel`) | §4.20.7 | EVALUATE, but the fleet's 98-line gate has a documented per-process limitation and no pydantic-ai caller yet |
 | De-duplicating the two divergent fleet message models | §4.17.4 | It is a **cross-repo API change** — the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`), and unifying them couples session-buddy to oneiric's API in a repo that deliberately carries no pydantic-ai dependency. It needs an owner and an answer to D12, not a compaction phase |
 | oneiric's declared-but-unwired tool support (`supports_tools=True` on 12 models, zero production callers) | §4.17.4 | A **oneiric-internal** hygiene item with no cross-repo decision attached: either wire `function_call()` into a real caller, or stop advertising the capability. It is neither an upstream adoption nor a pydantic-ai surface — see §6.3's D10 |
+| session-buddy's dead legacy provider layer (`llm/providers/{openai,anthropic,gemini}_provider.py`) | §4.19.2 | **Dead code**: instantiated only in tests; the live transport is oneiric's `OpenAICompatibleProvider` since `2e4e65f3`. Deleting it is a session-buddy-internal cleanup with its own owner, and it changes no behaviour — see §6.3's D14 |
 
 ### 6.3 Decisions the operator still owns
 
@@ -3767,6 +3818,7 @@ them. This section consolidates them.
 | **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
 | **D12** | Should the two divergent fleet message models be unified? | §4.17.4 | (a) one shared dataclass; (b) leave them separate | (a) couples session-buddy to oneiric's API, and the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`) | nothing today — §6.2 records why it has no carrier |
 | **D13** | The prior audit's Phases C, D and E stay open: Pax, code mode, durable-execution scope | prior audit §6 | — | this document does not close them | — |
+| **D14** | session-buddy's dead legacy provider layer: delete it or keep it? | §4.19.2; §6.2 | (a) delete the three modules; (b) keep them as a fallback | (a) is behaviour-neutral — nothing instantiates them — and removes three modules that invite the belief the fleet has a tool-capable provider path; (b) preserves a re-entry point if oneiric's transport ever stops sufficing | nothing today — a session-buddy-internal cleanup |
 
 #### D10 in detail — the fleet's message model and tool results
 
@@ -3778,9 +3830,9 @@ differently:
 | | oneiric | session-buddy |
 |---|---|---|
 | Message type | `LLMMessage` (`oneiric/adapters/llm/llm_interface.py:46-52`) | `LLMMessage` (`session_buddy/llm/models.py:46-59`) |
-| Role vocabulary | `MessageRole` StrEnum (`:38-43`), **including `TOOL = "tool"`** | plain `str` (`:50`) |
+| Role vocabulary | `MessageRole` StrEnum (`:38-43`), **including `TOOL = "tool"`** | unconstrained `str` (`:50`) |
 | Tool *call* field | `tool_calls: list[dict[str, Any]] \| None` (`:52`) | **none** |
-| Tool *result* | representable only as a message with `role="tool"` — there is no dedicated field | **not representable at all** |
+| Tool *result* | representable as a message with `role="tool"` — no dedicated field | no dedicated field, but the unconstrained `role` means a `role="tool"` turn *can* be smuggled through the OpenAI-compatible path |
 | Tool *pairing* | **no `tool_call_id` anywhere** | **no `tool_call_id` anywhere** |
 
 What neither model has is the field that **pairs** a result to its call.
@@ -3797,7 +3849,17 @@ So the precise constraint is:
 > call. Upstream's compaction strategies exist to manipulate exactly that
 > pairing, which is why they do not port to a native-model path.**
 
-Three further facts bound the blast radius, and all three were checked
+**"Not representable at all" is one notch too strong.** session-buddy's
+`role` is an unconstrained `str` and oneiric's `OpenAICompatibleProvider`
+passes `task["messages"]` through verbatim
+(`oneiric/adapters/llm/provider.py:222`), so a `{"role": "tool",
+"content": "..."}` turn *would* reach the wire. What is genuinely
+unrepresentable is a tool **call** and a tool result **correlated to**
+one — and the smuggling is not portable anyway: the Anthropic converter
+drops non-`user`/`assistant` roles and the Gemini converter coerces them
+to `"user"` (`§4.17.4`).
+
+Four further facts bound the blast radius, and all four were checked
 against the source rather than inferred:
 
 1. **The fleet's live tool-calling path is not a native-model path.** It is
@@ -3805,30 +3867,55 @@ against the source rather than inferred:
    `ModelMessage` and which never touches a fleet message type
    (`pydantic_ai_adapter.py:679-684`, `:1016-1021`). Phase T — the phase
    that actually needs the pairing invariant — is therefore unaffected.
-2. **oneiric's tool support is declared and unwired.** Its adapters can
-   carry tools on the wire (`oneiric/adapters/llm/openai.py:259-260`,
-   `anthropic.py:251-252`) and parse tool calls back
-   (`openai.py:264-280`), and **11 models declare `supports_tools=True`**
-   (`anthropic.py:390-474`, `openai.py:475-562`) — but **no production
-   caller in oneiric passes `tools=` or calls `function_call()`**; only
-   tests do. This is the "built but not wired" class the repo's Process
-   Discipline exists to catch, in the same family as the ACP synthesizer
-   (§4.15.3).
-3. **session-buddy's own provider path has no tool support at all** — zero
-   hits for `tool_calls` or `tools=` across `session_buddy/llm_providers.py`
-   and `session_buddy/llm/`. Its calls are one or two inline messages
-   (§4.19.2's table).
+2. **Nothing in the fleet persists a message list at all.** Stored
+   conversations are flat text (`session_buddy/core/conversation_storage.py:217-220`
+   → `store_conversation(content: str, ...)`), Claude Code transcript turns
+   are TEXT rows in `conversations_v2`, and the pydantic-ai adapter keeps
+   its history in pydantic-ai's own types, in memory
+   (`pydantic_ai_adapter.py:156-177`, `:744-745`). **No live code would
+   break if the message model were extended, and no data is at risk.**
+3. **`auto_compact` is a no-op stub** (`session_buddy/server_optimized.py:1138-1146`
+   — a comment plus a success string), so it is not a blast-radius site at
+   all; even implemented, its input would be a flat text blob.
+4. **The constraint bites in three specific, predictable ways**, the moment
+   someone adds a tool loop to `chat_with_llm` or the cloud worker: the MCP
+   signature `messages: list[dict[str, str]]`
+   (`session_buddy/mcp/tools/intelligence/llm_tools.py:404-406`) cannot
+   express a `tool_calls` array; `LLMMessage` has nowhere to put it; and
+   the response parsers read only `.message.content`
+   (`oneiric/adapters/llm/provider.py:243-244`), so a tool call would be
+   **silently dropped** and the model would look like it returned empty
+   content.
+
+A fifth finding is adjacent and worth separating out, because it is a
+**different defect class** — oneiric's tool support is *declared and
+unwired*. Its adapters can carry tools on the wire
+(`oneiric/adapters/llm/openai.py:259-260`, `anthropic.py:251-252`) and
+parse tool calls back (`openai.py:264-280`), and **12 models declare
+`supports_tools=True`** (`anthropic.py:390-474`, `openai.py:475-562`) — but
+no production caller passes `tools=` or calls `function_call()`, and the
+tool-capable adapter is not even the one on the fleet's path
+(`FallbackChain.from_settings` builds `OpenAICompatibleProvider`,
+`oneiric/adapters/llm/fallback.py:112-116`). This is the "built but not
+wired" class the repo's Process Discipline exists to catch, in the same
+family as the ACP synthesizer (§4.15.3).
 
 **Recommendation: (a) plus (c).** Accept the constraint and record the
 trigger — *the first fleet component that needs to run a tool-calling loop
 on a native model path must, in that same change, add `tool_call_id`
-pairing to whichever model it uses* — and handle oneiric's advertised tool
+pairing to whichever model it uses, widen the MCP signature, and handle
+`tool_calls` in the response parser* — and handle oneiric's advertised tool
 support separately, as a small hygiene item: wire `function_call()` into a
 real caller, or stop advertising `supports_tools=True`. Option (b),
 extending the model now, would add a field nothing reads, in a repo that
 deliberately carries no pydantic-ai dependency, and would force a decision
 about *which* of the two models is canonical — which is D12, and D12's
 answer should not be forced by a compaction phase.
+
+**So: should this be addressed? Not now — and not as a defect.** It is a
+forward-looking constraint with a recorded trigger, and the plan's own
+phases are unaffected by it. What *is* worth addressing is the adjacent
+hygiene item in (c), and D14's dead provider layer.
 
 #### D1 in detail — the question the other questions hang off
 
