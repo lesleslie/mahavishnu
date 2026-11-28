@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: plan
 date: 2026-11-23
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-28
 topic: oneiric-adapter-naming
 title: "Oneiric Adapter Naming Convention"
 requirements:
@@ -33,7 +33,26 @@ requirements:
     implementation_repo: mahavishnu
 ---
 
-# Oneiric Adapter Naming Convention — Implementation Plan
+# Oneiric Adapter Naming Convention
+
+> **Bifrost adapter retired 2026-11-28.** The Bifrost gateway was shut down on
+> 2026-11-27 and is no longer used by the fleet. Three places in this plan
+> name the adapter it deletes:
+>
+> - The catalogue table (around line 271) lists
+>   `oneiric/adapters/llm/bifrost.py` / `BifrostLLMRouter` as "a router,
+>   registered as `bifrost`". That module goes with the gateway.
+> - The rename list (around line 773) maps `BifrostLLMRouter` →
+>   `BifrostLLMAdapter`. There is nothing to rename; the adapter is removed.
+>   The native routing service that replaces it takes the same seat under the
+>   naming rule in REQ-ADAPTERNAME-003, with a name that describes what it
+>   routes rather than what it replaced.
+> - The migration checklist (around line 885) lists
+>   `oneiric/adapters/llm/{provider,anthropic,bifrost,fallback}.py`. The
+>   `bifrost` entry is dropped.
+>
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 governs
+> the deletion. — Implementation Plan
 
 > **For agentic workers:** implement task by task. Each phase carries its
 > own Integration Contract; a phase is not done until its contract fields

@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 topic: fleet-green-baseline
@@ -41,6 +41,28 @@ requirements:
 ---
 
 # Fleet Green Baseline Repair
+
+> **Bifrost conditioning removed 2026-11-28.** The Bifrost gateway was shut
+> down on 2026-11-27 and Claude Code was repointed at
+> `https://api.minimax.io/anthropic` directly. Three test pins in this plan
+> were conditioned on the gateway and now need re-pointing:
+>
+> - §4 (around line 250) pins the **pre-Bifrost-cutover** `minimax.io` base
+>   URL "when the config now routes through the Bifrost gateway at
+>   `127.0.0.1:8471`". The config no longer routes through the gateway, so
+>   that pin's premise is gone and the expectation must go back to the direct
+>   base URL.
+> - The **Bifrost semantic-cache e2e tests** (around line 410) are deleted
+>   with the gateway and the semantic cache, so they leave the baseline
+>   rather than being repaired.
+> - The `bifrost_reachable` / `bifrost_embeddings_usable` guards (around
+>   lines 416-418) guarded the gateway's reachability. Without the gateway
+>   they are either vacuous or their tests are gone; the reachability they
+>   were proving — that *some* embedding provider answers — survives as a
+>   direct-provider check.
+>
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 governs
+> the deletion.
 
 ## 1. Outcome
 

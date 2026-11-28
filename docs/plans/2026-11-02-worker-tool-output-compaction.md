@@ -3,7 +3,7 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-11-02
-last_reviewed: 2026-11-02
+last_reviewed: 2026-11-28
 superseded_by:
 topic: worker-output-compaction
 title: "Worker tool-output compaction — RTK-style savings without a second gateway"
@@ -39,6 +39,13 @@ requirements:
 > capability Bifrost lacks is tool-output compression — but it vendors
 > two standalone projects to get it (`rtk-ai/rtk`, `juliusbrussee/caveman`),
 > and the transferable part is the *idea*, not the gateway.
+>
+> *(Updated 2026-11-28: Bifrost was shut down on 2026-11-27 and is no longer
+> used by the fleet, so the comparison anchor is now a gateway the fleet does
+> not run. The conclusion is unchanged and if anything settled by it — the
+> transferable part was always the idea, and there is now no gateway to
+> transfer alongside it. The compaction seam is a local transform inside the
+> worker session, which is what REQ-COMP-06 already requires.)*
 
 ## 1. Outcome
 
@@ -473,6 +480,7 @@ at all, so L1 and REQ-C10 do not interact.
 | Project | License | Adopt? | Why |
 |---|---|---|---|
 | `rtk-ai/rtk` (85,266★, Rust) | Apache-2.0 **+ BUSL-1.1**; `rtk-oss` edition is Apache-2.0 alone; `rtk-proxy` is BUSL-1.1 | **Reference only** | The filter catalogue (pytest → failures only, traceback trimmed; `git diff` → reduced context, headers stripped; `git log` → hash/author/subject; `ruff` → grouped by rule and file) and the `bytes/4` token estimator are worth copying. The binary is not: a Rust install on every local, delegated, and cloud worker host, under a source-available license, for a mechanism we can own in Python. |
+| `headroomlabs-ai/headroom` (24,9k★, Netflix engineer) | Apache-2.0 | **Reference only — but steal `CacheAligner`** | A **content-compression layer, not a router**: LiteLLM, Portkey and Kong all integrate it *alongside* a gateway, so it never displaces one — the routing evaluation already reached this (`docs/plans/2026-11-27-native-llm-routing-evaluation.md` §6). Its **size floor** makes it silent exactly where L1 spends most: content under ~300 tokens, JSON arrays under 5 items and tool outputs under 500 tokens pass through unchanged, and a coding-agent tool result is usually a traceback or a diff — the shape it skips or trims. Its headline 60–95% is a **JSON** figure; the coding-agent figure is ~20%, which is the one that would apply here. **The one property worth taking is `CacheAligner`**: it flags volatile content that would bust the provider's KV-cache prefix, and its live-zone compression touches only new bytes. That is precisely the constraint §4.7 puts on this plan's mechanism, and it is the failure mode (a compaction that silently invalidates the provider's cached prefix) that no amount of token counting would catch. |
 | `juliusbrussee/caveman` (116,794★, Go) | Apache-2.0 | **No** | Prose degradation ("talk like a caveman"). Our workers emit code patches and JSON envelopes; degrading prose there loses signal. Its structural half (dedup, line caps, ANSI stripping) is already in RTK's catalogue. |
 | `microsoft/TokenEconomizer` (4,241★) | Apache-2.0 | **No — but steal one rule** | It has **no output compaction at all**; its three mechanisms (micro-skills, tool pruning, loop guard) reduce *repeated* context. But it encodes the one hard constraint we must respect (§4.7). Also: one release (v0.1.0), created 2026-10-13, pins Claude Code 2.1.300–2.1.310 — we run 2.1.316, already outside its window. |
 | `StarTrail-org/LEANN` (13,750★, MLSys 2026 Best Paper) | MIT | **No — orthogonal** | Selective recomputation over a pruned graph; never stores embeddings. Its MCP `search` tool beats `grep` on relevance, so the worker gets the right 8 KB instead of the wrong 50 KB. Complementary to compression, and its dependency floor (torch, sentence-transformers, llama-index) makes it sidecar-only, never in the worker path. **But steal its benchmark harness** (§4.8). |

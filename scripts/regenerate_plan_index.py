@@ -525,7 +525,7 @@ def _authority_matrix(
 | Plan navigation and current ownership | `docs/plans/PLAN_INDEX.md` (this file, regenerated from frontmatter) |
 | Archived-plan navigation | `docs/archive-index.md` (regenerated from the `.archive/` directories, which this index skips) |
 | Frontmatter vocabulary and migration contract | `docs/schemas/document-frontmatter-v1.md` |
-| Cross-repo LLM provider defaults and Bifrost routing | `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` |
+| Cross-repo LLM provider defaults and native routing | `docs/decisions/2026-11-27-native-llm-routing-service.md` |
 | Legacy backlog item details | `docs/plans/2026-11-07-archived-requirements-registry.md` |
 | Bodai control-plane convergence C0–C7 | `docs/plans/2026-11-01-control-plane-consolidation.md` |
 | Bodai-wide observability surface | `docs/specs/2026-10-19-bodai-substrate-otel-v7.md` |
@@ -683,8 +683,8 @@ ECOSYSTEM_ACCEPTANCE_TRACKS: tuple[AcceptanceTrack, ...] = (
         "name": "Configuration and LLM egress truth",
         "owner": "docs/plans/2026-11-05-config-that-nobody-reads.md",
         "supporting": (
-            "docs/plans/2026-10-21-bifrost-cli-consolidation.md",
-            "docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md",
+            "docs/decisions/2026-11-27-native-llm-routing-service.md",
+            "docs/specs/2026-11-27-native-llm-routing-service-design.md",
             "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
         ),
         "evidence": (

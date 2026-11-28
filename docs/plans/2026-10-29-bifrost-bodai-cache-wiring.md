@@ -1,10 +1,10 @@
 ---
-status: partial
-role: canonical
+status: complete
+role: superseded
 kind: plan
 date: 2026-10-29
-last_reviewed: 2026-11-08
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-cache-wiring
 title: "Bifrost — Bodai Routing, Virtual-Key Auth, and cache_mode Wiring"
 requirements:
@@ -20,6 +20,13 @@ related_plans:
 ---
 
 # Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring
+
+> **Retired 2026-11-28.** The Bifrost gateway was shut down on 2026-11-27 and
+> is no longer used by the fleet. Phase 5 is cancelled rather than finished:
+> the virtual-key auth it was building for is replaced by a static token in
+> `~/.config/secrets.env`, and the `cache_mode` headers it was wiring are
+> gone with the semantic cache they belonged to (decision rule 1).
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` governs both.
 
 > **Status: partial** (verified 2026-11-08). Phases 1–4 landed
 > (`7b848268`): the gateway virtual key, the `LLAMA_SERVER_API_KEY`

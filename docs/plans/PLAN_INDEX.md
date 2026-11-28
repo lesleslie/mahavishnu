@@ -64,7 +64,7 @@ The table below is auto-generated from the stores discovered in this repository.
 | Feature Tracking | `docs/feature-tracking/` | 20 | 0 | 0 | 0 | 0 | 2 | 0 |
 | Follow-up Notes | `docs/followups/` | 31 | 0 | 6 | 2 | 2 | 21 | 0 |
 | Initiatives | `docs/initiatives/` | 18 | 0 | 0 | 0 | 1 | 17 | 0 |
-| Plans & Specifications | `docs/plans/` | 74 | 6 | 24 | 6 | 3 | 35 | 0 |
+| Plans & Specifications | `docs/plans/` | 74 | 5 | 25 | 6 | 3 | 35 | 0 |
 | Superpowers Specs | `docs/specs/` | 20 | 5 | 4 | 0 | 1 | 10 | 0 |
 | Agents | `mahavishnu/mcp/agents/` | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Skills Catalog | `mahavishnu/mcp/skills_catalog/` | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
@@ -399,7 +399,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
-| [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `draft` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
+| [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-28 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `active` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
@@ -688,9 +688,9 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 80 | 4 | 2 | 23 | **114** |
-| `implementation` | 7 | 19 | 5 | 6 | 35 | **72** |
+| `implementation` | 6 | 20 | 5 | 6 | 35 | **72** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 16 | **16** |
 
-| **Total** | **12** | **100** | **9** | **8** | **109** | **238** |
+| **Total** | **11** | **101** | **9** | **8** | **109** | **238** |

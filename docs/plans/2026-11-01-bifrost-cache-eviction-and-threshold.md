@@ -1,10 +1,10 @@
 ---
-status: partial
-role: canonical
+status: complete
+role: superseded
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-11-10
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-cache-eviction-and-threshold
 title: "Bifrost cache eviction sweep and cache-tuning retune"
 requirements:
@@ -20,6 +20,14 @@ related_plans:
 ---
 
 # Plan — Bifrost cache eviction sweep and cache-tuning retune
+
+> **Retired 2026-11-28.** The Bifrost gateway was shut down on 2026-11-27 and
+> is no longer used by the fleet. The semantic cache this plan was tuning is
+> dropped outright — decision rule 1 in
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` records the
+> measurement that retired it (a hit rate that never topped 2%, a ~950 ms
+> embedding round trip on every consulted request, and two cross-session hits
+> measured in 24 hours). Condition 4 is therefore moot, not unmet.
 
 > **Status: partial** (verified 2026-11-08). The sweep, the schedule and
 > the live config satisfy §9 conditions 1–3. Condition 4 is not met:

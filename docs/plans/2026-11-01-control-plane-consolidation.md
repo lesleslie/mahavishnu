@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-11-14
+last_reviewed: 2026-11-28
 superseded_by:
 topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
@@ -25,6 +25,24 @@ requirements:
 ---
 
 # Control-plane consolidation — one registry, one envelope, one workflow lane
+
+> **Bifrost egress decision retired 2026-11-28.** The Bifrost gateway was shut
+> down on 2026-11-27 and is no longer used by the fleet. Two references in this
+> plan need re-pointing:
+>
+> - The task-envelope shape (§4, around line 125) carries
+>   `route_provider` — "Resolved model/provider and Bifrost egress decision".
+>   With no gateway there is no Bifrost egress decision to record; the field
+>   resolves a provider and a model, and that is all.
+> - The predecessor table (around line 866) lists
+>   `2026-10-29-bifrost-bodai-cache-wiring` (Phase 5) as a live predecessor
+>   that must "land before consolidation's `workers/registry.py` and
+>   `pools/manager.py` work". That Phase 5 is cancelled with the gateway
+>   (see `docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`), so it is no
+>   longer a blocker.
+>
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 governs
+> the deletion.
 
 > **Status: partial** (verified 2026-11-13). Phase 1 of eight phases is
 > complete and **landed in `main`** by the squash-merge of

@@ -3,14 +3,13 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-07
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 related:
   - docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md
   - docs/specs/2026-10-15-bifrost-gateway-wiring-design.md
-  - config/bifrost/README.md
-  - mahavishnu/bifrost/cache_headers.py
+  - docs/decisions/2026-11-27-native-llm-routing-service.md
   - mahavishnu/core/skill_mcp_validator.py
   - ~/.claude/scripts/mcp-launchd/mcp-ctl.sh
 replaces: docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md
@@ -31,8 +30,6 @@ requirements:
     title: "Per-server tool-profile gating bounds each profile's tool surface"
   - id: REQ-MCP-007
     title: "Per-upstream health status replaces aggregator telemetry"
-  - id: REQ-MCP-008
-    title: "MCP servers share Bifrost semantic cache for internal LLM egress"
   - id: REQ-MCP-009
     title: "Registration tables derive from the registry, ending four-table drift"
 related_plans:
@@ -41,6 +38,16 @@ related_plans:
 ---
 
 # MCP profile groups + shared LLM egress — replacing MCP aggregation
+
+> **Bifrost half retired 2026-11-28.** The Bifrost gateway was shut down on
+> 2026-11-27 and is no longer used by the fleet. The *shared LLM egress* half
+> of this plan dies with it: **REQ-MCP-008 is withdrawn** (decision rule 1 in
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` — the semantic
+> cache is dropped, and it was the only thing REQ-MCP-008 asked for). The
+> *MCP profile groups* half — REQ-MCP-001 through REQ-MCP-007 and REQ-MCP-009
+> — is unaffected and stays live. The `related:` entries that pointed at
+> `config/bifrost/README.md` and `mahavishnu/bifrost/cache_headers.py` were
+> removed because both are deleted with the gateway.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,

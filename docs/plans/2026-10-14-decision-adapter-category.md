@@ -3,13 +3,40 @@ status: active
 role: implementation
 kind: plan
 date: 2026-10-14
-last_reviewed: 2026-11-07
+last_reviewed: 2026-11-28
 superseded_by:
 topic: decision-adapter-category
 title: "Decision Adapter Category — Implementation Plan"
 ---
 
 # Decision Adapter Category Implementation Plan
+
+> ## Amendment — 2026-11-28
+>
+> **The transport this plan was rescoped onto is gone.** The Bifrost gateway
+> was shut down on 2026-11-27 and is no longer used by the fleet, so the
+> 2026-11-07 amendment's rescope — reach Jev **through Bifrost** at
+> `/v1/decisions` — is moot on its transport.
+>
+> **The premise is superseded on its own terms, not only by the shutdown.**
+> The `decision/` category this plan would have built is not going to be
+> built: Pydantic AI ships the same capability upstream. `DecisionModel`
+> (`pydantic_ai/models/decision.py`) answers typed questions about evidence,
+> and its three question kinds — **noul, choice, score** — are exactly the
+> `Question` discriminated union this plan's §2 specifies. The classifier is
+> `DecisionModel` with `typesafe:jev-latest`, with Mahavishnu's 98-regex
+> classifier as the fallback.
+>
+> **What survives here:** the typed contract. This plan remains the authority
+> for what a decision *is* — the question kinds, the answer shape
+> (a distribution with a confidence), and the transport-neutral contract that
+> `docs/decisions/2026-11-07-bifrost-complexity-router.md` and the rest of
+> the fleet should be written against. What does not survive is the
+> instruction to build a Oneiric `decision/` category: it is **replaced**,
+> not reimplemented.
+>
+> See `docs/decisions/2026-11-27-native-llm-routing-service.md` rules 9 and 12,
+> and `docs/specs/2026-11-27-native-llm-routing-service-design.md`.
 
 > ## Amendment — 2026-11-07
 >

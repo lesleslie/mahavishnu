@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-05
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-28
 superseded_by:
 topic: config-that-nobody-reads
 title: "Config that nobody reads — a settings/ sweep for the dead-knob pattern"
@@ -17,6 +17,16 @@ requirements:
 ---
 
 # Config that nobody reads — a `settings/` sweep for the dead-knob pattern
+
+> **Bifrost knob retired 2026-11-28.** The Bifrost gateway was shut down on
+> 2026-11-27 and is no longer used by the fleet. §3's `bifrost.route_qwen_code:
+> true` finding was already "this does nothing" because `BifrostConfig` was
+> deleted from `mahavishnu/core/config.py`; it is now dead twice over — the
+> knob and the gateway it named are both gone. The whole `bifrost:` config
+> block is retired with the gateway, and `ONEIRIC_BIFROST_ENABLED` (which is
+> `false` in `~/.zshenv` as of 2026-11-27) becomes the last Bifrost-shaped
+> setting to be swept. See
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10.
 
 > **Why this plan exists.** The jot recorded 2026-11-02 (`4abc180f…`) said:
 > *"Both baselines independently wrote YAML-parsing machinery against

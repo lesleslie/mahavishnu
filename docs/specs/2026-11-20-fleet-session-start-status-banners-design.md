@@ -397,7 +397,9 @@ long enough to survive.
    output envelope, so it reaches the model as plain text.
 4. `mahavishnu/.claude/hooks/bifrost-anthropic-probe-guard.py` is an
    unregistered orphan, byte-identical to the copy that *is* registered
-   user-globally.
+   user-globally. *(Updated 2026-11-28: the Bifrost gateway was retired on
+   2026-11-27, so this hook is deleted with it and the orphan needs no
+   repair — the user-globally registered copy goes too.)*
 5. `session_buddy_get_knowledge_graph_stats` exceeded an 8 s timeout — a
    performance characteristic, and a constraint on probe selection.
 6. `session_buddy.get_reflection_health` and `get_error_hotspots` — **in

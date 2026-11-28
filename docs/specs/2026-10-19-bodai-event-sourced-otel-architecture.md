@@ -15,7 +15,7 @@ topic: event-sourced-otel
 **Date:** 2026-10-19
 **Stage:** 1 of 2 (this spec covers stage 1 only; stage 2 listed in §9 as non-binding preview)
 **Repos in scope:** `mcp-common`, `oneiric`, `akosha`, `mahavishnu`, `session-buddy`
-**Operator-config scope:** Bifrost gateway (port 8471) — no code change; UI values listed in Appendix C
+**Operator-config scope:** native LLM routing gateway — no code change; UI values listed in Appendix C. (Was the Bifrost gateway on port 8471, retired 2026-11-27.)
 **Out of scope:** `bifrost-mcp` (not done; doesn't do what earlier conversation assumed)
 
 > **Note — 2026-11-21.** This spec is `status: draft` while two documents
@@ -51,7 +51,7 @@ ______________________________________________________________________
 - Land an event-sourced log in Akosha HotStore; treat OTel spans as immutable append-only events; projections read from the log.
 - Close the selector-fitness loop in v1: a routing-decision span informs no FSM in stage 1; outcome spans feed a circuit-breaker FSM whose recommendation informs the Mahavishnu router.
 - Coexist with Akosha's existing `run_fitness_analysis`, partitioned by input scope (system-level view vs. selector-level view). No replacement; no drift.
-- Emit OpenTelemetry GenAI semantic-convention spans from any producer that calls an LLM (the Bifrost gateway is the first).
+- Emit OpenTelemetry GenAI semantic-convention spans from any producer that calls an LLM (the native routing gateway is the first).
 - Provide operational dashboards, alertable conditions, and crash recovery posture that keep the system routing in every failure mode.
 
 ## 3. Non-Goals
@@ -101,7 +101,7 @@ Alloy (sibling collector, :12345 metrics, optional local debug mirror)
 | Backend for metrics | Alloy Prometheus exporter (works today) | Unchanged |
 | Routing intelligence | Manual team orchestration + YAML rule table | YAML + FSM recommendations |
 | Health feed | `run_fitness_analysis` (system-wide spans) | Unchanged |
-| GenAI semconv spans | None emitted anywhere | Future producer (Bifrost gateway is the first) |
+| GenAI semconv spans | None emitted anywhere | Future producer (the native routing gateway is the first) |
 
 ### 4.2 Resource-attribute convention (codified)
 
@@ -127,22 +127,33 @@ The OTel collector has a documented feedback-loop anti-pattern: traces flowing f
 - The **router** reads Redis (not OTel, not the collector) and emits a new span tree, which closes the loop by hitting the write path again.
 - **The OTel collector is never on the read path.** If a future refactor adds a loop here, that refactor must be reverted.
 
-### 4.4 Bifrost gateway operator-config
+### 4.4 Native routing gateway operator-config
 
-The Bifrost gateway (port 8471, separate process; not in any Bodai repo) is the first producer of `gen_ai.*` spans. It uses **OTLP/HTTP** (not the gRPC substrate default), because the gateway's admin UI exposes HTTP exporter settings first.
+> **Updated 2026-11-28.** The Bifrost gateway this section described was
+> retired on 2026-11-27 and is no longer used by the fleet. The native
+> routing service takes the same seat: it becomes the first producer of
+> `gen_ai.*` spans. The attribute table and the OTLP/HTTP transport below
+> carry over unchanged, except that the native gateway's exporter settings
+> are **ours** to configure rather than a third-party admin UI's, so the
+> "operator action" at the end of this section becomes a code-and-config
+> item in `docs/plans/` rather than a UI click. The gateway's `service.name`
+> becomes the native gateway's own name. See
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 3.
+
+The routing gateway (a separate process; not in any Bodai repo) is the first producer of `gen_ai.*` spans. It uses **OTLP/HTTP** (not the gRPC substrate default), because the gateway's exporter settings are HTTP-first.
 
 | Resource attribute | Value |
 |---|---|
-| `service.name` | `bifrost-gateway` |
+| `service.name` | `bifrost-gateway` (to be renamed with the gateway) |
 | `service.namespace` | `bodai` |
 | `telemetry.source.type` | `llm_gateway` |
 | `deployment.environment` | per environment |
 
 OTLP exporter endpoint: `http://localhost:4318/v1/traces` (Akkosha HTTP receiver, see §5.1 for the dual-port binding). Insecure (loopback) on. Format: `OTel GenAI Extension (Recommended)`. No auth headers (loopback). Export timeout 5s.
 
-**Dual protocol, single canonical receiver:** Akosha's OTLP receiver binds **both** `:4317` (gRPC, substrate-default for `*-mcp` servers) and `:4318` (HTTP, used by the Bifrost gateway). Bodai `*-mcp` producers ship gRPC by substrate default; the Bifrost gateway ships HTTP because its admin UI is HTTP-first. Both streams land in the same `HotStore.spans` table. There is no per-message protocol branching downstream.
+**Dual protocol, single canonical receiver:** Akosha's OTLP receiver binds **both** `:4317` (gRPC, substrate-default for `*-mcp` servers) and `:4318` (HTTP, used by the routing gateway). Bodai `*-mcp` producers ship gRPC by substrate default; the routing gateway ships HTTP because its exporter settings are HTTP-first. Both streams land in the same `HotStore.spans` table. There is no per-message protocol branching downstream.
 
-These Bifrost UI values are an operator action; no Bodai-repo code change.
+These gateway exporter values are an operator action; no Bodai-repo code change.
 
 ______________________________________________________________________
 

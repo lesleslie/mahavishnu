@@ -1,9 +1,10 @@
 ---
-status: draft
-role: implementation
+status: complete
+role: superseded
 kind: spec
 date: 2026-10-20
-last_reviewed: 2026-10-28
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-anthropic-baseurl-cutover
 revision: v0.1
 owner: platform-team
@@ -22,6 +23,17 @@ title: "Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1"
 ---
 
 # Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1
+
+> **Retired 2026-11-28.** The Bifrost gateway was shut down on 2026-11-27 and
+> is no longer used by the fleet. The cutover this spec described — "Bifrost
+> paused, Claude Code on direct MiniMax" — is now the **only** state, so the
+> forward direction it planned is retired with the gateway. The recovery
+> direction it protected is what happened: Claude Code was repointed at
+> `https://api.minimax.io/anthropic` with its model slots restored, and the
+> `x-bf-vk` / `x-bf-route` headers were dropped. The requirement that survives
+> — a harness-facing module that writes the base URL and the three model slots
+> — is re-homed into
+> `docs/specs/2026-11-27-native-llm-routing-service-design.md`.
 
 > **TL;DR** — Today (2026-10-20) the Bifrost gateway on this Mac is **paused** because `@maximhq/bifrost`'s native binary is rejected by macOS Gatekeeper (`LC_VERSION_MIN_MACOSX sdk 10.4`, no `LC_BUILD_VERSION`). The cutover plumbing — `scripts/bifrost-ctl`, `scripts/bifrost-toggle-claude-url`, the LaunchAgent plist at `~/Library/LaunchAgents/ai.bifrost.gateway.plist`, and the config template at `config/bifrost/config.template.json` — is in place. Until the upstream `@maximhq/bifrost` ships a build that modern macOS accepts, the *plumbing exists* but the *gateway cannot bind* `127.0.0.1:8471`. Flipping `ANTHROPIC_BASE_URL` is therefore safe in one direction only: **toward Bifrost is a no-op** (the gateway is down, so Claude Code's first API call returns "connection refused" — Claude Code surfaces that to the user rather than silently falling back); the recovery direction back to direct is what we want to keep clean.
 

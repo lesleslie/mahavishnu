@@ -1,10 +1,10 @@
 ---
-status: partial
-role: implementation
+status: complete
+role: superseded
 kind: plan
 date: 2026-10-21
-last_reviewed: 2026-11-10
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-cli-consolidation
 title: "Bifrost CLI Consolidation — one Typer app replacing seven scripts"
 requirements:
@@ -30,6 +30,14 @@ related_plans:
   - docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md
   - docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md
 ---
+
+> **Retired 2026-11-28.** The Bifrost gateway was shut down on 2026-11-27 and
+> is no longer used by the fleet. The remaining Phase 4 work is cancelled with
+> the CLI it consolidated — the surface it consolidated is being deleted, not
+> finished. `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10
+> governs the deletion, and the harness-facing requirements that survive
+> (the model-slot rewrite and the base-URL write) are re-homed into
+> `docs/specs/2026-11-27-native-llm-routing-service-design.md`.
 
 > **Implementation status (verified 2026-11-07).** Phases 1-3 are shipped and
 > Phase 4 is shipped except for one requirement.

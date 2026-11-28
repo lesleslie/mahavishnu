@@ -189,6 +189,17 @@ the field returned the native 1536. Any width a model can serve is
 reachable through the gateway, so the width is decided by the storage
 layer and by admissibility — not by the gateway.
 
+> **Updated 2026-11-28.** The Bifrost gateway was retired on 2026-11-27, so
+> this probe's transport no longer exists. The conclusion carries over
+> unchanged — `dimensions` is a request-side field on OpenAI's own API, and
+> `text-embedding-3-small` / `-large` serve every width the fleet might ask
+> for natively — but the probe itself must be **re-run against
+> `api.openai.com` directly** to re-evidence it. The provider's response is
+> the same either way, because the gateway forwarded the field rather than
+> clamping it. The gateway leg of the embedding chain
+> (`session_buddy/reflection/embeddings.py:_try_openai_gateway`) is deleted
+> with the gateway; the direct leg is the one that survives.
+
 **What 1024 costs.** pgvector stores a float32 `vector` as
 `4 × dimensions + 8` bytes — **4,104** bytes at 1024, **6,152** at 1536,
 **12,300** at 3072 — so 1024 is a third less than 1536 and two thirds
@@ -235,6 +246,13 @@ standard today for three concrete reasons:
    Cohere route has to convert OpenAI's request shape into Cohere's
    (`texts`, `input_type`, `output_dimension`) — a dependency the fleet
    does not have today.
+
+   *(Updated 2026-11-28: the Bifrost gateway was retired on 2026-11-27, so
+   the gateway's request-shape conversion goes with it. The reason Cohere is
+   not the standard today is unchanged — it is still a new provider leg with
+   a new credential, and the shape conversion now has to be written rather
+   than inherited — but the conversion is no longer something the fleet
+   already had for free.)*
 2. **Width control for Cohere is demonstrably unreliable.** Vercel's AI
    Gateway issue #16272 shows `cohere/embed-v4.0` intermittently
    returning 1536 when a narrower width was requested, while the OpenAI
@@ -250,7 +268,7 @@ standard today for three concrete reasons:
 **The trigger.** The model is re-opened when the recall benchmark exists
 and the baseline shows retrieval quality is the binding constraint. Until
 then the standard is what §5 verifies. If the benchmark puts `embed-v4`
-— or `voyage-3-large` at 1024 (retrieval 59.8), if its Bifrost route can
+— or `voyage-3-large` at 1024 (retrieval 59.8), if its provider route can
 be added — materially ahead, the model changes and the corpus is
 re-embedded, which is cheap precisely because the contract carries the
 space id.
@@ -338,6 +356,15 @@ The `llama_cpp` leg sends **no auth header and no `dimensions`**
 (`:391-403`), so pointing it at Bifrost returns `401 virtual_key_required`,
 the probe returns `None`, and the service **silently** selects the mock.
 
+*(Updated 2026-11-28: the Bifrost gateway was retired on 2026-11-27. The
+`llama_cpp` leg points at the local llama-server, which needs no auth
+header, so the `401` half of that sentence no longer applies — but the
+**no `dimensions`** half does, and it is the live blocker: llama.cpp does
+not implement the field (issue #25210 is open), so that leg cannot serve a
+fleet width. The "silently selects the mock" behaviour is unchanged and is
+the reason the mock has to become a startup failure rather than a
+fallback.)*
+
 **Two further blocks sit behind the missing leg**, and they are the reason
 "just add an OpenAI leg" is not a one-line change:
 
@@ -348,6 +375,15 @@ the probe returns `None`, and the service **silently** selects the mock.
   `default_headers`, and Oneiric's own **LLM** adapter already does exactly
   this for Bifrost (`adapters/llm/config.py:61`,
   `adapters/llm/provider.py:113-140`).
+
+  > **Updated 2026-11-28 — this blocker is dissolved.** The Bifrost gateway
+  > was retired on 2026-11-27. The OpenAI embedding leg now talks to
+  > `api.openai.com` directly, and `Authorization: Bearer <provider key>` is
+  > exactly the credential that endpoint wants — so the missing
+  > `default_headers` is no longer a defect but the correct behaviour. The
+  > virtual-key header, and the whole `default_headers` mechanism it needed,
+  > go with the gateway. One of the two blocks on "just add an OpenAI leg"
+  > is gone; the registry-instantiation block below is not.
 - **Neither adapter can be instantiated through the registry.**
   `oneiric/core/lifecycle.py:327-334` calls `factory()` with no arguments;
   `PgvectorAdapter.__init__` and `OpenAIEmbeddingAdapter.__init__` both
@@ -1404,7 +1440,13 @@ status code.**
   **Done on 2026-11-20**: `config_keys.id = 3` (`openai-primary`) now
   reads `["gpt-5.4","gpt-5.4-mini","gpt-5.6-luna","gpt-5.3-codex","text-embedding-3-small","text-embedding-3-large"]`,
   confirmed by reading it back, and the round trip below proves the
-  model is now reachable.
+  model is now reachable. (`gpt-5.4-mini` was dropped from that
+  allowlist on 2026-11-23 — its context window could not hold a
+  Claude Code request.)
+
+  **Current snapshot, 2026-11-25:** the live `openai-primary` allowlist now
+  contains `gpt-6-luna` and `text-embedding-3-large`; the former GPT-5.6 Luna
+  and `text-embedding-3-small` entries above remain a dated 2026-11-20 record.
 
 - [x] **The gateway forwards `dimensions` — verified; keep it that way.**
   Live probe against the local Bifrost, using `text-embedding-3-small`,
