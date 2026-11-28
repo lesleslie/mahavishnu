@@ -3957,13 +3957,24 @@ They are independently shippable and depend on no decision recorded here.
 **A note on the citation auditor.** `scripts/audit_plan_citations.py` is
 repo-scoped, so it reports `missing_path` for every citation into an
 installed third-party package (`pydantic_ai/...`,
-`pydantic_ai_harness/...`, `crow_mcp/...`) and into another fleet repo
-(`session_buddy/...`, `shepherd/...`, `vcs_core/...`). Those are **not**
-errors — they are the auditor's resolution boundary. The paths are correct
-as written and are verified by hand against the installed packages at
-`/Users/les/Projects/mahavishnu/.venv/lib/python3.14/site-packages/` and
-against each repo's own tree. What the auditor *can* check — a path inside
-this repo — it does, and those rows are the ones worth watching.
+`pydantic_ai_harness/...`, `crow_mcp/...`), for a bare path *relative to*
+one of those packages (`openai_provider.py:75-77` with no package prefix),
+and for a fleet repo that is not a sibling checkout (`shepherd/...`,
+`vcs_core/...`, the lowercase `bodai/`). Those are **not** errors — they
+are the auditor's resolution boundary.
+
+The auditor **does** resolve the five sibling repos
+(`crackerjack`, `session-buddy`, `akosha`, `oneiric`, `mcp-common` — see
+`SIBLING_REPOS` at `scripts/audit_plan_citations.py:81` and
+`_SIBLING_ALIASES` at `scripts/audit_plan_citations.py:89`), by either
+directory name or by the package name inside it. So a citation into
+`oneiric/` or `session_buddy/` is machine-checked, not hand-waved: **this
+plan currently has 0 unresolved sibling-repo paths and 0
+`symbol_off_target` findings.** What the auditor cannot check, it still
+gets right by hand — the third-party paths are verified against the
+installed packages at
+`/Users/les/Projects/mahavishnu/.venv/lib/python3.14/site-packages/`, and
+the non-sibling repos against their own trees.
 
 | Tool / command | Expected outcome | Evidence location | Phase |
 |---|---|---|---|
@@ -3993,6 +4004,8 @@ this repo — it does, and those rows are the ones worth watching.
 | `python scripts/regenerate_plan_index.py` | This plan indexed | Repo hygiene | — |
 | `python scripts/audit_doc_frontmatter.py` | Passes, except for peer files another session has in flight | Repo hygiene | — |
 | `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) | — |
+| `docs/decisions/frontmatter-tool-restriction-convention.md` exists | The D5, D6 and D7 answers are recorded **once**, in the decision record — not only inside Phase R's task list, where §6.3's D11-style decisions otherwise live | Phase R task 5 | R |
+| the D10 trigger is written down and reachable | §4.17.4 states the trigger in the form *"the first component that needs a tool-calling loop on a native model path must, in that same change, add `tool_call_id` pairing, widen the MCP signature, and handle `tool_calls` in the response parser"* — so a future author finds it without re-deriving the pairing argument | §6.3's D10; §4.17.4 | — |
 
 ## 9. Risks
 
