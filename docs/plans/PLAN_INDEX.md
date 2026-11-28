@@ -59,13 +59,13 @@ The table below is auto-generated from the stores discovered in this repository.
 | Maintenance | `.claude/commands/workflows/maintenance/` | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | Architecture Decision Records | `docs/adr/` | 24 | 0 | 5 | 0 | 0 | 19 | 0 |
 | Audits | `docs/audits/` | 2 | 0 | 0 | 0 | 0 | 2 | 0 |
-| Repo-local Decisions | `docs/decisions/` | 68 | 1 | 58 | 1 | 1 | 7 | 0 |
+| Repo-local Decisions | `docs/decisions/` | 69 | 1 | 59 | 1 | 1 | 7 | 0 |
 | Workflows | `docs/decisions/workflows/` | 2 | 0 | 2 | 0 | 0 | 0 | 0 |
 | Feature Tracking | `docs/feature-tracking/` | 20 | 0 | 0 | 0 | 0 | 2 | 0 |
 | Follow-up Notes | `docs/followups/` | 31 | 0 | 6 | 2 | 2 | 21 | 0 |
 | Initiatives | `docs/initiatives/` | 18 | 0 | 0 | 0 | 1 | 17 | 0 |
-| Plans & Specifications | `docs/plans/` | 72 | 5 | 23 | 9 | 3 | 32 | 0 |
-| Superpowers Specs | `docs/specs/` | 20 | 7 | 2 | 0 | 1 | 9 | 0 |
+| Plans & Specifications | `docs/plans/` | 74 | 6 | 24 | 6 | 3 | 35 | 0 |
+| Superpowers Specs | `docs/specs/` | 20 | 5 | 4 | 0 | 1 | 10 | 0 |
 | Agents | `mahavishnu/mcp/agents/` | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Skills Catalog | `mahavishnu/mcp/skills_catalog/` | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 
@@ -233,6 +233,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | `active` | `canonical` | `decision` | `pax-harness` | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `active` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
@@ -398,15 +399,17 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
+| [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `draft` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
+| [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-28 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `active` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `implementation` |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `absolute-path-scrub` | Absolute Path Scrub |
 | [`docs/plans/2026-11-23-implementation-workflow-index.md`](2026-11-23-implementation-workflow-index.md) | 2026-11-23 | `complete` | `implementation` |  | `implementation-workflow-index` | Implementation Workflow Index Implementation Plan |
 | [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
-| [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention — Implementation Plan |
+| [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `private-product-doc-relocation` | Private Product Doc Relocation |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-23 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  | `fleet-registry-consolidation` | Fleet Registry Consolidation |
@@ -439,7 +442,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-05-yaml-backed-model-routing.md`](2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `shipped` | `implementation` |  | `yaml-backed-model-routing` | Make `settings/models.yaml` the live source of task-to-model routing |
 | [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `draft` | `implementation` |  | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
 | [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` |  | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
-| [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `partial` | `canonical` |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
+| [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
 | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `partial` | `canonical` |  | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
 | [`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`](2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md) | 2026-11-01 | `complete` | `superseded` |  | `worker-dispatch-trustworthiness` | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol |
 | [`docs/plans/2026-10-31-mcp-substrate-rewire.md`](2026-10-31-mcp-substrate-rewire.md) | 2026-10-31 | `complete` | `canonical` |  | `mcp-substrate-rewire` | Rewire the MCP substrate from the decommissioned service to the live owners |
@@ -447,14 +450,14 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-10-30-task-workflow-backlink.md`](2026-10-30-task-workflow-backlink.md) | 2026-10-30 | `partial` | `implementation` |  | `task-workflow-backlink` | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring |
 | [`docs/plans/2026-10-29-agno-failover-and-gateway-repairs.md`](2026-10-29-agno-failover-and-gateway-repairs.md) | 2026-10-29 | `complete` | `implementation` |  | `agno-failover-gateway` | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key |
 | [`docs/plans/2026-10-29-agno-llm-provider-chain.md`](2026-10-29-agno-llm-provider-chain.md) | 2026-10-29 | `complete` | `implementation` |  | `agno-llm-routing` | Agno LLM provider chain — MiniMax primary, llama-server as fallback |
-| [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `partial` | `canonical` |  | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
+| [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `complete` | `superseded` |  | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
 | [`docs/plans/2026-10-29-bifrost-minimax-anthropic-route.md`](2026-10-29-bifrost-minimax-anthropic-route.md) | 2026-10-29 | `complete` | `implementation` |  | `bifrost-minimax-routing` | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses |
 | [`docs/plans/2026-10-29-demo-surface-sweep.md`](2026-10-29-demo-surface-sweep.md) | 2026-10-29 | `shipped` | `implementation` |  | `demo-surface` | Demo surface sweep — 2026-10-29 |
 | [`docs/plans/2026-10-29-oneiric-resolver-plans.md`](2026-10-29-oneiric-resolver-plans.md) | 2026-10-29 | `complete` | `implementation` |  | `resolver` | Oneiric Resolver — Precedence Contract and Scope Deferrals |
 | [`docs/plans/2026-10-28-registry-root-relative-paths.md`](2026-10-28-registry-root-relative-paths.md) | 2026-10-28 | `complete` | `implementation` |  | `registry-paths` | Registry path disclosure — root-relative paths in `BODAI_REPO_REGISTRY.md` |
 | [`docs/plans/2026-10-27-bodai-producer-span-reporting.md`](2026-10-27-bodai-producer-span-reporting.md) | 2026-10-27 | `complete` | `canonical` |  | `otel-producer-reporting` | Producer Span Reporting — make the heartbeat roster mean something |
 | [`docs/plans/2026-10-27-otel-metrics-service.md`](2026-10-27-otel-metrics-service.md) | 2026-10-27 | `complete` | `implementation` |  | `substrate-otel` | OTLP MetricsService in the Bodai Substrate — Implementation Plan |
-| [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `partial` | `implementation` |  | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
+| [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `complete` | `superseded` |  | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
 | [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` |  | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
 | [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `implementation` |  | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
 | [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `partial` | `canonical` |  | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
@@ -474,12 +477,12 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `draft` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
-| [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `approved` | `implementation` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
+| [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
+| [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `active` | `implementation` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-implementation-workflow-index-design.md`](../../docs/specs/2026-11-23-implementation-workflow-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `implementation-workflow-index` | Implementation Workflow Index — Advisory ranking for active and partial plans |
 | [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `draft` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
-| [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `draft` | `implementation` | `spec` | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
+| [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `complete` | `superseded` | `spec` | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
 | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | 2026-10-20 | `complete` | `canonical` | `spec` | `substrate-otel` | Bodai OTel Substrate — Read Path |
 | [`docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md`](../../docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | 2026-10-19 | `draft` | `canonical` | `spec` | `event-sourced-otel` | Bodai Event-Sourced OTel Architecture |
 | [`docs/specs/2026-10-19-bodai-substrate-otel-v7.md`](../../docs/specs/2026-10-19-bodai-substrate-otel-v7.md) | 2026-10-19 | `complete` | `canonical` | `spec` | `substrate-otel` | Bodai OTel Substrate — v7 |
@@ -566,7 +569,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-23 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-28 | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
 | [`docs/followups/README.md`](../../docs/followups/README.md) | 2026-07-16 | `docs/followups/` index |
@@ -575,21 +578,23 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 | [`docs/specs/event-envelope-spec.md`](../../docs/specs/event-envelope-spec.md) | 2026-04-06 | Event Envelope Specification |
 | [`docs/specs/prometheus-metrics-inventory.md`](../../docs/specs/prometheus-metrics-inventory.md) | 2026-04-06 | Prometheus Metrics Inventory |
 
-### `audit` (2 entries)
+### `audit` (3 entries)
 
 Reports on past work (e.g., plan-audit documents). The audit itself is not a work item.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (79 entries)
+### `decision` (80 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | 2026 11 22 fleet plan execution deferral |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | A reviewer's reply is read only when one block could be the answer |
@@ -670,7 +675,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (219 entries)
+### `plan` (220 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -682,10 +687,10 @@ Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 79 | 6 | 2 | 23 | **115** |
-| `implementation` | 8 | 16 | 6 | 6 | 35 | **71** |
+| `canonical` | 5 | 80 | 4 | 2 | 23 | **114** |
+| `implementation` | 7 | 19 | 5 | 6 | 35 | **72** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 34 | **34** |
-| `superseded` | · | · | · | · | 12 | **12** |
+| `superseded` | · | · | · | · | 16 | **16** |
 
-| **Total** | **13** | **96** | **12** | **8** | **105** | **234** |
+| **Total** | **12** | **100** | **9** | **8** | **109** | **238** |
