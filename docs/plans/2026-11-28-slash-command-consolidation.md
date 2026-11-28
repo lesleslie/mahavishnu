@@ -617,8 +617,7 @@ ______________________________________________________________________
 > reviews and the cj run in the merge gates to get your updates onto
 > main."
 
-**What was run.** The merge pipeline with `--review none
---no-crackerjack --no-push --no-cleanup`: the ensemble review and the
+**What was run.** The merge pipeline with `--review none --no-crackerjack --no-push --no-cleanup`: the ensemble review and the
 quality gate skipped, the push left to the operator, the worktree left
 in place. The fast phase had already been run to completion on the
 earlier tree (18/18 hooks green) and was re-run here; its mdformat
@@ -650,6 +649,27 @@ the operator names them:
 Verification at this point: 523 tests pass across the branch's suites,
 `audit_plan_index.py` and `regenerate_archive_index.py --check` both
 report in sync, and `check_mcp_tool_surface.py` reports no violations.
+
+**How it landed (2026-11-28, later the same day).** The operator chose
+the squash landing without the preparatory merge into the branch. The
+branch was therefore replayed onto local `main` by the squash-merge
+itself, which git resolved cleanly — `git merge-tree --write-tree`
+predicted no conflicts, because the only file both sides had changed
+(the generated `PLAN_INDEX.md`) merged without a conflict marker.
+
+The landing was performed in the **main checkout**, the way the
+pipeline's stage 4 does it: `git merge --squash` there, then a semantic
+commit, so the commit lands on the real `main` branch rather than on a
+detached HEAD. The main checkout's untracked working state (three paths
+belonging to another session) was verified not to collide with anything
+the branch adds, so no stash was needed and it was left untouched.
+
+**Local `main` is now 6 commits ahead of `origin/main`.** The push is
+the operator's.
+
+The branch and its worktree are still in place, so the landing can be
+inspected or reversed: `git revert -m 1 2f327b96` on `main`, or the
+branch is simply still there. Prune with `mahavishnu worktree prune-merged` when it is no longer wanted.
 
 ______________________________________________________________________
 
