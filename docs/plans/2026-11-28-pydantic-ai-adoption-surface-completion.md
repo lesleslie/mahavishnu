@@ -663,25 +663,42 @@ Four consequences worth naming:
 3. **The `context` parameters are dead.** `execute_agent` (`:708`) and
    `chain_agents` (`:791`) accept `context: dict[str, Any]` and never use it;
    both docstrings say "reserved for future use" (`:715`, `:800`).
-4. **The adapter has no live entry point.** `AdapterType.PYDANTIC_AI` appears
-   in **no** `DEFAULT_FALLBACK_CHAINS` entry
-   (`mahavishnu/core/routing.py:138-166` — every chain is AGNO,
-   LLAMAINDEX or PREFECT), and no factory in `mahavishnu/factories.py`
-   builds one. There are exactly **two** non-test constructions of the
-   adapter in the whole repo: the demo CLI
-   (`mahavishnu/cli/demo_cli.py:1417`) and the emit-node dispatcher
-   (`mahavishnu/engines/emit_node_dispatch.py:306`), and the second
-   constructs it with **no model at all** — which is the `:773` bug below,
-   reached by a path that can only be entered if something routes to the
-   `pydantic-ai` engine id, which nothing does. `create_agent`,
-   `execute_agent` and `chain_agents` have **zero non-test callers**; the
-   only callers are `tests/unit/adapters/ai/test_pydantic_ai_adapter.py`.
+4. **The adapter is registered and dispatchable, but nothing routes to it
+   automatically, and the one path that does reach it constructs it with no
+   model.** `PydanticAIAdapter` **is** registered as an engine
+   (`mahavishnu/engines/__init__.py:114-119`), and `emit_pydanticai_node`
+   (`mahavishnu/engines/emit_node_dispatch.py:270`) **is** registered and
+   reachable from the conductor's `emit_node` (`mahavishnu/core/conductor.py:165`,
+   `:243`). So the fleet's own routing plan is right that the adapter is
+   "registered as an engine and dispatchable in the DAG runner". Three
+   qualifications, each checked against the source:
+
+   - **Nothing selects it automatically.** `AdapterType.PYDANTIC_AI` appears
+     in **no** `DEFAULT_FALLBACK_CHAINS` entry
+     (`mahavishnu/core/routing.py:138-166` — every chain is AGNO,
+     LLAMAINDEX or PREFECT), and no factory in `mahavishnu/factories.py`
+     builds one. It is reachable only when a node names the
+     `pydantic_ai` engine id explicitly.
+   - **The one path that reaches it is broken at its first step.**
+     `emit_node_dispatch.py:306` constructs `PydanticAIAdapter()` with **no
+     model**, so the `:773` `AttributeError` fires on the first call —
+     which makes the DAG path real but non-functional, which is worse than
+     either a working path or an absent one.
+   - **The named-agent API has no callers.** `create_agent` (`:628`),
+     `execute_agent` (`:704`) and `chain_agents` (`:787`) have **zero
+     non-test callers**; the only callers are
+     `tests/unit/adapters/ai/test_pydantic_ai_adapter.py`. The live public
+     entry is `execute()` (`:515`), which is the DAG path. So the
+     *per-agent* API — the one D1's "owning agents" reading would build on
+     — is entirely unused.
 
    This matters for the phase list: completing the adapter (Phase J) is
-   **necessary but not sufficient**. A correct adapter that nothing routes
-   to is a better demo, not a live capability. The entry point — a routing
-   entry, an explicit engine selection, or a decision that the adapter stays
-   a demo — is a separate piece of work, and the plan did not have it.
+   **necessary but not sufficient**. Fixing the bugs turns a broken DAG
+   path into a working one, but nothing routes to it and the per-agent
+   API is unused. Phase J therefore needs a fourth item beyond "fix the
+   bugs": a decision about the entry point — a routing entry, an explicit
+   engine selection, or a recorded decision that the adapter stays a
+   demo-only surface.
 
 **Two bugs, both live:**
 
@@ -3059,19 +3076,24 @@ identity.**
 11. Add one test that exercises a real `Agent.run()` against a `TestModel`,
     so the bugs cannot recur unseen.
 12. **Decide the entry point, or say plainly that there is none.** §4.4.8's
-    fourth consequence: `AdapterType.PYDANTIC_AI` is in **no**
+    fourth consequence: the adapter **is** registered as an engine
+    (`mahavishnu/engines/__init__.py:114-119`) and **is** dispatchable
+    through the DAG path (`emit_pydanticai_node`,
+    `mahavishnu/engines/emit_node_dispatch.py:270`, reached from
+    `mahavishnu/core/conductor.py:243`) — but **nothing selects it
+    automatically**: `AdapterType.PYDANTIC_AI` is in no
     `DEFAULT_FALLBACK_CHAINS` entry
-    (`mahavishnu/core/routing.py:138-166`), no factory in
-    `mahavishnu/factories.py` builds one, and the adapter's own
-    `create_agent` / `execute_agent` / `chain_agents` have **zero non-test
-    callers**. The only two non-test constructions in the repo are the demo
-    CLI (`mahavishnu/cli/demo_cli.py:1417`) and the emit-node dispatcher
-    (`mahavishnu/engines/emit_node_dispatch.py:306`), and the second builds
-    the adapter with **no model**, so it can only be reached if something
-    routes to the `pydantic-ai` engine id — which nothing does. Task 10's
-    gate fix makes the path *safe*; it does not make it *reachable*.
+    (`mahavishnu/core/routing.py:138-166`), and the one path that does
+    reach it builds the adapter with **no model**
+    (`emit_node_dispatch.py:306`), so it fails at the first call. Separately,
+    the adapter's per-agent API — `create_agent` (`:628`), `execute_agent`
+    (`:704`), `chain_agents` (`:787`) — has **zero non-test callers**; the
+    live entry is `execute()` (`:515`). Task 10's gate fix makes the path
+    *safe*; tasks 1-2 and 3 make it *work*; neither makes it *selected*,
+    and D1's "owning agents" reading would build on the per-agent API that
+    nothing calls.
     **Task: pick one — add a routing entry, add an explicit engine
-    selection, or record that the adapter is a demo and a library
+    selection, or record that the adapter stays a demo and a library
     reference — and write the answer down.** Do not ship a correct adapter
     that nothing routes to.
 
@@ -4073,11 +4095,11 @@ splits the cost of the two readings of "owns":
 - **Reading (a), the fleet runs agents — GREENFIELD.** The runtime half
   ("load a spec → build an `Agent` → run it → keep per-agent state")
   exists nowhere. `PydanticAIAdapter` has no catalogue, no spec file, no
-  name-keyed identity (only a runtime UUID7), no per-agent state, and —
-  per §4.4.8's fourth consequence — **no live entry point at all**:
-  `AdapterType.PYDANTIC_AI` is in no `DEFAULT_FALLBACK_CHAINS` entry and
-  the adapter's own `create_agent` / `execute_agent` / `chain_agents` have
-  zero non-test callers.
+  name-keyed identity (only a runtime UUID7), and no per-agent state — and
+  per §4.4.8's fourth consequence its **per-agent API is entirely unused**
+  (`create_agent` / `execute_agent` / `chain_agents` have zero non-test
+  callers). What *does* exist is a DAG-dispatchable engine that nothing
+  selects automatically.
 - **Reading (b), the fleet authors agents — MIGRATION on the catalogue
   side, still a build on the runtime side.** The federated, signed
   five-server catalogue and its `AgentCanonicalSchema` are the vehicle;
@@ -4152,7 +4174,7 @@ the non-sibling repos against their own trees.
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria | J |
 | `grep -rn "gen_ai\." mahavishnu/` | Non-zero — the producer half exists | Phase J exit criteria | J |
 | `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` then a pydantic-ai node dispatch | The emit-node path is unreachable — the flag gates the capability, not just the demo CLI | Phase J exit criteria | J |
-| `grep -rn "AdapterType.PYDANTIC_AI" mahavishnu/core/routing.py` | Either non-zero — a routing entry exists — or the entry-point decision records that the adapter stays a demo. Today it is zero, and the adapter has no live caller (§4.4.8 consequence 4) | Phase J exit criteria | J |
+| `grep -rn "AdapterType.PYDANTIC_AI" mahavishnu/core/routing.py` | Either non-zero — a routing entry exists — or the entry-point decision records that the adapter stays a demo. Today it is zero: the adapter is registered and DAG-dispatchable, but nothing selects it automatically (§4.4.8 consequence 4) | Phase J exit criteria | J |
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
 | `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria | L |
 | `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite | M |
