@@ -28,6 +28,7 @@ from dataclasses import asdict
 from pathlib import Path
 import re
 import sys
+import tomllib
 from typing import TYPE_CHECKING, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -263,6 +264,36 @@ def _check(out: Path, document: str, plans: int) -> int:
     return 1
 
 
+def _canonical_repo_name(repo_root: Path) -> str:
+    """The repository's canonical name, independent of the checkout's directory.
+
+    The bundle ids, the blocker resolution and the rendered reasons are
+    all keyed by repository name, and the name is written into the
+    document. So a name taken from the *directory* would make the
+    tracked index depend on where it was generated: a worktree, or a
+    clone under any other name, would render a different document, and
+    ``--check`` would report staleness that no corpus change caused.
+
+    ``pyproject.toml`` carries the name in tracked metadata, and it
+    matches the ecosystem manifest's name for every repository in the
+    fleet. The directory name is the fallback for a checkout with no
+    ``pyproject.toml``.
+    """
+    try:
+        data = tomllib.loads(
+            (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+        )
+    except (OSError, tomllib.TOMLDecodeError):
+        return repo_root.name
+    project = data.get("project")
+    if not isinstance(project, dict):
+        return repo_root.name
+    name = project.get("name")
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    return repo_root.name
+
+
 def _select_repositories(
     args: argparse.Namespace,
 ) -> list[tuple[str, Path]] | None:
@@ -271,7 +302,7 @@ def _select_repositories(
     None means the manifest itself could not be read.
     """
     if not args.all_repos and not args.repos:
-        return [(args.repo_root.name, args.repo_root)]
+        return [(_canonical_repo_name(args.repo_root), args.repo_root)]
 
     manifest = args.manifest
     if not manifest.is_absolute():

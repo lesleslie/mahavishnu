@@ -6,9 +6,9 @@ date: 2026-11-23
 last_reviewed: 2026-11-23
 superseded_by:
 blocks_on: []
-topic: implementation-workflow-index
+topic: execution-index
 related_plans:
-  - docs/specs/2026-11-23-implementation-workflow-index-design.md
+  - docs/specs/2026-11-23-execution-index-design.md
 requirements:
   - id: REQ-PLANEXEC-001
     title: "Corpus inclusion is an explicit function of status, role and kind"
@@ -36,10 +36,10 @@ requirements:
     title: "A fleet-wide blocks_on checker fails loudly on broken targets"
   - id: REQ-PLANEXEC-013
     title: "The fleet deferral is machine-readable, not prose-only"
-title: "Implementation Workflow Index — Advisory ranking for open plans"
+title: "Execution Index Implementation Plan"
 ---
 
-# Implementation Workflow Index Implementation Plan
+# Execution Index Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -49,7 +49,7 @@ title: "Implementation Workflow Index — Advisory ranking for open plans"
 
 **Tech Stack:** Python 3.14, Pydantic v2, Typer, PyYAML, pytest.
 
-**Spec:** `docs/specs/2026-11-23-implementation-workflow-index-design.md` — read it; this plan argues from it and the two travel together.
+**Spec:** `docs/specs/2026-11-23-execution-index-design.md` — read it; this plan argues from it and the two travel together.
 
 ## Implementation status
 

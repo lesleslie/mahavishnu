@@ -9,10 +9,13 @@ same bytes.
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
@@ -27,6 +30,53 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
         cwd=REPO_ROOT,
         check=False,
     )
+
+
+def _checkout_named(directory_name: str, parent: Path) -> Path:
+    """A copy of the repository's corpus, under a chosen directory name.
+
+    Only the corpus and the package metadata are copied: the generator
+    reads the corpus from the repository root it is given, and takes the
+    repository's name from its ``pyproject.toml``.
+
+    The copy carries the same **git remote**, because the plan ids are
+    scoped by it: without one, the ids fall back to a local hash and
+    the document would differ for a reason that has nothing to do with
+    the checkout's name. A repository with no remote falls back on both
+    sides, so the copy needs no git at all in that case.
+    """
+    checkout = parent / directory_name
+    (checkout / "docs").mkdir(parents=True)
+    for corpus_dir in ("plans", "specs"):
+        shutil.copytree(REPO_ROOT / "docs" / corpus_dir, checkout / "docs" / corpus_dir)
+    shutil.copyfile(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
+    remote = subprocess.run(
+        ["git", "remote", "get-url", "origin"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    if remote:
+        subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
+        subprocess.run(
+            ["git", "remote", "add", "origin", remote], cwd=checkout, check=True
+        )
+    return checkout
+
+
+def _load_generator() -> Any:
+    """Import the generator by path -- it lives in scripts/, not the package."""
+    spec = importlib.util.spec_from_file_location("regenerate_execution_index", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["regenerate_execution_index"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+generator = _load_generator()
 
 
 class TestGenerator:
@@ -95,6 +145,58 @@ class TestDeterminism:
         out.write_text(aged, encoding="utf-8")
         result = _run("--check", "--out", str(out))
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+class TestTheRepositoryName:
+    def test_the_tracked_index_is_current_from_any_checkout_name(
+        self, tmp_path: Path
+    ) -> None:
+        """The tracked document must not depend on where it was generated.
+
+        The bundle ids, the blocker resolution and the rendered reasons
+        are all keyed by repository name, and the name is written into
+        the document. A name taken from the checkout's *directory* would
+        make a worktree -- or any clone under another name -- render a
+        different document, and the gate would report staleness that no
+        corpus change caused.
+        """
+        checkout = _checkout_named("some-other-name", tmp_path)
+        out = tmp_path / "rendered.md"
+        result = _run("--out", str(out), "--repo-root", str(checkout))
+        assert result.returncode == 0, result.stdout + result.stderr
+        rendered = out.read_text(encoding="utf-8")
+        # The checkout's directory name is nowhere in the document.
+        assert "some-other-name" not in rendered
+        # And the document is the tracked one, byte for byte.
+        assert _normalize_dates(rendered) == _normalize_dates(
+            TRACKED.read_text(encoding="utf-8")
+        )
+
+    def test_the_repository_name_is_the_package_name(self, tmp_path: Path) -> None:
+        """The name comes from ``pyproject.toml``, not from the directory."""
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        (checkout / "pyproject.toml").write_text(
+            '[project]\nname = "mahavishnu"\n', encoding="utf-8"
+        )
+        assert generator._canonical_repo_name(checkout) == "mahavishnu"
+
+    def test_a_checkout_without_a_pyproject_falls_back_to_its_directory(
+        self, tmp_path: Path
+    ) -> None:
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        assert generator._canonical_repo_name(checkout) == "some-other-name"
+
+    def test_a_malformed_pyproject_falls_back_to_its_directory(
+        self, tmp_path: Path
+    ) -> None:
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        (checkout / "pyproject.toml").write_text(
+            "not = [valid toml\n", encoding="utf-8"
+        )
+        assert generator._canonical_repo_name(checkout) == "some-other-name"
 
 
 class TestTheFleetView:

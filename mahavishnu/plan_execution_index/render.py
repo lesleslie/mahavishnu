@@ -43,7 +43,7 @@ _RELATED: Final[tuple[tuple[str, str], ...]] = (
     ("Archive index", "../archive-index.md"),
     (
         "Design spec",
-        "../specs/2026-11-23-implementation-workflow-index-design.md",
+        "../specs/2026-11-23-execution-index-design.md",
     ),
 )
 

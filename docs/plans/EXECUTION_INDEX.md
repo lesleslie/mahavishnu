@@ -73,4 +73,4 @@ title: "Execution Index — Advisory ranking for open plans"
 
 - [Plan index](PLAN_INDEX.md)
 - [Archive index](../archive-index.md)
-- [Design spec](../specs/2026-11-23-implementation-workflow-index-design.md)
+- [Design spec](../specs/2026-11-23-execution-index-design.md)

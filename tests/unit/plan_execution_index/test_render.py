@@ -129,7 +129,7 @@ class TestTheContent:
         markdown = _render("p1")
         assert "PLAN_INDEX.md" in markdown
         assert "archive-index.md" in markdown
-        assert "implementation-workflow-index-design.md" in markdown
+        assert "execution-index-design.md" in markdown
 
 
 class TestTheTable:

@@ -5,11 +5,11 @@ kind: spec
 date: 2026-11-23
 last_reviewed: 2026-11-23
 superseded_by:
-topic: implementation-workflow-index
-title: "Implementation Workflow Index — Advisory ranking for active and partial plans"
+topic: execution-index
+title: "Execution Index — Advisory ranking for active and partial plans"
 ---
 
-# Implementation Workflow Index — Advisory ranking for active and partial plans
+# Execution Index — Advisory ranking for active and partial plans
 
 > **Revised 2026-11-23 after two independent reviews.** The original draft
 > put the ranking layer in "the Oneiric decision adapter". Both reviews found
@@ -273,7 +273,7 @@ misreading the policy exists to prevent.
 
 This section originally read "tri-state" and listed four states, with no
 state for a target that exists and is still open. The plan
-(`docs/plans/2026-11-23-implementation-workflow-index.md`) implements the
+(`docs/plans/2026-11-23-execution-index.md`) implements the
 five states above, and the two documents travel together.
 
 ## Output shape

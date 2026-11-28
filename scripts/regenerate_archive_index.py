@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import sys
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -239,8 +238,8 @@ def render(rows: list[dict[str, Any]]) -> str:
         "status: active",
         "role: canonical",
         "kind: reference",
-        "date: " + date.today().isoformat(),
-        "last_reviewed: " + date.today().isoformat(),
+        "date: " + datetime.datetime.now(datetime.UTC).date().isoformat(),
+        "last_reviewed: " + datetime.datetime.now(datetime.UTC).date().isoformat(),
         "superseded_by: null",
         "topic: archive-index",
         'title: "Archive Index — every archived document in this repo"',
@@ -301,13 +300,17 @@ def render(rows: list[dict[str, Any]]) -> str:
         "",
         "| Condition | Count |",
         "|---|---|",
-        f"| Archived with `status: {STATUS_REQUIRED_FOR_ARCHIVE}` | "
-        f"{len(governed) - len(gate_violations) - len(missing_gate)} |",
+        (
+            f"| Archived with `status: {STATUS_REQUIRED_FOR_ARCHIVE}` | "
+            f"{len(governed) - len(gate_violations) - len(missing_gate)} |"
+        ),
         f"| Archived with a different status | {len(gate_violations)} |",
         f"| ...of which `draft` | {len(drafts)} |",
         f"| Archived with no `status` field | {len(missing_gate)} |",
-        f"| Carrying a status outside the schema's five-value vocabulary | "
-        f"{len(off_vocabulary)} |",
+        (
+            f"| Carrying a status outside the schema's five-value vocabulary | "
+            f"{len(off_vocabulary)} |"
+        ),
         "",
     ]
     if off_vocabulary:
