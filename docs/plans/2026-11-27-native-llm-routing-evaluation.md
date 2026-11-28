@@ -913,8 +913,7 @@ mis-remember:
   compaction plan's "preserve the cached request prefix" goal.
 
 **The constraint: Pydantic AI has no server mode.** It is a library. The
-pydantic-ai-harness issue tracker records it as `Pydantic AI | No | Library
-only, no server mode`, alongside an open feature request for an
+pydantic-ai-harness issue tracker records it as `Pydantic AI | No | Library only, no server mode`, alongside an open feature request for an
 OpenAI-compatible `/v1/chat/completions` server mode with SSE streaming,
 conversation persistence and tool-call translation.
 
@@ -1054,7 +1053,7 @@ assessment):
   provider implementations and five incompatible dimension regimes (384 / 768
   / 1024 / 256 / probed at runtime). Crackerjack's implementation is a SHA-256
   hash fallback with ONNX explicitly unimplemented. The embeddings config file
-  is dead — no code reads its values — and the `EMBEDING` task category is
+  is dead — no code reads its values — and the `EMBEDDING` task category is
   routed to LLMs, which is a category error.
 - **Six hand-rolled circuit breakers, two retry policies and two dead-letter
   queue stacks** are the second hotspot.

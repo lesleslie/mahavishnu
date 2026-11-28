@@ -310,9 +310,7 @@ def _parse_frontmatter_scalars(block: str) -> dict[str, Any]:
                         if not candidate.startswith((" ", "\t")):
                             break
                         if cand_stripped.startswith("- "):
-                            items.append(
-                                cand_stripped[2:].strip().strip('"').strip("'")
-                            )
+                            items.append(cand_stripped[2:].strip().strip("\"'"))
                             k += 1
                             continue
                         # Indented but not a list item — bail out.
@@ -324,7 +322,7 @@ def _parse_frontmatter_scalars(block: str) -> dict[str, Any]:
             out[key] = None if value in {"null", "~"} else ""
             i += 1
             continue
-        out[key] = value.strip('"').strip("'")
+        out[key] = value.strip("\"'")
         i += 1
     return out
 

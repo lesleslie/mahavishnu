@@ -16,8 +16,11 @@ The 2026-10-13 pre-push consolidation gate (see
 [`2026-10-13-prepushconsolidationgate.md`](2026-10-13-prepushconsolidationgate.md))
 added a stage 4.5 check that holds back stage 5 push when co-located
 worktrees have unmerged WIP or pending commits are not squash-merge-shaped.
-It carries an operator escape hatch
-`/merge-to-main --no-consolidation-gate` for documented hotfix cases.
+It carries an operator escape hatch — the CLI flag
+`python -m mahavishnu.core.merge_to_main --no-consolidation-gate` — for
+documented hotfix cases. (The flag was originally on the
+`/merge-to-main` slash command, retired 2026-11-28; it is deliberately
+not on the `mahavishnu_merge_to_main` MCP tool.)
 
 On 2026-10-14 that escape hatch was used in a context it was not designed
 for: a parallel session held a stash with 3 files targeting the same

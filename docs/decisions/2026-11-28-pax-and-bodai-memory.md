@@ -66,7 +66,7 @@ Two facts constrain the answer:
   at **user scope** in `~/.claude.json` with `alwaysLoad: true`. It is not in
   any repo's `.mcp.json`. Pax does not read `.mcp.json` or Claude's
   marketplace manifests — §4.7.1 already records that MCP servers must be
-  "re-declared outside `.mcp.json`" — so the server has to be mounted
+  "redeclared outside `.mcp.json`" — so the server has to be mounted
   explicitly for a Pax run.
 
 ## Decision rule
@@ -149,7 +149,7 @@ scheduled nowhere — is closed by the same edit that schedules it.
 
 The Pax pilot itself remains a **candidate**, not a decision:
 `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` Phase C carries the
-go/no-go rule, and nothing here pre-empts it. If Pax is not adopted, rules
+go/no-go rule, and nothing here preempts it. If Pax is not adopted, rules
 3 and 4 lapse with it; rules 1, 2 and 5 stand on their own, because they
 are statements about where the fleet's memory lives rather than about which
 harness fronts it.

@@ -280,10 +280,8 @@ def _canonical_repo_name(repo_root: Path) -> str:
     ``pyproject.toml``.
     """
     try:
-        data = tomllib.loads(
-            (repo_root / "pyproject.toml").read_text(encoding="utf-8")
-        )
-    except (OSError, tomllib.TOMLDecodeError):
+        data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    except OSError, tomllib.TOMLDecodeError:
         return repo_root.name
     project = data.get("project")
     if not isinstance(project, dict):

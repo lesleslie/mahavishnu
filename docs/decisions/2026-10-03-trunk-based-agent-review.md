@@ -39,9 +39,10 @@ ephemeral (deleted with their worktree); auto-push is governed by
 
 `MAHAVISHNU_AUTO_MERGE=1` is the default (per user choice; explicitly
 exported in `~/.zshenv`). To disable auto-merge at SessionEnd, set
-`MAHAVISHNU_AUTO_MERGE=0`. The `/merge-to-main` slash command and
-`Skill(skill="merge-to-main", ...)` invocation still work after opt-out
-(explicit user invocation), bypassing the env-var gate.
+`MAHAVISHNU_AUTO_MERGE=0`. The CLI (`python -m mahavishnu.core.merge_to_main`) still works after opt-out (explicit user
+invocation), bypassing the env-var gate. The `/merge-to-main` slash
+command was retired 2026-11-28; the `mahavishnu_merge_to_main` MCP tool
+replaces it, and it never pushes.
 
 Stage summary (per spec §Workflow):
 
@@ -93,7 +94,12 @@ Stage summary (per spec §Workflow):
     point (primary surface for in-session merges).
   - `.claude/commands/merge-to-main.md` — slash command body (manual
     surface; `Skill(skill="merge-to-main", ...)` is the
-    MiniMax-compatible equivalent).
+    MiniMax-compatible equivalent). **Retired 2026-11-28**; the manual
+    surface is now the `mahavishnu_merge_to_main` MCP tool
+    (`mahavishnu/mcp/tools/merge_tools.py`), which works in every harness
+    and never pushes. The CLI (`python -m mahavishnu.core.merge_to_main`)
+    remains the operator's surface for the push and for the flag
+    bypasses.
 - **Local config (REQ-010):**
   `~/.zshenv` exports `MAHAVISHNU_AUTO_MERGE=1` (default-on per user
   choice; `MAHAVISHNU_AUTO_MERGE=0` opt-out).

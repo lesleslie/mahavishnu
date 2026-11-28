@@ -253,12 +253,14 @@ standard today for three concrete reasons:
    a new credential, and the shape conversion now has to be written rather
    than inherited — but the conversion is no longer something the fleet
    already had for free.)*
+
 2. **Width control for Cohere is demonstrably unreliable.** Vercel's AI
    Gateway issue #16272 shows `cohere/embed-v4.0` intermittently
    returning 1536 when a narrower width was requested, while the OpenAI
    control behaves. The fleet cannot adopt a model whose width the
    gateway may silently change — that is exactly the corruption the
    `space_version` contract exists to prevent.
+
 3. Its own numbers are **softly measured**: MTEB for `embed-v4` ranges
    from ~55 to ~66.3 across sources, against 62.3 / 64.6 for the two
    OpenAI models, which come from one vendor evaluation. A 3-point
@@ -384,6 +386,7 @@ fallback.)*
   > virtual-key header, and the whole `default_headers` mechanism it needed,
   > go with the gateway. One of the two blocks on "just add an OpenAI leg"
   > is gone; the registry-instantiation block below is not.
+
 - **Neither adapter can be instantiated through the registry.**
   `oneiric/core/lifecycle.py:327-334` calls `factory()` with no arguments;
   `PgvectorAdapter.__init__` and `OpenAIEmbeddingAdapter.__init__` both

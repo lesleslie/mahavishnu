@@ -508,7 +508,7 @@ Per repo, for all 38:
 Fleet-wide:
 
 - [ ] `mahavishnu/pyproject.toml` — the `msgspec` upper cap (lifted
-      2026-11-28, already in the tree)
+  2026-11-28, already in the tree)
 - [ ] `BODAI_UPGRADE_WATCH.md` — per-repo outcomes
 - [ ] `docs/adr/016-phase-4-streaming-tar-evolution.md` — Phase 4 row
 

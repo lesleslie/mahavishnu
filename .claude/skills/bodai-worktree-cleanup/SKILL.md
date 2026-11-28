@@ -1,5 +1,11 @@
 ---
 name: bodai-worktree-cleanup
+title: Bodai Worktree Cleanup
+owner: Platform Engineering Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8de876c3bd205c4dfb075170
+category: maintenance
 description: >-
   "Scan Bodai repos for stale worktrees and surface a tier-grouped report. Triggers on
   'scan worktrees', 'find stale worktrees', 'audit bodai worktrees', 'list orphaned

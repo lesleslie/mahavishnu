@@ -957,9 +957,9 @@ test then asserted the count and passed.
 
 Two changes close the gap:
 
-* The sibling's commit now lands **inside** the window, after
+- The sibling's commit now lands **inside** the window, after
   `initialize_session` has opened it.
-* The test asserts on **content**: the sibling's row must carry
+- The test asserts on **content**: the sibling's row must carry
   non-empty `work_entries`, and those entries must name the commit the
   test made. The count assertions stay — they still prove the wiring —
   but they no longer stand alone.
@@ -978,10 +978,10 @@ reverted.
 
 Measured against git itself rather than assumed:
 
-* git stores commit timestamps at **whole-second granularity**, so a
+- git stores commit timestamps at **whole-second granularity**, so a
   commit made at real time `c` carries the stored timestamp `floor(c)`;
-* `git log --since` and `--until` are **inclusive** on both ends;
-* the filter compares the **committer** date, not the author date.
+- `git log --since` and `--until` are **inclusive** on both ends;
+- the filter compares the **committer** date, not the author date.
 
 So the comparison the puller performs is `floor(c)` against
 `floor(start)` and `floor(end)`, and because `floor` is monotonic,
@@ -1045,12 +1045,12 @@ at the moment those tests open their DuckDB connection.
 
 Where it goes unset is still open. Ruled out so far:
 
-* `patch.dict` restores what it patches — measured, not assumed
+- `patch.dict` restores what it patches — measured, not assumed
   (`after exit: original`), so the `patch.dict(os.environ, {"HOME": …})`
   in `tests/conftest.py` is not the culprit.
-* There is no `del os.environ["HOME"]`, `os.environ.pop("HOME")` or
+- There is no `del os.environ["HOME"]`, `os.environ.pop("HOME")` or
   `unsetenv` anywhere in `tests/`, `session_buddy/` or `scripts/`.
-* The `clean_environment` fixture in `tests/conftest.py` restores only the
+- The `clean_environment` fixture in `tests/conftest.py` restores only the
   keys it changed, and never clears the environment (§4.27).
 
 The remaining suspect is a *thread* rather than a *statement*: DuckDB
@@ -1065,8 +1065,7 @@ hazard — and it would explain why the symptom appears only in the tests
 that open a DuckDB connection while another thread is mid-write.
 
 **Cluster B — the mermaid toolchain (2 failures).**
-`tests/test_mermaid_renders.py`: `could not find mermaid/dist/mermaid.core.mjs;
-install @mermaid-js/mermaid-cli`. A missing local toolchain, not a code
+`tests/test_mermaid_renders.py`: `could not find mermaid/dist/mermaid.core.mjs; install @mermaid-js/mermaid-cli`. A missing local toolchain, not a code
 defect — the same guard that is already recorded as a worktree hazard.
 
 **Cluster C — `PATH` absent from the safe environment (2 failures).**
@@ -1291,9 +1290,9 @@ caught failures from constructing `ProcessPoolExecutor`. In the actual
 failure mode, construction succeeds and the first task fails when the
 worker is spawned. Two exception shapes are possible:
 
-* `BrokenProcessPool` when the worker cannot start under a sandbox or
+- `BrokenProcessPool` when the worker cannot start under a sandbox or
   spawn policy;
-* a bare `FileNotFoundError(2, "No such file or directory")` when the
+- a bare `FileNotFoundError(2, "No such file or directory")` when the
   child inherits a working directory that was deleted underneath the
   parent and cannot `chdir` into it.
 
@@ -1724,17 +1723,17 @@ alone.
 
 **Gotchas for the next session**
 
-* A `Workflow` audit-and-fix fan-out over the Bifrost surface was
+- A `Workflow` audit-and-fix fan-out over the Bifrost surface was
   **denied** by the classifier: the apply phase authorised edits across
   several shared checkouts without the operator naming the files, and
   the apply prompt overrode its own read-only rule by string
   substitution. Re-author it with an explicit per-file scope and an
   explicit apply prompt. The read-only half of that sweep is done —
   its 21 confirmed findings are listed in §4.33.
-* Another session was working in mahavishnu at the same time, including
+- Another session was working in mahavishnu at the same time, including
   in the Bifrost config. Read `git status` before editing anything
   there.
-* Do not push (push is user-controlled). No `Co-Authored-By:` trailer.
+- Do not push (push is user-controlled). No `Co-Authored-By:` trailer.
 
 ## References
 

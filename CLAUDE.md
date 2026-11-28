@@ -39,7 +39,7 @@ Mahavishnu is repo-centric orchestration infrastructure optimized for the Bodai 
 - **Multi-pool orchestration**: Horizontal scaling across local, delegated, cloud workers
 - **WebSocket infrastructure**: Real-time workflow monitoring
 - **Content ingestion**: Webpages, blogs, books, OpenTelemetry traces
-- **MCP tools**: 178 tools registered on a `full`-profile server (27 inline core + 150 profile-gated + `discover_tools`, across 39 profile-gated groups).
+- **MCP tools**: 180 tools registered on a `full`-profile server (27 inline core + 152 profile-gated + `discover_tools`, across 41 profile-gated groups).
 
 **Product posture**: Internal-first. MCP-first. Control-plane scope.
 
@@ -423,7 +423,7 @@ All MCP tools are registered in `mahavishnu/mcp/tools/` using FastMCP decorators
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): All 39 profile-gated groups + 27 inline core tools + `discover_tools` = 178 registered tools
+- `full` (default): All 41 profile-gated groups + 27 inline core tools + `discover_tools` = 180 registered tools
 - `standard`: Core 12 groups (terminal, pool, worker, messaging, git, session-buddy, coordination, ecosystem, health, capability, ...)
 - `minimal`: Health probes only
 
@@ -431,7 +431,7 @@ Profile configuration is in `mahavishnu/mcp/tools/profiles.py`. A `discover_tool
 
 ## Tool Preferences
 
-This project ships a Mahavishnu control plane with 178 MCP tools (150 profile-gated + 27 inline core) across 39 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
+This project ships a Mahavishnu control plane with 180 MCP tools (152 profile-gated + 27 inline core + `discover_tools`) across 41 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
 
 ### When to use Mahavishnu workers
 
@@ -519,7 +519,7 @@ When you dispatch a task to a Mahavishnu worker, the run continues out-of-band �
 
 Three external surfaces:
 
-- `/mahavishnu:status` slash command — prints the pool list, per-pool health, and recent metrics.
+- `mahavishnu-status` skill — calls `mahavishnu_pool_list`, `mahavishnu_pool_health` and `mahavishnu_mcp_get_metrics` to print the pool list, per-pool health, and recent metrics.
 - MCP log file at `~/.mahavishnu/logs/mcp.log` — tail it for structured events from every worker call.
 - WebSocket subscriber on port `8690` — channels `workflow:{workflow_id}`, `pool:{pool_id}`, `worker:{worker_id}`, and `global` (see [WebSocket Real-Time Architecture](#websocket-real-time-architecture) for the broadcast methods).
 
@@ -799,6 +799,8 @@ Mahavishnu-specific guidance:
   - `mahavishnu/mcp/tools/worker_tools.py` - Worker orchestration (8 tools)
   - `mahavishnu/mcp/tools/repository_messaging_tools.py` - Inter-repo messaging (7 tools)
   - `mahavishnu/mcp/tools/otel_tools.py` - OpenTelemetry trace ingestion (4 tools)
+  - `mahavishnu/mcp/tools/bodai_activity_tools.py` - Event-bus activity (1 tool)
+  - `mahavishnu/mcp/tools/merge_tools.py` - Trunk-based merge cycle (1 tool)
   - `mahavishnu/mcp/tools/session_buddy_tools.py` - Session-Buddy integration (7 tools)
 
 #### Unregistered tool modules
@@ -817,7 +819,7 @@ surface of 178, with 35 names advertised that no longer exist (`worker_execute`
 for `worker_run_with_settle`, `otel_ingest_trace` for
 `ingest_otel_traces`, `list_primitives` for `list_primitives_tool`,
 and so on) and 58 live tools missing from it entirely. It now holds
-exactly the 178 served names, and
+exactly the 180 served names, and
 `scripts/check_mcp_tool_surface.py` keeps it that way: the script
 checks the fleet's `tools/list` for empty descriptions, duplicate bare
 names, registry drift and parameter-signature drift, and
@@ -1045,17 +1047,25 @@ plans and specs do not land under `docs/superpowers/`. See
 
 # Merge workflow
 
-The `/merge-to-main` slash command, the `agent-merge-on-end.py` SessionEnd
-hook, and the `mahavishnu.core.merge_to_main` orchestration module all
-live in this repo. The pre-push consolidation gate (stage 4.5) also
-lives here — see
+The `mahavishnu_merge_to_main` MCP tool, the `agent-merge-on-end.py`
+SessionEnd hook, and the `mahavishnu.core.merge_to_main` orchestration
+module all live in this repo. The pre-push consolidation gate (stage 4.5)
+also lives here — see
 `docs/decisions/2026-10-13-prepushconsolidationgate.md`. Other 5
 core repos (akosha, session-buddy, crackerjack, oneiric, mcp-common)
 inherit the convention without per-repo edits — their workers run
 inside mahavishnu's orchestration.
 
-See `docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`
-and `docs/decisions/2026-10-03-trunk-based-agent-review.md`.
+The MCP tool has **no push parameter at all**: the `user_id` the
+`@require_mcp_auth` gate reads is caller-supplied, so the permission
+documents the capability rather than authorising it — and a parameter any
+caller could flip would not be a mitigation. Pushing lives only on the
+operator-authorised paths — the SessionEnd hook under
+`MAHAVISHNU_AUTO_MERGE=1`, and the CLI
+(`python -m mahavishnu.core.merge_to_main`).
+
+See `docs/decisions/2026-10-03-trunk-based-agent-review.md`
+and `docs/decisions/2026-10-13-prepushconsolidationgate.md`.
 
 <!-- atlas:start -->
 

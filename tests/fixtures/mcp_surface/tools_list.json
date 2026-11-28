@@ -633,6 +633,11 @@
           "signature": "name:\"string\"*"
         },
         {
+          "description": "Show recent cross-component Bodai activity.\n\nReads the **newest** envelopes on the Oneiric EventBridge stream\nand groups them by the component that published them\n(Mahavishnu, Akosha, Crackerjack), so a caller can see what the\necosystem has been doing recently in one view.",
+          "name": "mahavishnu_get_bodai_status",
+          "signature": "count:\"integer\"|source:null|user_id:null"
+        },
+        {
           "description": "List envelopes for a trace.",
           "name": "mahavishnu_get_capability_result",
           "signature": "trace_id:\"string\"*"
@@ -738,7 +743,7 @@
           "signature": "lexical_weight:\"number\"|limit:\"integer\"|min_score:\"number\"|query:\"string\"*|repository:null|semantic_weight:\"number\""
         },
         {
-          "description": "Index codebase structure for better context in Session Buddy.\n\nDelegates to ``mahavishnu.core.code_index.indexer.index_repo``,\nwhich is the real cross-repo push path — it parses the repo,\nupserts the code graph to Session-Buddy via\n``store_code_graph_from_mahavishnu``, and falls back to a local\nfilesystem queue if Session-Buddy is unavailable.",
+          "description": "Index codebase structure for better context in Session Buddy.\n\nDelegates to ``mahavishnu.core.code_index.indexer.index_repo``,\nwhich is the real cross-repo push path — it parses the repo,\nupserts the code graph to Session-Buddy via\n``store_code_graph_from_mahavishnu``, and falls back to a local\nfilesystem queue if Session-Buddy is unavailable.\n\nreq: REQ-GREENBASE-005 — the deprecation WARNING is gone (this\nfleet keeps no deprecation policy), but the tool itself stays: it\nis the only MCP-exposed path to ``index_repo``, and ``code_index``\nis a Python package, not an MCP tool group. Deleting the tool\nwould silently remove the capability from the MCP surface.",
           "name": "mahavishnu_index_code_graph",
           "signature": "project_path:\"string\"*|user_id:null"
         },
@@ -938,6 +943,11 @@
           "signature": "health_path:\"string\"|host:\"string\"|port:\"integer\"|service_name:\"string\"*|timeout:\"integer\"|use_tls:\"boolean\""
         },
         {
+          "description": "Run the trunk-based merge cycle for one worktree, minus the push.\n\nREVIEW → GATE → SQUASH → CONSOLIDATION GATE → (push) → CLEANUP.\n\nStage 2 dispatches the 3-agent ensemble review and aggregates the\nverdicts. Stage 3 runs the crackerjack quality gate\n(``crackerjack run -v -f``; never ``-p``). Stage 4 squash-merges\nthe worktree's branch onto the base branch. Stage 4.5 is the\npre-push consolidation gate: it checks co-located worktrees for\nunmerged WIP and holds the push back when it finds any. Stage 6\nprunes the merged worktree.\n\n**This tool never pushes to ``origin/main``, and it never skips a\ncheck.** The push stays on the human-authorised paths — the\nSessionEnd hook under ``MAHAVISHNU_AUTO_MERGE=1``, and the CLI\n(``python -m mahavishnu.core.merge_to_main``). The review, the\nquality gate and the consolidation gate are not parameters here\neither: the identity the auth gate reads is caller-supplied, so\nit documents the capability rather than authorising it, and a\nparameter any caller could flip would not be a mitigation.",
+          "name": "mahavishnu_merge_to_main",
+          "signature": "base:null|branch:null|no_cleanup:\"boolean\"|user_id:null|worktree_root:\"string\"*"
+        },
+        {
           "description": "Notify other repositories about changes in a repository.",
           "name": "mahavishnu_notify_repository_changes",
           "signature": "changes:\"array\"*|repo_path:\"string\"*"
@@ -1038,7 +1048,7 @@
           "signature": "pool_ids:null"
         },
         {
-          "description": "Load-balanced single-task dispatch across registered worker pools.\n\nPlan v3 Phase 2m — Demo Track. Routes one ad-hoc task to the\nbest-fit pool via the configured selector. Mirrors the documented\nprimary entry point in ``.claude/agents/mahavishnu-specialist.md``\nand ``skills_catalog/pool-route.md``.\n\nAnti-bug guard (memory rule ``mahavishnu-dispatch-prompt-mangling``):\nImplementation MUST call ``await pool_manager.route_task(...)``\ndirectly. Do NOT wrap the prompt in a shell (``sh -lc``) — that\nre-introduces the prompt-mangling bug.\n\nADR 014 (Honcho/ACL composition contract): ``caller_pool_allowlist``\nis set server-side via ``PoolManager``, not exposed to wire callers.\nThe ``caller_kind`` parameter is for QUOTA ATTRIBUTION only (which\nClientKind bucket the dispatch counts against).",
+          "description": "Load-balanced single-task dispatch across registered worker pools.\n\nPlan v3 Phase 2m — Demo Track. Routes one ad-hoc task to the\nbest-fit pool via the configured selector. Mirrors the documented\nprimary entry point in ``.claude/agents/mahavishnu-specialist.md``\nand ``skills_catalog/pool-route.md``.\n\nAnti-bug guard (memory rule ``mahavishnu-dispatch-prompt-mangling``):\nImplementation MUST call ``await pool_manager.route_task(...)``\ndirectly. Do NOT wrap the prompt in a shell (``sh -lc``) — that\nre-introduces the prompt-mangling bug.\n\nADR 014 (Honcho/ACL composition contract): ``caller_pool_allowlist``\nis set server-side via ``PoolManager``, not exposed to wire callers.\nThe ``caller_kind`` parameter is for QUOTA ATTRIBUTION only (which\nClientKind bucket the dispatch counts against).\n\nLiveness: a dispatch can outlast the MCP client's idle window. The\ninjected ``ctx`` carries the client's progress token, and a\nheartbeat reports liveness while the dispatch runs, so the client's\nidle timer is reset instead of aborting a healthy call. The\nparameter is excluded from the tool schema and is ``None`` for\ndirect (non-MCP) calls, which run unchanged.",
           "name": "mahavishnu_pool_route_execute",
           "signature": "auto_spawn:null|caller_kind:\"string\"|idempotency:null|parent_session_id:null|pool_affinity:null|pool_selector:\"string\"|prompt:\"string\"*|timeout:null|worktree:null"
         },
@@ -1293,7 +1303,7 @@
           "signature": "description:\"string\"|severity:\"string\"|title:\"string\""
         },
         {
-          "description": "Trigger a durable workflow execution through a named adapter\n(prefect, llamaindex, agno). Use for multi-step orchestrations that\nspan repos or need durable state across hours or days.\n\nWorkflows run as durable Prefect flows, Agno agent loops, or\nLlamaIndex RAG pipelines depending on `adapter`.\n\nFor ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —\nit's lighter weight and goes through the pool manager. Use\n`mahavishnu_trigger_workflow` when you need durable orchestration, scheduled\nexecution, or cross-adapter composition.\n\n**Adapter selection:**\n- `prefect` — durable flows with retries, scheduling, observability\n  (best for production workflows)\n- `llamaindex` — RAG pipelines, document ingestion, semantic search\n- `agno` — agent loops, multi-step reasoning, tool use\n\nReturns a `workflow_id` immediately (C-NEW-5: fire-and-forget).\nPoll `mahavishnu_get_workflow_status(workflow_id=...)` for results.",
+          "description": "Trigger a durable workflow execution through a named adapter\n(prefect, llamaindex, agno, worker). Use for multi-step orchestrations\nthat span repos or need durable state across hours or days.\n\nWorkflows run as durable Prefect flows, Agno agent loops, or\nLlamaIndex RAG pipelines depending on `adapter`.\n\nFor ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —\nit's lighter weight and goes through the pool manager. Use\n`mahavishnu_trigger_workflow` when you need durable orchestration, scheduled\nexecution, or cross-adapter composition.\n\n**Adapter selection:**\n- `prefect` — durable flows with retries, scheduling, observability\n  (best for production workflows)\n- `llamaindex` — RAG pipelines, document ingestion, semantic search\n- `agno` — agent loops, multi-step reasoning, tool use\n- `worker` — one-shot agent CLIs (Claude Code, Qwen, Codex)\n\nReturns a `workflow_id` immediately (C-NEW-5: fire-and-forget).\nPoll `mahavishnu_get_workflow_status(workflow_id=...)` for results.\n\n**Changed in 2.0.0** (the request contract is narrower; the\nworkflow itself is not):\n\n- `params` is an *allowlisted* bag. The caller's dict no longer\n  reaches the top level of the task an adapter reads — only the\n  keys the adapters use (`query`, `index_id`, `top_k`,\n  `file_types`, `exclude_patterns`, `id`, `focus`, `standards`,\n  `target`, `scope`) and the `prompt` do. `output_type`,\n  `system_prompt`, `tools` and `workflow_name` are dropped:\n  they select the agent's behaviour, and a caller must not\n  reach them.\n- `task_type` is capped at 100 characters.\n- A `target` must be repo-relative and free of `..` segments.\n  An absolute path reaches any file the host can read.\n- `task_type` must be one the adapter implements. `llamaindex`\n  implements `ingest`, `query` and `ingest_and_query`; asking\n  it for anything else is an error, not a task it runs quietly\n  some other way. `prefect` and `agno` have a default branch\n  and accept any task type.\n- `adapter=\"worker\"` now works, and spawns the agent CLIs\n  directly.\n- `timeout` is the whole-execution deadline. It is not\n  capped: a workflow that spans hours or days can say so. A\n  negative value is refused. `0` means *unbounded*, the same\n  as omitting the parameter — the deadline is only set when\n  the caller named a positive one.",
           "name": "mahavishnu_trigger_workflow",
           "signature": "adapter:\"string\"*|params:null|repos:null|tag:null|task_type:\"string\"*|timeout:null|user_id:null"
         },

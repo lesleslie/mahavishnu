@@ -29,8 +29,7 @@ manifest are not Bodai components and carry no adapters):
 | Registered adapters whose class is not `*Adapter` | 4 |
 
 Ten directories named `adapters/` across the fleet, meaning at least five
-different things: per-language backends (`crackerjack/adapters/{ai,kotlin,
-python,swift,web}`), template and asset generators
+different things: per-language backends (`crackerjack/adapters/{ai,kotlin, python,swift,web}`), template and asset generators
 (`fastblocks/adapters/{templates,icons,fonts,…}`), schema models
 (`splashstand/adapters/schemas`), storage abstractions
 (`session_buddy/adapters/`), and a mahavishnu-local terminal family

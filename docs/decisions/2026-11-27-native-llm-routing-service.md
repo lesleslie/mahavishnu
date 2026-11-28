@@ -35,164 +35,164 @@ record the deployment shape, which remains open — see §6.
 
 ## Decision rule
 
-1. **The semantic cache is not carried forward natively.** Its hit rate never
-   topped 2%. `mahavishnu/bifrost/cache_headers.py` and
-   `mahavishnu/bifrost/cache_eviction.py` are retired with it.
+01. **The semantic cache is not carried forward natively.** Its hit rate never
+    topped 2%. `mahavishnu/bifrost/cache_headers.py` and
+    `mahavishnu/bifrost/cache_eviction.py` are retired with it.
 
-   Two corrections to the framing this record inherited, established by a
-   fleet-wide inventory on 2026-11-27:
+    Two corrections to the framing this record inherited, established by a
+    fleet-wide inventory on 2026-11-27:
 
-   - The cache is a **Bifrost-side plugin**, not a Mahavishnu component, and
-     no repo in the fleet sends the cache headers on any live request path.
-     `cache_mode` defaults to `"off"`.
-   - It is **Redis on 6379, not Weaviate on 6380**. The template's
-     `vector_store` block is `{"type": "redis", "addr": "localhost:6379"}`;
-     `weaviate` appears nowhere in the repository.
+    - The cache is a **Bifrost-side plugin**, not a Mahavishnu component, and
+      no repo in the fleet sends the cache headers on any live request path.
+      `cache_mode` defaults to `"off"`.
+    - It is **Redis on 6379, not Weaviate on 6380**. The template's
+      `vector_store` block is `{"type": "redis", "addr": "localhost:6379"}`;
+      `weaviate` appears nowhere in the repository.
 
-   One implicit dependency survives and needs its own handling:
-   session-buddy's embedding leg relies on the gateway-side plugin
-   configuration for `text-embedding-3-large` at 768 dimensions, so removing
-   Bifrost sends that leg to `api.openai.com` at full price.
+    One implicit dependency survives and needs its own handling:
+    session-buddy's embedding leg relies on the gateway-side plugin
+    configuration for `text-embedding-3-large` at 768 dimensions, so removing
+    Bifrost sends that leg to `api.openai.com` at full price.
 
-   This also retires REQ-MCP-008 in
-   `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` ("MCP
-   servers share Bifrost semantic cache for internal LLM egress"), which
-   assumed the cache was carried forward.
+    This also retires REQ-MCP-008 in
+    `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` ("MCP
+    servers share Bifrost semantic cache for internal LLM egress"), which
+    assumed the cache was carried forward.
 
-2. **The complexity router becomes part of the native routing service, using
-   Jev to determine complexity.** This preserves the capability Bifrost
-   provided while dropping the specific implementation that failed: Bifrost's
-   `session-affinity` engine overrode the routing policy in ways its own
-   decision record documents, and a native implementation has no equivalent of
-   a session binding that silently outranks the routing rules.
+02. **The complexity router becomes part of the native routing service, using
+    Jev to determine complexity.** This preserves the capability Bifrost
+    provided while dropping the specific implementation that failed: Bifrost's
+    `session-affinity` engine overrode the routing policy in ways its own
+    decision record documents, and a native implementation has no equivalent of
+    a session binding that silently outranks the routing rules.
 
-   The decision adapter's transport assumption changes with this, and the
-   category's fate is settled by rule 9 below: the `decision` category is
-   **superseded**, not revisited. The 2026-11-07 amendment to
-   `docs/plans/2026-10-14-decision-adapter-category.md` had rescoped Task 1 to
-   a single adapter reaching Jev **through Bifrost** (`/v1/decisions`); that
-   amendment is moot because Pydantic AI now supplies the model-selection
-   layer directly (rule 9).
+    The decision adapter's transport assumption changes with this, and the
+    category's fate is settled by rule 9 below: the `decision` category is
+    **superseded**, not revisited. The 2026-11-07 amendment to
+    `docs/plans/2026-10-14-decision-adapter-category.md` had rescoped Task 1 to
+    a single adapter reaching Jev **through Bifrost** (`/v1/decisions`); that
+    amendment is moot because Pydantic AI now supplies the model-selection
+    layer directly (rule 9).
 
-3. **The native routing service is the default gateway for all harnesses**,
-   including Claude Code and other subscription-backed clients. The reasons are:
+03. **The native routing service is the default gateway for all harnesses**,
+    including Claude Code and other subscription-backed clients. The reasons are:
 
-   - **Automatic provider failover.** When the primary provider's credits are
-     exhausted, the request moves to another provider without the harness
-     knowing. This is the primary use case.
-   - **Modality routing.** Images and other specialised payloads can be routed
-     to models specialised for them.
-   - **Harness-agnostic model selection.** One configuration decides what
-     Claude Code, Codex and the fleet's own services all use. This is the
-     duplication the exercise exists to remove; a gateway that serves only
-     Bodai's internal traffic does not address it.
+    - **Automatic provider failover.** When the primary provider's credits are
+      exhausted, the request moves to another provider without the harness
+      knowing. This is the primary use case.
+    - **Modality routing.** Images and other specialised payloads can be routed
+      to models specialised for them.
+    - **Harness-agnostic model selection.** One configuration decides what
+      Claude Code, Codex and the fleet's own services all use. This is the
+      duplication the exercise exists to remove; a gateway that serves only
+      Bodai's internal traffic does not address it.
 
-   A consequence is that the gateway sits in the critical path of every coding
-   session. It must therefore be a small standalone process with a
-   narrow failure surface, not embedded in Mahavishnu's pool machinery and MCP
-   server registration.
+    A consequence is that the gateway sits in the critical path of every coding
+    session. It must therefore be a small standalone process with a
+    narrow failure surface, not embedded in Mahavishnu's pool machinery and MCP
+    server registration.
 
-4. **The configuration authority moves to the package, with local overrides in
-   XDG.** The `settings/` directory moves from each repo's project root into
-   the package, shipped via the wheel's `artifacts` mechanism — the same
-   mechanism that already carries `oneiric/schemas/*.md`. The shipped tree
-   carries defaults only. Local overrides live at
-   `~/.config/{project}/local.yaml`.
+04. **The configuration authority moves to the package, with local overrides in
+    XDG.** The `settings/` directory moves from each repo's project root into
+    the package, shipped via the wheel's `artifacts` mechanism — the same
+    mechanism that already carries `oneiric/schemas/*.md`. The shipped tree
+    carries defaults only. Local overrides live at
+    `~/.config/{project}/local.yaml`.
 
-   This closes a real gap: neither Oneiric nor Mahavishnu currently ships its
-   `settings/` directory in the wheel. The installed Oneiric in `.venv` has no
-   `settings/` tree, and `oneiric/core/build_settings.py:62` resolves
-   `package_root` to the repo checkout under an editable install, masking the
-   gap.
+    This closes a real gap: neither Oneiric nor Mahavishnu currently ships its
+    `settings/` directory in the wheel. The installed Oneiric in `.venv` has no
+    `settings/` tree, and `oneiric/core/build_settings.py:62` resolves
+    `package_root` to the repo checkout under an editable install, masking the
+    gap.
 
-5. **`settings/local.yaml` is dropped** from the shipped tree. Once the
-   package carries the defaults, a second override layer inside
-   read-only package data is strictly redundant with the XDG `local.yaml`,
-   which sits at higher precedence. The capability it uniquely provided —
-   per-checkout overrides, which a worktree could carry — moves to the
-   environment-variable layer, which is already present and already outranks
-   both.
+05. **`settings/local.yaml` is dropped** from the shipped tree. Once the
+    package carries the defaults, a second override layer inside
+    read-only package data is strictly redundant with the XDG `local.yaml`,
+    which sits at higher precedence. The capability it uniquely provided —
+    per-checkout overrides, which a worktree could carry — moves to the
+    environment-variable layer, which is already present and already outranks
+    both.
 
-   **Reaffirmed by the operator on 2026-11-27**: two `local.yaml` files are
-   too confusing to keep. The XDG copy is the only one.
+    **Reaffirmed by the operator on 2026-11-27**: two `local.yaml` files are
+    too confusing to keep. The XDG copy is the only one.
 
-   The drop is a **merge, not a deletion**, and the merge is bounded. The
-   project copy's unique keys — `learning`, `goal_teams`, `server_name`,
-   `integrations`, `bifrost`, `llamaindex_embed_batch_size`,
-   `llamaindex_embed_max_retries` — must be moved into the XDG copy or into
-   the shipped defaults; `bifrost` dies with the gateway. The two files
-   overlap on `terminal` and `adapters`, and because the XDG copy already
-   shadows the project copy there, **nothing is lost by dropping the
-   project copy on those two blocks**.
+    The drop is a **merge, not a deletion**, and the merge is bounded. The
+    project copy's unique keys — `learning`, `goal_teams`, `server_name`,
+    `integrations`, `bifrost`, `llamaindex_embed_batch_size`,
+    `llamaindex_embed_max_retries` — must be moved into the XDG copy or into
+    the shipped defaults; `bifrost` dies with the gateway. The two files
+    overlap on `terminal` and `adapters`, and because the XDG copy already
+    shadows the project copy there, **nothing is lost by dropping the
+    project copy on those two blocks**.
 
-6. **The deployment shape is Oneiric-owned routing library plus a Oneiric-owned
-   standalone gateway process**, with Mahavishnu operating the shared fleet
-   instance rather than being its only host. This is Option B of §12 of the
-   evaluation, settled on 2026-11-27. The reason is recorded here because it
-   determines the answer to a question that was asked: **session-buddy does
-   not depend on Mahavishnu — it depends on Oneiric.** Its
-   `LLMManager._build_chain()` already builds Oneiric's `FallbackChain` and
-   imports Oneiric's `BifrostLLMRouter`. A replacement that lands in Oneiric
-   is therefore inherited by session-buddy standalone with no new dependency
-   and no Mahavishnu in the path.
+06. **The deployment shape is Oneiric-owned routing library plus a Oneiric-owned
+    standalone gateway process**, with Mahavishnu operating the shared fleet
+    instance rather than being its only host. This is Option B of §12 of the
+    evaluation, settled on 2026-11-27. The reason is recorded here because it
+    determines the answer to a question that was asked: **session-buddy does
+    not depend on Mahavishnu — it depends on Oneiric.** Its
+    `LLMManager._build_chain()` already builds Oneiric's `FallbackChain` and
+    imports Oneiric's `BifrostLLMRouter`. A replacement that lands in Oneiric
+    is therefore inherited by session-buddy standalone with no new dependency
+    and no Mahavishnu in the path.
 
-   Option A (library only) was rejected because external harnesses cannot
-   point at an in-process library, which leaves the duplication this exercise
-   exists to remove. Option C (Mahavishnu as sole host) was rejected because a
-   consumer that does not run Mahavishnu would have no gateway at all,
-   answering the question by removing the capability rather than relocating
-   it.
+    Option A (library only) was rejected because external harnesses cannot
+    point at an in-process library, which leaves the duplication this exercise
+    exists to remove. Option C (Mahavishnu as sole host) was rejected because a
+    consumer that does not run Mahavishnu would have no gateway at all,
+    answering the question by removing the capability rather than relocating
+    it.
 
-7. **An LLM provider catalogue needs a single home.** `settings/models.yaml`
-   currently exists in Mahavishnu only. For the settings move to serve as the
-   configuration authority, the catalogue needs a canonical location. Oneiric
-   is the candidate: every consumer already depends on it, and it already owns
-   the `ProviderConfig` schema and the `LLMSettings` loader.
+07. **An LLM provider catalogue needs a single home.** `settings/models.yaml`
+    currently exists in Mahavishnu only. For the settings move to serve as the
+    configuration authority, the catalogue needs a canonical location. Oneiric
+    is the candidate: every consumer already depends on it, and it already owns
+    the `ProviderConfig` schema and the `LLMSettings` loader.
 
-   This cannot land before the loader is fixed: `LLMSettings.from_yaml` has no
-   production caller, and it cannot consume the operator file today because
-   `ProviderConfig` is `extra="forbid"` while the `runpod_public` block
-   carries `endpoint_id_env` and `base_url_template`.
+    This cannot land before the loader is fixed: `LLMSettings.from_yaml` has no
+    production caller, and it cannot consume the operator file today because
+    `ProviderConfig` is `extra="forbid"` while the `runpod_public` block
+    carries `endpoint_id_env` and `base_url_template`.
 
-8. **Headroom is evaluated separately and is not part of the routing scope.**
-   It is a content-compression layer, not a router, and every other project
-   integrates it alongside a gateway rather than in place of one. It is the
-   only remaining candidate for a token-reduction goal now that the semantic
-   cache is dropped, but it is a distinct decision from the routing service.
+08. **Headroom is evaluated separately and is not part of the routing scope.**
+    It is a content-compression layer, not a router, and every other project
+    integrates it alongside a gateway rather than in place of one. It is the
+    only remaining candidate for a token-reduction goal now that the semantic
+    cache is dropped, but it is a distinct decision from the routing service.
 
-9. **Pydantic AI's `SelectModel` capability, with `typesafe:jev-latest`,
-   supplies the model-selection *seam*.** This is Option D of §12 of the
-   evaluation, settled on 2026-11-27.
+09. **Pydantic AI's `SelectModel` capability, with `typesafe:jev-latest`,
+    supplies the model-selection *seam*.** This is Option D of §12 of the
+    evaluation, settled on 2026-11-27.
 
-   `SelectModel` supplies the seam, not the taxonomy and not the mapping: it
-   holds one `ModelSelector` callable, evaluated before each logical model
-   request step, and `ModelSelectionContext` carries `prompt`, `messages`,
-   `usage` and `retry` — but no category and no category→model table. Both
-   of those are ours. The classifier is settled separately, in rule 12.
+    `SelectModel` supplies the seam, not the taxonomy and not the mapping: it
+    holds one `ModelSelector` callable, evaluated before each logical model
+    request step, and `ModelSelectionContext` carries `prompt`, `messages`,
+    `usage` and `retry` — but no category and no category→model table. Both
+    of those are ours. The classifier is settled separately, in rule 12.
 
-   The `decision` category is **superseded, not implemented**. The category
-   was planned on 2026-10-14 and never built: `oneiric/adapters/decision/`
-   does not exist, `bootstrap.py` registers no `decision` entry, and the
-   plan's checkboxes read 73 unchecked and 0 checked. What now ships upstream
-   is the same capability with the same provider: `SelectModel` lives in core
-   `pydantic_ai.capabilities.select_model` and exposes `SelectModel`,
-   `ModelSelector` and `ModelSelectionContext`. The fleet's installed
-   `pydantic-ai-slim` is 2.68.0, so **the classifier needs no new
-   dependency**; the Jev provider does require the `typesafe` extra, which
-   the base install does not carry.
+    The `decision` category is **superseded, not implemented**. The category
+    was planned on 2026-10-14 and never built: `oneiric/adapters/decision/`
+    does not exist, `bootstrap.py` registers no `decision` entry, and the
+    plan's checkboxes read 73 unchecked and 0 checked. What now ships upstream
+    is the same capability with the same provider: `SelectModel` lives in core
+    `pydantic_ai.capabilities.select_model` and exposes `SelectModel`,
+    `ModelSelector` and `ModelSelectionContext`. The fleet's installed
+    `pydantic-ai-slim` is 2.68.0, so **the classifier needs no new
+    dependency**; the Jev provider does require the `typesafe` extra, which
+    the base install does not carry.
 
-   `SelectModel` and `ModelFallback` compose rather than conflict — the
-   `ModelFallback` docstring states that its chain "is the model selected for
-   the step followed by this capability's models, so it composes with an
-   agent-level model and with `SelectModel` rather than replacing them". The
-   classifier picks the model; `ModelFallback` carries the provider chain
-   behind it. No hand-written chain state is needed, and no mechanism can
-   outrank the policy.
+    `SelectModel` and `ModelFallback` compose rather than conflict — the
+    `ModelFallback` docstring states that its chain "is the model selected for
+    the step followed by this capability's models, so it composes with an
+    agent-level model and with `SelectModel` rather than replacing them". The
+    classifier picks the model; `ModelFallback` carries the provider chain
+    behind it. No hand-written chain state is needed, and no mechanism can
+    outrank the policy.
 
-   `docs/decisions/2026-10-14-decision-adapter-category.md` remains the
-   authority for the typed contract. Its transport assumption, and the
-   2026-11-07 amendment to the plan that made it Bifrost-based, are both
-   superseded by this rule.
+    `docs/decisions/2026-10-14-decision-adapter-category.md` remains the
+    authority for the typed contract. Its transport assumption, and the
+    2026-11-07 amendment to the plan that made it Bifrost-based, are both
+    superseded by this rule.
 
 10. **Bifrost and its supporting code are deleted outright**, with no
     compatibility window and no second routing path running alongside.
@@ -326,7 +326,7 @@ Settled on 2026-11-27:
 One thing remains open:
 
 - **The cutover ordering**, which needs the per-repo sequence that follows
-   from §10.3.
+  from §10.3.
 
 A concurrent session evaluated Pydantic AI adoption across the fleet in
 parallel; its assessment is [m#11539] and its half is folded into §11 above.

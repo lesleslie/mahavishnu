@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_PATH = REPO_ROOT / ".claude" / "skills" / "security-finding-gate" / "SKILL.md"
 AGENT_PATH = REPO_ROOT / ".claude" / "agents" / "api-security-specialist.md"
 WORKFLOW_PATH = (
-    REPO_ROOT / ".claude" / "commands" / "workflows" / "multi-stage-code-review.md"
+    REPO_ROOT / ".claude" / "skills" / "multi-stage-code-review" / "SKILL.md"
 )
 
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)

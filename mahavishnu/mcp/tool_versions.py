@@ -175,6 +175,10 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_pycharm_list_problems": "1.0.0",
     # Webhook replay tool (webhook_tools.py)
     "mahavishnu_webhook_replay_tool": "1.0.0",
+    # Event-bus activity tool (bodai_activity_tools.py)
+    "mahavishnu_get_bodai_status": "1.0.0",
+    # Merge-pipeline tool (merge_tools.py)
+    "mahavishnu_merge_to_main": "1.0.0",
     # Capability resolver/planner/executor tools (capability_tools.py)
     "mahavishnu_execute_capability": "1.0.0",
     "mahavishnu_list_capabilities": "1.0.0",

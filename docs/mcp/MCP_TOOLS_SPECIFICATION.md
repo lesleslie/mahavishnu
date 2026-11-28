@@ -4,10 +4,10 @@
 
 ## Overview
 
-Mahavishnu's MCP server exposes **178 tools** on the `full` profile, split across two layers:
+Mahavishnu's MCP server exposes **180 tools** on the `full` profile, split across two layers:
 
 - **27 inline core tools** registered in `mahavishnu/mcp/server_core.py` (always loaded)
-- **150 profile-gated tools** registered across 39 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
+- **152 profile-gated tools** registered across 41 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
 
 This document is **hand-maintained** — there is no generator script behind it, so the
 counts below drift when tools are added or removed. See `mahavishnu/mcp/tools/__init__.py`
@@ -18,7 +18,7 @@ for the planned `scripts/check_mcp_tool_surface.py` guard that would catch the d
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): all 178 tools loaded
+- `full` (default): all 180 tools loaded
 - `standard`: core 11 groups (terminal, pool, worker, messaging, git, session-buddy, ecosystem, health, capability, ...)
 - `minimal`: health probes only
 
@@ -1441,7 +1441,82 @@ path of the Markdown report it wrote.
 **Description:** Fetch a persisted evaluation run: its record, its case
 results, and its scores.
 
-### 27. Jot Type Reference
+### 27. Event Bus & Merge Pipeline
+
+_2 tool(s)_
+
+#### `mahavishnu_get_bodai_status`
+
+**Signature:** `async def mahavishnu_get_bodai_status(count: Annotated[int, Field(ge=1)], source: str | None, user_id: str | None)`
+
+**Source:** `mahavishnu/mcp/tools/bodai_activity_tools.py:232`
+
+**Description:** Show recent cross-component Bodai activity.
+
+Reads the **newest** envelopes on the Oneiric EventBridge stream and
+groups them by the component that published them (Mahavishnu, Akosha,
+Crackerjack), so a caller can see what the ecosystem has been doing
+recently in one view.
+
+- `count` — how many of the most recent envelopes to read. Must be at
+  least 1. Default 100.
+- `source` — when given, keep only the envelopes published by this
+  source.
+
+Returns the activity grouped by source. `bus_reachable` is `False` when
+the bus could not be read — an empty result with that flag is not an
+error, it means "no activity to show right now".
+
+**Auth:** requires `user_id` with `READ_EVENT_BUS` permission.
+
+#### `mahavishnu_merge_to_main`
+
+**Signature:** `async def mahavishnu_merge_to_main(worktree_root: str, branch: str | None, no_cleanup: bool, base: str | None, user_id: str | None)`
+
+**Source:** `mahavishnu/mcp/tools/merge_tools.py:373`
+
+**Description:** Run the trunk-based merge cycle for one worktree, minus
+the push.
+
+REVIEW → GATE → SQUASH → CONSOLIDATION GATE → (push) → CLEANUP. Stage 2
+dispatches the 3-agent ensemble review, stage 3 runs the crackerjack
+quality gate (`crackerjack run -v -f`; never `-p`), stage 4 squash-merges
+the worktree's branch onto the base branch, stage 4.5 is the pre-push
+consolidation gate, and stage 6 prunes the merged worktree.
+
+- `worktree_root` — absolute path to the worktree holding the branch to
+  merge.
+- `branch` — the ephemeral branch to merge. Defaults to the worktree's
+  current branch.
+- `no_cleanup` — skip stage 6. The only bypass on the surface, and the
+  harmless kind: it can only leave the merged worktree and its branch in
+  place.
+- `base` — override the rebase base. Defaults to `origin/main` when the
+  remote exists, else `main`.
+
+**This tool never pushes to `origin/main`, and it never skips a check.**
+The push stays on the human-authorised paths — the SessionEnd hook under
+`MAHAVISHNU_AUTO_MERGE=1`, and the CLI (`python -m mahavishnu.core.merge_to_main`).
+The review, the quality gate and the consolidation gate have no argument
+here either: the identity the auth gate reads is caller-supplied, so it
+documents the capability rather than authorising it, and a parameter any
+caller could flip would not be a mitigation.
+
+Returns the pipeline's exit code, each stage's outcome, and whether the
+push was skipped. `exit_code` is 0 on success, 1-5 for the pipeline's
+own failures (1 review, 2 crackerjack, 3 rebase conflict, 4 push
+divergence, 5 cleanup), and -1 when the pipeline raised — the message is
+in `error`. A stage an earlier failure kept from running reports
+`"not_reached"`, the push reports `"skipped"` on every path, and the
+consolidation gate reports `"held_back"` when it held the push back
+(which still exits 0, because the squash landed).
+
+**Auth:** requires `user_id` with `EXECUTE_MERGE_PIPELINE` permission.
+The identity is caller-supplied, so this permission documents the
+capability rather than authorising it — which is why the push is not
+reachable from here at all.
+
+### 28. Jot Type Reference
 
 This section is not a tool category — it documents the shapes returned by
 the Jot drain tools (which live under the parent category's broader

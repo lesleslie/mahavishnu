@@ -43,7 +43,7 @@ yes — the drift gate is invoked by
 `tests/integration/test_ci_gates.py::TestCIGates::test_audit_doc_drift_gate`
 against the live tree, and the security finding gate is referenced by
 `.claude/agents/api-security-specialist.md` and
-`.claude/commands/workflows/multi-stage-code-review.md`.
+`.claude/skills/multi-stage-code-review/SKILL.md`.
 
 ## Trigger path
 

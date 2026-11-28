@@ -66,6 +66,13 @@ ensure the orchestration is real — at least two distinct tool invocations
 or a multi-step bash sequence, not a single `mcp__x__y` call with
 surrounding prose.
 
+**Required pattern for methodology:** a file that carries a *methodology*
+rather than an orchestration — a playbook the model follows, with no tool
+calls of its own — is not a slash command either. It is a skill. There is
+no MCP tool that can hold it: a tool is a callable function with a schema,
+a playbook is a narrative. See the audit correction below, which records
+the case this rule originally missed.
+
 **Discovery surface:** when a user wants a tool to be discoverable,
 write a skill (auto-triggered context, cross-harness where supported),
 not a slash command. Skills are the cross-harness layer that complements
@@ -102,6 +109,85 @@ plus the multi-call mahavishnu workflows in
 `mahavishnu/commands/mahavishnu-status.md`, the verbose toggles, and
 the full `workflows/` tree) all bundle ≥2 distinct tool calls and
 remain.
+
+## Audit correction (2026-11-28)
+
+The 2026-10-09 fleet audit above was **wrong about the mahavishnu
+`workflows/` tree**, and the error changed what the rule said.
+
+**What the audit claimed.** The remaining files — "the multi-call
+mahavishnu workflows in `mahavishnu/.claude/commands/{bodai-status,merge-to-main,run}.md`,
+`mahavishnu/commands/mahavishnu-status.md`, the verbose toggles, and the
+full `workflows/` tree" — "all bundle ≥2 distinct tool calls and remain."
+
+**What the tree actually contained.** All eighteen files under
+`.claude/commands/workflows/` contain **zero** tool references — no
+`mcp__`, no `Workflow(`, no `Bash`. They are methodology playbooks:
+*When to use / Workflow / Output / Approval*. The audit classified them as
+orchestrations because they lived in a directory of commands, not because
+anyone counted their tool calls.
+
+**Why the rule did not cover them.** The rule has two cases — 1:1 wrapper
+(delete it) and genuine orchestration (keep it). A playbook fits neither.
+It is not a wrapper, because there is no MCP tool it wraps; and it is not
+an orchestration, because it invokes nothing. The rule's own logic had no
+answer for it, and the audit papered over the gap by asserting a
+tool-call count that was never true.
+
+**The third case.** A file carrying methodology rather than orchestration
+is a **skill**. Claude Code already surfaces `.claude/commands/**` as
+skills, so the playbooks were double-exposed; moving them to
+`.claude/skills/<slug>/SKILL.md` makes the declared home match how they
+actually behave, and preserves every invocation name.
+
+**The layout has to be flat, and that is not obvious.** Claude Code's
+project skill loader reads `.claude/skills/*/SKILL.md` and **nothing
+deeper**. A nested layout — `.claude/skills/workflows/<category>/<slug>/SKILL.md`
+— leaves every playbook on disk and absent from the catalogue: a silent
+capability loss. The first attempt at this move used the nested layout
+and was corrected after a live `claude -p` session listed zero
+`workflows:*` skills. The playbooks now sit **one level** under
+`.claude/skills/`, with the full invocation name in the `name:`
+frontmatter field so no invocation name changes. A test pins the depth,
+because a future reshuffle would fail the same way — quietly.
+
+**The fleet state after the correction.** The Bodai core six now hold
+**zero** slash commands:
+
+| Capability | Before | After |
+|---|---|---|
+| Cross-component activity | `.claude/commands/bodai-status.md` (a Python program in markdown) | `mahavishnu_get_bodai_status` MCP tool + a `bodai-status` skill |
+| Merge cycle | `.claude/commands/merge-to-main.md` (documentation over a module) | `mahavishnu_merge_to_main` MCP tool + the SessionEnd hook |
+| Jot lifecycle | `.claude/commands/jot.md` (10 CLI wrappers) | the fifteen `mahavishnu_jot_*` MCP tools + a `jot` skill |
+| 18 methodology playbooks | `.claude/commands/workflows/**` | `.claude/skills/<slug>/SKILL.md` (flat, one level — same invocation names) |
+
+The `*-mcp` integration servers keep their command files. Verified: they
+are genuine multi-call orchestrations — `css-mcp/commands/css-audit-project.md`
+declares three `allowed-tools` and has a conditional fallback branch — so
+they satisfy the rule as written.
+
+**Two live defects found along the way.** The audit checked whether files
+existed, not whether they were *true*:
+
+1. `crackerjack_list_slash_commands` advertised `/crackerjack: run`,
+   `/crackerjack: status` and `/crackerjack: init` after all three were
+   deleted in `31326eec`. An agent following that catalogue would invoke
+   commands that do not exist. The fix replaces the hardcoded catalogue
+   with a live enumeration of the served tool surface. **It lives in the
+   `crackerjack` repository**, on that repo's branch
+   `fix/phantom-slash-command-catalogue` — it is not part of the
+   mahavishnu change, and until it merges the phantom catalogue is still
+   what `crackerjack` serves.
+2. `.claude/skills/mahavishnu-status/SKILL.md` pointed at
+   `.claude/commands/mahavishnu-status.md`, a path that never existed,
+   and instructed the agent to invoke a `/mahavishnu:status` slash command
+   that was never registered. The skill now names the MCP tools it was
+   standing in for.
+
+**The rule that survives.** A command file must either orchestrate real
+tool calls, or carry methodology. The first earns the file; the second
+earns a skill. A file that does neither is a wrapper, and a wrapper's
+capability already exists somewhere else — find it, or write it.
 
 ## Future additions
 

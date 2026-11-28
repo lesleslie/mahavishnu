@@ -177,7 +177,7 @@ def run_repo(name: str, repo_path: Path, out_dir: Path, timeout_s: int) -> RepoR
     return result
 
 
-def acquire_lock() -> "fcntl.flock":
+def acquire_lock() -> fcntl.flock:
     """Take the fleet-wide lock. Released by the kernel if we die."""
     handle = LOCK_PATH.open("w")
     try:

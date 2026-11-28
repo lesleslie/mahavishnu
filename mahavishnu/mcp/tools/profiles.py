@@ -34,6 +34,7 @@ from mcp_common.tools import ToolProfile
 from ..bootstrap import (
     _register_agents_tools,
     _register_audit_health_tools,
+    _register_bodai_activity_tools,
     _register_budget_tools,
     _register_capability_tools,
     _register_clone_tools,
@@ -46,6 +47,7 @@ from ..bootstrap import (
     _register_goal_team_tools,
     _register_health_tools,
     _register_kv_tools,
+    _register_merge_tools,
     _register_openhands_tools,
     _register_otel_tools,
     _register_plan_tools,
@@ -160,6 +162,18 @@ FULL_REGISTRATIONS: list[str] = STANDARD_REGISTRATIONS + [
     "mahavishnu_jot_delete",
     "mahavishnu_jot_retry",
     "mahavishnu_jot_resurface",
+    # Event-bus activity tool (2026-11-28 plan). One tool —
+    # ``mahavishnu_get_bodai_status`` — reads the Oneiric EventBridge
+    # stream and groups the envelopes by publishing source. It replaced a
+    # Python program that was embedded in a slash-command markdown file,
+    # which no MCP client could call.
+    "_register_bodai_activity_tools",
+    # Merge-pipeline tool (2026-11-28 plan). One tool —
+    # ``mahavishnu_merge_to_main`` — runs the trunk-based merge cycle. It
+    # has no push parameter and no way to skip a check, because the RBAC
+    # gate resolves the caller's identity from a caller-controlled
+    # argument: it documents the capability rather than authorising it.
+    "_register_merge_tools",
 ]
 
 # Note: ``register_worktree_tools`` is async and conditionally registered
@@ -224,6 +238,17 @@ REGISTRATION_MAP: dict[str, Callable] = {
     "_register_ecosystem_state_tools": lambda s: _register_ecosystem_state_tools(
         s._mhv_server
     ),
+    # Event-bus activity tool (2026-11-28 plan). Reads the Oneiric
+    # EventBridge stream and groups envelopes by publishing source. See
+    # ``_register_bodai_activity_tools`` in ``bootstrap.py`` and
+    # ``mahavishnu.mcp.tools.bodai_activity_tools``.
+    "_register_bodai_activity_tools": lambda s: _register_bodai_activity_tools(
+        s._mhv_server
+    ),
+    # Merge-pipeline tool (2026-11-28 plan). See
+    # ``_register_merge_tools`` in ``bootstrap.py`` and
+    # ``mahavishnu.mcp.tools.merge_tools``.
+    "_register_merge_tools": lambda s: _register_merge_tools(s._mhv_server),
     # C1 follow-up (2026-10-04) — self-hosted KV for the plan_index
     # periodic-rebuild lock store. See ``_register_kv_tools`` in
     # ``bootstrap.py`` and ``mahavishnu.mcp.tools.kv_tools``. Always-on

@@ -141,7 +141,7 @@ def test_profile_registration_counts_are_canonical() -> None:
 
     These are the numbers quoted across the MCP docs and the tool-count
     summaries; a drift here means a profile silently changed its exposed
-    surface. MINIMAL 4 / STANDARD 17 / FULL 39.
+    surface. MINIMAL 4 / STANDARD 17 / FULL 41.
 
     The counts drifted once before this test was accurate: the
     self-hosted KV group joined MINIMAL and the capability group was
@@ -150,10 +150,14 @@ def test_profile_registration_counts_are_canonical() -> None:
     until the eval group landed. The pin and
     ``docs/architecture/MEMORY_ARCHITECTURE.md`` now quote the same
     numbers again.
+
+    FULL went 39 → 41 on 2026-11-28 when the event-bus activity group and
+    the merge-pipeline group landed — the two capabilities that used to
+    exist only as Claude Code slash commands.
     """
     assert len(MINIMAL_REGISTRATIONS) == 4
     assert len(STANDARD_REGISTRATIONS) == 17
-    assert len(FULL_REGISTRATIONS) == 39
+    assert len(FULL_REGISTRATIONS) == 41
 
 
 # =============================================================================

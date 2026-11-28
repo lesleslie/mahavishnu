@@ -4,7 +4,7 @@ role: canonical
 kind: spec
 date: 2026-10-19
 last_reviewed: 2026-11-22
-superseded_by: null
+superseded_by:
 blocks_on: []
 topic: substrate-otel
 title: "Bodai OTel Substrate — v7"
@@ -69,11 +69,11 @@ review:
 > `OtelTraceIngester` poller was gated behind
 > `otel.receiver.trace_ingester_poller`, which ships `false` in
 > `settings/akosha.yaml:193`.
-**Date:** 2026-10-19
-**Stage:** Sub-spec A; companion to `2026-10-19-bodai-event-sourced-otel-architecture.md` (sub-spec B).
-**Repos in scope:** `oneiric` (substrate), `akosha` (receiver, DLQ, heartbeat watcher, canary, retention sweep), `mcp-common` (bridge release).
+> **Date:** 2026-10-19
+> **Stage:** Sub-spec A; companion to `2026-10-19-bodai-event-sourced-otel-architecture.md` (sub-spec B).
+> **Repos in scope:** `oneiric` (substrate), `akosha` (receiver, DLQ, heartbeat watcher, canary, retention sweep), `mcp-common` (bridge release).
 
----
+______________________________________________________________________
 
 ## 1. Why this exists
 
@@ -129,7 +129,7 @@ deferred FSM or projection machinery into the v7 scope.
 - Not adding claud/qwen collector pipeline mirroring in v3. **Reclassified as non-goal for v3.**
 - Not a Crackerjack or bifrost-mcp change.
 
----
+______________________________________________________________________
 
 ## 4. Architecture
 
@@ -165,7 +165,7 @@ deferred FSM or projection machinery into the v7 scope.
 
 The substrate lives in oneiric. Akkosha's receiver writes through the substrate abstraction. Lifecycle order: `HotStore.initialize()` → `OTLPReceiver.start()` → MCP tool registration.
 
----
+______________________________________________________________________
 
 ## 5. Substrate placement — oneiric
 
@@ -319,6 +319,7 @@ The script distinguishes two failure modes, which matters: a **FAIL** means a po
 The v6 footer attributed the pin to `mahavishnu/uv.lock`. That was wrong — ADR 017 makes *oneiric* the substrate, so oneiric's lock governs. Corrected here.
 
 **Audit pins:**
+
 - `CREATE TABLE … (…, received_at_unix_nano BIGINT NOT NULL DEFAULT (CAST(epoch_ms(now()) * 1e6 AS BIGINT)))` resolves, and the DEFAULT actually fires at INSERT ✓
 - `CONSTRAINT uq_span_identity UNIQUE (trace_id, span_id)` (inline in CREATE TABLE) is present as a `UNIQUE` constraint over those two columns ✓ — **asserted on `(constraint_type, constraint_column_names)`, never on the name**: DuckDB normalises the declared `uq_span_identity` to `spans_substrate_trace_id_span_id_key` (§1.1). Any code that queries `duckdb_constraints()` by `uq_span_identity` will find nothing.
 - All four `CREATE INDEX … ON spans_substrate(…, received_at_unix_nano DESC)` resolve ✓
@@ -326,7 +327,8 @@ The v6 footer attributed the pin to `mahavishnu/uv.lock`. That was wrong — ADR
 - `INSERT INTO spans_substrate (…) ON CONFLICT (trace_id, span_id) DO NOTHING` resolves against the inline CONSTRAINT, and a replayed `(trace_id, span_id)` is a genuine no-op (row count unchanged) ✓ — **AMENDED 2026-10-23 (PR-A3).** This pin is true but tests the wrong thing. It replays a *composite* collision, which the inline CONSTRAINT does catch, so it passes while the span_id-only collision the composite key exists to survive raises `ConstraintException` (see the DEFECT note in §5.1). The shipped statement is UNTARGETED `ON CONFLICT DO NOTHING`, which honours the PK and the composite constraint alike; verified on the pinned 2.0.0.dev build that it no-ops a span_id-only collision and still raises on NOT NULL.
 - `result.rowcount` (DuckDB Python cursor contract) returns the affected-row count for DML ✓ — **version-sensitive**: this returned `-1` on 1.5.6. The §8.2 sweep body's rowcount check is only correct because oneiric currently pins 2.0.0-dev. If oneiric ever downgrades, the sweep must not trust `rowcount`.
 - `COPY (SELECT … FROM spans_substrate WHERE received_at_unix_nano < ?)` to an inline path writes a real file ✓; `TO ?` (parameterized) is still rejected — now `InvalidInputException`, previously `INTERNAL Error: Unsupported parameter type for filename`. §8.2 swap-inlines the target path with strict-path validation (see §8.2 v6 change).
-```
+
+````
 
 ### 5.2 Substrate-access path
 
@@ -342,7 +344,7 @@ class HotStore(DuckdbHotStore):
         # INSERT INTO spans_substrate (...) VALUES (...) ...
         # ON CONFLICT (trace_id, span_id) DO NOTHING RETURNING span_id
         ...
-```
+````
 
 No `akosha/migrations/versions/...` writes against `spans_substrate`. ADR 017's canonical-home claim holds.
 
@@ -373,7 +375,7 @@ Two tables in this design are **`akosha-local`, not substrate-managed**:
 
 Documented as deliberate asymmetry. ADR 017's "substrate is the single source of truth for telemetry data" holds for `spans_substrate` and `conversations` only.
 
----
+______________________________________________________________________
 
 ## 6. `OTLPReceiver` — implementation interface
 
@@ -726,7 +728,7 @@ PR-A0b (or whichever PR ships the bridge release) extends `setup_telemetry()`'s 
 
 After this refresh, Akosha's outgoing spans carry the same namespace other `*-mcp` servers use, which means the §13.2 validator's "allowlisted for the fleet" set does NOT need an `akosha`-specific carve-out.
 
----
+______________________________________________________________________
 
 ## 7. Receiver internals
 
@@ -754,6 +756,7 @@ class HotStore(DuckdbHotStore):
 
 Prometheus counters, on the **:8682 `/metrics` route** (v8 — the
 `:9464` listener is not a thing; see the note below):
+
 - `akosha_otlp_spans_received_total` (counter — spans accepted off the wire, before validation)
 - `akosha_otlp_spans_inserted_total` (counter — rows written to `spans_substrate`)
 - `akosha_otlp_spans_deduped_total` (counter — spans skipped because the span_id was already present)
@@ -810,7 +813,7 @@ def pre_validate(self, span: dict) -> RowValidationError | None:
 
 That's the complete chain. Future fields added in this list (NOT to extend `...etc.` — that was v2's error).
 
----
+______________________________________________________________________
 
 ## 8. Partial-batch INSERT semantics
 
@@ -825,6 +828,7 @@ RETURNING span_id;
 The dedup constraint spans **both** `trace_id` and `span_id`. v2's `ON CONFLICT (span_id)` alone was wrong — cross-producer `(same span_id, different trace_id)` pairs would silently drop spans (OTel scope violation). v3's composite UNIQUE INDEX `uq_span_identity (trace_id, span_id)` is added by PR-0a.
 
 Per-batch outcome semantics:
+
 - `dedup`: rowcount == 0, all matched existing identity → no retry needed.
 - `partial`: rowcount < supplied, mixed → no retry needed.
 - `err`: integrity error or similar (NOT NULL violation caught by per-row validation, so this only fires on `attributes` JSON malformedness) → retry per §6 retry constants → if still failing after `MAX_RETRIES`, drop to DLQ with `reason="max_retries_exceeded"`.
@@ -1063,7 +1067,7 @@ ALERT spans_substrate_row_count_high
 
 `spans_substrate_max_rows` defaults to `10_000_000`; sweeps in §8.2 keep us below unless ingestion rate climbs. §11.1.6 runbook: "check `spans_substrate` row count vs `sweep_last_completed_unix_nano` — if row count growing AND sweep is current, lower `retention_days` or raise `archival_target`. If sweep is stale, see §11.1.7."
 
----
+______________________________________________________________________
 
 ## 9. OTel attribute normalization
 
@@ -1126,7 +1130,7 @@ def test_normalize_attributes_assigns():
 
 This is a one-line dict comprehension in `_handle_batch`; doesn't change the column contract; explicitly defends against SDK version drift or non-conformant producers.
 
----
+______________________________________________________________________
 
 ## 10. `service.namespace` migration
 
@@ -1170,7 +1174,7 @@ def test_consumer_sweep_returns_zero_pre_merge():
     ...
 ```
 
----
+______________________________________________________________________
 
 ## 11. Heartbeat-watcher hooks
 
@@ -1364,6 +1368,7 @@ an `endpoint`. The receiver's metrics ride the MCP server's own
    than the shell. The retention cutoff is
    `now - spans_substrate.retention_days`, and it filters on
    `received_at_unix_nano` (the receiver's clock — §15's cardinal rule):
+
    - `mcp__akosha__spans_summary` with `cutoff_unix_nano` set to the
      cutoff boundary returns the count of rows that fall OUTSIDE the
      retention window.
@@ -1548,10 +1553,12 @@ never fire — a silently dead alert, which is worse than no alert. The
 P0-C staleness rule covers the case the P0-D rule was for.
 
 PromQL notes:
+
 - `time()` returns Unix seconds; `time() * 1e9` is Unix nanoseconds. v4 had `time_ns()`, which PromQL doesn't define; the alert would have been syntactically invalid in strict parsers and surfaced a parse error.
 - The LHS is the Prometheus gauge name (every Prometheus alert MUST address scraped metric names; referencing Python `CanaryState.last_canary_success_unix_nano` would evaluate `null > 90e9`, never firing). v8 removed the bridge, so the gauge is set by the emitter at write time rather than copied at scrape time — the value is the same, but it is now fresh by construction instead of fresh by polling.
 
 P0-C catches:
+
 - `INSERT` path regressions (the §6.2 try/except would have hidden a silently-failing batch).
 - `start()` succeeded but `_handle_batch` doesn't (e.g., a span class renamed without aliasing, JSON serializer accidentally returns `None` for `attributes`).
 - **Serializer regressions** — this is the class the canary's full-path design exists for. The `ArrayValue` defect (2026-10-23) broke `_proto_to_dict` for array-valued attributes; 223 Export RPCs failed and every producer's batch was dropped while `/health` stayed green. A canary that shortcut into the INSERT would not have noticed.
@@ -1653,7 +1660,7 @@ The empty-roster case (no entries → the §11 P0-A `Empty roster = P0` check fi
 
 (Note: cross-component `services:` lists for orchestration now share this single YAML, instead of being scattered across `mahavishnu/settings/mahavishnu.yaml` and each `*-mcp` repo's settings.yaml. PR-A5's CLAUDE.md note for operators.)
 
----
+______________________________________________________________________
 
 ### 11.4b The producer side — what "reporting" means (v10, 2026-10-28)
 
@@ -1732,7 +1739,7 @@ to find:
    the sampler — and the second replaced the first, so the exporter was
    attached to a provider nobody used and akosha exported nothing at all.
 
----
+______________________________________________________________________
 
 ## 12. `opentelemetry-proto` install discipline
 
@@ -1747,7 +1754,7 @@ into `[project.dependencies]` still matters, because the receiver imports
 the package directly and a direct import behind a transitive dependency
 breaks the moment the exporter's own dependency set moves.
 
----
+______________________________________________________________________
 
 ## 13. Stage-A PR execution order
 
@@ -1947,8 +1954,7 @@ failure and roll back. A single point-in-time `lsof` sweep is not a valid
 producer census — it missed bifrost entirely on the second pass. Do not assume
 either outcome.
 
-**Rollback:** reverts `config.alloy` to `:4317`/`:4318` (`brew services restart
-grafana-alloy`), restores the `~/.zshrc` exports, and stops the receiver. Rows
+**Rollback:** reverts `config.alloy` to `:4317`/`:4318` (`brew services restart grafana-alloy`), restores the `~/.zshrc` exports, and stops the receiver. Rows
 already written to `spans_substrate` stay readable — the port number is not part
 of the storage path.
 
@@ -1982,6 +1988,7 @@ SUSTAINED_THRESHOLD_HR = 0.5  # >0.5/hour over 24h = P2 sustained
 ```
 
 Two alert tracks:
+
 - **P1 spike**: >3 drifts from a single producer in any rolling 5-minute window. Alerts once per window.
 - **P2 sustained**: >0.5/hour drift rate over 24h. Alerts daily.
 
@@ -2070,7 +2077,7 @@ otel:
 
 **Naming convention** (v4 normalization): all feature flags in v4 follow the `domain.subdomain.setting: bool` YAML convention; flat env-var-style names (v3's `feature_flag_otel_trace_ingester_poller`) are **replaced** — no env-var shim, no backwards-compat layer. The settings block is canonical; env-var overrides flow through oneiric's layered config loader, not as ad-hoc names.
 
----
+______________________________________________________________________
 
 ## 14. PR integration tests required (every PR)
 
@@ -2098,7 +2105,7 @@ All `@pytest.mark.slow`; the fast feedback lane (`pytest -m "not slow"`) skips t
 > rollback stays a config change; asserting the class is gone would have
 > made the flag a lie. The row now asserts what §13.6 actually specifies.
 
----
+______________________________________________________________________
 
 ## 15. Decisions log
 
@@ -2184,16 +2191,12 @@ This section enumerates **exactly what the parent spec needs to change** so PR-B
 | §4.1 Topology diagram | References `HotStore.spans` | `HotStore.spans_substrate` |
 | §5.2 `OTelSettings` resource defaults | Underspecified | Cite v3 §6.4 / §6.5; same conventions, different substrate |
 | §5.5 migration SQL | ALTERs `spans` (table doesn't exist); references columns that don't exist | Drop the ALTER entirely; substrate DDL is in oneiric per v3 §5.1 |
-| §5.6 projection SQL | `WHERE timestamp > now() - ...` (column doesn't exist); `parent_id` (column doesn't exist); reads from `spans` (table doesn't exist) | `WHERE received_at_unix_nano > :cutoff_unix_nano`; `parent_span_id`. **Corrected 2026-10-20 — this row previously said `start_time_unix_nano`, which contradicts this spec's own §8.2 cardinal rule.** `start_time_unix_nano` is producer-supplied and drift-prone (§8.2: "silently corrupts every index that orders by it"), and a read filtered on it would disagree with what the retention sweep actually kept. `received_at_unix_nano` is BIGINT epoch nanos, so there is no interval arithmetic: bind a precomputed cutoff integer. The read path in `docs/specs/2026-10-20-bodai-otel-substrate-read-path.md` §4.2 already implements this; PR-B inherits that query rather than re-deriving it.an_id` |
-| §6.1 receiver section | Claims `set_shared_otel_receiver` already exists | Rename to reflect v3's actual location (akosha/observability/otlp_receiver.py) |
-| §7.2 P0-A | References `mcp_tool_call` as the roster source | Cite v3 §11 (separate `known_mcp_servers` field) |
-| §7.4 PR-A7 / default-flip | Lacks consumer-sweep gate | Cite v3 §10.1 + §10.2 (enumerated consumers + CI gate) |
-| §8 References | Cites `akosha/observability/fitness_analyzer.py` in wrong path | Path: `akosha/processing/fitness_analyzer.py` + `akosha/mcp/tools/fitness_tools.py` |
-| (Section 5.1) | Where undefined | Add: 7 gen_ai_* columns land in substrate (parent §5.5 spec'd them — v3 §5.1 has them) |
+| §5.6 projection SQL | `WHERE timestamp > now() - ...` (column doesn't exist); `parent_id` (column doesn't exist); reads from `spans` (table doesn't exist) | `WHERE received_at_unix_nano > :cutoff_unix_nano`; `parent_span_id`. **Corrected 2026-10-20 — this row previously said `start_time_unix_nano`, which contradicts this spec's own §8.2 cardinal rule.** `start_time_unix_nano` is producer-supplied and drift-prone (§8.2: "silently corrupts every index that orders by it"), and a read filtered on it would disagree with what the retention sweep actually kept. `received_at_unix_nano` is BIGINT epoch nanos, so there is no interval arithmetic: bind a precomputed cutoff integer. The read path in `docs/specs/2026-10-20-bodai-otel-substrate-read-path.md` §4.2 already implements this; PR-B inherits that query rather than re-deriving it.an_id`| | §6.1 receiver section | Claims`set_shared_otel_receiver`already exists | Rename to reflect v3's actual location (akosha/observability/otlp_receiver.py) | | §7.2 P0-A | References`mcp_tool_call`as the roster source | Cite v3 §11 (separate`known_mcp_servers`field) | | §7.4 PR-A7 / default-flip | Lacks consumer-sweep gate | Cite v3 §10.1 + §10.2 (enumerated consumers + CI gate) | | §8 References | Cites`akosha/observability/fitness_analyzer.py`in wrong path | Path:`akosha/processing/fitness_analyzer.py`+`akosha/mcp/tools/fitness_tools.py\` |
+| (Section 5.1) | Where undefined | Add: 7 gen_ai\_\* columns land in substrate (parent §5.5 spec'd them — v3 §5.1 has them) |
 
 PR-B owns these edits. **The parent spec's projection SQL won't execute against v3's substrate as currently written** — implementers reading PR-B between now and PR-B merge will see broken behavior.
 
----
+______________________________________________________________________
 
 ## Appendix A — yoyo vs alternatives (unchanged from v1)
 
@@ -2416,6 +2419,7 @@ in `akosha/settings/akosha.yaml` to `false`. Rollback is
 ## Appendix D — `OBSERVABILITY__OTLP_ENDPOINT` env var change
 
 Documented previously (and dead as of 2026-10-21 — see correction below):
+
 ```bash
 MAHAVISHNU_OBSERVABILITY__OTLP_ENDPOINT=http://localhost:14317
 ```

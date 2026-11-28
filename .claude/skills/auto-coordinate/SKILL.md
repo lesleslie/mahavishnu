@@ -1,5 +1,11 @@
 ---
 name: auto-coordinate
+title: Auto Coordinate
+owner: Automation Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8df770878d587a7499337805
+category: automation
 description: Link coordination state to git branches so the work survives across sessions. Triggers after Claude runs `mahavishnu coord create-issue` / `create-todo` / `close-issue` / `complete-todo`, or after calling `mcp__session-buddy__session_buddy_tasks_create` / `mcp__session-buddy__session_buddy_tasks_complete`. Checks the active git branch, suggests a branch name, and records the branch link on the task.
 ---
 

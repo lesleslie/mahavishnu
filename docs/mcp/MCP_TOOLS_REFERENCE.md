@@ -2,9 +2,9 @@
 
 > **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per [the legacy-naming retirement plan](../plans/2026-09-20-delete-all-legacy-named-code.md). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
 
-Quick lookup for all **178 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
+Quick lookup for all **180 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
 
-**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 150 profile-gated tools across 39 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
+**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 152 profile-gated tools across 41 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
 
 ## Quick Reference Index
 
@@ -33,6 +33,7 @@ Quick lookup for all **178 Mahavishnu MCP tools** organized by category. Each en
 - **[User & Auth](#user-and-auth)** — 2 tool(s)
 - **[Tool Discovery](#tool-discovery)** — 4 tool(s)
 - **[Webhook](#webhook)** — 1 tool(s)
+- **[Event Bus & Merge Pipeline](#event-bus--merge-pipeline)** — 2 tool(s)
 
 **Legend:**
 
@@ -1411,5 +1412,40 @@ ______________________________________________________________________
 **Source:** `webhook_tools.py:49`
 
 Read back a stored `WebhookIngress` for `webhook_id`.
+
+______________________________________________________________________
+
+______________________________________________________________________
+
+## Event Bus & Merge Pipeline
+
+### `get_bodai_status` ✅
+
+**Signature:** `async def get_bodai_status(count: int, source: str | None, user_id: str | None)`
+
+**Source:** `bodai_activity_tools.py:232`
+
+Read the Oneiric EventBridge stream and group the envelopes by the
+component that published them (Mahavishnu, Akosha, Crackerjack). An empty
+bus and an unreachable bus are different states — both yield an empty
+result, and `bus_reachable` tells them apart. Neither is an error.
+
+### `merge_to_main` ✅
+
+**Signature:** `async def merge_to_main(worktree_root: str, branch: str | None, no_cleanup: bool, base: str | None, user_id: str | None)`
+
+**Source:** `merge_tools.py:373`
+
+Run the trunk-based merge cycle for one worktree: ensemble review →
+crackerjack gate → squash-merge → pre-push consolidation gate → cleanup.
+There is **no push parameter and no way to skip a check**: the identity
+the auth gate reads is caller-supplied, so the permission documents the
+capability rather than authorising it, and a parameter any caller could
+flip would not be a mitigation. The push stage is unreachable from this
+tool and reports itself as `skipped` on every path; the review, the
+quality gate and the consolidation gate always run. Pushing stays on the
+operator-authorised paths — the SessionEnd hook under
+`MAHAVISHNU_AUTO_MERGE=1`, and the CLI
+(`python -m mahavishnu.core.merge_to_main`).
 
 ______________________________________________________________________

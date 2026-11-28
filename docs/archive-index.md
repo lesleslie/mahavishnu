@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-11-23
-last_reviewed: 2026-11-23
+date: 2026-11-28
+last_reviewed: 2026-11-28
 superseded_by: null
 topic: archive-index
 title: "Archive Index — every archived document in this repo"

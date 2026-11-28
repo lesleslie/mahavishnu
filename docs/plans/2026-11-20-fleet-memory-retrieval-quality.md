@@ -49,7 +49,7 @@ system) for the *retrieval* slice only. The six-repository fleet plus Bodai
 Kit remains the architecture; nothing here proposes a seventh store or a
 new one.
 
----
+______________________________________________________________________
 
 ## 0. Relationship to existing work — collision audit
 
@@ -101,7 +101,7 @@ and OTEL `service.name` resource comments. None of it is capture. Session-Buddy'
 hook set covers `SessionStart`, `SessionEnd`, `PreCompact`, `Stop` and
 `PostToolUse` for **Claude Code only**.
 
----
+______________________________________________________________________
 
 ## 1. Outcome
 
@@ -146,12 +146,12 @@ conversation surface, and the harness runs in CI against a floor.
   Retention and deletion remain the owner's decision under ADR 020 §8.
 - **No adoption of MemPalace, Basic Memory, or MemoryPlugin.** A comparison
   on 2026-11-20 concluded the fleet should continue with Kit + Session-Buddy
-  + Akosha (ADR 020's ownership model already encodes that). These systems
-  contributed *patterns*, which are named in §5 — not code.
+  - Akosha (ADR 020's ownership model already encodes that). These systems
+    contributed *patterns*, which are named in §5 — not code.
 - **No benchmark numbers claimed without a committed run.** No published
   figure that a `git log` cannot reproduce.
 
----
+______________________________________________________________________
 
 ## 4. Current findings
 
@@ -176,8 +176,7 @@ vector + FTS with reciprocal rank fusion"; it is reachable as
 It is the shape to port, and the proof that this fleet can build it once.
 
 **F-4 — Decay exists, but only for causal chains, and at one hour.**
-`session_buddy/memory/causal.py:25` documents `time_decay =
-exp(-Δseconds / 3600)`, half-life ≈ 5197 s. There is no category-scoped
+`session_buddy/memory/causal.py:25` documents `time_decay = exp(-Δseconds / 3600)`, half-life ≈ 5197 s. There is no category-scoped
 decay anywhere in the fleet — no `half_life` symbol outside that one module.
 
 **F-5 — No MCP tool anywhere in the fleet declares its behaviour.**
@@ -217,7 +216,7 @@ benchmark discipline and the "closets are a ranking signal, never a gate"
 rule — an index layer must never gate the primary store, or low-signal
 indexes hide rows the primary store would have found.
 
----
+______________________________________________________________________
 
 ## 4.5 Requirements
 
@@ -235,7 +234,7 @@ Declared in the frontmatter `requirements:` block, which is what
 `# req: REQ-FLEETMEM-00N` (inline), `# Implements: REQ-FLEETMEM-00N`
 (docstring) or `@pytest.mark.req(["REQ-FLEETMEM-00N"])` (test marker).
 
----
+______________________________________________________________________
 
 ## 5. Implementation phases
 
@@ -254,21 +253,21 @@ behind it.
   LongMemEval (R@5, 500 questions) and LoCoMo (R@10), plus a MemBench
   slice if it runs within the time budget.
 - [ ] Write a runner that queries the **live MCP surfaces** — not internal
-      functions — so the harness measures what an agent actually gets:
-      `mcp__akosha__akosha_search_all_systems`,
-      `mcp__session-buddy__session_buddy_quick_search`,
-      `mcp__akosha__akosha_search_code_patterns`, and the
-      `mahavishnu_hybrid_search` reference surface.
+  functions — so the harness measures what an agent actually gets:
+  `mcp__akosha__akosha_search_all_systems`,
+  `mcp__session-buddy__session_buddy_quick_search`,
+  `mcp__akosha__akosha_search_code_patterns`, and the
+  `mahavishnu_hybrid_search` reference surface.
 - [ ] Record, per question: the query, the returned ids, the rank of the
-      expected id (or a not-found marker), and the surface that answered.
-      Commit the per-question files, not only the aggregates.
+  expected id (or a not-found marker), and the surface that answered.
+  Commit the per-question files, not only the aggregates.
 - [ ] Write `benchmarks/recall/RESULTS.md` with the baseline table
-      (surface × dataset × R@k) and the exact reproduction command.
+  (surface × dataset × R@k) and the exact reproduction command.
 - [ ] Add a CI job with a **floor** per surface. The floor is set at the
-      measured baseline; it is not aspirational.
+  measured baseline; it is not aspirational.
 - [ ] Capture the **pre-spine** baseline first if the corpus is still
-      severed — that number is the control. After the spine lands, re-run and
-      publish the delta.
+  severed — that number is the control. After the spine lands, re-run and
+  publish the delta.
 
 **Exit criteria:** `RESULTS.md` exists with a committed baseline; the
 harness runs end to end; a deliberately broken surface **fails** the floor.
@@ -294,7 +293,7 @@ harness runs end to end; a deliberately broken surface **fails** the floor.
   feed entry on mahavishnu's `/health` reporting the last run's timestamp
   and floor.
 
----
+______________________________________________________________________
 
 ### Phase 2: Rank fusion in the semantic owner, and previewable projection writes
 
@@ -308,36 +307,36 @@ FTS on the same table is a prerequisite for the lexical channel.
 **Tasks — fusion:**
 
 - [ ] Port mahavishnu's fusion shape into Akosha: a lexical channel
-      (`ts_rank_cd`) and a vector channel (cosine) over the **same**
-      pgvector table, merged by RRF.
+  (`ts_rank_cd`) and a vector channel (cosine) over the **same**
+  pgvector table, merged by RRF.
 - [ ] Use `ts_rank_cd`, not `ts_rank` — cover density is the better signal,
-      and it is the form Kit publishes.
+  and it is the form Kit publishes.
 - [ ] Make RRF's `k` a named constant with a default of **60**, matching the
-      published reference. Do not tune it silently; changing it changes the
-      ranking and must show up in the Phase 1 benchmark delta.
+  published reference. Do not tune it silently; changing it changes the
+  ranking and must show up in the Phase 1 benchmark delta.
 - [ ] Apply the MemPalace rule as an invariant: **the lexical and vector
-      channels are both always queried; neither gates the other.** A
-      low-signal channel must never hide rows the other channel would
-      return. Encode it as a test, not a comment.
+  channels are both always queried; neither gates the other.** A
+  low-signal channel must never hide rows the other channel would
+  return. Encode it as a test, not a comment.
 - [ ] Expose the fusion mode on `akosha_search_all_systems` and
-      `akosha_query_knowledge_graph` — as an explicit `mode` parameter
-      (`vector` / `lexical` / `hybrid`), not a default flip. A silent
-      default change alters every caller's results.
+  `akosha_query_knowledge_graph` — as an explicit `mode` parameter
+  (`vector` / `lexical` / `hybrid`), not a default flip. A silent
+  default change alters every caller's results.
 
 **Tasks — previewable writes:**
 
 - [ ] Add `dry_run: bool = False` to `akosha_store_memory` and
-      `akosha_batch_store_memories`. With `dry_run=true`, the tool performs
-      the full validation and ranking work and returns the rows it *would*
-      write, without writing them.
+  `akosha_batch_store_memories`. With `dry_run=true`, the tool performs
+  the full validation and ranking work and returns the rows it *would*
+  write, without writing them.
 - [ ] Add the same flag to Session-Buddy's push path
-      (`session_buddy/storage/akosha_sync.py`) so the producer can rehearse
-      a batch against the live receiver.
+  (`session_buddy/storage/akosha_sync.py`) so the producer can rehearse
+  a batch against the live receiver.
 - [ ] Make near-duplicate detection produce a **reversible draft** rather
-      than a merge. A duplicate that is silently merged cannot be un-merged;
-      a draft can be rejected. This mirrors Kit's cosine-0.92 hard-dedup /
-      reversible-draft split and its `dry_run=true` on destructive
-      operations.
+  than a merge. A duplicate that is silently merged cannot be un-merged;
+  a draft can be rejected. This mirrors Kit's cosine-0.92 hard-dedup /
+  reversible-draft split and its `dry_run=true` on destructive
+  operations.
 
 **Exit criteria:** `akosha_search_all_systems` with `mode="hybrid"` returns
 rows neither channel returns alone, verified by the Phase 1 harness; a
@@ -354,8 +353,7 @@ is unchanged.
   `search_vector` column (populated for the lexical channel) and the
   `memories` rows the vector channel reads. A `dry_run` write updates
   **nothing**.
-- **Demonstrable by:** `pytest akosha/tests/test_hybrid_fusion.py -k
-  "rrf_merge or no_channel_gates"` — the second test asserts that a query
+- **Demonstrable by:** `pytest akosha/tests/test_hybrid_fusion.py -k "rrf_merge or no_channel_gates"` — the second test asserts that a query
   matching only the lexical channel still returns rows, and vice versa;
   and `pytest akosha/tests/test_store_memory_dry_run.py` asserting the
   preview is non-empty and the row count is unchanged.
@@ -370,7 +368,7 @@ is unchanged.
   `memory_projection_preview` metric on `dry_run` calls; a `dry_run` result
   carrying `preview_rows` and `would_write_rows`.
 
----
+______________________________________________________________________
 
 ### Phase 3: Per-category relevance half-life
 
@@ -385,24 +383,24 @@ tweak silently destroy operator history.
 **Tasks:**
 
 - [ ] Define the category → half-life table in one place, per ADR 020 §1
-      (Oneiric owns shared configuration; Akosha and Kit consume it):
-      | Category | Half-life | Rationale |
-      |---|---|---|
-      | sessions | 5 days | a transcript's value decays within a week |
-      | decisions | 90 days | a decision holds until it is superseded |
-      | preferences | 365 days | a preference is durable until corrected |
+  (Oneiric owns shared configuration; Akosha and Kit consume it):
+  | Category | Half-life | Rationale |
+  |---|---|---|
+  | sessions | 5 days | a transcript's value decays within a week |
+  | decisions | 90 days | a decision holds until it is superseded |
+  | preferences | 365 days | a preference is durable until corrected |
 - [ ] Implement as a multiplicative score factor, `0.5 ** (age / half_life)`,
-      applied **after** fusion and **before** any importance weighting.
-      Document the ordering explicitly — the order changes results.
+  applied **after** fusion and **before** any importance weighting.
+  Document the ordering explicitly — the order changes results.
 - [ ] Apply it in Akosha for derived records, and in Kit for
-      operator-continuity records. Kit's published values are the reference;
-      the table is shared, not forked per component.
+  operator-continuity records. Kit's published values are the reference;
+  the table is shared, not forked per component.
 - [ ] Record the half-life **id** and the computed factor on every returned
-      row, so a score is explainable after the fact. An unexplainable score
-      is indistinguishable from a bug.
+  row, so a score is explainable after the fact. An unexplainable score
+  is indistinguishable from a bug.
 - [ ] Add a `decay_policy` field to the memory-projection payload profile
-      (`mcp_common/contracts.py`, `memory-projection/1.0.0`) so the policy
-      travels with the record rather than being re-derived per consumer.
+  (`mcp_common/contracts.py`, `memory-projection/1.0.0`) so the policy
+  travels with the record rather than being re-derived per consumer.
 
 **Exit criteria:** the Phase 1 harness shows no regression on queries whose
 answers are recent, and a measurable improvement on queries whose answers
@@ -417,8 +415,7 @@ are aged; every returned row carries its half-life id and factor.
 - **Returns to / updates:** the scored result rows (`decay_factor`,
   `decay_policy_id`) and the shared half-life configuration consumed by
   Akosha and Kit.
-- **Demonstrable by:** `pytest akosha/tests/test_relevance_decay.py -k
-  "half_life_halves_score and order_is_decay_after_fusion"`, asserting that
+- **Demonstrable by:** `pytest akosha/tests/test_relevance_decay.py -k "half_life_halves_score and order_is_decay_after_fusion"`, asserting that
   an item exactly one half-life old scores `0.5×` its fresh equivalent, and
   that the fusion-then-decay ordering is asserted rather than incidental.
 - **Rollback signal:** `akosha.decay.factor_applied` counter diverges from
@@ -429,7 +426,7 @@ are aged; every returned row carries its half-life id and factor.
   `decay_policy_id` fields on every result row; a `recall_decay` health
   feed entry reporting the active policy table version.
 
----
+______________________________________________________________________
 
 ### Phase 4: MCP tool behaviour annotations
 
@@ -442,25 +439,25 @@ annotates every tool in every component. Six changes would drift.
 **Tasks:**
 
 - [ ] Define the annotation set in mcp-common — modelled on Basic Memory's
-      and the MCP specification's `ToolAnnotations`:
-      `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`.
+  and the MCP specification's `ToolAnnotations`:
+  `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`.
 - [ ] Populate them **declaratively**, at registration, from the tool's
-      existing metadata — not from a hand-maintained per-tool table, which
-      would rot exactly the way the fleet's dead `embedding_backend`
-      selectors rotted (a selector that reads as live but selects nothing).
+  existing metadata — not from a hand-maintained per-tool table, which
+  would rot exactly the way the fleet's dead `embedding_backend`
+  selectors rotted (a selector that reads as live but selects nothing).
 - [ ] Set sensible defaults for every tool: `readOnlyHint` default `false`,
-      `destructiveHint` default `true`, `idempotentHint` default `false`,
-      `openWorldHint` default `true`. **Fail toward caution**: an
-      unannotated tool must be assumed to mutate.
+  `destructiveHint` default `true`, `idempotentHint` default `false`,
+  `openWorldHint` default `true`. **Fail toward caution**: an
+  unannotated tool must be assumed to mutate.
 - [ ] Add a checker that fails when a tool is served without annotations,
-      so a new tool cannot ship unannotated. Wire it into
-      `scripts/check_mcp_tool_surface.py`, which already audits the served
-      surface against a snapshot.
+  so a new tool cannot ship unannotated. Wire it into
+  `scripts/check_mcp_tool_surface.py`, which already audits the served
+  surface against a snapshot.
 - [ ] Cross-check against the fleet's own dead-config record
-      (`mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md`,
-      REQ-DEAD-001/002/003): an annotation nobody reads is worse than none.
-      The checker must assert the annotations reach the served schema, not
-      merely that they were set in Python.
+  (`mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md`,
+  REQ-DEAD-001/002/003): an annotation nobody reads is worse than none.
+  The checker must assert the annotations reach the served schema, not
+  merely that they were set in Python.
 
 **Exit criteria:** every tool on every fleet server's `tools/list` carries
 the four annotations; the checker fails on a deliberately unregistered
@@ -484,7 +481,7 @@ annotation.
   reporting annotated-count / total-count; a `mcp_common.tool.annotation_missing`
   counter.
 
----
+______________________________________________________________________
 
 ### Phase 5: Multi-harness capture — Codex CLI and Cursor
 
@@ -497,22 +494,22 @@ this phase adds the **producers** for the two harnesses we lack.
 **Tasks:**
 
 - [ ] Add a Codex CLI hook set mirroring Session-Buddy's existing events
-      (`SessionStart`, `SessionEnd`, `PreCompact`) into
-      `session_buddy/hooks/`. Codex's transcript location differs from
-      Claude Code's — resolve it from the hook payload, not a hardcoded
-      path.
+  (`SessionStart`, `SessionEnd`, `PreCompact`) into
+  `session_buddy/hooks/`. Codex's transcript location differs from
+  Claude Code's — resolve it from the hook payload, not a hardcoded
+  path.
 - [ ] Add a Cursor IDE hook set, including a transcript snapshot before
-      compaction. Cursor's session files are not Claude Code JSONL; the
-      reader must handle its format explicitly rather than assuming.
+  compaction. Cursor's session files are not Claude Code JSONL; the
+  reader must handle its format explicitly rather than assuming.
 - [ ] Publish to the same `bodai.hooks.*` channels the spine's decoder
-      already consumes, so **no new transport is created**.
+  already consumes, so **no new transport is created**.
 - [ ] Keep the capture contract narrow: the hook writes `transcript_path`,
-      `session_id` and the harness identity. It does **not** parse or
-      store content — that is the spine's corpus path, and Session-Buddy
-      remains the capture owner under ADR 020 §1.
+  `session_id` and the harness identity. It does **not** parse or
+  store content — that is the spine's corpus path, and Session-Buddy
+  remains the capture owner under ADR 020 §1.
 - [ ] Record harness identity in the projection payload so a recall can be
-      filtered by origin. A session from Cursor and a session from Claude
-      Code are different evidence.
+  filtered by origin. A session from Cursor and a session from Claude
+  Code are different evidence.
 
 **Exit criteria:** a Codex CLI session and a Cursor session each appear in
 the corpus with a non-null `source_type` and a harness tag; the Phase 1
@@ -527,8 +524,7 @@ harness can answer a query whose answer exists only in a Codex session.
   spine's decoder reads) and, downstream, `conversations_v2` via the
   spine's corpus path. This phase writes to the stream only.
 - **Demonstrable by:** run one Codex CLI session and one Cursor session,
-  then `pytest session-buddy/tests/integration/test_capture_harness.py -k
-  "codex or cursor"` asserting the event arrives with `transcript_path`,
+  then `pytest session-buddy/tests/integration/test_capture_harness.py -k "codex or cursor"` asserting the event arrives with `transcript_path`,
   `session_id` and `harness` set.
 - **Rollback signal:** `session_buddy.capture.events_published{channel}`
   flat across a session window — the hook registered but never fired. A
@@ -539,7 +535,7 @@ harness can answer a query whose answer exists only in a Codex session.
   health feed entry listing the harnesses with hooks wired and the last
   event time per harness.
 
----
+______________________________________________________________________
 
 ## 6. Required code changes
 
@@ -639,7 +635,7 @@ A retriever whose quality cannot be measured is a retriever that cannot be
 improved, and an annotation scheme that defaults to optimistic is a
 correctness bug with extra steps.
 
----
+______________________________________________________________________
 
 ## References
 

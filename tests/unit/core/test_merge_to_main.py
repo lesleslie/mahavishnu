@@ -803,9 +803,11 @@ def test_run_pipeline_consolidation_gate_bypassed_via_no_consolidation_gate_flag
 ) -> None:
     """``no_consolidation_gate=True`` → gate NOT invoked → push runs.
 
-    Per the decision doc: ``/merge-to-main --no-consolidation-gate`` is
-    the operator escape hatch (e.g., emergency hotfix). The gate
-    function must not be called when this flag is set.
+    Per the decision doc: ``--no-consolidation-gate`` on the CLI
+    (``python -m mahavishnu.core.merge_to_main --no-consolidation-gate``)
+    is the operator escape hatch (e.g., emergency hotfix). The gate
+    function must not be called when this flag is set. The flag is
+    deliberately not on the ``mahavishnu_merge_to_main`` MCP tool.
     """
     _stub_helpers_for_pipeline(
         monkeypatch,

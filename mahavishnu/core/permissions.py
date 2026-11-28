@@ -35,6 +35,17 @@ class Permission(StrEnum):
     # / ``mahavishnu_record_event``.
     READ_ECOSYSTEM_STATE = "read_ecosystem_state"
     WRITE_ECOSYSTEM_STATE = "write_ecosystem_state"
+    # Gates ``mahavishnu_get_bodai_status`` — reads the Oneiric EventBridge
+    # stream (Redis Streams) and groups the envelopes by publishing source.
+    # See ``docs/plans/2026-11-28-slash-command-consolidation.md``.
+    READ_EVENT_BUS = "read_event_bus"
+    # Gates ``mahavishnu_merge_to_main`` — runs the trunk-based merge cycle
+    # (review → gate → squash → consolidation gate → cleanup). The identity
+    # is caller-supplied, so this permission documents the capability
+    # rather than authorising it; the tool refuses to push at all, for the
+    # same reason. See
+    # ``docs/plans/2026-11-28-slash-command-consolidation.md``.
+    EXECUTE_MERGE_PIPELINE = "execute_merge_pipeline"
 
 
 class Role(BaseModel):
@@ -95,6 +106,8 @@ class RBACManager:
                 Permission.EXECUTE_WORKFLOW,
                 Permission.LIST_WORKFLOWS,
                 Permission.VIEW_WORKFLOW_STATUS,
+                Permission.READ_EVENT_BUS,
+                Permission.EXECUTE_MERGE_PIPELINE,
             ],
             allowed_repos=[],  # Will be set per user
         )
@@ -107,6 +120,7 @@ class RBACManager:
                 Permission.READ_REPO,
                 Permission.LIST_WORKFLOWS,
                 Permission.VIEW_WORKFLOW_STATUS,
+                Permission.READ_EVENT_BUS,
             ],
             allowed_repos=[],
         )

@@ -222,12 +222,12 @@ or `mahavishnu ecosystem list`.
 | Catalog | Authoritative source | Count |
 |---------|---------------------|-------|
 | Bodai repositories | [`BODAI_REPO_REGISTRY.md`](../BODAI_REPO_REGISTRY.md) | 31 active (sources: `settings/ecosystem.yaml` + `settings/registry_metadata.yaml`; private repos are withheld) |
-| MCP tools (registered) | [`mcp/MCP_TOOLS_REFERENCE.md`](mcp/MCP_TOOLS_REFERENCE.md) and [`mcp/MCP_TOOLS_SPECIFICATION.md`](mcp/MCP_TOOLS_SPECIFICATION.md) | 197 (170 decorated + 27 inline core) |
-| MCP tool profiles | [`mahavishnu/mcp/tools/profiles.py`](../mahavishnu/mcp/tools/profiles.py) | 19 profile-gated groups |
+| MCP tools (registered) | [`mcp/MCP_TOOLS_REFERENCE.md`](mcp/MCP_TOOLS_REFERENCE.md) and [`mcp/MCP_TOOLS_SPECIFICATION.md`](mcp/MCP_TOOLS_SPECIFICATION.md) | 180 (152 decorated + 27 inline core + `discover_tools`) |
+| MCP tool profiles | [`mahavishnu/mcp/tools/profiles.py`](../mahavishnu/mcp/tools/profiles.py) | 41 profile-gated groups |
 | Claude Code agents | `.claude/agents/*.md` (active; `.archive/` excluded) | 48 active |
-| Claude Code skills | `.claude/skills/<name>/SKILL.md` | 19 active |
-| Claude Code workflows | `.claude/commands/workflows/*.md` | 3 active (catalog + 2 procedures) |
-| Claude Code slash commands | `.claude/commands/*.md` | 7 active |
+| Claude Code skills | `.claude/skills/<name>/SKILL.md` | 28 active |
+| Claude Code workflows | `.claude/skills/*/SKILL.md` (the ones named `workflows:*`) | 18 active |
+| Claude Code slash commands | (none — the directory was retired on 2026-11-28) | 0 active |
 
 When counts change, update this table alongside the canonical source — do not
 maintain separate per-document counts that can drift.

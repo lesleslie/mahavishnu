@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1853,7 +1853,39 @@ def _run_cleanup_stage(
     return True, None
 
 
-def run_pipeline(
+class PipelineOutcome(TypedDict):
+    """What the pipeline did, in more detail than the exit code carries.
+
+    The exit code alone cannot distinguish a clean run from a run whose
+    pre-push consolidation gate held the push back: both return
+    ``EXIT_OK``. A caller that reports per-stage outcomes — the MCP
+    tool — needs the difference, and reading it back out of a state
+    file nothing writes is not a way to learn it.
+    """
+
+    exit_code: int
+    consolidation_held_back: bool
+    push_result: str
+    cleanup_performed: bool
+
+
+def _pipeline_outcome(
+    exit_code: int,
+    *,
+    held_back: bool = False,
+    push_result: str = "not_reached",
+    cleanup_performed: bool = False,
+) -> PipelineOutcome:
+    """Build a :class:`PipelineOutcome` for one pipeline exit."""
+    return {
+        "exit_code": exit_code,
+        "consolidation_held_back": held_back,
+        "push_result": push_result,
+        "cleanup_performed": cleanup_performed,
+    }
+
+
+def run_pipeline_detailed(
     worktree_root: Path,
     *,
     branch: str | None = None,
@@ -1863,13 +1895,14 @@ def run_pipeline(
     base: str | None = None,
     no_consolidation_gate: bool = False,
     no_crackerjack: bool = False,
-) -> int:
+) -> PipelineOutcome:
     """End-to-end merge-to-main pipeline (spec §4.4 stages 2-6).
 
     Composes the existing ``run_review`` / ``aggregate_verdicts`` /
     ``run_crackerjack_gate`` helpers with the new
     ``run_squash_merge`` / ``run_push`` / ``_run_cleanup`` helpers.
-    Returns one of the spec §4.1 ``EXIT_*`` codes:
+    Returns a :class:`PipelineOutcome` whose ``exit_code`` is one of the
+    spec §4.1 ``EXIT_*`` codes:
 
     - ``EXIT_OK = 0`` — full success.
     - ``EXIT_REVIEW_FAILURE = 1`` — ensemble review returned
@@ -1888,6 +1921,11 @@ def run_pipeline(
     - ``"quick"``: treated as ``"default"`` in v1 — a future spec
       revision will distinguish (smaller pool, no code-quality
       specialist).
+
+    The remaining fields say what the exit code cannot: whether the
+    consolidation gate held the push back (also ``EXIT_OK``), what the
+    push stage did (``"ok"``, ``"no_remote"``, ``"skipped"``,
+    ``"diverged"``), and whether the worktree was pruned.
     """
     base = _resolve_base(base)
     # The base must name a real local branch: stage 4 checks it out in
@@ -1901,17 +1939,18 @@ def run_pipeline(
     # Stage 2 — ensemble review (REQ-004).
     review_rc = _run_review_stage(worktree_root, branch, base, review_mode)
     if review_rc is not None:
-        return review_rc
+        return _pipeline_outcome(review_rc)
 
     # Stage 3 — crackerjack gate (REQ-013).
     crackerjack_rc = _run_crackerjack_stage(worktree_root, no_crackerjack)
     if crackerjack_rc is not None:
-        return crackerjack_rc
+        return _pipeline_outcome(crackerjack_rc)
 
     # Stage 4 — squash-merge (spec §4.5).
     squash_rc, _squash_stderr = run_squash_merge(worktree_root, base, branch)
     if squash_rc != 0:
-        return squash_rc  # EXIT_REBASE_CONFLICT typically
+        # EXIT_REBASE_CONFLICT typically
+        return _pipeline_outcome(squash_rc)
 
     # Stage 4.5 — pre-push consolidation gate (per new decision doc).
     # Held back = sticky-failure marker, stage 6 skipped, EXIT_OK.
@@ -1922,12 +1961,12 @@ def run_pipeline(
         no_consolidation_gate,
     )
     if held_back:
-        return EXIT_OK
+        return _pipeline_outcome(EXIT_OK, held_back=True)
 
     # Stage 5 — auto-push (skippable via --no-push; spec §4.6).
     push_result, push_rc = _run_push_stage(worktree_root, branch, base, no_push)
     if push_rc is not None:
-        return push_rc
+        return _pipeline_outcome(push_rc, push_result=push_result)
 
     # Stage 6 — cleanup (skippable via --no-cleanup; spec REQ-012).
     cleanup_performed, cleanup_rc = _run_cleanup_stage(
@@ -1939,7 +1978,7 @@ def run_pipeline(
         held_back,
     )
     if cleanup_rc is not None:
-        return cleanup_rc
+        return _pipeline_outcome(cleanup_rc, push_result=push_result)
 
     _write_merge_log(
         worktree_root,
@@ -1949,7 +1988,42 @@ def run_pipeline(
         cleanup_performed=cleanup_performed,
         outcome="merged",
     )
-    return EXIT_OK
+    return _pipeline_outcome(
+        EXIT_OK,
+        push_result=push_result,
+        cleanup_performed=cleanup_performed,
+    )
+
+
+def run_pipeline(
+    worktree_root: Path,
+    *,
+    branch: str | None = None,
+    review_mode: str = "default",
+    no_push: bool = False,
+    no_cleanup: bool = False,
+    base: str | None = None,
+    no_consolidation_gate: bool = False,
+    no_crackerjack: bool = False,
+) -> int:
+    """End-to-end merge-to-main pipeline (spec §4.4 stages 2-6).
+
+    The exit-code-only view of the pipeline. See
+    :func:`run_pipeline_detailed` for the outcome fields the exit code
+    cannot carry — notably the consolidation gate's hold-back, which
+    also returns ``EXIT_OK``.
+    """
+    outcome = run_pipeline_detailed(
+        worktree_root,
+        branch=branch,
+        review_mode=review_mode,
+        no_push=no_push,
+        no_cleanup=no_cleanup,
+        base=base,
+        no_consolidation_gate=no_consolidation_gate,
+        no_crackerjack=no_crackerjack,
+    )
+    return outcome["exit_code"]
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:

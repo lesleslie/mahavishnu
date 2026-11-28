@@ -782,19 +782,21 @@ def main():
         sys.exit(1)
 
     command = sys.argv[1]
-    # Path fix: the command files live under `.claude/commands/`, not at the
-    # project root. Without the `.claude` segment the rglob() in
+    # Path fix: the governed markdown files live under `.claude/skills/`,
+    # not at the project root. Without the `.claude` segment the rglob() in
     # validate_all_tools() returns 0 files and the validator reports
     # "Total Tools: 0 — No tools found". Pinning the correct path here makes
-    # `validate-all` scan every command file under .claude/commands/**.
+    # `validate-all` scan every skill file under .claude/skills/**.
     #
-    # This used to point at `.claude/commands/tools/`, a directory the repo no
-    # longer has: the tool commands were flattened into `.claude/commands/` and
-    # the workflow tree moved to `.claude/commands/workflows/`. Pointing at a
+    # This used to point at `.claude/commands/`, which the 2026-11-28
+    # slash-command consolidation deleted: the core six now hold zero
+    # slash commands, and the command files that carried frontmatter were
+    # replaced by `.claude/skills/<name>/SKILL.md`. Pointing at a
     # directory that does not exist is why 19 command files sat with
     # unparsable frontmatter for months - the validator was reporting zero
-    # tools and exiting 0, so nothing flagged them.
-    tools_dir = Path(__file__).parent.parent / ".claude" / "commands"
+    # tools and exiting 0, so nothing flagged them. Leaving the old path
+    # in place would have re-armed exactly that trap.
+    tools_dir = Path(__file__).parent.parent / ".claude" / "skills"
 
     validator = ToolFrontmatterValidator(tools_dir)
 

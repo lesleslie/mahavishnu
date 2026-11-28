@@ -1,5 +1,11 @@
 ---
 name: task-orchestration-review
+title: Task Orchestration Review
+owner: Quality Engineering Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8df1734b9b14c4fc231cea58
+category: monitoring
 description: >-
   Use when reviewing Task Orchestration components at phase boundaries. Coordinates pooled
   multi-agent reviews for security, database, and API quality. Use at end of each phase or

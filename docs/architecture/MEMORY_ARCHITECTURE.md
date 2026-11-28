@@ -376,6 +376,8 @@ for the canonical per-tool version registry.
 | `_register_search_tools` | FULL | `search_tools.py` | 5 | Code / semantic / documentation search across the ecosystem |
 | `_register_plan_tools` | FULL | `plan_tools.py` | 5 | Plan-index store built from `MahavishnuApp`; binds the five `plan_*` tools in one call |
 | jot inbox (14 inline keys) | FULL | `profiles.py` (`REGISTRATION_MAP`) | 14 | `jot_*` capture/defer/delete/retire surface; every key delegates to the same idempotent `register` callable, which re-decorates all 14 |
+| `_register_bodai_activity_tools` | FULL | `bodai_activity_tools.py` | 1 | `mahavishnu_get_bodai_status`; reads the Oneiric EventBridge stream and groups envelopes by publishing source. Replaced a Python program embedded in a slash-command markdown file |
+| `_register_merge_tools` | FULL | `merge_tools.py` | 1 | `mahavishnu_merge_to_main`; runs the trunk-based merge cycle. No push parameter — the RBAC gate resolves the caller's identity from a caller-controlled argument, so it documents the capability rather than authorising it; the push stage is unreachable from a tool call |
 | `register_worktree_tools` (runtime-gated, not profile) | n/a | `worktree_tools.py` | 1 | `worktree_manage`; only if `app.worktree_coordinator` is initialized |
 
 In addition, three groups are registered **after** the profile loop and
@@ -405,9 +407,9 @@ Five side-effect paths write operational state outside the MCP surface:
 
 - `MINIMAL_REGISTRATIONS = ["_register_health_tools", "_register_skills_signer_tools", "_register_audit_health_tools", "_register_kv_tools"]` (4)
 - `STANDARD_REGISTRATIONS = MINIMAL + [_register_terminal_tools, _register_pool_tools, _register_worker_tools, _register_worker_contract_tools, _register_repository_messaging_tools, _register_git_analytics_tools, _register_session_buddy_tools, _register_openhands_tools, _register_primitive_tools, _register_budget_tools, _register_ecosystem_publish_url_tool, _register_eval_tools] + [_register_capability_tools]` (17)
-- `FULL_REGISTRATIONS = STANDARD + [_register_otel_tools, _register_self_improvement_tools, _register_clone_tools, _register_goal_team_tools, _register_treesitter_tools, _register_pycharm_tools, _register_search_tools, _register_plan_tools, plus the 14 inline jot_* keys]` (39)
+- `FULL_REGISTRATIONS = STANDARD + [_register_otel_tools, _register_self_improvement_tools, _register_clone_tools, _register_goal_team_tools, _register_treesitter_tools, _register_pycharm_tools, _register_search_tools, _register_plan_tools, _register_bodai_activity_tools, _register_merge_tools, plus the 14 inline jot_* keys]` (41)
 
-The three counts (4 / 17 / 39) are pinned by
+The three counts (4 / 17 / 41) are pinned by
 `tests/unit/mcp/test_profiles.py::test_profile_registration_counts_are_canonical`,
 so a change to any tier fails there rather than silently drifting from this
 document.
@@ -519,7 +521,7 @@ Mahavishnu via the Bodai EventBridge).
 | **Shared persistence substrate** | `mcp__mahavishnu__*`; Mahavishnu writes `workflow-results/*`, `pool-state/*`, `worker-state/*`, `routing_fitness/*`, `adapters/*` via the Mahavishnu MCP tools | `component_endpoint/*` (other components' URLs); `adapters/*` for Oneiric distribution | **All operational state above**; `component_endpoint/mahavishnu` at Phase 0; `record_time_series` for every routing decision |
 | **Crackerjack** | `mahavishnu trigger_workflow(adapter="prefect")`; Mahavishnu reads Crackerjack MCP for `crackerjack_run` / `crackerjack_metrics` / `crackerjack_history` | `crackerjack_skill_names` via `mahavishnu/quality/` (writes `distilled_skills` via SB after successful fix) | Optional heartbeat via `component_endpoint/crackerjack` |
 | **Oneiric** | `oneiric://settings`, `oneiric://adapters`; `oneiric_client.py` factory | Settings (no data); adapter factory paths via `list_adapters` | (config only) |
-| **Claude Code** | MCP client `mcp__mahavishnu__*` + slash command `/mahavishnu:status` | All read tools, all write tools | All write tools; hooks (`mahavishnu-activity-stream.py`) for activity stream |
+| **Claude Code** | MCP client `mcp__mahavishnu__*` | All read tools, all write tools | All write tools; hooks (`mahavishnu-activity-stream.py`) for activity stream |
 
 ### Routing layer detail
 
@@ -727,7 +729,7 @@ what's wired today.
 | **Oneiric `parent_hash` chain for adapter versions** | `oneiric/mcp/tools/adapter_registry.py` has `Adapter.version_history` (append-only); no parent-hash linking | Caller-supplied semver, no integrity check | Track Workstream D parent-hash migration |
 | **`PoolSelector.PEER_AFFINITY` ACL provider wiring in production** | `PoolManager.__init__` accepts an `acl_provider`; production wiring defaults to `DEFAULT_ACL_PROVIDER` (deny) | `PEER_AFFINITY` always falls back to `LEAST_LOADED` in production until an ACL provider is wired | Wire `mahavishnu/auth.py::get_peer_models_acl_provider` into `PoolManager`; add `tests/integration/test_pool_routing_peer_affinity.py::test_production_acl_provider_wired` |
 | **`worktree_tools` always-registered** | `register_worktree_tools` is gated by `app.worktree_coordinator is not None`; not by profile | Some deployments see `worktree_manage`; others don't | Track feature flag in `app.worktree_coordinator` initialization; document in `mahavishnu/mcp/tool_versions.py` |
-| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists ~174 tools; `profiles.py` lists 22 registration entries beyond STANDARD (8 `_register_*` methods + 14 inline `jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 174 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
+| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists ~174 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 174 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
 
 ### Tool-profile documentation drift (specific finding)
 

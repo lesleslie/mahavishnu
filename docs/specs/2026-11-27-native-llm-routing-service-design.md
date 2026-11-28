@@ -973,8 +973,7 @@ goal reachable; step 6 is the maintenance relief.
    decision (`decide()`), and each field of the `output_type` is one
    question whose *type* picks the kind: a `bool` is a yes/no, a `Literal` or
    `Enum` of strings is a pick-one, whole numbers from 0 with a description
-   per level are a rubric. So the tier taxonomy is a `Literal["SIMPLE",
-   "MEDIUM", "COMPLEX"]` output type, and the answer comes back as a
+   per level are a rubric. So the tier taxonomy is a `Literal["SIMPLE", "MEDIUM", "COMPLEX"]` output type, and the answer comes back as a
    distribution with a confidence. `DecisionModelSettings` carries the
    thresholds.
 

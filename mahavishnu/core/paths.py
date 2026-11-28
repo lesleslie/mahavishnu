@@ -9,12 +9,23 @@ References:
 - ADR 015: Worktree and Cache Storage Architecture (docs/adr/015-*)
 """
 
+from html import escape
 import os
 from pathlib import Path
 from typing import Final
-from xml.sax.saxutils import escape
 
 from platformdirs import PlatformDirs
+
+# ``escape`` here is ``html.escape(value, quote=False)``, which escapes
+# exactly the three characters XML text needs escaped (``&``, ``<``,
+# ``>``). It replaced ``xml.sax.saxutils.escape``, which produced
+# byte-identical output — verified against a set of path-shaped and
+# adversarial inputs — but pulled a ``xml`` import into the module.
+# ``saxutils`` is a text helper, not a parser, so it had no XXE surface;
+# the only reason to leave it in place was that ``defusedxml`` (which
+# hardens parsers) ships no ``saxutils`` counterpart. Using the general
+# escaper removes the ``xml`` import entirely instead of suppressing a
+# scanner rule about it.
 
 # XDG-compliant directory paths
 _dirs: Final[PlatformDirs] = PlatformDirs(
@@ -59,9 +70,9 @@ def interpolate_launchd_paths(
     """
     resolved_home = user_home if user_home is not None else Path.home()
     resolved_repo = repo_root if repo_root is not None else Path.cwd()
-    return template.replace("%USER_HOME%", escape(str(resolved_home))).replace(
-        "%REPO_ROOT%", escape(str(resolved_repo))
-    )
+    return template.replace(
+        "%USER_HOME%", escape(str(resolved_home), quote=False)
+    ).replace("%REPO_ROOT%", escape(str(resolved_repo), quote=False))
 
 
 def ensure_directories() -> None:

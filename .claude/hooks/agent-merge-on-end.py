@@ -4,8 +4,9 @@
 Fires ``python -m mahavishnu.core.merge_to_main`` at the end of a session
 when ALL skip conditions are clear (per spec §4.2). The hook is the
 primary in-session surface for the merge cycle; the
-``/merge-to-main`` slash command and the ``Skill(skill="merge-to-main", ...)``
-surface both invoke the same Python module.
+``mahavishnu_merge_to_main`` MCP tool and the
+``python -m mahavishnu.core.merge_to_main`` CLI invoke the same Python
+module.
 
 **Skip conditions** (evaluated in order, all short-circuit before any
 subprocess call):
@@ -50,7 +51,6 @@ import sys
 # Shared helper lives in the same .claude/hooks directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _hook_io import read_session_payload
-
 
 # Env var that gates the whole feature. Per spec §4.2: unset = on (default);
 # truthy = on (explicit); falsy = off (opt-out). The worktree-session-isolation

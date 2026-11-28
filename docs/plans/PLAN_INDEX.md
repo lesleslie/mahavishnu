@@ -56,7 +56,7 @@ and reproduced here for index readability.
 ## Review Entry Points
 
 This file is regenerated mechanically from the per-file YAML frontmatter
-across the 17 auto-discovered stores. The registry tables below
+across the 12 auto-discovered stores. The registry tables below
 are sorted by `date` DESC within each store and group entries by store.
 The lifecycle × role distribution at the bottom is a quick consistency
 check — it should match the counts of the registry rows modulo files in
@@ -143,52 +143,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`.claude/agents/vector-database-specialist.md`](../../.claude/agents/vector-database-specialist.md) | — | `unknown` | `unknown` |  | `—` | vector database specialist |
 | [`.claude/agents/vitest-specialist.md`](../../.claude/agents/vitest-specialist.md) | — | `unknown` | `unknown` |  | `—` | vitest specialist |
 | [`.claude/agents/websocket-specialist.md`](../../.claude/agents/websocket-specialist.md) | — | `unknown` | `unknown` |  | `—` | WebSocket Specialist |
-
-### Commands (`.claude/commands/`)
-
-| Path | Date | Status | Role | Kind | Topic | Title |
-|---|---|---|---|---|---|---|
-| [`.claude/commands/bodai-status.md`](../../.claude/commands/bodai-status.md) | — | `active` | `unknown` |  | `—` | Render payload as 'k=v, k=v' (truncate at 80 chars) |
-| [`.claude/commands/jot.md`](../../.claude/commands/jot.md) | — | `active` | `unknown` |  | `—` | jot |
-| [`.claude/commands/merge-to-main.md`](../../.claude/commands/merge-to-main.md) | — | `active` | `unknown` |  | `—` | merge to main |
-
-### Workflows (`.claude/commands/workflows/`)
-
-| Path | Date | Status | Role | Kind | Topic | Title |
-|---|---|---|---|---|---|---|
-| [`.claude/commands/workflows/WORKFLOW-CATALOG.md`](../../.claude/commands/workflows/WORKFLOW-CATALOG.md) | — | `active` | `unknown` |  | `—` | WORKFLOW CATALOG |
-| [`.claude/commands/workflows/automation/automation-orchestration.md`](../../.claude/commands/workflows/automation/automation-orchestration.md) | — | `active` | `unknown` |  | `—` | automation orchestration |
-| [`.claude/commands/workflows/monitoring/adoption-analytics.md`](../../.claude/commands/workflows/monitoring/adoption-analytics.md) | — | `active` | `unknown` |  | `—` | adoption analytics |
-| [`.claude/commands/workflows/multi-stage-code-review.md`](../../.claude/commands/workflows/multi-stage-code-review.md) | — | `active` | `unknown` |  | `—` | multi stage code review |
-| [`.claude/commands/workflows/plan-then-execute.md`](../../.claude/commands/workflows/plan-then-execute.md) | — | `active` | `unknown` |  | `—` | plan then execute |
-
-### Deployment (`.claude/commands/workflows/deployment/`)
-
-| Path | Date | Status | Role | Kind | Topic | Title |
-|---|---|---|---|---|---|---|
-| [`.claude/commands/workflows/deployment/api-versioning.md`](../../.claude/commands/workflows/deployment/api-versioning.md) | — | `active` | `unknown` |  | `—` | api versioning |
-| [`.claude/commands/workflows/deployment/container-deployment.md`](../../.claude/commands/workflows/deployment/container-deployment.md) | — | `active` | `unknown` |  | `—` | container deployment |
-| [`.claude/commands/workflows/deployment/database-migration.md`](../../.claude/commands/workflows/deployment/database-migration.md) | — | `active` | `unknown` |  | `—` | database migration |
-| [`.claude/commands/workflows/deployment/ml-pipeline.md`](../../.claude/commands/workflows/deployment/ml-pipeline.md) | — | `active` | `unknown` |  | `—` | ml pipeline |
-| [`.claude/commands/workflows/deployment/release-governance.md`](../../.claude/commands/workflows/deployment/release-governance.md) | — | `active` | `unknown` |  | `—` | release governance |
-
-### Feature (`.claude/commands/workflows/feature/`)
-
-| Path | Date | Status | Role | Kind | Topic | Title |
-|---|---|---|---|---|---|---|
-| [`.claude/commands/workflows/feature/feature-delivery-lifecycle.md`](../../.claude/commands/workflows/feature/feature-delivery-lifecycle.md) | — | `active` | `unknown` |  | `—` | feature delivery lifecycle |
-| [`.claude/commands/workflows/feature/product-discovery-sprint.md`](../../.claude/commands/workflows/feature/product-discovery-sprint.md) | — | `active` | `unknown` |  | `—` | product discovery sprint |
-
-### Maintenance (`.claude/commands/workflows/maintenance/`)
-
-| Path | Date | Status | Role | Kind | Topic | Title |
-|---|---|---|---|---|---|---|
-| [`.claude/commands/workflows/maintenance/disaster-recovery.md`](../../.claude/commands/workflows/maintenance/disaster-recovery.md) | — | `active` | `unknown` |  | `—` | disaster recovery |
-| [`.claude/commands/workflows/maintenance/improve-agent.md`](../../.claude/commands/workflows/maintenance/improve-agent.md) | — | `active` | `unknown` |  | `—` | improve agent |
-| [`.claude/commands/workflows/maintenance/incident-response.md`](../../.claude/commands/workflows/maintenance/incident-response.md) | — | `active` | `unknown` |  | `—` | incident response |
-| [`.claude/commands/workflows/maintenance/legacy-modernize.md`](../../.claude/commands/workflows/maintenance/legacy-modernize.md) | — | `active` | `unknown` |  | `—` | legacy modernize |
-| [`.claude/commands/workflows/maintenance/security-hardening.md`](../../.claude/commands/workflows/maintenance/security-hardening.md) | — | `active` | `unknown` |  | `—` | security hardening |
-| [`.claude/commands/workflows/maintenance/stability-lifecycle.md`](../../.claude/commands/workflows/maintenance/stability-lifecycle.md) | — | `active` | `unknown` |  | `—` | stability lifecycle |
 
 ### Architecture Decision Records (`docs/adr/`)
 
@@ -399,9 +353,11 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
+| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `active` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-28 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `active` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
+| [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `implementation` |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `absolute-path-scrub` | Absolute Path Scrub |
 | [`docs/plans/2026-11-23-execution-index.md`](2026-11-23-execution-index.md) | 2026-11-23 | `complete` | `implementation` |  | `execution-index` | Execution Index Implementation Plan |
 | [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
@@ -475,6 +431,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
+| [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `active` | `implementation` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `execution-index` | Execution Index — Advisory ranking for active and partial plans |
 | [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `draft` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
@@ -514,13 +471,14 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 Documents grouped by their `kind:` value. Templates, references, and audits appear here even if their `status:` is `active` — they are scaffolding or analysis documents, not work items. Use this section when answering 'is this an active plan to be done?'
 
-### `spec` (13 entries)
+### `spec` (14 entries)
 
 
 
 | Path | Date | Title |
 |---|---|---|
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | Native LLM routing service and Pydantic AI migration |
+| [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | Execution Index — Advisory ranking for active and partial plans |
 | [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | Task → Workflow Back-Link Contract (design) |
@@ -670,7 +628,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (220 entries)
+### `plan` (201 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -678,14 +636,14 @@ Full per-store detail (with status, role, topic, date) is in the **Canonical and
 
 ## Lifecycle × Role Distribution
 
-Counts of entries per (lifecycle, role) cell across all 17 stores. Useful as a sanity check that the registry above is internally consistent.
+Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a sanity check that the registry above is internally consistent.
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 81 | 4 | 2 | 23 | **115** |
-| `implementation` | 6 | 19 | 5 | 6 | 34 | **70** |
+| `implementation` | 6 | 21 | 5 | 6 | 35 | **73** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 16 | **16** |
 
-| **Total** | **11** | **101** | **9** | **8** | **108** | **237** |
+| **Total** | **11** | **103** | **9** | **8** | **109** | **240** |

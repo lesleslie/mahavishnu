@@ -1,5 +1,11 @@
 ---
 name: mahavishnu-status
+title: Mahavishnu Status
+owner: Observability Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8df470dd9ab6593c18a52c24
+category: monitoring
 description: >-
   "Auto-trigger skill that surfaces Mahavishnu pool, verification, and dispatch status
   when the user asks "are workers running?", "what is the pool status?", or similar
@@ -29,35 +35,69 @@ the workers on X" — those use `mcp__mahavishnu__mahavishnu_execute_capability`
 
 ## Behavior
 
-When this skill fires, surface Mahavishnu status by invoking the
-`/mahavishnu:status` slash command. The slash command runs:
+When this skill fires, surface Mahavishnu status by calling, in order:
 
-```bash
-mahavishnu pool list
-mahavishnu metrics
-# After Phases 1 & 3 land:
-mahavishnu metrics verification
-mahavishnu metrics dispatch
+```
+mcp__mahavishnu__mahavishnu_pool_list
+mcp__mahavishnu__mahavishnu_pool_health
+mcp__mahavishnu__mahavishnu_mcp_get_metrics
 ```
 
-…and prints a compact, formatted status table to the conversation. The
+…and render a compact, formatted status table to the conversation. The
 user sees pool health, pending work, and any verification or dispatch
 alerts without leaving the session or opening a second terminal.
 
 If the Mahavishnu server is unreachable or no pools are registered, surface
-that explicitly — do not invent status. The slash command body has the
-canonical fallback wording.
+that explicitly — do not invent status.
+
+### Verification and dispatch metrics
+
+Two of the five sections the retired `commands/mahavishnu-status.md`
+rendered are backed by the Mahavishnu key-value store rather than by a
+dedicated status tool. Read them with the store's own MCP tool — the
+prefixes are the same ones `mahavishnu metrics verification` and
+`mahavishnu metrics dispatch` read:
+
+```
+mcp__mahavishnu__mahavishnu_kv_list(prefix="verification/")
+mcp__mahavishnu__mahavishnu_kv_list(prefix="routing-decisions/")
+```
+
+Each returns `{"ok": true, "items": [{"key", "value"}, ...], "count": N}`.
+The `verification/` records carry a consensus verdict per verification
+(the distribution across accept/reject/escalate, and whether the verdict
+persisted); the `routing-decisions/` records carry the dispatch routing
+decisions (caller kind, async-callback flag, quota and
+result-write-failure counters).
+
+Render each into its own table section:
+
+| Section | Source |
+|---|---|
+| Pool Status | `mahavishnu_pool_list` — one row per pool (pool_id, type, worker count, status) |
+| Pool Health | `mahavishnu_pool_health` — one row per pool with its health summary |
+| Recent Activity | `mahavishnu_mcp_get_metrics` — recent workflow / execution counts |
+| Verification | `mahavishnu_kv_list(prefix="verification/")` — consensus distribution and persist failures |
+| Dispatch | `mahavishnu_kv_list(prefix="routing-decisions/")` — routing decisions, quota and result-write-failure counters |
+
+A prefix that returns no items renders a single placeholder row
+(`| verification | no records in the window |`) rather than disappearing —
+an empty store and an unwired section are different states, and the
+reader is entitled to know which one they are seeing. The same applies
+if the call is denied: say the section was not readable, do not render it
+as empty.
 
 ## Distinction from the Mahavishnu orchestration skill
 
 | Surface | Purpose | Effect |
 |----------------------|---------------------------------------|---------------------------------|
 | `mcp__mahavishnu__mahavishnu_execute_capability` | Dispatch / *do work* through Mahavishnu | Plans and emits an ExecutionDAG from a `CapabilitySpec` |
-| `/mahavishnu:status` | Observe / *show state* of Mahavishnu | Surfaces pool, workflow, dispatch metrics |
+| `mahavishnu_pool_list` / `mahavishnu_pool_health` / `mahavishnu_mcp_get_metrics` | Observe / *show state* of Mahavishnu | Surface pool, workflow, dispatch metrics |
+| `mahavishnu_kv_list` | Observe / *show state* of Mahavishnu | Read the verification and routing-decision records behind the Verification and Dispatch sections |
 | `mahavishnu-orchestrator` (subagent) | Forced delegation with tool isolation | Same as the dispatch tools but with strict `tools:` frontmatter |
 
 If the user says "run X on Mahavishnu" → use the `mcp__mahavishnu__*` dispatch tools.
-If the user says "what's running on Mahavishnu" → this skill → `/mahavishnu:status`.
+If the user says "what's running on Mahavishnu" → this skill → the status tools above.
 
 ## Plan Index reads
 
@@ -72,7 +112,9 @@ paths for the full read-path contract.
 
 ## Where to find more
 
-- Slash command body: `.claude/commands/mahavishnu-status.md` (Phase 5 Task 5.1).
+- Status tools: `mcp__mahavishnu__mahavishnu_pool_list`,
+  `mahavishnu_pool_health`, `mahavishnu_mcp_get_metrics`,
+  `mahavishnu_kv_list`.
 - Activity surfacing hook: `.claude/hooks/mahavishnu-activity-stream.py`
   (Phase 5 Task 5.4) — surfaces per-event summaries streamed from
   `ws://localhost:8690`.

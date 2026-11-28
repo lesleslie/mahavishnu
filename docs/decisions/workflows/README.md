@@ -28,4 +28,4 @@ decisions (crackerjack waves 1–7 + mahavishnu waves 1–2) have been moved to
 
 The archive index lives at `docs/decisions/workflows/.archive/`. No new
 workflows have been added since — see the `feature-delivery-lifecycle` slash
-command in `.claude/commands/workflows/` for the canonical new-workflow process.
+command in `.claude/skills/` for the canonical new-workflow process.

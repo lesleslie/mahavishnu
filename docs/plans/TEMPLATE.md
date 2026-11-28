@@ -201,6 +201,6 @@ ______________________________________________________________________
   tracks each wiring's lifecycle (`built` → `wired` → `adopted`).
 - `scripts/audit_orphans.py` — orphan-detection gate that runs before a
   feature is declared complete.
-- `.claude/commands/workflows/feature/feature-delivery-lifecycle.md` —
+- `.claude/skills/feature-delivery-lifecycle/SKILL.md` —
   workflow with the Wiring phase between Design and Validate.
 - `CLAUDE.md` § Process Discipline — user-facing summary of the policy.

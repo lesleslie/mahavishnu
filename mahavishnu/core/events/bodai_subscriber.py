@@ -908,6 +908,7 @@ async def read_bodai_events_since(
     redis_url: str | None = None,
     stream_name: str | None = None,
     client_factory: Callable[..., Any] | None = None,
+    newest: bool = False,
 ) -> list[tuple[str, dict[str, Any]]]:
     """One-shot ``XREAD`` against the Bodai EventBridge stream (no consumer group).
 
@@ -937,13 +938,19 @@ async def read_bodai_events_since(
         last_id: Redis stream message_id (e.g. ``"1737120000000-0"``).
             Pass the last message_id from the previous call to read
             only fresh envelopes. ``None`` / empty reads from the
-            beginning.
+            beginning. Ignored when ``newest`` is set.
         count: Maximum envelopes to return. Default 100.
         redis_url: Redis URL. Defaults to ``MAHAVISHNU_BODAI_REDIS_URL``
             env var or ``redis://localhost:6379/0``.
         stream_name: Redis stream key. Defaults to ``STREAM_NAME``.
         client_factory: Test seam. Defaults to
             ``redis.asyncio.from_url``.
+        newest: Read the newest ``count`` envelopes instead of the
+            oldest. The stream is never trimmed, so the forward read
+            (``last_id=None``) returns the OLDEST entries in the
+            stream — a caller asking for recent activity would get
+            weeks-old history. ``True`` switches the read to XREVRANGE
+            and returns the newest entries in ascending arrival order.
 
     Returns:
         ``[(message_id, envelope_dict), ...]`` ordered by stream
@@ -973,51 +980,69 @@ async def read_bodai_events_since(
         # XREAD with block=0 → one-shot read, return immediately if no data.
         # XREADGROUP is NOT used here: there is no work-queue coordination,
         # every consumer (Claude session) wants to see every message.
-        raw = await client.xread(
-            streams={effective_stream: start_id},
-            count=count,
-            block=0,
-        )
+        #
+        # ``newest`` switches to XREVRANGE, which yields the newest
+        # ``count`` entries. The stream is never trimmed, so a forward
+        # XREAD from "0" returns the OLDEST entries in the stream — weeks
+        # of history, not the last few minutes. A caller asking for
+        # "recent activity" needs the other end of the stream.
+        if newest:
+            raw_entries = await client.xrevrange(
+                name=effective_stream,
+                max="+",
+                min="-",
+                count=count,
+            )
+            # XREVRANGE returns descending id order; reverse it so the
+            # caller sees the same ascending arrival order a forward
+            # read produces.
+            entries = list(reversed(raw_entries or []))
+        else:
+            raw = await client.xread(
+                streams={effective_stream: start_id},
+                count=count,
+                block=0,
+            )
+            # raw shape: ``[[stream_name, [(message_id, fields), ...]], ...]``
+            # — one outer entry per stream. We always pass a single stream
+            # key, so the outer list has length 1 (or 0 if Redis returned
+            # nothing).
+            entries = []
+            for stream_entry in raw or []:
+                if not isinstance(stream_entry, (list, tuple)) or len(stream_entry) < 2:
+                    continue
+                candidate = stream_entry[1]
+                if not isinstance(candidate, (list, tuple)):
+                    continue
+                entries = list(candidate)
     finally:
         await _close_redis_client(client)
 
     result: list[tuple[str, dict[str, Any]]] = []
-    if not raw:
-        return result
-
-    # raw shape: ``[[stream_name, [(message_id, fields), ...]], ...]`` —
-    # one outer entry per stream. We always pass a single stream key, so
-    # the outer list has length 1 (or 0 if Redis returned nothing).
-    for stream_entry in raw:
-        if not isinstance(stream_entry, (list, tuple)) or len(stream_entry) < 2:
+    for entry in entries:
+        normalized = _normalize_stream_entry(entry)
+        if normalized is None:
             continue
-        entries = stream_entry[1]
-        if not isinstance(entries, (list, tuple)):
+        message_id, payload = normalized
+        try:
+            envelope = _decode_envelope(payload)
+        except (
+            Exception
+        ) as exc:  # background task — broad catch is the documented contract
+            # Per-entry decode failure must NOT poison the whole
+            # read. The legacy daemon
+            # (``subscribe_to_bodai_events`` → ``_process_stream_entry``)
+            # caught this with a log + continue; the one-shot
+            # reader dropped that resilience in Phase 12a Task 5.
+            # Restoring it so a single malformed envelope on the
+            # bus doesn't hide every other recent event.
+            _logger.warning(
+                "bodai.read: failed to decode envelope; skipping message_id=%s: %s",
+                message_id,
+                exc,
+                exc_info=True,
+            )
             continue
-        for entry in entries:
-            normalized = _normalize_stream_entry(entry)
-            if normalized is None:
-                continue
-            message_id, payload = normalized
-            try:
-                envelope = _decode_envelope(payload)
-            except (
-                Exception
-            ) as exc:  # background task — broad catch is the documented contract
-                # Per-entry decode failure must NOT poison the whole
-                # read. The legacy daemon
-                # (``subscribe_to_bodai_events`` → ``_process_stream_entry``)
-                # caught this with a log + continue; the one-shot
-                # reader dropped that resilience in Phase 12a Task 5.
-                # Restoring it so a single malformed envelope on the
-                # bus doesn't hide every other recent event.
-                _logger.warning(
-                    "bodai.read: failed to decode envelope; skipping message_id=%s: %s",
-                    message_id,
-                    exc,
-                    exc_info=True,
-                )
-                continue
-            envelope_dict = _envelope_to_dict(envelope)
-            result.append((message_id, envelope_dict))
+        envelope_dict = _envelope_to_dict(envelope)
+        result.append((message_id, envelope_dict))
     return result

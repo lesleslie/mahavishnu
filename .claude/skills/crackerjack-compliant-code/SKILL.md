@@ -1,5 +1,11 @@
 ---
 name: crackerjack-compliant-code
+title: Crackerjack Compliant Code
+owner: Quality Engineering Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8ded7662929091d0e4eb2ec3
+category: development
 description: >-
   Use when writing or modifying Python code, when a change looks
   over-engineered or bloated, or when a quality gate fails on the first run.

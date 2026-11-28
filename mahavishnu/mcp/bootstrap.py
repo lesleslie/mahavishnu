@@ -996,6 +996,25 @@ def _register_kv_block(server: FastMCPServer) -> None:
     _register_kv_tools(server)
 
 
+def _register_merge_tools_block(server: FastMCPServer) -> None:
+    """Dispatch the merge-pipeline group into the legacy path.
+
+    FULL-tier (see ``_register_merge_tools``), so the ``methods_set`` gate
+    keeps it off MINIMAL and STANDARD, matching the W0 path.
+    """
+    _register_merge_tools(server)
+
+
+def _register_bodai_activity_tools_block(server: FastMCPServer) -> None:
+    """Dispatch the event-bus activity group into the legacy path.
+
+    FULL-tier (see ``_register_bodai_activity_tools``), so the
+    ``methods_set`` gate keeps it off MINIMAL and STANDARD, matching the
+    W0 path.
+    """
+    _register_bodai_activity_tools(server)
+
+
 def _register_audit_health_tools_block(server: FastMCPServer) -> None:
     """Dispatch the fleet-wide audit_health group into the legacy path.
 
@@ -1040,6 +1059,15 @@ _OPTIONAL_TOOL_BLOCKS: tuple[tuple[str, Callable[[FastMCPServer], None]], ...] =
     ("_register_openhands_tools", _register_openhands_block),
     ("_register_capability_tools", _register_capability_block),
     ("_register_search_tools", _register_search_block),
+    # Event-bus activity tool — reads the Oneiric EventBridge stream and
+    # groups envelopes by publishing source. FULL-tier, so the
+    # ``methods_set`` gate keeps it off MINIMAL and STANDARD, matching the
+    # W0 path.
+    ("_register_bodai_activity_tools", _register_bodai_activity_tools_block),
+    # Merge-pipeline tool — runs the trunk-based merge cycle for one
+    # worktree. FULL-tier, so the ``methods_set`` gate keeps it off
+    # MINIMAL and STANDARD, matching the W0 path.
+    ("_register_merge_tools", _register_merge_tools_block),
     # Ecosystem publish-URL tool — sibling surface for crackerjack's
     # layered publish-URL resolution. Read-only, no auth gate.
     ("_register_ecosystem_publish_url_tool", _register_ecosystem_publish_url_block),
@@ -1198,6 +1226,36 @@ def _register_ecosystem_state_tools(server: FastMCPServer) -> None:
         "Registered 5 durable ecosystem-state tools "
         "(upsert/get/list_services + record/list_events) with MCP server"
     )
+
+
+def _register_merge_tools(server: FastMCPServer) -> None:
+    """Register the merge-pipeline tool (FULL profile).
+
+    Runs the trunk-based merge cycle for one worktree. The capability used
+    to be reachable only from a slash command whose body was documentation
+    over ``mahavishnu.core.merge_to_main``. See
+    ``docs/plans/2026-11-28-slash-command-consolidation.md``.
+    """
+    from ..mcp.tools.merge_tools import register_merge_tools
+
+    rbac_manager = getattr(server.app, "rbac_manager", None)
+    register_merge_tools(server.server, rbac_manager=rbac_manager)
+    logger.info("Registered the merge-pipeline tool with MCP server")
+
+
+def _register_bodai_activity_tools(server: FastMCPServer) -> None:
+    """Register the event-bus activity tool (FULL profile).
+
+    Reads the Oneiric EventBridge stream and groups the envelopes by
+    publishing source. The capability used to live as a Python program
+    embedded in a slash-command markdown file, which no MCP client could
+    call. See ``docs/plans/2026-11-28-slash-command-consolidation.md``.
+    """
+    from ..mcp.tools.bodai_activity_tools import register_bodai_activity_tools
+
+    rbac_manager = getattr(server.app, "rbac_manager", None)
+    register_bodai_activity_tools(server.server, rbac_manager=rbac_manager)
+    logger.info("Registered the event-bus activity tool with MCP server")
 
 
 def _register_kv_tools(server: FastMCPServer) -> None:

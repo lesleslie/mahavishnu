@@ -158,7 +158,7 @@ would expect; the test that pins it is added to the task that owns the code.
    `CODE_GENERATION` paired with a lowercase task must still match, or the
    request silently falls through to the default model. → Task 5.
 
----
+______________________________________________________________________
 
 ## 1. Outcome
 
@@ -252,8 +252,7 @@ gateway produced:
 
 322 failures out of 6,391 — **5.0%** — and every failing request ran roughly
 **ten times longer** than a successful one. The error text was
-`Error reading stream: stream idle timeout: no data received within
-configured window`, on `MiniMax-M3` at 08:17, 08:20, 08:25 and 08:30.
+`Error reading stream: stream idle timeout: no data received within configured window`, on `MiniMax-M3` at 08:17, 08:20, 08:25 and 08:30.
 
 The gateway converted a slow upstream into a hard error, and the harness
 reported it as "API Error: Server error mid-response." This is the spec's
@@ -328,7 +327,7 @@ back to the requirement IDs it fulfils. The audit script
 (`scripts/audit_requirements.py`) reads the frontmatter as the sole
 authority, so a requirement ID that appears only in prose is invisible to it.
 
----
+______________________________________________________________________
 
 ## 5. Implementation Phases
 
@@ -363,18 +362,21 @@ Everything else in this plan depends on the corpus.
   the row count and the rule histogram, so a later session can tell whether
   the corpus was captured or missed.
 
----
+______________________________________________________________________
 
 ### Task 1: Extract the routing-decision corpus from the log store
 
 **Files:**
+
 - Create: `docs/fixtures/llm-routing-corpus/routing-decisions.jsonl`
 - Create: `docs/fixtures/llm-routing-corpus/corpus-summary.md`
 - Create: `scripts/extract_routing_corpus.py`
 - Test: `tests/unit/test_routing_corpus.py`
 
 **Interfaces:**
+
 - Consumes: `~/.config/bifrost/logs.db` (read-only; the `logs` table).
+
 - Produces: `extract_routing_corpus.py --db <path> --out <dir> --days 7`
   writing `routing-decisions.jsonl` (one JSON object per row) and
   `corpus-summary.md` (the rule/tier histogram). `routing-decisions.jsonl`
@@ -424,24 +426,24 @@ git add scripts/extract_routing_corpus.py tests/unit/test_routing_corpus.py docs
 git commit -m "feat(routing): extract the routing-decision corpus from the retired gateway's log store"
 ```
 
----
+______________________________________________________________________
 
 ### Task 2: Capture the wire-format corpus with a recording proxy
 
 **Files:**
+
 - Create: `scripts/record_llm_corpus.py`
 - Create: `tests/fixtures/llm-routing-corpus/` (captured pairs, gitignored by size — see below)
 - Create: `docs/fixtures/llm-routing-corpus/wire-format/README.md`
 - Test: `tests/unit/test_recording_proxy.py`
 
 **Interfaces:**
+
 - Consumes: a running upstream on an Anthropic-format endpoint.
-- Produces: `record_llm_corpus.py --listen <host:port> --upstream <url>
-  --out <dir>` — a **disposable recording reverse proxy** that forwards
+- Produces: `record_llm_corpus.py --listen <host:port> --upstream <url> --out <dir>` — a **disposable recording reverse proxy** that forwards
   requests byte-for-byte and writes each request/response pair (and, for
   streaming responses, the raw SSE transcript) as JSON under `<out>/`.
-  `README.md` documents the format: `{"request": {...}, "response": {...},
-  "sse": "...", "request_headers": {...}}`.
+  `README.md` documents the format: `{"request": {...}, "response": {...}, "sse": "...", "request_headers": {...}}`.
 
 **Why a proxy and not the log store:** `content_hidden=1` on 55,544 of
 55,580 recent rows means the bodies were never persisted. The proxy is the
@@ -488,11 +490,12 @@ git add scripts/record_llm_corpus.py tests/unit/test_recording_proxy.py docs/fix
 git commit -m "feat(routing): capture the wire-format corpus with a recording proxy"
 ```
 
----
+______________________________________________________________________
 
 ### Task 3: Remove the retired gateway's configuration from the fleet
 
 **Files:**
+
 - Modify: `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` (already changed — see
   the note below)
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist`,
@@ -500,6 +503,7 @@ git commit -m "feat(routing): capture the wire-format corpus with a recording pr
 - Test: `tests/unit/test_no_bifrost_config.py`
 
 **Interfaces:**
+
 - Consumes: the launchd job registry; `~/.config/redis-stack-bifrost/`.
 - Produces: no `ONEIRIC_BIFROST_*` key in any service's environment; no
   `ai.bifrost.*` launch agent except the Redis one, which is renamed.
@@ -546,7 +550,7 @@ git add tests/unit/test_no_bifrost_config.py
 git commit -m "test(routing): no fleet service declares a retired Bifrost setting"
 ```
 
----
+______________________________________________________________________
 
 ### Phase 1: The provider catalogue moves to Oneiric
 
@@ -572,17 +576,20 @@ the gateway never arrives — and everything after it depends on it.
 - **Observability added**: a log line `routing.catalogue.loaded` carrying the
   provider count, the fallback chain and the catalogue's source path.
 
----
+______________________________________________________________________
 
 ### Task 4: The catalogue schema and a loader that works
 
 **Files:**
+
 - Modify: `oneiric/adapters/llm/config.py` (`ProviderConfig`, `LLMSettings`)
 - Create: `oneiric/settings/providers.yaml`
 - Test: `oneiric/tests/adapters/llm/test_catalogue.py`
 
 **Interfaces:**
+
 - Consumes: the operator file's shape.
+
 - Produces: `ProviderConfig` gains `endpoint_id_env: str | None = None` and
   `base_url_template: str | None = None`, and its `task_routing` lookup
   becomes case-normalised (Task 5). `LLMSettings.from_yaml(path)` returns
@@ -624,15 +631,17 @@ git add oneiric/adapters/llm/config.py oneiric/settings/providers.yaml oneiric/t
 git commit -m "feat(oneiric): the provider catalogue loads the operator file"
 ```
 
----
+______________________________________________________________________
 
 ### Task 5: Task-routing keys match regardless of case
 
 **Files:**
+
 - Modify: `oneiric/adapters/llm/config.py` (`ProviderConfig.task_routing`)
 - Test: `oneiric/tests/adapters/llm/test_catalogue.py`
 
 **Interfaces:**
+
 - Consumes: `ProviderConfig.task_routing`.
 - Produces: a `resolve_task_routing(task: str) -> str | None` method on
   `ProviderConfig` that matches the key case-insensitively; an unmatched
@@ -675,17 +684,20 @@ git add oneiric/adapters/llm/config.py oneiric/tests/adapters/llm/test_catalogue
 git commit -m "fix(oneiric): task-routing keys match regardless of case"
 ```
 
----
+______________________________________________________________________
 
 ### Task 6: The alias map, at catalogue level
 
 **Files:**
+
 - Create: `oneiric/routing/catalogue.py`
 - Create: `oneiric/routing/resolver.py`
 - Test: `oneiric/tests/routing/test_resolver.py`
 
 **Interfaces:**
+
 - Consumes: `ProviderSpec.alias_map` in the shipped catalogue.
+
 - Produces: `resolve_model_id(model_id: str, catalogue: Catalogue) -> str`
   — returns the resolved id, or **the input unchanged** when the catalogue
   does not know it. `Catalogue` holds `providers: tuple[ProviderSpec, ...]`,
@@ -736,17 +748,20 @@ git add oneiric/routing/ oneiric/tests/routing/test_resolver.py
 git commit -m "feat(oneiric): the catalogue resolves model ids through one alias map"
 ```
 
----
+______________________________________________________________________
 
 ### Task 7: Ship the catalogue in the wheel, with an XDG override layer
 
 **Files:**
+
 - Modify: `oneiric/pyproject.toml` (`artifacts`, optional-dependencies)
 - Create: `oneiric/routing/__init__.py`
 - Test: `oneiric/tests/routing/test_catalogue_packaging.py`
 
 **Interfaces:**
+
 - Consumes: `importlib.resources` for the packaged catalogue.
+
 - Produces: `load_catalogue() -> Catalogue` in `oneiric/routing/__init__.py`,
   reading the packaged defaults and overlaying
   `~/.config/oneiric/local.yaml` when it exists.
@@ -784,7 +799,7 @@ git add oneiric/pyproject.toml oneiric/routing/__init__.py oneiric/tests/routing
 git commit -m "feat(oneiric): ship the provider catalogue in the wheel with an XDG override"
 ```
 
----
+______________________________________________________________________
 
 ### Phase 2: Stage 1 — delete the gateway's control plane
 
@@ -807,11 +822,12 @@ on the request path is touched, so nothing can break.
 - **Observability added**: none. This phase removes code; the observable
   change is the absence of a module.
 
----
+______________________________________________________________________
 
 ### Task 8: Delete the semantic-cache modules
 
 **Files:**
+
 - Delete: `mahavishnu/bifrost/cache_headers.py`
 - Delete: `mahavishnu/bifrost/cache_eviction.py`
 - Delete: `tests/unit/test_bifrost_cache_headers.py`
@@ -821,7 +837,9 @@ on the request path is touched, so nothing can break.
 - Modify: `mahavishnu/bifrost/toggles.py` (drop the cache import)
 
 **Interfaces:**
+
 - Consumes: nothing — these modules are leaf code.
+
 - Produces: `mahavishnu/bifrost/toggles.py` no longer imports
   `cache_headers`, and `toggles.apply()` keeps its signature.
 
@@ -844,11 +862,12 @@ git add -A mahavishnu/bifrost/cache_headers.py mahavishnu/bifrost/cache_eviction
 git commit -m "refactor(bifrost): delete the semantic-cache modules"
 ```
 
----
+______________________________________________________________________
 
 ### Task 9: Delete the control plane, the CLI surface and the config template
 
 **Files:**
+
 - Delete: `mahavishnu/bifrost/` (the remaining modules:
   `__init__.py`, `complexity_report.py`, `gateway.py`, `lifecycle.py`,
   `live_config.py`, `models.py`, `paths.py`, `policy.py`, `toggles.py`,
@@ -860,6 +879,7 @@ git commit -m "refactor(bifrost): delete the semantic-cache modules"
   `tests/integration/test_bifrost_*.py`
 
 **Interfaces:**
+
 - Consumes: the harness descriptor's requirements — `models.py`'s
   `CC_MODEL_SLOTS` and the base-URL write move to Task 16 **before** this
   task runs.
@@ -888,17 +908,20 @@ git add -A mahavishnu/bifrost mahavishnu/cli/bifrost_cli.py mahavishnu/_main_cli
 git commit -m "refactor(bifrost): delete the gateway control plane and its CLI surface"
 ```
 
----
+______________________________________________________________________
 
 ### Task 10: Retire the gateway's launch agents
 
 **Files:**
+
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist` (done in Task 3)
 - Delete: `~/.claude/hooks/bifrost-anthropic-probe-guard.py`
 - Test: `tests/unit/test_no_bifrost_config.py` (extended)
 
 **Interfaces:**
+
 - Consumes: the launchd registry.
+
 - Produces: no `ai.bifrost.gateway` job, and no orphan probe guard hook.
 
 - [ ] **Step 1: Extend the test to assert the probe guard is gone**
@@ -919,11 +942,12 @@ git add -A .claude/hooks/bifrost-anthropic-probe-guard.py tests/unit/test_no_bif
 git commit -m "refactor(bifrost): retire the gateway's launch agents and probe guard"
 ```
 
----
+______________________________________________________________________
 
 ### Task 11: Rename the Redis job and move it to plain Redis
 
 **Files:**
+
 - Create: `scripts/redis-stack.zsh` (renamed from
   `scripts/redis-stack-bifrost.zsh`, without "bifrost" in the paths)
 - Modify: `~/Library/LaunchAgents/ai.bifrost.redis-stack.plist` → new file
@@ -931,6 +955,7 @@ git commit -m "refactor(bifrost): retire the gateway's launch agents and probe g
 - Test: `tests/unit/test_redis_job_ownership.py`
 
 **Interfaces:**
+
 - Consumes: `redis-stack-server` (the Stack build) and the three
   `Bifrost*` RediSearch indexes.
 - Produces: a launchd job `ai.bodai.redis` running **plain `redis-server`**
@@ -980,7 +1005,7 @@ git add scripts/redis-stack.zsh tests/unit/test_redis_job_ownership.py
 git commit -m "refactor(redis): the fleet's Redis instance runs plain Redis under a fleet-owned job"
 ```
 
----
+______________________________________________________________________
 
 ### Phase 3: The router
 
@@ -1003,18 +1028,21 @@ git commit -m "refactor(redis): the fleet's Redis instance runs plain Redis unde
   the selected model, the classifier that answered (`jev` or `regex`) and
   the confidence.
 
----
+______________________________________________________________________
 
 ### Task 12: The routing package and its catalogue resolver
 
 **Files:**
+
 - Create: `oneiric/routing/__init__.py` (extended)
 - Create: `oneiric/routing/catalogue.py` (extended — `ProviderSpec`)
 - Create: `oneiric/routing/resolver.py` (extended)
 - Test: `oneiric/tests/routing/test_resolver.py` (extended)
 
 **Interfaces:**
+
 - Consumes: `load_catalogue()` from Task 7.
+
 - Produces: `resolve_task_model(task: str, catalogue: Catalogue) -> str | None`
   (the category → model mapping, case-normalised), and
   `resolve_provider(model_id: str, surface: Surface) -> ProviderSpec` —
@@ -1047,16 +1075,18 @@ git add oneiric/routing/ oneiric/tests/routing/test_resolver.py
 git commit -m "feat(oneiric): the routing package resolves tasks and providers from the catalogue"
 ```
 
----
+______________________________________________________________________
 
 ### Task 13: The classifier — a decision model, with the regex fallback
 
 **Files:**
+
 - Create: `oneiric/routing/classifier.py`
 - Modify: `oneiric/pyproject.toml` (the `routing` extra)
 - Test: `oneiric/tests/routing/test_classifier.py`
 
 **Interfaces:**
+
 - Consumes: `TYPESAFE_API_KEY` from `~/.config/secrets.env`.
 - Produces:
 
@@ -1078,8 +1108,7 @@ class TierDecision:
 
 `JevClassifier` uses `TypeSafeModel("jev-latest", provider="typesafe")` with
 an `output_type` of `Literal["SIMPLE", "MEDIUM", "COMPLEX"]`; `RegexClassifier`
-wraps the fleet's existing 98-regex classifier. `classify_tier(prompt,
-classifier)` tries the decision model and **falls back to the regex
+wraps the fleet's existing 98-regex classifier. `classify_tier(prompt, classifier)` tries the decision model and **falls back to the regex
 classifier on any error**, recording `source="regex"`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1116,18 +1145,19 @@ git add oneiric/routing/classifier.py oneiric/pyproject.toml oneiric/tests/routi
 git commit -m "feat(oneiric): classify request complexity with a decision model and a regex fallback"
 ```
 
----
+______________________________________________________________________
 
 ### Task 14: The tier policy — downward only
 
 **Files:**
+
 - Create: `oneiric/routing/selector.py`
 - Test: `oneiric/tests/routing/test_selector.py`
 
 **Interfaces:**
+
 - Consumes: `TierDecision` from Task 13, `Catalogue` from Task 7.
-- Produces: `tier_selector(catalogue: Catalogue, classifier: TierClassifier)
-  -> ModelSelector` — the callable Pydantic AI's `SelectModel` capability
+- Produces: `tier_selector(catalogue: Catalogue, classifier: TierClassifier) -> ModelSelector` — the callable Pydantic AI's `SelectModel` capability
   holds: `Callable[[ModelSelectionContext], ModelSelection]`. It returns the
   caller's model unchanged for `MEDIUM` and `COMPLEX`, and the concise model
   for `SIMPLE`.
@@ -1173,16 +1203,18 @@ git add oneiric/routing/selector.py oneiric/tests/routing/test_selector.py
 git commit -m "feat(oneiric): the tier policy downgrades and never overrides the caller"
 ```
 
----
+______________________________________________________________________
 
 ### Task 15: The provider chain — framework fallback plus the fleet's breaker
 
 **Files:**
+
 - Create: `oneiric/routing/chain.py`
 - Modify: `oneiric/adapters/llm/fallback.py` (expose `CircuitBreaker`)
 - Test: `oneiric/tests/routing/test_chain.py`
 
 **Interfaces:**
+
 - Consumes: `Catalogue.fallback_chain`, `oneiric.adapters.llm.fallback.CircuitBreaker`.
 - Produces: `provider_chain(catalogue: Catalogue) -> ModelFallback` — the
   framework's fallback capability, composed with the fleet's breaker.
@@ -1224,7 +1256,7 @@ git add oneiric/routing/chain.py oneiric/adapters/llm/fallback.py oneiric/tests/
 git commit -m "feat(oneiric): compose the provider chain with the fleet's circuit breaker"
 ```
 
----
+______________________________________________________________________
 
 ### Phase 4: The library path and the harness workers
 
@@ -1249,16 +1281,18 @@ get one configuration authority.
 - **Observability added**: a log line `routing.harness.configured` carrying
   the harness, the base URL and the three slot values.
 
----
+______________________________________________________________________
 
 ### Task 16: The harness descriptor module
 
 **Files:**
+
 - Create: `mahavishnu/harness/__init__.py`
 - Create: `mahavishnu/harness/descriptors.py`
 - Test: `tests/unit/test_harness_descriptor.py`
 
 **Interfaces:**
+
 - Consumes: the retired `mahavishnu/bifrost/models.py` — its
   `CC_MODEL_SLOTS` map, its `HarnessDescriptor` and its base-URL writer.
 - Produces:
@@ -1310,11 +1344,12 @@ git add mahavishnu/harness/ tests/unit/test_harness_descriptor.py
 git commit -m "feat(harness): one module writes the base URL and the model slots"
 ```
 
----
+______________________________________________________________________
 
 ### Task 17: `terminal-pax` receives a model; `terminal-ipython` goes
 
 **Files:**
+
 - Modify: `mahavishnu/workers/registry.py`
 - Modify: `mahavishnu/workers/manager.py` (the `spawn()` model parameter)
 - Modify: `mahavishnu/terminal/manager.py` (the model-id branch)
@@ -1322,6 +1357,7 @@ git commit -m "feat(harness): one module writes the base URL and the model slots
 - Test: `tests/unit/test_worker_registry.py`
 
 **Interfaces:**
+
 - Consumes: `oneiric.routing.resolve(...)` for the model id.
 - Produces: a `terminal-pax` registry entry whose command is
   `pax -p -m <model>` and whose `requires_tool` is **`"pydantic-ai-pax"`**;
@@ -1336,6 +1372,7 @@ git commit -m "feat(harness): one module writes the base URL and the model slots
   prepending it. A worker gated on `requires_tool="pax"` would report READY
   on a machine with no Pax installed at all. The gate is
   `requires_tool="pydantic-ai-pax"`.
+
 - **Pax has no `--permission-mode` flag.** Its vocabulary is
   `{full, auto, read-only}` and its default is `full` — host access. The only
   non-interactive route is a project `.clai/settings.json` carrying
@@ -1375,11 +1412,12 @@ git add mahavishnu/workers/registry.py mahavishnu/workers/manager.py mahavishnu/
 git commit -m "feat(workers): terminal-pax takes a resolved model; terminal-ipython is retired"
 ```
 
----
+______________________________________________________________________
 
 ### Task 18: Internal services call the router in process
 
 **Files:**
+
 - Modify: `session_buddy/llm_providers.py` (the provider table → the
   catalogue)
 - Modify: `crackerjack/adapters/ai/unified.py` (the second provider table →
@@ -1398,6 +1436,7 @@ git commit -m "feat(workers): terminal-pax takes a resolved model; terminal-ipyt
   guard)
 
 **Interfaces:**
+
 - Consumes: `oneiric.routing.resolve(...)`.
 - Produces: no in-code provider table anywhere in the fleet. The two live
   ones are `session_buddy/llm_providers.py:533-568` and
@@ -1415,8 +1454,7 @@ provider *tables* is not the same as removing hard-coded models, and the
 second is the one that actually breaks the operator's promise that editing a
 YAML file changes a model. A provider table is a mapping; a hard-coded model
 is a *default* — `model="MiniMax-M3"` in a dataclass field, a
-`llm_model="qwen3-8b-q4_k_m"` fallback, a `base_url or
-"http://localhost:8081"`. Both are "the fleet knows a model id in Python",
+`llm_model="qwen3-8b-q4_k_m"` fallback, a `base_url or "http://localhost:8081"`. Both are "the fleet knows a model id in Python",
 and both have to go through the same catalogue. Fixing the tables and
 leaving the defaults would leave the operator's change half-applied, which
 is the failure mode `docs/plans/2026-11-05-config-that-nobody-reads.md` §4.3
@@ -1600,16 +1638,18 @@ git add mahavishnu/engines mahavishnu/workers mahavishnu/cli \
 git commit -m "feat(routing): no in-code model literals; the YAML is the only source"
 ```
 
----
+______________________________________________________________________
 
 ### Task 19: Session-Buddy's embedding leg gets one width declaration
 
 **Files:**
+
 - Modify: `session_buddy/reflection/embeddings.py`
 - Modify: `session_buddy/memory/embedding_dim.py`
 - Test: `session_buddy/tests/unit/test_embedding_dim.py`
 
 **Interfaces:**
+
 - Consumes: the width declaration.
 - Produces: one width constant, and a direct OpenAI path — the gateway leg
   (`_try_openai_gateway`, the only live `x-bf-vk` sender in the fleet) is
@@ -1659,7 +1699,7 @@ git -C session-buddy add session_buddy/reflection/embeddings.py session_buddy/me
 git -C session-buddy commit -m "refactor(embeddings): one width declaration, and the direct path replaces the gateway leg"
 ```
 
----
+______________________________________________________________________
 
 ### Phase 5: The gateway, the cutover, and the last deletion
 
@@ -1684,11 +1724,12 @@ the retired gateway's process gone for good.
   upstream, the model, the status and the latency; a `routing.gateway.request`
   metric per upstream.
 
----
+______________________________________________________________________
 
 ### Task 20: The gateway process, supervised and healthy
 
 **Files:**
+
 - Create: `oneiric/gateway/__init__.py`
 - Create: `oneiric/gateway/server.py`
 - Create: `oneiric/gateway/auth.py`
@@ -1698,10 +1739,10 @@ the retired gateway's process gone for good.
 - Test: `oneiric/tests/gateway/test_server.py`
 
 **Interfaces:**
+
 - Consumes: `oneiric.routing` for the resolution.
 - Produces: `oneiric gateway serve --port <port>` — a **transparent proxy**
-  that forwards bytes; `GET /health` returning `{"status": "ok",
-  "upstreams": [...]}`; `oneiric/gateway/auth.py`'s
+  that forwards bytes; `GET /health` returning `{"status": "ok", "upstreams": [...]}`; `oneiric/gateway/auth.py`'s
   `verify_token(request) -> bool` reading a static token from
   `~/.config/secrets.env`.
 
@@ -1750,16 +1791,18 @@ git add oneiric/gateway/ oneiric/cli/gateway.py oneiric/cli/__init__.py oneiric/
 git commit -m "feat(oneiric): the gateway process serves both surfaces and reports health"
 ```
 
----
+______________________________________________________________________
 
 ### Task 21: The Anthropic surface, including count_tokens
 
 **Files:**
+
 - Modify: `oneiric/gateway/surfaces.py`
 - Modify: `oneiric/gateway/server.py`
 - Test: `oneiric/tests/gateway/test_anthropic_surface.py`
 
 **Interfaces:**
+
 - Consumes: the catalogue's provider selection.
 - Produces: routes `POST /anthropic/v1/messages` (streaming and not) and
   `POST /anthropic/v1/messages/count_tokens`.
@@ -1776,6 +1819,7 @@ provider problem rather than a routing problem.
   chat-completions one returns reasoning inline in the assistant text. A
   client on this surface that reaches the wrong upstream loses signed
   thinking blocks.
+
 - **No idle window may turn a slow upstream into a failed request.** The
   retired gateway failed 5.0% of requests this way (§4.2), with failing
   requests averaging ten times longer than successful ones. The proxy must
@@ -1808,16 +1852,18 @@ git add oneiric/gateway/ oneiric/tests/gateway/test_anthropic_surface.py
 git commit -m "feat(gateway): the Anthropic surface, including count_tokens"
 ```
 
----
+______________________________________________________________________
 
 ### Task 22: The OpenAI surface, and the corpus replay
 
 **Files:**
+
 - Modify: `oneiric/gateway/server.py`
 - Create: `oneiric/tests/gateway/test_corpus_replay.py`
 - Create: `scripts/replay_corpus.py`
 
 **Interfaces:**
+
 - Consumes: the captured corpus from Task 2.
 - Produces: `POST /v1/chat/completions` (streaming and not);
   `replay_corpus.py --corpus <dir> --gateway <url>` comparing every captured
@@ -1858,18 +1904,21 @@ git add oneiric/gateway/server.py oneiric/tests/gateway/test_corpus_replay.py sc
 git commit -m "feat(gateway): the OpenAI surface, and the corpus replay proves the semantics"
 ```
 
----
+______________________________________________________________________
 
 ### Task 23: The cutover, and the last deletion
 
 **Files:**
+
 - Modify: `mahavishnu/harness/descriptors.py` (the base URL → the native
   gateway)
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist` (done in Task 3)
 - Test: `tests/unit/test_harness_descriptor.py` (extended)
 
 **Interfaces:**
+
 - Consumes: the native gateway's URL and token.
+
 - Produces: the harness pointing at the native gateway; the retired
   gateway's process and launch agent gone for good.
 
@@ -1905,7 +1954,7 @@ git add mahavishnu/harness/descriptors.py tests/unit/test_harness_descriptor.py
 git commit -m "feat(harness): point the harnesses at the native gateway"
 ```
 
----
+______________________________________________________________________
 
 ## 6. Required Code Changes
 

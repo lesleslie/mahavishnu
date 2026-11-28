@@ -5,7 +5,7 @@ For repo-local editing rules, layout, and validation entry points, see AGENTS.md
 
 ## What Matters
 
-- The repo is organized around `agents/`, `commands/tools/`, and `commands/workflows/`.
+- The repo is organized around `.claude/agents/`, `.claude/hooks/`, and `.claude/skills/` — the workflow playbooks are the skills whose `name:` starts with `workflows:`. There is no `.claude/commands/` directory: every capability is either an MCP tool or a skill.
 - Prefer the workflow catalog when you need help choosing a multi-step process.
 - Use specialized agents and tools only when they materially reduce risk or coordination cost.
 - Keep changes aligned with the repo-local guidance in `AGENTS.md`.

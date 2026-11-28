@@ -22,9 +22,10 @@ message arrived.
 The 2026-10-03 spec `docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`
 introduces a single-purpose, mechanically-gated branch-to-`main` workflow in
 this repo. The workflow's stage 5 is `git push origin main`, executed only by
-the Python module invoked from the SessionEnd hook or the `/merge-to-main`
-slash command, only on `main`, only after stages 1–4 (worktree → branch →
-ensemble review → `crackerjack run -v` → squash-merge) complete successfully.
+the Python module invoked from the SessionEnd hook or the CLI
+(`python -m mahavishnu.core.merge_to_main`), only on `main`, only after
+stages 1–4 (worktree → branch → ensemble review → `crackerjack run -v -f`
+→ squash-merge) complete successfully.
 
 This decision doc is the source of truth for that exception. It amends (does
 not delete) `feedback-bodai-push-is-user-controlled` via **cross-link**, not
@@ -38,7 +39,9 @@ canonical exception. Spec §4.6 is a summary of this doc.
    `docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`
    complete successfully, only by the Python module invoked from one of:
    - `.claude/hooks/agent-merge-on-end.py` (SessionEnd hook)
-   - `.claude/commands/merge-to-main.md` (slash command body)
+   - `.claude/commands/merge-to-main.md` (slash command body) — **retired
+     2026-11-28**; the entry point is now the `mahavishnu_merge_to_main` MCP
+     tool (`mahavishnu/mcp/tools/merge_tools.py`).
    - `mahavishnu/core/merge_to_main.py::run_pipeline()` when called directly
      from the test harness or operator tooling (rare; documented for
      completeness).
@@ -65,8 +68,10 @@ canonical exception. Spec §4.6 is a summary of this doc.
    the module logs `push.result: "no_remote"` and exits 0. This is the only
    silent-success path.
 6. **Opt-out:** `MAHAVISHNU_AUTO_MERGE=0` in the shell disables the SessionEnd
-   auto-invocation. The `/merge-to-main` slash command still works (explicit
-   user invocation) but bypasses the env-var gate.
+   auto-invocation. The CLI still works (explicit
+   `python -m mahavishnu.core.merge_to_main` invocation) but bypasses the
+   env-var gate. The `/merge-to-main` slash command was retired
+   2026-11-28.
 7. **All other push types** (tags, force-push, non-origin remotes,
    non-`main` branches) remain user-controlled per
    `feedback-bodai-push-is-user-controlled` and are NOT covered by this
@@ -79,7 +84,10 @@ canonical exception. Spec §4.6 is a summary of this doc.
    decision doc that adds this precondition. The env-var opt-out
    (rule 6) does NOT bypass the consolidation gate (it runs inside
    the pipeline); per-invocation bypass uses
-   `/merge-to-main --no-consolidation-gate`.
+   `python -m mahavishnu.core.merge_to_main --no-consolidation-gate`.
+   The flag is on the CLI only — the `mahavishnu_merge_to_main` MCP tool
+   has no bypass argument (see
+   `docs/decisions/2026-10-13-prepushconsolidationgate.md`).
 
 ## Threat model
 
@@ -110,7 +118,11 @@ canonical exception. Spec §4.6 is a summary of this doc.
 - **Implementation:**
   - `mahavishnu/core/merge_to_main.py::run_pipeline()` — stage 5 push.
   - `.claude/hooks/agent-merge-on-end.py` — SessionEnd hook entry point.
-  - `.claude/commands/merge-to-main.md` — slash command body.
+  - `.claude/commands/merge-to-main.md` — slash command body. **Retired
+    2026-11-28**; superseded by the `mahavishnu_merge_to_main` MCP tool
+    (`mahavishnu/mcp/tools/merge_tools.py`), which has **no push parameter
+    at all** — the push stage is unreachable from a tool call, so pushing
+    stays on the operator-authorised paths.
 - **Audit trail:**
   `mahavishnu/core/dev_log.py::write_entry()` writes each push outcome with
   `push.result: ok | diverged | error:<message> | no_remote | skipped`.

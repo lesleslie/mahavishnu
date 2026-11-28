@@ -36,9 +36,6 @@ from mahavishnu.core.events.bodai_subscriber import (
     subscribe_to_bodai_events,
 )
 from mahavishnu.core.events.canonical import create_oneiric_envelope
-from mahavishnu.core.events.contract import (
-    InMemoryEventTransport,
-)
 from mahavishnu.core.events.envelope import EventEnvelope as MahavishnuEventEnvelope
 
 pytestmark = pytest.mark.unit
@@ -1117,6 +1114,72 @@ def test_read_bodai_events_since_defaults_to_stream_start_when_no_last_id() -> N
     )
     kwargs = client.xread.await_args.kwargs
     assert kwargs["streams"] == {"bodai:events": "0"}
+
+
+def _make_xrevrange_mock_client(xrevrange_response: Any) -> MagicMock:
+    """Construct an AsyncMock-shaped redis client for a reverse read."""
+    client = MagicMock()
+    client.xrevrange = AsyncMock(return_value=xrevrange_response)
+    client.aclose = AsyncMock(return_value=None)
+    client.close = AsyncMock(return_value=None)
+    return client
+
+
+def test_read_bodai_events_since_newest_uses_xrevrange() -> None:
+    """``newest=True`` reads the newest window with XREVRANGE.
+
+    The stream is never trimmed, so the forward read returns the oldest
+    entries in it. XREVRANGE is the other end of the stream.
+    """
+    from mahavishnu.core.events.bodai_subscriber import read_bodai_events_since
+
+    client = _make_xrevrange_mock_client(xrevrange_response=[])
+    asyncio.run(
+        read_bodai_events_since(
+            redis_url="redis://localhost:6379/0",
+            client_factory=lambda _url: client,
+            newest=True,
+            count=25,
+        )
+    )
+
+    client.xrevrange.assert_awaited_once()
+    kwargs = client.xrevrange.await_args.kwargs
+    assert kwargs["name"] == "bodai:events"
+    assert kwargs["max"] == "+"
+    assert kwargs["min"] == "-"
+    assert kwargs["count"] == 25
+    client.xread.assert_not_called()
+
+
+def test_read_bodai_events_since_newest_returns_ascending_order() -> None:
+    """XREVRANGE returns descending ids; the reader reverses them.
+
+    The forward read returns entries in arrival order, and a caller that
+    reads the newest window must not have to know that the newest read
+    arrives backwards.
+    """
+    from mahavishnu.core.events.bodai_subscriber import read_bodai_events_since
+
+    def _entry(message_id: bytes, topic: bytes) -> tuple[bytes, dict[bytes, bytes]]:
+        return (message_id, {b"topic": topic, b"payload": b"{}", b"headers": b"{}"})
+
+    client = _make_xrevrange_mock_client(
+        xrevrange_response=[
+            _entry(b"3-0", b"third"),
+            _entry(b"2-0", b"second"),
+            _entry(b"1-0", b"first"),
+        ]
+    )
+    result = asyncio.run(
+        read_bodai_events_since(
+            redis_url="redis://localhost:6379/0",
+            client_factory=lambda _url: client,
+            newest=True,
+        )
+    )
+
+    assert [message_id for message_id, _envelope in result] == ["1-0", "2-0", "3-0"]
 
 
 def test_read_bodai_events_since_raises_when_redis_unavailable() -> None:

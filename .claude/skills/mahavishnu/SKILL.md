@@ -1,5 +1,11 @@
 ---
 name: mahavishnu
+title: Mahavishnu Routing
+owner: Developer Enablement Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8df973078e86aa79b4f82e76
+category: automation
 description: >-
   Route a coding task through Mahavishnu worker pools for observability and cross-server
   delegation. Use this when the user wants the work to appear in ecosystem observability

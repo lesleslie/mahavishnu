@@ -353,8 +353,7 @@ Facts that bear on the harness question:
   supports GitHub Copilot subscription sign-in. API-key providers are
   supported; `/model` switches mid-conversation and `/accounts` sets fallback
   order.
-- **Claude Code/Codex pickup is import-and-copy, not shared state.** `/resume
-  claude` and `/resume codex` parse local JSONL transcripts, translate
+- **Claude Code/Codex pickup is import-and-copy, not shared state.** `/resume claude` and `/resume codex` parse local JSONL transcripts, translate
   recognized records into `ModelMessage`s, then save a Pax copy in SQLite.
   The importer follows the active message chain and needed tool results; it
   can omit unrecognized/transient blocks and abandoned branches. It does not
@@ -420,7 +419,7 @@ skills**; **17 MCP servers** in `.mcp.json` (14 HTTP, 3 stdio); **178
 Mahavishnu tools** behind profile-gated registration; and **52 plugin entries
 (48 enabled, 4 disabled)** carrying their own agent/skill/command/hook estate.
 
-**Ports readily:** MCP servers (re-declared outside `.mcp.json`); tool
+**Ports readily:** MCP servers (redeclared outside `.mcp.json`); tool
 capabilities as Pydantic tools/toolsets; Ed25519 skill signing (harness-
 neutral — only the installer that writes into `~/.claude/skills/` needs
 replacing); agent *intent*, converted into `Agent` definitions.
@@ -510,11 +509,9 @@ JSON-RPC 2.0 stdio client.
 
 **`hdresearch/mcp-python` verdict: don't adopt.** The last-line `eval()`
 executes side effects twice, assignments are invisible, there is no timeout,
-and `list_variables` rejects an empty arguments object because `if not
-arguments` is true for `{}`. Its documented Claude Desktop command
+and `list_variables` rejects an empty arguments object because `if not arguments` is true for `{}`. Its documented Claude Desktop command
 `uv run mcp_python` also fails (`mcp_python` is not the installed console
-script name); however **the actual `[project.scripts]` entry `mcp-python =
-mcp_python:main` works**. `src/mcp_python/__init__.py` defines a synchronous
+script name); however **the actual `[project.scripts]` entry `mcp-python = mcp_python:main` works**. `src/mcp_python/__init__.py` defines a synchronous
 `main()` wrapper that calls `asyncio.run(server.main())`. A live JSON-RPC
 session through `uv run --project <dir> mcp-python` initialized correctly and
 served all three tools. The earlier claim that the console-script entry point
@@ -801,13 +798,16 @@ Four things the fleet has that Pydantic does not, and would keep:
    changes is the auth: the virtual key is replaced by a static token in
    `~/.config/secrets.env`. See
    `docs/decisions/2026-11-27-native-llm-routing-service.md`.)*
+
 2. **The file-backed routing table.** `settings/models.yaml` is an operator
    file edited without a redeploy, with a `MAHAVISHNU_MODELS_PATH` override.
    Pydantic's `ModelRouter` is configured in Python and does not publish an
    `AgentSpec` entry; core `SelectModel` is code, not config. This is the
    single strongest reason the fleet keeps its own routing content.
+
 3. **An explicit `adaptive` thinking level** meaning "send no effort field" —
    Pydantic's equivalent is omission, which is less self-documenting.
+
 4. **Per-worker snapshot semantics** — a running cloud worker keeps its
    pre-edit routing until it restarts. That is a documented operational
    property, and Pydantic has no equivalent.
@@ -1030,8 +1030,7 @@ assumes otherwise loses the conversation.
   wrapped tool call, so the durability layer is visible rather than inferred.
 
 **Risks specific to this phase:** the durable engines are *capabilities*, so
-the durable container has to be written by the application; `agent.override(
-capabilities=...)` silently drops `PrefectDurability`; `durable=False` and
+the durable container has to be written by the application; `agent.override( capabilities=...)` silently drops `PrefectDurability`; `durable=False` and
 tool-placement changes invalidate in-flight flow caches; and result storage
 must be shared across workers or a resumed run sees nothing.
 

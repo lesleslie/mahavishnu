@@ -1,5 +1,11 @@
 ---
 name: oneiric-action-kit-awareness
+title: Oneiric Action Kit Awareness
+owner: Platform Engineering Guild
+last_reviewed: '2026-11-28'
+status: active
+id: 01a221fd8def76ec8fed5986eebc8999
+category: development
 description: >-
   "Auto-trigger skill that surfaces the matching oneiric.actions.X kit when the user is
   about to write HMAC signing, token generation, schema validation, retries with backoff,

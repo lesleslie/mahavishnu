@@ -169,8 +169,7 @@ derived at runtime.
 **The guard failed before the scrub and passes after.** On the pre-scrub
 branch, the tree-wide guard found the existing disclosures; after the
 scrub, `tests/unit/test_absolute_path_leaks.py` reports **17 passed**.
-The guard scans the complete `git ls-files --cached --others
---exclude-standard -z` set, fails when enumeration is empty, scans its
+The guard scans the complete `git ls-files --cached --others --exclude-standard -z` set, fails when enumeration is empty, scans its
 own source, and pins all six spellings, including the path-mangled form.
 
 **The measured disclosure count was 215 files.** The earlier plan recorded

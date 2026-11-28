@@ -37,7 +37,11 @@ from typing import Any
 try:  # pragma: no cover - import guard for direct execution
     import yaml
 except ImportError:  # pragma: no cover
-    yaml = None  # type: ignore[assignment]
+    # The house pattern for an optional import (see
+    # ``mahavishnu/core/opensearch_constants.py``): no suppression
+    # comment. A mypy-style ignore directive suppresses nothing under
+    # ty, which is this repo's type checker.
+    yaml = None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS_DIR = REPO_ROOT / "docs"
@@ -233,13 +237,15 @@ def render(rows: list[dict[str, Any]]) -> str:
     ]
     missing_gate = [r for r in governed if not r["status"]]
 
+    today = datetime.datetime.now(tz=datetime.UTC).date().isoformat()
+
     lines: list[str] = [
         "---",
         "status: active",
         "role: canonical",
         "kind: reference",
-        "date: " + datetime.datetime.now(datetime.UTC).date().isoformat(),
-        "last_reviewed: " + datetime.datetime.now(datetime.UTC).date().isoformat(),
+        "date: " + today,
+        "last_reviewed: " + today,
         "superseded_by: null",
         "topic: archive-index",
         'title: "Archive Index — every archived document in this repo"',

@@ -18,7 +18,7 @@ production path called it — a "built but not wired" failure mode.
 
 The gap was structural: existing plan templates (`docs/plans/`) do not
 require an integration section, the feature delivery workflow
-(`.claude/commands/workflows/feature/feature-delivery-lifecycle.md`) had
+(`.claude/skills/feature-delivery-lifecycle/SKILL.md`) had
 no Wiring phase, and CLAUDE.md contained no rule tying plan completion
 to wiring evidence.
 
@@ -172,7 +172,7 @@ def run_experiment(config_path: Path) -> None:
 - `docs/plans/TEMPLATE.md` — required template
 - `docs/feature-tracking/TEMPLATE.md` — feature-state template
 - `scripts/audit_orphans.py` — orphan-detection script
-- `.claude/commands/workflows/feature/feature-delivery-lifecycle.md` —
+- `.claude/skills/feature-delivery-lifecycle/SKILL.md` —
   workflow with Wiring phase
 - `CLAUDE.md` § Process Discipline — user-facing summary
 

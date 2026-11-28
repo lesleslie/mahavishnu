@@ -853,8 +853,7 @@ worktree isolation, budget ceilings, fail-loud verdict parsing — are not
 upstream's.
 
 Second, and more significant: **the fleet parses verdicts out of free text.**
-The review prompt asks for `<verdict>decision: pass|needs_adjustment|block
-note: ...</verdict>` and the dispatcher extracts it. That fragility is not an
+The review prompt asks for `<verdict>decision: pass|needs_adjustment|block note: ...</verdict>` and the dispatcher extracts it. That fragility is not an
 accident — the first audit's §4.12 records that *"MiniMax documents no
 `response_format` on its OpenAI-compatible API, so `NativeOutput` raises a
 `UserError` for the MiniMax models"*. Upstream's `ToolOutput` is the
@@ -997,8 +996,7 @@ that matter for the fleet:
   AgentOS port."*
 
 `VERIFICATION-AND-CUTOVER.md` supplies a per-contract **ledger** with
-statuses `verified-equivalent | verified-adapter | intentional-change |
-external-owner | not-applicable | unverified | blocked`, and a completion
+statuses `verified-equivalent | verified-adapter | intentional-change | external-owner | not-applicable | unverified | blocked`, and a completion
 criterion (`:76`): cut over only when no required row is `unverified` or
 `blocked`, and rollback remains possible.
 
@@ -1086,8 +1084,7 @@ Two facts make the substitution question concrete:
 2. **Upstream ≥ 2.75.0 implements it.** `durable_exec/temporal/_external_events.py`
    is absent from 2.71.0, 2.73.0 and 2.74.0 and **present in 2.75.0, 2.76.0
    and 2.77.0** (wheel inspection; latest `pydantic-ai-slim` is 2.77.0). It
-   exposes `pydantic_ai.durable_exec.temporal.resolve_external_event(client,
-   token, payload)` with token `<workflow ID>:<event key>` — structurally
+   exposes `pydantic_ai.durable_exec.temporal.resolve_external_event(client, token, payload)` with token `<workflow ID>:<event key>` — structurally
    near-identical to Hatchet's `client.event.push(key, payload=…)`.
 
 **This is a version-drift finding, not a correction of the first audit.**
@@ -1785,8 +1782,7 @@ other one's wire*.
 The survey had to resolve two near-misses, because both invite the wrong
 comparison:
 
-- **`mahavishnu/bodai_hook_bridge.py` — KEEP.** `handle(event_name,
-  *, harness, payload) -> int` over 19 harness events; `CanonicalEnvelope`
+- **`mahavishnu/bodai_hook_bridge.py` — KEEP.** `handle(event_name, *, harness, payload) -> int` over 19 harness events; `CanonicalEnvelope`
   (`:126`), `_normalize` (`:159`), `_publish` (`:190`), `_channel_for`
   (`:371`). It is a **one-way, harness→fleet lifecycle-event publication
   seam**. ACP is a **bidirectional client↔agent request/response protocol**
@@ -1794,8 +1790,7 @@ comparison:
   different direction, different cardinality. It cannot serve an editor, and
   ACP cannot carry its events.
 - **`channel_sessions` — KEEP, but rename.** `mahavishnu/mcp/tools/session_buddy_tools.py:260`
-  / `:336`; event types `{channel_session_start, channel_session_end,
-  channel_heartbeat}` (`:21-23`), scopes `{conversation, thread, day}`
+  / `:336`; event types `{channel_session_start, channel_session_end, channel_heartbeat}` (`:21-23`), scopes `{conversation, thread, day}`
   (`:24-25`), fields `channel_type`, `channel_id`, `sender_id`, `thread_id`,
   `workspace`, `platform`, `message_preview` (`:270-282`). It is an
   IRC/Slack/Discord-style *"who is talking in which channel"* tracker. There
@@ -1983,8 +1978,7 @@ neither.
 **"Not representable at all" is slightly too strong, and the correction
 matters.** session-buddy's `role` is an unconstrained `str`, and oneiric's
 `OpenAICompatibleProvider` passes `task["messages"]` through verbatim
-(`oneiric/adapters/llm/provider.py:222`) — so a `{"role": "tool",
-"content": "..."}` turn *would* reach the wire. What is genuinely
+(`oneiric/adapters/llm/provider.py:222`) — so a `{"role": "tool", "content": "..."}` turn *would* reach the wire. What is genuinely
 unrepresentable is a tool **call** (an assistant turn carrying a
 `tool_calls` array with name, arguments and id) and a tool result
 **correlated to** a specific call. And the smuggling is not portable: the
@@ -2003,8 +1997,7 @@ API.
 Three near-misses exist in the fleet, and none of them is a chat turn:
 `CanonicalEnvelope` carries `tool_name`, `tool_input`, `tool_use_id` and
 `tool_call_id` (`mahavishnu/bodai_hook_bridge.py:142`) but models a
-**hook event**, not a conversation; `LearningEvidence.tool_calls:
-list[str]` (`mahavishnu/core/skill_governance.py:58`) records tool *names*
+**hook event**, not a conversation; `LearningEvidence.tool_calls: list[str]` (`mahavishnu/core/skill_governance.py:58`) records tool *names*
 as run evidence; and Agno carries `role="tool"` turns in **its own**
 message type (`mahavishnu/engines/agno_fallback_model.py:15-19`).
 
@@ -2134,6 +2127,7 @@ agent. **Keep the fleet's table and its `adaptive` sentinel**
 special-cased in the fleet).
 
 **The one line that must be written down somewhere durable:**
+
 > fleet `adaptive` ≡ upstream `thinking` **unset (OMIT)** — *not*
 > `Thinking(effort=True)`.
 
@@ -2377,8 +2371,7 @@ tool-return pairing."* All twelve components match that signature exactly
 **There is no text-blob-shaped or dict-shaped entry point.** The three public
 estimators are all message-list typed (`_shared.py:314`, `:329`, `:387`), and
 the one text-level function — `estimate_text_tokens(text, tokenizer)`
-(`_shared.py:298`) — is **private**: `from pydantic_ai_harness.compaction
-import estimate_text_tokens` raises `ImportError`.
+(`_shared.py:298`) — is **private**: `from pydantic_ai_harness.compaction import estimate_text_tokens` raises `ImportError`.
 
 The one genuinely type-agnostic public function is
 `resolve_context_window(model: AbstractModel | str) -> int | None`
@@ -2445,8 +2438,7 @@ about the fleet's existing "compaction" surface:
 
 1. `session_buddy/server_optimized.py:1138-1147` `_execute_auto_compact()` is
    a **stub**: the body is a comment plus
-   `return "✅ Context automatically optimized via intelligent memory
-   management"`. It compacts nothing, writes nothing, and reads nothing.
+   `return "✅ Context automatically optimized via intelligent memory management"`. It compacts nothing, writes nothing, and reads nothing.
    The tool wrapper is `session_buddy/mcp/tools/session/session_tools.py:682-705`
    (calling the stub at `:695`, invoked from `:957`).
 2. Its **trigger is a file-count and git-activity heuristic, not a token
@@ -2487,7 +2479,7 @@ cleanly:
 | **akosha** | **REJECT** | It makes **no LLM calls at all** — a grep for `openai\|anthropic\|llm\|LLM` across `akosha/akosha/**.py` matches only inside `allowlist`/`fullmatch`. No context window, no message list | none exists |
 | **crackerjack** | **REJECT** | Its only LLM path is a **single-message** call — `crackerjack/adapters/ai/unified.py:111` `"messages": [{"role": "user", "content": prompt}]` | none exists |
 | **mcp-common** | **REJECT** | Holds no message list and makes no LLM calls; its `anthropic`/`openai` references are auth-provider modules only (`mcp_common/auth/providers/anthropic.py`) | none exists |
-| **oneiric** | **REJECT** upstream; **WRAP** one helper | It *has* the fleet's only tool-capable message model (`llm_interface.py:47-52`) and knows each model's `context_length` (`:96`) — but **never acts on it**: a grep for `truncat\|compact\|overflow\|too long` across `oneiric/adapters/llm/*.py` returns zero hits. Adopting upstream would mean fabricating pydantic-ai parts and adding a `pydantic-ai` dependency to a repo that deliberately has none | `oneiric/adapters/llm/llm_interface.py:377-385` (`_count_tokens`) is where a token-budget check against `llm_interface.py:96`'s `context_length` would go |
+| **oneiric** | **REJECT** upstream; **WRAP** one helper | It *has* the fleet's only tool-capable message model (`llm_interface.py:47-52`) and knows each model's `context_length` (`:96`) — but **never acts on it**: a grep for `truncate\|compact\|overflow\|too long` across `oneiric/adapters/llm/*.py` returns zero hits. Adopting upstream would mean fabricating pydantic-ai parts and adding a `pydantic-ai` dependency to a repo that deliberately has none | `oneiric/adapters/llm/llm_interface.py:377-385` (`_count_tokens`) is where a token-budget check against `llm_interface.py:96`'s `context_length` would go |
 
 **The dependency reality is decisive:** `pydantic_ai` and
 `pydantic_ai_harness` are installed in **mahavishnu's venv only**. The
@@ -2996,10 +2988,11 @@ contracts; adopt `redact_secrets` / `redact_personal_data` in the guardrails.
 **Tasks:**
 
 1. Change the review prompt's output contract from a
-`<verdict>...</verdict>` text block to `ToolOutput` with a typed verdict model,
-because `NativeOutput` raises `UserError` on MiniMax (first audit §4.12) and
-`ToolOutput` is the structured-output path that works there; keep the
-fail-loud behaviour for a malformed or missing verdict.
+   `<verdict>...</verdict>` text block to `ToolOutput` with a typed verdict model,
+   because `NativeOutput` raises `UserError` on MiniMax (first audit §4.12) and
+   `ToolOutput` is the structured-output path that works there; keep the
+   fail-loud behaviour for a malformed or missing verdict.
+
 2. **Evaluate the Decisions protocol as the better mechanism**
    (`pydantic_ai/models/decision.py`, §4.20.2). It sends the model named
    typed questions — `NoulQuestion` (yes/no, answered with a probability),
@@ -3064,26 +3057,26 @@ identity.**
 
 **Tasks (ordered — later tasks depend on earlier ones):**
 
-1. Fix the `AttributeError` at `pydantic_ai_adapter.py:773`
-   (`getattr(result, "usage", {}).get("total_tokens")` on a `RunUsage`).
-2. Correct the false `can_sync_state=True` claim at `:361` — there is no
-   `RunContext` and no `deps_type`.
-3. Give `emit_node_dispatch.py:306` a real `primary_model`, and construct the
-   model with `OpenAICompatibleProvider('minimax', …)` so
-   `gen_ai.provider.name` reads `minimax`.
-4. Pass the four dropped knobs: `temperature`, `max_tokens` and `timeout`
-   via `model_settings=`, `base_url` via the provider.
-5. Add the `Instrumentation` **capability** on the adapter's two `Agent`
-   constructions (`:679-684`, `:1016-1021`) — the capability form, not the
-   `InstrumentedModel` wrapper, so it survives `agent.override(model=…)`.
-   **Phase L depends on this**; L does not add it.
-6. Add `usage_limits=UsageLimits(request_limit=..., tool_calls_limit=...)`.
-7. Use `message_history=` for real chaining in place of the string
-   concatenation at `:842`. This is also what makes Phase T's compaction tier
-   meaningful — without a history there is nothing to compact.
-8. Make the provider mapping explicit so a renamed MiniMax model cannot
-   silently change its structured-output mode.
-9. Delete or implement the dead `enable_streaming` field (`:207`).
+01. Fix the `AttributeError` at `pydantic_ai_adapter.py:773`
+    (`getattr(result, "usage", {}).get("total_tokens")` on a `RunUsage`).
+02. Correct the false `can_sync_state=True` claim at `:361` — there is no
+    `RunContext` and no `deps_type`.
+03. Give `emit_node_dispatch.py:306` a real `primary_model`, and construct the
+    model with `OpenAICompatibleProvider('minimax', …)` so
+    `gen_ai.provider.name` reads `minimax`.
+04. Pass the four dropped knobs: `temperature`, `max_tokens` and `timeout`
+    via `model_settings=`, `base_url` via the provider.
+05. Add the `Instrumentation` **capability** on the adapter's two `Agent`
+    constructions (`:679-684`, `:1016-1021`) — the capability form, not the
+    `InstrumentedModel` wrapper, so it survives `agent.override(model=…)`.
+    **Phase L depends on this**; L does not add it.
+06. Add `usage_limits=UsageLimits(request_limit=..., tool_calls_limit=...)`.
+07. Use `message_history=` for real chaining in place of the string
+    concatenation at `:842`. This is also what makes Phase T's compaction tier
+    meaningful — without a history there is nothing to compact.
+08. Make the provider mapping explicit so a renamed MiniMax model cannot
+    silently change its structured-output mode.
+09. Delete or implement the dead `enable_streaming` field (`:207`).
 10. **Fix the `pydantic_ai_enabled` gate.** The flag gates the demo CLI, not
     the adapter and the emitter — so a capability advertised as disabled is
     reachable in production and always fails (the prior audit's Phase A, which
@@ -3264,9 +3257,7 @@ unobservable.
   `gen_ai_provider_name`, `gen_ai_request_model`, `gen_ai_response_model`,
   `gen_ai_usage_input_tokens`, `gen_ai_usage_output_tokens`,
   `gen_ai_usage_cost` columns and the `has_gen_ai_attrs` boolean.
-- **Demonstrable by**: `SELECT span_name, gen_ai_provider_name,
-  gen_ai_request_model, gen_ai_usage_input_tokens, has_gen_ai_attrs FROM
-  spans_substrate WHERE span_name LIKE 'chat %'` returns rows with
+- **Demonstrable by**: `SELECT span_name, gen_ai_provider_name, gen_ai_request_model, gen_ai_usage_input_tokens, has_gen_ai_attrs FROM spans_substrate WHERE span_name LIKE 'chat %'` returns rows with
   `has_gen_ai_attrs = true` and `gen_ai_provider_name = 'minimax'`; and
   Akosha's `_dlq_rows` stays empty.
 - **Rollback signal**: a non-zero count in Akosha's `_dlq_rows` attributable
@@ -3443,10 +3434,10 @@ dispatcher work itself is the discardable part.
    JSON-RPC responses, and route `EventSynthesizer` (`events.py:154-235`)
    through it. Unknown topics keep their JSON-text fallback
    (`events.py:224-232`) so nothing is dropped.
-**Non-goal for this phase:** making the server ACP-v1 wire compatible. That
-is Phase Q's gate, and doing it here would commit the fleet to a bespoke
-wire implementation before the pilot has answered whether it should have
-one at all.
+   **Non-goal for this phase:** making the server ACP-v1 wire compatible. That
+   is Phase Q's gate, and doing it here would commit the fleet to a bespoke
+   wire implementation before the pilot has answered whether it should have
+   one at all.
 
 **Exit criteria:** `pytest tests/unit/acp/` covers a cancel-while-a-prompt-is-in-flight case and an event-to-notification case, and both fail against the pre-fix code.
 
@@ -3486,8 +3477,7 @@ whether it should exist, and against which implementation.
      `pyproject.toml:159`, omits the `acp` extra; adopting the module means
      adding it.)
    - Write a throwaway script **outside every repo** that builds a minimal
-     pydantic-ai `Agent` and calls `run_acp_stdio_sync(agent,
-     session_config=...)`, with the `session_config` wiring one
+     pydantic-ai `Agent` and calls `run_acp_stdio_sync(agent, session_config=...)`, with the `session_config` wiring one
      `mcp__mahavishnu__*` tool so the agent exercises the fleet's actual
      orchestration.
    - Point Zed at it (`settings.json` → `agent_servers`), and exercise five
@@ -3525,8 +3515,7 @@ behind the pilot's verdict.
 
 **Integration Contract (proposed)**
 
-- **Triggered from**: a scratch ACP agent script and the `mahavishnu acp
-  serve` entry point — both outside the fleet's declared dependencies
+- **Triggered from**: a scratch ACP agent script and the `mahavishnu acp serve` entry point — both outside the fleet's declared dependencies
   until the pilot's verdict authorises the extra.
 - **Returns to / updates**: a recorded ACP verdict in this plan, and either
   the `acp` extra added to `pyproject.toml:159` or an archived bespoke
@@ -3575,7 +3564,7 @@ included (§4.4.2).
      restriction — 47 of 48 today. Making that an error would block the
      fleet on a decision nobody has made; making it invisible loses the
      signal.
-   Add the same check to `scripts/agent_metadata_audit.py`.
+     Add the same check to `scripts/agent_metadata_audit.py`.
 3. **Decide the folded-block question — it is smaller than it looks.** 46 of
    48 `.claude/agents/` descriptions use `description: >-`. That form is
    **valid YAML**; it only trips a reader that does not use a YAML library,
@@ -3727,15 +3716,18 @@ adds the cheap tier.
    represent them. So the pairing constraint is one upstream already honours
    for free, and one a fleet-authored trimmer would have to special-case if
    it were written against the fleet's own message model instead.
+
 2. **Adopt `ClearToolResults`** (`_clear_tool_results.py`) as the
    companion tier — it blanks old tool *results* in place while keeping the
    last `keep_pairs`.
+
 3. **Keep the fleet's summariser as the last tier**, not the first. The
    prior audit did **not** map the fleet's `ConversationSummarizer` onto
    `TieredCompaction`; its Phase B said to *"evaluate Pydantic's
    `TieredCompaction` and provider-native compaction against it **before
    adopting either**"* (§4.19.5). This phase supplies the tier that
    evaluation was waiting on, and puts it *in front of* the summariser.
+
 4. **Adopt `ToolOutputLimits` as the tool-output half, and reconcile the
    fleet's own plan** (§4.20.1). `ToolOutputLimits`
    (`pydantic_ai_harness/tool_output_limits/_capability.py:138`) reduces a
@@ -3876,11 +3868,11 @@ an upstream decision.
    session uuid7 is *not* the `conversations_v2` row primary key — that
    table's `id` is minted independently per stored conversation, so the
    naming fix is not optional bookkeeping.
+
 2. **Rename `channel_sessions`.** The multi-channel messaging tracker
    (`mahavishnu/mcp/tools/session_buddy_tools.py:260`, `:336`) has zero
    overlap with the agent protocol beyond the word "session" (§4.15.6) —
-   its vocabulary is `{channel_session_start, channel_session_end,
-   channel_heartbeat}` (`:21-23`) over scopes `{conversation, thread, day}`
+   its vocabulary is `{channel_session_start, channel_session_end, channel_heartbeat}` (`:21-23`) over scopes `{conversation, thread, day}`
    (`:24-25`). Rename it so it cannot be mistaken for one. Its behaviour
    does not change.
 
@@ -4002,8 +3994,7 @@ So the precise constraint is:
 **"Not representable at all" is one notch too strong.** session-buddy's
 `role` is an unconstrained `str` and oneiric's `OpenAICompatibleProvider`
 passes `task["messages"]` through verbatim
-(`oneiric/adapters/llm/provider.py:222`), so a `{"role": "tool",
-"content": "..."}` turn *would* reach the wire. What is genuinely
+(`oneiric/adapters/llm/provider.py:222`), so a `{"role": "tool", "content": "..."}` turn *would* reach the wire. What is genuinely
 unrepresentable is a tool **call** and a tool result **correlated to**
 one — and the smuggling is not portable anyway: the Anthropic converter
 drops non-`user`/`assistant` roles and the Gemini converter coerces them

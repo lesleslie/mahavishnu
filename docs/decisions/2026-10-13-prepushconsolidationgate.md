@@ -149,20 +149,36 @@ worktree's merge), the next SessionEnd clears the gate and the push
 fires, consolidating all held-back work.
 
 If the user wants to retry the push without re-running review / gate
-/ squash, they invoke `Skill(skill="merge-to-main", args={"--no-consolidation-gate", "--branch": "<held-back-branch>"})`
-from any worktree. The `--no-consolidation-gate` slash-command flag
-bypasses the gate (operator escape hatch for emergency pushes).
+/ squash, they invoke the CLI from any worktree:
+
+```
+python -m mahavishnu.core.merge_to_main --no-consolidation-gate --branch "<held-back-branch>"
+```
+
+The `--no-consolidation-gate` flag bypasses the gate (operator escape
+hatch for emergency pushes).
+
+**Where the flag lives.** The flag is on the **CLI only**. The
+`mahavishnu_merge_to_main` MCP tool does **not** carry it — the tool has
+no `no_consolidation_gate` argument and hardcodes the gate on, for the
+same reason it hardcodes the push off: the identity its auth gate reads
+is caller-supplied, so the gate documents the capability rather than
+authorising it, and a parameter any caller could flip would not be a
+mitigation. The CLI is the operator's own surface, so the escape hatch
+belongs there. The slash command that used to carry the flag
+(`.claude/commands/merge-to-main.md`) was retired on 2026-11-28.
 
 ### Override semantics
 
 - `MAHAVISHNU_AUTO_MERGE=0` continues to skip the **entire pipeline**
   (no merge, no gate check, no push). The gate runs inside the
   pipeline; it is **not** bypassed by the env-var opt-out.
-- `/merge-to-main --no-push` continues to allow explicit
-  user-controlled pushes (bypassing the gate by not invoking the
-  push stage).
-- `/merge-to-main --no-consolidation-gate` (new flag) bypasses the
-  gate while still running the push stage. Operator escape hatch.
+- `python -m mahavishnu.core.merge_to_main --no-push` continues to
+  allow explicit user-controlled pushes (bypassing the gate by not
+  invoking the push stage).
+- `python -m mahavishnu.core.merge_to_main --no-consolidation-gate`
+  bypasses the gate while still running the push stage. Operator
+  escape hatch.
 
 ### What is NOT gated
 
@@ -194,10 +210,10 @@ bypasses the gate (operator escape hatch for emergency pushes).
 
 The user can resolve a held-back push by any of:
 
-1. **Merge the held-back sibling worktree** via its own
-   `/merge-to-main` invocation. The sibling's squash-merge advances
-   local `main`; the held-back gate clears on the next SessionEnd in
-   any co-located worktree.
+1. **Merge the held-back sibling worktree** via its own merge-cycle
+   invocation (the CLI, or the SessionEnd hook). The sibling's
+   squash-merge advances local `main`; the held-back gate clears on the
+   next SessionEnd in any co-located worktree.
 2. **Prune the held-back sibling worktree** via
    `mahavishnu worktree prune-merged` (existing tier rubric). The
    worktree's branch is deleted; the gate's state (b) — no entry in
@@ -205,7 +221,8 @@ The user can resolve a held-back push by any of:
 3. **Mark the sibling's `.review-state.json` with
    `stage_failed: "user_abandoned"`** to acknowledge the WIP is
    intentionally abandoned. The gate's state (d) clears.
-4. **Bypass the gate** via `/merge-to-main --no-consolidation-gate`
+4. **Bypass the gate** via
+   `python -m mahavishnu.core.merge_to_main --no-consolidation-gate`
    for emergency pushes. The push executes immediately; the gate
    does not re-evaluate.
 
@@ -267,8 +284,14 @@ The user can resolve a held-back push by any of:
     gate is internal to `run_pipeline()`. The sticky-failure marker
     written by the gate is read by the hook's existing
     `is_sticky_failed()` check.
-  - `.claude/commands/merge-to-main.md` — adds
-    `--no-consolidation-gate` flag.
+  - `.claude/commands/merge-to-main.md` — added the
+    `--no-consolidation-gate` flag. **Retired 2026-11-28**; the flag
+    survives on the CLI (`python -m mahavishnu.core.merge_to_main --no-consolidation-gate`), which is the operator's own surface. It
+    is deliberately **not** on the `mahavishnu_merge_to_main` MCP tool
+    (`mahavishnu/mcp/tools/merge_tools.py`): the tool has no
+    `no_consolidation_gate` argument and hardcodes the gate on, because
+    the identity its auth gate reads is caller-supplied — a parameter
+    any caller could flip would not be a mitigation.
 - **Test plan:** `tests/unit/core/test_merge_to_main.py` — new tests
   for gate pass, hold-back, lineage, co-located worktree,
   sticky-failure, and `--no-consolidation-gate` bypass.
