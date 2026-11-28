@@ -63,6 +63,24 @@ about swapping a library at all:
   every successful `execute_agent()` call. Neither depends on an adoption
   decision and both are independently shippable.
 
+The engine and worker layer was surveyed on the same basis, and the verdicts
+split along the same seam:
+
+- **The control plane stays.** Prefect's adapter, LlamaIndex's RAG stack, the
+  Agno team registry, the terminal adapters, the pools, and the local jail are
+  all fleet-owned with no upstream counterpart — and the sweep found no
+  Seatbelt, Landlock, SBPL, pledge, chroot, or namespace jail anywhere in
+  pydantic-ai or the harness.
+- **The agent runtime moves.** The pydantic-ai adapter already exists and
+  uses about a tenth of the library; the harness ships the coding-agent,
+  sandbox, guardrail and judge capabilities the fleet hand-rolls; and
+  `pydantic_evals` covers half of a 4,000-line evaluation framework.
+- **Two integrations are unwired rather than obsolete.** Hatchet's
+  approval-parking bridge has a near-identical upstream replacement from
+  pydantic-ai 2.75.0 — but the bridge has zero production callers on an
+  adapter that is disabled by default, so cutting it removes nothing the
+  fleet currently uses.
+
 ## 2. Goals
 
 1. Complete the first audit's Decision Rule by covering the surfaces it missed.
@@ -812,6 +830,630 @@ Two consequences, both relevant to the first audit's Phase C:
 `2026-11-27-native-llm-routing-evaluation.md` as the settled routing
 companion. This document is the third entry in that series and completes it.
 
+### 4.8 The engine layer — six adapters, 11,923 lines
+
+`mahavishnu/engines/` holds **11,923 lines** across six registered engines
+(`mahavishnu/engines/__init__.py:104-126`): `prefect`, `llamaindex`, `agno`,
+`hatchet`, `pydantic_ai`, `worker`. Each declares `provides` capabilities;
+`load_engine_registrations` (`:140`) resolves `requires` against `provides`,
+and `settings.engines.disabled` switches any off.
+
+The first audit's §4.11 asked whether Pydantic AI could replace the Prefect
+and Agno engines. The fleet-wide answer is now recorded per engine.
+
+#### 4.8.1 Prefect — COMPOSE, and currently inert
+
+`PrefectDurability` (`pydantic_ai/durable_exec/prefect/_durability.py:47`)
+makes **one agent run** durable by routing I/O through Prefect tasks. It
+journals model requests (`_model.py:58-69`), tool calls, and MCP
+communication, plus discovery, validation, token counting, and compaction
+(`_operation_names.py:26-54`).
+
+What it does **not** have, verified by grep over the whole `durable_exec/prefect/`
+tree: **no deployment surface, no schedule surface, no work-pool surface, no
+flow-run record/query surface, no health surface.** It *consumes*
+`flow_run.id`; it never lists or reads flow runs. Scheduling and deployment
+exist upstream only as **Prefect's own** APIs (`flow.serve(cron=…)`,
+`flow.deploy()`), not as pydantic-ai APIs.
+
+Mapping the fleet's adapter feature by feature: `create_deployment` (`:1080`),
+`update_deployment` (`:1359`), `delete_deployment` (`:1451`),
+`list_deployments` (`:1598`), `trigger_flow_run` (`:1668`), `get_flow_run`
+(`:1736`), `list_flow_runs` (`:1777`), `cancel_flow_run` (`:1849`),
+`list_work_pools` (`:1904`), `set_deployment_schedule` (`:1985`),
+`clear_deployment_schedule` (`:2021`), the health surface (`:994-1078`), the
+in-process flow registry (`prefect_registry.py`), and the DAG→Prefect
+compilation (`core/conductor.py:262`) — **every one of these is fleet-owned
+control-plane surface with no upstream counterpart.**
+
+**And the deeper finding: the fleet's Prefect engine runs no agent.** The
+flow body (`prefect_adapter_impl.py:264-271`) is
+`asyncio.gather(*[process_repository.fn(repo, task_spec) …])`, and
+`process_repository` (`:134-244`) runs `CodeGraphAnalyzer` or Crackerjack
+`QualityControl` — **no model call**. `conductor.emit_flow`'s Prefect tasks
+return only `f"envelope-of-{node_id}"` (`conductor.py:288-293`). The adapter
+says so itself at `:625-626`: *"Prefect does not support multi-agent
+orchestration natively. Use the Agno adapter for multi-agent workflows."*
+
+So `PrefectDurability` would delete **nothing** today: there are no model
+requests, tool calls, or MCP calls in the fleet's Prefect path to journal.
+
+**Verdict: COMPOSE — and the value is gated, not absent.** `PrefectDurability`
+supplies the one thing the fleet lacks: crash-resume for an agent run. It
+becomes relevant only when the fleet first puts a pydantic-ai agent inside a
+fleet-owned `@flow`. That is a new flow shape, not a capability swap.
+
+Two operational hazards recorded upstream and worth knowing before any such
+design: `agent.override(capabilities=...)` **silently drops**
+`PrefectDurability` (Prefect then raises `UserError`), and
+`default_task_config` ships `retries: 0` (`prefect/_types.py:42-48`), so a
+provider error fails the flow with no cushion.
+
+#### 4.8.2 Agno — REJECT as a framework swap; MIGRATE-CANDIDATE for one slice
+
+**Upstream ships a dedicated migration skill** —
+`.agents/skills/migrating-agno-to-pydantic-ai/SKILL.md` (60 lines, byte-identical
+in the repo and in the installed wheel), with `references/RESEARCH-AND-MAPPING.md`
+and `references/VERIFICATION-AND-CUTOVER.md`.
+
+**It does not claim parity. It claims the opposite** (SKILL.md:8):
+*"Preserve observable behavior, not Agno's object model. Migrate the smallest
+complete caller path and keep application infrastructure in place."* And the
+gap rule (SKILL.md:31): *"**Gap:** name behavior that no supported public seam
+preserves, explain its impact, and test a bounded adapter. Do not rebuild
+Agno's registry, database abstraction, event taxonomy, or AgentOS merely to
+hide a difference."*
+
+The mapping is an **ownership map**, not an equivalence table. The two rows
+that matter for the fleet:
+
+- SKILL.md:39 — *"Keep routing, broadcast, deterministic fan-out,
+  shared-context collaboration, aggregation, and retries in application or
+  graph code unless parity is proved."*
+- SKILL.md:45 — *"AgentOS routes, auth, session APIs, telemetry, control
+  plane, database selection, and deployment are product infrastructure. Keep
+  or replace each deliberately rather than treating an agent port as an
+  AgentOS port."*
+
+`VERIFICATION-AND-CUTOVER.md` supplies a per-contract **ledger** with
+statuses `verified-equivalent | verified-adapter | intentional-change |
+external-owner | not-applicable | unverified | blocked`, and a completion
+criterion (`:76`): cut over only when no required row is `unverified` or
+`blocked`, and rollback remains possible.
+
+**The fleet's Agno usage is thinner than its 2,400-line adapter suggests.**
+Grep for `db=`, `memory=`, `knowledge=`, `session_id=`, `add_history_to_context`,
+`enable_agentic_memory` across `mahavishnu/engines/` returns **nothing** — the
+Agno calls are stateless. The migration problem the skill warns about (session
+and state schema incompatibility) **does not exist here**. That is a real
+reduction in cost, and it is the reason the slice below is viable at all.
+
+Per capability:
+
+| Fleet Agno capability | Location | pydantic-ai counterpart | Verdict |
+|---|---|---|---|
+| Single agent loop (`Agent(...)` + `arun`) | `agno_adapter_impl.py:1640`, `:1656-1662`, `:1837` | `Agent(instructions=…, model=…, tools=[…])` + `run()` | **Migrates cleanly** |
+| Per-member role/model/instructions/tools | `agno_teams/config.py:56-121` | `Agent(...)` + `ModelSettings` | **Migrates cleanly** |
+| MCP client tools | `agno_adapter_impl.py:931-1000` | `MCPToolset` (already used by the fleet's own pydantic-ai adapter, `pydantic_ai_adapter.py:915`) | **Migrates cleanly** |
+| Native file/code tools | `agno_tools/file_tools.py:667`, `agno_tools/code_tools.py:463` | typed function tools; harness `FileSystem`/`Shell`/`Coder` | **Migrates cleanly** — but the path-validation logic (`file_tools.py:136-345`) is fleet-owned and stays |
+| `LLMProviderFactory` | `agno_adapter_impl.py:195` | `FallbackModel`, `ModelFallback`, `SelectModel`, harness `ModelRouter` | **Migrates cleanly** — already settled as Option D |
+| `FallbackModel` (Agno `Model` subclass) | `agno_fallback_model.py:41` | core `FallbackModel` | **Migrates cleanly** |
+| `TeamMode` coordinate/route/broadcast/collaborate | `agno_teams/config.py:33-53`, `manager.py:530-546` | **No exact counterpart.** `SubAgents` = one isolated delegate per call; `DynamicWorkflow` = sandboxed-script fan-out; `Peers` = shared-context peers but **raises `UserError` with any durable-execution capability** | **Partial / no counterpart** |
+| `GoalDrivenTeamFactory` (goal → intent → skills → members → mode) | `goal_team_factory.py:282`, `:333-369`, `:371-427`, `:613-635` | **None.** Harness `Goal` is a completion verifier; `Planning` is task decomposition | **Fleet-owned — keep** |
+| Team run orchestration + per-member aggregation | `agno_teams/manager.py:247-347`, `:548-605` | partial — each of `SubAgents`/`DynamicWorkflow`/`Peers` covers one shape; the aggregation envelope is fleet code | **Partial — the envelope stays** |
+| Team lifecycle registry | `agno_teams/manager.py:135-202`, `:349-435` | none | **Fleet-owned — keep** |
+| Health surface, advertised capabilities, semaphore-bounded multi-repo fan-out | `agno_adapter_impl.py:2255-2298`, `:1282-1315`, `:2169-2253` | none | **Fleet-owned — keep** |
+
+**Verdict: REJECT for a framework swap; MIGRATE-CANDIDATE for one narrow
+slice.** Replacing the engine wholesale would mean re-implementing team-mode
+semantics upstream explicitly declines to claim, and re-implementing
+AgentOS — which the fleet already is.
+
+#### 4.8.3 LlamaIndex — REJECT as a replacement; no upstream support at all
+
+pydantic-ai 2.71.0 contains **zero** LlamaIndex support: the only occurrence
+of the string in the entire installed package is the `building-pydantic-ai-agents`
+skill's *"Do not use for: Other AI frameworks (LangChain, LlamaIndex,
+CrewAI, AutoGen)"* list. There is **no `llamaindex` extra** among the
+distribution's 40, **no `migrating-llamaindex-to-pydantic-ai` skill**, and
+**no inverse integration** — `llama-index-llms-pydantic-ai` and
+`llama-index-pydantic-ai` are both 404 on PyPI.
+
+The one bridge that exists is generic: `pydantic_ai/ext/langchain.py` ships
+`tool_from_langchain` and `LangChainToolset`, and upstream's
+`docs/third-party-tools.md` covers LangChain. It is a soft import, not an
+extra.
+
+The fleet's adapter (`llamaindex_adapter_impl.py`, 1,761 lines) is RAG
+*infrastructure*: repository/document ingestion, embedding against the local
+llama-server, OpenSearch vector-store management, RAG query, Agno
+knowledge-base integration, OTel instrumentation. Dependencies:
+`llama-index-core>=0.14.25`, `llama-index-embeddings-openai`,
+`llama-index-llms-openai-like`, `llama-index-vector-stores-opensearch`.
+
+**Verdict: REJECT.** pydantic-ai has no vector store, no chunking, no
+retrieval, no re-embed helper — exactly the surface the adapter is. The
+fleet's own embedding contract (Oneiric as client, 1024 width,
+`text-embedding-3-large`) is settled as fleet-owned. The only usable
+composition is exposing LlamaIndex *tools* to a pydantic-ai agent through the
+LangChain bridge, which is not a replacement.
+
+#### 4.8.4 Hatchet — PARTIALLY SUBSUMED, and gated on a version bump
+
+`hatchet_adapter_impl.py` is 336 lines. Its distinctive role is
+`send_approval_event(run_id, approved)` (`:320-333`): push to Hatchet's
+`WaitForEvent` completion under event key `mahavishnu.approval.<run_id>`
+(`:31`). That is **durable human-approval parking**.
+
+Two facts make the substitution question concrete:
+
+1. **The installed version refuses the wait.** pydantic-ai's
+   `external_events.py:20-22` says it plainly: *"In the durable runs of an
+   engine that installs none, such as **Temporal, DBOS or Prefect so far**,
+   the wait is refused: a wait in process would not be recorded, so a replay
+   would ask again, could get a different answer than the one the run already
+   acted on, and diverge from the engine's history."* The refusal is
+   installed by `BaseDurabilityCapability.wrap_run` at `_base.py:1220`, and
+   `TemporalDurability.wrap_run` installs no waiter
+   (`temporal/_durability.py:612-633`). Grep across `durable_exec/{temporal,prefect,dbos}/`
+   for `external_event_scope|ExternalEventWaiter|wait_for_external_event`
+   returns **no matches**. Prefect never will: `pause_flow_run`/`resume_flow_run`
+   exist in Prefect itself but are unwrapped, and Prefect's pause is
+   cooperative — the flow must call it from inside itself, which an agent run
+   nested in a flow cannot do.
+
+2. **Upstream ≥ 2.75.0 implements it.** `durable_exec/temporal/_external_events.py`
+   is absent from 2.71.0, 2.73.0 and 2.74.0 and **present in 2.75.0, 2.76.0
+   and 2.77.0** (wheel inspection; latest `pydantic-ai-slim` is 2.77.0). It
+   exposes `pydantic_ai.durable_exec.temporal.resolve_external_event(client,
+   token, payload)` with token `<workflow ID>:<event key>` — structurally
+   near-identical to Hatchet's `client.event.push(key, payload=…)`.
+
+**This corrects the first audit.** Its §4.11 (`:703-705`) states that
+*"durable **parking** awaiting a human decision (only Temporal and AWS Lambda
+durable functions record that wait)"*. For the **installed** 2.71.0 that is
+**wrong** — Temporal refuses. It is right for upstream ≥ 2.75.0.
+
+Two facts about the fleet's own usage bound the prize:
+
+- **`send_approval_event` has zero production callers.** A repo-wide grep
+  finds only its definition and a unit test. The archived plan records the
+  intent — *"Call it from any approval handler (e.g., MCP
+  `respond_to_approval` tool)"* (`docs/plans/.archive/2026-05-08-hatchet-adapter.md:693-698`) —
+  but no handler was ever wired.
+- **The adapter is disabled by default** (`config.py:1969-1972`,
+  `hatchet_enabled: false`; `settings/mahavishnu.yaml:35`) and exercised only
+  by `demo hatchet` (`cli/demo_cli.py:2035+`).
+
+**Verdict: PARTIALLY SUBSUMED — upgrade-gated.** The substitute is real and
+structurally near-identical, but the thing being replaced is unwired and
+off by default, so cutting Hatchet removes nothing the fleet currently uses.
+The pilot is a pip bump plus ~40 lines.
+
+### 4.9 Terminal workers, the jail, and Pax
+
+`mahavishnu/terminal/` (1,802 lines), `mahavishnu/workers/` (6,514),
+`mahavishnu/pools/` (8,857) — **16,943 lines** surveyed.
+
+#### 4.9.1 The prize is ~12%
+
+| Surface | Lines | Genuinely "drive an external CLI agent" |
+|---|---|---|
+| terminal adapters + manager | 1,572 | ~60 (and dead — see below) |
+| terminal workers | 5,620 | ~930 |
+| the jail | 894 | **0** |
+| pools | 8,857 | ~1,020 |
+| **Total** | **16,943** | **~2,010 (12%)** |
+
+The remaining 88% is session management, worker lifecycle contracts,
+capability probing, isolation, routing, scaling, outbox, memory aggregation,
+WebSocket broadcast, and settle.
+
+#### 4.9.2 The harness ships no external-CLI runner — verified two ways
+
+Across all ten harness reference files, and across the installed
+`pydantic_ai_harness/` 0.71.0 source, there is **no** mechanism that runs
+claude/codex/qwen as a subprocess. Everything is in-process Python plus a
+provider API. The closest thing is Pax's `/resume claude` / `/resume codex`,
+which the first audit already characterised as *"import-and-copy, not shared
+state … **lossy translation**."*
+
+**Verdict: Pax replaces none of the four surfaces** (adapters, terminal
+workers, jail, pools). It is a new, parallel operator-facing harness.
+
+#### 4.9.3 The jail is a *process* boundary, not a CLI boundary
+
+This is the load-bearing technical fact, and it makes "keep the jail, swap
+the agent" an architecturally supported move *today*.
+
+The enforcement is literally a subprocess wrapper — the installed substrate
+does `subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, *command])`.
+And the installed `shepherd` package already ships the precedent:
+`shepherd/_claude_agent_runner.py:1-19` execs the **Claude Agent SDK** under
+exactly that profile, with capability pruning at `:41-53`
+(`_WRITE_TOOLS = ["Write","Edit","Bash","NotebookEdit"]` hard-removed, and
+`permission_mode="dontAsk"` — because *"the SDK's `allowed_tools` is only an
+*auto-approve* list … So an allowlist alone does NOT make an agent
+read-only."*).
+
+The fleet's own backend already supports both shapes: a `command` string
+(`shepherd_backend.py:344-378`, `:502-516`) and a **Python callable** under the
+`May[GitRepo, ...]` grant language (`:429-479`). A pydantic-ai `Coder` agent
+is a natural `task_ref`.
+
+#### 4.9.4 What the CLI actually buys — only two things
+
+1. **Subscription auth.** All five CLI workers are
+   `auth_kind=AuthKind.CLI_SUBSCRIPTION` with `required_env=[]`
+   (`workers/registry.py:41`, `:252-367`) — the fleet needs no credential; the
+   CLI carries the operator's login. The API path needs `MINIMAX_API_KEY`
+   (`cloud_worker.py:256-258`).
+2. **Claude Code's own toolset** — `.claude/` skills, subagent roster, hooks,
+   MCP servers — which the first audit showed Pax does *not* faithfully load.
+
+**Not the model.** `bifrost/models.py:73-78` already mapped Claude Code's
+model slots onto MiniMax, and `cloud_worker.py` is the in-process MiniMax
+worker.
+
+**Two corrections to the prior picture.** The Bifrost base-URL injection at
+`terminal/manager.py:23-94` is **dead in the current deployment** — the
+router is disabled by default (`:60-64`), there is no `bifrost:` block in
+`settings/mahavishnu.yaml`, `ai.bifrost.gateway` is not in `launchctl list`,
+and nothing listens on `:8471`. And `CLAUDE.md:160`'s claim that PiPool is a
+*"Single subprocess bridge to `npx @earendil-works/pi-coding-agent --rpc`"* is
+**stale** — `pools/pi_pool.py:8-14` says explicitly: *"there is no
+long-lived subprocess, no JSON-RPC handshake, and no Content-Length
+framing."*
+
+#### 4.9.5 Where the defaults sit — the real story
+
+- **Pool surface** → `worker_type="shepherd"` (the jail) — `pools/base.py:48`,
+  `pools/manager.py:356-364`, `mcp/tools/pool_tools.py:1198`/`:1409`
+- **MCP/adapter surface** → `worker_type="terminal-claude"` (the CLI) —
+  `mcp/tools/worker_tools.py:54`, `worker_contract_tools.py:192`/`:542`,
+  `core/adapters/worker.py:209`
+- **The review pipeline** → `REVIEW_POOL_WORKER_TYPE = "terminal-claude"` —
+  `core/merge_review_dispatcher.py:318`, provisioned at `:411-421`
+- **The isolated worker factory** accepts **only** shepherd —
+  `workers/manager.py:134`: `WORKER_SUPPORTED_TYPES = frozenset({"shepherd"})`
+
+The fleet already distrusts the CLI for unattended work; the CLI is the
+default only where a human or an agent asks for a worker through MCP.
+
+#### 4.9.6 Verdict
+
+**KEEP (a) adapters, (c) the jail, (d) pools. ADD a harness-backed worker
+type. Do not retire the terminal layer.** `LocalWorkspace` is explicitly
+*"not a sandbox"* and *"isolates nothing"*; a sandbox provider is required for
+any unattended harness worker. Note the harness `Shell` allowlist is
+**first-token only** — `python`, `git`, `make`, `uv` can spawn anything —
+which is strictly weaker than the fleet's own `workers/_exec_guard.py:14-60`.
+
+### 4.10 shepherd-ai — COMPLEMENTARY, and the most load-bearing of the three
+
+`workers/shepherd_backend.py` (727 lines) wraps the external `shepherd-ai`
+SDK: **macOS Seatbelt** (`sandbox-exec`), **Linux Landlock**, and copy/FUSE as
+a portable advisory carrier. It is **fail-closed** — `placement="jail"` is
+required for the syscall-enforcement contract, and `placement="auto"` aborts
+with `ShepherdJailUnavailableError` when the host is not jail-capable: *"There
+is **no silent fallback** to a less-secure runtime"* (`:18-22`). Capability
+grants use `May[GitRepo, ...]` (`:396-399`, `:480-516`).
+
+**Nothing in pydantic-ai or pydantic-ai-harness provides a local,
+kernel-enforced, fail-closed syscall jail with capability grants, at any
+version.** The installed harness's sandbox roster is: remote cloud
+(`ModalSandbox`, `E2BSandbox`, `SpritesSandbox`, `RenderSandbox`,
+`DaytonaSandbox`, `BoxdSandbox`); local microVM (`SmolSandbox`,
+`BoxLiteSandbox` — a hypervisor boundary, but no grant language, and it
+cannot reach the host workspace without a mount story the harness does not
+provide); `DockerContainer` — which the package explicitly renamed because
+*"the old names implied a security sandbox, but a container shares the host
+kernel"* (`docker_sandbox/__init__.py:15`); `BubblewrappedWorkspace` — which
+the reference calls *"not a security boundary and not a sandbox for untrusted
+code or untrusted agents"* (installed ref `:561-565`), and which is
+Linux-only; and `LocalWorkspace` — *"This isolates nothing: tools reach
+anywhere on the host this process can"*
+(`pydantic_ai/capabilities/local_workspace.py:28`).
+
+`authority` / `path_authority` are **not** syscall grants: `Authority` is
+`Literal['operator','user','none']` (`pydantic_ai/messages.py:4733`) and
+`capabilities/abstract.py:224-246` defines it as *"the most authority what
+this capability enqueues can carry"* — a message-provenance trust ceiling for
+prompt labelling.
+
+**The decisive sweep:** there is **no Seatbelt, no Landlock, no SBPL, no
+pledge/unveil, no chroot, and no namespace jail anywhere in pydantic-ai or
+pydantic-ai-harness.** The single syscall-enforcement mechanism in the whole
+tree is `bubblewrap_sandbox` — which the harness itself declares not a
+boundary.
+
+The fleet's own substrate, for contrast: `vcs_core/_seatbelt_containment.py:65`
+— *"macOS Seatbelt jail (`sandbox-exec`). Native syscall-deny, no
+container."*; `:137-140` — the launch is literally
+`subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, *command], …)`;
+and `vcs_core/_landlock_containment.py:1` — *"Linux Landlock containment
+backend — the native syscall-deny tier (no container)"*, with raw syscalls
+`_NR_CREATE_RULESET=444`, `_NR_ADD_RULE=445`, `_NR_RESTRICT_SELF=446`.
+
+**Verdict: COMPLEMENTARY — keep.** shepherd is the pool default, the
+merge-review substrate, and the only fail-closed local jail in the stack.
+A microVM is a partial substitute for the *isolation* half only, at the cost
+of the grant model and macOS-native enforcement.
+
+The architecturally supported move is therefore **swap the agent inside the
+jail, not the jail itself** — `shepherd/_claude_agent_runner.py:9-17` is the
+reference for correct capability attenuation against a real agent SDK
+(`allowed_tools` is auto-approve only; true attenuation needs
+`disallowed_tools` plus `permission_mode="dontAsk"`).
+
+### 4.11 OpenHands — PARTIALLY SUBSUMED, and its "quality score" is fake
+
+`workers/openhands.py` (231 lines) is an HTTP + WebSocket client to an
+external OpenHands server (`base_url` default `http://localhost:3000`), with
+`create_conversation`, `get_status`, `stream_events`, `cancel_conversation`,
+and `health_check`. `mcp/tools/openhands_tools.py` (143 lines) exposes four
+MCP tools (`openhands_run`, `openhands_status`, `openhands_cancel`,
+`openhands_health`), STANDARD profile tier. It is a GATEWAY worker —
+`runtime_kind=RuntimeKind.NONE`, `command=""` — and **not pool-capable**
+(`workers/registry.py:908-921`, `:1005`).
+
+Three findings:
+
+1. **`run_quality_check` is not a quality check.**
+   `openhands_tools.py:59-68` → `mahavishnu/quality_cli.py:22-38`, whose
+   docstring states Crackerjack exposes no module-level `evaluate` callable,
+   so it returns `int(len(output.strip()))` — **the byte length of the
+   output** as a *"coarse structural signal."* The harness's `Macroscope`
+   capability is the real replacement.
+2. **`Coder` covers the agent half but not the service half.** `Coder` is a
+   capability, not a tool surface: it registers tools *onto an agent*, not
+   onto the MCP server. Net tool-surface change: 4 → 0 or 1. `openhands_status`
+   and `openhands_cancel` have **no analogue** — a `Coder` run is a coroutine
+   you cancel, with no externally-addressable conversation id. That would have
+   to be rebuilt as a run registry.
+3. **The containment check loses its meaning.** `workspace_dir` must be under
+   `workspace_root` (`core/config.py:1829-1836`, re-checked at
+   `openhands_tools.py:46-54`) because the workspace is a real directory on
+   disk. Under `LocalWorkspace` the agent reaches the whole host, so the
+   path-prefix assertion is unenforceable; under a real sandbox the sandbox
+   *is* the boundary, so the check is unnecessary. Either way `workspace_root`
+   loses its meaning.
+
+**Neither `CodeMode` (Monty) nor `IPythonCodeMode` is a substitute.**
+`IPythonCodeMode` is explicitly *"!!! warning 'Not a sandbox' — Code runs as
+a full CPython process with your user's permissions"*
+(`ipython_code_mode/_capability.py:22-26`) — strictly worse than an external
+service for untrusted work. `CodeMode` is the restricted one, but it is a
+code-execution wrapper, not a coding agent, and its `run_code` re-executes on
+replay under durable execution.
+
+**Verdict: PARTIALLY SUBSUMED.** Real but partial; the swap needs a chosen
+sandbox provider and a decision about rebuilding the cancel/status surface.
+
+**Upstream's own comparison agrees with the shape.** `docs/comparisons/vs-openhands.md`
+(pydantic/pydantic-ai @ main, "Last checked: 2026-10-30") compares against
+the **OpenHands Software Agent SDK** — the Python SDK behind the OpenHands CLI
+and Cloud — rather than the HTTP server the fleet talks to. Its framing
+describes the fleet's current posture exactly: *"an agent loop with terminal,
+file-editing and browser tools, workspaces on your machine or in Docker, and
+an agent server to run them remotely. In Pydantic AI, a coding agent is **one
+configuration of a general `Agent`**, so the same sandboxes, skills and
+sub-agents serve whatever else you build on it."* Upstream's comparisons
+directory has 15 files and includes `vs-openhands.md`, `vs-pi.md`,
+`vs-claude-agent-sdk.md` and `vs-agno.md` — but **no `vs-prefect.md`**, because
+Prefect is a durable-execution *target*, not a source framework to migrate
+from.
+
+### 4.12 OpenTelemetry across the ecosystem
+
+#### 4.12.1 The pipeline is one hop, and it already works
+
+```
+mahavishnu ─┐
+session-buddy ─┤   OTLP/HTTP
+crackerjack ─┤   http://127.0.0.1:4318/v1/traces
+oneiric ─────┤──────────────►  akosha OTLPReceiver (:4318 HTTP, :4317 gRPC)
+akosha ──────┘                    ├─► spans_substrate (DuckDB)
+                                   └─► _dlq_rows (quarantine)
+mahavishnu metrics ── :14318/v1/metrics ──► Grafana Alloy ──► Prometheus
+```
+
+**No collector is in the live path.** The one collector actually running
+(Grafana Alloy) handles **metrics only**. The collector configs in
+`config/otel-collector-config.yaml:14-19` and
+`docker/docker-compose.buildpacks.yml:22` are docker-compose-only and point at
+a *different* topology.
+
+**The single real TracerProvider installer is mcp-common** —
+`mcp_common/server/producer_telemetry.py:253` — called from
+`mcp_common/server/launcher.py:272` **before** `build_server()` at `:274`.
+Every core server goes through it. Resource attributes `service.name` and
+`service.namespace` (default `"bodai"`, `:97`, `:286-294`) and
+`deployment.environment` are set there.
+
+**Mahavishnu's own provider is a no-op at runtime.**
+`mahavishnu/core/observability.py:327` calls `trace.set_tracer_provider(...)`,
+but the file documents the outcome at `:283-288`: *"mcp_common.server.launcher
+installs its own provider … BEFORE the mahavishnu server is built, so on the
+launchd path this processor is not the one carrying mahavishnu's spans — there
+`trace.set_tracer_provider` is a no-op."*
+
+**The exporter is opt-in**: `producer_telemetry.py:147` installs nothing unless
+`OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set.
+The launchd generator (`~/.claude/scripts/mcp-launchd/mcp-ctl.sh:119-146`)
+sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` and
+`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for all four core plists — so the
+final URL is `http://127.0.0.1:4318/v1/traces` = Akosha's receiver.
+
+#### 4.12.2 The `gen_ai_*` columns are dead — and write-only
+
+Akosha's receiver promotes six attributes into columns
+(`akosha/observability/otlp_receiver.py:1942-1959`): `gen_ai.provider.name`,
+`gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`,
+`gen_ai.usage.output_tokens`, `gen_ai.usage.cost`, plus a `has_gen_ai_attrs`
+boolean. DDL at `oneiric/adapters/vector/duckdb_hot_store.py:96-107`.
+
+**No producer anywhere emits them.** A fleet-wide grep returns only the
+consumer (Akosha) and the schema (oneiric). So all six columns are always
+NULL and `has_gen_ai_attrs` is always FALSE.
+
+**They are also write-only.** `SpanHit`
+(`akosha/storage/span_query.py:25-40`) and `_SELECT_COLS` (`:49-53`) do not
+project any `gen_ai_*` column, and `akosha_search_spans`
+(`akosha/mcp/tools/otel_span_tools.py:77-136`) filters only on
+`service_name`, `service_namespace`, `outcome`, time range, and `trace_id`.
+The raw attribute *values* remain reachable through the `attributes` JSON
+column (`otlp_receiver.py:1917`).
+
+#### 4.12.3 What pydantic-ai emits, and the two mismatches
+
+Span names (from `InstrumentationNames`, `pydantic_ai/_instrumentation.py:1297`):
+`invoke_agent {agent_name}` (`:1350`), `chat {model_name}` (`:1037-1038`,
+renamed after the request is prepared at `:1074`/`:1133`), and
+`execute_tool {tool_name}` (`:1352`). The chat span is `SpanKind.CLIENT`
+(`:1054`). Version 3+ naming applies (`DEFAULT_INSTRUMENTATION_VERSION = 5`,
+`:42`).
+
+Attributes include `gen_ai.operation.name`, `gen_ai.provider.name`,
+`gen_ai.request.model`, `gen_ai.request.max_tokens`/`top_p`/`seed`/
+`temperature`, `gen_ai.tool.definitions`, `gen_ai.input.messages`,
+`gen_ai.output.messages`, `gen_ai.system_instructions`,
+`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`,
+`gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_read.input_tokens`,
+`gen_ai.response.model`, `gen_ai.response.id`,
+`gen_ai.response.finish_reasons` (a list),
+`gen_ai.client.operation.time_to_first_chunk`, and `gen_ai.agent.name` /
+`gen_ai.agent.call.id` / `gen_ai.conversation.id` carried onto every span
+(`:45-47`, `:263-275`).
+
+**Mismatch 1 — the cost attribute name.** Akosha reads `gen_ai.usage.cost`;
+pydantic-ai emits **`operation.cost`** (`_instrumentation.py:861`). As written,
+`gen_ai_usage_cost` would stay NULL forever. Fix either at the producer
+(a ~20-line `SpanProcessor` copying `operation.cost` → `gen_ai.usage.cost`,
+mahavishnu-local) or in the receiver (one line, but a **cross-repo** change
+against akosha that must stay in step with the DDL in oneiric).
+
+**Mismatch 2 — provider-name fidelity for MiniMax.** `gen_ai.provider.name`
+comes from `model.system` (`_instrumentation.py:51`, `:465-471`). The fleet
+routes MiniMax through pydantic-ai's `openai` provider with `OPENAI_BASE_URL`
+set in the process env (`cli/demo_cli.py:1495-1500`), so `gen_ai.provider.name`
+would read `"openai"` for MiniMax traffic — a fidelity loss for the very
+column Akosha is about to start filling. The fix is
+`OpenAICompatibleProvider('minimax', base_url=…)`
+(`providers/openai_compatible.py:71-99`), which makes `model.system` return
+`"minimax"`. The adapter's `ModelConfig.base_url` is **never consulted** —
+`to_model_string()` (`pydantic_ai_adapter.py:106-117`) drops it.
+
+#### 4.12.4 Two traps worth knowing before instrumenting
+
+1. **Token double-counting.** `InstrumentationSettings.use_aggregated_usage_attribute_names`
+   defaults to **True** (`models/instrumented.py:102`, `:190`), which remaps
+   the *run* span's usage to `gen_ai.aggregated_usage.*` while the *chat*
+   span keeps `gen_ai.usage.*` (`models/instrumented.py:437-448`). Akosha's
+   columns therefore count each token once. **Setting it to False would make
+   the run span also carry `gen_ai.usage.*`, and a `SUM()` over Akosha's
+   column would double-count.** Keep the default.
+2. **`agent.override(model=...)` vs the instrumentation form.** Use the
+   **capability** form — `Agent(..., capabilities=[Instrumentation(settings=…)])`
+   — not the `InstrumentedModel`-wrapping form. The capability hooks
+   `wrap_model_request`/`wrap_tool_execute`/`wrap_run`
+   (`capabilities/instrumentation.py:432-495`, `:743-767`, `:268-367`) and
+   therefore applies to whatever model the run actually uses; it survives
+   `agent.override(model=…)`. The wrapper does not: `_pick_raw_model`
+   (`agent/__init__.py:3517-3525`) returns the override first, and at run time
+   the `isinstance(model_used, InstrumentedModel)` branch
+   (`agent/__init__.py:1965-1974`) is skipped — so with only the wrapper the
+   run emits **no spans at all, silently**. Note `Agent.__init__` in 2.71.0 has
+   **no `instrument=` keyword** (verified by AST, `agent/__init__.py:685-705`);
+   the supported forms are the capability, the `agent.instrument` property
+   setter (`:1345-1351`), `Agent.instrument_all(True)` (`:1340-1342`), and an
+   explicit `InstrumentedModel` (`:478-484`).
+
+#### 4.12.5 The blocker: the adapter has no model on the live path
+
+Instrumenting the adapter alone would yield **zero spans**. The live
+emit-node path constructs `PydanticAIAdapter()` with no model
+(`engines/emit_node_dispatch.py:307`), and `PydanticAISettings.primary_model`
+defaults to `None` (`pydantic_ai_adapter.py:186-188`), so
+`_execute_with_fallback` raises *"No models configured"* (`:994-998`) and
+`execute()` converts it to a FAILED result (`:561-575`). **The only
+production construction of `PydanticAISettings` with a `primary_model` is
+`cli/demo_cli.py:1418`.**
+
+This is the same defect the first audit's Phase A describes as "the flag
+gates the wrong thing", seen from the telemetry side: the capability is
+reachable in production and always fails.
+
+#### 4.12.6 Verdict
+
+**WRAP — adopt the capability, keep the fleet's span vocabulary.** Ranked:
+
+1. **Instrument the pydantic-ai adapter** — LOW effort, HIGH benefit,
+   mahavishnu-local. ~15 lines in one file; no new dependency
+   (`opentelemetry-api` is already a base dependency of `pydantic-ai-slim`).
+   The adapter runs inside the MCP server, so it inherits the launcher's
+   provider → spans satisfy Akosha's `REQUIRED_FIELDS` and the
+   `{bodai, cli-tools}` namespace allowlist with no further wiring.
+2. **Give the adapter a real model, with a MiniMax-native provider name** —
+   MED effort, HIGH benefit, mahavishnu-local. ~30-60 lines across
+   `pydantic_ai_adapter.py` and `emit_node_dispatch.py`; removes the
+   `OPENAI_BASE_URL` env-var workaround.
+3. **Bridge the cost attribute** — LOW effort, MED benefit, mahavishnu-local
+   at the producer (recommended) or akosha cross-repo at the consumer.
+4. **Give Akosha a read path for the `gen_ai_*` columns** — MED effort,
+   MED benefit, **cross-repo (akosha + oneiric)**. Without it, "the columns
+   are populated" is provable only by direct SQL.
+5. **Align the fleet's span vocabulary** — LOW-MED benefit. The fleet's names
+   are already namespaced (`workflow.*`, `repo.process.*`, `mcp.*`) and
+   **disjoint** from `gen_ai.*` — no collision. The useful work is narrower:
+   stamp `task.class`/`outcome` on `invoke_agent` spans so Akosha's existing
+   `akosha_spans_summary(selector=…, task_class=…)` can see them
+   (`akosha/mcp/tools/otel_span_tools.py:133-136`), and review mcp-common's
+   `rpc.*`/`mcp.*` keys against the current OTel MCP semantic conventions.
+6. **Do NOT make mcp-common emit `gen_ai.*`** — negative benefit. `gen_ai.*`
+   describes GenAI model and agent operations; an MCP `tools/call` is an RPC.
+   mcp-common already uses OTel's own `rpc.*` and `mcp.*` namespaces
+   (`mcp-common/mcp_common/server/telemetry.py:113-132`). Overwriting would
+   corrupt Akosha's `has_gen_ai_attrs` flag (`otlp_receiver.py:1959`) and
+   misclassify MCP tool spans as LLM spans.
+7. **Logfire — no.** `logfire.instrument_pydantic_ai()` adds **nothing** to
+   the span shape; it is a wrapper that builds `InstrumentationSettings` from
+   Logfire's providers. The spans are byte-identical either way. Logfire would
+   add a second sink, a cloud dependency, and a version-skew axis (oneiric
+   already pins `logfire<6.0` against an OTel skew,
+   `oneiric/pyproject.toml:420-424`). Mahavishnu has only the `logfire_api`
+   shim — **`import logfire` fails in mahavishnu today**. The connected
+   Logfire MCP server is the Logfire Cloud API, not the in-process SDK; it
+   cannot make the fleet's spans arrive in Logfire Cloud. If a Logfire UI
+   over the existing spans is wanted, the right move is
+   `logfire.configure(send_to_logfire=False)` with the OTLP endpoint still
+   pointed at Akosha — Logfire as a local wrapper, not a new sink.
+
+**Two latent traps found along the way:**
+
+- **Akosha's own provider has no exporter.** `akosha/mcp/server.py:972` reads
+  the *unprefixed* `OTLP_ENDPOINT`, but the plist sets `AKOSHA_OTLP_ENDPOINT`
+  (`mcp-ctl.sh:127`), so `setup_telemetry(otlp_endpoint=None)` →
+  `akosha/observability/tracing.py:108-114` is skipped. Akosha's spans reach
+  the substrate only via the mcp-common launcher's provider.
+- **A legacy provider installer with a namespace that would be quarantined.**
+  `mahavishnu/monitoring/otel.py:67`/`:90` builds a provider with namespace
+  `"mcp-ecosystem"`, which is **not** on Akosha's live allowlist
+  (`akosha/observability/resource_validator.py:108`).
+
+### 4.13 The stale harness reference in the repo
+
+`.claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md`
+**differs from the installed package copy by 408 changed lines**. The repo
+copy omits eight sandbox providers the installed 0.71.0 ships: `RenderSandbox`,
+`DaytonaSandbox`, `BoxdSandbox`, `KubernetesSandbox`, `BoxLiteSandbox`,
+`DockerContainer`, `OpenSandbox`, `SmartSearch`.
+
+Any reader consulting the repo copy is working from an incomplete surface —
+which is exactly how a "pydantic-ai has no sandbox" conclusion gets reached
+wrongly. **Refreshing the repo's copy against the installed package is a
+prerequisite for any sandbox decision.**
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -978,6 +1620,208 @@ silently change its structured-output mode; delete or implement the dead
   (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
   receives.
 
+### Phase K: Give the pydantic-ai adapter a model, and fix the two live bugs
+
+**Goal:** the adapter currently cannot run on the live emit-node path, raises
+`AttributeError` on every successful `execute_agent()`, and silently drops
+four operator-facing knobs. None of this depends on an adoption decision.
+
+**Tasks:** fix `pydantic_ai_adapter.py:773`; correct the `can_sync_state`
+claim at `:361`; pass `base_url`/`temperature`/`max_tokens`/`timeout` through
+to the `Agent` via `model_settings=` (or an `OpenAIChatModel` with an
+`OpenAICompatibleProvider`); give `emit_node_dispatch.py:307` a real
+`primary_model`; use `OpenAICompatibleProvider('minimax', …)` so
+`gen_ai.provider.name` reads `minimax`; delete or implement the dead
+`enable_streaming` field; and add one test that exercises a real
+`Agent.run()` against a `TestModel` so the bugs cannot recur unseen.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: `emit_pydanticai_node()`
+  (`mahavishnu/engines/emit_node_dispatch.py:270`) and `execute_agent()`
+  (`mahavishnu/adapters/ai/pydantic_ai_adapter.py:708`).
+- **Returns to / updates**: the same `CapabilityEnvelope` and `NodeHandle`;
+  the node envelope stops reporting `status="failed"` for the
+  "No models configured" path (`:994-998`, `:561-575`).
+- **Demonstrable by**: a pydantic-ai node dispatch returning a non-failed
+  envelope against a `TestModel` or a configured MiniMax endpoint; and a
+  `usage.total_tokens` value present on the node's result rather than an
+  `AttributeError`.
+- **Rollback signal**: the pydantic-ai node envelope turning `status="failed"`
+  where it previously succeeded.
+- **Observability added**: `gen_ai.provider.name` = `minimax` on the model's
+  chat span, once Phase L lands.
+
+### Phase L: Emit the `gen_ai.*` spans into Akosha's existing columns
+
+**Goal:** Akosha already has six `gen_ai_*` columns and a
+`has_gen_ai_attrs` flag; they are structurally always NULL. This is the one
+place where the fleet has built the consumer half and not the producer half.
+
+**Tasks:** add `Instrumentation` as a **capability** on the adapter's two
+`Agent` constructions (`:679-684`, `:1016-1021`) — the capability form, not
+the `InstrumentedModel` wrapper, so it survives `agent.override(model=…)`;
+install a small `SpanProcessor` that copies `operation.cost` →
+`gen_ai.usage.cost` on `chat` spans and stamps `task.class="agent_run"` plus
+`outcome` on `invoke_agent` spans; **keep**
+`use_aggregated_usage_attribute_names` at its default `True`; then open the
+cross-repo Akosha change to project the six columns into `SpanHit` and
+`_SELECT_COLS`, and add `has_gen_ai_attrs` as a filter on
+`akosha_search_spans`.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: the pydantic-ai adapter, inside the Mahavishnu MCP
+  server, which inherits the launcher's TracerProvider
+  (`mcp_common/server/producer_telemetry.py:253`).
+- **Returns to / updates**: `spans_substrate` in Akosha's DuckDB — the
+  `gen_ai_provider_name`, `gen_ai_request_model`, `gen_ai_response_model`,
+  `gen_ai_usage_input_tokens`, `gen_ai_usage_output_tokens`,
+  `gen_ai_usage_cost` columns and the `has_gen_ai_attrs` boolean.
+- **Demonstrable by**: `SELECT span_name, gen_ai_provider_name,
+  gen_ai_request_model, gen_ai_usage_input_tokens, has_gen_ai_attrs FROM
+  spans_substrate WHERE span_name LIKE 'chat %'` returns rows with
+  `has_gen_ai_attrs = true` and `gen_ai_provider_name = 'minimax'`; and
+  Akosha's `_dlq_rows` stays empty.
+- **Rollback signal**: a non-zero count in Akosha's `_dlq_rows` attributable
+  to the new spans, or the `gen_ai_*` columns remaining NULL after a
+  confirmed agent run.
+- **Observability added**: the `gen_ai.*` semantic-convention attributes,
+  plus `gen_ai.usage.cost` and `task.class`/`outcome` so the existing
+  `akosha_spans_summary` aggregation can see agent runs.
+
+**Cross-repo flags:** the Akosha read-path change touches
+`akosha/storage/span_query.py` and `akosha/mcp/tools/otel_span_tools.py`; the
+mirrored DDL in `oneiric/adapters/vector/duckdb_hot_store.py:78-113` and
+`akosha/tests/_support/spans_ddl.py:26-53` must move in step if the schema
+changes.
+
+### Phase M: Settle the durable-approval question with a Temporal pilot
+
+**Goal:** Hatchet's approval-parking bridge has a near-identical upstream
+replacement — but only from pydantic-ai **2.75.0**, and only for a wait the
+installed 2.71.0 refuses outright. This pilot settles it for ~40 lines and a
+version bump.
+
+**Tasks:** bump `pydantic-ai-slim` to ≥ 2.75.0 and `pydantic-ai-harness` to
+≥ 0.75.0 (the floor is already `>=2.55.0`, `pyproject.toml:344`); write a
+Temporal workflow hosting a `TemporalDurability()` agent with a
+`HandleDeferredToolCalls` handler whose `ask` returns `None` (the park); from
+outside the workflow process, call
+`resolve_external_event(client, token, {"approved": True})` — the exact
+analogue of `hatchet_adapter_impl.py:329-332`'s `client.event.push(...)`.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: a Temporal workflow, invoked by the pilot; in the
+  target state, the fleet's approval handler.
+- **Returns to / updates**: the paused agent run, resumed with the approval
+  payload. No fleet state changes in the pilot.
+- **Demonstrable by**: the run parks without holding compute, survives a
+  worker restart, and the external `resolve_external_event` resumes it with
+  the payload — asserted by a test that fails against the installed 2.71.0
+  refusal (`external_events.py:190-205`).
+- **Rollback signal**: the wait raises `UserError` naming the engine, or the
+  resumed run does not observe the payload.
+- **Observability added**: a Temporal workflow span and a
+  `resolve_external_event` call recorded against the paused run id.
+
+### Phase N: Pilot one Agno single-agent slice on pydantic-ai
+
+**Goal:** find out empirically whether the six-way LLM-routing duplication
+shrinks, and whether pydantic-ai's typed-output path works against the
+fleet's MiniMax endpoint — without touching the team surface.
+
+**Tasks:** pick **one** Agno task type and port **one** `_create_agent` +
+`_run_agent` path to a `pydantic_ai.Agent` running through the
+already-registered `PydanticAIAdapter` (`engines/__init__.py:115-117`); port
+**one** native tool, keeping the fleet's path-validation logic
+(`agno_tools/file_tools.py:136-345`) verbatim; use **ToolOutput**, never
+`NativeOutput`; keep the fleet's routing by handing pydantic-ai an
+already-resolved provider (Option D, already settled). **Do not** touch
+`TeamMode`, `GoalDrivenTeamFactory`, `agno_teams/`, or the Prefect engine.
+Build the cutover ledger from upstream's
+`VERIFICATION-AND-CUTOVER.md` for the ported contracts.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: the existing `emit_agno_node`
+  (`mahavishnu/engines/emit_node_dispatch.py:221`) for the one ported task
+  type, dispatched to the pydantic-ai engine instead.
+- **Returns to / updates**: the same `CapabilityEnvelope` and `NodeHandle`;
+  the fleet's tool semantics and path validation unchanged.
+- **Demonstrable by**: the ported task type producing a scored result through
+  the pydantic-ai engine with no behaviour change, plus a ledger in which every
+  ported contract is `verified-equivalent` or `verified-adapter`.
+- **Rollback signal**: any ledger row left `unverified` or `blocked`, or the
+  task type's output diverging from the Agno path on the characterisation
+  fixture.
+- **Observability added**: the same `gen_ai.*` spans Phase L turns on, so the
+  two engines' token use and latency are directly comparable.
+
+### Phase O: Add a harness-backed worker type without retiring the jail
+
+**Goal:** make the CLI body replaceable without losing the isolation, the
+contract, or the audit envelope.
+
+**Tasks:** package a pydantic-ai `Coder` agent as a module entry point that
+can be exec'd under the existing Seatbelt profile — the shape
+`shepherd/_claude_agent_runner.py` already uses for the Claude Agent SDK;
+register it as a new `WorkerConfig` beside `terminal-claude`; keep
+`workers/contract/`, `_exec_guard.py`, and the changeset settle untouched;
+**do not** use the harness `Shell` allowlist as the command guard — it is
+first-token only, where `_exec_guard.py:14-60` is not.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: `WorkerManager` spawning the new worker type
+  (`mahavishnu/workers/manager.py:460-538`) and pool dispatch
+  (`pools/manager.py:356-364`).
+- **Returns to / updates**: the same `WorkerResult` envelope, the same
+  `workers/contract/` records, the same changeset metadata
+  (`shepherd_backend.py:544-555`).
+- **Demonstrable by**: a pool task running under the new worker type inside
+  the same Seatbelt profile, with the jail refusing a write outside the
+  granted root — asserted by a test that fails against a non-jailed run.
+- **Rollback signal**: the jail's refusal semantics not reproducing under the
+  new worker type, or the changeset settle losing its `merged`/`retained`
+  outcome.
+- **Observability added**: the new worker's spans carry the same
+  `service.name`/`service.namespace` as the CLI path, so the two are
+  comparable in Akosha.
+
+### Phase P: Close the three ACP gaps pydantic-ai's implementation has
+
+**Goal:** the fleet already ships a 2,188-line ACP server; pydantic-ai's
+experimental ACP has three capabilities the fleet's lacks. Adopt the
+capabilities, keep the fleet's server and its EventBridge synthesis.
+
+**Tasks:** decide whether to close the fleet's `session/load` gap (persistence
+is deferred to v1.5 in `mahavishnu/acp/protocol.py:76`) using pydantic-ai's
+`SessionStore`/`InMemorySessionStore`; decide whether to implement
+`session/request_permission`, which pydantic-ai maps onto `requires_approval`
+tools and which the fleet's approval system would use directly; decide
+whether the fleet's ACP server should expose client-side `fs/*` and
+`terminal/*` primitives — note these let the *agent* ask the *client* to do
+the I/O, which is the opposite direction from a fleet that wants the agent to
+reach the disk directly.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: `mahavishnu/acp/server.py` — the ACP method dispatch
+  for `session/new`, `session/prompt`, `session/cancel`.
+- **Returns to / updates**: the same ACP session model and the same
+  EventBridge → `session/update` synthesis (`mahavishnu/acp/events.py`),
+  which is the fleet-specific value pydantic-ai has no equivalent for.
+- **Demonstrable by**: an ACP client completing a `session/prompt` round-trip
+  against the fleet's server with the added capability exercised, and the
+  `tool_call_update` notifications still arriving from the EventBridge path.
+- **Rollback signal**: the ACP server's method coverage regresses, or the
+  `session/update` notification stream stops carrying `tool_call_update`.
+- **Observability added**: the existing ACP observability module
+  (`mahavishnu/acp/observability.py`) unchanged, plus per-capability spans
+  for the newly added methods.
+
 ## 7. Required Code Changes
 
 None yet. Section 6 describes candidate phases, not committed work.
@@ -998,6 +1842,10 @@ They are independently shippable and depend on no decision recorded here.
 | `pytest tests/unit/ -k budget` | Passes after the `SpendLimits` evaluation | Phase H exit criteria |
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria |
 | `grep -rn "gen_ai\." mahavishnu/` after Phase J | Non-zero — the producer half exists | Phase J exit criteria |
+| `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite |
+| `pytest tests/unit/acp/` | Passes with the added capability covered | Phase P exit criteria |
+| `diff .claude/skills/pydantic-ai-harness/references/CODING-AND-WORKSPACES.md` vs the installed package | Empty — the repo copy is current | Prerequisite for any sandbox decision (§4.13) |
+| `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria |
 
 ## 9. Risks
 
@@ -1019,16 +1867,29 @@ They are independently shippable and depend on no decision recorded here.
 
 This document is complete when every adoption surface named in §4 carries a
 recorded verdict, and each candidate phase has either been authorised or
-explicitly deferred with a reason. The surfaces are: pydantic-evals
-(§4.2), pydantic-graph in three sub-questions (§4.3), pydantic-ai core —
-instrumentation, adapter completeness, deferred tool loading, declarative
-specs, usage limits, error taxonomy, output validation, the MiniMax
-structured-output constraint, deferred-tool approval, and the four
-no-overlap areas (§4.4), and pydantic-ai-harness control-and-safety (§4.5).
+explicitly deferred with a reason. The surfaces are:
+
+- **pydantic-evals** (§4.2)
+- **pydantic-graph** in three sub-questions (§4.3)
+- **pydantic-ai core** — instrumentation, adapter completeness, deferred tool
+  loading, declarative specs, usage limits, error taxonomy, output
+  validation, the MiniMax structured-output constraint, deferred-tool
+  approval, and the four no-overlap areas (§4.4)
+- **pydantic-ai-harness control-and-safety** (§4.5)
+- **the engine layer** — Prefect, Agno, LlamaIndex, Hatchet (§4.8)
+- **terminal workers, the jail, and Pax** (§4.9)
+- **shepherd-ai** (§4.10)
+- **OpenHands** (§4.11)
+- **OpenTelemetry across the ecosystem** (§4.12)
+- **the ACP surface** (§4.13 and Phase P)
 
 The candidate phases are F (pydantic-evals), G (deferred tool loading),
-H (harness control-and-safety), I (structured verdicts on the MiniMax path)
-and J (complete the adapter and emit `gen_ai.*` spans).
+H (harness control-and-safety), I (structured verdicts on the MiniMax path),
+J (complete the adapter and emit `gen_ai.*` spans), K (give the adapter a
+model and fix the two live bugs), L (emit the `gen_ai.*` spans into Akosha's
+existing columns), M (settle the durable-approval question with a Temporal
+pilot), N (pilot one Agno single-agent slice), O (add a harness-backed worker
+type without retiring the jail), and P (close the three ACP gaps).
 
 Reopening a settled decision requires an operator decision, not a new
 argument.
