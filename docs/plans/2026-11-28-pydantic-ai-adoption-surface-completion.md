@@ -48,6 +48,21 @@ are load-bearing, and they resolve in opposite directions:
   delivered: five duplicated circuit breakers, two duplicated workflow DAGs,
   two dependency-graph implementations, and nineteen duplicated status enums.
 
+Three findings sit above the library-adoption questions, because they are not
+about swapping a library at all:
+
+- **Instrumentation is a free win.** No repo in the fleet emits a single
+  `gen_ai.*` span, yet Akosha already parses those columns into its OTel
+  receiver. The consumer half exists; the producer half does not.
+  pydantic-ai's `Instrumentation` is a **base** dependency, so this is a
+  strict addition that deletes no fleet code.
+- **The fleet already depends on pydantic-ai and uses about a tenth of it.**
+  `mahavishnu/adapters/ai/pydantic_ai_adapter.py` is 1,095 lines that call
+  four pydantic-ai APIs. The gap is not duplication; it is incompleteness.
+- **Two live bugs in that adapter**, one of which raises `AttributeError` on
+  every successful `execute_agent()` call. Neither depends on an adoption
+  decision and both are independently shippable.
+
 ## 2. Goals
 
 1. Complete the first audit's Decision Rule by covering the surfaces it missed.
@@ -418,6 +433,28 @@ not narrower: zero of roughly 45 fleet state machines are a fit.
 The first audit's §4.9 table covers what Pydantic **cannot** absorb. These are
 capabilities it **can**, that the first audit never asked about.
 
+**Two API names in circulation do not exist in 2.71.0**, and both are worth
+naming before anything else: `DeferredToolset` is absent (the real names are
+`ApprovalRequiredToolset`, `CallDeferred`, `DeferredToolRequests`/
+`DeferredToolResults`, and the `HandleDeferredToolCalls` capability), and
+`cache_strategy` is absent (the real feature is the `Caching` capability over
+`ModelSettings.cache` — see §4.4.11).
+
+**The findings, ranked:**
+
+1. **§4.4.7 — Instrumentation is a free win, and the consumer half already
+   exists.** No repo in the fleet emits a single `gen_ai.*` span, yet Akosha
+   already parses those columns. pydantic-ai supplies the missing producer
+   half as a **base** dependency.
+2. **§4.4.8 — The fleet already depends on pydantic-ai and uses about a tenth
+   of it**, with two live bugs in the adapter.
+3. **§4.4.9 — Two other repos hand-roll exactly what `output_type=` plus
+   `ModelRetry` give.**
+4. **§4.4.10 — The MiniMax structured-output story is narrower than the
+   first audit's §4.12 states.**
+5. **§4.4.11 — Four areas with no overlap at all**, recorded so they are not
+   re-litigated.
+
 #### 4.4.1 Deferred tool loading — a cheaper alternative to Phase D's code mode
 
 The first audit's Phase D proposes **Code Mode** for the 178-tool surface, and
@@ -500,22 +537,204 @@ the taxonomy is directly useful and needs no behavioural change.
   `cloud_worker.py` performs exactly this shape. **Verdict: EVALUATE** as a
   replacement for hand-rolled OpenAI-compatible call code.
 
-#### 4.4.6 What stays rejected
+#### 4.4.6 Human-in-the-loop approval — a new capability, not a replacement
 
 `ApprovalRequired`, `DeferredToolRequests`, `DeferredToolResults`, `ToolDenied`,
 `ToolApproved` and `ApprovalRequiredToolset` are upstream's human-in-the-loop
-mechanism. The fleet has an approval system — `mahavishnu_request_approval`,
-`mahavishnu_respond_to_approval` and `mahavishnu_review_and_fix`
-(`mahavishnu/mcp/tools/self_improvement_tools.py:741`, `:755`, `:766`) plus
-`mahavishnu/cli/approval_cli.py` (235 lines) — but it lives in the
-*self-improvement* review cycle, not in the worker execution path:
-`mahavishnu/workers/cloud_worker.py` contains no approval or deferred-tool
-handling at all.
+mechanism. The fleet has an approval system, but it is a different product:
+`mahavishnu/core/approval_manager.py` (374 lines) is an **operator-facing,
+durable publish/version-bump workflow gate** — `ApprovalType` of
+`version_bump`/`publish` (`:47`), a 24-hour TTL (`:103`), persistence to MCP
+state (`:164`), deletion on resolve (`:181`) — surfaced through
+`mahavishnu/mcp/tools/self_improvement_tools.py` (`request_approval` `:217`,
+`respond_to_approval` `:284`, `get_pending_approvals` `:367`) and
+`mahavishnu/cli/approval_cli.py` (235 lines).
 
-So upstream's deferred-tool mechanism is **not** a replacement for the fleet's
-approval tools; it is a **new capability** for the worker path, where the
-fleet currently has none. **Verdict: EVALUATE as an addition, not a
-replacement.**
+Upstream's is **in-band, per-tool-call, agent-loop-scoped**, resumed through
+`message_history`. The fleet has no `CallDeferred`, no `ApprovalRequired` and
+no `message_history` resumption anywhere; `mahavishnu/workers/cloud_worker.py`
+(534 lines) contains no approval or deferred-tool handling at all, confirmed
+by grep. `mahavishnu/workers/contract/` (1,026 lines across 7 files) is a
+**worker-lifecycle** contract, not deferred-tool handling.
+
+**Verdict: EVALUATE as an addition, not a replacement.** The worker path has
+no human-in-the-loop today; upstream would give it one. The durable publish
+gate is a fleet contract that upstream does not touch.
+
+#### 4.4.7 Instrumentation — a free win, and the consumer half already exists
+
+**No repo in the fleet emits a single `gen_ai.*` span.** Yet
+`akosha/observability/otlp_receiver.py:1943-1955` already parses
+`gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`,
+`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` and
+`gen_ai.usage.cost` into columns. The consumer half is built; the producer
+half does not exist, so those columns are structurally always empty.
+
+pydantic-ai's `Instrumentation` capability
+(`pydantic_ai/capabilities/instrumentation.py:114`) is the producer half, and
+it is a **base dependency, not an extra** — `pydantic_ai_slim-2.71.0`'s
+METADATA declares `Requires-Dist: opentelemetry-api>=1.28.0` with no extra
+marker.
+
+The fleet's own spans are the *outer* layer and stay: `core/observability.py`
+emits `workflow.*` and `repo.process.*` spans (`start_workflow_trace` `:592`,
+`start_repo_trace` `:642`), `mcp/tool_call_enricher.py:96-100` enriches MCP
+tool-call spans, and `core/eval/engine.py:261` emits `eval.run_suite`. Those
+are workflow spans, not LLM spans. The pydantic-ai adapter emits nothing:
+`grep -c "Instrumentation"` over `pydantic_ai_adapter.py` → **0**.
+
+**Verdict: WRAP — adopt the capability, keep the fleet's span vocabulary.**
+Zero fleet code is deleted; the `gen_ai.*` semantic-convention attributes
+start landing in Akosha's existing columns.
+
+#### 4.4.8 The adapter is pydantic-ai at roughly 10% usage, and it has two live bugs
+
+`mahavishnu/adapters/ai/pydantic_ai_adapter.py` is **1,095 lines** and calls
+exactly four pydantic-ai APIs: `Agent` (`:662`, `:984`),
+`Agent(model=, system_prompt=, output_type=, toolsets=)` (`:679-684`,
+`:1016-1021`), `agent.run(prompt)` (`:750`, `:1029`), and `MCPToolset` over
+`StdioTransport` (`:914-928`).
+
+Everything else is absent, verified by grep over the file: `Instrumentation`,
+`usage_limits`, `message_history`, `conversation`/`conversation_id`,
+`deps_type`/`RunContext`, `model_settings`, `output_validator`/`ModelRetry`,
+`retries`, `agent.override`, `agent.iter`, `run_stream`, `FallbackModel`/
+`SelectModel`, `capabilities=`, and every toolset-composition class.
+
+Three consequences worth naming:
+
+1. **Four declared knobs are never read.** `ModelConfig.base_url` (`:95`),
+   `temperature` (`:96`), `max_tokens` (`:99`) and `timeout` (`:102`) are
+   declared and never passed to the `Agent`. `to_model_string()` (`:106`)
+   uses only `provider` and `model_name`. The adapter therefore **cannot**
+   point at a non-default endpoint and **cannot** set temperature, max tokens
+   or timeout on the model.
+2. **Chaining is string concatenation, not message history.**
+   `chain_agents` (`:787-844`) passes the previous agent's text output into
+   the next prompt (`:842`: `current_prompt = result.output or ""`).
+3. **The `context` parameters are dead.** `execute_agent` (`:708`) and
+   `chain_agents` (`:791`) accept `context: dict[str, Any]` and never use it;
+   both docstrings say "reserved for future use" (`:715`, `:799`).
+
+**Two bugs, both live:**
+
+- **`pydantic_ai_adapter.py:773`** —
+  `getattr(result, "usage", {}).get("total_tokens")` raises `AttributeError`
+  on every successful `execute_agent()` call, because `result.usage` is a
+  `RunUsage` object and `RunUsage` has no `.get` method
+  (`hasattr(RunUsage, 'get')` → `False`). The sibling `_execute_with_fallback`
+  path (`:1055-1059`) was fixed for exactly this, and its comment
+  (`:1048-1054`) says the old shape *"silently broke once the SDK upgraded"* —
+  the fix was applied to one call site and not the other. `execute_agent` is
+  reached by `chain_agents` (`:826`).
+- **`pydantic_ai_adapter.py:361`** — the capability claims
+  `can_sync_state=True,  # State management via RunContext`, but the file
+  contains no `RunContext` and no `deps_type`.
+
+Neither survives because **no test exercises a real `Agent.run()`**:
+`tests/unit/adapters/ai/test_pydantic_ai_adapter.py` is 495 lines with 30
+tests that all mock `pydantic_ai`.
+
+A third point on the first audit's coverage claim: the "30.68%" figure (§4.1)
+is not reproducible from the repo's `coverage.json` (timestamp
+`2026-11-28T00:39:59`) — it contains no `adapters/ai` entry, so the adapter
+was not in the measured set.
+
+**Verdict: WRAP — completion work, not migration.** The gap is not "the fleet
+reimplements pydantic-ai's agent abstraction"; it is "the fleet already
+depends on pydantic-ai and uses a tenth of it." The two bugs are
+independently shippable fixes that depend on no adoption decision.
+
+#### 4.4.9 Output validation and retries, in two other repos
+
+Two repos hand-roll exactly what `output_type=` plus `ModelRetry` gives:
+
+- `crackerjack/crackerjack/adapters/ai/base.py` (511 lines) —
+  `_extract_json_from_response()` (`:444`) hand-strips markdown ```` ```json ````
+  fences, `_parse_fix_response()` (`:176`) does `json.loads` (`:185`), and the
+  retry loop `for attempt in range(max_retries)` (`:136`) re-prompts with
+  `_enhance_prompt_for_retry()` (`:498`) and `_backoff_delay()` (`:489`).
+- `session_buddy/session_buddy/memory/entity_extractor.py` (413 lines) — the
+  prompt demands "Return ONLY valid JSON" (`:351-355`), the retry loop is
+  at `:377`, and `ProcessedMemory.model_validate_json(resp.content)` parses
+  at `:391`.
+
+Inside mahavishnu, the one output-validation implementation is
+`core/verification.py:449` `_parse_refuter_response()`, which strips fences,
+parses, rejects a non-dict (`:465`) and requires a `"verdict"` key (`:471`).
+**The path is unwired**: `_invoke_llm()` (`:320`) is a stub returning `""`, so
+the refuter returns `ABSTAIN`/`INTERNAL` in production.
+
+**Verdict: WRAP** for the two targets. Not REPLACE: the fleet's ABSTAIN
+taxonomy and session-buddy's provider-cascade fallback carry semantics
+pydantic-ai's `ModelRetry` does not model. The mahavishnu adapter's own
+`output_type=` path is already correct and should be left alone.
+
+#### 4.4.10 The MiniMax structured-output story is narrower than §4.12 states
+
+**`minimax:` is not a pydantic-ai provider at all.**
+`infer_model('minimax:MiniMax-M3')` raises
+`UserError: Unknown model: minimax:MiniMax-M3`. The fleet therefore routes
+MiniMax as `openai:` with `OPENAI_BASE_URL` set — which
+`mahavishnu/cli/demo_cli.py:1491-1503` already does, with a comment at
+`:1393-1399` saying pydantic-ai "doesn't have a first-class 'minimax'
+provider". `ModelConfig.to_model_string()` (`:106-117`) falls through to
+`f"{prefix}:{model_name}"` (`:117`) for unmapped providers, so the adapter
+would produce that invalid string.
+
+Against the **OpenAI** profile, `openai_model_profile('MiniMax-M3')` returns
+`supports_json_schema_output: True`, and `output_type=` resolves through
+`AutoOutputSchema` to the profile's `default_structured_output_mode`, which
+defaults to **`'tool'`** (`pydantic_ai/profiles/__init__.py:607`). So the
+fleet's `output_type=` path already lands on **Tool Output** and works on
+MiniMax.
+
+This **refines** the first audit's §4.12 rather than overturning it. The
+`NativeOutput` failure is real for the `minimax:` *provider profile*
+(`pydantic_ai/profiles/minimax.py:38`, `:41` omit
+`supports_json_schema_output`, inheriting `False` at
+`profiles/__init__.py:598`) — a path the fleet never takes. But the
+workaround is fragile: structured output now depends on OpenAI's profile
+matching a MiniMax model name, so a MiniMax model rename silently changes the
+structured-output mode.
+
+**Verdict: the fleet's `output_type=` path is already correct.** The fix is
+to make the provider mapping explicit rather than incidental, so a renamed
+MiniMax model cannot silently fall back.
+
+#### 4.4.11 Four areas with no overlap at all
+
+Recorded so they are not re-litigated.
+
+| Area | Why there is nothing to adopt |
+|---|---|
+| **Tool profile gating** | `mcp/tools/profiles.py` (381 lines) is **server-startup registration scoping**, not run-scoped toolset composition: `PROFILE_REGISTRATIONS` (`:169`) maps a profile to `_register_*` method names, and the canonical implementation lives in mcp-common (`mcp_common/tools/profiles.py:28`, `mcp_common/tools/dispatch.py:269` `apply_tool_profile()`), which *removes already-registered* FastMCP tools. `FilteredToolset` filters by a `(RunContext, ToolDefinition) -> bool` predicate *per agent run*. The fleet's only near-analogue is `crackerjack/services/tool_filter.py:37`. **Verdict: REJECT** — pydantic-ai's toolsets would add a second, redundant filtering layer over an already-gated surface |
+| **Native tools** | `FileSearchTool` would hand indexing and retrieval to the provider, abandoning the fleet-owned dimension contract the first audit's §4.9.2 settled — the fleet's search stack is 3,590+ lines (`core/search/hybrid_search.py` 704, `core/vector_search.py` 788, `core/cross_repo_search.py` 501, `ingesters/content_ingester.py` 1,035, `mcp/tools/search_tools.py` 562). `CodeExecutionTool` runs in the *provider's* sandbox, conflicting with the fleet's fail-closed local jail (`workers/shepherd_backend.py`, macOS Seatbelt), and the fleet has no agent-facing code-execution tool anyway (`engines/agno_tools/code_tools.py` is AST analysis, not execution). **Verdict: REJECT** |
+| **Caching** | The real 2.71.0 feature is the `Caching` capability over `ModelSettings.cache`/`CacheConfig` (`pydantic_ai/settings.py:43`) — **provider prompt-prefix caching** with fixed retention tiers (`'5m'`/`'30m'`/`'1h'`/`'12h'`), not a semantic response cache. `ModelProfile.supports_cache` defaults to `False` (`profiles/__init__.py:611`), and MiniMax's profile sets neither it nor `supported_cache_retentions`, so **MiniMax has no prompt caching in 2.71.0**. Bifrost's semantic cache is a different product with a fleet-owned TTL/Redis store. **Verdict: REJECT** |
+| **Multimodal content** | The fleet has none to replace: `BinaryContent`/`FilePart`/`EmbeddedResource`/`data:image` — zero hits fleet-wide. The only `base64` uses are key material (`skills_signer/manifest.py:194`, `:225`) and a KDF (`storage/encrypted_sqlite.py:145`). **Verdict: REJECT**, with a note for the future: MiniMax's profile sets `supports_image_input: True` |
+
+One related negative finding: **`pydantic_ai_harness` is a dead dependency.**
+`pyproject.toml:159` declares `pydantic-ai-harness[ipython]>=0.71.0`, but the
+package is imported nowhere in `mahavishnu/` or `tests/`. That is consistent
+with the first audit's Phase E being unauthorised — but it also means the
+harness capabilities in §4.5 would arrive with an already-installed
+dependency.
+
+Two smaller drifts found while reading: `mahavishnu/CLAUDE.md:42` claims "39
+profile-gated groups" while `mcp/tools/profiles.py` declares **31** distinct
+`_register_*` group keys (45 `REGISTRATION_MAP` entries); and the first
+audit's "coverage 30.68%" is not reproducible (§4.4.8).
+
+**The largest duplicated body of code is the model layer, not the agent
+layer.** `oneiric/oneiric/adapters/llm/` (3,539 lines),
+`session_buddy/session_buddy/llm/` plus `llm_providers.py` (~1,300), and
+`crackerjack/crackerjack/adapters/ai/` (~641) are a near-1:1 hand-roll of
+pydantic-ai's `Model`/`ModelRequest`/`ModelResponse`/`Agent`/
+`FallbackProvider` — `oneiric/adapters/llm/fallback.py:141` even hand-rolls
+the retry loop that `FallbackModel` provides. This is the **model layer**,
+already settled as ADOPT (Option D), so the duplication is expected and
+accounted for; it is why the output-validation, budget, instrumentation and
+adapter findings all trace back to one place.
 
 ### 4.5 pydantic-ai-harness control and safety — the largest untouched capability area
 
@@ -721,9 +940,52 @@ fail-loud behaviour for a malformed or missing verdict.
 - **Observability added**: a span attribute carrying the verdict source
   (`tool_output` vs `text_fallback`).
 
+### Phase J: Complete the Pydantic-AI adapter and emit `gen_ai.*` spans
+
+**Goal:** the fleet already depends on pydantic-ai and uses about a tenth of
+it. This phase closes the gap inside the existing adapter, fixes two live
+bugs, and turns on the `gen_ai.*` spans that Akosha already expects to
+receive.
+
+**Tasks:** fix `pydantic_ai_adapter.py:773`; correct the `can_sync_state`
+claim at `:361`; pass `base_url`/`temperature`/`max_tokens`/`timeout` through
+to the `Agent` via `model_settings=`; add the `Instrumentation` capability;
+add `usage_limits=UsageLimits(request_limit=..., tool_calls_limit=...)`; use
+`message_history=` for real chaining in place of the string concatenation at
+`:842`; make the provider mapping explicit so a renamed MiniMax model cannot
+silently change its structured-output mode; delete or implement the dead
+`enable_streaming` field; and add one test that exercises a real
+`Agent.run()` so the bugs cannot recur unseen.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: `execute_agent()` (`pydantic_ai_adapter.py:708`) and
+  `chain_agents()` (`:791`), reached through `emit_pydanticai_node`
+  (`mahavishnu/engines/emit_node_dispatch.py:270`) and the demo path
+  (`mahavishnu/cli/demo_cli.py:1491-1503`).
+- **Returns to / updates**: the same `CapabilityEnvelope` and the same
+  `NodeHandle`; OTel gains `gen_ai.*` attributes on the LLM spans.
+- **Demonstrable by**: `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py`
+  passing with at least one test that runs a real `Agent.run()` against a
+  `TestModel`; and an OTel span from a pydantic-ai run carrying
+  `gen_ai.request.model` and `gen_ai.usage.input_tokens`, assertable through
+  Akosha's existing `otlp_receiver` columns.
+- **Rollback signal**: `mahavishnu_list_capabilities` losing the
+  `engine:pydantic-ai-agent` capability, or the adapter's node envelope
+  turning `status="failed"` where it previously succeeded.
+- **Observability added**: `gen_ai.*` semantic-convention attributes, which
+  is the producer half for columns Akosha already parses
+  (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
+  receives.
+
 ## 7. Required Code Changes
 
 None yet. Section 6 describes candidate phases, not committed work.
+
+One exception worth separating from the adoption question: the two adapter
+bugs in §4.4.8 — the `AttributeError` at `pydantic_ai_adapter.py:773` and
+the false `can_sync_state` claim at `:361` — are defects, not adoption work.
+They are independently shippable and depend on no decision recorded here.
 
 ## 8. Validation Matrix
 
@@ -734,6 +996,8 @@ None yet. Section 6 describes candidate phases, not committed work.
 | `pytest tests/integration/ -k eval` | Passes before and after the Phase F port | Phase F exit criteria |
 | `python -c "import pydantic_evals"` | Succeeds in the `ai` group | Phase F prerequisite |
 | `pytest tests/unit/ -k budget` | Passes after the `SpendLimits` evaluation | Phase H exit criteria |
+| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria |
+| `grep -rn "gen_ai\." mahavishnu/` after Phase J | Non-zero — the producer half exists | Phase J exit criteria |
 
 ## 9. Risks
 
@@ -748,15 +1012,23 @@ None yet. Section 6 describes candidate phases, not committed work.
 | `RepairToolArguments` masks a malformed tool schema behind a silent repair | Medium | Upstream notes it is heuristic and does not use the tool schema; count repairs in a span attribute and alert on a rising rate |
 | The Logfire-backed eval path stalls on auth | Medium | §4.2.3. Adopt pydantic-evals without Logfire first; treat the hosted-dataset path as a separate decision with its own key scopes |
 | The pydantic-ai skills are untracked, so a pilot on another machine lacks them | High — already true | §4.6. Decide whether `.agents/skills/` is committed or provisioned **before** Phase C |
+| The adapter's mocked test suite keeps a real `Agent.run()` unexercised, so the next SDK upgrade breaks it again | High — this is how the `:773` bug survived | §4.4.8. Add one test that runs a real `Agent.run()` against a `TestModel`; Phase J lists it as a demonstrable-by condition, not an optional extra |
+| Enabling `Instrumentation` changes what Akosha receives, and the consumer half was written against an empty column set | Low | §4.4.7. The columns already exist and are parsed; the values were always zero. Rollback signal is a span-count change, not a schema change |
 
 ## 10. Decision Rule
 
 This document is complete when every adoption surface named in §4 carries a
 recorded verdict, and each candidate phase has either been authorised or
-explicitly deferred with a reason. The surfaces are: pydantic-evals,
-pydantic-graph (three sub-questions), pydantic-ai core (deferred loading,
-declarative specs, usage limits, error taxonomy, direct API, conversation
-capture, deferred-tool approval), and pydantic-ai-harness control-and-safety.
+explicitly deferred with a reason. The surfaces are: pydantic-evals
+(§4.2), pydantic-graph in three sub-questions (§4.3), pydantic-ai core —
+instrumentation, adapter completeness, deferred tool loading, declarative
+specs, usage limits, error taxonomy, output validation, the MiniMax
+structured-output constraint, deferred-tool approval, and the four
+no-overlap areas (§4.4), and pydantic-ai-harness control-and-safety (§4.5).
+
+The candidate phases are F (pydantic-evals), G (deferred tool loading),
+H (harness control-and-safety), I (structured verdicts on the MiniMax path)
+and J (complete the adapter and emit `gen_ai.*` spans).
 
 Reopening a settled decision requires an operator decision, not a new
 argument.
