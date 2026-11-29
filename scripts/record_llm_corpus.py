@@ -36,11 +36,12 @@ import argparse
 import asyncio
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import signal
 import sys
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx2
 
@@ -95,6 +96,95 @@ REDACTED_SUBSTRINGS = ("key", "token", "secret", "password", "credential", "auth
 #: What a redacted header's value is replaced with.
 REDACTION_MARKER = "<redacted>"
 
+#: Query-parameter name fragments that mark a value as credential-bearing.
+#: A query string reaches the upstream in the URL, so a token in one would
+#: be recorded in the corpus and sent wherever the request goes.
+REDACTED_QUERY_PARAMS = (
+    "key",
+    "token",
+    "secret",
+    "password",
+    "signature",
+    "sig",
+    "auth",
+    "credential",
+)
+
+#: The mode the output directory is created with. The corpus can carry
+#: traffic, so the directory is private to the operator by default: a
+#: capture of live traffic belongs here and nowhere else.
+OUTPUT_DIR_MODE = 0o700
+
+#: The mode each recorded exchange is created with, for the same reason.
+OUTPUT_FILE_MODE = 0o600
+
+
+def redact_url(url: str) -> str:
+    """Return the URL with credential-like query values replaced.
+
+    The path and the fragment are left alone; only the query string is
+    scrubbed, and only for parameters whose name says they are a secret.
+    """
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+    scrubbed: list[str] = []
+    for item in parts.query.split("&"):
+        name, _, _value = item.partition("=")
+        if any(marker in name.lower() for marker in REDACTED_QUERY_PARAMS):
+            scrubbed.append(f"{name}={REDACTION_MARKER}")
+        else:
+            scrubbed.append(item)
+    return urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, "&".join(scrubbed), parts.fragment)
+    )
+
+
+def resolve_target(upstream: str, target: str) -> str | None:
+    """Resolve a request target against the configured upstream.
+
+    A proxy forwards whatever it is asked to forward, so the request
+    target has to be constrained to the one form that cannot name a
+    different host. Only an origin-form path is accepted: an
+    absolute-form target (``GET http://elsewhere/x``) and a
+    network-path reference (``GET //elsewhere/x``) both name a host,
+    and forwarding a client's credential headers to it would be
+    credential exfiltration.
+
+    Args:
+        upstream: The configured upstream base URL.
+        target: The request target the client sent.
+
+    Returns:
+        The absolute URL to forward to, or ``None`` when the target is
+        not an acceptable origin-form path.
+    """
+    if not target.startswith("/"):
+        return None
+    if target.startswith("//"):
+        return None
+    if "://" in target or "\\" in target:
+        return None
+
+    path_part, _, query = target.partition("?")
+    base = urlsplit(upstream)
+    resolved = urlunsplit(
+        (
+            base.scheme,
+            base.netloc,
+            base.path.rstrip("/") + path_part,
+            query,
+            "",
+        )
+    )
+
+    # Belt and braces: the constructed URL must still name the
+    # configured upstream and nothing else.
+    check = urlsplit(resolved)
+    if (check.scheme, check.netloc) != (base.scheme, base.netloc):
+        return None
+    return resolved
+
 
 def redact_headers(headers: dict[str, str]) -> dict[str, str]:
     """Return the headers with every credential-bearing value replaced.
@@ -125,6 +215,9 @@ class Recorder:
 
     def __post_init__(self) -> None:
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        # The corpus can carry live traffic, so the directory is private
+        # to the operator whatever the process umask happens to be.
+        os.chmod(self.out_dir, OUTPUT_DIR_MODE)
 
     async def client(self) -> httpx2.AsyncClient:
         """The shared upstream client, created on first use."""
@@ -156,7 +249,7 @@ class Recorder:
         record: dict[str, Any] = {
             "request": {
                 "method": method,
-                "url": url,
+                "url": redact_url(url),
                 "body": request_body.decode("utf-8", errors="replace"),
             },
             "request_headers": request_headers,
@@ -167,9 +260,14 @@ class Recorder:
             },
             "sse": sse,
         }
-        path.write_text(
-            json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        # Written atomically and with restrictive permissions: a reader
+        # must never see a half-written exchange, and the file must not
+        # be world-readable while it holds traffic.
+        temporary = path.with_suffix(".json.tmp")
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False, indent=2))
+        os.chmod(temporary, OUTPUT_FILE_MODE)
+        os.replace(temporary, path)
         return path
 
 
@@ -248,12 +346,29 @@ async def _handle(
         return
     method, path, _version, headers, body = request
 
-    parts = urlsplit(upstream)
-    url = f"{upstream.rstrip('/')}{path}" if path.startswith("/") else path
+    url = resolve_target(upstream, path)
+    if url is None:
+        # A target that could name a different host is refused outright,
+        # before any credential-bearing header is attached to it.
+        recorder.write(
+            method=method,
+            url=path,
+            request_headers=redact_headers(headers),
+            request_body=body,
+            status_code=400,
+            response_headers={},
+            response_body=b"the proxy accepts origin-form request targets only",
+            sse="",
+        )
+        writer.write(b"HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n")
+        await writer.drain()
+        writer.close()
+        return
+
     forward_headers = {
         name: value for name, value in headers.items() if name not in HOP_BY_HOP
     }
-    forward_headers["host"] = parts.netloc
+    forward_headers["host"] = urlsplit(upstream).netloc
 
     client = await recorder.client()
     try:

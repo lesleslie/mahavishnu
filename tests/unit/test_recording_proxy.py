@@ -96,6 +96,7 @@ async def proxy_and_upstream(tmp_path: Path):
     Yields:
         The proxy's base URL and the directory it records into.
     """
+    RECEIVED_HEADERS.clear()
     upstream_port = _free_port()
     upstream_server = await asyncio.start_server(
         _stub_upstream, host="127.0.0.1", port=upstream_port
@@ -233,3 +234,77 @@ async def test_credentials_are_redacted_in_the_recording_but_forwarded_intact(
     assert "sk-another-secret" not in json.dumps(record)
     # A header that is not a credential survives.
     assert record["request_headers"]["content-type"] == "application/json"
+
+
+async def test_an_absolute_form_target_is_refused(proxy_and_upstream) -> None:
+    """A target naming another host must never be forwarded."""
+    base_url, _out_dir = proxy_and_upstream
+    host, port = base_url.removeprefix("http://").split(":")
+    RECEIVED_HEADERS.clear()
+
+    reader, writer = await asyncio.open_connection(host, int(port))
+    writer.write(
+        b"GET http://elsewhere.example/steal HTTP/1.1\r\n"
+        b"Host: elsewhere.example\r\n\r\n"
+    )
+    await writer.drain()
+    status_line = await reader.readline()
+    writer.close()
+
+    assert b"400" in status_line
+    # The upstream never saw it.
+    assert RECEIVED_HEADERS == []
+
+
+async def test_a_network_path_target_is_refused(proxy_and_upstream) -> None:
+    """``//host/path`` names a host too, and is refused the same way."""
+    base_url, _out_dir = proxy_and_upstream
+    host, port = base_url.removeprefix("http://").split(":")
+    RECEIVED_HEADERS.clear()
+
+    reader, writer = await asyncio.open_connection(host, int(port))
+    writer.write(b"GET //elsewhere.example/steal HTTP/1.1\r\nHost: x\r\n\r\n")
+    await writer.drain()
+    status_line = await reader.readline()
+    writer.close()
+
+    assert b"400" in status_line
+    assert RECEIVED_HEADERS == []
+
+
+async def test_a_credential_in_the_query_is_redacted(proxy_and_upstream) -> None:
+    """A token in the query string does not reach the corpus."""
+    base_url, out_dir = proxy_and_upstream
+
+    async with httpx2.AsyncClient(timeout=httpx2.Timeout(30.0)) as client:
+        async with client.stream(
+            "POST",
+            f"{base_url}/v1/messages?api_key=super-secret-value",
+            content=REQUEST_BODY.encode("utf-8"),
+            headers={"content-type": "application/json"},
+        ) as response:
+            await response.aread()
+
+    record = json.loads(next(out_dir.glob("*.json")).read_text(encoding="utf-8"))
+    assert "super-secret-value" not in json.dumps(record)
+    assert record["request"]["url"].endswith("api_key=<redacted>")
+
+
+async def test_the_output_directory_and_files_are_private(proxy_and_upstream) -> None:
+    """A corpus that can carry live traffic is not world-readable."""
+    base_url, out_dir = proxy_and_upstream
+
+    async with httpx2.AsyncClient(timeout=httpx2.Timeout(30.0)) as client:
+        async with client.stream(
+            "POST",
+            f"{base_url}/v1/messages",
+            content=REQUEST_BODY.encode("utf-8"),
+            headers={"content-type": "application/json"},
+        ) as response:
+            await response.aread()
+
+    captured = next(out_dir.glob("*.json"))
+    assert oct(out_dir.stat().st_mode)[-3:] == "700"
+    assert oct(captured.stat().st_mode)[-3:] == "600"
+    # No temporary file is left behind.
+    assert list(out_dir.glob("*.tmp")) == []

@@ -1,40 +1,40 @@
 {
   "request": {
+    "body": "{\"model\": \"MiniMax-M3\", \"max_tokens\": 512, \"system\": \"You are a precise assistant. Use the tool when the user asks for the time.\", \"tools\": [{\"name\": \"get_current_time\", \"description\": \"Return the current UTC time.\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"timezone\": {\"type\": \"string\"}}, \"required\": []}}], \"messages\": [{\"role\": \"user\", \"content\": \"What time is it right now? Use the get_current_time tool.\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"chatcmpl-tool-8d1e7abf1a3851e9\", \"name\": \"get_current_time\", \"input\": {\"timezone\": \"UTC\"}}]}, {\"role\": \"user\", \"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"chatcmpl-tool-8d1e7abf1a3851e9\", \"content\": \"2026-11-29T12:00:00Z\"}]}], \"stream\": true}",
     "method": "POST",
-    "url": "https://api.minimax.io/anthropic/v1/messages",
-    "body": "{\"model\": \"MiniMax-M3\", \"max_tokens\": 512, \"system\": \"You are a precise assistant. Use the tool when the user asks for the time.\", \"tools\": [{\"name\": \"get_current_time\", \"description\": \"Return the current UTC time.\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"timezone\": {\"type\": \"string\"}}, \"required\": []}}], \"messages\": [{\"role\": \"user\", \"content\": \"What time is it right now? Use the get_current_time tool.\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"chatcmpl-tool-8d1e7abf1a3851e9\", \"name\": \"get_current_time\", \"input\": {\"timezone\": \"UTC\"}}]}, {\"role\": \"user\", \"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"chatcmpl-tool-8d1e7abf1a3851e9\", \"content\": \"2026-11-29T12:00:00Z\"}]}], \"stream\": true}"
+    "url": "https://api.minimax.io/anthropic/v1/messages"
   },
   "request_headers": {
-    "host": "127.0.0.1:8472",
     "accept": "*/*",
     "accept-encoding": "gzip, deflate, zstd",
-    "connection": "keep-alive",
-    "user-agent": "python-httpx2/2.16.2",
-    "authorization": "<redacted>",
     "anthropic-version": "2023-06-01",
+    "authorization": "<redacted>",
+    "connection": "keep-alive",
+    "content-length": "734",
     "content-type": "application/json",
-    "content-length": "734"
+    "host": "127.0.0.1:8472",
+    "user-agent": "python-httpx2/2.16.2"
   },
   "response": {
-    "status_code": 200,
+    "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"075b72fd62ec04398772ec6aa6ede246\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"MiniMax-M3\",\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"},\"service_tier\":\"standard\"}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" current UTC time is **2026-11-29 12:00:00 UTC** (12\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\":00 PM noon on Sunday, November 29, 2026).\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":226,\"output_tokens\":38,\"cache_read_input_tokens\":256,\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
     "headers": {
-      "content-type": "text/event-stream; charset=utf-8",
-      "vary": "Accept-Encoding",
-      "trace-id": "075b72fd62ec04398772ec6aa6ede246",
-      "x-session-id": "b2d3bb9a3465e70c1551ac47cea791e1",
-      "x-mm-request-id": "2054223952724628312_1795964925ofvorr",
-      "minimax-request-id": "964d60dd10c8dba15f91a61b794ec1e7",
+      "access-control-allow-origin": "*",
       "alb_receive_time": "1795964925.182",
       "alb_request_id": "46b2409bd82bca8b70768808579694ffdf672c32",
-      "expires": "Sun, 29 Nov 2026 15:08:45 GMT",
       "cache-control": "max-age=0, no-cache, no-store",
-      "pragma": "no-cache",
+      "content-type": "text/event-stream; charset=utf-8",
       "date": "Sun, 29 Nov 2026 15:08:45 GMT",
-      "access-control-allow-origin": "*",
+      "expires": "Sun, 29 Nov 2026 15:08:45 GMT",
+      "minimax-request-id": "964d60dd10c8dba15f91a61b794ec1e7",
+      "pragma": "no-cache",
+      "trace-id": "075b72fd62ec04398772ec6aa6ede246",
+      "transfer-encoding": "chunked",
+      "vary": "Accept-Encoding",
       "x-from": "ak",
-      "transfer-encoding": "chunked"
+      "x-mm-request-id": "2054223952724628312_1795964925ofvorr",
+      "x-session-id": "b2d3bb9a3465e70c1551ac47cea791e1"
     },
-    "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"075b72fd62ec04398772ec6aa6ede246\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"MiniMax-M3\",\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"},\"service_tier\":\"standard\"}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" current UTC time is **2026-11-29 12:00:00 UTC** (12\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\":00 PM noon on Sunday, November 29, 2026).\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":226,\"output_tokens\":38,\"cache_read_input_tokens\":256,\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+    "status_code": 200
   },
   "sse": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"075b72fd62ec04398772ec6aa6ede246\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"MiniMax-M3\",\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"},\"service_tier\":\"standard\"}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" current UTC time is **2026-11-29 12:00:00 UTC** (12\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\":00 PM noon on Sunday, November 29, 2026).\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":226,\"output_tokens\":38,\"cache_read_input_tokens\":256,\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
 }

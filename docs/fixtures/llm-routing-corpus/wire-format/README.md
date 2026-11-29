@@ -46,7 +46,34 @@ anything whose name mentions a key, a token, a secret, a password or an
 auth mechanism. The header *names* survive — that a request carried an
 `authorization` header is part of the wire format — but the values do not.
 The proxy forwards the real values upstream untouched; only the recording
-is redacted.
+is redacted. Query parameters whose name says they are a secret are
+scrubbed the same way.
+
+## What may be committed
+
+The bodies in this corpus are the corpus: the wire format *is* the body,
+and a re-serialised body is a different body. So the rule is about what
+goes in, not about what comes out.
+
+**A corpus committed to this repository must be captured from synthetic
+requests.** The three exchanges here are: a made-up question about the
+time, a made-up tool result, and the model's answers to them. Nothing
+here is user traffic.
+
+**Live traffic belongs in a private directory and nowhere else.** The
+output directory is created mode `0700` and each exchange mode `0600`,
+written atomically so a reader never sees a half-written file and a
+trailing temporary file is never left behind. That protects a capture on
+disk; it is not a substitute for not committing one.
+
+## Request targets
+
+The proxy forwards only origin-form request targets — a path beginning
+with a single `/`. An absolute-form target (`GET http://elsewhere/x`)
+and a network-path reference (`GET //elsewhere/x`) both name a host,
+and forwarding a client's credential headers to a host the operator did
+not configure would be credential exfiltration. Such a target is refused
+with `400` before any credential header is attached to it.
 
 ## What is captured
 

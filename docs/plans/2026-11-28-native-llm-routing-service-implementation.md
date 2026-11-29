@@ -520,6 +520,19 @@ ______________________________________________________________________
   values upstream untouched — only the recording is redacted — because a
   corpus written into a tracked fixture directory that carried a live
   bearer token would be a credential leak into the repository.
+- **The proxy forwards origin-form request targets only** (added
+  2026-11-29). A path beginning with a single `/`; an absolute-form
+  target (`GET http://elsewhere/x`) and a network-path reference
+  (`GET //elsewhere/x`) both name a host, and forwarding a client's
+  credential headers to a host the operator did not configure would be
+  credential exfiltration. Such a target is refused with `400` before
+  any credential header is attached to it.
+- **The output directory is mode `0700` and each exchange mode `0600`,
+  written atomically.** A corpus can carry live traffic, so a capture on
+  disk is private to the operator whatever the process umask says, and a
+  reader never sees a half-written exchange. A corpus *committed* to the
+  repository must still be captured from synthetic requests — the bodies
+  are the corpus, so the rule is about what goes in.
 
 **Why a proxy and not the log store:** `content_hidden=1` on 55,544 of
 55,580 recent rows means the bodies were never persisted. The proxy is the
