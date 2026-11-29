@@ -9,6 +9,9 @@ topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
 related:
   - "docs/adr/020-bodai-ecosystem-memory-architecture.md"
+  - docs/plans/2026-11-02-worker-tool-output-compaction.md
+  - docs/plans/2026-11-28-native-llm-routing-service-implementation.md
+
 requirements:
   # Only the requirements whose phase has landed a marker are declared.
   # The audit keeps a plan that has both live and dead requirements and
@@ -23,6 +26,15 @@ requirements:
     title: "The openhands worker speaks the current OpenHands SDK API"
     description: "The worker starts a conversation with the SDK's StartConversationRequest, reads the event socket at /sockets/events/{conversation_id}, discriminates events by 'kind', and treats finished | error | stuck as terminal."
 ---
+
+> **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan
+> modifies that file at Phase 3 task 4 — the `command_argv` shape fix at `:1061` and the removal of the `env_vars` field.
+> Two other live plans modify it too:
+> [`2026-11-02-worker-tool-output-compaction`](2026-11-02-worker-tool-output-compaction.md) (the worker command template at `:222-227`), and
+> [`2026-11-28-native-llm-routing-service-implementation`](2026-11-28-native-llm-routing-service-implementation.md) (the `terminal-pax` / `terminal-ipython` entries in `WORKER_REGISTRY`).
+> The regions do not overlap today, but the file is shared: an
+> implementer landing one of these should read the other two first,
+> and the other two should know this plan exists.
 
 # Control-plane consolidation — one registry, one envelope, one workflow lane
 

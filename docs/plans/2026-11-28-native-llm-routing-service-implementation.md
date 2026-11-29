@@ -14,6 +14,9 @@ related:
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-19-fleet-standardisation.md
+  - docs/plans/2026-11-01-control-plane-consolidation.md
+  - docs/plans/2026-11-02-worker-tool-output-compaction.md
+
 requirements:
   - id: REQ-ROUTING-001
     title: "The routing-decision corpus is extracted from the retired gateway's log store"
@@ -68,6 +71,15 @@ requirements:
   - id: REQ-ROUTING-026
     title: "Every key in settings/models.yaml has a reader; a key that changes nothing is deleted"
 ---
+
+> **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan
+> modifies that file at the `terminal-pax` / `terminal-ipython` entries in `WORKER_REGISTRY`.
+> Two other live plans modify it too:
+> [`2026-11-01-control-plane-consolidation`](2026-11-01-control-plane-consolidation.md) (Phase 3 task 4 — the `command_argv` shape fix at `:1061` and the removal of the `env_vars` field), and
+> [`2026-11-02-worker-tool-output-compaction`](2026-11-02-worker-tool-output-compaction.md) (the worker command template at `:222-227`, adding `--settings "$MAHAVISHNU_SETTINGS"`).
+> The regions do not overlap today, but the file is shared: an
+> implementer landing one of these should read the other two first,
+> and the other two should know this plan exists.
 
 # Native LLM routing service — implementation plan
 

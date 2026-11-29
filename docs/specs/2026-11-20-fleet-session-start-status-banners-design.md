@@ -1,9 +1,9 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: spec
 date: 2026-11-20
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
 topic: fleet-session-status

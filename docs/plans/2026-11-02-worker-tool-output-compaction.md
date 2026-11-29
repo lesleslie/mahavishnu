@@ -7,6 +7,10 @@ last_reviewed: 2026-11-28
 superseded_by:
 topic: worker-output-compaction
 title: "Worker tool-output compaction — RTK-style savings without a second gateway"
+related:
+  - docs/plans/2026-11-01-control-plane-consolidation.md
+  - docs/plans/2026-11-28-native-llm-routing-service-implementation.md
+
 requirements:
   - id: REQ-COMP-01
     title: "A worker dispatch's context composition is measurable from data the control plane already captures"
@@ -27,6 +31,15 @@ requirements:
     title: "The compaction adds no gateway, no second failure-management stack, and no second envelope"
     description: "The mechanism introduces no new network hop, no retry or circuit-breaker logic, no new result envelope, and no new state machine. It is a local transform inside the worker session."
 ---
+
+> **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan
+> modifies that file at Phase 3 — the worker command template at `:222-227`, adding `--settings "$MAHAVISHNU_SETTINGS"`.
+> Two other live plans modify it too:
+> [`2026-11-01-control-plane-consolidation`](2026-11-01-control-plane-consolidation.md) (Phase 3 task 4 — the `command_argv` shape fix at `:1061` and the removal of the `env_vars` field), and
+> [`2026-11-28-native-llm-routing-service-implementation`](2026-11-28-native-llm-routing-service-implementation.md) (the `terminal-pax` / `terminal-ipython` entries in `WORKER_REGISTRY`).
+> The regions do not overlap today, but the file is shared: an
+> implementer landing one of these should read the other two first,
+> and the other two should know this plan exists.
 
 # Worker tool-output compaction — RTK-style savings without a second gateway
 
