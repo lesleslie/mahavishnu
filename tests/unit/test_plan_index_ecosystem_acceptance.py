@@ -27,7 +27,7 @@ def test_acceptance_section_derives_owner_and_supporting_statuses() -> None:
             "docs/plans/2026-10-30-task-workflow-backlink.md", "partial"
         ),
         "docs/plans/2026-11-07-mcp-tool-disambiguation.md": _entry(
-            "docs/plans/2026-11-07-mcp-tool-disambiguation.md", "active"
+            "docs/plans/2026-11-07-mcp-tool-disambiguation.md", "partial"
         ),
         "docs/plans/2026-11-05-config-that-nobody-reads.md": _entry(
             "docs/plans/2026-11-05-config-that-nobody-reads.md", "active"

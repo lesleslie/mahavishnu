@@ -1,12 +1,12 @@
 ---
-status: active
+status: partial
 role: implementation
 kind: plan
-date: 2026-11-07
-last_reviewed: 2026-11-10
+date: 2026-11-29
+last_reviewed: 2026-11-29
 superseded_by:
 topic: mcp-tool-disambiguation
-title: "MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet"
+title: "MCP Tool Disambiguation — unique, self-describing, component-prefixed tool names across the Bodai core fleet"
 requirements:
   - id: REQ-MCPTD-001
     title: Every Bodai core MCP tool carries a non-empty, rubric-compliant description
@@ -39,9 +39,20 @@ requirements:
     title: The fleet's markdown estate is checked against the tool surface its servers actually serve
     description: A script reads the fleet's markdown estate, resolves every mcp__<server>__<tool> reference against the named server's served surface (accepting the bare or the component-prefixed name), and reports the references that name a tool no server serves. The inventory it renders also states each server's discover_tools contract, so a contract divergence cannot go unnoticed.
     implementation_repo: mahavishnu
+  - id: REQ-MCPTD-009
+    title: Every Bodai server's live tool names carry the component prefix, except the shared-baseline set the convention exempts
+    description: "Every served tool name starts with its component prefix. The exemption is the twelve shared-baseline names of docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 2 -- one implementation fanned out across servers, which must keep one name -- plus oneiric's seven bare names for as long as Phase 6 is pending. Measured on 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json: 43 served-name occurrences fall in the shared set (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's own bare names, so a check written without the exemption rejects 50 live tools."
+  - id: REQ-MCPTD-010
+    title: KNOWN_TOOLS names only tools a live server serves, under their current names
+    description: The allowlist the skill and agent estate cites names only tools a live server serves. An entry whose tool is not served is a reference to a tool that cannot be called, which is the failure the allowlist exists to prevent.
+  - id: REQ-MCPTD-011
+    title: The MCP surface guard fails when a live tool name lacks its component prefix
+    description: The guard fails when a served tool name does not start with its component prefix, exempting the twelve shared-baseline names and the named transitional exemptions, each of which is itself a finding when no server serves it any more.
 related_plans:
   - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
   - docs/decisions/2026-11-28-discover-tools-contract-divergence.md
+  - docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md
+  - docs/plans/2026-11-22-cross-repo-requirement-stamping.md
 ---
 
 # MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet
@@ -79,22 +90,22 @@ profile exposes a tool surface different from the one the packet names.
 
 ## 3. Non-Goals
 
-1. **Not** prefixing all 496 fleet tools with their component name. The
+1. **Not** prefixing all 516 fleet tools with their component name. The
    `mcp__<server>__` prefix already namespaces the tool registry; a blanket
    prefix would yield `mcp__akosha__akosha_search_code_patterns`, touch
    103 `KNOWN_TOOLS` entries + 268 executable/config references + 525 doc
    mentions + 23 model-visible agent-frontmatter hints, and buy nothing.
 2. **Not** renaming the 7 shared health/baseline names. They are one library
-   correctly fanned out — see §4.2.
+   correctly fanned out — see §5.2.
 3. **Not** renaming `get_health`. Same-name-per-service self-health is a
    deliberate pattern; each server answers for itself.
 4. **Not** introducing an MCP aggregator, proxy or gateway. Any single-endpoint
    gateway renames every tool (see the `mcp-tool-namespace-is-config-entry`
    memory) and adds a hop without reducing the tool count.
 5. **Not** adding backwards-compatible aliases for renamed tools — see
-   §2 Policy below.
+   §4 Policy below.
 
-## 2. Policy: No backwards compatibility / legacy support
+## 4. Policy: No backwards compatibility / legacy support
 
 Bodai is pre-1.0. Renames are **forward-only and clean**:
 
@@ -106,7 +117,7 @@ Bodai is pre-1.0. Renames are **forward-only and clean**:
 - If a rename breaks a caller that cannot be updated in the same change, the
   rename is not ready to land; it does not get a compatibility shim.
 
-## 4. Current Findings
+## 5. Current Findings
 
 All findings below were measured against the **live** servers on 2026-11-07
 (`/tmp/mcp_tool_dupes/probe_tools.py` — a real MCP `initialize` +
@@ -114,18 +125,25 @@ All findings below were measured against the **live** servers on 2026-11-07
 surface is the ground truth: several of these facts are invisible to a source
 scan because the tools are registered dynamically.
 
-### 4.1 The fleet surface
+### 5.1 The fleet surface
 
-| Server | Port | Tools | Unique | Shared |
-|---|---|---|---|---|
-| session-buddy | 8678 | 225 | 212 | 13 |
-| mahavishnu | 8680 | 161 | 149 | 12 |
-| crackerjack | 8676 | 53 | 43 | 10 |
-| akosha | 8682 | 39 | 27 | 12 |
-| oneiric | 8681 | 18 | 18 | 0 |
-| **Total** | | **496** | **464** | **15 duplicate names** |
+| Server | Port | Tools | In the shared-baseline set |
+|---|---|---|---|
+| session-buddy | 8678 | 226 | 11 |
+| mahavishnu | 8680 | 180 | 12 |
+| crackerjack | 8676 | 53 | 10 |
+| akosha | 8682 | 39 | 10 |
+| oneiric | 8681 | 18 | 0 |
+| **Total** | | **516** | **43 occurrences; 12 distinct names** |
 
-### 4.2 The names are already unique where uniqueness matters
+Measured 2026-11-29 against `tests/fixtures/mcp_surface/tools_list.json`.
+The live probe reproduces the snapshot exactly — 5 servers, 485 distinct
+names, all six checks clean. The twelve shared names are the
+shared-baseline set the component-prefix convention exempts. Outside
+that set, no server serves a bare name, except oneiric's seven (see
+§5.12).
+
+### 5.2 The names are already unique where uniqueness matters
 
 The `mcp__<server>__<tool>` prefix is Claude Code's **config-entry
 namespace** — derived from the MCP entry name, not from the tool name. So the
@@ -142,7 +160,7 @@ four surfaces:
 **There is no collision to fix.** The 15 names decompose into four classes
 with very different costs, and only two of them are genuine defects.
 
-### 4.3 Class A — one library, fanned out correctly (7 names × 4 servers)
+### 5.3 Class A — one library, fanned out correctly (7 names × 4 servers)
 
 `discover_tools`, `get_liveness`, `get_readiness`, `health_check_all`,
 `health_check_service`, `wait_for_dependency`, `wait_for_all_dependencies`.
@@ -153,7 +171,7 @@ the correct outcome of a shared library** — each server should answer "how
 am I?" with an identically-shaped tool. Renaming these would break the
 consistency that makes the toolkit reusable.
 
-### 4.4 Class B — same-name-per-service self-health (2 names)
+### 5.4 Class B — same-name-per-service self-health (2 names)
 
 `get_health` (akosha, mahavishnu, session-buddy) and `pycharm_health`
 (akosha, crackerjack, mahavishnu). Each returns **its own** server's
@@ -161,14 +179,14 @@ snapshot; `get_health` deliberately routes through the same builder as the
 HTTP `GET /health` route, per `docs/decisions/mcp-backend-wiring-discipline.md`.
 Correct by design.
 
-### 4.5 Class C — genuine cross-server redundancy (3 names)
+### 5.5 Class C — genuine cross-server redundancy (3 names)
 
 - `track_channel_session`, `get_channel_sessions` — mahavishnu's description
   reads *"Delegates to Session-Buddy's track_channel_session MCP tool."*
 - `query_local_traces` — crackerjack and mahavishnu are contract-identical;
   akosha's is a divergent superset.
 
-### 4.6 Class D — coincidental collisions, different functions (3 names)
+### 5.6 Class D — coincidental collisions, different functions (3 names)
 
 | Name | Server A | Server B |
 |---|---|---|
@@ -179,7 +197,7 @@ Correct by design.
 These are the only three where the same name genuinely means two different
 things.
 
-### 4.7 The real defect: descriptions that are empty
+### 5.7 The real defect: descriptions that are empty
 
 Four duplicated tools expose **no description at all**:
 
@@ -200,7 +218,7 @@ Note also that session-buddy has a **second** `search_code` definition at
 from `.memory.search_tools`. This is the dual-track registration hazard; the
 live copy is the one in `mcp/tools/memory/search_tools.py`.
 
-### 4.8 The root cause behind the Class-A block: mcp-common double-registers
+### 5.8 The root cause behind the Class-A block: mcp-common double-registers
 
 `mcp_common/baseline_tools.py` registers `discover_tools`, `get_liveness`,
 `get_readiness`, `health_check_all`.
@@ -227,7 +245,7 @@ implementation wins, confirmed by the served description matching
 `health/__init__.py` rather than `baseline_tools.py` — but the baseline
 copies are registered and shadowed on every session-buddy start.
 
-### 4.9 Mahavishnu's vendored fork
+### 5.9 Mahavishnu's vendored fork
 
 `mahavishnu/mcp/tools/health_tools.py` diverges from
 `mcp_common/health/__init__.py` by **1256 diff lines**. It registers the 6
@@ -249,7 +267,7 @@ per the deprecation plan in the fork's own module docstring (`health_check_servi
 `get_liveness` and `get_readiness` are slated for replacement by
 `ecosystem_status`). **A de-vendor must carry this forward, not drop it.**
 
-### 4.10 Two contract divergences found in Class C
+### 5.10 Two contract divergences found in Class C
 
 > **Correction (2026-11-08).** An earlier draft of this section read the two
 > channel-session tool *bodies* and concluded that `user_id` was a dead filter
@@ -272,7 +290,7 @@ per the deprecation plan in the fork's own module docstring (`health_check_servi
 > genuine divergence is that the two servers use **different auth contracts
 > for the same tool names** — mahavishnu takes a principal *name*,
 > session-buddy takes a signed *token*. That is an auth-model difference, not
-> a naming bug; it is recorded as a follow-up (§11) rather than "fixed" here.
+> a naming bug; it is recorded as a follow-up (§12) rather than "fixed" here.
 > The lesson generalises: **read the decorator before concluding a parameter
 > is unused.**
 
@@ -291,9 +309,9 @@ Phase 1.
 > unified all four implementations; wiring session-buddy's is deliberately
 > **not** done here — it adds a tool to a 225-tool live server, which is a
 > surface change that wants its own review, not a side effect of a
-> contract-alignment phase. Tracked in §11.
+> contract-alignment phase. Tracked in §12.
 
-### 4.11 Stale references found en route (adjacent, not naming)
+### 5.11 Stale references found en route (adjacent, not naming)
 
 Eleven `KNOWN_TOOLS` entries and four agent-frontmatter references name tools
 no live server serves:
@@ -332,7 +350,39 @@ and renders only when a Chromium runtime is present.
 
 Recorded in `docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`.
 
-## 5. Requirements
+### 5.12 Oneiric serves 7 bare names
+
+Measured from `tests/fixtures/mcp_surface/tools_list.json`, the live
+snapshot of the fleet's served surface:
+
+| Served name | Prefix? |
+|---|---|
+| `oneiric_get_adapter`, `oneiric_get_adapter_health`, `oneiric_get_agent`, `oneiric_get_contract_info`, `oneiric_get_health`, `oneiric_list_adapter_versions`, `oneiric_list_adapters`, `oneiric_list_agents`, `oneiric_report_runtime`, `oneiric_store_adapter`, `oneiric_validate_adapter` | yes (11) |
+| `read_context`, `read_progress`, `read_settings`, `schedule_task`, `write_context`, `write_progress`, `write_settings` | **no (7)** |
+
+`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`:
+*"Every Bodai-maintained MCP server prefixes its tool names with the
+component name."* Oneiric is a Bodai-maintained server. It complies on 11
+tools and not on 7.
+
+### 5.13 This is not a theoretical risk
+
+On 2026-11-22 the fleet-green-baseline repair found the same defect class
+in mahavishnu's own code, and it was a live production bug rather than a
+style question: `mahavishnu/core/worktree_providers/session_buddy.py` and
+`mahavishnu/pools/session_buddy_pool.py` called Session-Buddy's MCP tools
+by bare names (`create_worktree`, `create_pool`, `execute_on_pool`,
+`subagent_marker`) while Session-Buddy registers them with the prefix
+(`session_buddy_create_worktree`, …). The symptom was "No healthy worktree
+provider available" — the provider was healthy and its tool names were
+simply wrong. Fixed in the repair pass; the fix is the proof that an
+unprefixed name is a live defect, not a naming preference.
+
+The generalisation this plan removes: a bare name is ambiguous the moment
+any other server serves the same bare name, and it breaks silently the
+moment a server renames.
+
+## 6. Requirements
 
 See the frontmatter `requirements:` block. Summary:
 
@@ -346,8 +396,11 @@ See the frontmatter `requirements:` block. Summary:
 | REQ-MCPTD-006 | Tools whose names collide across components carry a component-scoped name | akosha |
 | REQ-MCPTD-007 | A fleet-wide guard rejects duplicate names, empty descriptions and stale validator entries | mahavishnu |
 | REQ-MCPTD-008 | The fleet's markdown estate is checked against the tool surface its servers actually serve | mahavishnu |
+| REQ-MCPTD-009 | Every Bodai server's live tool names carry the component prefix, except the shared-baseline set the convention exempts | mahavishnu |
+| REQ-MCPTD-010 | `KNOWN_TOOLS` names only tools a live server serves, under their current names | mahavishnu |
+| REQ-MCPTD-011 | The MCP surface guard fails when a live tool name lacks its component prefix | mahavishnu |
 
-## 6. Implementation Phases
+## 7. Implementation Phases
 
 Phases are ordered by value-per-line and by dependency: P0 and P1 are
 independent and land first; P2 is the architectural change; P3 is the
@@ -357,6 +410,12 @@ P4 is the guard that keeps all four from regressing.
 ### Phase 0: Descriptions on the four blind-spot tools
 
 **Goal:** every duplicated tool carries a description a model can route on.
+
+**Status:** shipped. The four blank-description tools now carry rubric-compliant
+docstrings naming the negative case — `crackerjack/mcp/tools/pycharm_tools.py`,
+`crackerjack/mcp/tools/otel_tools.py`,
+`session-buddy/session_buddy/memory/search_tools.py`,
+`akosha/akosha/mcp/tools/pycharm_tools.py`.
 
 **Tasks:**
 
@@ -400,6 +459,10 @@ P4 is the guard that keeps all four from regressing.
 **Goal:** the same tool name accepts the same parameters on every server that
 exposes it.
 
+**Status:** shipped. `query_local_traces` carries one contract across the four
+servers that serve it; the channel-session auth divergence is documented
+rather than unified (`REQ-MCPTD-002`).
+
 **Tasks:**
 
 1. **Keep the channel-session auth parameters; document them instead.**
@@ -407,14 +470,14 @@ exposes it.
    authorizes against (caller-supplied; see
    `docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md`) — read by
    `require_mcp_auth`; `token` on session-buddy's tool is the signed
-   credential `require_auth` pops and validates (§4.10). Both are consumed
+   credential `require_auth` pops and validates (§5.10). Both are consumed
    by the decorators, so the tool bodies never see them. Update each
    tool's docstring to say so, so a caller does not read `user_id` as a
    query filter.
 
 2. **Unify `query_local_traces`.** Four implementations of the name carry
    four different contracts; three of them are in a live surface (see the
-   correction in §4.10). The fleet-wide contract is akosha's richer set,
+   correction in §5.10). The fleet-wide contract is akosha's richer set,
    with `task_class` promoted to required:
 
    ```python
@@ -430,7 +493,7 @@ exposes it.
 
    `time_range_minutes` is **removed** from the tool contract rather than
    kept alongside the absolute window — two window conventions on one tool
-   is the dual-API smell §2 Policy rejects. The relative window survives
+   is the dual-API smell §4 Policy rejects. The relative window survives
    where it belongs, in the *client helpers*
    (`mahavishnu/mcp/bodai_component_client.py:114` and
    `akosha/mcp/client.py:58`), which convert it to an absolute window on the
@@ -486,6 +549,14 @@ exposes it.
 
 **Goal:** mcp-common exposes each health/baseline tool name exactly once, and
 mahavishnu stops carrying a fork.
+
+**Status:** tasks 1–5 shipped. Task 6 (the `discover_tools` convergence) is
+**open**: it was superseded on 2026-11-28 by
+`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, which
+records that the contract differs by design, so convergence is not the goal.
+The migration crosses four repos and the mcp-common version bump is the
+operator's. `REQ-MCPTD-004` and `REQ-MCPTD-006` are implemented but
+**unstamped** in their sibling repos — see Phase 7.
 
 > **Phase 2 has shipped (verified 2026-11-22).** Every task below is done in
 > the tree; this plan still read as if none of it had shipped. Measured:
@@ -601,6 +672,11 @@ mahavishnu stops carrying a fork.
 **Goal:** the three names that mean two different things become
 component-scoped.
 
+**Status:** shipped. `akosha_detect_anomalies`, `akosha_find_path`,
+`crackerjack_search_code`, `session_buddy_detect_anomalies`,
+`session_buddy_find_path` and `session_buddy_search_code` all exist.
+`REQ-MCPTD-006` is implemented but **unstamped** in akosha — see Phase 7.
+
 **Renames** (following the fleet's existing `<component>_<tool>` convention —
 mahavishnu already ships `mahavishnu_get_agent`, `mahavishnu_kv_get`,
 `mahavishnu_list_events`; session-buddy ships `session_buddy_get_skill`,
@@ -632,7 +708,7 @@ mahavishnu already ships `mahavishnu_get_agent`, `mahavishnu_kv_get`,
 3. Grep the whole ecosystem for the bare names, not just the namespaced
    form — a bare `search_code` in a doc or an agent body is now ambiguous.
 4. Add the renamed session-buddy tools to `KNOWN_TOOLS` (they are absent
-   today — see §4.11).
+   today — see §5.11).
 
 **Why the component prefix and not a semantic rename:** a semantic rename
 (`find_graph_path` vs `find_entity_path`) is arguably more descriptive, but
@@ -651,7 +727,7 @@ three that already follow it. The canonical rule is recorded in
 Consequences for this plan:
 
 - Akosha's remaining 37 bare tools become in scope for a fleet-wide sweep,
-  tracked as Phase 5 (§6) and as a follow-up in §11.
+  tracked as Phase 5 (§7) and as a follow-up in §12.
 - The rename table above is the **first tranche**: the three coincidental
   collisions, renamed to `akosha_*` / `session_buddy_*` / `crackerjack_*`.
 - Every later tranche follows the same rule, so the fleet converges on one
@@ -682,21 +758,41 @@ resolves when Phase 5 lands.
 
 **Goal:** the next duplicate fails the build instead of waiting to be found.
 
+**Status:** tasks 1–2 shipped — the script exists and has grown to six
+checks, and `tests/unit/test_mcp_tool_surface.py` runs the analysis over a
+checked-in snapshot. Task 3 is **open**: the guard is not wired into
+Crackerjack's quality hooks nor into the pre-push consolidation gate, so
+today it is a pytest and not a gate.
+
 **Tasks:**
 
 1. Add `scripts/check_mcp_tool_surface.py` to mahavishnu. It performs the
-   same MCP `initialize` + `tools/list` handshake used to produce §4.1
-   against every server listed in `settings/repos.yaml` (falling back to
-   `settings/ecosystem.yaml`), and asserts:
+   same MCP `initialize` + `tools/list` handshake used to produce §5.1
+   against the five core servers (the `SERVER_URLS` map in the script
+   itself — it does not read `settings/repos.yaml`; that is a live
+   divergence between this plan and the shipped guard, recorded in
+   §11), and asserts:
    1. **no duplicate bare name** across servers, except the documented
-      shared-library set (§4.3), which is asserted as an explicit allowlist;
+      shared-library set (§5.3), which is asserted as an explicit allowlist;
+
    2. **no empty description** on any tool;
-   3. **every `KNOWN_TOOLS` entry is served** by some live server, with
-      profile-gated tools reported separately from genuinely stale ones
-      (§4.11 caveat) — this is `check_known_tools_served`;
-      `check_name_prefix` is owned by
-      `docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`
-      (`REQ-MCPPREFIX-003`) and is not this plan's to specify;
+
+   3. **every `KNOWN_TOOLS` entry is served** by some live server — this is
+      `check_known_tools_served` (`REQ-MCPTD-007`) — and **every live
+      served name carries its component prefix** except the shared-baseline
+      set and the named transitional exemptions — this is
+      `check_name_prefix` (`REQ-MCPTD-009`, `REQ-MCPTD-011`).
+
+      *Two divergences between this plan and the shipped guard, both
+      recorded rather than papered over:* the shipped
+      `check_known_tools_served` **skips** any `KNOWN_TOOLS` entry whose
+      named server is absent from the snapshot, rather than reporting it —
+      so the §5.11 caveat about profile-gated tools is **not** implemented
+      and the requirement text is narrower than this plan originally
+      claimed; and `check_name_prefix` exempts oneiric's seven bare names
+      as a named transitional entry, which is itself reported as a finding
+      once no server serves it any more.
+
    4. **every same-named tool shares one parameter signature**, with an
       allowlist for the intentional per-service `get_health` / `pycharm_health`
       differences.
@@ -729,6 +825,10 @@ resolves when Phase 5 lands.
 names, so the Claude Code TUI picker can filter by component and no future
 aggregator can flatten two tools onto one name.
 
+**Status:** shipped. Measured against the live snapshot: akosha, crackerjack,
+mahavishnu and session-buddy serve no bare name outside the shared-baseline
+set. Oneiric's seven are the only exception — Phase 6.
+
 **Tasks:**
 
 1. Enumerate the repos in scope: mahavishnu, akosha, session-buddy,
@@ -746,7 +846,7 @@ aggregator can flatten two tools onto one name.
    `akosha-tool-naming-gap` decision recommends for the short term).
 
 4. Update `KNOWN_TOOLS`, agent frontmatter, skills, docs and tests in the
-   same change — no aliases, per §2 Policy.
+   same change — no aliases, per §4 Policy.
 
 5. Leave the shared names **unprefixed** — the twelve in
    `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`:
@@ -778,7 +878,103 @@ aggregator can flatten two tools onto one name.
 - **Observability added**: the guard's `unprefixed_tools` count (outside the
   allowlist) is asserted to be zero.
 
-## 7. Required Code Changes
+### Phase 6: Prefix oneiric's 7 tool names
+
+**Goal:** every tool oneiric serves carries the `oneiric_` prefix.
+
+**Status:** not started. The only unstarted phase in this plan, and the
+only one that changes a served surface.
+
+**Tasks:**
+
+1. In `~/Projects/oneiric`, rename the 7 registered tools:
+   `read_context` → `oneiric_read_context`, `read_progress` →
+   `oneiric_read_progress`, `read_settings` → `oneiric_read_settings`,
+   `schedule_task` → `oneiric_schedule_task`, `write_context` →
+   `oneiric_write_context`, `write_progress` → `oneiric_write_progress`,
+   `write_settings` → `oneiric_write_settings`.
+2. Update every caller of those 7 names — inside oneiric, and in any
+   sibling repo. `rg` the fleet for each bare name before renaming; a
+   caller left behind is a silent runtime failure, exactly as the
+   session-buddy case in §5.13 showed.
+3. Bump oneiric's minor version and publish it **before** mahavishnu
+   depends on the new names. This is a breaking change to a served
+   surface, so it takes the release-ordering path
+   (`docs/decisions/2026-10-18-archive-completed-plans.md` rule 1
+   pattern: publish the breaking side first).
+4. Update `KNOWN_TOOLS` in mahavishnu to the new names, in the same
+   change that updates the callers. Three of the seven — `read_settings`,
+   `write_settings`, `schedule_task` — were never added to `KNOWN_TOOLS`
+   at all, so they need adding rather than renaming. The other four
+   (`read_context`, `write_context`, `read_progress`, `write_progress`)
+   were added unprefixed and need renaming.
+5. Regenerate `tests/fixtures/mcp_surface/tools_list.json` so the live
+   snapshot reflects the new names.
+
+**Exit criteria:** every oneiric tool name in the live snapshot starts
+with `oneiric_`; no caller anywhere in the fleet references a bare
+`read_context` / `write_progress` / `schedule_task` / etc.
+
+#### Integration Contract — oneiric's tool registrations
+
+- **Triggered from**: the oneiric MCP server's tool registration
+  (`oneiric/oneiric/mcp/server.py`) — each renamed function is registered
+  under its new name; and every fleet client that calls
+  `mcp__oneiric__<name>`.
+- **Returns to / updates**: oneiric's `tools/list` response, and the
+  `KNOWN_TOOLS` allowlist in mahavishnu (the four unprefixed entries are
+  replaced by the prefixed names; the three absent ones are added).
+- **Demonstrable by**: `python scripts/check_mcp_tool_surface.py --fixture tests/fixtures/mcp_surface/tools_list.json` reports no missing component
+  prefix once the transitional exemption is removed; and
+  `pytest tests/unit/test_mcp_tool_surface.py -q` passes.
+- **Rollback signal**: a fleet client logs "Unknown tool" for any of the 7
+  names — the message is oneiric's JSON-RPC error for an unregistered
+  method, and it names the method.
+- **Observability added**: the guard's own report is the observable — it
+  names each unprefixed served tool and the server that serves it, so the
+  transition is visible in the tool surface rather than only in a diff.
+- **Fulfils**: `REQ-MCPTD-009`, `REQ-MCPTD-010`.
+
+### Phase 7: Stamp the outstanding requirement ids
+
+**Goal:** every requirement this plan declares has a marker where it is
+implemented, so `scripts/audit_requirements.py` can tell implemented from
+declared.
+
+**Status:** not started. The two requirements below are **implemented but
+unstamped** — the code is right and the traceability is missing.
+
+**Tasks:**
+
+1. `REQ-MCPTD-004` — mcp-common exposes each health and baseline name
+   exactly once. Implemented (`mcp_common/baseline_tools.py` no longer
+   defines `get_liveness` / `get_readiness` / `health_check_all`), but
+   mcp-common carries **no** `REQ-MCPTD` marker at all. Stamp it in
+   `mcp_common/`.
+2. `REQ-MCPTD-006` — tools whose names collide across components carry a
+   component-scoped name. Implemented in all three repos
+   (`akosha_detect_anomalies`, `akosha_find_path`, `crackerjack_search_code`,
+   `session_buddy_detect_anomalies`, `session_buddy_find_path`,
+   `session_buddy_search_code`), but akosha carries **no** `REQ-MCPTD`
+   marker. Stamp it in akosha.
+
+**Exit criteria:** `python scripts/audit_requirements.py` reports zero
+unstamped and zero orphaned requirements for this plan's namespace.
+
+#### Integration Contract — requirement stamping
+
+- **Triggered from:** `scripts/audit_requirements.py`, which reports each
+  declared requirement whose implementation repo carries no marker.
+- **Returns to / updates:** the `# req:` marker comments in
+  `mcp_common/` and akosha — the sibling repos, not this one.
+- **Demonstrable by:** `python scripts/audit_requirements.py` exits 0 with
+  no unstamped requirement in the `REQ-MCPTD-*` namespace.
+- **Rollback signal:** the audit reports the requirement as orphaned again —
+  a marker that names a requirement the declaring plan does not carry.
+- **Observability added:** none — the audit's own report is the observable.
+- **Fulfils**: `REQ-MCPTD-004`, `REQ-MCPTD-006`.
+
+## 8. Required Code Changes
 
 ```
 mcp-common/
@@ -817,7 +1013,7 @@ mahavishnu/
   tests/fixtures/mcp_tool_surface/*.json      # new — checked-in tools/list responses
 ```
 
-## 8. Validation Matrix
+## 9. Validation Matrix
 
 | Check | Expected outcome | Evidence location |
 |---|---|---|
@@ -836,19 +1032,19 @@ mahavishnu/
 | Requirements audit | no phantom requirement IDs | `python scripts/audit_requirements.py` |
 | Orphan audit | no newly-added symbol without a caller | `python scripts/audit_orphans.py` |
 
-## 9. Risks
+## 10. Risks
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | A rename silently breaks agent selection — `.claude/agents/*.md` `Ecosystem:` lines are model-visible routing hints, so a dangling ref degrades routing without failing a build | High | Phase 4's guard resolves every frontmatter ref against the live surface and fails on a miss; Phase 3 re-greps after renaming rather than trusting the pre-rename count |
-| Renaming `health_check_service`'s parameter breaks a caller that was not updated in the same change | Medium | The contract change is a breaking change per §2 Policy — no alias. The guard's parameter-signature check and the per-server `tools/list` probe catch the mismatch |
+| Renaming `health_check_service`'s parameter breaks a caller that was not updated in the same change | Medium | The contract change is a breaking change per §4 Policy — no alias. The guard's parameter-signature check and the per-server `tools/list` probe catch the mismatch |
 | De-vendoring mahavishnu's health fork loses the deprecation warnings | Medium | `deprecated_tools` is parameterized in the same change; a test asserts mahavishnu still warns on `health_check_service` |
 | Session-Buddy's `discover_tools` changes shape when baseline stops registering the health trio | Low | Baseline never registered `discover_tools` differently — verify by probe before and after Phase 2 |
 | The live `tools/list` is stale relative to the running server's code | Low | The probe performs a full `initialize` handshake; the guard distinguishes unreachable servers (skip) from served surfaces (assert) |
-| A narrower tool profile in another deployment makes the guard's stale-reference check fire spuriously | Medium | The guard separates "profile-gated" from "gone" before reporting; §4.11's `crackerjack_run` is the worked example |
+| A narrower tool profile in another deployment makes the guard's stale-reference check fire spuriously | Medium | The guard separates "profile-gated" from "gone" before reporting; §5.11's `crackerjack_run` is the worked example |
 | The rename scope creeps to all 496 tools | Low | §3 Non-Goals names the sweep explicitly; the guard's allowlist is the only place a shared name is permitted |
 
-## 10. Decision Rule
+## 11. Decision Rule
 
 This plan is done when **all** of the following hold:
 
@@ -885,7 +1081,17 @@ appears on two servers") holds under either scheme; only the naming form
 changes, and the prefix form is the one the Claude Code TUI picker
 prefix-matches on.
 
-## 11. Follow-ups explicitly out of scope
+**Phase-ordering constraint (folded in from the prefix plan, 2026-11-29).**
+The prefix check and the oneiric rename are separate deliverables, and
+their order matters: **the prefix check must not ship with the 7 bare
+oneiric names still served**, or the gate fails on arrival. If Phase 6 is
+deferred, the prefix check ships with an explicit, named allowlist entry
+recording that oneiric is pending — and that allowlist entry is itself a
+gate failure when oneiric lands. This is how the shipped guard already
+behaves (`TRANSITIONAL_PREFIX_EXEMPTIONS`), and the exemption is
+self-expiring.
+
+## 12. Follow-ups explicitly out of scope
 
 1. **The trace tools have no authentication.** `query_local_traces` is
    registered without an auth decorator on every server, so `system_id` and
@@ -937,13 +1143,13 @@ prefix-matches on.
    credential). That is an auth-model difference, not a naming bug, and it
    is why Phase 1 documents the parameters instead of unifying them. Worth
    a separate decision on whether the two servers should converge on one
-   credential model. See §4.10.
+   credential model. See §5.10.
 
 6. **Akosha's full component-prefix sweep** — akosha's other 37 tools remain
    bare. Tracked by the `akosha-tool-naming-gap` memory; a separate plan.
 
-7. **The stale `KNOWN_TOOLS` / frontmatter references** in §4.11 — the guard
-   (§6 Phase 4) *reports* them; the cleanup is a separate change once
+7. **The stale `KNOWN_TOOLS` / frontmatter references** in §5.11 — the guard
+   (§7 Phase 4) *reports* them; the cleanup is a separate change once
    profile-gating is confirmed.
 
 8. **The `mcp__<server>__` namespace itself** — protected by the

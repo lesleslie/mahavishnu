@@ -114,7 +114,7 @@ COMPONENT_PREFIXES: dict[str, str] = {
 #   function under several names and break the allowlist. The convention
 #   names these twelve as the documented exception (decision Rule 2).
 # - oneiric's seven bare names, pending the cross-repo rename in
-#   docs/plans/2026-11-22-mcp-surface-prefix-consistency.md Phase 2. These
+#   docs/plans/2026-11-07-mcp-tool-disambiguation.md Phase 6. These
 #   are transitional: when oneiric ships the prefixed names, the exemption
 #   goes stale and the check says so.
 #
@@ -445,7 +445,7 @@ def check_known_tools_served(surface: Surface) -> list[str]:
     here, so it is skipped rather than reported -- the same reasoning
     ``check_registry`` applies to the version registry.
     """
-    # req: REQ-MCPPREFIX-003 — the guard fails when KNOWN_TOOLS names a
+    # req: REQ-MCPTD-007 — the guard fails when KNOWN_TOOLS names a
     # tool no live server serves.
     # req: REQ-DOCDRIFT-004 — the name-prefix guard exempts exactly the
     # shared-baseline set.
@@ -489,10 +489,10 @@ def check_name_prefix(surface: Surface) -> list[str]:
     servers, which must keep one name), and oneiric's seven bare names
     while their cross-repo rename is pending.
     """
-    # req: REQ-MCPPREFIX-001 — every Bodai server's live tool names carry
+    # req: REQ-MCPTD-009 — every Bodai server's live tool names carry
     # the component prefix, except the shared-baseline set the convention
     # exempts.
-    # req: REQ-MCPPREFIX-004 — the guard fails when a live tool name lacks
+    # req: REQ-MCPTD-011 — the guard fails when a live tool name lacks
     # its component prefix.
     # req: REQ-DOCDRIFT-004 — the name-prefix guard exempts exactly the
     # shared-baseline set.

@@ -12,7 +12,10 @@ Mahavishnu's MCP server exposes **180 tools** on the `full` profile, split acros
 This document is **hand-maintained** — there is no generator script behind it, so the
 counts below drift when tools are added or removed. See `mahavishnu/mcp/tools/__init__.py`
 for the module list, and `docs/plans/2026-11-07-mcp-tool-disambiguation.md` Phase 4
-for the planned `scripts/check_mcp_tool_surface.py` guard that would catch the drift.
+for `scripts/check_mcp_tool_surface.py` -- the guard that catches this drift. It
+ships and runs six checks over the fleet's `tools/list` responses; it is not
+wired into the quality gate yet, so a drift is caught by its own test rather
+than by the build.
 
 ## Tool Profile Gating
 

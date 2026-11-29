@@ -92,4 +92,4 @@ python scripts/init_learning_db.py --db-path data/learning.db
 
 - `scripts/init_learning_db.py` - Database initialization
 - `scripts/generate_embeddings.py` - Embedding generation
-- ~~`docs/archive/completion-reports/SEMANTIC_EMBEDDINGS_COMPLETE.md` - Full documentation~~ (target removed in 2026-10-14 archive consolidation; see `EMBEDDINGS_SETUP_GUIDE.md` for the current canonical reference)
+- ~~`docs/archive/completion-reports/SEMANTIC_EMBEDDINGS_COMPLETE.md` - Full documentation~~ (SEMANTIC_EMBEDDINGS_COMPLETE.md was removed in the 2026-10-14 archive consolidation; see `EMBEDDINGS_SETUP_GUIDE.md` for the current canonical reference)

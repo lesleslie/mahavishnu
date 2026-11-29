@@ -1,29 +1,39 @@
 ---
-status: active
-role: implementation
+status: complete
+role: superseded
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-11-22
-superseded_by:
+last_reviewed: 2026-11-29
+superseded_by: docs/plans/2026-11-07-mcp-tool-disambiguation.md
 blocks_on: []
-topic: mcp-design
+topic: mcp-tool-disambiguation
 related_plans:
-  - docs/plans/2026-11-07-mcp-tool-disambiguation.md
   - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
-requirements:
-  - id: REQ-MCPPREFIX-001
-    title: "Every Bodai server's live tool names carry the component prefix, except the shared-baseline set the convention exempts"
-    description: "Every served tool name starts with its component prefix. The exemption is the twelve shared-baseline names of docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 2 -- one implementation fanned out across servers, which must keep one name -- plus oneiric's seven bare names for as long as Phase 2 is pending. Measured on 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json: 43 served-name occurrences fall in the shared set (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's own bare names, so a check written without the exemption rejects 50 live tools."
-  - id: REQ-MCPPREFIX-002
-    title: "KNOWN_TOOLS names only tools a live server serves, under their current names"
-  - id: REQ-MCPPREFIX-003
-    title: "The MCP surface guard fails when KNOWN_TOOLS names a tool no live server serves"
-  - id: REQ-MCPPREFIX-004
-    title: "The MCP surface guard fails when a live tool name lacks its component prefix"
-title: "MCP surface prefix and allowlist consistency — every served name prefixed, every allowlisted name served"
+title: "MCP surface prefix and allowlist consistency -- every served name prefixed, every allowlisted name served"
 ---
 
 # MCP surface prefix and allowlist consistency
+
+> **Superseded 2026-11-29 -- merged into
+> `docs/plans/2026-11-07-mcp-tool-disambiguation.md`.** This plan's content
+> lives in that plan now: its sections 5.12 and 5.13 (the oneiric
+> measurement and the live-bug argument), its Phase 6 (prefixing oneiric's
+> seven names), and the phase-ordering constraint in its Decision Rule.
+>
+> **Its requirements moved with it.** `REQ-MCPPREFIX-001` became
+> `REQ-MCPTD-009`, `REQ-MCPPREFIX-002` became `REQ-MCPTD-010`, and
+> `REQ-MCPPREFIX-004` became `REQ-MCPTD-011`. `REQ-MCPPREFIX-003` was
+> **folded into** `REQ-MCPTD-007` rather than renumbered: both named the
+> same requirement -- the guard fails when `KNOWN_TOOLS` names a tool no
+> live server serves -- and giving one requirement two ids is the defect
+> this merge was made to remove. The code markers were re-stamped in the
+> same commit as the declarations, because a re-stamped declaration with
+> an unstamped marker is a phantom.
+>
+> **This document is not archived.** The archive gate
+> (`docs/decisions/2026-10-18-archive-completed-plans.md` rule 2) requires
+> `status: shipped` first, and Phase 6 -- the oneiric rename -- has not
+> started. The file stays tracked until the merged plan ships.
 
 ## 1. Outcome
 
