@@ -418,7 +418,9 @@ performance_tests:
 
 **Action:** Use Crackerjack as the quality gate runner and keep deployment automation outside GitHub Actions. A local/ops-driven pipeline should:
 
-- run `crackerjack run all`
+- run `crackerjack run -v` (the `-a`/`--all` and `-p` flags are the *release*
+  workflow — they bump the version and publish to PyPI, so a quality gate must
+  never pass them)
 - run integration and smoke tests locally or in the deployment environment
 - build and publish artifacts from the deployment tooling in use
 - promote to staging and production from the deploy system, not from `.github/workflows`

@@ -92,6 +92,51 @@ SHARED_BASELINE_TOOLS = frozenset(
     }
 )
 
+# Component name (the server's key in the snapshot) -> the prefix its served
+# tool names must carry. See
+# docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 1.
+# A server missing from this map is reported, so adding a server is a
+# one-line change here rather than a silent blind spot.
+COMPONENT_PREFIXES: dict[str, str] = {
+    "akosha": "akosha_",
+    "crackerjack": "crackerjack_",
+    "mahavishnu": "mahavishnu_",
+    "oneiric": "oneiric_",
+    "session-buddy": "session_buddy_",
+}
+
+# Names allowed to be served WITHOUT their component prefix.
+#
+# Two sources, both deliberate:
+#
+# - the shared-baseline set above -- one mcp-common implementation fanned
+#   out across servers. Prefixing them per server would register the same
+#   function under several names and break the allowlist. The convention
+#   names these twelve as the documented exception (decision Rule 2).
+# - oneiric's seven bare names, pending the cross-repo rename in
+#   docs/plans/2026-11-22-mcp-surface-prefix-consistency.md Phase 2. These
+#   are transitional: when oneiric ships the prefixed names, the exemption
+#   goes stale and the check says so.
+#
+# Measured 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json:
+# 43 served-name occurrences fall in the shared set (akosha 10, crackerjack
+# 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's
+# own bare names. A check written without these exemptions rejects 50 live
+# tools.
+TRANSITIONAL_PREFIX_EXEMPTIONS = frozenset(
+    {
+        "read_context",
+        "read_progress",
+        "read_settings",
+        "schedule_task",
+        "write_context",
+        "write_progress",
+        "write_settings",
+    }
+)
+
+PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS | TRANSITIONAL_PREFIX_EXEMPTIONS
+
 # Shared names whose parameter signature legitimately differs per
 # service. Each entry names the servers that differ and why.
 #
@@ -390,11 +435,103 @@ def check_signatures(surface: Surface) -> list[str]:
     return findings
 
 
+def check_known_tools_served(surface: Surface) -> list[str]:
+    """Every name in ``KNOWN_TOOLS`` must be served by the server it names.
+
+    The allowlist is what the skill and agent estate cites, so an entry
+    whose tool is not served is a reference to a tool that cannot be
+    called. An entry whose *named server* is not in this surface (a Claude
+    Code plugin, or a server outside the fleet snapshot) cannot be checked
+    here, so it is skipped rather than reported -- the same reasoning
+    ``check_registry`` applies to the version registry.
+    """
+    # req: REQ-MCPPREFIX-003 — the guard fails when KNOWN_TOOLS names a
+    # tool no live server serves.
+    # req: REQ-DOCDRIFT-004 — the name-prefix guard exempts exactly the
+    # shared-baseline set.
+    try:
+        sys.path.insert(0, str(REPO_ROOT))
+        from mahavishnu.core.skill_mcp_validator import KNOWN_TOOLS
+    except ImportError as error:
+        return [f"could not import the known-tools allowlist: {error}"]
+
+    served_by_server = {
+        server: {record.name for record in records}
+        for server, records in surface.tools.items()
+    }
+
+    findings = []
+    for entry in sorted(KNOWN_TOOLS):
+        parts = entry.split("__", 2)
+        if len(parts) != 3 or parts[0] != "mcp":
+            findings.append(
+                f"{entry} is in KNOWN_TOOLS but is not a namespaced "
+                "'mcp__<server>__<tool>' reference."
+            )
+            continue
+        server, tool = parts[1], parts[2]
+        if server not in served_by_server:
+            continue
+        if tool not in served_by_server[server]:
+            findings.append(
+                f"{entry} is in KNOWN_TOOLS but {server} does not serve a tool "
+                f"named {tool!r}. The allowlist must name only tools a live "
+                "server serves."
+            )
+    return findings
+
+
+def check_name_prefix(surface: Surface) -> list[str]:
+    """Every served tool name carries its component prefix, or is exempt.
+
+    The exemptions are the documented ones: the twelve shared-baseline
+    names the convention exempts (one implementation fanned out across
+    servers, which must keep one name), and oneiric's seven bare names
+    while their cross-repo rename is pending.
+    """
+    # req: REQ-MCPPREFIX-004 — the guard fails when a live tool name lacks
+    # its component prefix.
+    # req: REQ-DOCDRIFT-004 — the name-prefix guard exempts exactly the
+    # shared-baseline set.
+    findings = []
+    for server in sorted(surface.tools):
+        prefix = COMPONENT_PREFIXES.get(server)
+        if prefix is None:
+            findings.append(
+                f"{server} has no entry in COMPONENT_PREFIXES, so its tool "
+                "names cannot be checked against the component-prefix "
+                "convention. Add the server's prefix."
+            )
+            continue
+        for record in surface.tools[server]:
+            if record.name.startswith(prefix):
+                continue
+            if record.name in PREFIX_EXEMPT_TOOLS:
+                continue
+            findings.append(
+                f"{server}: {record.name} does not start with the {prefix!r} "
+                "component prefix. Either the tool is renamed to its "
+                "component-scoped form, or the name joins the documented "
+                "exemption set."
+            )
+
+    served_names = {record.name for records in surface.tools.values() for record in records}
+    for name in sorted(TRANSITIONAL_PREFIX_EXEMPTIONS):
+        if name not in served_names:
+            findings.append(
+                f"{name} is a transitional prefix exemption but no server "
+                "serves it any more. The rename landed; remove the exemption."
+            )
+    return findings
+
+
 CHECKS = (
     ("empty description", check_descriptions),
     ("duplicate tool name", check_duplicates),
     ("version registry drift", check_registry),
     ("parameter signature drift", check_signatures),
+    ("known tool not served", check_known_tools_served),
+    ("missing component prefix", check_name_prefix),
 )
 
 

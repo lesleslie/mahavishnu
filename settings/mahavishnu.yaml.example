@@ -68,6 +68,8 @@ terminal:
 # =============================================================================
 changepoint:
   detector: "cusum"  # Set to "two_stage" to opt into the warn/confirm extension
-  warn_window_samples: 5
   confirm_window_samples: 5
-  cooldown_seconds: 300
+  # There is no "warn window" or "cooldown" knob on `ChangepointConfig` — it
+  # forbids extra keys, so both of those raised a ValidationError. The
+  # two-stage warn side is `warn_threshold`; the sampling cadence is
+  # `sampler_cadence_seconds`.

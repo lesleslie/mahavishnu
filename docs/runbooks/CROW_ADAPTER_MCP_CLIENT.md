@@ -9,11 +9,11 @@ commits; the related error code in `mahavishnu/core/errors.py:84` is `MHV-307 CR
 
 **Refs:**
 
-- `settings/mahavishnu.yaml:188` — `terminal.adapter_preference: "crow"` is the **default**.
+- `settings/mahavishnu.yaml:402` — `terminal.adapter_preference: "tmux"` is the shipped default; the schema default is `mock` (`mahavishnu/terminal/config.py:58-60`). `"crow"` is opt-in.
 - `mahavishnu/terminal/config.py:63-71` — `crow_enabled` toggle (defaults to `false`).
 - `mahavishnu/_main_cli.py:78-103` — `_resolve_crow_mcp_client` helper.
 - `mahavishnu/_main_cli.py:~1073, 1156, 1381` — three call sites wired to the helper.
-- `mahavishnu/mcp/crow_server.py` — bundled `bodai-crow` HTTP server (default endpoint `http://localhost:8675/mcp`) and `create_crow_mcp_client` helper.
+- `mahavishnu/mcp/crow_server.py` — bundled `bodai-crow` HTTP server (default endpoint `http://localhost:8693/mcp`) and `create_crow_mcp_client` helper.
 - `mahavishnu/terminal/manager.py:451-486` — factory now falls through to mock when `crow_enabled=false`; raises clear error only when enabled and client is missing.
 - `mahavishnu/core/errors.py:84` — `CROW_MCP_UNAVAILABLE` definition.
 - `docs/followups/2026-06-29-crow-mcp-client-wiring.md` — original followup (now Resolved).
@@ -176,9 +176,11 @@ Safest for greenfield installs that do not yet need the crow HTTP server. One YA
 
    Or override per-environment in `settings/local.yaml` (gitignored) — preferred if you want to keep the bundled default pointing at `"crow"` for installations that *do* run the bundled crow server.
 
-2. Restart: `mahavishnu mcp restart`.
+2. Restart. `mahavishnu mcp restart` is **not implemented** — it prints
+   "ERROR: MCP server restart not yet implemented" and exits 1 without touching the
+   process. Stop the foreground server with Ctrl+C, then run `mahavishnu mcp start`.
 
-**Trade-offs.** Smallest change. Eliminates the crash immediately. Disables the bundled crow HTTP server's terminal dispatch; pool workers fall back to the in-process `mock` adapter (no real terminal I/O). The crow HTTP server itself still runs on `127.0.0.1:8675` for its other consumers (file, web). Acceptable when you plan to enable crow properly later.
+**Trade-offs.** Smallest change. Eliminates the crash immediately. Disables the bundled crow HTTP server's terminal dispatch; pool workers fall back to the in-process `mock` adapter (no real terminal I/O). The crow HTTP server itself still runs on `127.0.0.1:8693` for its other consumers (file, web). Acceptable when you plan to enable crow properly later.
 
 **Recommended when:** the install is greenfield, crow is not deployed, and a one-line YAML edit is the only change you can ship today.
 
@@ -193,7 +195,7 @@ Modify `mahavishnu/_main_cli.py:1073, 1156, 1381` so each constructs a `mcp_clie
 
    mcp_client = CrowMCPClient(
        host=settings.crow.http_host,  # default 127.0.0.1
-       port=settings.crow.http_port,  # default 8675
+       port=settings.crow.http_port,  # default 8693
    )
    terminal_mgr = TerminalManager(
        adapter_preference=settings.terminal.adapter_preference,
@@ -206,11 +208,19 @@ Modify `mahavishnu/_main_cli.py:1073, 1156, 1381` so each constructs a `mcp_clie
 2. Ensure the bundled `bodai-crow` server is running before the CLI starts:
 
    ```bash
-   mahavishnu mcp start crow
+   python -c "from mahavishnu.mcp.crow_server import create_crow_server; create_crow_server().run(transport='http', host='127.0.0.1', port=8693)"
    mahavishnu mcp start     # then the main MCP server
    ```
 
-3. Verify the env-var overrides are respected: `MAHAVISHNU_CROW_HTTP_HOST`, `MAHAVISHNU_CROW_HTTP_PORT`, `MAHAVISHNU_CROW_CROW_MCP_COMMAND`.
+   There is no `mahavishnu mcp start crow` — `mahavishnu mcp start` takes only
+   `--host`/`--port` and starts the *mahavishnu* MCP server, so the crow HTTP
+   transport is started by constructing `create_crow_server()` directly.
+
+3. Verify the endpoint the **client** resolves: `MAHAVISHNU_CROW_HTTP_HOST` and
+   `MAHAVISHNU_CROW_HTTP_PORT` are read by `create_crow_mcp_client()`, not by
+   the server. There is no `MAHAVISHNU_CROW_CROW_MCP_COMMAND` environment
+   variable — `CrowSettings` reads no environment variables, so
+   `crow_mcp_command` is set on the settings object.
 
 **Trade-offs.** The proper fix. Touches three call sites and adds a client-helper dependency at each. Risk is medium because the three sites have slightly different surrounding construction logic and may need different argument lists. Pair with a regression test that exercises the terminal-manager construction path against each call site.
 
@@ -226,7 +236,7 @@ Smallest code change that keeps the bundled default intent intact. Adds one conf
    crow:
      enabled: false   # default off until callers are wired (Option B)
      http_host: "127.0.0.1"
-     http_port: 8675
+     http_port: 8693
    ```
 
 2. Modify the guard at `mahavishnu/terminal/manager.py:451-456`:

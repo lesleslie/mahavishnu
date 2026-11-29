@@ -63,7 +63,7 @@ class TerminalSettings(BaseModel):
     # in the Bodai ecosystem — the terminal manager either fails startup or
     # uses ``adapter_preference`` directly. Removed.
     # Crow adapter (bundled bodai-crow HTTP server). Defaults to disabled because
-    # the default settings/mahavishnu.yaml sets adapter_preference="crow" but the
+    # the shipped settings/mahavishnu.yaml sets adapter_preference="tmux" and the
     # CLI callers don't yet construct an mcp_client. Operators opt in by setting
     # crow_enabled=true (and providing an mcp_client at the CLI layer).
     # See: docs/followups/2026-06-29-crow-mcp-client-wiring.md

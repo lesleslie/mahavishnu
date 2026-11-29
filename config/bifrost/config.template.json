@@ -245,7 +245,8 @@
         "description": "Route only the Simple tier to MiniMax-M3.1-Flash. The complexity analyzer classifies the request with TypeSafe Jev and publishes the result as the CEL variable complexity_tier; classification runs at all only because this rule references it. Deliberately downward-only: SIMPLE is the only tier with a target, so MEDIUM and COMPLEX keep the caller's model through route-anthropic-native. Pinning a model on the higher tiers would override Claude Code's per-slot selection and would move the haiku slot onto the heavy model. The header guard keeps this off direct-SDK callers: the security-review plugin asks for claude-opus-5-5 without the x-bf-route header and depends on its Sonnet fallback, which MiniMax-M3's adaptive thinking truncates. Priority 3 puts it ahead of route-anthropic-native at priority 5 -- routing rules are first-match-wins with the lower number evaluated first, and Claude Code sends x-bf-route on every request.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.6-luna"
+          "minimax-anthropic/MiniMax-M3",
+          "openai/gpt-6-luna"
         ],
         "id": "route-complexity-simple",
         "name": "Simple Tasks → Concise Model",
@@ -264,7 +265,8 @@
         "description": "Pin Claude Code to the Anthropic-native MiniMax provider. The gateway config defines two providers that both claim MiniMax-M3, and bare model-name resolution cannot choose between them: the OpenAI-compatible one returns reasoning inline in the assistant text, while this one returns genuine Anthropic responses with thinking blocks. The target pins the provider only -- upstream keeps the incoming model when a target omits it -- because Claude Code picks the model per request class (MiniMax-M3 for the opus and sonnet slots, MiniMax-M3.1-Flash for the haiku slot) and a pinned model would silently move the fast slot onto the heavy model. The fallback stays on the Anthropic-native provider: the Anthropic ingress bridges every request to the 'responses' request type, which the chat-completions-only 'minimax-openai' provider cannot serve.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.4-mini"
+          "minimax-anthropic/MiniMax-M3.1-Flash",
+          "openai/gpt-6-luna"
         ],
         "id": "route-anthropic-native",
         "name": "Anthropic-Native Claude Code Route",
@@ -282,7 +284,7 @@
         "description": "Route high-reasoning tasks to MiniMax's strongest text model.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.4-mini"
+          "openai/gpt-6-luna"
         ],
         "id": "route-think",
         "name": "Think Tasks",
@@ -301,7 +303,7 @@
         "description": "Prefer the strongest MiniMax text model for explicitly labeled long-context work.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.4-mini"
+          "openai/gpt-6-luna"
         ],
         "id": "route-long-context",
         "name": "Long Context Tasks",
@@ -320,7 +322,7 @@
         "description": "Prefer MiniMax's stronger text model when the caller marks a browsing or search-heavy request.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.4-mini"
+          "openai/gpt-6-luna"
         ],
         "id": "route-web-search",
         "name": "Web Search Tasks",
@@ -339,7 +341,7 @@
         "description": "Route vision requests to MiniMax's multimodal model. Both M3 and M3.1-Flash accept image input on the OpenAI-compatible surface (image_url blocks, verified live against this gateway on 2026-11-06); M3.1-Flash is the cheaper of the two and read charts and documents with equal accuracy in an A/B on 2026-11-06.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.4-mini"
+          "openai/gpt-6-luna"
         ],
         "id": "route-image",
         "name": "Vision Tasks",
@@ -355,11 +357,10 @@
       },
       {
         "cel_expression": "headers[\"x-bf-task\"] == \"background\" || headers[\"x-bf-route\"] == \"background\" || headers[\"x-bf-task\"] == \"cheap\" || headers[\"x-bf-route\"] == \"cheap\" || headers[\"x-bf-task\"] == \"high_throughput\" || headers[\"x-bf-route\"] == \"high_throughput\"",
-        "description": "Route low-priority background work to MiniMax-M3.1-Flash; fall back to GPT-5.6 Luna, then the local llama-server (qwen3-8b-q4_k_m) when the cloud provider is unreachable. Phase G.",
+        "description": "Route low-priority background work to MiniMax-M3.1-Flash; fall back to GPT-6 Luna when MiniMax is unavailable.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.6-luna",
-          "llama-server/qwen3-8b-q4_k_m"
+          "openai/gpt-6-luna"
         ],
         "id": "route-background",
         "name": "Background Tasks",
@@ -375,11 +376,10 @@
       },
       {
         "cel_expression": "headers[\"x-bf-task\"] == \"classify\" || headers[\"x-bf-route\"] == \"classify\" || headers[\"x-bf-task\"] == \"extract\" || headers[\"x-bf-route\"] == \"extract\"",
-        "description": "Route cheap classification and extraction tasks to MiniMax-M3.1-Flash; fall back to GPT-5.6 Luna, then the local llama-server (qwen3-8b-q4_k_m) when the cloud provider is unreachable. Phase G.",
+        "description": "Route cheap classification and extraction tasks to MiniMax-M3.1-Flash; fall back to GPT-6 Luna when MiniMax is unavailable.",
         "enabled": true,
         "fallbacks": [
-          "openai/gpt-5.6-luna",
-          "llama-server/qwen3-8b-q4_k_m"
+          "openai/gpt-6-luna"
         ],
         "id": "route-classify",
         "name": "Classify / Extract Tasks",
@@ -416,32 +416,6 @@
     }
   ],
   "providers": {
-    "llama-server": {
-      "custom_provider_config": {
-        "allowed_requests": {
-          "chat_completion": true,
-          "chat_completion_stream": true
-        },
-        "base_provider_type": "openai",
-        "request_path_overrides": {
-          "chat_completion": "/v1/chat/completions",
-          "chat_completion_stream": "/v1/chat/completions"
-        }
-      },
-      "keys": [
-        {
-          "models": [
-            "qwen3-8b-q4_k_m"
-          ],
-          "name": "llama-server-local",
-          "value": "env.LLAMA_SERVER_API_KEY",
-          "weight": 1.0
-        }
-      ],
-      "network_config": {
-        "base_url": "http://127.0.0.1:8081"
-      }
-    },
     "minimax-anthropic": {
       "custom_provider_config": {
         "allowed_requests": {
@@ -547,10 +521,8 @@
         {
           "models": [
             "gpt-5.4",
-            "gpt-5.4-mini",
-            "gpt-5.6-luna",
+            "gpt-6-luna",
             "gpt-5.3-codex",
-            "text-embedding-3-small",
             "text-embedding-3-large"
           ],
           "name": "openai-primary",

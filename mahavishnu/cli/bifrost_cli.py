@@ -169,6 +169,14 @@ def bifrost_rebootstrap(
     """Re-seed the gateway config from the repo template, then restart.
 
     The config *store* is preserved unless ``--drop-db`` is passed.
+
+    DEPRECATED: the Bifrost gateway was retired on 2026-11-27 and is being
+    deleted -- see ``docs/decisions/2026-11-27-native-llm-routing-service.md``
+    section 10 and ``docs/plans/2026-11-28-native-llm-routing-service-implementation.md``
+    Task 9, which removes ``config/bifrost/`` and this CLI surface. The
+    tracked template now carries the same model policy as the live seed, so a
+    re-seed no longer changes the live configuration; the surface is going
+    away regardless.
     """
     lifecycle.rebootstrap(drop_db=drop_db)
 

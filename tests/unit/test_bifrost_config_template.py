@@ -395,8 +395,9 @@ def test_the_anthropic_native_rule_fallback_can_serve_the_same_request() -> None
     providers = _providers()
     fallbacks = _rule("route-anthropic-native").get("fallbacks") or []
     assert fallbacks == [
-        "openai/gpt-5.4-mini",
-    ], "OpenAI GPT-5.4 mini should be the Anthropic-route fallback"
+        "minimax-anthropic/MiniMax-M3.1-Flash",
+        "openai/gpt-6-luna",
+    ], "the Anthropic route should fall back to GPT-6 Luna after MiniMax"
     for fallback in fallbacks:
         provider_id = fallback.split("/", 1)[0]
         provider = providers.get(provider_id)
@@ -417,7 +418,7 @@ def test_the_anthropic_native_rule_fallback_can_serve_the_same_request() -> None
     openai_models = {
         model for key in providers["openai"]["keys"] for model in key["models"]
     }
-    assert "gpt-5.4-mini" in openai_models, (
+    assert "gpt-6-luna" in openai_models, (
         "the OpenAI fallback model must be present in the provider key allowlist"
     )
 
@@ -740,8 +741,9 @@ def test_the_complexity_rule_fallback_can_serve_the_anthropic_route() -> None:
     providers = _providers()
     fallbacks = _rule("route-complexity-simple").get("fallbacks") or []
     assert fallbacks == [
-        "openai/gpt-5.6-luna",
-    ], "GPT-5.6 Luna should be the SIMPLE-tier fallback"
+        "minimax-anthropic/MiniMax-M3",
+        "openai/gpt-6-luna",
+    ], "GPT-6 Luna should be the SIMPLE-tier fallback after MiniMax"
     for fallback in fallbacks:
         provider_id = fallback.split("/", 1)[0]
         provider = providers.get(provider_id)
@@ -762,27 +764,65 @@ def test_the_complexity_rule_fallback_can_serve_the_anthropic_route() -> None:
     openai_models = {
         model for key in providers["openai"]["keys"] for model in key["models"]
     }
-    assert "gpt-5.6-luna" in openai_models, (
+    assert "gpt-6-luna" in openai_models, (
         "the OpenAI fallback model must be present in the provider key allowlist"
     )
 
 
 def test_the_background_and_classify_routes_use_the_luna_fallback_chain() -> None:
-    """Cheap background routes should fall back to Luna before local inference.
+    """Cheap background routes fall back to GPT-6 Luna and nothing local.
 
-    The live store already uses GPT-5.6 Luna as the first OpenAI fallback for
-    these routes, which keeps the template aligned with the deployed config and
-    avoids drifting back to the older GPT-5.3 Codex fallback.
+    The live store already uses GPT-6 Luna as the OpenAI fallback for these
+    routes, which keeps the template aligned with the deployed config. The
+    local llama-server leg is gone: the gateway that served it was retired on
+    2026-11-27, so a template that still routes to it would resurrect a
+    provider that no longer exists.
     """
     providers = _providers()
     for route_id in ("route-background", "route-classify"):
         fallbacks = _rule(route_id).get("fallbacks") or []
         assert fallbacks == [
-            "openai/gpt-5.6-luna",
-            "llama-server/qwen3-8b-q4_k_m",
-        ], f"{route_id} should prefer GPT-5.6 Luna before local inference"
+            "openai/gpt-6-luna",
+        ], f"{route_id} should fall back to GPT-6 Luna"
         for fallback in fallbacks:
             provider_id = fallback.split("/", 1)[0]
             assert provider_id in providers, (
                 f"fallback {fallback!r} names a provider the template does not configure"
             )
+
+
+def test_the_template_carries_no_retired_active_model_or_provider() -> None:
+    """The template must not resurrect a retired model, provider or embedding.
+
+    ``mahavishnu bifrost rebootstrap`` copies this file over the operator's
+    live gateway config, so anything retired here comes back on the next
+    re-seed. The retired set is the one the GPT-6 Luna policy dropped: the
+    GPT-5.6 Luna and GPT-5.4 mini model ids, the small embedding model, and
+    the local llama-server provider with its Qwen model.
+    """
+    # req: REQ-DOCDRIFT-001 — Bifrost's tracked template carries the same
+    # model policy as the live seed.
+    raw = TEMPLATE_PATH.read_text(encoding="utf-8")
+    for retired in (
+        "gpt-5.6-luna",
+        "gpt-5.4-mini",
+        "text-embedding-3-small",
+        "llama-server",
+        "qwen3",
+    ):
+        assert retired not in raw, (
+            f"{retired!r} is retired but still appears in the tracked template; "
+            "a re-bootstrap would put it back into the live gateway config"
+        )
+
+    openai_models = [
+        model for key in _providers()["openai"]["keys"] for model in key["models"]
+    ]
+    assert sorted(openai_models) == sorted(
+        [
+            "gpt-5.4",
+            "gpt-6-luna",
+            "gpt-5.3-codex",
+            "text-embedding-3-large",
+        ]
+    ), "the OpenAI key allowlist must carry exactly the live policy's models"

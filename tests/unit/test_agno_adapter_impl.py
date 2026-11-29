@@ -319,7 +319,7 @@ class TestAgnoLLMConfigModel:
         assert config.model_id == "MiniMax-M3"
         assert config.api_key_env == "MINIMAX_API_KEY"
         assert config.base_url is None
-        assert config.fallback_providers == [LLMProvider.LLAMA_SERVER]
+        assert config.fallback_providers == []
         assert config.temperature == 0.7
         assert config.max_tokens == 4096
 
@@ -344,10 +344,16 @@ class TestAgnoLLMConfigModel:
         )
         assert config.model_id == "custom-model"
 
-    def test_fallback_providers_default_to_llama_server(self) -> None:
-        """llama-server is the local last resort, never the default target."""
+    def test_fallback_providers_default_to_an_empty_chain(self) -> None:
+        """The default chain is empty, and llama-server is never the target.
+
+        The fleet is cloud-only and the local llama-server provider is not
+        part of the default chain, so the code default must agree with the
+        shipped settings/mahavishnu.yaml, which sets an empty chain on
+        purpose. An operator who wants a local fallback configures it.
+        """
         config = ImplAgnoLLMConfig()
-        assert LLMProvider.LLAMA_SERVER in config.fallback_providers
+        assert config.fallback_providers == []
         assert config.provider != LLMProvider.LLAMA_SERVER
 
     def test_custom_values(self) -> None:
@@ -801,9 +807,14 @@ class TestLLMProviderFactory:
         """A missing primary credential degrades to the local fallback.
 
         This is the point of the provider chain: a machine with no MiniMax
-        key must still get an LLM, and llama-server is local.
+        key must still get an LLM, and llama-server is local. The fallback
+        is configured explicitly here -- the *default* chain is empty,
+        because the fleet is cloud-only.
         """
-        config = ImplAgnoLLMConfig(provider=LLMProvider.MINIMAX)
+        config = ImplAgnoLLMConfig(
+            provider=LLMProvider.MINIMAX,
+            fallback_providers=[LLMProvider.LLAMA_SERVER],
+        )
         factory = LLMProviderFactory(config)
 
         with patch("agno.models.openai.like.OpenAIChat") as mock_cls:
@@ -889,7 +900,10 @@ class TestLLMProviderChain:
         Model ids are provider-scoped: sending ``MiniMax-M3`` to
         llama-server (or ``qwen3.5`` to the MiniMax API) is meaningless.
         """
-        config = ImplAgnoLLMConfig(provider=LLMProvider.MINIMAX)
+        config = ImplAgnoLLMConfig(
+            provider=LLMProvider.MINIMAX,
+            fallback_providers=[LLMProvider.LLAMA_SERVER],
+        )
         factory = LLMProviderFactory(config)
 
         with patch.dict(os.environ, {}, clear=True):
@@ -1087,7 +1101,10 @@ class TestBifrostGatewayRouting:
         """Without the gateway virtual key the gateway is unusable."""
         self._enable_gateway(monkeypatch, "http://127.0.0.1:8471/v1")
 
-        config = ImplAgnoLLMConfig(provider=LLMProvider.MINIMAX)
+        config = ImplAgnoLLMConfig(
+            provider=LLMProvider.MINIMAX,
+            fallback_providers=[LLMProvider.LLAMA_SERVER],
+        )
         factory = LLMProviderFactory(config)
 
         with patch.dict(os.environ, {"MINIMAX_API_KEY": "provider-key"}, clear=True):

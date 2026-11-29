@@ -242,11 +242,14 @@ class AgnoLLMConfig(BaseModel):
         ),
     )
     fallback_providers: list[LLMProvider] = Field(
-        default_factory=lambda: [LLMProvider.LLAMA_SERVER],
+        default_factory=list,
         description=(
             "Ordered providers to try when the primary provider is unavailable. "
-            "The first available provider wins; llama-server is the local "
-            "last resort."
+            "The first available provider wins. Empty by default: the shipped "
+            "settings/mahavishnu.yaml sets an empty chain on purpose (the "
+            "fleet is cloud-only), and the local llama-server provider is not "
+            "part of the default chain. An operator who wants a local "
+            "fallback configures it explicitly here or in the YAML."
         ),
     )
     temperature: float = Field(

@@ -18,14 +18,21 @@ ______________________________________________________________________
 
 ```bash
 # Run all quality checks
-crackerjack run all
+crackerjack run -v
 
 # Or individually:
 ruff check mahavishnu/           # Lint
 ruff format mahavishnu/          # Format
-pyright mahavishnu/              # Type check
+ty check mahavishnu/             # Type check
 pytest tests/ --cov=mahavishnu   # Tests with coverage
 ```
+
+> **Do not pass `-p`, `-a` or `--all` to `crackerjack run`.** Those are the
+> *release* workflow: `-a`/`--all` is documented as "bump version, run quality
+> checks, and publish", and `-p`/`--publish` bumps the version and uploads to
+> PyPI. A pre-flight check must not publish. The merge gate uses
+> `crackerjack run -v -f` (`-f` = fast hooks only); if you want the test suite
+> in the same pass, use `crackerjack run -v -t`.
 
 ### Security Checks
 

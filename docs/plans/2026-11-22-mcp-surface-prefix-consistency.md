@@ -12,7 +12,8 @@ related_plans:
   - docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md
 requirements:
   - id: REQ-MCPPREFIX-001
-    title: "Every Bodai server's live tool names all carry the component prefix"
+    title: "Every Bodai server's live tool names carry the component prefix, except the shared-baseline set the convention exempts"
+    description: "Every served tool name starts with its component prefix. The exemption is the twelve shared-baseline names of docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 2 -- one implementation fanned out across servers, which must keep one name -- plus oneiric's seven bare names for as long as Phase 2 is pending. Measured on 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json: 43 served-name occurrences fall in the shared set (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's own bare names, so a check written without the exemption rejects 50 live tools."
   - id: REQ-MCPPREFIX-002
     title: "KNOWN_TOOLS names only tools a live server serves, under their current names"
   - id: REQ-MCPPREFIX-003
@@ -44,7 +45,15 @@ actually serves. A guard enforces both, so neither can drift again.
 
 - Renaming any tool that is already prefixed. The convention is working
   everywhere else: 11 of oneiric's 18 tools, all 53 crackerjack tools, all
-  178 mahavishnu tools.
+  180 mahavishnu tools. **Not every served name carries its prefix**: 43
+  served-name occurrences are in the twelve-name shared-baseline set the
+  convention exempts (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0,
+  session-buddy 11) — one implementation fanned out across servers, which
+  must keep one name — and 7 more are oneiric's own bare names, the subject
+  of Phase 2. The earlier wording here ("all 53 crackerjack tools, all 178
+  mahavishnu tools carry the prefix") was false on both counts: the
+  mahavishnu surface is 180 tools, and 22 of the 53 crackerjack and 180
+  mahavishnu tools are unprefixed shared-baseline names.
 - Changing the tool *implementation* in any sibling repo beyond the name
   and the registration.
 - The cross-component collision work — that belongs to
@@ -147,6 +156,17 @@ served name carries its prefix. The guard is a drift detector for
 **Goal:** the allowlist names only tools a live server serves, under
 their current names.
 
+> **Phase 1 shipped 2026-11-28** (commit `2faa928d3`, with
+> `docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`).
+> `KNOWN_TOOLS` now holds **121** entries, all namespaced and none bare,
+> and `tests/unit/test_config_validator_mcp.py::TestKnownToolsTracksTheSurface`
+> pins both halves against the surface snapshot. The four replacements in
+> Task 1 below are correct as mappings to live names — `crackerjack_run_stage`
+> and `crackerjack_execute` are live because crackerjack's MCP run path was
+> fixed the same day (`crackerjack/docs/decisions/2026-11-28-mcp-run-path-runs.md`),
+> which is what `docs/plans/2026-11-07-mcp-tool-disambiguation.md:313-333`
+> required before any rename could be considered.
+
 **Tasks:**
 
 1. Replace the 4 stale crackerjack entries with their live prefixed
@@ -246,7 +266,24 @@ with `oneiric_`; no caller anywhere in the fleet references a bare
 2. Add `check_name_prefix` — every served tool name must start with its
    component prefix. Covers `REQ-MCPPREFIX-004`. The component name is
    the server's key in the snapshot; the allowed exceptions are named
-   explicitly and must be empty for a clean run.
+   explicitly, and the **violation list** must be empty for a clean run.
+   The exceptions are:
+   - the **twelve shared-baseline names** of
+     `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`
+     Rule 2 — `discover_tools`, `get_channel_sessions`, `get_health`,
+     `get_liveness`, `get_readiness`, `health_check_all`,
+     `health_check_service`, `pycharm_health`, `query_local_traces`,
+     `track_channel_session`, `wait_for_all_dependencies`,
+     `wait_for_dependency`. One implementation fanned out across servers;
+     prefixing them per server would register the same function under
+     several names and break the allowlist. The shipped guard already
+     encodes this set as `SHARED_BASELINE_TOOLS`
+     (`scripts/check_mcp_tool_surface.py:78`) — the check must reuse that
+     constant, not restate it. **These 43 served-name occurrences are the
+     reason a check written without the exemption fails on arrival.**
+   - oneiric's **seven** bare names (`read_context`, `read_progress`,
+     `read_settings`, `schedule_task`, `write_context`, `write_progress`,
+     `write_settings`), for as long as Phase 2 is pending — see §9.
 3. Register both in `CHECKS`.
 4. Add the two checks to
    `tests/integration/test_ci_gates.py` as a gate against the live

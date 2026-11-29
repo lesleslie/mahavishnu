@@ -115,7 +115,8 @@ paths for the full read-path contract.
 - Status tools: `mcp__mahavishnu__mahavishnu_pool_list`,
   `mahavishnu_pool_health`, `mahavishnu_mcp_get_metrics`,
   `mahavishnu_kv_list`.
-- Activity surfacing hook: `.claude/hooks/mahavishnu-activity-stream.py`
-  (Phase 5 Task 5.4) — surfaces per-event summaries streamed from
-  `ws://localhost:8690`.
+- Activity surfacing hook: `.claude/hooks/bodai-activity-post-tool-use.py`
+  — surfaces per-event summaries streamed from `ws://localhost:8690`. (The
+  earlier `.claude/hooks/mahavishnu-activity-stream.py` named here was
+  deleted; `find` for it returns zero files.)
 - Plan: `docs/plans/2026-07-11-ultracode-integration-wiring.md` §Phase 5.

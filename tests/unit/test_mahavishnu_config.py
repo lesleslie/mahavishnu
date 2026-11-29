@@ -458,7 +458,7 @@ class TestAgnoLLMConfig:
         assert config.model_id == "MiniMax-M3"
         assert config.api_key_env == "MINIMAX_API_KEY"
         assert config.base_url is None
-        assert config.fallback_providers == [LLMProvider.LLAMA_SERVER]
+        assert config.fallback_providers == []
         assert config.temperature == 0.7
         assert config.max_tokens == 4096
 

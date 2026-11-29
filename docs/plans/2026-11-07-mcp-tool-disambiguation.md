@@ -135,7 +135,7 @@ four surfaces:
 | Surface | Namespacing | Result |
 |---|---|---|
 | Claude Code tool registry | `mcp__<config-entry>__<tool>` | 47 distinct entries |
-| `mahavishnu/core/skill_mcp_validator.py::KNOWN_TOOLS` | 103 entries, **103 namespaced, 0 bare** | no ambiguity |
+| `mahavishnu/core/skill_mcp_validator.py::KNOWN_TOOLS` | 121 entries, **121 namespaced, 0 bare** | no ambiguity |
 | `.claude/agents/*.md` + `.claude/skills/*/SKILL.md` `Ecosystem:` frontmatter | 23 refs, **all namespaced** | no ambiguity |
 | Live surface **within** each server | 0 duplicate registrations | no last-wins shadowing |
 
@@ -339,7 +339,7 @@ See the frontmatter `requirements:` block. Summary:
 | ID | Title | Primary repo |
 |---|---|---|
 | REQ-MCPTD-001 | Every Bodai core MCP tool carries a non-empty, rubric-compliant description | crackerjack |
-| REQ-MCPTD-002 | Same-named tools expose an identical parameter contract across servers | session-buddy |
+| REQ-MCPTD-002 | Same-named tools document their parameter contract, including the auth parameters | session-buddy |
 | REQ-MCPTD-003 | `query_local_traces` exposes one parameter contract across the fleet | akosha |
 | REQ-MCPTD-004 | mcp-common exposes each health and baseline tool name exactly once | mcp-common |
 | REQ-MCPTD-005 | Mahavishnu sources its health tools from mcp-common instead of a vendored fork | mahavishnu |
@@ -497,7 +497,7 @@ mahavishnu stops carrying a fork.
 > | 3 — parameterize the deprecation shim | **done** | `mcp_common/health/__init__.py:676` takes `deprecated_tools: Mapping[str, str] | None = None` |
 > | 4 — de-vendor mahavishnu | **done** | `mahavishnu/mcp/tools/health_tools.py:49-50` imports `register_health_tools` from `mcp_common.health` |
 > | 5 — stop session-buddy double-registering | **done** | `session_buddy/mcp/tools/__init__.py:9` imports the shared `register_health_tools`; no fork |
-> | 6 — reconcile `discover_tools` | **done** (decision recorded) | mahavishnu keeps its own `discover_tools` (`mahavishnu/mcp/server_core.py:1611`) |
+> | 6 — reconcile `discover_tools` | **superseded** (2026-11-28) | The instruction below was reversed by `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, the newer governing decision: the **envelope** is the target contract and `mcp_common.baseline_tools.register_baseline_tools` is the single implementation. **Not implemented** — mahavishnu still serves its inline copy (`rg 'register_baseline_tools' mahavishnu/` → 0); the migration crosses four repositories and mcp-common's version bump is the operator's. |
 >
 > **What this means for the plan:** Phase 2's requirement
 > (`REQ-MCPTD-004`, `REQ-MCPTD-005`) is satisfied by the tree, but the
@@ -551,9 +551,22 @@ mahavishnu stops carrying a fork.
    description still comes from `health/__init__.py`.
 6. **Reconcile `discover_tools`.** Mahavishnu's own `discover_tools`
    (`mahavishnu/mcp/server_core.py:1611`, params `capability` + `query`)
-   differs from mcp-common's baseline `discover_tools` (param `query`). Keep
-   mahavishnu's — it is the richer contract and is referenced by agent
-   frontmatter. Do not fold it into the baseline.
+   differs from mcp-common's baseline `discover_tools` (param `query`).
+
+   > **Superseded 2026-11-28.** The original instruction — "keep
+   > mahavishnu's own; it is the richer contract and is referenced by agent
+   > frontmatter. Do not fold it into the baseline" — was **reversed** by
+   > `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`,
+   > which is the newer and governing decision: the **envelope** is the
+   > target contract, `mcp_common.baseline_tools.register_baseline_tools`
+   > is the single implementation, and a server that needs
+   > `routable_workers` extends the library rather than replacing it.
+   >
+   > The migration is **pending, not done**: `rg 'register_baseline_tools'
+   > mahavishnu/'` returns 0, so mahavishnu still serves its inline copy.
+   > It crosses four repositories and mcp-common's version bump is the
+   > operator's, so it is tracked as deferred work against the decision —
+   > not as a completed phase task.
 
 #### Integration Contract
 
@@ -675,7 +688,10 @@ resolves when Phase 5 lands.
    2. **no empty description** on any tool;
    3. **every `KNOWN_TOOLS` entry is served** by some live server, with
       profile-gated tools reported separately from genuinely stale ones
-      (§4.11 caveat);
+      (§4.11 caveat) — this is `check_known_tools_served`;
+      `check_name_prefix` is owned by
+      `docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`
+      (`REQ-MCPPREFIX-003`) and is not this plan's to specify;
    4. **every same-named tool shares one parameter signature**, with an
       allowlist for the intentional per-service `get_health` / `pycharm_health`
       differences.
@@ -803,9 +819,9 @@ mahavishnu/
 | Fleet guard, live mode | exit 0; 0 duplicate names, 0 empty descriptions | `python scripts/check_mcp_tool_surface.py` |
 | Fleet guard, fixture mode | exit 0 against the checked-in fixture | `pytest tests/unit/mcp/test_mcp_tool_surface.py` |
 | Guard catches a seeded duplicate | exit 1, names the offending tool | seeded fixture case |
-| Mahavishnu tool count | unchanged from 161 (fork → shared impl, same 6 names) | `mahavishnu mcp call discover_tools '{}'` |
+| Mahavishnu tool count | unchanged from 180 (fork → shared impl, same 6 names) | `mahavishnu mcp call discover_tools '{}'` |
 | Crackerjack tool count | unchanged from 53 | `tools/list` probe on 8676 |
-| Session-Buddy tool count | unchanged from 225 | `tools/list` probe on 8678 |
+| Session-Buddy tool count | unchanged from 226 | `tools/list` probe on 8678 |
 | `health_check_service` schema | param is `service_name` on all four servers | `tools/list` probe, 8676/8678/8680/8682 |
 | Channel-session contract | `user_id` still accepted on MV (the RBAC principal) and `token` on SB (the credential); each docstring says which is which | `tools/list` probe + `pytest tests/integration/mcp/test_channel_tracking.py` |
 | `query_local_traces` contract | one schema across akosha, crackerjack, mahavishnu | `tools/list` probe, 8676/8680/8682 |

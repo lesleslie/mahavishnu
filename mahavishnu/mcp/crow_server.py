@@ -3,7 +3,7 @@
 Factory + lifespan for the HTTP transport. Subclasses
 ``mcp_common.profiles.standard.StandardServer`` so the rest of the
 Bodai ecosystem (CLI, pools, ACP agents) can connect at
-``http://localhost:8675/mcp`` and access the same file/web/terminal
+``http://localhost:8693/mcp`` and access the same file/web/terminal
 tools that Claude Code uses via the stdio ``crow-mcp`` server.
 
 Why a FastMCP-owned lifespan:
@@ -68,12 +68,16 @@ def create_crow_mcp_client(
 
     1. Explicit ``host`` / ``port`` arguments.
     2. ``MAHAVISHNU_CROW_HTTP_HOST`` / ``MAHAVISHNU_CROW_HTTP_PORT`` env vars.
-    3. Built-in defaults (``127.0.0.1:8675``).
+    3. Built-in defaults (``127.0.0.1:8693``).
+
+    These env vars are read here, on the **client** side only. The server
+    binds ``CrowSettings.http_port`` (default ``8693``); it has no env
+    plumbing of its own.
 
     Args:
         host: Crow server hostname. Defaults to the env override or
             ``127.0.0.1``.
-        port: Crow server port. Defaults to the env override or ``8675``.
+        port: Crow server port. Defaults to the env override or ``8693``.
         timeout: Per-request timeout in seconds.
         token: Optional Bearer token for auth.
 

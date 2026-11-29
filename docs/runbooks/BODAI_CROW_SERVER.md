@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-The Bodai crow HTTP MCP server exposes file, web, and terminal tools over HTTP at `http://localhost:8675/mcp`. It is consumed by:
+The Bodai crow HTTP MCP server exposes file, web, and terminal tools over HTTP at `http://localhost:8693/mcp`. It is consumed by:
 
 | Consumer | Tool prefix | Notes |
 |----------|-------------|-------|
@@ -146,22 +146,35 @@ Pool semantics:
 ### Start the server
 
 ```bash
-mahavishnu mcp start crow   # or: python -m mahavishnu.mcp.crow_server
+python -c "from mahavishnu.mcp.crow_server import create_crow_server; create_crow_server().run(transport='http', host='127.0.0.1', port=8693)"
 ```
 
-The server binds to `127.0.0.1:8675` by default (`CrowSettings.http_host`, `http_port`). Override via `MAHAVISHNU_CROW_HTTP_HOST` / `MAHAVISHNU_CROW_HTTP_PORT` env vars.
+> **There is no `mahavishnu mcp start crow` command.** `mahavishnu mcp start`
+> accepts only `--host`/`--port` and starts the *mahavishnu* MCP server; the
+> crow HTTP server is a separate FastMCP transport with no CLI entry point
+> today, so it is started by constructing `create_crow_server()` directly.
+> (`python -m mahavishnu.mcp.crow_server` does nothing — the module has no
+> `__main__` block.)
+
+The server binds to `127.0.0.1:8693` by default (`CrowSettings.http_host`,
+`http_port`). `CrowSettings` is a plain `BaseModel` with **no environment
+plumbing**, so the server reads no environment variables: pass a
+`CrowSettings` with the port you want, or set `terminal.crow_http_port`.
+The `MAHAVISHNU_CROW_HTTP_HOST` / `MAHAVISHNU_CROW_HTTP_PORT` variables are
+read on the **client** side, by `create_crow_mcp_client()`
+(`mahavishnu/mcp/crow_server.py:89-92`), not by the server.
 
 ### Health check
 
 ```bash
-curl -fsS http://localhost:8675/health
+curl -fsS http://localhost:8693/health
 ```
 
 A 200 response indicates the server is up and the lifespan (httpx2 client, crow-mcp stdio subprocess) is initialized.
 
 ### Rotate secrets
 
-There are **no embedded secrets** in the crow server itself. If `crow_mcp_command` is replaced with a binary that takes a token, set it via `MAHAVISHNU_CROW_CROW_MCP_COMMAND` and restart. The companion SearXNG container has its own `secret_key` in `settings/searxng/settings.yml` (see `docs/specs/2026-06-21-bodai-crow-server-design.md` §7).
+There are **no embedded secrets** in the crow server itself. If `crow_mcp_command` is replaced with a binary that takes a token, set it on the settings object (`CrowSettings(crow_mcp_command=...)`) and restart. There is no `MAHAVISHNU_CROW_CROW_MCP_COMMAND` environment variable — `CrowSettings` reads no environment variables. The companion SearXNG container has its own `secret_key` in `settings/searxng/settings.yml` (see `docs/specs/2026-06-21-bodai-crow-server-design.md` §7).
 
 ### False-positive triage (`_PRIVATE_NETS` blocks a legitimate URL)
 
