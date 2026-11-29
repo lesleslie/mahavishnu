@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -40,7 +40,7 @@ requirements:
   - id: REQ-ROUTING-012
     title: "The catalogue resolver answers from Oneiric with no new mandatory dependency"
   - id: REQ-ROUTING-013
-    title: "Request complexity is classified by a decision model, with the regex classifier as fallback"
+    title: "Request complexity is classified by a decision model, with the keyword table as fallback"
   - id: REQ-ROUTING-014
     title: "The tier policy can only downgrade, never override the caller's model"
   - id: REQ-ROUTING-015
@@ -185,7 +185,7 @@ Success is measurable on four surfaces:
   tier-to-model mapping behind it.
 - **The classifier is Jev, with a fallback.** A request classified `SIMPLE`
   is served by the concise model; `MEDIUM` and `COMPLEX` keep the caller's
-  model. When Jev is unavailable the regex classifier answers and the request
+  model. When Jev is unavailable the keyword table answers and the request
   is served without a second upstream call.
 - **The retired gateway is gone.** No `mahavishnu/bifrost/` module, no
   `bifrost` CLI surface, no `config/bifrost/`, no `ai.bifrost.*` launch
@@ -224,30 +224,62 @@ Success is measurable on four surfaces:
 
 ## 4. Current Findings
 
-### 4.1 The gateway is already stopped; the cleanup is not finished
+### 4.1 The gateway is still running; the cleanup has not started
 
-As of 2026-11-27 the gateway process is gone (nothing listening on 8471, the
-`ai.bifrost.gateway` job unloaded, the ready file removed), and Claude Code
-and Qwen Code were repointed at `https://api.minimax.io/anthropic` directly
-with their model slots restored.
+Measured on 2026-11-29 against the live tree: the gateway process is **still
+serving**. `bifrost-http-0` (PID 77793, from
+`~/Library/Caches/bifrost/v2.6.0/bin/`, app-dir `~/.config/bifrost`) is
+LISTENING on `127.0.0.1:8471`, and `ai.bifrost.gateway` is **loaded** in
+launchd (PID 68811).
 
-What remains is the *code and configuration* the gateway left behind:
+What did change on 2026-11-27/28 is the *client* side. Claude Code and Qwen
+Code were repointed at `https://api.minimax.io/anthropic` directly with their
+model slots restored (`~/.claude/settings.json:343-346`), and
+`ONEIRIC_BIFROST_*` was dropped from the Mahavishnu plist. The clients no
+longer use the gateway; the gateway is still up. Nothing in the fleet
+listens to it, so the traffic it is serving is not fleet traffic — which is
+why the corpus capture in Task 2 still needs it alive, and why stopping it
+is a deliberate step rather than a cleanup of an already-dead thing.
 
 | Residue | Where | State |
 |---|---|---|
-| `mahavishnu/bifrost/` | 12 modules | present |
-| `mahavishnu/cli/bifrost_cli.py` | the CLI surface | present |
-| `config/bifrost/` | README + config template | present |
+| the gateway process | `bifrost-http-0`, PID 77793 | **running**, LISTENING on 8471 |
+| `ai.bifrost.gateway` | launchd | **loaded** (PID 68811) |
+| `ai.bifrost.cache-sweep` | launchd | registered, not running |
+| `ai.bifrost.redis-stack` | launchd | running (PID 1638) |
+| 3 plists | `~/Library/LaunchAgents/` | present |
+| `mahavishnu/bifrost/` | 12 modules | present, **imported by 5 production modules** |
+| `mahavishnu/cli/bifrost_cli.py` | the CLI surface | present, registered at `_main_cli.py:1613` |
+| `config/bifrost/` | README + config template | present, **holds the 198-keyword classifier fallback** |
+| `oneiric/adapters/llm/bifrost.py` | the sibling repo's LLM adapter | present, registered at `oneiric/adapters/bootstrap.py:57` |
+| `mahavishnu/core/health.py` | `_probe_bifrost_state`, `HealthResponse.bifrost` | present, live |
+| `settings/mahavishnu.yaml:111` | live `bifrost:` block | present |
 | 22 test files | `tests/unit/`, `tests/integration/` | present |
-| `ai.bifrost.gateway.plist` | `~/Library/LaunchAgents/` | present, unloaded |
-| `ai.bifrost.cache-sweep.plist` | `~/Library/LaunchAgents/` | present, **loaded and failing** |
-| `ai.bifrost.redis-stack.plist` | `~/Library/LaunchAgents/` | present, loaded, running |
-| `ONEIRIC_BIFROST_*` in `mcp-ctl.sh` | the plist generator | **present — fixed 2026-11-28** |
-| `ONEIRIC_BIFROST_*` in the mahavishnu plist | `com.mcp.mahavishnu.plist` | removed 2026-11-28 |
+| `ONEIRIC_BIFROST_*` in the Mahavishnu plist | `com.mcp.mahavishnu.plist` | removed 2026-11-28 |
+| `ONEIRIC_BIFROST_*` in `mcp-ctl.sh` | `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` | present, **already dropped** by `_RETIRED_ENV_KEYS` (line 121) |
 
-The last row is the one that matters operationally: `resolve()` returns
-`None` when `enabled` is false, so the *absence* of the key is the correct
-state, and `BifrostLLMSettings.enabled` defaults to `False`.
+Three rows change what this plan has to do, and each is expanded in the task
+that owns it:
+
+- **`mahavishnu/bifrost/` is not inert residue.** `pi_pool.py`,
+  `agno_adapter_impl.py`, `cloud_worker.py` and
+  `workers/capabilities/_probes.py` import from it directly, and
+  `_main_cli.py` imports the CLI surface that wraps it. Deleting the package
+  without rewriting those imports breaks five modules at import time.
+- **`oneiric/adapters/llm/bifrost.py` is a sibling repo's registered
+  adapter**, not a file in this repo. It exports `BifrostLLMRouter`,
+  `BifrostLLMSettings`, `RouteKind` and `get_router`, and
+  `mahavishnu/core/health.py` depends on `BifrostLLMSettings` for the
+  `/health.bifrost.*` fields. Task 3's scope in this plan does not reach it.
+- **`config/bifrost/config.template.json` is the only place the fleet's
+  complexity-classifier fallback is written down** — `classifier: decision`
+  plus 198 keywords across the three tiers. Task 9 deletes that file, so the
+  keywords have to be carried into the new module first or the fallback
+  disappears with it.
+
+The absence of `ONEIRIC_BIFROST_*` remains the correct state for the
+services: `BifrostLLMSettings.enabled` defaults to `False`, so `resolve()`
+returns `None` and the Oneiric adapter is never selected.
 
 ### 4.2 The measured failure class the gateway caused
 
@@ -347,17 +379,23 @@ ______________________________________________________________________
 every trace of it from the fleet's configuration.
 
 **Why first:** the corpus capture has an expiry condition — it can only be
-captured while the gateway is serving, and the gateway is already stopped.
-Everything else in this plan depends on the corpus.
+captured while the gateway is serving, and the gateway is serving *now*
+(§4.1: `bifrost-http-0` LISTENING on 8471, `ai.bifrost.gateway` loaded).
+Stopping the gateway is Task 3's job, which is why Task 3 follows the two
+captures rather than preceding them. Everything else in this plan depends
+on the corpus.
 
 **Tasks:** Task 1, Task 2, Task 3.
 
 #### Integration Contract
 
-- **Triggered from**: `mahavishnu bifrost stop` has already run; the
-  remaining surface is reached from `scripts/redis-stack-bifrost.zsh`
-  (launchd job `ai.bifrost.redis-stack`), `~/Library/LaunchAgents/`, and
-  `scripts/regenerate_plan_index.py`.
+- **Triggered from**: the live gateway — `bifrost-http-0` on
+  `127.0.0.1:8471` (PID 77793), supervised by the `ai.bifrost.gateway`
+  launchd job. Task 1 reads `~/.config/bifrost/logs.db` while that process
+  is serving; Task 2 attaches its recording proxy to the same host and
+  port. The remaining surface is reached from
+  `scripts/redis-stack-bifrost.zsh` (launchd job `ai.bifrost.redis-stack`),
+  `~/Library/LaunchAgents/`, and `scripts/regenerate_plan_index.py`.
 - **Returns to / updates**: the corpus lands at
   `docs/fixtures/llm-routing-corpus/` (routing decisions as JSONL; wire
   pairs as JSON + SSE transcripts). The Redis job is re-registered under a
@@ -365,12 +403,16 @@ Everything else in this plan depends on the corpus.
   renamed to match.
 - **Demonstrable by**: `pytest tests/unit/test_routing_corpus.py -v` passes,
   asserting the routing-decision fixture carries the four rule ids and their
-  tier counts; and `launchctl list | grep -c "ai.bifrost"` returns 0.
+  tier counts. The launch-agent assertion
+  (`launchctl list | grep -c "ai.bifrost"` returns 0) is Phase 2's
+  demonstrable criterion, not this one: Task 3 removes the two Bifrost
+  plists, but `ai.bifrost.redis-stack` survives until Task 11 renames it.
 - **Rollback signal**: the corpus fixture is empty or missing a rule id —
   the extraction query is wrong and the window is closing.
 - **Observability added**: a log line `routing.corpus.extracted` carrying
   the row count and the rule histogram, so a later session can tell whether
   the corpus was captured or missed.
+- **Fulfils**: `REQ-ROUTING-001`, `REQ-ROUTING-002`, `REQ-ROUTING-003`.
 
 ______________________________________________________________________
 
@@ -508,6 +550,7 @@ ______________________________________________________________________
 
 - Modify: `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` (already changed — see
   the note below)
+- Modify: `settings/mahavishnu.yaml` (remove the live `bifrost:` block)
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist`,
   `~/Library/LaunchAgents/ai.bifrost.cache-sweep.plist`
 - Test: `tests/unit/test_no_bifrost_config.py`
@@ -516,7 +559,8 @@ ______________________________________________________________________
 
 - Consumes: the launchd job registry; `~/.config/redis-stack-bifrost/`.
 - Produces: no `ONEIRIC_BIFROST_*` key in any service's environment; no
-  `ai.bifrost.*` launch agent except the Redis one, which is renamed.
+  `ai.bifrost.*` launch agent except the Redis one, which is renamed; no
+  `bifrost:` block in `settings/mahavishnu.yaml`.
 
 > **Already done on 2026-11-28** (so this task is the verification and the
 > remainder): `mcp-ctl.sh` no longer emits the Bifrost keys for the
@@ -525,6 +569,32 @@ ______________________________________________________________________
 > `com.mcp.mahavishnu.plist` has been regenerated with exactly six semantic
 > changes — the six Bifrost key removals.
 
+> **Scope added 2026-11-29.** The original scope stopped at the plists, and
+> the live tree is wider than that. Measured against §4.1:
+>
+> - `settings/mahavishnu.yaml:111` still carries a **live** `bifrost:`
+>   block (`route_qwen_code: true`, `ssl_show_warn: true`). The commented
+>   block above it is inert; this one is not.
+> - **`config/bifrost/config.template.json` holds the only copy of the
+>   198-keyword classifier fallback**, and Task 9 deletes that file in
+>   Phase 2 — a phase *before* Task 13 writes the replacement in Phase 3.
+>   The keyword lists have to be carried across that gap, or the fallback is
+>   deleted with its own source and Task 13 has nothing to wrap. The
+>   carry-across is a Phase 0 step, not a Task 3 one.
+> - `oneiric/adapters/llm/bifrost.py` is a **sibling repo's** registered
+>   adapter (`oneiric/adapters/bootstrap.py:57`; exports
+>   `BifrostLLMRouter`, `BifrostLLMSettings`, `RouteKind`, `get_router`).
+>   It is out of this repo's reach and is deleted in the Oneiric repo, under
+>   the `implementation_repo:` declaration on the matching requirement
+>   (Rule 5 of the wire-up contract).
+> - The five production modules that import from `mahavishnu/bifrost/` —
+>   `pools/pi_pool.py`, `engines/agno_adapter_impl.py`,
+>   `workers/cloud_worker.py`, `workers/capabilities/_probes.py`, and
+>   `_main_cli.py` via the CLI surface — have their imports rewritten in the
+>   same change that deletes the package, or they fail at import time.
+> - `mahavishnu/core/health.py` probes the gateway's `/health` and exposes
+>   `HealthResponse.bifrost`; both go with the gateway.
+
 - [ ] **Step 1: Write the failing test**
 
 ```python
@@ -532,12 +602,22 @@ def test_no_fleet_service_declares_a_bifrost_setting() -> None:
     """No MCP server's plist may carry a retired Bifrost key."""
     # scan ~/Library/LaunchAgents/com.mcp.*.plist and the generator's
     # _server_env_lines output; assert no ONEIRIC_BIFROST_* key appears
+
+
+def test_no_bifrost_launch_agent_or_settings_block() -> None:
+    """The gateway's launch agents and settings block are gone."""
+    # assert ai.bifrost.gateway.plist and ai.bifrost.cache-sweep.plist are
+    # absent from ~/Library/LaunchAgents/, and that settings/mahavishnu.yaml
+    # has no live `bifrost:` key
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
-Expected: FAIL — the `ai.bifrost.*` plists are still on disk.
+Expected: FAIL — the `ai.bifrost.*` plists are still on disk and
+`settings/mahavishnu.yaml:111` still carries a live `bifrost:` block. The
+`ONEIRIC_BIFROST_*` half of the first test already passes; it is the
+verification half, not the failing half.
 
 - [ ] **Step 3: Unload and remove the two dead launch agents**
 
@@ -548,6 +628,9 @@ rm -f ~/Library/LaunchAgents/ai.bifrost.gateway.plist \
       ~/Library/LaunchAgents/ai.bifrost.cache-sweep.plist
 ```
 
+The gateway process goes with the bootout: `bifrost-http-0` is launchd's
+child, so the port 8471 listener disappears with the job.
+
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
@@ -556,7 +639,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tests/unit/test_no_bifrost_config.py
+git add tests/unit/test_no_bifrost_config.py settings/mahavishnu.yaml
 git commit -m "test(routing): no fleet service declares a retired Bifrost setting"
 ```
 
@@ -585,6 +668,7 @@ the gateway never arrives — and everything after it depends on it.
   again — the operator file has grown a field `ProviderConfig` cannot model.
 - **Observability added**: a log line `routing.catalogue.loaded` carrying the
   provider count, the fallback chain and the catalogue's source path.
+- **Fulfils**: `REQ-ROUTING-004`, `REQ-ROUTING-005`, `REQ-ROUTING-006`, `REQ-ROUTING-007`.
 
 ______________________________________________________________________
 
@@ -843,6 +927,7 @@ on the request path is touched, so nothing can break.
   module — the inventory missed a consumer.
 - **Observability added**: none. This phase removes code; the observable
   change is the absence of a module.
+- **Fulfils**: `REQ-ROUTING-008`, `REQ-ROUTING-009`, `REQ-ROUTING-010`, `REQ-ROUTING-011`.
 
 ______________________________________________________________________
 
@@ -1047,8 +1132,9 @@ ______________________________________________________________________
 - **Rollback signal**: a routing decision is logged with no resolved model,
   or a `MEDIUM` request comes back on a model the caller did not ask for.
 - **Observability added**: an OTel span `routing.select` carrying the tier,
-  the selected model, the classifier that answered (`jev` or `regex`) and
+  the selected model, the classifier that answered (`jev` or `keyword`) and
   the confidence.
+- **Fulfils**: `REQ-ROUTING-012`, `REQ-ROUTING-013`, `REQ-ROUTING-014`, `REQ-ROUTING-015`.
 
 ______________________________________________________________________
 
@@ -1099,7 +1185,7 @@ git commit -m "feat(oneiric): the routing package resolves tasks and providers f
 
 ______________________________________________________________________
 
-### Task 13: The classifier — a decision model, with the regex fallback
+### Task 13: The classifier — a decision model, with the keyword fallback
 
 **Files:**
 
@@ -1125,21 +1211,53 @@ class TierClassifier(Protocol):
 class TierDecision:
     tier: Tier
     confidence: float
-    source: Literal["jev", "regex"]
+    source: Literal["jev", "keyword"]
 ```
 
 `JevClassifier` uses `TypeSafeModel("jev-latest", provider="typesafe")` with
-an `output_type` of `Literal["SIMPLE", "MEDIUM", "COMPLEX"]`; `RegexClassifier`
-wraps the fleet's existing 98-regex classifier. `classify_tier(prompt, classifier)` tries the decision model and **falls back to the regex
-classifier on any error**, recording `source="regex"`.
+an `output_type` of `Literal["SIMPLE", "MEDIUM", "COMPLEX"]`; `KeywordClassifier`
+matches the fleet's existing **198-keyword** fallback table. `classify_tier(prompt, classifier)` tries the decision model and **falls back to the keyword
+classifier on any error**, recording `source="keyword"`.
+
+> **The fallback table, precisely (corrected 2026-11-29).** The plan said
+> "the fleet's existing 98-regex classifier". There is no such classifier.
+> `config/bifrost/config.template.json` holds
+> `governance.complexity_analyzer_config`, and it says:
+>
+> ```json
+> "complexity_analyzer_config": {
+>   "classifier": "decision",
+>   "decision": {"model": "jev-latest", "provider": "typesafe", "timeout": "1.5s"},
+>   "keywords": {
+>     "complex_keywords": [64 entries],
+>     "medium_keywords": [66 entries],
+>     "simple_keywords": [68 entries]
+>   }
+> }
+> ```
+>
+> So the fleet's classifier is **already a decision model** — the same
+> `jev-latest`-over-typesafe shape this task designs — with a **198-keyword**
+> phrase table as its fallback, not 98 compiled regexes. The entries are
+> example phrases ("add a docstring to this function."), matched as text.
+>
+> Two consequences, both of which the old wording hid:
+>
+> - The fallback table's **only** source is that config template, and Task 9
+>   deletes it in Phase 2 — before Task 13 writes the replacement in Phase
+>   3\. The 198 keywords have to be preserved across that gap (a Phase 0
+>   step), or the fallback is deleted along with its own source.
+> - The decision-model shape is not new work to design; it is a shape the
+>   fleet has already run. Task 13 ports it, with the fallback table
+>   carried along.
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
-async def test_classifier_falls_back_to_regex_when_jev_errors() -> None:
+async def test_classifier_falls_back_to_keyword_when_jev_errors() -> None:
     """A decision-model failure must not fail the request."""
     # stub the Jev classifier to raise, assert classify_tier() returns a
-    # tier with source == "regex"
+    # tier with source == "keyword"
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1164,7 +1282,7 @@ Expected: PASS.
 
 ```bash
 git add oneiric/routing/classifier.py oneiric/pyproject.toml oneiric/tests/routing/test_classifier.py
-git commit -m "feat(oneiric): classify request complexity with a decision model and a regex fallback"
+git commit -m "feat(oneiric): classify request complexity with a decision model and a keyword fallback"
 ```
 
 ______________________________________________________________________
@@ -1302,6 +1420,7 @@ get one configuration authority.
   port with no listener.
 - **Observability added**: a log line `routing.harness.configured` carrying
   the harness, the base URL and the three slot values.
+- **Fulfils**: `REQ-ROUTING-016`, `REQ-ROUTING-017`, `REQ-ROUTING-018`, `REQ-ROUTING-025`, `REQ-ROUTING-026`.
 
 ______________________________________________________________________
 
@@ -1373,7 +1492,10 @@ ______________________________________________________________________
 **Files:**
 
 - Modify: `mahavishnu/workers/registry.py`
-- Modify: `mahavishnu/workers/manager.py` (the `spawn()` model parameter)
+- Modify: `mahavishnu/workers/contract/manager.py` (the `spawn()` model
+  parameter — `DurableWorkerManager` is defined here, not in
+  `mahavishnu/workers/manager.py`, whose nearest method is
+  `spawn_workers()`)
 - Modify: `mahavishnu/terminal/manager.py` (the model-id branch)
 - Delete: the `terminal-ipython` registry entry
 - Test: `tests/unit/test_worker_registry.py`
@@ -1430,7 +1552,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mahavishnu/workers/registry.py mahavishnu/workers/manager.py mahavishnu/terminal/manager.py tests/unit/test_worker_registry.py
+git add mahavishnu/workers/registry.py mahavishnu/workers/contract/manager.py mahavishnu/terminal/manager.py tests/unit/test_worker_registry.py
 git commit -m "feat(workers): terminal-pax takes a resolved model; terminal-ipython is retired"
 ```
 
@@ -1600,7 +1722,7 @@ own default — the catalogue is the one place a default is allowed to live.
 - [ ] **Step 7: Make `settings/models.yaml::default_provider` live, or
   delete it**
 
-`settings/models.yaml:187` sets `default_provider: "minimax"`. It is
+`settings/models.yaml:202` sets `default_provider: "minimax"`. It is
 **parsed** into the settings model (`oneiric/adapters/llm/config.py:214`)
 but **nothing selects on it** — `get_enabled_providers()` iterates
 `fallback_chain` alone (`oneiric/adapters/llm/config.py:238`). This is the
@@ -1738,7 +1860,7 @@ the retired gateway's process gone for good.
 #### Integration Contract
 
 - **Triggered from**: `launchd` job `ai.bodai.gateway`; the harness's base
-  URL; `mahavishnu gateway` CLI.
+  URL; `mahavishnu bifrost` CLI.
 - **Returns to / updates**: the harness's `ANTHROPIC_BASE_URL` and
   `OPENAI_BASE_URL`, pointed at the native gateway; the gateway's own
   routing decisions, logged and spanned.
@@ -1750,6 +1872,7 @@ the retired gateway's process gone for good.
 - **Observability added**: an OTel span per proxied request carrying the
   upstream, the model, the status and the latency; a `routing.gateway.request`
   metric per upstream.
+- **Fulfils**: `REQ-ROUTING-019`, `REQ-ROUTING-020`, `REQ-ROUTING-021`, `REQ-ROUTING-022`, `REQ-ROUTING-023`, `REQ-ROUTING-024`.
 
 ______________________________________________________________________
 
@@ -1990,7 +2113,7 @@ ______________________________________________________________________
 - `oneiric/routing/__init__.py` — `load_catalogue()`
 - `oneiric/routing/catalogue.py` — `ProviderSpec`, `Catalogue`, `AliasMap`
 - `oneiric/routing/resolver.py` — `resolve_model_id`, `resolve_task_model`, `resolve_provider`
-- `oneiric/routing/classifier.py` — `Tier`, `TierDecision`, `TierClassifier`, `JevClassifier`, `RegexClassifier`
+- `oneiric/routing/classifier.py` — `Tier`, `TierDecision`, `TierClassifier`, `JevClassifier`, `KeywordClassifier` (the 198-keyword fallback table, carried from `config/bifrost/config.template.json`)
 - `oneiric/routing/selector.py` — `tier_selector()`
 - `oneiric/routing/chain.py` — `provider_chain()`
 - `oneiric/gateway/{__init__,server,auth,surfaces}.py`
@@ -2000,10 +2123,19 @@ ______________________________________________________________________
 
 **Oneiric — modified**
 
-- `oneiric/adapters/llm/config.py` — `ProviderConfig` fields, case-normalised `task_routing`
+- `oneiric/adapters/llm/config.py` — `ProviderConfig` fields, case-normalised `task_routing`; drop the `"bifrost"` entry
 - `oneiric/adapters/llm/fallback.py` — expose `CircuitBreaker`
 - `oneiric/cli/__init__.py` — register the `gateway` sub-app
 - `oneiric/pyproject.toml` — `artifacts`, the `routing` extra
+
+**Oneiric — deleted** (added 2026-11-29 — the sibling repo's registered
+gateway adapter, which the original scope did not reach)
+
+- `oneiric/adapters/llm/bifrost.py` — `BifrostLLMRouter`, `BifrostLLMSettings`,
+  `RouteKind`, `get_router`
+- `oneiric/adapters/bootstrap.py:57` — the `from .llm.bifrost import BifrostLLMRouter` registration
+- `oneiric/adapters/llm/__init__.py` — the four lazy-export entries
+  (`BifrostLLMRouter`, `BifrostLLMSettings`, `RouteKind`, `get_router`)
 
 **Mahavishnu — created**
 
@@ -2015,11 +2147,29 @@ ______________________________________________________________________
 **Mahavishnu — modified**
 
 - `mahavishnu/workers/registry.py` — `terminal-pax` in, `terminal-ipython` out
-- `mahavishnu/workers/manager.py` — `spawn(model=...)`
+- `mahavishnu/workers/contract/manager.py` — `DurableWorkerManager.spawn(model=...)`
 - `mahavishnu/terminal/manager.py` — the model-id branch
 - `mahavishnu/workers/__init__.py` — lazy `shepherd_backend` import
 - `mahavishnu/core/model_routing.py` — the category → model path
 - `scripts/regenerate_plan_index.py` — done
+
+**Mahavishnu — modified by the Bifrost teardown** (added 2026-11-29 — the
+five modules that import from `mahavishnu/bifrost/`, the health probe, and
+the two settings files; each breaks at import time, or serves a dead
+reference, if it is not rewritten in the same change that deletes the
+package)
+
+- `mahavishnu/pools/pi_pool.py` — `from ..bifrost.gateway import load_secrets_env`, `from ..bifrost.models import VIRTUAL_KEY_ENV`
+- `mahavishnu/engines/agno_adapter_impl.py` — `from ..bifrost.cache_headers import ...`, `from ..bifrost.models import VIRTUAL_KEY_ENV`
+- `mahavishnu/workers/cloud_worker.py` — `from ..bifrost.cache_headers import ...`
+- `mahavishnu/workers/capabilities/_probes.py` — `from mahavishnu.bifrost.models import VIRTUAL_KEY_ENV, VIRTUAL_KEY_HEADER`, `from mahavishnu.bifrost.paths import DEFAULT_BIFROST_PORT`
+- `mahavishnu/_main_cli.py` — drop `from .cli.bifrost_cli import bifrost_app`
+  and its `add_typer(..., name="bifrost")`
+- `mahavishnu/core/health.py` — remove `_probe_bifrost_state` and the
+  `HealthResponse.bifrost` field
+- `settings/mahavishnu.yaml` — remove the live `bifrost:` block (line 111)
+- `settings/models.yaml` — the unread `default_provider` / `fallback_chain`
+  keys (REQ-ROUTING-026)
 
 **Mahavishnu — deleted**
 
@@ -2061,7 +2211,7 @@ ______________________________________________________________________
 | **`count_tokens` is forgotten** | Medium | It has its own test in Task 21. |
 | **`/bin/pax` shadows the real Pax** | Medium | The gate is `requires_tool="pydantic-ai-pax"`, and Task 17 has a test that asserts it. |
 | **Pax's default permission mode is `full`** | Medium | Set the permission mode explicitly before any pilot that executes tools. It has no `--permission-mode` flag — the route is a project `.clai/settings.json`. |
-| **The decision model costs one wire request on the critical path** | Medium | Budget it. The regex classifier is the fallback, and it is the path a Jev outage degrades to. |
+| **The decision model costs one wire request on the critical path** | Medium | Budget it. The keyword table is the fallback, and it is the path a Jev outage degrades to. |
 | **The 768/1024 width conflict lands in the middle of this work** | Medium | Task 19 owns the *declaration*, not the number. The spine's 1024 lands on top when it executes; nothing here has to change the number. |
 | **Two live in-code provider tables still name a retired model** | Medium | Task 18 deletes both and asserts `MiniMax-M2.7` appears nowhere in the fleet's source. |
 | **In-code model *defaults* survive the table sweep, so an operator's YAML edit is silently overridden** | **High** | Task 18 Steps 6–8 sweep the measured literal sites, make `default_provider` live or delete it, and add a fleet-wide guard test that fails when a production module names a model id or provider URL. This is the half of the task that a "two tables" reading would have missed. |
