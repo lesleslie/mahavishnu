@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-10-15
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-06-08
@@ -37,30 +37,35 @@ This ADR pins the rule so the dispatcher, the pool tools (`pool_route_execute`, 
 
 ## Decision
 
-**The ACL is authoritative. The peer model is a hint that is honored only inside the ACL's allowlist.**
+**The ACL is authoritative. The peer model is a hint that is honoured only inside the pin gate — and the operator's policy is a pin gate, not a dispatch restriction.**
 
-Concretely, when a `pool_route_execute` (or equivalent) call has a `user_id`:
+Concretely, when a `pool_route_execute` (or equivalent) call carries a `peer_id` / `project_id` and selects the `PEER_AFFINITY` selector:
 
-1. Resolve the user's ACL. Build the set of pools this user is *permitted* to dispatch to. If the user has no ACL entry, fall back to the project-wide default ACL.
-2. Consult the user's peer model (`user_models.peer_model_suggested_pool`) for a *suggested* pool.
-3. If the suggested pool is in the ACL allowlist, use it as the candidate.
-4. If the suggested pool is *not* in the ACL allowlist (denied, unknown, or simply missing), discard the hint and apply the configured `POOL_ROUTING_STRATEGY` against the ACL-allowlisted pools only.
-5. Emit a trace event (`task.pool_routing.hint_discarded` or `task.pool_routing.hint_applied`) so an operator can see which path was taken.
+1. **ACL gate.** Before the peer model is read at all, the resolver checks the caller's ACL for the `peer_models:read` scope (`mahavishnu/pools/peer_routing.py` — `has_pool_acl_grant`). The default provider denies every peer, so a deployment that wants peer-aware routing must pass an explicit `acl_provider` to `PeerRouteResolver`. Without the grant the resolver returns `None` **without** consulting Session-Buddy.
+2. **Peer hint.** The resolver reads the peer model and resolves the suggested pool.
+3. **Pin gate.** The suggested pool is honoured only if it is in the *pin allowlist* — the pools a caller is allowed to choose. A suggested pool outside the pin allowlist means the hint is discarded and the router falls back to `LEAST_LOADED`.
+4. **Server-side routing is not gated by the operator's policy.** The pin allowlist governs the single-candidate selectors (`AFFINITY`, `PEER_AFFINITY`) — the choices a *caller* makes. It does not restrict which pools the *server* may route to when it chooses on its own.
+5. **A caller-supplied allowlist binds everywhere.** When a caller supplies its own `caller_pool_allowlist`, it is bound by it everywhere, because it said where its tasks may go. Only the operator's policy is pin-only.
+6. Emit a trace event (`task.pool_routing.hint_discarded` or `task.pool_routing.hint_applied`) so an operator can see which path was taken.
 
-The shortcut form `acl_wins := (acl_permits and not peer_suggests_within_acl) -> apply routing_strategy(acl_pools)` is the canonical contract. The dispatcher does **not** check the peer model *after* the ACL — it checks the peer model *within* the ACL. The two are not in conflict by construction.
+**The operator's policy is a pin gate** (2026-11-16). It names the pools a caller may *choose*. It does not restrict where the server routes, because a pool the server chose is not the caller's choice. This correction unblocked the policy: the earlier reading turned it into a de-facto whitelist of every pool the deployment may use, and an ordinary dispatch failed with an authorization error about a pool the caller never asked for.
 
-**Why ACL wins by construction, not by tiebreak:** A tiebreak rule ("if both say something, ACL wins") still requires the dispatcher to read the peer model in cases where it would have been ignored anyway, and it leaves room for a future bug that consults the peer model before the ACL is loaded. The "ACL first, then peer-within-ACL" composition is impossible to misorder: there is no code path where the peer model can cause a denied pool to be selected.
+**Both sides of the comparison resolve to a pool's id.** The operator policy's values are names (a config file cannot hold a per-spawn id), so they resolve to ids; the caller's `pool_affinity` resolves too. A name-based request is never compared verbatim against a resolved id.
+
+**Superseded (2026-11-16) — the shortcut form is no longer the canonical contract.** The earlier rule, `acl_wins := (acl_permits and not peer_suggests_within_acl) -> apply routing_strategy(acl_pools)`, treated the ACL as a pool allowlist that also bounded the router's own choices. The implementation does not do that: `PoolManager.route_task` splits the declared allowlist into a *pin* allowlist (the single-candidate selectors) and a *dispatch* allowlist (`None` for the operator's policy), and the server's own routing is not filtered by the operator's policy. The ACL gate is a read-scope grant, not a pool allowlist. Superseded by the addendum at the end of this document, which this section now folds in.
+
+**Why ACL wins by construction, not by tiebreak:** A tiebreak rule ("if both say something, ACL wins") still requires the dispatcher to read the peer model in cases where it would have been ignored anyway, and it leaves room for a future bug that consults the peer model before the ACL is loaded. The "ACL first, then peer-within-the-pin-gate" composition is impossible to misorder: there is no code path where the peer model can cause a denied pool to be selected.
 
 ## How it composes with the rest of the system
 
 | Surface | Role | Authority level |
 |---------|------|-----------------|
-| `pool_access_control` (ACL) | Security boundary | **Authoritative** |
-| `user_models.peer_model_suggested_pool` (Honcho) | Optimization hint | Advisory, ACL-scoped |
+| ACL `peer_models:read` grant | Security boundary | **Authoritative** |
+| `user_models.peer_model_suggested_pool` (Honcho) | Optimization hint | Advisory, pin-gate-scoped |
 | `POOL_ROUTING_STRATEGY` | Tiebreak between equally-allowed pools | Default when no peer hint |
-| `pool_health` (crashed/overloaded) | Eligibility filter | Hard filter, applied after ACL |
+| `pool_health` (crashed/overloaded) | Eligibility filter | Hard filter, applied after the ACL gate |
 
-Health filtering happens *after* ACL: a pool the user is allowed to use but that is currently unhealthy is dropped, regardless of whether the peer model picked it. The peer model never overrides health either — a `peer_suggested` pool that just crashed is rerouted via the routing strategy, with the trace event `task.pool_routing.hint_discarded(reason=unhealthy)`.
+Health filtering happens *after* the ACL gate: a pool the user is allowed to use but that is currently unhealthy is dropped, regardless of whether the peer model picked it. The peer model never overrides health either — a `peer_suggested` pool that just crashed is rerouted via the routing strategy, with the trace event `task.pool_routing.hint_discarded(reason=unhealthy)`.
 
 ## Consequences
 
@@ -97,7 +102,7 @@ Together, Items 1 and 2 are the implementation; this ADR is the contract they im
 
 - `mahavishnu/pools/manager.py` — `PoolManager.route_task` and `PoolSelector.PEER_AFFINITY`
 - `mahavishnu/mcp/tools/pool_tools.py` — `pool_route_execute` and `pool_execute` MCP tools
-- `mahavishnu/core/access_control.py` — ACL resolution and `pool_access_control` table schema
+- `mahavishnu/pools/peer_routing.py` — ACL resolution (`has_pool_acl_grant`, `PeerRouteResolver`, `DEFAULT_ACL_PROVIDER`)
 - `mahavishnu/docs/ROUTING_GUIDE.md` — operator-facing routing strategy + selector reference
 - Session-Buddy `user_models` table (Phase 1.5) — peer model storage
 - Akosha `source_type` discriminator (Item 1) — `reflection` vs. `user_model` vs. `peer_signal`
@@ -141,7 +146,9 @@ Authorization is enforced inside the manager.
 
 ## Addendum — the gate is a pin gate (2026-11-16)
 
-The first line of the section above says the parameter "is the gate
+*This addendum is folded into the Decision section above; it is retained here as the dated record of the change.*
+
+The first line of the section above says the parameter "is the gate"
 for any selector that resolves to a specific pool (AFFINITY and
 PEER_AFFINITY)". The implementation had drifted from that: the
 queueing re-rank (S-4) and the GPU override also filtered their

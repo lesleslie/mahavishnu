@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-09-06
-last_reviewed: 2026-09-07
+last_reviewed: 2026-11-28
 reviewed_by: "i10-parallel-reviewer (architecture-council lens) 2026-09-07"
 superseded_by:
 blocks_on: []
@@ -25,6 +25,11 @@ related:
 ---
 
 # ADR 0016 scapy-mcp Client-Mode Enrichment Integration
+
+> **Numbering note.** "ADR 0016" is not unique in this store: this document
+> (`0016-scapy-mcp-integration.md`) and `0016-multi-agent-review.md` (the
+> 6-agent review findings) both carry the number 0016. Cite this one by
+> filename.
 
 ## Context
 
@@ -268,11 +273,11 @@ class EnrichmentMetadata(BaseModel):
     )
 ```
 
-The `extra="forbid"` setting is a structural guard against the wire-format regression class (CB-5 / L5 U-Op3): if scapy-mcp adds a new field to its response, Pydantic raises a validation error rather than silently merging it into `FlowEdge`. The runtime guard (regex-based field-name filter, deferred to v3) provides a second layer.
+The `extra="forbid"` setting is a structural guard against the wire-format regression class (CB-5 / L5 U-Op3): if scapy-mcp adds a new field to its response, Pydantic raises a validation error rather than silently merging it into `FlowEdge`. The runtime guard (regex-based field-name filter, deferred to v5+) provides a second layer.
 
-## Deferred to v4+
+## Deferred to v5+
 
-The following items remain open after the v3 revision. They are tracked in `docs/feature-tracking/scapy-mcp-enrichment.md` and the companion review file:
+The following items remain open after the v4 revision. They are tracked in `docs/feature-tracking/scapy-mcp-enrichment.md` and the companion review file:
 
 - **L5 B-Op6 wire-format guard (runtime implementation)**: the regex-based field-name filter over `enrich_batch()` return values is specified in §"Proto contracts" above but the runtime implementation lands with Flowscape Phase 0b (proto codegen). When `proto/flowscape.proto` exists, the runtime guard emits `flowscape.enrichment.wire_format_violation_total` on any hook return value containing a field name matching `(payload|body|raw|bytes_data)` excluding `payload_sha256_prefix`.
 - **L1 B4 wiring-discipline policy amendment for consumer-side aggregation**: the policy at `docs/decisions/mcp-backend-wiring-discipline.md` is scoped to MCP servers only. Consumer-side aggregation (Flowscape calling scapy-mcp) needs an explicit policy amendment to extend coverage. Filed as a `docs/decisions/` follow-up, not an ADR edit.

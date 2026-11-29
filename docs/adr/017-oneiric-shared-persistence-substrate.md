@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-09-14
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-09-14
@@ -155,6 +155,29 @@ in Phases 4-6 of the serverless-readiness plan:
 
 Together these phases implement this ADR; this decision document
 is the contract they implement.
+
+## Amendment (2026-09-14) — Oneiric ships an MCP server
+
+The MCP decomposition design spec
+(`docs/specs/2026-09-14-mcp-decomposition-design.md:508`) requires this
+ADR to record that **Oneiric now ships an MCP server alongside its 54
+built-in adapters**. That server is the "canonical surface" for adapter
+state queries that
+[ADR 013](013-mahavishnu-adapter-tool-boundary.md) §4.7 refers to: the
+Oneiric MCP server exposes the adapter catalog and registry tools
+(`oneiric_list_adapters`, `oneiric_get_adapter`,
+`oneiric_list_adapter_versions`, `oneiric_validate_adapter`,
+`oneiric_get_adapter_health`), so the MCP-tool wrapper layer extends the
+same substrate-ownership principle this ADR states for persistence.
+
+**Telemetry ownership (2026-11-28).** The substrate is the single source
+of truth for telemetry data: `spans_substrate` and `conversations` live in
+Oneiric, and the canonical home for the span substrate is
+`oneiric/adapters/vector/duckdb_hot_store.py` (whose module docstring
+cites this ADR). Components read and write those tables through the
+Oneiric adapter path; no component owns the DDL. This makes the Decision
+above explicit for telemetry — it was already implied by "every state
+read/write path goes through a Oneiric adapter".
 
 ## References
 

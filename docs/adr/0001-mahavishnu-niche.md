@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-09-26
-last_reviewed: 2026-10-15
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-09-26
@@ -11,6 +11,11 @@ topic: mahavishnu-niche
 ---
 
 # ADR 0001: Mahavishnu's Niche — LLM Control Plane + Repo Orchestrator
+
+> **Numbering note.** "ADR 001" is not unique in this store: this document
+> (`0001-mahavishnu-niche.md`) and `001-use-oneiric.md` ("ADR 001: Use
+> Oneiric for Configuration and Logging") both carry the number 001. Cite
+> this one by filename.
 
 ## Status
 
@@ -40,9 +45,9 @@ Without an explicit niche statement, every borrowable feature from these tools b
 - **LLM control plane**: the central dispatcher for LLM-based work across Mahavishnu-managed repos. Routes prompts to pools of workers, retries on transient failures, dispatches via `pool_route_execute`.
 - **Repo orchestrator**: executes work in isolated worktrees (`WorktreeInfo`, `worktree_manager`), coordinates multi-repo workflows, tracks per-repo state.
 - **Multi-engine**: runs Prefect, LlamaIndex, and Agno adapters (`CLAUDE.md` "Production-ready"). Borrowed features must be engine-agnostic — no hardcoded references to a specific engine's runtime class, API surface, or config schema.
-- **Harness-agnostic**: MCP-first (173 tools across 35 profile-gated groups). Works with Claude Code, Session-Buddy, and any MCP-compatible client. Borrowed features must expose themselves via the MCP tool surface, not hardcode one harness's CLI conventions, env vars, or directory layout.
+- **Harness-agnostic**: MCP-first (180 tools across 41 profile-gated groups). Works with Claude Code, Session-Buddy, and any MCP-compatible client. Borrowed features must expose themselves via the MCP tool surface, not hardcode one harness's CLI conventions, env vars, or directory layout.
 - **Bodai event-bus publisher**: publishes workflow lifecycle events to Akosha via `safe_publish(envelope)`. Other Bodai components (Crackerjack, Akosha, Session-Buddy) consume those events.
-- **MCP-first**: 173 tools (146 decorated + 27 inline core) across 35 profile-gated groups. External clients interact via MCP, not CLI.
+- **MCP-first**: 180 tools (27 inline core + 152 profile-gated + `discover_tools`) across 41 profile-gated groups. External clients interact via MCP, not CLI.
 
 ### What Mahavishnu IS NOT
 

@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-09-16
-last_reviewed: 2026-10-18
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on:
   - "docs/adr/013-mahavishnu-adapter-tool-boundary.md"
@@ -20,8 +20,7 @@ topic: mcp-design
 
 ## Status
 
-**Proposed** (2026-09-16) — pending review.
-**Ratified 2026-10-18** — Option C (hybrid) adopted. Per-wrapper-group Phase 1.5 commits per `docs/specs/2026-09-14-mcp-decomposition-design.md` §5. No Phase 2.X consolidation. Re-evaluate in Q1-2027 after Phase 13 / serverless-readiness Phase 8 (EventBridge WAL) produces new telemetry.
+**Ratified 2026-10-18** (filed 2026-09-16) — Option C (hybrid) adopted. Per-wrapper-group Phase 1.5 commits per `docs/specs/2026-09-14-mcp-decomposition-design.md` §5. No Phase 2.X consolidation. Re-evaluate in Q1-2027 after Phase 13 / serverless-readiness Phase 8 (EventBridge WAL) produces new telemetry.
 
 The MCP decomposition spec
 (`docs/specs/2026-09-14-mcp-decomposition-design.md`)
@@ -106,8 +105,8 @@ own process for stateful, in-process domain tools.**
 Rationale in §"Recommendation" below. The hybrid split:
 
 - **Gateway surface (Mahavishnu + `mcp_common.tools.dispatch.register_remote_tools`)**:
-  PyCharm wrappers (`pycharm_search_code_patterns`,
-  `pycharm_find_usages`, etc. — Phase 1.5), `discover_tools`,
+  PyCharm wrappers (`crackerjack_search_code`,
+  `crackerjack_find_usages`, etc. — Phase 1.5), `discover_tools`,
   `health`, trace catalog, and any tool whose implementation is
   itself an HTTP/MCP call to another component. These are the
   "consolidated wrapper" groups already scoped in the decomposition
@@ -241,10 +240,14 @@ KV, semantic indices).
 **Wrapper groups already scoped for Phase 1.5
 (decomposition spec §5 Phase 1.5):**
 
-- PyCharm wrappers (`pycharm_search_code_patterns`,
-  `pycharm_find_usages`, `pycharm_get_ide_diagnostics`,
-  `pycharm_get_symbol_info`, `pycharm_health`) — already stateless
-  in mcp-common's `mcp_common.ide.pycharm_tools` module.
+- PyCharm wrappers (`crackerjack_search_code`,
+  `crackerjack_find_usages`, `crackerjack_get_ide_diagnostics`,
+  `crackerjack_get_symbol_info`, `crackerjack_pycharm_health`) — already
+  stateless in Crackerjack's `crackerjack/mcp/tools/pycharm_tools.py`
+  module. (They are **not** in mcp-common: `mcp_common.ide.pycharm_tools`
+  does not exist, and mcp-common ships no `ide` package. Mahavishnu and
+  Akosha carry their own `pycharm_tools.py`; Akosha serves only
+  `pycharm_health`.)
 - `discover_tools` (meta-tool; already common across all 5).
 - `health` (aggregator pattern; mcp-common already supports it).
 - Trace catalog (read-only; cache can be invalidated per call).
@@ -420,19 +423,19 @@ stateful tools.**
 ```python
 # mahavishnu/mcp/server_core.py — Phase 1.5 wiring
 from mcp_common.tools.dispatch import register_remote_tools
-from mcp_common.ide.pycharm_tools import (
-    pycharm_search_code_patterns,
-    pycharm_find_usages,
-    pycharm_get_ide_diagnostics,
-    pycharm_get_symbol_info,
-    pycharm_health,
+from crackerjack.mcp.tools.pycharm_tools import (
+    crackerjack_search_code,
+    crackerjack_find_usages,
+    crackerjack_get_ide_diagnostics,
+    crackerjack_get_symbol_info,
+    crackerjack_pycharm_health,
 )
 
-# PyCharm wrappers: already stateless in mcp-common
+# PyCharm wrappers: already stateless in Crackerjack
 register_remote_tools(
     server=mcp,
     namespace="akosha",
-    tools=[pycharm_search_code_patterns, pycharm_find_usages, ...],
+    tools=[crackerjack_search_code, crackerjack_find_usages, ...],
 )
 # Same for "crackerjack", "session_buddy" namespaces
 ```
@@ -442,9 +445,12 @@ unchanged. Each keeps its own process, its own port, its own
 `mcp status` command.
 
 **Tool name stability:** agents continue to call
-`mcp__akosha__pycharm_search_code_patterns` — the namespace is
+`mcp__akosha__akosha_search_code_patterns` — the namespace is
 preserved, the underlying implementation may route through Mahavishnu
-after Phase 1.5 lands.
+after Phase 1.5 lands. (Akosha never served a
+`pycharm_search_code_patterns` tool; its code-pattern search is
+`akosha_search_code_patterns`, and the PyCharm wrappers carry the
+`crackerjack_` prefix.)
 
 ### Sequencing
 

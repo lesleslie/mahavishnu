@@ -3,7 +3,7 @@ status: complete
 role: superseded
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-09-09
+last_reviewed: 2026-11-28
 superseded_by: docs/adr/020-bodai-ecosystem-memory-architecture.md
 blocks_on: []
 decision_date: 2025-01-24
@@ -329,4 +329,4 @@ ______________________________________________________________________
 
 **Document Version:** 1.0
 **Last Updated:** 2025-01-24
-**Status:** Accepted - Ready for Implementation
+**Status:** Historical — superseded by [ADR 020](020-bodai-ecosystem-memory-architecture.md) (as of 2026-09-09)

@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-10-15
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-01-29
@@ -11,6 +11,11 @@ topic: oneiric-config
 ---
 
 # ADR 001: Use Oneiric for Configuration and Logging
+
+> **Numbering note.** "ADR 001" is not unique in this store: this document
+> (`001-use-oneiric.md`) and `0001-mahavishnu-niche.md` ("ADR 0001:
+> Mahavishnu's Niche — LLM Control Plane + Repo Orchestrator") both carry
+> the number 001. Cite this one by filename.
 
 ## Status
 

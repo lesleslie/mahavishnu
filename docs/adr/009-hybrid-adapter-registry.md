@@ -3,8 +3,8 @@ status: complete
 role: superseded
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-10-12
-superseded_by: docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md
+last_reviewed: 2026-11-28
+superseded_by: docs/adr/017-oneiric-shared-persistence-substrate.md
 blocks_on: []
 decision_date: 2026-05-13
 topic: adapter-registry
@@ -17,6 +17,20 @@ topic: adapter-registry
 <!-- legacy status: **Accepted** — see YAML frontmatter -->
 
 **Accepted**
+
+**Superseded** on 2026-10-12 by the adapter-registry consolidation to
+Oneiric: the local `HybridAdapterRegistry`, `AdapterDiscoveryEngine`, and
+`AdapterPersistenceLayer` were deleted and every adapter now resolves
+through the Oneiric substrate (commit `db06fc87`). The successor decision
+is [ADR 017](017-oneiric-shared-persistence-substrate.md), which is
+tracked in version control.
+
+**Note on the implementing plan** (2026-11-28): the consolidation plan
+that carried out this supersession,
+`docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md`,
+lives under a `.gitignore`d directory and is therefore **not tracked**. It
+resolves on the author's machine and in the shared checkout, but not in a
+fresh clone. ADR 017 is the reachable successor.
 
 ## Context
 

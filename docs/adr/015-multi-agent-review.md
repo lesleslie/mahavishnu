@@ -3,7 +3,7 @@ status: complete
 role: historical
 kind: decision
 date: 2026-08-23
-last_reviewed: 2026-08-23
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: ["docs/adr/.archive/015-worktree-and-cache-storage-v2.md"]
 decision_date:
@@ -12,6 +12,11 @@ related: ["015-worktree-and-cache-storage", "015-worktree-and-cache-storage-v2"]
 ---
 
 # ADR 015 Multi-Agent Review — Findings
+
+> **Numbering note.** "ADR 015" is not unique in this store: this document
+> (`015-multi-agent-review.md`) and `015-worktree-and-cache-storage-v4.md`
+> ("ADR 015: Worktree and Cache Storage Architecture (Revised v4)") both
+> carry the number 015. Cite this one by filename.
 
 ## Purpose
 

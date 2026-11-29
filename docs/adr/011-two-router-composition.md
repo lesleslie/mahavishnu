@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-10-29
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-04-26
@@ -54,16 +54,18 @@ Neither router imports the other. The composition is implicit: the Task Router s
 
 The MiniMax routing below mirrors `settings/models.yaml` (provider chain: minimax → llama_server). M3 is the primary for the correctness-sensitive categories — minimax's API does not expose a distinct M3-highspeed variant (verified 2026-09-16; that name returns error 2013). The latency-sensitive bucket moved to M3.1-Flash on 2026-10-19. M2.7/M2.7-highspeed are retired (MiniMax closes them to new users 2026-10-19 and retires them 2026-11-18), so the fallback entries now point at M3 / M3.1-Flash.
 
+The `llama_server` provider is `enabled: false` in `settings/models.yaml` since 2026-11-22 — this deployment is cloud-only and no llama.cpp server listens on `:8081`. The *Local Model* column therefore records the **configured** model id (`qwen3-8b-q4_k_m`, every category), not a live fallback.
+
 | TaskCategory | Cloud Model (MiniMax) | Local Model |
 |-------------|-------------|-------------|
-| `CODE_GENERATION`, `CODE_REVIEW`, `DEBUGGING`, `REFACTORING`, `TESTING`, `REASONING`, `ANALYSIS`, `DOCUMENTATION`, `VISION`, `ML_INFERENCE` | `MiniMax-M3` | qwen3.5 (llama_server) |
-| `SWARM`, `QUICK`, `AGENT_LOOP`, `CREATIVE`, `GENERAL` | `MiniMax-M3.1-Flash` | qwen3.5 (llama_server) |
-| `FALLBACK` (any category, when M3 unavailable) | `MiniMax-M3` (identical to the primary — no separate M2.x tier remains; the last resort is the local `llama_server` provider) | qwen3.5 (llama_server) |
-| `FALLBACK_HIGHSPEED` (high-volume, when M3 unavailable) | `MiniMax-M3.1-Flash` | qwen3.5 (llama_server) |
+| `CODE_GENERATION`, `CODE_REVIEW`, `DEBUGGING`, `REFACTORING`, `TESTING`, `REASONING`, `ANALYSIS`, `DOCUMENTATION`, `VISION`, `ML_INFERENCE`, `EMBEDDING` | `MiniMax-M3` | qwen3-8b-q4_k_m (llama_server) |
+| `SWARM`, `QUICK`, `AGENT_LOOP`, `CREATIVE`, `GENERAL` | `MiniMax-M3.1-Flash` | qwen3-8b-q4_k_m (llama_server) |
+| `FALLBACK` (any category, when M3 unavailable) | `MiniMax-M3` (identical to the primary — no separate M2.x tier remains; the last resort is the local `llama_server` provider) | qwen3-8b-q4_k_m (llama_server) |
+| `FALLBACK_HIGHSPEED` (high-volume, when M3 unavailable) | `MiniMax-M3.1-Flash` | qwen3-8b-q4_k_m (llama_server) |
 
 ## Key Constraints
 
-- TaskType is coarse-grained (5 values). TaskCategory is fine-grained (14 values).
+- TaskType is coarse-grained (5 values). TaskCategory is fine-grained (16 values).
 - TaskType is set by the caller. TaskCategory is inferred from the prompt text by regex.
 - The Task Router operates at the Mahavishnu orchestration layer. The Model Router operates inside worker implementations.
 - Adding a new engine (e.g., Temporal) requires updating the Task Router only. Adding a new model requires updating the Model Router only.

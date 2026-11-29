@@ -3,8 +3,8 @@ status: complete
 role: superseded
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-10-12
-superseded_by: docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md
+last_reviewed: 2026-11-28
+superseded_by: docs/adr/017-oneiric-shared-persistence-substrate.md
 blocks_on: []
 decision_date: 2026-06-03
 topic: adapter-tool-boundary
@@ -18,7 +18,9 @@ topic: adapter-tool-boundary
 
 **Accepted** on 2026-09-09 (ratified retroactively after SLA expiry; rationale below).
 
-The 2026-06-03 proposal recommended **Option B** ("document the boundary, keep both"). The maintainer follow-up SLA was 2026-06-17; no objection was raised during that window or afterwards. The de facto boundary has held in practice for the intervening three months: the adapter-registry MCP tool namespace is used for catalog/state queries (per the agent catalog and ADR-015 v4 storage story), while `mcp__mahavishnu__adapter_list` / `adapter_metadata` continue to serve orchestration-time queries against the live `HybridAdapterRegistry` in-process. The four Open Questions in the proposal are noted as low-impact:
+**Reversed on 2026-09-14** — Option C ("remove Mahavishnu's surface") was adopted, and Mahavishnu's `adapter_list` / `adapter_metadata` MCP tools were removed on 2026-10-12. See *Amendment (2026-09-14) — Reversal: Option C adopted* at the end of this document. The successor decision is [ADR 017](017-oneiric-shared-persistence-substrate.md).
+
+The 2026-06-03 proposal recommended **Option B** ("document the boundary, keep both"). The maintainer follow-up SLA was 2026-06-17; no objection was raised during that window or afterwards. The de facto boundary has held in practice for the intervening three months: the adapter-registry MCP tool namespace is used for catalog/state queries (per the agent catalog and ADR-015 v4 storage story), while `mcp__mahavishnu__adapter_list` / `adapter_metadata` served orchestration-time queries against the live `HybridAdapterRegistry` in-process. (Both sides of that boundary were subsequently removed — see the reversal below.) The four Open Questions in the proposal are noted as low-impact:
 
 1. **External consumers** — none surfaced; the only known callers are internal CLI, compatibility contract checks, and the agent catalog.
 2. **Deprecation timeline** — no deprecation needed under Option B (both surfaces remain).
@@ -159,7 +161,7 @@ If Option C is later adopted (remove):
 
 ## Decision Review
 
-**Status: Proposed, awaiting maintainer review.**
+**Status: Accepted** (ratified 2026-09-09). **Reversed 2026-09-14** to Option C — see the *Amendment (2026-09-14) — Reversal* section at the end of this document.
 
 - **Reviewer:** the project maintainer(s) of Mahavishnu.
 - **SLA:** maintainer follow-up within 14 days of the proposal date. If there is no objection, the ADR moves to **Accepted**; if objections are raised, the proposal is revised or moved to **Rejected** with rationale recorded in the *Open Questions* section above.
@@ -195,6 +197,48 @@ The two surfaces (Mahavishnu's `adapter_list` / `adapter_metadata`
   continue to coexist under Option B. The Oneiric layer is additive
   infrastructure, not a replacement.
 
-See ADR 017 (proposed, `docs/adr/017-oneiric-shared-persistence-substrate.md`)
+See ADR 017 (accepted 2026-09-14, `docs/adr/017-oneiric-shared-persistence-substrate.md`)
 for the cross-substrate persistence architecture this amendment
 anticipates.
+
+## Amendment (2026-09-14) — Reversal: Option C adopted
+
+**This section overturns the 2026-09-14 amendment above.** The MCP
+decomposition design spec
+(`docs/specs/2026-09-14-mcp-decomposition-design.md:506`, §4.7 "ADR
+cross-references") states:
+
+> **ADR 013 (active) — REVERSAL.** … This spec **overturns** that
+> amendment and adopts Option C … **The amended ADR-013 must record this
+> reversal explicitly with date and rationale**; this spec is the contract
+> for that amendment.
+
+This section is that record.
+
+**Decision (2026-09-14): Option C is adopted** — Mahavishnu's
+`adapter_list` and `adapter_metadata` MCP tools are removed. The Oneiric
+MCP server's `oneiric_list_adapters` / `oneiric_get_adapter` become the
+single adapter-catalog surface.
+
+**Rationale:** Oneiric regaining an MCP server removed the original
+justification for the Option B framing. With Oneiric's MCP server as the
+canonical surface — the branch this ADR's own "if Option C is later
+adopted" section already anticipated — keeping Mahavishnu's adapter tools
+creates duplication, not boundary clarity.
+
+**Implemented (2026-10-12):** commit `db06fc87` deleted
+`mahavishnu/mcp/tools/adapter_registry_tools.py` (7 tools),
+`mahavishnu/core/adapter_registry.py` (`HybridAdapterRegistry`),
+`mahavishnu/core/adapter_discovery.py` (`AdapterDiscoveryEngine`), and
+`mahavishnu/core/adapter_persistence.py`. `adapter_list` and
+`adapter_metadata` have no entries in `mahavishnu/mcp/tool_versions.py`
+and appear in neither the live server nor the checked-in surface snapshot
+`tests/fixtures/mcp_surface/tools_list.json`.
+
+**Note on the implementing plan (2026-11-28):** the consolidation plan
+that landed this change,
+`docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md`,
+sits under a `.gitignore`d directory and is therefore **not tracked** in
+version control. It resolves on the author's machine and in the shared
+checkout, but not in a fresh clone. The tracked successor decision is
+[ADR 017](017-oneiric-shared-persistence-substrate.md).

@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-07-16
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/adr/017-oneiric-shared-persistence-substrate.md
 blocks_on: []
 decision_date: 2026-06-18
 topic: adapter-security
@@ -17,6 +17,27 @@ topic: adapter-security
 <!-- legacy status: **Accepted** — see YAML frontmatter -->
 
 **Accepted**
+
+**Superseded** on 2026-11-28 by
+[ADR 017](017-oneiric-shared-persistence-substrate.md) — Oneiric is the
+single persistence substrate for the fleet, and Mahavishnu no longer owns
+an adapter-discovery surface of its own.
+
+**The subsystem this ADR specifies was never implemented in Mahavishnu.**
+`HybridAdapterRegistry` and `AdapterDiscoveryEngine` were removed on
+2026-10-12 when the adapter registry consolidated into Oneiric (commit
+`db06fc87`, which deleted `mahavishnu/core/adapter_registry.py`,
+`mahavishnu/core/adapter_discovery.py`, and
+`mahavishnu/core/adapter_persistence.py`). The classes prescribed below
+therefore describe a design that never shipped. The only surviving
+artifacts are the orphaned configuration fields `allowlist_patterns`,
+`verify_signatures`, and `reject_unsigned` in `AdapterRegistryConfig`
+(`mahavishnu/core/config.py:2072`, `:2079`, `:2083`), which no runtime
+code reads.
+
+**The decision below is retained as a historical design intent** for
+adapter security on the Oneiric substrate. It is not a description of
+current behaviour, and it must not be cited as one.
 
 ## Context
 
@@ -291,6 +312,10 @@ export MAHAVISHNU_ONEIRIC_TLS_KEY="/secure/path/to/tls.key"
   **Mitigation:** Configuration validation at startup
 
 ## Implementation Checklist
+
+> **None of this shipped.** The boxes below record the plan as written in
+> 2026-06; no layer they describe was ever implemented in Mahavishnu. See
+> the Status section above.
 
 - [x] Allowlist pattern validation in discovery engine
 - [x] Authorization levels in AdapterMetadata

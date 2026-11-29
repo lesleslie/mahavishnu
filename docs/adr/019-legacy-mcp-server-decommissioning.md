@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-10-17
-last_reviewed: 2026-10-17
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 related:
@@ -67,9 +67,12 @@ The substrate consolidation left the legacy standalone MCP server
 component without a fleet-level role to play. The MCP decomposition
 left its public surface mostly retired. The adapter-tool-boundary ADR
 (`docs/adr/013-mahavishnu-adapter-tool-boundary.md`) had already
-established that the legacy server's `mcp__*` namespace was the
-canonical surface for catalog/state queries, but in practice the
-Oneiric substrate (`mcp__oneiric__*`) has subsumed those concerns.
+established that the adapter catalog's canonical surface is the Oneiric
+adapter registry (`mcp__oneiric__*`), not a Mahavishnu-owned one — and
+its 2026-09-14 reversal removed Mahavishnu's own `adapter_list` /
+`adapter_metadata` tools outright. That ADR never concerned the legacy
+server's `mcp__*` namespace, and the Oneiric substrate has since
+subsumed the catalog/state concerns it left behind.
 
 ## Decision
 
@@ -122,10 +125,11 @@ across the two scopes.
 - Any downstream consumer that depended on the legacy client surface
   via mahavishnu's internal client surface must use `mcp_client`
   instead. Migration path is documented in commit `de1a383b`.
-- The `mahavishnu/CLAUDE.md` ecosystem table still lists the legacy
-  standalone MCP server component; the description there has been
-  stale since the v4 substrate consolidation (2026-09-27). Don't trust
-  the port/role table for that component.
+- There is **no** ecosystem-table row for the legacy standalone MCP
+  server component to distrust: `mahavishnu/CLAUDE.md` does not exist,
+  and the repository's ecosystem table in `CLAUDE.md` carries no entry
+  for it. Older agent files and archived specs may still name it; those
+  are leftovers, not live declarations.
 - The archived auth standardization spec
   (`docs/specs/.archive/2026-04-27-bodai-auth-standardization-design.md`)
   mentions the legacy standalone MCP server component in §10.1
@@ -145,8 +149,9 @@ across the two scopes.
   12-phase decomposition plan. Phases 1, 4, 6, 8 effectively
   shipped during Wave-2 cleanup.
 - `docs/adr/013-mahavishnu-adapter-tool-boundary.md` —
-  precursor ADR that established the tool boundary. ADR 019
-  formalizes the retirement.
+  precursor ADR that established the adapter-tool boundary (and was
+  reversed to Option C on 2026-09-14). ADR 019 formalizes the
+  retirement.
 - `docs/specs/2026-09-27-shared-bodai-substrate-design.md` —
   substrate spec; `partially_superseded_by` chain documents the
   Oneiric substrate rollout that subsumed the legacy server's role.

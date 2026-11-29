@@ -3,7 +3,7 @@ status: complete
 role: historical
 kind: decision
 date: 2026-09-06
-last_reviewed: 2026-09-06
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-09-06
@@ -14,6 +14,11 @@ related:
 ---
 
 # ADR 0016 Multi-Agent Review — Findings
+
+> **Numbering note.** "ADR 0016" is not unique in this store: this document
+> (`0016-multi-agent-review.md`) and `0016-scapy-mcp-integration.md` ("ADR
+> 0016 scapy-mcp Client-Mode Enrichment Integration") both carry that
+> number. Cite this one by filename.
 
 ## Purpose
 
@@ -100,11 +105,11 @@ ______________________________________________________________________
 - **L3 B4**: `MCPServerSettings.model_config_section()` is a phantom API
 - **L3 B5**: `oneiric.config.load_app_settings` is a phantom reference
 - **L6 B1**: `blocks_on` typo + saga-coordinator misreference
-- **L6 B3**: Hardcoded timeout default repeats ADR 015 BLOCKER B10 (5-different-defaults-in-5-files) pattern
+- **L6 B3**: Hardcoded timeout default repeats ADR 015-multi-agent-review BLOCKER B10 (5-different-defaults-in-5-files) pattern
 
 ### Operational readiness (L5)
 
-- **L5 B-Op1**: No SLO targets — directly mirrors ADR 015 BLOCKER B11
+- **L5 B-Op1**: No SLO targets — directly mirrors ADR 015-multi-agent-review BLOCKER B11
 - **L5 B-Op2**: Rollback threshold is unobservable (no FP rate metric); 50ms rollback value unjustified
 - **L5 B-Op3**: Only 1 of 4 mandatory feed observability metrics defined (matches L1 B1)
 - **L5 B-Op4**: `flowscape doctor --enrichment` output envelope undefined

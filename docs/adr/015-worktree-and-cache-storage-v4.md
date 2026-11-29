@@ -3,10 +3,10 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-08-23
-last_reviewed: 2026-10-13
+last_reviewed: 2026-11-28
 supersedes: ["015-worktree-and-cache-storage", "015-worktree-and-cache-storage-v2", "015-worktree-and-cache-storage-v3"]
 blocks_on: []
-decision_date:
+decision_date: 2026-09-09
 topic: storage-consolidation
 related:
   - "015-multi-agent-review"
@@ -20,9 +20,16 @@ related:
 
 # ADR 015: Worktree and Cache Storage Architecture (Revised v4)
 
+> **Numbering note.** "ADR 015" is not unique in this store: this document
+> (`015-worktree-and-cache-storage-v4.md`) and `015-multi-agent-review.md`
+> (the 9-agent review findings) both carry the number 015. Cite this one by
+> filename.
+
 ## Status
 
-**Proposed v4** — supersedes v1, v2, v3. v4 incorporates the final-pass review findings (2 fresh-lens reviewers) that exposed blockers rounds 1 and 2 missed. The strategic direction from v1 is preserved; the corrections are localized to type definitions, missing symbols, and Phase 4 risk.
+**Accepted** — supersedes v1, v2, v3. v4 incorporates the final-pass review findings (2 fresh-lens reviewers) that exposed blockers rounds 1 and 2 missed. The strategic direction from v1 is preserved; the corrections are localized to type definitions, missing symbols, and Phase 4 risk.
+
+**Supersedes:** ADR 006 (`006-simplify-storage-architecture.md`) and ADR 008 (`008-zero-downtime-migration.md`), recorded 2026-09-09. v4 is also the dependency ADR 016 (`016-phase-4-streaming-tar-evolution.md`) was blocked on.
 
 **Date:** 2026-08-23
 

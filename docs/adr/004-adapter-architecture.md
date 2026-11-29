@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-07-16
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 decision_date: 2026-01-29
@@ -20,7 +20,17 @@ topic: adapter-architecture
 
 ## Context
 
-Mahavishnu needs to support multiple orchestration engines (Airflow, CrewAI, LangGraph, Agno) with a unified interface. Each engine has different capabilities, APIs, and operational models.
+Mahavishnu needs to support multiple orchestration engines with a unified interface. Each engine has different capabilities, APIs, and operational models.
+
+**The engine set as shipped (2026-11-28):** the adapters that are actually
+wired are Prefect, LlamaIndex, Agno, and Hatchet
+(`mahavishnu/core/bootstrap.py:_import_adapter_class`). **Airflow, CrewAI,
+and LangGraph are not implemented.** The example adapters below for CrewAI
+and LangGraph are illustrative design sketches that were never turned into
+code, and the rollout plan's Phase 2/3/4 checklist items for them were
+never executed. LangGraph is additionally blocked by
+`docs/decisions/2026-09-25-langgraph-as-engine-adapter.md`
+("DO NOT IMPLEMENT"), which rejected it as a Bodai engine adapter.
 
 ### Requirements
 
@@ -182,6 +192,10 @@ class OrchestratorAdapter(ABC):
 ```
 
 ### Example Adapter: CrewAI
+
+> **Illustrative only — never implemented.** No `CrewAIAdapter` exists in
+> `mahavishnu/`. The sketch below shows how an engine-specific adapter
+> would extend `OrchestratorAdapter`.
 
 ```python
 from crewai import Crew, Agent, Task
@@ -447,6 +461,11 @@ class CrewAIAdapter(OrchestratorAdapter):
 ```
 
 ### Example Adapter: LangGraph
+
+> **Illustrative only — never implemented, and explicitly blocked.** No
+> `LangGraphAdapter` exists in `mahavishnu/`, and
+> `docs/decisions/2026-09-25-langgraph-as-engine-adapter.md` records the
+> decision "DO NOT IMPLEMENT" for LangGraph as a Bodai engine adapter.
 
 ```python
 from langgraph.graph import StateGraph
@@ -722,6 +741,12 @@ class LangGraphAdapter(OrchestratorAdapter):
   **Mitigation:** Comprehensive integration tests, strict interface compliance
 
 ## Implementation
+
+> **Plan status (2026-11-28):** Phases 2, 3, and the Airflow half of
+> Phase 4 were **never executed** — there is no `CrewAIAdapter`, no
+> `LangGraphAdapter`, and no `AirflowAdapter` in `mahavishnu/`. The
+> shipped adapters are Prefect, LlamaIndex, Agno, and Hatchet. The
+> checklist below is retained as the original plan of record.
 
 ### Phase 1: Base Adapter (Week 1, Day 5)
 
