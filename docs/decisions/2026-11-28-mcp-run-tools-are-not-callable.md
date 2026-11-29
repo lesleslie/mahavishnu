@@ -11,12 +11,15 @@ title: "The crackerjack MCP run-tools cannot run anything; prose must name the C
 
 # The MCP Run-Tools Cannot Run Anything
 
+> **Partly superseded on 2026-11-28.** The run tools now run — see
+> [Status](#status). The title records the decision as it was made.
+
 ## Context
 
 An agent file that tells a model how to run the quality gates is only
 useful if the thing it names actually runs. Two tools the markdown estate
 named were checked against the live servers on 2026-11-28, and neither one
-runs.
+ran.
 
 **1. `mcp__crackerjack__crackerjack_run` is not served at all.** The
 crackerjack server exposes 53 tools; the name is not among them, and it is
@@ -40,8 +43,7 @@ would get a green-looking MCP call carrying a failure.
 
 **3. The working path is the CLI.** `crackerjack run -v -f` (fast hooks),
 `-v` (fast + comprehensive) and `-v -t` (plus tests) all run. The repo's own
-merge gate invokes the CLI: `CRACKERJACK_INVOCATION = "crackerjack run -v
--f "` in `mahavishnu/core/merge_to_main.py`.
+merge gate invokes the CLI: `CRACKERJACK_INVOCATION = "crackerjack run -v -f "` in `mahavishnu/core/merge_to_main.py`.
 
 **4. The Mermaid MCP server was uninstalled on 2026-09-09** — recorded in
 `docs/diagrams/DIAGRAM_REGENERATION.md`, which names mermaid-cli as the
@@ -67,12 +69,20 @@ treated as a failure.**
 The MCP envelope's error flag is not the signal. The payload is. A caller
 that reads only the envelope will believe a stub succeeded.
 
-**3. `crackerjack_run_stage` is not a rename target.**
+**3. `crackerjack_run_stage` was not a rename target; as of 2026-11-28 it
+runs.**
 
-Any prose that pointed at `crackerjack_run` points at the CLI instead.
-`crackerjack_run_stage` stays until the Phase 3 runtime replaces the stub
-with a real implementation — at which point it becomes a candidate, and
-this decision is revisited.
+Before 2026-11-28 the tool returned a literal failure payload and
+`crackerjack_execute` orphaned its job id, so neither could be a rename
+target for `crackerjack_run`: renaming to a stub would have been worse
+than the stale reference it replaced. Both were fixed the same day (see
+[Status](#status)) — the cause was the uninitialised server context, not
+the tools.
+
+The run tools are now a working MCP path over the same gates, so prose
+*may* name them. Rule 1 still makes the CLI the gate path, because the
+merge gate invokes the CLI and a document that says "run the gates"
+should name the command the gate actually runs.
 
 **4. Mermaid work validates; it does not promise rendering.**
 
@@ -109,13 +119,20 @@ estate now name the CLI (`crackerjack run -v -t`), a live MCP tool
 (`crackerjack_get_stage_status`), or the mermaid validator. Rule 5 is
 implemented for the markdown estate.
 
-Two things are **not** done, and both are in the crackerjack repository:
+**Superseded in part, 2026-11-28.** Both crackerjack-repo items below
+were fixed in the crackerjack repository the same day; the decision's
+rules stand, but the "not done" list is empty.
 
-- `crackerjack_run_stage` still returns the Phase 2 stub, and
-  `crackerjack_execute` still orphans its job id. Until one of them works,
-  the MCP path for running the gates stays unusable.
-- The `crackerjack` wheel does not ship `crackerjack/bin/`, so
-  `crackerjack docs check-mermaid` fails from a site-packages install with
-  `FileNotFoundError: validate-mermaid.mjs not found`. It works from a
-  source checkout. The file is present in the repository at
-  `crackerjack/bin/validate-mermaid.mjs`; it is simply not packaged.
+- `crackerjack_run_stage` now runs the stage it names and returns a job
+  id; `crackerjack_execute` no longer orphans its job id. The cause of
+  the orphan was not the tools: `MCPServerContext.initialize()` was
+  never called, so the progress directory was never created and every
+  progress write failed inside a swallowed `except`. The server now owns
+  its context through a FastMCP lifespan. See
+  `crackerjack/docs/decisions/2026-11-28-mcp-run-path-runs.md`.
+- The `crackerjack` wheel now ships `crackerjack/bin/` and
+  `crackerjack/data/`, so `crackerjack docs check-mermaid` works from a
+  site-packages install. The release is still the operator's.
+
+Rule 1 still holds: prose names the **CLI** for running the gates. The
+MCP run tools are an additional path over MCP, not the gate.
