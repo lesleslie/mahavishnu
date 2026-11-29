@@ -161,7 +161,7 @@ incorrect "retired" claim. Correct them and record the registry-derived rule.
 ## 6. Verification
 
 1. `pytest tests/unit/cli/test_spawn_allowlist.py tests/unit/pools/ -q`
-2. `pytest tests/unit/mcp/test_pool_tools.py tests/unit/test_mcp_pool_tools.py -q`
+2. `pytest tests/unit/test_mcp_pool_tools.py -q`
 3. `pyscn analyze --config .pyscn.toml --select complexity --min-complexity 16`
 4. `ty check` on every touched file.
 5. A live dispatch naming a registered pool returns that pool's id.

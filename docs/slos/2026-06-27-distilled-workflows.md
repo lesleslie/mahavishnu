@@ -19,7 +19,7 @@ pipeline and the publish surface.
 | Objective | `>= 95%` over rolling 30 days |
 | Burn-rate alert | `5%` of budget consumed in `1h` |
 | Page after | `30m` of sustained breach |
-| Runbook | `docs/runbooks/distill-failures.md` (TODO) |
+| Runbook | `distill-failures.md` (TODO — never written) |
 
 ### SLO 2 — Publish latency
 
@@ -29,7 +29,7 @@ pipeline and the publish surface.
 | Objective | `<= 30 s` (p95, end-to-end from distill start to ULID-assigned publish) over rolling 30 days |
 | Burn-rate alert | `10%` of budget consumed in `1h` |
 | Page after | `30m` of sustained breach |
-| Runbook | `docs/runbooks/distill-publish-latency.md` (TODO) |
+| Runbook | `distill-publish-latency.md` (TODO — never written) |
 
 ### SLO 3 — Source-purity rejection rate
 
@@ -39,7 +39,7 @@ pipeline and the publish surface.
 | Objective | Track-only (no hard SLO target — baseline informs thresholds) |
 | Burn-rate alert | Sudden `3x` deviation from rolling 7-day baseline |
 | Page after | `2h` of sustained anomaly |
-| Runbook | `docs/runbooks/distill-source-purity.md` (TODO) |
+| Runbook | `distill-source-purity.md` (TODO — never written) |
 
 > Rationale for "track-only": a high rejection rate is **good** (we are
 > catching impurities before publish). A low rate is **bad** if a

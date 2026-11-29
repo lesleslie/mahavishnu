@@ -165,5 +165,5 @@ implemented at `crackerjack/tools/ty_ratchet.py`.
   sources of `invalid-argument-type` in tests. Replace with real
   dataclass instances or `t.cast("X", ...)` at the boundary.
 
-See `docs/plans/2026-06-27-ty-cleanup-and-ai-fix.md` for the full
-audit trail.
+See the Crackerjack repository's *ty-ratchet-cleanup* plan (2026-06-29)
+for the full audit trail.

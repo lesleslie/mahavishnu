@@ -57,11 +57,11 @@ The previous rename plan (`legacy_integration.py` → `adapter_learning.py`) cle
 
 All three files contain only tests for symbols being deleted in Phase 1; no test cases survive:
 
-- `git rm tests/integration/legacy_mcp_client_test.py` — 286 lines, all `LegacyMCPClient` / `LegacyMCPConfig` tests
-- `git rm tests/integration/legacy_mcp_adapter_learner_test.py` — 204 lines, all `LegacyMCPAdapterLearner` tests
-- `git rm tests/integration/test_aio_thread_leak_regression.py` — regression test specifically for the now-deleted `LegacyAdapterLearner`; even its docstring names the regression target
+- `git rm crackerjack/tests/integration/legacy_mcp_client_test.py` — 286 lines, all `LegacyMCPClient` / `LegacyMCPConfig` tests
+- `git rm crackerjack/tests/integration/legacy_mcp_adapter_learner_test.py` — 204 lines, all `LegacyMCPAdapterLearner` tests
+- `git rm crackerjack/tests/integration/test_aio_thread_leak_regression.py` — regression test specifically for the now-deleted `LegacyAdapterLearner`; even its docstring names the regression target
 
-### Phase 3 — trim `tests/integration/test_adapter_learning.py`
+### Phase 3 — trim `crackerjack/tests/integration/test_adapter_learning.py`
 
 The file has ~250 lines of dead tests that pass via `import crackerjack.integration.legacy_integration as mod` (a module that no longer exists). They fail at collection time, blocking the alive tests from being collected.
 
@@ -100,11 +100,11 @@ This is a low-stakes metadata update so future readers see the work is done. The
 | `crackerjack/config/settings.py` | remove `LegacyMCPSettings` class (+ clean up `OneiricMCPConfig` import if now unused) |
 | `crackerjack/sop/persisters.py` | remove `LegacySOPPersister` class |
 | `crackerjack/sop/__init__.py` | remove `LegacySOPPersister` from imports + `__all__` |
-| `tests/integration/legacy_mcp_client_test.py` | **delete** |
-| `tests/integration/legacy_mcp_adapter_learner_test.py` | **delete** |
-| `tests/integration/test_aio_thread_leak_regression.py` | **delete** |
-| `tests/integration/test_adapter_learning.py` | trim ~250 lines of dead tests; lift alive `test_sqlite_backend_explicit` test |
-| `tests/unit/test_sop_evolution.py` | drop `TestLegacySOPPersister` class + import |
+| `crackerjack/tests/integration/legacy_mcp_client_test.py` | **delete** |
+| `crackerjack/tests/integration/legacy_mcp_adapter_learner_test.py` | **delete** |
+| `crackerjack/tests/integration/test_aio_thread_leak_regression.py` | **delete** |
+| `crackerjack/tests/integration/test_adapter_learning.py` | trim ~250 lines of dead tests; lift alive `test_sqlite_backend_explicit` test |
+| `crackerjack/tests/unit/test_sop_evolution.py` | drop `TestLegacySOPPersister` class + import |
 | `crackerjack/docs/followups/2026-09-14-delete-storage-mcp-client-after-decomposition.md` | update `status` to `complete`, `last_reviewed` to today |
 
 ## Verification
@@ -131,9 +131,9 @@ This is a low-stakes metadata update so future readers see the work is done. The
 
    ```bash
    cd ~/Projects/crackerjack && .venv/bin/pytest \
-     tests/integration/test_adapter_learning.py \
-     tests/unit/core/test_adapter_learning_integration.py \
-     tests/unit/test_sop_evolution.py \
+     crackerjack/tests/integration/test_adapter_learning.py \
+     crackerjack/tests/unit/core/test_adapter_learning_integration.py \
+     crackerjack/tests/unit/test_sop_evolution.py \
      --no-cov -v
    ```
 

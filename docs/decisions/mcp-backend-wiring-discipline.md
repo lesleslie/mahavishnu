@@ -100,13 +100,19 @@ Replace "registered tool count" with "working tool count" in dashboards, READMEs
 
 ## Status
 
-Active. Implementing in Akosha first (Wave 5 of `docs/specs/2026-09-05-akosha-hardening-design.md`), then rolling out to the other Bodai MCP servers in subsequent hardening waves.
+Active. Implementing in Akosha first (Wave 5 of the Akosha hardening design — a
+spec that was planned and never written; no `docs/specs/2026-09-05-akosha-hardening-design.md`
+exists in this repository), then rolling out to the other Bodai MCP servers in
+subsequent hardening waves.
 
 ## Cross-references
 
 - `wire-up-contract.md` — sibling decision at plan-time; this doc extends to runtime.
 - `bodai-observability-pattern.md` — observability surface for cross-component monitoring.
-- `docs/specs/2026-09-05-akosha-hardening-design.md` — first implementation wave.
+- the Akosha hardening design — first implementation wave. **Never written**: the
+  spec named in the original draft of this decision
+  (`docs/specs/2026-09-05-akosha-hardening-design.md`) does not exist, in this
+  repository or in the archive.
 - `~/.claude/projects/<mahavishnu-project>/memory/mcp-surface-health-illusion.md` — the failure pattern that motivated this rule.
 
 ## Implementation checklist

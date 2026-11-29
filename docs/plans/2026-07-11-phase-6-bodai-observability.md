@@ -205,12 +205,24 @@ ______________________________________________________________________
 
 - **Task 6.4.4:** Delete `.claude/hooks/mahavishnu-activity-stream.py`. Move its tests to a `@pytest.mark.skip(reason="Phase 5 hook removed in Phase 6; see bodai-activity-* tests")` decorator — or, better, delete the test file and remove it from the integration suite.
 
-- **Task 6.4.5:** Tests for the new hooks at `tests/integration/test_bodai_activity_subscriber.py`. Cover: SessionStart spawns the detached task and writes state file; PostToolUse reads queue and emits summaries; SessionEnd cleans up; EventBridge transient-error reconnects.
+- **Task 6.4.5:** Tests for the new hooks. **Delivered under a different name**: the
+  file named here (`test_bodai_activity_subscriber.py`) was never
+  created; the PostToolUse coverage landed as
+  `tests/integration/test_bodai_activity_hooks.py`. Cover: SessionStart spawns the
+  detached task and writes state file; PostToolUse reads queue and emits summaries;
+  SessionEnd cleans up; EventBridge transient-error reconnects.
 
 **Exit criteria:**
 
-- `pytest tests/integration/test_bodai_activity_subscriber.py -v -m integration` — all tests pass
-- `pytest tests/integration/test_websocket_subscriber.py -v -m integration` — SKIPPED (Phase 5 file removed; tests need migration or removal)
+- `pytest tests/integration/test_bodai_activity_hooks.py -v -m integration` — all
+  tests pass (the file the plan named was never created; this is the one that
+  carries the PostToolUse coverage)
+- the `test_websocket_subscriber.py` integration test — the
+  file was **deleted** in `788380eaf` ("close Phase 6"), which removed the
+  per-component WebSocket subscriber along with its Phase 5 tests. The
+  cross-service broadcast is covered instead by
+  `tests/integration/test_cross_service_websocket.py` and
+  `tests/integration/test_websocket_integration.py`.
 - `find . -name '*activity-stream*' -not -path './.git/*'` returns zero files — the
   Phase 5 hook is deleted and the Bodai hook is the only activity subscriber
   (`.claude/hooks/bodai-activity-subscriber.py` and
@@ -311,7 +323,7 @@ ______________________________________________________________________
 | 6.1 | `test_bodai_subscriber.py` 5 tests pass | clean | n/a | REPL subscribe works |
 | 6.2 | per-repo publisher tests pass | clean | n/a | seeded events appear on EventBridge within 1s |
 | 6.3 | n/a | clean | both pass | `/bodai-status` outputs table |
-| 6.4 | `test_bodai_activity_subscriber.py` 5 tests pass | clean | n/a | manual cross-component test in same session |
+| 6.4 | `test_bodai_activity_hooks.py` tests pass | clean | n/a | manual cross-component test in same session |
 | 6.5 | n/a | clean | n/a | `mahavishnu metrics bodai` outputs table |
 
 ## 7. Risks

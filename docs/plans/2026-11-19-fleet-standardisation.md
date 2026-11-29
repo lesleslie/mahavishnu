@@ -1671,5 +1671,5 @@ ______________________________________________________________________
 - **A per-shard pgvector layout.** One table; shard routing leaves the
   warm path entirely.
 - **Redis as an L2 cache.** It is advertised in `CLAUDE.md` and
-  `docs/ARCHITECTURE.md` and does not exist. Either build it or remove the
-  claim — but not in this plan.
+  `docs/architecture/ARCHITECTURE.md` and does not exist. Either build it or
+  remove the claim — but not in this plan.

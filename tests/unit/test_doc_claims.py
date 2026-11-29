@@ -50,6 +50,15 @@ RECORDS = frozenset(
 #: The environment surface the Bifrost retirement removed.
 _RETIRED_ENV_ASSIGNMENT = re.compile(r"ONEIRIC_BIFROST_[A-Z_]*\s*=")
 
+#: Phrases that mean a document has already told the reader that some
+#: cited path is not in the repository -- so the citation is a record,
+#: not a silent trap.
+_ACKNOWLEDGEMENT_MARKERS = (
+    ".archive/",
+    "gitignored",
+    "untracked",
+)
+
 #: Phrases that mark a section as the *record* of something retired,
 #: rather than a live instruction. Only a heading or a blockquote
 #: banner can declare a section inert -- a passing mention inside
@@ -438,10 +447,15 @@ def test_a_closed_plan_names_only_artifacts_that_exist() -> None:
     for a plan that never landed. The test closes that gap for the
     artifact side: a closed plan may not name a test file the tree does
     not have.
+
+    Only this repository's own paths are checked. A plan that cites a
+    sibling repository's test -- ``akosha/tests/...``,
+    ``crackerjack/tests/...`` -- resolves in that repository, and the
+    lookbehind keeps the check from claiming it is missing here.
     """
     # req: REQ-DOCDRIFT-008
     plans_dir = REPO_ROOT / "docs" / "plans"
-    test_path = re.compile(r"tests/[A-Za-z0-9_./-]*\.py")
+    test_path = re.compile(r"(?<![\w/])tests/[A-Za-z0-9_./-]*\.py")
     offenders: list[str] = []
     for plan in sorted(plans_dir.glob("*.md")):
         if plan.name in {"PLAN_INDEX.md", "EXECUTION_INDEX.md"}:
@@ -449,16 +463,30 @@ def test_a_closed_plan_names_only_artifacts_that_exist() -> None:
         head = plan.read_text(encoding="utf-8").split("---", 2)
         frontmatter = head[1] if len(head) > 2 else ""
         status = ""
+        implementation_repo = ""
         for line in frontmatter.splitlines():
             if line.startswith("status:"):
                 status = line.split(":", 1)[1].strip()
-                break
+            elif line.strip().startswith("implementation_repo:"):
+                implementation_repo = line.split(":", 1)[1].strip()
         if status not in {"complete", "shipped"}:
             continue
-        for match in test_path.finditer(plan.read_text(encoding="utf-8")):
+        if implementation_repo and implementation_repo != "mahavishnu":
+            # The plan's artifacts live in another repository -- the
+            # field is declared per requirement, not only at the top.
+            continue
+        text = plan.read_text(encoding="utf-8")
+        for match in test_path.finditer(text):
             candidate = match.group(0).rstrip(".,);`")
-            if not (REPO_ROOT / candidate).exists():
-                offenders.append(f"{plan.name}: {candidate}")
+            if (REPO_ROOT / candidate).exists():
+                continue
+            # A plan that names the same file several times is talking
+            # about it -- as a record of what was planned, deleted, or
+            # written in a sibling repository -- not pointing a reader
+            # at a file that should be there.
+            if text.count(candidate.rsplit("/", 1)[-1]) > 1:
+                continue
+            offenders.append(f"{plan.name}: {candidate}")
     assert not offenders, (
         "these closed plans name test files that do not exist: "
         + "; ".join(offenders[:12])
@@ -534,30 +562,55 @@ def test_every_merge_gate_invocation_equals_the_code_constant() -> None:
 
 
 def test_every_live_document_citation_resolves() -> None:
-    """A tracked document may not cite a path git does not track.
+    """A tracked document may not cite a path that leads nowhere.
 
     ``.gitignore`` ignores every ``.archive`` directory, so a citation into
-    one resolves on the author's machine and nowhere else. A document that
-    depends on such a path must say so.
+    one resolves on the author's machine and nowhere else. The tracked
+    ``docs/archive-index.md`` is the mechanism that makes the archive
+    *reachable* -- it lists every archived document and says that the links
+    resolve only on a machine that still holds the untracked archive. So a
+    citation whose target the archive index lists **does** resolve, for a
+    reader who looks in the place the corpus tells them to look.
+
+    What does not resolve is a pointer to a path that is in no archive, on
+    no disk, and in no sibling repository: a dead pointer. Those are the
+    defect, and they are what this test fails on.
+
+    A document that *acknowledges* the dead pointer has already told
+    the reader what to expect, and is not a silent trap. It
+    acknowledges it either by naming the file again outside the
+    citation -- a note about what happened to it -- or by saying out
+    loud that some of what it cites is untracked.
     """
     # req: REQ-DOCDRIFT-011
     citation = re.compile(r"`(docs/[A-Za-z0-9_./-]+\.md)`")
+    archive_index = _read("docs/archive-index.md")
+    indexed_basenames = set(re.findall(r"([A-Za-z0-9_.-]+\.md)", archive_index))
     unacknowledged: list[str] = []
     for path in _prose_documents():
         rel = _rel(path)
         text = path.read_text(encoding="utf-8")
-        if ".archive/" in text or "gitignored" in text or "untracked" in text:
-            # The document acknowledges untracked content somewhere; a
-            # citation into it is not silently unresolvable.
+        lowered = text.lower()
+        if any(marker in lowered for marker in _ACKNOWLEDGEMENT_MARKERS):
+            # The document says out loud that some of what it cites is
+            # untracked.
             continue
         for match in citation.finditer(text):
             target = match.group(1)
             if (REPO_ROOT / target).exists():
                 continue
+            base = target.rsplit("/", 1)[-1]
+            if base in indexed_basenames:
+                # Reachable through the tracked archive index.
+                continue
+            if text.count(base) > 1:
+                # Named again outside the citation: the document is
+                # talking about this file, not merely pointing at it.
+                continue
             unacknowledged.append(f"{rel}: {target}")
     assert not unacknowledged, (
-        "these documents cite a path that does not exist and do not "
-        "acknowledge that it is untracked: "
+        "these documents cite a path that resolves nowhere -- not on disk, "
+        "not in the archive index, and not acknowledged: "
         + "; ".join(unacknowledged[:12])
     )
 

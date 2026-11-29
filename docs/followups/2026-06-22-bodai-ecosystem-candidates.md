@@ -9,6 +9,12 @@ superseded_by:
 
 # Bodai Ecosystem Candidate Evaluation
 
+> **Citation note (2026-11-29).** The decision documents this evaluation
+> proposed — `rejected-pageindex.md` and `rejected-keystone.md` — were
+> never written: neither spike proceeded past the gate below. The
+> citations are kept as the record of what was proposed, not as pointers
+> to files.
+
 **Date**: 2026-06-22
 **Evaluator**: Claude (MiniMax M3), Bodai ecosystem triage
 **Trigger**: 20 candidate projects/sites compiled with FOMO appetite, requested as parallel evaluation

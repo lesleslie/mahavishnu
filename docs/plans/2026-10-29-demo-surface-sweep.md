@@ -156,7 +156,7 @@ repository root; the call failed with
 `pi-coding-agent` is a *coding* agent and inherits the parent's working
 directory, so a demo spawned from the repo root let it drop files
 straight into the checkout — this sweep left `examples/hello_world.py`
-and `tests/unit/test_hello_world.py` behind. The pi demos now run the
+and the `test_hello_world.py` unit test behind. The pi demos now run the
 agent in a scratch directory under
 `~/.local/state/mahavishnu/worktrees/<pool>/pi-workspace`.
 

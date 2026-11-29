@@ -1,8 +1,9 @@
 # Shepherd worker backend
 
-> Phase 4 of the v2 plan (plan removed; original at
-> `docs/plans/2026-08-29-orchestrator-research-synthesis.md`, lines 231–255,
-> recoverable from git history). Adds an OS-level syscall-jail worker
+> Phase 4 of the v2 plan (plan removed; the original is archived and
+> untracked — `docs/plans/.archive/2026-08-29-orchestrator-research-synthesis.md`,
+> recoverable from git history, indexed by `docs/archive-index.md`). Adds an
+> OS-level syscall-jail worker
 > backend alongside the Apple-container and E2B tiers.
 
 `worker_type="shepherd"` routes to
@@ -227,10 +228,10 @@ kernel-side ruleset.
 
 ## Cross-references
 
-- v2 plan §Phase 4 — `docs/plans/2026-08-29-orchestrator-research-synthesis.md`,
-  lines 231–255.
-- Integration contract — `docs/plans/2026-08-29-orchestrator-research-synthesis.md`,
-  lines 249–255.
+- v2 plan §Phase 4 — the archived, untracked
+  `docs/plans/.archive/2026-08-29-orchestrator-research-synthesis.md`,
+  lines 231–255 (indexed by `docs/archive-index.md`).
+- Integration contract — the same archived plan, lines 249–255.
 - Worker base class — `mahavishnu/workers/base.py`.
 - _(Historical siblings — Apple container / E2B sandboxes — were removed
   2026-09-25 per Plan v3 Phase 4.5b. See

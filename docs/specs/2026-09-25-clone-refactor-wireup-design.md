@@ -263,7 +263,7 @@ done
 mcp_state:
   enabled: true
   flush_interval_seconds: 60
-  base_url: "http://localhost:8683"  # MCP substrate endpoint
+  base_url: "http://localhost:8683"  # MCP substrate endpoint (8683 retired — now 8680)
 ```
 
 This makes `MCPStateBackend` writes succeed for both `dispatch_to_pool` and the new clone-refactor DAG.

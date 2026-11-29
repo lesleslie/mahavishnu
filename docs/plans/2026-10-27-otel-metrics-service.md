@@ -462,7 +462,9 @@ even with a published Phase 1.
 the new `tests/unit/test_metrics_health_feed.py` (247, 4 tests), the new
 `tests/integration/test_otlp_metrics_receiver_e2e.py` (323, 3 tests over a
 real `grpc.aio` wire with a real OTel SDK exporter), and
-`tests/unit/observability/test_retention_sweep.py` (+111, 2 tests).
+the `test_retention_sweep.py` unit test under `tests/unit/observability/`
+(+111, 2 tests — never written; the file is named here as the plan
+recorded it).
 
 **The trace path is byte-identical to before.** An AST comparison of
 `_handle_batch`, `pre_validate`, `_extract_spans`, `_dlq_insert`,

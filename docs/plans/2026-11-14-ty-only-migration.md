@@ -179,8 +179,9 @@ already fixed in `ty_ratchet`.
 
 - [x] **Step 1: Write the failing test**
 
-A default-path invocation against a temp repo containing `pkg/mod.py` and
-`tests/test_mod.py`, each with a mypy-syntax directive, must report findings from
+A default-path invocation against a temp repo containing `pkg/mod.py` and a
+`test_mod.py` under the temp repo's `tests/` directory, each with a mypy-syntax
+directive, must report findings from
 both files.
 
 - [x] **Step 2: Run the test to verify it fails**

@@ -328,7 +328,9 @@ ______________________________________________________________________
 
 1. **Define SLIs/SLOs** (1-2 days)
 
-   - Create `docs/sre/task_slos.md`
+   - Create the `task_slos.md` SLO document under `docs/sre/`
+     (never written — the path `docs/sre/task_slos.md` is a proposal,
+     not a pointer to an existing file)
    - Implement 4-5 core SLIs
    - Set up error budget tracking
    - Define error budget policy

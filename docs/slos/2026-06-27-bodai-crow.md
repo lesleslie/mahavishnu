@@ -19,7 +19,7 @@ proxy layer.
 | Objective | `>= 99.5%` over rolling 30 days |
 | Burn-rate alert | `2%` of budget consumed in `1h` |
 | Page after | `15m` of sustained breach |
-| Runbook | `docs/runbooks/bodai-crow-5xx.md` (TODO) |
+| Runbook | `bodai-crow-5xx.md` (TODO — never written) |
 
 ### SLO 2 — p99 latency
 
@@ -29,7 +29,7 @@ proxy layer.
 | Objective | `<= 500 ms` over rolling 30 days |
 | Burn-rate alert | `1.5%` of budget consumed in `1h` |
 | Page after | `15m` of sustained breach |
-| Runbook | `docs/runbooks/bodai-crow-latency.md` (TODO) |
+| Runbook | `bodai-crow-latency.md` (TODO — never written) |
 
 ### SLO 3 — SSRF block rate
 
@@ -39,7 +39,7 @@ proxy layer.
 | Objective | `100%` (every detected SSRF probe is blocked) over rolling 30 days |
 | Burn-rate alert | Any single day with `< 100%` block rate |
 | Page after | Immediate (security SLO) |
-| Runbook | `docs/runbooks/bodai-crow-ssrf.md` (TODO) |
+| Runbook | `bodai-crow-ssrf.md` (TODO — never written) |
 
 ## Rollback
 

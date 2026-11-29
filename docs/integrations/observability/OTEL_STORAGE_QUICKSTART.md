@@ -304,7 +304,7 @@ psql "postgresql://postgres:password@localhost:5432/otel_traces" < otel_backup.s
 
 ## Next Steps
 
-1. Read full documentation: `docs/ONEIRIC_OTEL_STORAGE.md`
+1. Read full documentation: `docs/integrations/observability/ONEIRIC_OTEL_STORAGE.md`
 2. Review implementation plan: `OTEL_STORAGE_SETUP_PLAN.md`
 3. Run examples: `examples/otel_storage_example.py`
 4. Configure OpenTelemetry SDK integration
@@ -313,7 +313,7 @@ psql "postgresql://postgres:password@localhost:5432/otel_traces" < otel_backup.s
 
 ## Support
 
-- Full documentation: `docs/ONEIRIC_OTEL_STORAGE.md`
+- Full documentation: `docs/integrations/observability/ONEIRIC_OTEL_STORAGE.md`
 - Troubleshooting section in docs
 - Example code: `examples/otel_storage_example.py`
 - Setup script: `scripts/setup_otel_storage.sh`

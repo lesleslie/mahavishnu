@@ -119,4 +119,5 @@ paths for the full read-path contract.
   — surfaces per-event summaries streamed from `ws://localhost:8690`. (The
   earlier `.claude/hooks/mahavishnu-activity-stream.py` named here was
   deleted; `find` for it returns zero files.)
-- Plan: `docs/plans/2026-07-11-ultracode-integration-wiring.md` §Phase 5.
+- Plan: the ultracode integration wiring plan §Phase 5 — archived and
+  untracked, indexed by `docs/archive-index.md`.

@@ -73,10 +73,14 @@ consumers, and verify the CLI works end-to-end on each.
    .venv/bin/python -m crackerjack docs validate --repo-root . --vocab-path docs/schemas/topic-vocabulary-v1.md 2>&1 | tail -20
    ```
 
-   The mahavishnu tree's PLAN_INDEX is post-fix (it has the
-   topic vocabulary symlink at `docs/archive/topic-vocabulary-v1.md`
-   pointing at `docs/schemas/topic-vocabulary-v1.md`).
-   Other consumers may not have this symlink yet — that's
+   The mahavishnu tree's PLAN_INDEX is post-fix. The topic
+   vocabulary lives at `docs/schemas/topic-vocabulary-v1.md`;
+   the symlink the plan proposed at
+   `docs/archive/topic-vocabulary-v1.md` is **not** present on
+   this tree — `docs/archive/` is untracked, so a symlink there
+   would not survive a clone. Pass `--vocab-path
+   docs/schemas/topic-vocabulary-v1.md` instead.
+   Other consumers may not have the vocabulary file yet — that's
    expected; the smoke test will either succeed (if the
    default path is right) or surface the new
    `VocabFileNotFoundError` (if not; the operator adds the

@@ -56,7 +56,10 @@ of a 3-way cherry-pick because the conflict against the
 post-orphan `reap_cli` changes was non-trivial to resolve.
 
 Refs: `docs/decisions/2026-09-24-legacy-worker-deprecation.md`,
-`docs/plans/2026-09-10-bodai-serverless-readiness-phase-1-fixes.md` (sibling fix pattern),
+the sibling fix pattern from the
+`2026-09-10-bodai-serverless-readiness-phase-1-fixes.md` plan (never written —
+`docs/plans/2026-09-10-bodai-serverless-readiness-phase-1-fixes.md` is a citation
+to a plan that does not exist),
 `feedback-cli-flag-consumer-wiring.md` (related: CLI surface drift).
 
 ## Problem

@@ -991,7 +991,7 @@ ______________________________________________________________________
 
 ## Next Steps
 
-1. **Read the API Reference:** `docs/NATIVE_OTEL_API.md`
+1. **Read the API Reference:** `docs/integrations/observability/NATIVE_OTEL_API.md`
 2. **Run Examples:** `examples/native_otel_example.py`
 3. **Configure OTel Collector:** `config/otel-collector-config.yaml`
 4. **Integrate with Your App:** Use MCP tools for semantic search
@@ -1000,7 +1000,7 @@ ______________________________________________________________________
 
 ## Additional Resources
 
-- **Architecture Deep Dive:** `docs/NATIVE_OTEL_ARCHITECTURE.md`
+- **Architecture Deep Dive:** `docs/integrations/observability/NATIVE_OTEL_ARCHITECTURE.md`
 - **MCP Tools Spec:** `docs/mcp/MCP_TOOLS_SPECIFICATION.md`
 - **Akosha Documentation:** [Akosha GitHub](https://github.com/yourusername/akosha)
 - **DuckDB Documentation:** https://duckdb.org/docs/

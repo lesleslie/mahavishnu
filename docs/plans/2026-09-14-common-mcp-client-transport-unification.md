@@ -60,7 +60,7 @@ requirements:
 > | Phase | Status | Tracking |
 > |---|---|---|
 > | **Phase 1a** (SDK code: `mcp_common/clients/common_mcp_client.py`, `mcp_common/health/{feed,aggregator}.py`) | ✅ SHIPPED | inline `# Implements: REQ-001…003` markers present (verified in `common_mcp_client.py:15`) |
-> | **Phase 1b** (Phase 1 tests: `tests/unit/clients/test_common_mcp_client.py`, `tests/unit/health/{test_feed,test_aggregator}.py`) | ❌ NOT STARTED | **Split out**: `docs/plans/2026-10-12-mcp-common-test-backfill.md` |
+> | **Phase 1b** (Phase 1 tests: `mcp-common/tests/unit/clients/test_common_mcp_client.py`, `mcp-common/tests/unit/health/{test_feed,test_aggregator}.py`) | ❌ NOT STARTED | **Split out**: `docs/plans/2026-10-12-mcp-common-test-backfill.md` |
 > | **Phase 2** (per-repo `<COMPONENT>_MCP_URL` default normalization) | ⏸ DEFERRED | Overlaps with `docs/plans/.archive/2026-09-26-mcp-launcher-standardization.md` REQ-007 (`run_with_uvicorn_config` pipeline). Will not be re-tracked here. |
 > | **Phase 3** (84 `/tools/call` production call-site migration + the legacy MCP server's `/mcp/tools/call` mount removal in same commit) | ❓ UNVERIFIED | Needs a fresh `grep -rn '/tools/call' {session-buddy,mahavishnu,legacy-mcp,akosha,crackerjack} --include='*.py'` audit. The legacy MCP server's `mcp/server_core.py` `_register_tools_call_route` deletion needs the same audit. Not split out — Phase 3 either still belongs to this umbrella or graduates into a new migration plan after the audit. |
 > | **Phase 4** (per-repo `/health` aggregator migration to `aggregate_feed_states`) | ↗ SUPERSEDED | Now under `docs/plans/2026-10-09-mcp-health-check-enrichment.md` (shipped 2026-10-09). |
@@ -189,12 +189,16 @@ The pattern is `f"{base_url}/tools/call"` in 84 production files.
 Three transports co-exist on Bodai servers today:
 
 ```
-POST http://localhost:8683/tools/call       →  404 (wrong - double-mount leak)
+POST http://localhost:8683/tools/call       →  404 (wrong - double-mount leak)   [8683 retired]
 POST http://localhost:8678/mcp/tools/call   →  404 (wrong - legacy-MCP-only quirk)
-POST http://localhost:8683/mcp/tools/call   →  200 (legacy-mcp default FastMCP mount)
+POST http://localhost:8683/mcp/tools/call   →  200 (legacy-mcp default FastMCP mount) [8683 retired]
 POST http://localhost:8680/mcp              →  200 (universal, all servers)
 POST http://localhost:8678/mcp              →  200 (universal, all servers)
 ```
+
+> **Ports note (2026-11-29).** 8683 is a retired port: the substrate
+> default moved to 8680 (Mahavishnu's own MCP server). The block above is
+> the 2026-09-14 diagnostic that motivated this plan, kept as the record.
 
 Two of five patterns work universally. The 5-repos'd `f"{base}/tools/call"`
 works against the legacy MCP server by accident; breaks against every other server.
@@ -202,12 +206,16 @@ works against the legacy MCP server by accident; breaks against every other serv
 ### 4.2 Inconsistent default URLs (5 sites in 4 repos)
 
 ```
-akosha/processing/fitness_analyzer.py:34    _MCP_DEFAULT_URL = "http://localhost:8683"    ← no /mcp
-akosha/mcp/server.py:52                    MCP_DEFAULT_URL = "http://localhost:8683"    ← no /mcp
-akosha/mcp/tools/__init__.py:238           default = "http://localhost:8683/mcp"           ← /mcp
-akosha/mcp/tools/ecosystem_skills.py:115   default = "http://localhost:8683/mcp"           ← /mcp
-akosha/storage/mcp_http_client.py:31       MCP_DEFAULT_URL = "http://localhost:8683/mcp"   ← /mcp
+akosha/processing/fitness_analyzer.py:34    _MCP_DEFAULT_URL = "http://localhost:8683"    ← no /mcp   [8683 retired]
+akosha/mcp/server.py:52                    MCP_DEFAULT_URL = "http://localhost:8683"    ← no /mcp   [8683 retired]
+akosha/mcp/tools/__init__.py:238           default = "http://localhost:8683/mcp"           ← /mcp      [8683 retired]
+akosha/mcp/tools/ecosystem_skills.py:115   default = "http://localhost:8683/mcp"           ← /mcp      [8683 retired]
+akosha/storage/mcp_http_client.py:31       MCP_DEFAULT_URL = "http://localhost:8683/mcp"   ← /mcp      [8683 retired]
 ```
+
+> **Ports note (2026-11-29).** 8683 is a retired port: the substrate
+> default moved to 8680 (Mahavishnu's own MCP server). The block above is
+> the 2026-09-14 diagnostic that motivated this plan, kept as the record.
 
 ### 4.3 The legacy MCP server's `/mcp/tools/call` mount is hand-rolled, not a FastMCP default
 
@@ -411,7 +419,7 @@ $ pytest mcp-common/tests/unit/clients/ mcp-common/tests/unit/health/ -v \
 - The pytest above exits non-zero.
 - `mcp-common/scripts/smoke_common_mcp_client.py` (operable
   without consumer-repo dependency, see below) exits non-zero
-  against any of `{localhost:8678/mcp, localhost:8682/mcp, localhost:8683/mcp, localhost:8676/mcp}`.
+  against any of `{localhost:8678/mcp, localhost:8682/mcp, localhost:8683/mcp, localhost:8676/mcp}` (8683 retired).
 
 **Observability added**:
 
@@ -818,7 +826,7 @@ mahavishnu:
     change: replace 1 call site at line 97
   - path: mahavishnu/mahavishnu/pools/memory_aggregator.py
     change: replace 3 call sites (lines 366, 568, 640)
-  - path: tests/unit/test_state_adapter.py
+  - path: mahavishnu/tests/unit/test_state_adapter.py
     change: UPDATE assertions to mock CommonMCPClient instead of
       mock StateClient (Phase 3)
   - path: tests/integration/mcp/test_common_mcp_client.py

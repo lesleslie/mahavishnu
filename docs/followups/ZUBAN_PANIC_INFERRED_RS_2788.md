@@ -18,7 +18,7 @@ scanning every `pyproject.toml` for a `zuban` dependency entry: mahavishnu 0,
 crackerjack 0, session-buddy 0, akosha 0, oneiric 0, mcp-common 0. The only
 surviving mentions are prose: oneiric's `pyproject.toml:334-337` comments
 about a zuban config-parsing bug, and session-buddy's `pyproject.toml:485`,
-which gitignores a `docs/ZUBAN_FIX_SUMMARY.md` left over from the migration.
+which gitignores a `ZUBAN_FIX_SUMMARY.md` left over from the migration.
 
 The panic was reached through crackerjack's comprehensive hooks
 ("`zuban check session_buddy/...` invoked via crackerjack"). Crackerjack now

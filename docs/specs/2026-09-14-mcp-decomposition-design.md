@@ -883,7 +883,7 @@ Refactor target: `class HotStore(DuckdbHotStore):` — subclass that calls `supe
 **Hard cutover:**
 
 - The legacy server's `substrate_routes.py` deleted with Phase 8.
-- Any external caller of the old HTTP API (`http://localhost:8683/substrate/*`) is broken. **Mitigation:** document the URL change in `docs/mcp/MCP_TOOLS_SPECIFICATION.md`; no backward compat.
+- Any external caller of the old HTTP API (`http://localhost:8683/substrate/*` — 8683 retired) is broken. **Mitigation:** document the URL change in `docs/mcp/MCP_TOOLS_SPECIFICATION.md`; no backward compat.
 
 **Integration contract:**
 

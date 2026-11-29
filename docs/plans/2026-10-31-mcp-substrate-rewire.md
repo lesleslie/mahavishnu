@@ -70,12 +70,15 @@ historical mentions this plan retires.
 ### 4.1 The port default and the API it speaks are both gone
 
 `mahavishnu/core/bootstrap.py:889` `resolve_mcp_url()` returns the literal
-`http://localhost:8683/mcp` whenever `config.health.dependencies` has no
+`http://localhost:8683/mcp` (8683 retired — the constant is now
+`DEFAULT_SUBSTRATE_MCP_URL` = `http://localhost:8680/mcp`) whenever
+`config.health.dependencies` has no
 `"mcp"` key. `settings/mahavishnu.yaml` defines `session_buddy`, `akosha`
 and others under `health.dependencies` but **no `mcp` key**, so the literal
 is what every caller gets.
 
-Nothing listens on 8683 (`curl http://localhost:8683/health` → connection
+Nothing listens on 8683, a retired port (`curl http://localhost:8683/health`
+→ connection
 refused; 8678/8680/8681/8682 all answer 200).
 
 Worse, the literal is not merely a stale port. The tools it reaches for
@@ -140,10 +143,10 @@ dead port.
 
 ### 4.3 Three more dead-port fallbacks
 
-`mahavishnu/mcp/tools/self_improvement_tools.py` hardcodes
-`"http://localhost:8683"` as the fallback for `settings.mcp_url` at
-lines 477, 529 and 617 — three sites that never consult the configured
-URL.
+`mahavishnu/mcp/tools/self_improvement_tools.py` hardcoded
+`"http://localhost:8683"` (8683 retired) as the fallback for `settings.mcp_url` at
+lines 477, 529 and 617 — three sites that never consulted the configured
+URL. All three are gone: the file no longer carries the literal.
 
 ### 4.4 The analytics metrics have no writer at all
 
@@ -379,7 +382,7 @@ shapes; no analytics call site references a bare time-series tool name.
   repository health).
 - **Returns to / updates:** the tool result dictionaries returned to the
   MCP caller — no durable state is written.
-- **Demonstrable by:** `pytest tests/unit/test_self_improvement_tools.py tests/unit/test_git_analytics.py` green.
+- **Demonstrable by:** `pytest tests/unit/test_self_improvement_tools.py tests/unit/test_mcp_git_analytics.py` green.
 - **Rollback signal:** the tools report an explicit error instead of
   partial data; callers already handle the error envelope.
 - **Observability added:** the "no writer" result names the metric and

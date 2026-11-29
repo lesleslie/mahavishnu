@@ -86,7 +86,12 @@ Idempotency-key tracking is a common workflow-engine primitive. But C-6's versio
 ### Positive
 
 - Borrowing decisions are explicit. Future contributors know what to ask before adopting a feature ("does it pass the deepening filter?").
-- The niche filter is a load-bearing constraint on the plan set: `docs/plans/2026-09-26-conductor-oss-borrowed-features.md` (parent spec) and its 11 implementation plans reference this ADR by name for every niche-driven decision (C-7 drop, C-10 simplification, C-11 scope, C-13 cross-repo split).
+- The niche filter is a load-bearing constraint on the plan set: the parent
+  spec for the 11 borrowed features — archived and untracked, at
+  `docs/plans/.archive/2026-09-26-conductor-oss-borrowed-features.md` and
+  indexed by `docs/archive-index.md` — and its 11 implementation plans
+  reference this ADR by name for every niche-driven decision (C-7 drop,
+  C-10 simplification, C-11 scope, C-13 cross-repo split).
 - The Bodai ecosystem stays coherent: Akosha is the event bus, Crackerjack is the quality gate, Session-Buddy is the memory layer, Mahavishnu is the control plane.
 
 ### Negative
@@ -97,7 +102,10 @@ Idempotency-key tracking is a common workflow-engine primitive. But C-6's versio
 
 ## Related
 
-- `docs/plans/2026-09-26-conductor-oss-borrowed-features.md` — parent spec for the 11 borrowed features; every niche-driven decision cites this ADR
-- `docs/CLAUDE.md` (mahavishnu repo) — ecosystem context table
+- the archived, untracked parent spec for the 11 borrowed features
+  (`docs/plans/.archive/2026-09-26-conductor-oss-borrowed-features.md`;
+  indexed by `docs/archive-index.md`) — every niche-driven decision cites
+  this ADR
+- `CLAUDE.md` (mahavishnu repo, repository root) — ecosystem context table
 - `feedback-no-backwards-compat-pre-1.0` (CC memory) — pre-1.0 zero backcompat posture that aligns with this niche filter
 - `bodai-pre-1.0-merge-policy` (CC memory) — direct-to-main merge policy for pre-1.0 work

@@ -31,7 +31,7 @@ validation, retries, redaction, HTTP probing, serialization,
 compression, hashing, data transforms, automation triggers, or
 workflow orchestration, **discover** whether a matching
 `oneiric.actions.<kit>` exists before reaching for stdlib. The
-catalog is the canonical reference at `docs/action-kits.md` in the
+catalog is the canonical reference at `oneiric/docs/action-kits.md` in the
 oneiric project. If the kit fits, use it (or wrap it). If it does
 not fit (latency budget, API mismatch), document why in a code
 comment linking back to the catalog entry.
@@ -48,7 +48,7 @@ Active. Adopted 2026-08-23 after W3 promotion across 5 bodai repos.
 ## Inventory of kits
 
 The catalog is the source of truth; this doc links to it rather than
-duplicating. See `docs/action-kits.md` in the oneiric project for
+duplicating. See `oneiric/docs/action-kits.md` in the oneiric project for
 the 17 built-in kits (alphabetical by `metadata.key`).
 
 ## Exceptions

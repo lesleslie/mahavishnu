@@ -247,7 +247,7 @@ ______________________________________________________________________
 | `examples/sample_qwen_traces.json` | Sample Qwen session logs | 2.8 KB |
 | `examples/test_hotstore_direct.py` | Direct HotStore test | 4.9 KB |
 | `examples/quick_test_with_path.py` | Alternative test script | 3.2 KB |
-| `docs/NATIVE_OTEL_TEST_RESULTS.md` | This document | - |
+| `docs/integrations/observability/NATIVE_OTEL_TEST_RESULTS.md` | This document | - |
 
 ______________________________________________________________________
 

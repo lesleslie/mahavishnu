@@ -8,6 +8,12 @@
 
 ______________________________________________________________________
 
+> **Citation note (2026-11-29).** The decision documents this evaluation
+> proposed — `rejected-pageindex.md` and `rejected-keystone.md` — were
+> never written: neither spike proceeded past the gate below. The
+> citations are kept as the record of what was proposed, not as pointers
+> to files.
+
 ## Executive Summary
 
 Of 20 candidate projects, **15 were triaged out** as off-topic, redundant, or commentary. The 5 deep-dive survivors cluster around three Bodai gaps: **code-intelligence memory**, **vectorless document retrieval**, and **self-hosted observability**. Two more (Emdash, Keystone) are *adjacent* to existing components rather than gaps.

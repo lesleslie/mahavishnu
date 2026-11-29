@@ -721,7 +721,7 @@ its model requests live instead of replaying them.
 **Agno — no, and it would be a rewrite.** There is **no Agno integration** in
 Pydantic AI: zero `import agno` in the repository, no `agno` extra on either
 distribution, no Agno capability, toolset or durability adapter. What exists
-is `docs/comparisons/vs-agno.md` and a **migration skill**
+is a **migration skill**
 (`pydantic_ai_slim/pydantic_ai/.agents/skills/migrating-agno-to-pydantic-ai/`)
 — Pydantic's own tooling for porting *off* Agno, one path at a time. The two
 frameworks' session and state schemas are incompatible, and Pydantic's own
@@ -750,7 +750,8 @@ Two findings that reframe the trade:
   explicitly declines to replace.
 
 One precision correction on the circuit-breaker claim: **neither** side has
-circuit breaking in the LLM layer. Pydantic's `docs/retries.md` only
+circuit breaking in the LLM layer. Pydantic's `retries.md` (in the
+`pydantic_ai_slim` package) only
 *recommends* implementing the pattern — there is no circuit-breaker class in
 `pydantic_ai_slim/`. Mahavishnu's hand-rolled LLM factory has none either,
 only a `tenacity` retry decorator on one call path. The fleet's actual

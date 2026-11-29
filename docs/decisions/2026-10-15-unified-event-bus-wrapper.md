@@ -65,7 +65,7 @@ The wrapper is a stable intermediate state. The eventual end state remains "lega
 
 - 2026-10-15 plan audit (8-batch parallel workflow) flagged the 2026-05-09 spec as `stale-draft`: frontmatter said `draft`, but the wrapper-layer reality was incompatible with the spec's "drop and replace" intent
 - Auditor's recommendation: "delete the spec and replace with a short decision document `docs/decisions/unified-event-bus-wrapper.md` that records the wrapper-layer design as the actual outcome"
-- This decision document records the actual architecture decision per the audit's recommendation
+- This decision document records the actual architecture decision per the audit's recommendation. The file name the recommendation proposed — `unified-event-bus-wrapper.md` — was never adopted: the outcome is recorded here, under this document's own name.
 
 ## Related
 

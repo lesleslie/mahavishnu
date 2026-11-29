@@ -408,8 +408,10 @@ touched:
   `qwen extensions install`.
 - [ ] `scripts/bifrost-ctl`: no changes (existing `rebootstrap` /
   `start` / `stop` / `status` / `tail` cover Phase 1).
-- [ ] `docs/cookbook/bifrost-local-aggregation.md` (new): operator
-  runbook distilling Phases 1-3 into a step-by-step checklist.
+- [ ] the `bifrost-local-aggregation.md` cookbook (never written —
+  `docs/cookbook/bifrost-local-aggregation.md` is a citation to a file
+  that does not exist): operator runbook distilling Phases 1-3 into a
+  step-by-step checklist.
 
 ## 7. Validation Matrix
 

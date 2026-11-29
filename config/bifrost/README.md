@@ -290,8 +290,9 @@ must carry a non-standard name — see trap 1 above.
   - LaunchAgent template
 - `../launchd/ai.bifrost.redis-stack.plist`
   - LaunchAgent template for the dedicated Redis Stack cache backend
-- `../../docs/BIFROST_REACTIVATION_RUNBOOK.md`
-  - reactivation and validation steps for bringing the gateway back later
+- reactivation and validation steps for bringing the gateway back later —
+  archived as `docs/.archive/BIFROST_REACTIVATION_RUNBOOK.md` (the archive
+  is untracked; see `docs/archive-index.md`)
 
 ## Current Bootstrap Mode
 
@@ -1418,7 +1419,7 @@ Restart Claude Code after toggling for the change to take effect.
 - if the launchd job fails to start with `spawnSync .../bifrost-http-0 EACCES`, the npm package's native binary landed without an execute bit.
   Run `chmod +x ~/Library/Caches/bifrost/<version>/bin/bifrost-http-0` for the affected version, then re-run `mahavishnu bifrost start`.
 - if the launchd job still fails to start after the chmod (with `Unknown system error -88` from `spawnSync`), macOS Gatekeeper is rejecting the unsigned native binary.
-  Run `codesign --force --sign - ~/Library/Caches/bifrost/<version>/bin/bifrost-http-0` to ad-hoc sign it, then re-run `mahavishnu bifrost start`. See `docs/BIFROST_REACTIVATION_RUNBOOK.md` for details.
+  Run `codesign --force --sign - ~/Library/Caches/bifrost/<version>/bin/bifrost-http-0` to ad-hoc sign it, then re-run `mahavishnu bifrost start`. See the archived reactivation runbook (untracked; indexed by `docs/archive-index.md`) for details.
 - **why it recurs: the launcher only repairs the binary on the download path.**
   The npm launcher's `chmodSync(dest, 0o755)` sits inside `downloadBinary`, and
   the download is skipped when the file already exists in the cache — the
