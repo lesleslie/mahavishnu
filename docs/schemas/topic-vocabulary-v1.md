@@ -56,6 +56,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `lifecycle-hooks` | Oneiric activation, health-check, hot-swap, rollback, and cleanup hook contracts. |
 | `decision-index` | `.claude/decisions/` README index file (canonical decision inventory). |
 | `deployability-discipline` | Bodai deployability rule: standalone-by-default, harness-agnostic interface, serverless-deployable runtime. See `oneiric/docs/adr/0001-deployability-discipline.md` (proposed 2026-09-26). |
+| `absolute-path-scrub` | Removing absolute home-directory paths from a tracked tree so a published artifact discloses no machine-specific path. |
 | `acp-v15-followups` | Mahavishnu topic: acp-v15-followups. |
 | `adapter-composition` | Mahavishnu topic: adapter-composition. |
 | `agno-failover-gateway` | Mahavishnu topic: agno-failover-gateway. |
@@ -89,11 +90,21 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `decision-adapter-category` | Mahavishnu topic: decision-adapter-category. |
 | `delete-all-legacy-named-code` | Mahavishnu topic: delete-all-legacy-named-code. |
 | `demo-surface` | Mahavishnu topic: demo-surface. |
+| `doc-contradiction-remediation` | Repairing the contradictions the 2026-11-28 documentation audit found, so documented behaviour matches the code. |
 | `event-sourced-otel` | Mahavishnu topic: event-sourced-otel. |
+| `execution-index` | The advisory execution index that ranks open plans by readiness, and the generator that rebuilds it. |
+| `fleet-green-baseline` | The sequential per-repository measurement that establishes a genuinely green test baseline across the six Bodai core repos. |
+| `fleet-memory-retrieval` | Making the fleet's memory layer measurable, then improving retrieval quality across its components. |
+| `fleet-registry-consolidation` | Retiring Mahavishnu's `repos.yaml` and splitting Bodai's component registry so one registry owns component identity. |
+| `fleet-session-status` | The session-start status banners that report each Bodai component's readiness to the operator. |
+| `fleet-standardisation` | The cross-fleet standardisation spine that makes the six Bodai core repos work as intended together. |
 | `followups-index` | Mahavishnu topic: followups-index. |
+| `gpt-6-luna-model-id-update` | Aligning the fleet's GPT-6 Luna model ids and the fallback chain that serves them. |
 | `jot-read` | Mahavishnu topic: jot-read. |
 | `legacy-mcp-server-decommissioning` | Mahavishnu topic: legacy-mcp-server-decommissioning. |
 | `lint-coverage-gap` | Mahavishnu topic: lint-coverage-gap. |
+| `llm-routing` | The native LLM routing service: the provider catalogue, task-routing resolution, and the route policy that replaces the retired gateway. |
+| `mahavishnu-absolute-path-scrub` | The Mahavishnu-instance absolute-path scrub: no tracked file in this public repository names an absolute home path. |
 | `mahavishnu-niche` | Mahavishnu topic: mahavishnu-niche. |
 | `mahavishnu-pool-error-code-attribute` | Mahavishnu topic: mahavishnu-pool-error-code-attribute. |
 | `mcp-dispatch-liveness` | Mahavishnu topic: mcp-dispatch-liveness. |
@@ -105,18 +116,27 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `mcp-tool-disambiguation` | Mahavishnu topic: mcp-tool-disambiguation. |
 | `mcpretentious-removed` | Mahavishnu topic: mcpretentious-removed. |
 | `mcpserver-settings-convention` | Mahavishnu topic: mcpserver-settings-convention. |
+| `merge-review` | Converging the merge-review flow so the fleet pays only for the reviews a change actually needs. |
 | `merge-semantic-duration-instrumentation` | Mahavishnu topic: merge-semantic-duration-instrumentation. |
 | `metrics-schema` | Mahavishnu topic: metrics-schema. |
 | `model-evaluation` | Mahavishnu topic: model-evaluation. |
+| `oneiric-adapter-naming` | The naming convention Oneiric adapters follow to register as a component and resolve as one. |
 | `opensearch-diverged-flags` | Mahavishnu topic: opensearch-diverged-flags. |
 | `otel-producer-reporting` | Mahavishnu topic: otel-producer-reporting. |
 | `permissions` | Mahavishnu topic: permissions. |
+| `pool-routing-affinity` | The shipped pool-routing affinity policy: which pools a task may be pinned to, and which worker types each pool accepts. |
+| `private-product-doc-relocation` | Relocating a product's design record out of the public repository into the private store that owns it. |
+| `private-repo-leak-scrub` | Scrubbing proprietary product and company names out of the artifacts a public repository publishes. |
+| `pydantic-ai-adoption` | The fleet's adoption of Pydantic AI as the agent harness, and the surfaces each component exposes to it. |
+| `pytest-observability` | Emitting OpenTelemetry spans from pytest runs into the Bodai substrate, so test time is observable like production time. |
 | `quality-gate-complexity` | Mahavishnu topic: quality-gate-complexity. |
+| `redis-stream-consumer-groups` | Redis Streams consumer-group hygiene: reclaiming orphaned pending entries, pruning stale groups, and reporting honest health. |
 | `registry-paths` | Mahavishnu topic: registry-paths. |
 | `ruff-cleanup-post-regrowth` | Mahavishnu topic: ruff-cleanup-post-regrowth. |
 | `scapy-mcp-integration-review` | Mahavishnu topic: scapy-mcp-integration-review. |
 | `shared-frontmatter-validator` | Mahavishnu topic: shared-frontmatter-validator. |
 | `shared-oneiric-substrate` | Mahavishnu topic: shared-oneiric-substrate. |
+| `slash-command-consolidation` | Consolidating the Bodai core six's slash commands onto one shared definition, resolving the three-way split. |
 | `storage-abstraction-review` | Mahavishnu topic: storage-abstraction-review. |
 | `streaming-tar-evolution` | Mahavishnu topic: streaming-tar-evolution. |
 | `substrate-calltime-rewire` | Mahavishnu topic: substrate-calltime-rewire. |
@@ -131,6 +151,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `websocket-broadcaster-default` | Mahavishnu topic: websocket-broadcaster-default. |
 | `worker-dispatch-trustworthiness` | Mahavishnu topic: worker-dispatch-trustworthiness. |
 | `worker-status-isoformat-crash` | Mahavishnu topic: worker-status-isoformat-crash. |
+| `worktree-prune` | The prune sweep that recognises squash-merged branches and every worktree git knows about, so it removes only dead worktrees. |
 | `yaml-backed-model-routing` | Mahavishnu topic: yaml-backed-model-routing. |
 
 ## Contribution Workflow
