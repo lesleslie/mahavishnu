@@ -1281,7 +1281,7 @@ by another session at the time:
 | akosha | The pgvector plan and spec pin `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; both documents must change together or they contradict each other |
 | crackerjack | `services/ai/embeddings.py` pads/truncates to a constant instead of `self.config.embedding_dimension`; `tests/unit/services/test_vector_store.py:37` passes an inert `dimension=1536` kwarg that pins nothing |
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
-| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:264` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound |
+| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:264` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **withdrawn 2026-11-29**: both files and the plist are deleted with the gateway (Task 9 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`, Task 10 for the plist). There is nothing left to repair in them |
 
 ### 4.34 The two final fixes are committed and verified
 
@@ -1717,7 +1717,11 @@ alone.
 5. The embedding widths are four numbers — 768 (session-buddy's stored
    width), 1024 (the fleet's stored width), 3072 (the gateway's
    namespace), 1536 (retired). Each surface must name which is which.
-6. `mahavishnu bifrost rebootstrap` — refresh the host-local seed.
+6. ~~`mahavishnu bifrost rebootstrap` — refresh the host-local seed.~~
+   **Dropped 2026-11-29**: the gateway is retired and this command's
+   surface is removed by Task 9 of
+   `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`
+   (the deletion's owner). There is no host-local seed to refresh.
 7. `crackerjack run -v -f` per repo.
 8. Update §4.26's before-and-after table with the final per-repo numbers.
 

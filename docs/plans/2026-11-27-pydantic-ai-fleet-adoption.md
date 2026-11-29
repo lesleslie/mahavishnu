@@ -317,8 +317,12 @@ Two operational numbers worth internalising for any Pydantic-AI adoption:
 retries multiply — the docs' own example is **18 wire requests per logical
 call**, doubling with a fallback chain — and `cost_limit` is explicitly
 **not** a billing guarantee. With a custom OpenAI-compatible endpoint, which
-is exactly this fleet's MiniMax / Bifrost / llama.cpp shape, the cost is
-`None` and the limit is **unenforceable**.
+is exactly this fleet's MiniMax / llama.cpp shape, the cost is
+`None` and the limit is **unenforceable**. *(2026-11-29: this sentence
+listed "MiniMax / Bifrost / llama.cpp". The Bifrost gateway was retired on
+2026-11-27; the fleet's OpenAI-compatible shape is MiniMax / llama.cpp, and
+the native routing service that replaces the gateway is
+OpenAI-compatible too.)*
 
 ### 4.7 Pax as a candidate primary harness
 
@@ -589,7 +593,7 @@ Two protocol notes that matter for fleet planning:
 | Surface | Finding |
 |---|---|
 | **Durable execution** | **Nine engines** — three in core, four in the harness, two external. **Prefect and Temporal are in-tree**, which is a direct hit against Mahavishnu's Prefect adapter. A tenth durable-shaped integration (Render) explicitly does not checkpoint. The engine journals model requests and wrapped tool calls and replays them; it does **not** store the transcript, so `StepPersistence` or a `ConversationStore` still has to be added on top |
-| **The model layer** | `OpenAICompatibleProvider` makes this fleet's MiniMax / Bifrost / llama.cpp shape a **first-class supported provider**, not a workaround. `model_settings` carries `first_event_timeout` and `request_timeout` |
+| **The model layer** | `OpenAICompatibleProvider` makes this fleet's MiniMax / llama.cpp shape a **first-class supported provider**, not a workaround. `model_settings` carries `first_event_timeout` and `request_timeout` *(2026-11-29: the shape listed "MiniMax / Bifrost / llama.cpp"; the Bifrost gateway was retired on 2026-11-27, and the native routing service that replaces it is OpenAI-compatible as well.)* |
 | **Conversation state** | The `Conversation` / `ConversationStore` pair is a genuine gap-filler for Session-Buddy's conversation store — and it is a *different* surface from the memory verdict in §4.4, so it does not reopen that |
 | **Observability** | OTel instrumentation is a **base dependency**, not an extra. The fleet's Akosha OTel ingestion and Logfire MCP already exist, so the tracing side is largely a wiring job |
 
@@ -785,8 +789,8 @@ re-asking the router.
 
 Four things the fleet has that Pydantic does not, and would keep:
 
-1. **Bifrost gateway integration** — virtual-key auth, the oneiric router as
-   single source of truth, per-route gateway URL resolution, and the Bifrost
+1. **Gateway integration** — the oneiric router as
+   single source of truth, per-route gateway URL resolution, and the
    observability counters. The gateway would be an
    `OpenAICompatibleProvider(base_url=...)`; the *routing* stays in oneiric.
 
@@ -798,6 +802,10 @@ Four things the fleet has that Pydantic does not, and would keep:
    changes is the auth: the virtual key is replaced by a static token in
    `~/.config/secrets.env`. See
    `docs/decisions/2026-11-27-native-llm-routing-service.md`.)*
+   *(2026-11-29: the item's heading and its first phrase still named
+   Bifrost and "virtual-key auth" — the auth the retired gateway used.
+   The heading is now "Gateway integration" and the virtual key is dropped
+   from the list of what the fleet keeps.)*
 
 2. **The file-backed routing table.** `settings/models.yaml` is an operator
    file edited without a redeploy, with a `MAHAVISHNU_MODELS_PATH` override.

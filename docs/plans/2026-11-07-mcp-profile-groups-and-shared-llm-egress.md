@@ -48,13 +48,25 @@ related_plans:
 > — is unaffected and stays live. The `related:` entries that pointed at
 > `config/bifrost/README.md` and `mahavishnu/bifrost/cache_headers.py` were
 > removed because both are deleted with the gateway.
+>
+> **2026-11-29 — Phase 5 closed.** Phase 5 ("Shared LLM egress — the fleet
+> shares Bifrost's semantic cache") and the requirement it carried
+> (REQ-MCP-008) are withdrawn outright, not merely blocked. The gateway they
+> build on is retired with no compatibility window (decision rule 10), so the
+> phase has no executable target left: the `ONEIRIC_BIFROST_*` egress env, the
+> `mahavishnu bifrost cache-report` command, and the `x-bifrost-cache-*`
+> hit-rate contract all address a process that is being removed. The
+> surrounding Outcome, Goals, findings, requirement table, validation matrix
+> and exit criteria are conditioned to match. Phases 1-4 and 6 are unaffected
+> and stay live.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,
-> `bodai-full`, …) that an operator activates per project — and route the MCP
-> fleet's **internal LLM egress** through Bifrost so those servers share one
-> semantic cache. Definitions live in this repo. Bifrost's MCP gateway is
-> retired from the MCP path; Bifrost keeps its LLM-gateway role.
+> `bodai-full`, …) that an operator activates per project. Definitions live in
+> this repo. Bifrost's MCP gateway is retired from the MCP path. The plan's
+> second scope item — routing the MCP fleet's internal LLM egress through
+> Bifrost to share one semantic cache — is **withdrawn** (see the retirement
+> notes above).
 
 ## 1. Outcome
 
@@ -76,8 +88,9 @@ When this plan ships:
   five Bodai servers expose **496** tools (331 KB of schema) because every
   server runs at `TOOL_PROFILE=full`. A profile cuts that to the subset the
   task needs.
-- **The fleet's internal LLM calls share Bifrost's semantic cache** under one
-  bucket, so a repeated prompt across servers is served from cache.
+- ~~**The fleet's internal LLM calls share Bifrost's semantic cache** under one
+  bucket, so a repeated prompt across servers is served from cache.~~ —
+  **withdrawn 2026-11-29** with REQ-MCP-008; the gateway is retired.
 - **The superseded plan is closed.** Its Phase 2 (MCP aggregation) and its
   Bifrost-MCP-gateway premise are retired with evidence, not deferred.
 
@@ -89,14 +102,12 @@ When this plan ships:
   preserved — and the session exposes `mcp__<server>__<tool>` names unchanged.
 - `mahavishnu mcp status` reports per-server reachability for every registry
   entry.
-- A repeated internal LLM prompt from two different Bodai servers is served
-  from the Bifrost semantic cache (one write, one hit), evidenced by
-  `x-bifrost-cache-*` response headers.
 
 The profile commands feed the ecosystem acceptance packet with the selected
-profile, member servers, resolved URLs/transports, per-server reachability,
-and the LLM egress route. The packet must show that Bifrost remains an LLM
-gateway only; it must not reappear as an MCP aggregation hop.
+profile, member servers, resolved URLs/transports, and per-server
+reachability. The packet must show that no MCP aggregation hop is
+reintroduced. (The packet's "LLM egress route" field is dropped with
+REQ-MCP-008: there is no shared-egress route to report.)
 
 ## 2. Goals
 
@@ -108,9 +119,11 @@ gateway only; it must not reappear as an MCP aggregation hop.
    frozenset (105 entries) which fails agent/skill validation on any rename.
 3. **One operator surface** for MCP server configuration across every harness
    this Mac runs (Claude Code, Codex CLI, Qwen CLI, Gemini CLI, Goose,
-   OpenCode, …), matching the existing `mahavishnu bifrost <cmd>` convention.
-4. **Share Bifrost's semantic cache across the fleet's internal LLM egress** —
-   the real, already-partially-built caching win.
+   OpenCode, …), matching the existing `mahavishnu <subsystem> <cmd>`
+   convention (e.g. `mahavishnu pool`, `mahavishnu terminal`).
+4. ~~**Share Bifrost's semantic cache across the fleet's internal LLM
+   egress** — the real, already-partially-built caching win.~~ —
+   **withdrawn 2026-11-29** with REQ-MCP-008; the gateway is retired.
 5. **End the four-table registration drift** (`mcp-ctl.sh` 16 entries,
    `mcp-supervisor.sh` 18, repo `.mcp.json` 17, ~20 installed plists, with
    `oneiric` in none of the registries) by making the registry authoritative
@@ -121,7 +134,8 @@ gateway only; it must not reappear as an MCP aggregation hop.
 ## 3. Non-Goals
 
 - **Runtime MCP aggregation.** No single-endpoint proxy. Rejected with
-  evidence: every aggregator renames tools (`<client>-<tool>` in Bifrost,
+  evidence: every aggregator renames tools (`<client>-<tool>` in Bifrost's MCP
+  gateway — a surface retired on 2026-11-27 and never configured here,
   `<prefix>_<tool>` in MCPM/FastMCP), which breaks the contract above; the
   `__` server segment is Claude Code's *config-entry* namespace and no
   protocol mechanism can inject it per-tool.
@@ -134,12 +148,13 @@ gateway only; it must not reappear as an MCP aggregation hop.
   has no authored skills, and the ecosystem already distributes skills through
   repo-local `.claude/skills/` and plugin marketplaces. Revisit when a
   concrete cross-machine distribution requirement appears.
-- **Caching MCP tool results.** Bifrost's semantic cache is an LLM-inference
+- **Caching MCP tool results.** Bifrost's semantic cache was an LLM-inference
   plugin (`mcp_tool_execution` is a separate `RequestType` with its own plugin
   interface), and `cache_tool_call_responses` defaults to `false` precisely
   because "a replayed tool call runs in a later caller's agent loop with
   arguments chosen for someone else's prompt." Caching results of mutating
   tools (`write_file`, git commit, worker spawn) is unsafe. Out of scope.
+  (The cache itself is retired — decision rule 1.)
 - **Public hosting, per-user virtual keys, enterprise SSO, agent
   distribution, custom sync CLIs, cross-machine skills sync.** Inherited
   unchanged from the superseded plan.
@@ -150,7 +165,9 @@ gateway only; it must not reappear as an MCP aggregation hop.
 ### 4.1 The superseded plan's premise is dead, and its findings were stale
 
 `docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md` aimed to put the 5
-Bodai servers behind one Bifrost `/mcp` endpoint. Verified on 2026-11-07:
+Bodai servers behind one Bifrost `/mcp` endpoint. Verified on 2026-11-07 —
+and the gateway itself was shut down on 2026-11-27, so the "Live" column below
+records a state that no longer exists:
 
 | Plan claim | Reality |
 |---|---|
@@ -250,9 +267,21 @@ all servers — another argument for per-server entries.
 registry array — so the supervisor never health-checks it and `mcp-ctl generate`
 never manages it.
 
-### 4.6 The cache-sharing benefit is real, and it lives on the LLM egress path
+### 4.6 The cache-sharing benefit was real, and it lived on the LLM egress path
 
-This is the one place Bifrost earns its keep for this fleet, and it is
+> **Historical — the conclusion below no longer holds.** Measured on
+> 2026-11-07, this section found the one place Bifrost earned its keep for
+> this fleet. The gateway was shut down on 2026-11-27 and is deleted outright
+> (decision rule 10 in
+> `docs/decisions/2026-11-27-native-llm-routing-service.md`), so the
+> "already partly built" egress it describes no longer exists and Phase 5
+> cannot be built on it. The findings are kept as the record of why the
+> shared-egress idea was pursued and why it was dropped; REQ-MCP-008 and
+> Phase 5 are withdrawn (2026-11-29). `docs/decisions/2026-11-08-bifrost-cache-layers.md`
+> had already measured the cache at a 0.4% hit rate — the benefit this
+> section claims was never realised.
+
+This is the one place Bifrost earned its keep for this fleet, and it was
 **already partly built**.
 
 - `mcp-ctl.sh` lines 96-101 launch mahavishnu with
@@ -279,9 +308,12 @@ This is the one place Bifrost earns its keep for this fleet, and it is
   `mcp_tool_execution` is a sibling `RequestType` driven through a separate
   plugin interface, and `cache_tool_call_responses` defaults to `false`.
 
-**Conclusion**: "share Bifrost's cache across the MCP fleet" is achievable — by
-routing each server's *internal LLM egress* through Bifrost with a shared
-traffic class and principal — and it requires **no MCP gateway at all**.
+**Conclusion (superseded 2026-11-29)**: "share Bifrost's cache across the MCP
+fleet" was achievable — by routing each server's *internal LLM egress*
+through Bifrost with a shared traffic class and principal — and it required
+**no MCP gateway at all**. The route it describes is retired with the
+gateway; no server is launched with `ONEIRIC_BIFROST_*` for this purpose
+after Stage 1 of the deletion.
 
 ### 4.7 MCPM supplies exactly the tedious part
 
@@ -336,7 +368,7 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
 | REQ-MCP-005 | Multi-harness config writing across Claude Code, Codex, Qwen, Gemini, Goose, OpenCode | Phase 3 |
 | REQ-MCP-006 | Per-server tool-profile gating bounds each profile's tool surface | Phase 4 |
 | REQ-MCP-007 | Per-upstream health status replaces aggregator telemetry | Phase 2 |
-| REQ-MCP-008 | MCP servers share Bifrost semantic cache for internal LLM egress | Phase 5 |
+| REQ-MCP-008 | ~~MCP servers share Bifrost semantic cache for internal LLM egress~~ — **withdrawn 2026-11-29** with the gateway's retirement | Phase 5 — **closed 2026-11-29** |
 | REQ-MCP-009 | Registration tables derive from the registry, ending four-table drift | Phase 4 |
 
 ## 5. Implementation Phases
@@ -506,6 +538,17 @@ registration table.
 
 ### Phase 5: Shared LLM egress — the fleet shares Bifrost's semantic cache
 
+**CLOSED 2026-11-29 — withdrawn with the gateway it builds on.** The Bifrost
+gateway was shut down on 2026-11-27 and is deleted outright, with no
+compatibility window (decision rule 10 in
+`docs/decisions/2026-11-27-native-llm-routing-service.md`). Every artifact
+this phase builds on is in that deletion's scope: the `ONEIRIC_BIFROST_*`
+egress environment, the `mahavishnu bifrost` CLI surface, and the semantic
+cache the phase measures. **REQ-MCP-008 is withdrawn** and this phase is not
+to be executed. The text below is kept as the record of what was planned and
+why; the tasks and exit criteria are struck because they are closed, not
+because they are done.
+
 **Goal**: akosha, session-buddy, crackerjack and oneiric route their internal
 LLM calls through Bifrost under a shared cache bucket, so a repeated prompt
 across servers is served from cache.
@@ -540,38 +583,46 @@ across servers is served from cache.
 
 **Tasks**:
 
-- [ ] Extend the `mcp-ctl.sh` server env blocks with the same
+- [x] ~~Extend the `mcp-ctl.sh` server env blocks with the same
   `ONEIRIC_BIFROST_*` variables mahavishnu already has
   (`ENABLED=true`, `BASE_URL=http://127.0.0.1:8471/v1`,
   `CACHE_MODE=semantic`), so their `oneiric.adapters.llm.bifrost` path is
-  live.
-- [ ] Give the fleet a **shared** traffic class so the bucket resolves
-  identically across servers (`mahavishnu/bifrost/cache_headers.py:     resolve_cache_bucket(traffic_class, principal)`).
-- [ ] Confirm the identity scope: Bifrost partitions entries by virtual key
+  live.~~ — **closed 2026-11-29, not built**: the `ONEIRIC_BIFROST_*` egress
+  dies with the gateway (decision rule 10).
+- [x] ~~Give the fleet a **shared** traffic class so the bucket resolves
+  identically across servers (`mahavishnu/bifrost/cache_headers.py:     resolve_cache_bucket(traffic_class, principal)`).~~ —
+  **closed 2026-11-29, not built**: `cache_headers.py` is deleted with the
+  semantic cache (decision rule 1).
+- [x] ~~Confirm the identity scope: Bifrost partitions entries by virtual key
   and user unless `disable_identity_scoping` is set. Either align the
   servers on one principal, or set `disable_identity_scoping: true` with
   the isolation cost recorded in the decision log. **Default: align the
-  principal** — do not weaken scoping to buy a cache.
-- [ ] ~~Set an explicit `default_cache_key`~~ — **superseded by
+  principal** — do not weaken scoping to buy a cache.~~ — **closed
+  2026-11-29, not built**: the gateway's identity scoping goes with it.
+- [x] ~~Set an explicit `default_cache_key`~~ — **superseded by
   `docs/decisions/2026-11-08-bifrost-cache-layers.md`; a shipped test
   asserts it must NOT be set.** Send `x-bf-cache-key` per request instead,
-  with a bucket derived per session rather than a fleet-wide default.
-- [ ] Add `mahavishnu bifrost cache-report --hours 24` (or extend
+  with a bucket derived per session rather than a fleet-wide default. —
+  **closed 2026-11-29, not built**.
+- [x] ~~Add `mahavishnu bifrost cache-report --hours 24` (or extend
   `mahavishnu metrics bifrost`) showing hit rate per bucket, so the
-  sharing is observable rather than assumed.
-- [ ] Add a `oneiric` server env block (it is missing from `mcp-ctl.sh`
-  entirely) so it participates in the same egress.
+  sharing is observable rather than assumed.~~ — **closed 2026-11-29, not
+  built**: the `mahavishnu bifrost` CLI surface is removed by Task 9 of
+  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
+- [x] ~~Add a `oneiric` server env block (it is missing from `mcp-ctl.sh`
+  entirely) so it participates in the same egress.~~ — **closed 2026-11-29,
+  not built**: there is no shared egress to join.
 
-**Exit criteria**:
+**Exit criteria** (not met — the phase is closed, not satisfied):
 
-- All five Bodai servers appear in `mahavishnu bifrost cache-report` with a
-  non-zero request count against the shared bucket.
-- A repeated prompt issued by two different servers produces one cache write
+- ~~All five Bodai servers appear in `mahavishnu bifrost cache-report` with a
+  non-zero request count against the shared bucket.~~
+- ~~A repeated prompt issued by two different servers produces one cache write
   and one hit, evidenced by `x-bifrost-cache-*` response headers in the
-  Bifrost access log.
-- No server's LLM egress bypasses Bifrost.
+  Bifrost access log.~~
+- ~~No server's LLM egress bypasses Bifrost.~~
 
-#### Integration Contract — Phase 5
+#### Integration Contract — Phase 5 (void — the phase is closed)
 
 - **Triggered from**: `mcp-ctl generate && mcp-ctl restart` for the env
   blocks; per-request `x-bf-cache-key` from `oneiric.adapters.llm.bifrost`.
@@ -653,11 +704,15 @@ rejected, so nobody re-litigates it from the plan index.
 
 **Modified — operator environment (outside this repo)**:
 
-- [ ] `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — profile values, Bifrost
-  env blocks, `oneiric` entry, registry-derived arrays.
+- [ ] `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — profile values, `oneiric`
+  entry, registry-derived arrays. (The Bifrost env blocks this list also named
+  are removed with the gateway — Task 9 of
+  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.)
 - [ ] `~/.claude/scripts/mcp-launchd/mcp-supervisor.sh` — `oneiric` entry.
-- [ ] `config/bifrost/config.template.json` — semantic_cache
-  `default_cache_key` (seed only; live store is authoritative).
+- [x] ~~`config/bifrost/config.template.json` — semantic_cache
+  `default_cache_key` (seed only; live store is authoritative).~~ —
+  **closed 2026-11-29**: the whole `config/bifrost/` tree is deleted by
+  Task 9 of the routing plan.
 
 **Documentation**:
 
@@ -682,8 +737,6 @@ rejected, so nobody re-litigates it from the plan index.
 | Validator green | `python -m pytest tests/integration/test_audit_requirements.py` | pass | terminal output |
 | Tool surface bounded | `mahavishnu mcp list --tools` | mahavishnu ≈102 tools at `standard` | terminal output |
 | No stray MCP gateway | `grep -rn "8471/mcp" ~/.claude.json .mcp.json` | no matches | terminal output |
-| Shared cache live | `mahavishnu bifrost cache-report --hours 24` | all 5 servers, non-zero hit rate | terminal output |
-| Bifrost healthy | `curl -s http://127.0.0.1:8471/health` | `{"status":"ok"}` | terminal output |
 | No orphans | `python scripts/audit_orphans.py` | no new orphan symbols | terminal output |
 
 ## 8. Risks
@@ -695,7 +748,7 @@ rejected, so nobody re-litigates it from the plan index.
 | Writing `.mcp.json` dirties a git-tracked file | medium | `--scope project` writes are backed up to `<file>.bak`; the registry-driven default set is the tracked baseline, and per-consumer repos may carry their own generated `.mcp.json`. Decide the ownership rule in Phase 1. |
 | Profiles live in this repo but are consumed by fastblocks/splashstand | medium | Cross-repo read dependency. Mitigate by having each consumer repo check in its own generated `.mcp.json` and re-run `mahavishnu mcp sync` after a registry change; add a CI check for drift. |
 | `mcpm` upgrades break the CLI | low | Pin `mcpm==2.15.0` in the dependency spec (the current `uv` receipt is unpinned); add a CI guard test like `test_bifrost_transport_version.py`. |
-| Shared cache weakens isolation between callers | medium | Default to aligning servers on one principal, **not** `disable_identity_scoping: true`. Record the tradeoff in `docs/decisions/`. |
+| ~~Shared cache weakens isolation between callers~~ | ~~medium~~ | Closed 2026-11-29 with Phase 5 — the gateway's identity scoping is deleted with it. |
 | The four-table drift reappears | medium | REQ-MCP-009 makes the registry authoritative and the generators derive from it; a CI check asserts the arrays match the registry. |
 | `standard` profile removes a tool a workflow depends on | medium | `discover_tools` remains registered; roll back per server by setting the profile back to `full` in the registry and re-running `mcp-ctl generate`. |
 | The superseded plan is re-litigated from the index | low | Phase 6 records the namespace constraint as a decision, not a plan detail. |
@@ -714,16 +767,18 @@ The plan is "done enough" when:
 - **Phase 4**: every Bodai server runs at `standard` (or a documented
   alternative), `oneiric` is registered in both supervisor arrays, and the
   live tool count per server matches the registry.
-- **Phase 5**: all five Bodai servers appear in the Bifrost cache report with
-  a non-zero shared-bucket hit rate.
+- ~~**Phase 5**: all five Bodai servers appear in the Bifrost cache report with
+  a non-zero shared-bucket hit rate.~~ — **closed 2026-11-29**; the phase and
+  REQ-MCP-008 are withdrawn with the gateway's retirement.
 - **Phase 6**: the superseded plan is marked superseded, the namespace
   constraint is recorded as a decision, and the plan index is regenerated.
 
 Cut rules:
 
-- If Phase 5's shared-bucket hit rate stays at zero after the env change, ship
+- ~~If Phase 5's shared-bucket hit rate stays at zero after the env change, ship
   Phases 1-4 and diagnose the bucket separately — do not gate the profile work
-  on the cache work.
+  on the cache work.~~ — **closed 2026-11-29**: Phase 5 is withdrawn outright,
+  so the profile work is not gated on cache work by any measure.
 - If Phase 3 cannot preserve `url` entries for a given harness, ship that
   harness as "config not managed" rather than degrading it to stdio shims.
 - If the registry's ownership rule (this repo vs. each consumer repo) cannot be
@@ -738,13 +793,18 @@ Cut rules:
   design; §4.1/§4.2 are superseded by `config/bifrost/README.md` and by the
   `llm_gateway` package deletion (commit `03146be0`).
 - `config/bifrost/README.md` — authoritative record of Bifrost's live state,
-  transport pin, and config-store authority.
+  transport pin, and config-store authority. **Deleted with the gateway**
+  (Task 9 of the routing plan); retained here as the record of the state it
+  described.
 - `mahavishnu/bifrost/cache_headers.py` — `x-bf-cache-key` /
-  `resolve_cache_bucket` semantics.
+  `resolve_cache_bucket` semantics. **Deleted with the semantic cache**
+  (decision rule 1); retained here as the record of the semantics it
+  implemented.
 - `mahavishnu/core/skill_mcp_validator.py` — the exact-match `KNOWN_TOOLS`
   registry that makes tool renames build-breaking.
-- `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — the server registry, the
-  `TOOL_PROFILE=full` values, and the `ONEIRIC_BIFROST_*` env blocks.
+- `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — the server registry and the
+  `TOOL_PROFILE=full` values. (The `ONEIRIC_BIFROST_*` env blocks it also
+  carried are removed with the gateway.)
 - `docs/decisions/wire-up-contract.md` — the Integration Contract policy this
   plan implements.
 - `docs/decisions/mcp-backend-wiring-discipline.md` — per-feed health

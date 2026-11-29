@@ -87,9 +87,13 @@ nice-to-have:
    compaction bug that breaks a dispatch costs the whole task.
 5. **Ship disabled.** The mechanism lands inert; an operator turns it
    on per worker type after seeing the numbers.
-6. **Stay inside the fleet's existing architecture**: one gateway
-   (Bifrost), one envelope, one worker registry, no second control
-   plane.
+6. **Stay inside the fleet's existing architecture**: one routing
+   service, one envelope, one worker registry, no second control
+   plane. *(2026-11-29: this goal named the gateway as "one gateway
+   (Bifrost)". The Bifrost gateway was retired on 2026-11-27; the
+   replacement routing service is the fleet's single LLM entry point, and
+   the requirement — no second gateway, no second control plane — is
+   unchanged.)*
 
 ## 3. Non-Goals
 
@@ -702,9 +706,13 @@ Six rules this plan takes on, from its §4.13, §2.1, and Phase 7:
 
 #### 4.11.2 `2026-10-29-bifrost-bodai-cache-wiring.md` — ordering
 
-Active, canonical. Its Phase 5 touches `mahavishnu/workers/registry.py`
-and `mahavishnu/pools/manager.py` — the same registry file as our
-Phase 3. **It lands first.**
+**Retired 2026-11-29 — no ordering constraint remains.** The plan is
+`status: complete`, `role: superseded` (`superseded_by:
+docs/decisions/2026-11-27-native-llm-routing-service.md`), and its Phase 5
+is **cancelled rather than finished** with the gateway. It therefore never
+"lands first": the sequencing this section asserted pointed at work that
+will never land. Our Phase 3's registry work is no longer sequenced behind
+it.
 
 #### 4.11.3 The rest — no collision, two notes
 
@@ -712,14 +720,15 @@ Phase 3. **It lands first.**
 |---|---|---|
 | `2026-10-27-otel-metrics-service.md` | draft | Owns `core/observability.py` and `core/config.py`. Our compaction metric would collide there. **Disposition: emit a structured oneiric log in Phase 3; defer any OTel instrument to a follow-up after that plan lands.** Our `core/config.py` change is a new settings field — different symbol, no conflict. |
 | `2026-10-27-bodai-producer-span-reporting.md` | active | Owns producer spans. **We add no span and re-home none.** |
-| `2026-10-19-bifrost-mcp-skills-aggregation.md` | active | Bifrost MCP + skills distribution. **Opportunity, not collision:** a compaction *skill* could ship through an existing distribution path rather than a second one. Check before building a second distribution mechanism. |
+| `2026-10-19-bifrost-mcp-skills-aggregation.md` | complete / superseded | Bifrost MCP + skills distribution. **Retired 2026-11-29** with the gateway (its premise was the Bifrost MCP gateway, which never carried a configured client). The opportunity it named — a compaction *skill* shipping through an existing distribution path rather than a second one — survives as the method; the plan no longer carries it. |
 | `2026-10-03-eval-adapter-phase1.md` | active | `core/config.py`, `pools/manager.py`. Different fields; no conflict. |
 | `2026-10-29-agno-failover-and-gateway-repairs.md` | active | `core/config.py`. Different fields; no conflict. |
 | `2026-10-14-decision-adapter-category.md` | active | Owns `core/task_router.py`. No overlap. |
 | `2026-10-30-task-workflow-backlink.md` | active | Binds tasks to workflows. No overlap; our measurement is offline. |
 | `2026-10-31-mcp-substrate-rewire.md`, `2026-10-31-substrate-calltime-rewire.md` | active (shipped — status drift) | No overlap. |
-| `2026-11-01-bifrost-cache-eviction-and-threshold.md` | active | No overlap. Shares the method: measure before you tune. |
-| `2026-10-15-ble001-triage-and-refactor.md`, `2026-10-12-ruff-cleanup-post-regrowth.md`, `2026-10-21-bifrost-cli-consolidation.md`, `2026-10-29-oneiric-resolver-plans.md`, `2026-10-12-mcp-common-test-backfill.md`, `2026-08-31-zsh-modernization.md` | various | No overlap with the surfaces this plan touches. |
+| `2026-11-01-bifrost-cache-eviction-and-threshold.md` | complete / superseded | No overlap. **Retired 2026-11-29** with the gateway. The method it established survives independently of the gateway: measure before you tune. |
+| `2026-10-15-ble001-triage-and-refactor.md`, `2026-10-12-ruff-cleanup-post-regrowth.md`, `2026-10-29-oneiric-resolver-plans.md`, `2026-10-12-mcp-common-test-backfill.md`, `2026-08-31-zsh-modernization.md` | various | No overlap with the surfaces this plan touches. |
+| `2026-10-21-bifrost-cli-consolidation.md` | complete / superseded | No overlap. **Retired 2026-11-29** with the gateway — the `mahavishnu bifrost` CLI surface it consolidated is removed by Task 9 of the routing plan. |
 
 ### 4.12 A dead Kubernetes module, and what it teaches this plan
 
@@ -952,8 +961,10 @@ with a fail-open demonstration attached.
    ever conditional. The path rides in `env_overrides`, beside
    `MAHAVISHNU_PROMPT_FILE` and `MAHAVISHNU_STDERR_PATH`.
    **Lands as one change with the control-plane consolidation plan's
-   Phase 7**, not as a later separate change (§4.11.1), and after
-   `2026-10-29-bifrost-bodai-cache-wiring`'s Phase 5.
+   Phase 7**, not as a later separate change (§4.11.1). *(2026-11-29: this
+   task also said "and after `2026-10-29-bifrost-bodai-cache-wiring`'s
+   Phase 5". That Phase 5 is cancelled with the gateway, so the
+   sequencing is dropped — there is no later Phase 5 to land after.)*
 4. **The switch** — `workers.output_compaction.enabled` (default
    `false`), `workers.output_compaction.mode`
    (`off` | `measure` | `apply`), and
@@ -1062,7 +1073,8 @@ docs/decisions/2026-11-02-worker-output-compaction-mechanism.md  # NEW (Phase 2)
 
 Deliberately **not** touched: `mahavishnu/core/observability.py` (the
 otel-metrics plan owns it), `mahavishnu/core/conductor.py`,
-`mahavishnu/pools/manager.py`, `mahavishnu/bifrost/`,
+`mahavishnu/pools/manager.py`, `mahavishnu/bifrost/` (deleted with the
+gateway on 2026-11-27),
 `WorkerConfig.env_vars` (§4.9), and — importantly —
 **`render_command` in `mahavishnu/workers/shell_backend.py`**, which
 must not grow a third placeholder (§4.3.1).
@@ -1124,13 +1136,15 @@ sequencing behind the consolidation plan.
 
 - `docs/plans/2026-11-01-control-plane-consolidation.md` — the
   concurrent plan this one sequences behind (§4.11.1)
-- `docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md` — registry
-  ordering (§4.11.2)
+- `docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md` — the registry
+  ordering it once imposed (§4.11.2); **retired 2026-11-29**, and the
+  constraint is gone with it
 - `docs/plans/TEMPLATE.md` — the Integration-Contract requirement
   this plan implements
 - `docs/decisions/wire-up-contract.md` — the wiring policy
 - `docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md` —
   the sibling plan that established the measure-before-you-tune method
+  (**retired 2026-11-29** with the gateway; the method survives)
 - `mahavishnu/workers/registry.py` — the worker command templates and
   the `PROMPT_ENV_VAR` / `PROMPT_FILE_ENV_VAR` delivery contract
 - `mahavishnu/workers/shell_backend.py` — `render_command`,

@@ -794,7 +794,7 @@ Recorded so they are not re-litigated.
 |---|---|
 | **Tool profile gating** | `mcp/tools/profiles.py` (381 lines) is **server-startup registration scoping**, not run-scoped toolset composition: `PROFILE_REGISTRATIONS` (`:169`) maps a profile to `_register_*` method names, and the canonical implementation lives in mcp-common (`mcp_common/tools/profiles.py:28`, `mcp_common/tools/dispatch.py:269` `apply_tool_profile()`), which *removes already-registered* FastMCP tools. `FilteredToolset` filters by a `(RunContext, ToolDefinition) -> bool` predicate *per agent run*. The fleet's only near-analogue is `crackerjack/services/tool_filter.py:37`. **Verdict: REJECT** — pydantic-ai's toolsets would add a second, redundant filtering layer over an already-gated surface |
 | **Native tools** | `FileSearchTool` would hand indexing and retrieval to the provider, abandoning the fleet-owned dimension contract the first audit's §4.9.2 settled — the fleet's search stack is 3,590+ lines (`core/search/hybrid_search.py` 704, `core/vector_search.py` 788, `core/cross_repo_search.py` 501, `ingesters/content_ingester.py` 1,035, `mcp/tools/search_tools.py` 562). `CodeExecutionTool` runs in the *provider's* sandbox, conflicting with the fleet's fail-closed local jail (`workers/shepherd_backend.py`, macOS Seatbelt), and the fleet has no agent-facing code-execution tool anyway (`engines/agno_tools/code_tools.py` is AST analysis, not execution). **Verdict: REJECT** |
-| **Caching** | The real 2.71.0 feature is the `Caching` capability over `ModelSettings.cache`/`CacheConfig` (`pydantic_ai/settings.py:43`) — **provider prompt-prefix caching** with fixed retention tiers (`'5m'`/`'30m'`/`'1h'`/`'12h'`), not a semantic response cache. `ModelProfile.supports_cache` defaults to `False` (`profiles/__init__.py:611`), and MiniMax's profile sets neither it nor `supported_cache_retentions`, so **MiniMax has no prompt caching in 2.71.0**. Bifrost's semantic cache is a different product with a fleet-owned TTL/Redis store. **Verdict: REJECT** |
+| **Caching** | The real 2.71.0 feature is the `Caching` capability over `ModelSettings.cache`/`CacheConfig` (`pydantic_ai/settings.py:43`) — **provider prompt-prefix caching** with fixed retention tiers (`'5m'`/`'30m'`/`'1h'`/`'12h'`), not a semantic response cache. `ModelProfile.supports_cache` defaults to `False` (`profiles/__init__.py:611`), and MiniMax's profile sets neither it nor `supported_cache_retentions`, so **MiniMax has no prompt caching in 2.71.0**. Bifrost's semantic cache was a different product with a fleet-owned TTL/Redis store — retired with the gateway on 2026-11-27. **Verdict: REJECT** |
 | **Multimodal content** | The fleet has none to replace: `BinaryContent`/`FilePart`/`EmbeddedResource`/`data:image` — zero hits fleet-wide. The only `base64` uses are key material (`skills_signer/manifest.py:194`, `:225`) and a KDF (`storage/encrypted_sqlite.py:145`). **Verdict: REJECT**, with a note for the future: MiniMax's profile sets `supports_image_input: True` |
 
 One related negative finding: **`pydantic_ai_harness` is a dead dependency.**
@@ -1174,15 +1174,26 @@ is a natural `task_ref`.
 2. **Claude Code's own toolset** — `.claude/` skills, subagent roster, hooks,
    MCP servers — which the first audit showed Pax does *not* faithfully load.
 
-**Not the model.** `bifrost/models.py:73-78` already mapped Claude Code's
-model slots onto MiniMax, and `cloud_worker.py` is the in-process MiniMax
-worker.
+**Not the model.** Claude Code's model slots were mapped onto MiniMax by
+`CC_MODEL_SLOTS` (`mahavishnu/bifrost/models.py:73-77` — opus and sonnet →
+`MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`); that module is deleted with the
+gateway (2026-11-27), and the native routing service's harness descriptor
+takes the seat — it writes the base URL and the three model slots (Task 16 of
+`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`).
+`cloud_worker.py` is the in-process MiniMax worker.
 
 **Two corrections to the prior picture.** The Bifrost base-URL injection at
 `terminal/manager.py:23-94` is **dead in the current deployment** — the
-router is disabled by default (`:60-64`), there is no `bifrost:` block in
-`settings/mahavishnu.yaml`, `ai.bifrost.gateway` is not in `launchctl list`,
-and nothing listens on `:8471`. And `CLAUDE.md:160`'s claim that PiPool is a
+router is disabled by default (`:60-64`), the `bifrost:` block that
+`settings/mahavishnu.yaml:111-113` still carries is inert (`bifrost` is not
+a `MahavishnuSettings` field, and `MahavishnuSettings` sets `extra="allow"`
+at `mahavishnu/core/config.py:3040`, so the block is accepted and read by
+nothing), `ai.bifrost.gateway` is not in `launchctl list`, and nothing
+listens on `:8471`. **Corrected 2026-11-29:** this paragraph said "there is
+no `bifrost:` block in `settings/mahavishnu.yaml`" — there *is* one
+(`route_qwen_code: true`, `ssl_show_warn: true`); what is true is that no
+code reads it. The whole injection surface is deleted with the gateway
+(Task 9 of the routing plan). And `CLAUDE.md:160`'s claim that PiPool is a
 *"Single subprocess bridge to `npx @earendil-works/pi-coding-agent --rpc`"* is
 **stale** — `pools/pi_pool.py:8-14` says explicitly: *"there is no
 long-lived subprocess, no JSON-RPC handshake, and no Content-Length

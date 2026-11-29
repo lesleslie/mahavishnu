@@ -37,17 +37,17 @@ requirements:
 
 > **Bifrost adapter retired 2026-11-28.** The Bifrost gateway was shut down on
 > 2026-11-27 and is no longer used by the fleet. Three places in this plan
-> name the adapter it deletes:
+> named the adapter it deletes; all three are corrected as of 2026-11-29:
 >
-> - The catalogue table (around line 271) lists
+> - The catalogue table (§4.8) listed
 >   `oneiric/adapters/llm/bifrost.py` / `BifrostLLMRouter` as "a router,
 >   registered as `bifrost`". That module goes with the gateway.
-> - The rename list (around line 773) maps `BifrostLLMRouter` →
+> - The rename list (Phase 6, task 3) mapped `BifrostLLMRouter` →
 >   `BifrostLLMAdapter`. There is nothing to rename; the adapter is removed.
 >   The native routing service that replaces it takes the same seat under the
 >   naming rule in REQ-ADAPTERNAME-003, with a name that describes what it
 >   routes rather than what it replaced.
-> - The migration checklist (around line 885) lists
+> - The migration checklist (Phase 7) listed
 >   `oneiric/adapters/llm/{provider,anthropic,bifrost,fallback}.py`. The
 >   `bifrost` entry is dropped.
 >
@@ -286,19 +286,20 @@ terminal adapters and **not** Oneiric adapters. They are the same shape
 five times — which makes them a genuine shared abstraction and a separate
 project.
 
-### 4.8 Four Oneiric classes break the suffix rule
+### 4.8 Oneiric classes break the suffix rule
 
 | Module | Class | Note |
 |---|---|---|
 | `oneiric/adapters/llm/provider.py` | `OpenAICompatibleProvider` | a transport, registered as `openai-compatible` |
 | `oneiric/adapters/llm/anthropic.py` | `AnthropicLLM` | a transport, registered as `anthropic` |
-| `oneiric/adapters/llm/bifrost.py` | `BifrostLLMRouter` | a router, registered as `bifrost` |
+| ~~`oneiric/adapters/llm/bifrost.py`~~ | ~~`BifrostLLMRouter`~~ | **removed with the gateway (2026-11-28)** — the module is deleted, so there is nothing to rename |
 | `oneiric/adapters/llm/fallback.py` | `FallbackChain` | a chain, registered as `fallback` |
 
-The `llm` category conflates transports with routers and chains. All four
-carry `AdapterMetadata` and all four are registered, so they are adapters
-by the registration test — and their class names are the only ones in
-oneiric that do not end in `Adapter`.
+The `llm` category conflates transports with routers and chains. All of
+them carry `AdapterMetadata` and all of them are registered, so they are
+adapters by the registration test — and their class names are the only ones in
+oneiric that do not end in `Adapter`. (Three of the four survive the
+gateway's retirement; the `bifrost` router is deleted with it.)
 
 ### 4.9 Registration is not only an entry point
 
@@ -402,9 +403,11 @@ Three candidate rules were measured against the fleet before this one was
 chosen.
 
 **A. "Never name a file `*adapter*`."** Rejected: it forbids
-`oneiric/adapters/llm/bifrost.py`, which is a registered adapter in the
+`oneiric/adapters/llm/bifrost.py`, which was a registered adapter in the
 substrate's own tree, and it forbids the contract and registry. The word
-is needed.
+is needed. *(That module is deleted with the gateway on 2026-11-27, so the
+example is historical — the rejection stands on the contract and the
+registry alone.)*
 
 **B. "Every `adapters/` directory is an Oneiric adapter directory."**
 Rejected: it would require renaming 29 directories and then *moving* 144
@@ -800,8 +803,11 @@ adapter.
    `OpenAICompatibleAdapter`.
 2. `oneiric/adapters/llm/anthropic.py`: `AnthropicLLM` →
    `AnthropicLLMAdapter`.
-3. `oneiric/adapters/llm/bifrost.py`: `BifrostLLMRouter` →
-   `BifrostLLMAdapter`.
+3. ~~`oneiric/adapters/llm/bifrost.py`: `BifrostLLMRouter` →
+   `BifrostLLMAdapter`.~~ — **dropped 2026-11-28**: the module is deleted
+   with the gateway, so there is nothing to rename. The native routing
+   service that replaces it takes the same seat under REQ-ADAPTERNAME-003,
+   under a name that describes what it routes.
 4. `oneiric/adapters/llm/fallback.py`: `FallbackChain` →
    `FallbackChainAdapter`.
 5. Update `oneiric/adapters/bootstrap.py:builtin_adapter_metadata()`,
@@ -818,11 +824,12 @@ conformance suite passes.
   `mcp__oneiric__oneiric_get_adapter`, which read
   `builtin_adapter_metadata()`.
 - **Returns to / updates:** `oneiric/adapters/bootstrap.py`'s
-  `builtin_adapter_metadata()` list — four `factory` strings.
+  `builtin_adapter_metadata()` list — three `factory` strings (four before
+  the `bifrost` router was deleted with the gateway).
 - **Demonstrable by:** `mcp__oneiric__oneiric_list_adapters` still lists
-  `openai-compatible`, `anthropic`, `bifrost` and `fallback`;
+  `openai-compatible`, `anthropic` and `fallback`;
   `python scripts/audit_adapter_naming.py --report-only` reports `R3: 0`.
-- **Rollback signal:** `oneiric_get_adapter` raises for any of the four
+- **Rollback signal:** `oneiric_get_adapter` raises for any of the
   providers — a bad `factory` string resolves to a missing attribute.
 - **Observability added:** none.
 
@@ -912,7 +919,7 @@ ______________________________________________________________________
 
 ### Phase 7
 
-- [ ] `oneiric/adapters/llm/{provider,anthropic,bifrost,fallback}.py` (class names)
+- [ ] `oneiric/adapters/llm/{provider,anthropic,fallback}.py` (class names) — the `bifrost` entry is dropped (deleted with the gateway, 2026-11-28)
 - [ ] `oneiric/adapters/bootstrap.py` (factory strings)
 
 ### Phase 8
@@ -931,7 +938,7 @@ ______________________________________________________________________
 | 5 | The terminal rename is complete | `mcp__mahavishnu__mahavishnu_terminal_list_backends` | returns `tmux`, `crow`, `mock` | MCP result |
 | 6 | The old terminal setting is not silently ignored | set `terminal.adapter_preference` in a local config, start the server | a warning naming `terminal.backend_preference` | server log |
 | 7 | The shells still start | `python -c "from mahavishnu.shell.component import MahavishnuShell"` (and the other four) | imports cleanly | interpreter |
-| 8 | The substrate still resolves its llm providers | `mcp__oneiric__oneiric_get_adapter` for `openai-compatible`, `anthropic`, `bifrost`, `fallback` | each resolves | MCP result |
+| 8 | The substrate still resolves its llm providers | `mcp__oneiric__oneiric_get_adapter` for `openai-compatible`, `anthropic`, `fallback` | each resolves | MCP result |
 | 9 | The residue is gone | `python scripts/audit_adapter_naming.py --report-only` | `R1: 0  R2: 0  R3: 0  R4: 0  R6: 0  R7: 0` | stdout |
 | 10 | The gate holds | add `foo_adapter.py` to any in-scope repo, run the checker | exits 1, naming the file and the rule | exit status |
 

@@ -116,8 +116,10 @@ fleet volume the entire embedding bill is single-digit dollars a month —
 10M tokens/month is $0.20 at 3-small and $1.30 at 3-large, so the 6.5x
 difference is a rounding error. And the switching cost is near zero
 *because* nothing is embedded at 1024 yet: `text-embedding-3-large` at
-1024 is the same provider, the same base URL, the same `x-bf-vk` auth and
+1024 is the same provider, the same base URL and
 the same SDK as the model it replaces, with one extra request field.
+*(The `x-bf-vk` auth this sentence used to name is retired with the
+gateway; the direct-OpenAI leg authenticates with the provider key.)*
 
 **Why 1024.** Three independent constraints, each of which the other
 candidate widths fail.
@@ -566,7 +568,7 @@ about embeddings.
   reaches the constructor. **Until this is fixed, no component can get
   the fleet's vector adapter or its embedding adapter through the
   registry.**
-- [ ] **BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
+- [x] ~~**BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
   Bifrost.** `adapters/embedding/openai.py:98-106` passes no
   `default_headers`, so the adapter authenticates with
   `Authorization: Bearer <provider key>` — and Bifrost rejects a
@@ -574,7 +576,13 @@ about embeddings.
   `default_headers`, and Oneiric's own **LLM** adapter already does
   exactly this for Bifrost (`adapters/llm/config.py:61`,
   `adapters/llm/provider.py:113-140`). Copy that mechanism — do not
-  invent a second one.
+  invent a second one.~~ — **dissolved 2026-11-28, closed 2026-11-29**: the
+  gateway is retired, the OpenAI embedding leg talks to `api.openai.com`
+  directly, and `Authorization: Bearer <provider key>` is the credential
+  that endpoint wants. The missing `default_headers` is correct behaviour,
+  and the virtual-key header mechanism goes with the gateway. Do **not**
+  copy the `default_headers` mechanism — there is no gateway to
+  authenticate to.
 
 **Then the chain itself.**
 
@@ -585,10 +593,14 @@ about embeddings.
   \- **`llama_cpp_base_url` default `http://localhost:8080` → `:8081`**
   (`adapters/observability/embedding_settings.py:48`). Port 8080 is
   too common a default and the fleet moved to 8081.
-  \- **Add the OpenAI legs, first:** `openai_gateway` (Bifrost,
-  `x-bf-vk`) → `openai_direct` (`OPENAI_API_KEY`), reusing
+  \- **Add the OpenAI legs, first:** ~~`openai_gateway` (Bifrost,
+  `x-bf-vk`)~~ → `openai_direct` (`OPENAI_API_KEY`), reusing
   `adapters/embedding/openai.py` rather than writing a parallel
-  HTTP client.
+  HTTP client. *(2026-11-29: the gateway leg is removed with the gateway;
+  the direct-OpenAI leg is the one that survives, and the catalogue —
+  `oneiric/settings/providers.yaml`, created by Task 4 of the routing plan
+  — is where its base URL and credential are declared. `settings/models.yaml`
+  declares no `openai` provider today.)*
   \- **MiniMax `embo-01` is natively 1536, not 1024** — the August
   design's dimension note (`:239`) is stale, and so is Akosha's
   `BACKEND_DEFAULT_DIMS`. It stays as a *tier* (a different model is
@@ -637,11 +649,15 @@ about embeddings.
   OpenAI-compatible embeddings endpoint at all; Ark's *text*
   endpoint has no width parameter (only its multimodal one does);
   and Nomic's endpoint is not OpenAI-shaped at all.
-  **The dangerous case is silent**: Bifrost forwards `dimensions`
+  **The dangerous case is silent**: a gateway forwards `dimensions`
   verbatim to a *generic* OpenAI-type custom provider, so a Voyage
-  model behind Bifrost returns its 1024-dim default with no error
+  model behind one returns its 1024-dim default with no error
   and no warning — and the vector lands in a 1024-wide store
-  looking entirely correct. Bifrost renames the field per upstream
+  looking entirely correct. *(That gateway was Bifrost, retired
+  2026-11-27; the behaviour it exhibited is why the leg needs an
+  explicit `width_parameter` declaration rather than an inherited
+  default — the direct-OpenAI leg has to make the same guarantee.)*
+  Bifrost renamed the field per upstream
   only for its *built-in* providers.
   So the leg's declared capability needs a third field alongside
   `native_width` and `supports_server_truncation`: **how the width
@@ -658,9 +674,11 @@ about embeddings.
   `(base_url, model, dimensions, auth)`.** The chain has separate code
   paths per provider today — `openai_gateway`, `openai_direct`,
   `llama_embed`, `llama_server` — each with its own request builder.
-  Bifrost, direct OpenAI, Cohere's OpenAI-compatible endpoint, a local
+  Direct OpenAI, Cohere's OpenAI-compatible endpoint, a local
   llama.cpp server, or any future vendor should be **one leg type with
-  four configuration values**, not four functions. This is the change
+  four configuration values**, not four functions. *(2026-11-29: the
+  `openai_gateway` path is deleted with the retired gateway; the leg list
+  above it names one fewer path than it did.)* This is the change
   that makes a future provider a configuration edit rather than a new
   adapter module, and it keeps the self-hosted option alive as a
   *possibility* even though this machine cannot run one (Intel i5 at
@@ -742,38 +760,48 @@ about embeddings.
   `AdapterMetadata`, is not exported from `vector/__init__.py`, and is
   unreachable through `use("vector", provider="duckdb_hot_store")`.
   Register it or document that it is deliberately out of the registry.
-- [ ] **Add an embeddings route to the Bifrost gateway.** The gateway's
-  `routes` currently contains only LLM routes
-  (`ONEIRIC_BIFROST_ROUTES=claude_route,qwen_route`) — **there is no
-  embeddings route**, and `text-embedding-3-large` appears nowhere in
-  Mahavishnu's Bifrost wiring. The `openai` *provider* is configured,
-  so the route is the missing piece, not the provider — but its key
-  allowlist must now carry **`text-embedding-3-large`**. A model
-  outside the allowlist fails locally with `no_key_supports_model`
-  before the request is ever sent, so this is a hard gate, not a
-  preference.
-- [ ] **The gateway's `cache_mode` is `semantic`, and it is NOT part of the
-  fleet's embedding contract.** Its plugin is configured
+- [x] ~~**Add an embeddings route to the Bifrost gateway.**~~ — **closed
+  2026-11-29; re-scoped to the direct-OpenAI leg.** The gateway is retired
+  (decision rule 10 in
+  `docs/decisions/2026-11-27-native-llm-routing-service.md`), so there is no
+  gateway route to add and no gateway key allowlist to widen. **The
+  surviving requirement is the direct-OpenAI leg**: the fleet's embedding
+  model is `text-embedding-3-large`, and the leg that serves it must be
+  declared in the provider catalogue. `settings/models.yaml` declares **no
+  `openai` provider today** — its providers are `minimax`, `llama_server`
+  and `runpod_public` — so the `openai` leg is new work, owned by Phase 1
+  of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`
+  (Task 4 creates `oneiric/settings/providers.yaml`, Task 7 ships it in the
+  wheel). This plan must not name an endpoint of its own: the catalogue is
+  the single authority for the provider's base URL and credential.
+- [x] ~~**The gateway's `cache_mode` is `semantic`, and it is NOT part of the
+  fleet's embedding contract.** Its plugin was configured
   `embedding_model: text-embedding-3-small`, `dimension: 1536`,
-  `provider: openai`, `threshold: 0.95`, `ttl: 30m`. It is an
+  `provider: openai`, `threshold: 0.95`, `ttl: 30m`. It was an
   **LLM-response** cache: it embeds requests and responses to decide
   whether a cached response matches, and those vectors are its own
-  cache keys, not the fleet's semantic vectors. It can therefore keep
+  cache keys, not the fleet's semantic vectors. It could therefore keep
   using `text-embedding-3-small` at 1536 whatever width the fleet's
-  semantic model uses, **and changing the fleet's model does not
-  invalidate its cache** — there is nothing to flush and nothing to
-  repoint. The only coupling is that the model the plugin names must
+  semantic model uses, **and changing the fleet's model did not
+  invalidate its cache** — there was nothing to flush and nothing to
+  repoint. The only coupling was that the model the plugin names must
   stay allowed for that provider key, and this plan adds a model
   rather than removing one. Note the known upstream issue where this
   plugin cannot resolve a local/custom embedding provider inside its
   `PreLLMHook` even when the same provider/model succeeds through
-  `/v1/embeddings`, and its 8192-token input limit below.
-- [ ] **Watch the gateway's 8192-token input limit.** The semantic-cache
+  `/v1/embeddings`, and its 8192-token input limit below.~~ — **closed
+  2026-11-29**: the plugin is deleted with the gateway and its semantic
+  cache (decision rule 1). The finding is kept as the record of why the
+  gateway's cache was never part of the fleet's embedding contract.
+- [x] ~~**Watch the gateway's 8192-token input limit.** The semantic-cache
   plugin does not truncate: 514 of 869 consulted requests failed on
   that limit. And the model must be in the provider key's `models: [...]`
   allowlist, or every attempt fails locally with `no_key_supports_model`.
   The direct `/v1/embeddings` round trip is verified live at 1024; the
-  *plugin* path is the one with the limit.
+  *plugin* path is the one with the limit.~~ — **closed 2026-11-29**: the
+  plugin goes with the gateway, so there is no limit to watch. The general
+  rule it recorded survives: a provider that cannot serve the fleet's
+  model must be caught before the request is sent.
 - [ ] **Release, then the operator bumps each consumer's pin.**
 
 ### 3.3 Mahavishnu
@@ -858,8 +886,11 @@ sometimes engages — it is what the running server uses.
   embedding reaches `vector(384)` with no validation gate at all.
   Two write paths, two different gates, one table: both must go
   through the contract.
-- [ ] **Delete the committed `bifrost:` block or make it live.**
-  `settings/mahavishnu.yaml:110-112` (`route_qwen_code`,
+- [ ] **Delete the committed `bifrost:` block.** *(2026-11-29: the "or make
+  it live" half is decided — the block is deleted, not revived. `bifrost` is
+  not a `MahavishnuSettings` field and the gateway is retired, so there is
+  nothing to make live.)*
+  `settings/mahavishnu.yaml:111-113` (`route_qwen_code`,
   `ssl_show_warn`) is inert — `bifrost` is **not** a
   `MahavishnuSettings` field, and oneiric's `BifrostLLMSettings`
   (`oneiric/adapters/llm/bifrost.py:218-275`) is a `BaseSettings` with
@@ -1027,8 +1058,9 @@ the detail. The fleet-relevant additions:
 ### 3.5 Session-Buddy
 
 Session-Buddy has the fleet's **best** embedding chain and its **worst**
-failure modes. The chain resolves a real provider (Bifrost, HTTP 200,
-live vector) and every failure is silent. It is also the component
+failure modes. The chain resolves a real provider (the direct-OpenAI leg,
+HTTP 200, live vector — the Bifrost leg it used to resolve was retired on
+2026-11-27) and every failure is silent. It is also the component
 closest to Les's original design intent — a central store that every
 machine pushes conversations to — and the furthest from it in practice:
 **156 rows, every one a synthetic marker, `source_type` NULL on all of
@@ -1038,7 +1070,7 @@ them, zero real conversation turns.**
 
 | Thing | State |
 |---|---|
-| `openai_gateway` leg (Bifrost) | **live**, HTTP 200, real vector |
+| ~~`openai_gateway` leg (Bifrost)~~ | **retired 2026-11-29** — the leg is deleted with the gateway |
 | `openai_direct` leg | live (eligible) |
 | `llama_embed` leg | live (eligible) — but a *different vector space* |
 | `llama_server` leg | **skipped** — declared 4096 ≠ 768, and nothing on :8081 |
@@ -1099,7 +1131,8 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
 - [ ] **Point the request body at the fleet model and width.** Both OpenAI
   legs send `{"model", "input", "dimensions": OPENAI_EMBEDDING_DIM}`
   (`reflection/embeddings.py:323` and `:339`), and the model names
-  come from `BIFROST_EMBEDDING_MODEL` / `OPENAI_EMBEDDING_MODEL`,
+  come from `OPENAI_EMBEDDING_MODEL` (the `BIFROST_EMBEDDING_MODEL`
+  variable went with the gateway on 2026-11-27),
   both defaulting to `text-embedding-3-small`. Change the default to
   **`text-embedding-3-large`** and keep `dimensions` — 3-large is
   natively 3072, so `dimensions: 1024` is now **required**, not
@@ -1243,11 +1276,16 @@ The current state is worse than "wrong width":
   and it must import nothing from `crackerjack.*` — otherwise the
   `semantic_models → embeddings → semantic_models` cycle makes
   `import crackerjack.models.semantic_models` fail.
-- [ ] **Add an OpenAI leg to the embedder**: Bifrost first (base URL from
-  `get_router().resolve(LLMProvider.OPENAI)` — Crackerjack already
-  uses this resolver at `adapters/ai/unified.py:68`; credential
-  `BIFROST_VIRTUAL_KEY`), then direct OpenAI (`OPENAI_API_KEY`), then
-  local llama, then a local lexical embedder. Send
+- [ ] **Add an OpenAI leg to the embedder**: direct OpenAI first
+  (`OPENAI_API_KEY`, base URL resolved from the provider catalogue — not
+  from `get_router().resolve(LLMProvider.OPENAI)`, which is the retired
+  gateway's resolver), then local llama, then a local lexical embedder.
+  *(2026-11-29: the Bifrost leg this task named first is gone with the
+  gateway. The catalogue that resolves the leg's base URL and credential is
+  `oneiric/settings/providers.yaml`, created by Task 4 and shipped by
+  Task 7 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`;
+  `settings/models.yaml` declares no `openai` provider today.)*
+  Send
   `{"model":"text-embedding-3-large","input",...,"dimensions":1024}`
   on the OpenAI legs — 3-large is natively 3072, so the `dimensions`
   field is **required** to reach the fleet width (§1) — and
@@ -1285,11 +1323,14 @@ The current state is worse than "wrong width":
   been up ~85 hours and predates the current tree. The same is likely
   elsewhere; compare process start time against commit time before
   trusting any live observation.
-- [ ] **The gateway's virtual key is present and the gateway is live**
+- [x] ~~**The gateway's virtual key is present and the gateway is live**
   (`x-bf-vk` auth, `BIFROST_VIRTUAL_KEY` in the environment and
   mirrored as `BODAI_BIFROST_VK`). No credential needs to be created
   or moved — but no credential should ever be written into a committed
-  file or a plan.
+  file or a plan.~~ — **closed 2026-11-29**: the gateway was shut down on
+  2026-11-27 and is deleted outright, so there is no virtual key to
+  verify and no gateway to be live. The general rule survives: no
+  credential should ever be written into a committed file or a plan.
 - [ ] **Do not run `/tmp/akosha-pgvector-activation.py`.** It is obsolete:
   it sets `shard_count: 16` for a per-shard design the unified tier
   deletes, and sets `AKOSHA__STORAGE__WARM__PG_URL` — which
@@ -1370,7 +1411,7 @@ fleet accepts a width its own column will reject.
                                                     ├─► mcp_tool_call_feed populates
   Akosha: fix the subscriber + decode the shape  ─┘
 
-  Oneiric: registry wiring + Bifrost header + the   ──► release
+  Oneiric: registry wiring + the catalogue + the     ──► release
            OpenAI legs + 1024                        │
                                                     │
   Akosha: adopt it, rebuild conversations, widen  ┤
@@ -1392,7 +1433,11 @@ fleet accepts a width its own column will reject.
 
 **The Oneiric release is the critical path, and two things must land in
 it:** the registry wiring (without it the adapters are unreachable) and
-the Bifrost header (without it the OpenAI legs authenticate wrongly). The
+the provider catalogue (without it the OpenAI legs have no base URL or
+credential to resolve). *(2026-11-29: this sentence used to name the
+Bifrost header as the second item. The gateway is retired, so there is no
+virtual-key header to add and no gateway to authenticate to — the direct
+OpenAI leg authenticates with the provider key.)* The
 leg order and the width are third and fourth — they are what everyone
 expects to be the hard part, and they are not.
 
@@ -1477,6 +1522,29 @@ status code.**
   width is still 3072 — so the 1024 in the second row is a real
   truncation, not a different model.
 
+  > **2026-11-29 — the re-run target changed.** The gateway was retired on
+  > 2026-11-27, so "re-run in the gate" against the local Bifrost is no
+  > longer possible. The probe must be re-run against the **direct OpenAI
+  > leg**, whose base URL and credential come from the provider catalogue
+  > (`oneiric/settings/providers.yaml`, created by Task 4 and shipped by
+  > Task 7 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`;
+  > `settings/models.yaml` declares no `openai` provider today). The
+  > conclusion being tested is unchanged — `dimensions` is a request-side
+  > field on OpenAI's own API, and `text-embedding-3-large` serves every
+  > width the fleet might ask for natively — but it needs re-evidencing
+  > against the leg that survives.
+
+- [ ] **Re-run the probe after any transport upgrade.** *(2026-11-29: the
+  transport this task names was the gateway's; the gateway is retired and
+  there is no transport upgrade to re-run against. The task survives only
+  as "re-run the direct-OpenAI probe when the embedding client's
+  request builder changes".)* The transport
+  pin moves the gateway's binary, and the `compat` component is where
+  a provider's width handling lives. This one passed on v2.6.0
+  (`compat` v0.5.7 altered only Baseten decision models), but a
+  future upgrade could change it silently — the probe is cheap and
+  the failure mode is a mis-sized vector reaching the store.
+
 - [ ] **Re-run the probe after any transport upgrade.** The transport
   pin moves the gateway's binary, and the `compat` component is where
   a provider's width handling lives. This one passed on v2.6.0
@@ -1492,9 +1560,12 @@ status code.**
   `embedding_dim` (or `space_version`), and a row written before the
   last model change is *queryable* by it.
 
-- [ ] A live Bifrost `/v1/embeddings` round trip returns 1024-wide
-  unit-norm vectors, and the direct-OpenAI failover returns vectors in
-  the **same** space.
+- [ ] A live round trip through the **direct-OpenAI** embedding leg returns
+  1024-wide unit-norm vectors, and the failover leg returns vectors in
+  the **same** space. *(2026-11-29: this check was written as a Bifrost
+  `/v1/embeddings` round trip plus a direct-OpenAI failover. The gateway
+  is retired, so the round trip is now the direct-OpenAI leg itself and
+  the failover is the next leg in the chain.)*
 
 - [ ] A wrong-width vector is rejected; so is a right-width vector from
   the wrong model.
@@ -1572,8 +1643,8 @@ ______________________________________________________________________
 |---|---|---|
 | The Oneiric release slips | High | The producer track (mcp-common, Akosha's subscriber) does not depend on it. Two tracks, one gate. |
 | The Oneiric release ships the legs but not the registry wiring | High | The adapters would still be unreachable — `use("vector", provider="pgvector")` raises `LifecycleError` today. Assert both in the release gate: the legs resolve **and** the adapter instantiates. |
-| The OpenAI adapter authenticates with a provider key | High | Bifrost answers `401 virtual_key_required`. Copy the LLM adapter's `default_headers` mechanism (`adapters/llm/config.py:61`) rather than writing a second one. Assert a live Bifrost round trip through the *adapter*, not a raw `curl`. |
-| The Bifrost semantic-cache plugin's 8192-token limit bites | Medium | The plugin does not truncate; 514 of 869 consulted requests failed on it. Long documents must be chunked before embedding, and the plugin's own path (not just `/v1/embeddings`) must be exercised. |
+| ~~The OpenAI adapter authenticates with a provider key~~ | ~~High~~ | **Closed 2026-11-29** — the risk was Bifrost's `401 virtual_key_required`, and the gateway is retired. The direct-OpenAI leg's provider key is the credential that endpoint wants; assert a live round trip through the *adapter*, not a raw `curl`. |
+| ~~The Bifrost semantic-cache plugin's 8192-token limit bites~~ | ~~Medium~~ | **Closed 2026-11-29** — the plugin is deleted with the gateway and its semantic cache (decision rule 1). The general rule it recorded survives: long documents must be chunked before embedding. |
 | `embedding_backend` keeps selecting nothing | Medium | Crackerjack's `embedding_backend` and Oneiric's `embedding__backend` are both declared and never read, and their vocabularies do not even match the chains they are meant to select. Wire them or delete them — do not leave a selector that reads as live. |
 | A consumer's pin moves before the release | High | The floor moves one repo at a time: oneiric → mcp-common → consumers. The operator publishes in that order. |
 | The corpus path is repaired but the vocabulary still mismatches | High | Settle `task_class` before building the writer (Akosha §3.4). |

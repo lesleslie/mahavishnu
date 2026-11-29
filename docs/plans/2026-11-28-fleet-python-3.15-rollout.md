@@ -7,7 +7,7 @@ last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 topic: dependency-management
-title: "Fleet-wide Python 3.15 rollout — 38 repos, venv rebuilds, dependency sweep"
+title: "Fleet-wide Python 3.15 rollout — 37 repos, venv rebuilds, dependency sweep"
 related_plans:
   - docs/plans/2026-11-22-python-315-migration.md
   - docs/plans/2026-11-22-fleet-green-baseline-repair.md
@@ -36,13 +36,13 @@ rebuilt on a 3.15 interpreter, every dependency resolves a 3.15
 distribution, every suite is green, and the 22 launchd-managed MCP servers
 have been restarted onto their rebuilt venvs and report healthy.
 
-**Success is measured**, not asserted: 38 of 38 repos report
+**Success is measured**, not asserted: 37 of 37 repos report
 `sys.version_info[:2] == (3, 15)` from their own venv, `uv lock --check`
 passes in every repo, and `mcp-ctl health` is green for every server.
 
 ## 2. Goals
 
-1. Move all 38 fleet repos from 3.14 to 3.15, including the 32 outside the
+1. Move all 37 fleet repos from 3.14 to 3.15, including the 31 outside the
    six core repos the existing core-repo plan covers.
 2. Rebuild every `.venv` on the 3.15 interpreter — an interpreter bump that
    leaves stale 3.14 wheels in place is not a migration.
@@ -68,24 +68,31 @@ passes in every repo, and `mcp-ctl health` is green for every server.
 - **Re-doing the six core repos' suite migration.** That belongs to
   `docs/plans/2026-11-22-python-315-migration.md`, which owns the
   dependency-aware sequence and the `zstandard` decision. This plan owns the
-  cross-cutting sweep that applies to all 38 repos, and the core plan's six
+  cross-cutting sweep that applies to all 37 repos, and the core plan's six
   repos are included in it.
 
 ## 4. Current Findings
 
-### 4.1 Scope: the greater Bodai-maintained fleet is 38 repos, not 6
+### 4.1 Scope: the greater Bodai-maintained fleet is 37 repos, not 6
 
 `settings/ecosystem.yaml` lists **37** repo entries; 34 are `status: active`
 and have a `pyproject.toml` and a `uv.lock`. Two entries
 (`jinja2-custom-delimiters`, `www-mcp-servers`) have no checkout on this
-machine. Four further Python repos exist on disk but are **not** in the
-manifest: `bifrost-mcp`, `bodai-plugins`, `chat-bridge-mcp`,
-`mdinject-pypi-placeholder`.
+machine. Three further Python repos exist on disk but are **not** in the
+manifest: `bodai-plugins`, `chat-bridge-mcp`, `mdinject-pypi-placeholder`.
 
-The working scope is therefore **38 repos**: 34 manifest-active plus the
-4 disk-only ones. The manifest is the authority; the disk-only four are
-included because they ship MCP servers the fleet operates, and `bifrost-mcp`
-and `bodai-plugins` are still on `requires-python = ">=3.13"`.
+> **2026-11-29 — `bifrost-mcp` left the scope.** The list above used to
+> carry a fourth disk-only repo, `bifrost-mcp`. It is not an ecosystem
+> member: the `*-mcp` repositories are standalone MCP servers rather than
+> fleet members (`BODAI_REPO_REGISTRY.md` §"Bodai MCP servers (standalone)",
+> a section separate from the "Core 6"), and the gateway this one fronts
+> was shut down on 2026-11-27, so no launchd-managed MCP server is served
+> from it.
+
+The working scope is therefore **37 repos**: 34 manifest-active plus the
+3 disk-only ones. The manifest is the authority; the disk-only three are
+included because they ship MCP servers the fleet operates, and
+`bodai-plugins` is still on `requires-python = ">=3.13"`.
 
 ### 4.2 The six core repos already have a plan; this one is the umbrella
 
@@ -162,18 +169,31 @@ so the interpreter bump does not ripple into code.
 3.15 both already report `utf-8` from `sys.getdefaultencoding()` and
 `locale.getpreferredencoding(False)`.
 
-### 4.6 The tool-config sweep has 38 repos and four pins, and two are absent
+### 4.6 The tool-config sweep has 37 repos and four pins, and two are absent
 
-Measured across all 38 repos:
+Measured across all 37 repos (re-measured 2026-11-29, after `bifrost-mcp`
+left the scope — see §4.1):
 
 | Pin | Present | Values found | Action |
 |---|---|---|---|
 | Ruff `target-version` | 35 | `py314` ×34, `py313` ×1 (`fastblocks`) | bump to `py315` |
 | Pyright `pythonVersion` | 11 | `3.14` ×10, `3.13` ×1 (`fastblocks`) | bump to `3.15` |
 | Refurb `python_version` | 9 | `3.14` ×9 | bump to `3.15` |
-| `Programming Language :: Python` classifier | 17 | `3.14` ×17, **absent in 21** | add `3.15` where absent; bump where present |
-| `.python-version` | 35 | `3.14` ×35 | write `3.15` |
-| `requires-python` | 38 | `>=3.14` ×36, `>=3.13` ×2 | set `>=3.15` |
+| `Programming Language :: Python` classifier | 17 | `3.14` ×17, **absent in 20** | add `3.15` where absent; bump where present |
+| `.python-version` | 34 | `3.14` ×34 | write `3.15` |
+| `requires-python` | 37 | `>=3.14` ×36, `>=3.13` ×1 (`bodai-plugins`) | set `>=3.15` |
+
+> **2026-11-29 — two numbers in this table changed with the scope.** The
+> `requires-python` row lost the second `>=3.13` entry, which was
+> `bifrost-mcp`; `bodai-plugins` is the remaining one. The
+> `.python-version` row said **35** present and now says **34**: the
+> measured count was 34 even before `bifrost-mcp` left, and the old figure
+> was the one number in the plan that did not reconcile — Phase 2's task 2
+> said "the 35 repos that have one" and then "create it in `cmux-mcp`,
+> `bifrost-mcp`, `bodai-plugins` and `chat-bridge-mcp`", which sums to 39
+> against a 38-repo scope. Measured per repo, exactly four lack the file —
+> `cmux-mcp`, `bodai-plugins`, `chat-bridge-mcp` and (before it left the
+> scope) `bifrost-mcp` — so 34 have it and 3 need it created.
 
 **There is no mypy pin.** No repo has a `[tool.mypy]` block — the fleet
 type-checks with `ty`, which reads the target version from the interpreter
@@ -241,7 +261,7 @@ is distinguishable from a red test that was already red.
 
 **Tasks:**
 
-1. For each of the 38 repos, record: current `.python-version`,
+1. For each of the 37 repos, record: current `.python-version`,
    `requires-python`, Ruff/Pyright/Refurb pins, classifier presence, and
    whether a `.venv` exists. (This plan's §4.6 table is that inventory;
    re-verify at execution time.)
@@ -252,7 +272,7 @@ is distinguishable from a red test that was already red.
 3. Record the running MCP server list and health, so Phase 5 has a "before"
    to compare against.
 
-**Exit criteria:** a baseline table exists for all 38 repos, with the
+**Exit criteria:** a baseline table exists for all 37 repos, with the
 already-red repos marked.
 
 #### Integration Contract — pre-flight baseline
@@ -283,7 +303,7 @@ migration never depends on a local compiler for routine packages.
    check must pass for each of the three.
 
 **Exit criteria:** no repo locks a version of these three that lacks a
-cp315 wheel; `uv lock --check` passes in all 38 repos.
+cp315 wheel; `uv lock --check` passes in all 37 repos.
 
 #### Integration Contract — wheel-backed pin bumps
 
@@ -303,10 +323,10 @@ cp315 wheel; `uv lock --check` passes in all 38 repos.
 
 **Tasks:**
 
-1. `requires-python = ">=3.15"` in all 38 `pyproject.toml` files. This is
+1. `requires-python = ">=3.15"` in all 37 `pyproject.toml` files. This is
    the hard floor: a consumer on 3.14 can no longer install the package.
-2. `.python-version` → `3.15` in the 35 repos that have one; create it in
-   `cmux-mcp`, `bifrost-mcp`, `bodai-plugins` and `chat-bridge-mcp`.
+2. `.python-version` → `3.15` in the 34 repos that have one; create it in
+   `cmux-mcp`, `bodai-plugins` and `chat-bridge-mcp`.
 3. Rebuild each venv: `rm -rf .venv && uv sync --all-groups`.
    `--all-groups` is required — the fleet's optional groups hold
    `zstandard`, `nanoarrow`, `tree-sitter`, `pydantic-ai-slim` and the
@@ -317,7 +337,7 @@ cp315 wheel; `uv lock --check` passes in all 38 repos.
 5. Confirm `uv run python -c "import sys; print(sys.version_info[:2])"`
    prints `(3, 15)`.
 
-**Exit criteria:** all 38 repos report `(3, 15)` from their own venv, and
+**Exit criteria:** all 37 repos report `(3, 15)` from their own venv, and
 `uv lock --check` passes in each.
 
 #### Integration Contract — venv rebuild on 3.15
@@ -394,7 +414,7 @@ recorded, working build strategy.
 5. `crackerjack run` in `crackerjack` and `mahavishnu` — the fleet's own
    quality gate, run on 3.15.
 
-**Exit criteria:** 38 of 38 suites green on 3.15; `crackerjack run` exits
+**Exit criteria:** 37 of 37 suites green on 3.15; `crackerjack run` exits
 zero in the two repos that run it.
 
 #### Integration Contract — tool-config sweep and green suites
@@ -482,7 +502,7 @@ migration does not re-measure what this one measured.
    green on 3.15 and their monitoring window is clean.
 3. Update this plan's `status` to `complete`.
 
-**Exit criteria:** the upgrade watch names 38 of 38 repos as migrated.
+**Exit criteria:** the upgrade watch names 37 of 37 repos as migrated.
 
 #### Integration Contract — closing the record
 
@@ -495,7 +515,7 @@ migration does not re-measure what this one measured.
 
 ## 7. Required Code Changes
 
-Per repo, for all 38:
+Per repo, for all 37:
 
 - [ ] `<repo>/pyproject.toml` — `requires-python = ">=3.15"`
 - [ ] `<repo>/pyproject.toml` — Ruff `target-version = "py315"` where the key exists
@@ -545,7 +565,7 @@ Fleet-wide:
 
 **Phases 0 and 1 first and alone.** They change no behaviour and no
 interpreter. If a repo cannot even re-lock cleanly on 3.15, that is the
-finding, and it is cheaper to find it before 38 venvs are rebuilt.
+finding, and it is cheaper to find it before 37 venvs are rebuilt.
 
 **Phase 2 is the hinge.** It is the first phase where anything running
 changes, and it is the phase the operator asked for by name. Do not begin

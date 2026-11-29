@@ -170,6 +170,16 @@ Success is measurable on four surfaces:
 - **One edit changes a model fleet-wide.** `settings/models.yaml` moves into
   the Oneiric package as the shipped catalogue; the two live in-code provider
   tables are deleted, and no caller outside the router reads a provider table.
+  **2026-11-29 — this bullet deferred to a later statement of the same
+  fact, which disagreed with it.** Task 18's Interfaces block (§ "Also
+  produces", below) said the operator-facing truth "stays in
+  `settings/models.yaml`", which cannot be true once Phase 1 has moved the
+  catalogue into the Oneiric package. That later statement is now the
+  governing one: the operator-facing truth lives in the **shipped
+  catalogue** — `oneiric/settings/providers.yaml`, which is
+  `settings/models.yaml` moved into the Oneiric package (Task 4 creates it,
+  Task 7 ships it in the wheel) — and in `settings/mahavishnu.yaml` for the
+  provider chain order.
 - **A harness's model changes in one place.** The harness descriptor module
   writes the base URL and the three model slots; the catalogue resolves the
   tier-to-model mapping behind it.
@@ -596,6 +606,18 @@ ______________________________________________________________________
   settings whose `get_enabled_providers()` validates the whole operator
   file — including `runpod_public` — rather than only the providers that
   happen to be in `fallback_chain`.
+
+- **2026-11-29 — the catalogue owns the `openai` provider leg.** The shipped
+  `oneiric/settings/providers.yaml` must declare an `openai` provider whose
+  fallback model id is **`gpt-6-luna`** — the id the provider chain uses
+  (Task 15: `minimax-anthropic:MiniMax-M3` →
+  `minimax-anthropic:MiniMax-M3.1-Flash` → `openai:gpt-6-luna`). This leg is
+  **new work, not a copy-forward**: `settings/models.yaml` declares **no
+  `openai` provider today** — its providers are `minimax`, `llama_server`
+  and `runpod_public` — and the model id itself survives the gateway's
+  retirement only if this task declares it. The id was the one the retired
+  Bifrost template and the live gateway seed carried; decision rule 7 gives
+  the catalogue a canonical home for it, and this is that home.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1444,10 +1466,15 @@ ______________________________________________________________________
   `MiniMax-M2.7`**, which the fleet has already retired from.
 - Also produces: **no in-code model literal and no in-code provider URL** in
   production source outside the catalogue and the settings schema. The
-  operator-facing truth stays in `settings/models.yaml` (providers, models,
-  `task_routing`, `reasoning_effort`) and `settings/mahavishnu.yaml` (the
+  operator-facing truth lives in the **shipped catalogue** —
+  `oneiric/settings/providers.yaml` (providers, models, `task_routing`,
+  `reasoning_effort`), which is `settings/models.yaml` moved into the
+  Oneiric package by Phase 1 (Task 4 creates it, Task 7 ships it in the
+  wheel) — and in `settings/mahavishnu.yaml` (the
   provider chain order), and the fleet reads it — see Step 6 for the
-  measured list of the sites this replaces.
+  measured list of the sites this replaces. *(2026-11-29: this sentence
+  said the truth "stays in `settings/models.yaml`", which contradicted
+  Phase 1's move to the Oneiric package and the Outcome bullet above.)*
 
 **The two halves of this task, and why they are one task.** Replacing two
 provider *tables* is not the same as removing hard-coded models, and the

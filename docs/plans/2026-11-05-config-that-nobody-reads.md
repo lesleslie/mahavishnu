@@ -41,7 +41,7 @@ requirements:
 > top-level keys of a third. The audit result is §4; the proposed remediation
 > is §5. **Nothing in §5 is implemented yet** (re-verified 2026-11-07: no
 > dropped-key warning in `core/config.py`; `bifrost.route_qwen_code: true` still
-> live at `settings/mahavishnu.yaml:103`; `caller_quota` still `100`/`3600` in
+> live at `settings/mahavishnu.yaml:111-113`; `caller_quota` still `100`/`3600` in
 > YAML against `60`/`60` in `pools/manager.py:114-115`; `settings/embeddings.yaml`
 > and `settings/agno_teams/*.yaml` still present and still unread). The plan is
 > approved and the sweep is open work — status `active`.
@@ -73,7 +73,8 @@ validation and ecosystem behaviour.
    need per-key decisions (wire it, delete it, or document it as inert);
    those decisions are §5, and each is a separate piece of work.
 2. **Not** auditing `config/` (Bifrost, Prometheus), `.mcp.json`, or the
-   sibling repos' settings.
+   sibling repos' settings. (The `config/bifrost/` tree is deleted with the
+   gateway on 2026-11-27; nothing in it is left to audit.)
 3. **Not** re-auditing `settings/models.yaml` — that file was fixed on
    2026-11-05 and is now live.
 
@@ -146,13 +147,20 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
 
 3. **`bifrost.route_qwen_code: true` does nothing.**
    `BifrostConfig` was deleted from `mahavishnu/core/config.py`
-   (see `mahavishnu/core/health.py:1319`), so the `bifrost:` key is no
-   longer a declared field and is dropped at `config.py:3547`. The YAML's own
-   comment at `settings/mahavishnu.yaml:94-101` still tells operators to
-   flip it, and `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md:40`
+   (see `mahavishnu/core/health.py:1350`), so the `bifrost:` key is no
+   longer a declared field. `MahavishnuSettings` sets `extra="allow"`
+   (`mahavishnu/core/config.py:3040`), so the block is accepted and
+   ignored rather than rejected. The YAML's own comment at
+   `settings/mahavishnu.yaml:103-110` still tells operators to
+   flip it, and `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md:98`
    still documents it as a live opt-in. The repo's own
    `docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md:36,99` already
    names this as the "dead flag" anti-pattern.
+   **The remedy is settled (2026-11-29): drop the key.** The gateway was
+   shut down on 2026-11-27 and is deleted outright (decision rule 10), so
+   there is nothing for the flag to revive — `BifrostConfig` does not come
+   back. The `bifrost:` block at `settings/mahavishnu.yaml:111-113` is
+   deleted with the gateway.
 
 4. **`caller_quota` is inert, and the YAML disagrees with the code by 60×.**
    `settings/mahavishnu.yaml:470-473` says `default: 100, window_seconds: 3600`; the enforcing code hardcodes
@@ -278,7 +286,9 @@ also affects the `embeddings:` block in `mahavishnu.yaml`).
 `caller_quota` (values disagree with the code by 60× — decide which is
 right, then make the other one read it), `task_orphan_sweeper` (pass the
 five values through `mcp/lifecycle.py:129`), `bifrost.route_qwen_code`
-(either revive `BifrostConfig` or drop the key), and `worker_contract`
+(**drop the key** — settled 2026-11-29: `BifrostConfig` is deleted and the
+gateway is retired, so there is nothing to revive; the `bifrost:` block
+goes with it), and `worker_contract`
 (its only reader is a test). The remainder —
 `server_name`, `cache_root`, `health_ttl_seconds`, `otel_storage`,
 `runpod_pool`, `pi_pool`, `embeddings`, `adapter_registry`, `verification`,

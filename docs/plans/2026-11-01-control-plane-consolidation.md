@@ -27,8 +27,8 @@ requirements:
 # Control-plane consolidation — one registry, one envelope, one workflow lane
 
 > **Bifrost egress decision retired 2026-11-28.** The Bifrost gateway was shut
-> down on 2026-11-27 and is no longer used by the fleet. Two references in this
-> plan need re-pointing:
+> down on 2026-11-27 and is no longer used by the fleet. References in this
+> plan that needed re-pointing:
 >
 > - The task-envelope shape (§4, around line 125) carries
 >   `route_provider` — "Resolved model/provider and Bifrost egress decision".
@@ -43,6 +43,14 @@ requirements:
 >
 > `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 governs
 > the deletion.
+>
+> **Re-pointed 2026-11-29.** The note above named two references; the corpus
+> carried more. All of them are now corrected: the `route_provider` row and
+> the packet's field list (item 4) no longer name an egress decision; the
+> predecessor table and the §11 "must land first" list no longer name the
+> retired Bifrost Phase 5; §4.12.4 no longer lists the bifrost cache/CLI work
+> among the live plans; and the two "frontmatter still says active" sentences
+> no longer claim drift the corpus has already closed.
 
 > **Status: partial** (verified 2026-11-13). Phase 1 of eight phases is
 > complete and **landed in `main`** by the squash-merge of
@@ -140,7 +148,7 @@ canonical CLI demo must emit or retain evidence for the same fields:
 1. `workflow_id` and one `trace_id` spanning every engine and worker leg;
 2. the task/worker backlink, including the Session-Buddy handoff when used;
 3. the selected MCP profile and the exact tools exposed by that profile;
-4. the resolved route, provider, and Bifrost egress decision;
+4. the resolved route and provider;
 5. the namespace label used for the run;
 6. terminal workflow status, exit code, and evidence locations;
 7. component versions and the commit under test; and
@@ -162,7 +170,7 @@ authority over its own lifecycle and completion status.
 | `trace_id` | One trace tree across engine and worker legs | control-plane and OTel validation |
 | `task_link` | Task/worker and Session-Buddy handoff relationship | backlink validation |
 | `mcp_profile` | Profile and exact exposed tool surface | MCP profile/disambiguation validation |
-| `route_provider` | Resolved model/provider and Bifrost egress decision | config and Bifrost validation |
+| `route_provider` | Resolved model and provider — no egress decision | config validation |
 | `namespace_label` | Stable namespace used to identify the acceptance run | control-plane and release/demo harness |
 | `terminal_status` | Final status and exit code | control-plane validation |
 | `evidence` | Paths or references to the captured outputs | owning validation matrix |
@@ -876,16 +884,25 @@ and neither requires either plan to wait for the other.
 
 #### 4.12.3 Landed work that constrains the ordering
 
-Three live plans **edit files this plan edits** and must land first:
+Two live plans **edit files this plan edits** and must land first:
 
 | Plan | Touches | Constraint |
 |---|---|---|
 | `2026-10-29-agno-failover-and-gateway-repairs` | `core/config.py` | lands before consolidation's `core/config.py` work (Phase 2's `pydantic_ai_enabled`, Phase 3's `AdapterRegistryConfig` removal) |
-| `2026-10-29-bifrost-bodai-cache-wiring` (Phase 5) | `workers/registry.py`, `pools/manager.py` | lands before consolidation's `workers/registry.py` and `pools/manager.py` work |
 | `2026-10-27-otel-metrics-service` (Phase 3) | `core/observability.py`, `core/config.py` | lands immediately before consolidation Phase 4 — same file, disjoint symbols, but a rebase otherwise |
 
-And five plans have **already shipped** but their frontmatter still says
-active — status drift the consolidation should not inherit:
+> **2026-11-29 — the Bifrost predecessor is gone from this list.** The list
+> used to carry a third row, `2026-10-29-bifrost-bodai-cache-wiring`
+> (Phase 5), constrained to land before consolidation's
+> `workers/registry.py` and `pools/manager.py` work. That Phase 5 is
+> cancelled with the gateway, and the plan it names is `status: complete`,
+> `role: superseded`. The constraint pointed at work that will never land,
+> so the row is removed rather than marked satisfied. The header note
+> above already declared this wording void.
+
+Five plans have **already shipped** — all five now read `status: complete`,
+so the "frontmatter still says active" drift this paragraph used to report
+is closed:
 `mcp-substrate-rewire`, `substrate-calltime-rewire`,
 `bifrost-cache-eviction-and-threshold`, `bifrost-cli-consolidation`,
 `bodai-producer-span-reporting`. The last of those is the satisfied
@@ -894,11 +911,13 @@ mahavishnu can own the span tree.
 
 #### 4.12.4 The rest
 
-The remaining live plans — bifrost cache/CLI work, the MCP and
+The remaining live plans — the MCP and
 substrate rewires, the otel-metrics service, producer span reporting,
 the oneiric resolver plans, the task-workflow backlink, the Agno
 failover repairs, ruff/BLE001 cleanup, the zsh modernization — do not
-touch this plan's surfaces. Two need a note:
+touch this plan's surfaces. (The bifrost cache/CLI work this list used
+to name is retired with the gateway; it is no longer live.) Two need a
+note:
 
 - **`2026-10-30-task-workflow-backlink.md`** binds tasks to workflows.
   **Round 1's sequencing rule for it was unfounded.** The plan is
@@ -3782,12 +3801,16 @@ Nineteen live plans were audited against this one. Three collide:
 | `2026-10-03-eval-adapter-phase1` | `core/config.py` allowlist lives inside the `AdapterRegistryConfig` this plan deletes; two of its task anchors point at a module that no longer exists | lands **after** consolidation Phases 1–3, re-anchored. It adds a *fourth* adapter listing, so it does not pre-solve any of this plan's work |
 | `2026-10-30-task-workflow-backlink` | none — the id format is compatible with session-buddy's shared `WORKFLOW_ID_PATTERN` | this plan's Phase 5 **unblocks** its live verification (its finding B5 is exactly the missing `workflow_id`) |
 
-Four more must land first, or the consolidation rebases against them:
-`agno-failover` (`core/config.py`), `bifrost-bodai-cache-wiring` Phase 5
-(`workers/registry.py`, `pools/manager.py`), `otel-metrics-service`
+Three more must land first, or the consolidation rebases against them:
+`agno-failover` (`core/config.py`), `otel-metrics-service`
 Phase 3 (`core/observability.py`), and the decision-adapter plan.
-Five plans have **already shipped** but their frontmatter still says
-active — status drift this plan does not inherit.
+*(2026-11-29: this list used to name `bifrost-bodai-cache-wiring` Phase 5
+(`workers/registry.py`, `pools/manager.py`) as a fourth. That Phase 5 is
+cancelled with the gateway, so the constraint named work that will never
+land.)*
+Five plans have **already shipped** and now read `status: complete` —
+status drift this plan does not inherit (the drift this paragraph reported
+was closed in 2026-11-29).
 
 ### 11.1 Cross-reviewer BLOCKERs (3+ lenses agreed)
 

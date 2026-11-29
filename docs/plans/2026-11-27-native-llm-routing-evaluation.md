@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: audit
 date: 2026-11-27
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -21,6 +21,14 @@ related:
 **Date:** 2026-11-27
 **Status:** research record. No implementation is authorised by this document.
 **Related decision:** `docs/decisions/2026-11-27-native-llm-routing-service.md`
+
+> **Closed 2026-11-29.** The evaluation is finished. It produced
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` (settled
+> 2026-11-27), whose rule 10 deletes the Bifrost gateway outright and whose
+> rule 7 gives the provider catalogue a single home. The implementation
+> follows in `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
+> This document is the analysis that fed that decision and is kept as the
+> record of it; nothing here is live work. Its `status` is `complete`.
 
 ## 1. The question
 
