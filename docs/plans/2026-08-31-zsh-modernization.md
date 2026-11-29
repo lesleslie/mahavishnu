@@ -681,18 +681,72 @@ ______________________________________________________________________
 **Files:**
 
 - Modify: `~/.zshrc` (rewritten from scratch — old version is backed up)
+- Inspect (inventory only, do NOT rewrite): `~/.zshenv`
 - Touch (preserve): `~/.zprofile` (do NOT touch in this plan)
+
+> **`.zshenv` note:** `.zshenv` is read by **every** zsh — interactive, non-interactive, and the login shells that launchd spawns for the MCP fleet. `.zshrc` is read by interactive shells only. So the two files carry different exports and a rewrite that only inventories `.zshrc` leaves the half that the fleet actually depends on unchecked. `MAHAVISHNU_WORKTREE_BASE_PATH`, `MAHAVISHNU_AUTO_MERGE` and `MAHAVISHNU_OTEL_METRICS_ENABLED` all live in `.zshenv`, and the fleet reads them.
+
+> **Why an inventory at all:** a `.zshrc` rewrite is a *replacement*, not an edit. Every export the old file carried is gone unless the new file carries it again, and the ones that break things are the ones nobody remembers — `OTEL_EXPORTER_OTLP_ENDPOINT` sends telemetry nowhere, a missing `SESSION_BUDDY_PATH` points a tool at the wrong repository, and the `*_CACHE_DIR` variables move the tool caches out of `~/.cache`. Steps 8.1 and 8.5 exist so that class of loss is caught by a diff rather than by noticing it weeks later.
 
 > **`.zprofile` note:** Login shells (SSH sessions, `tmux` with `default-shell`, terminal emulators that re-source on each window) read `.zprofile` first, then `.zshrc`. Any `PATH` exported in `.zshrc` only applies to non-login interactive shells. This plan keeps `.zprofile` untouched so any existing login-shell setup (e.g., Homebrew env, system-wide `PATH`) is preserved. If the engineer wants the new PATH exports to apply to login shells too, they can move the `export PATH=...` line from `.zshrc` to `.zprofile` — but doing so is **out of scope** for this plan.
 
-- [ ] **Step 8.1: Snapshot the current `.zshrc`**
+- [ ] **Step 8.1: Inventory the exported environment**
+
+Run this from the interactive shell that is about to be rewritten — the
+values it records are the ones the current shell actually has.
+
+```bash
+INVENTORY=~/.config/mahavishnu/zsh-env-inventory.txt
+mkdir -p "$(dirname "$INVENTORY")"
+
+# The names each rc file declares. `.zshenv` is read by every zsh,
+# `.zshrc` by interactive shells; both are inventoried because both
+# carry exports the fleet reads.
+names() {
+  grep -hoE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=.' "$@" \
+    | grep -v '=(' \
+    | sed -E 's/^[[:space:]]*//; s/^export[[:space:]]+//; s/=.$//' | sort -u
+}
+
+{
+  echo "# Shell environment inventory — captured before the .zshrc rewrite."
+  echo "# Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo
+  echo "## ~/.zshenv (every zsh, including the non-interactive ones)"
+  names ~/.zshenv
+  echo
+  echo "## ~/.zshrc (interactive shells)"
+  names ~/.zshrc
+  echo
+  echo "## effective values (credential-shaped names are redacted)"
+  while read -r name; do
+    value="$(printenv "$name" 2>/dev/null)"
+    case "$name" in
+      *KEY*|*TOKEN*|*SECRET*|*PASSWORD*|*AUTH*) value="<redacted>" ;;
+    esac
+    printf '%s=%s\n' "$name" "${value:-<unset>}"
+  done < <(names ~/.zshenv ~/.zshrc)
+} > "$INVENTORY"
+```
+
+Expected: the file lists the names each rc file declares — `PATH`,
+`LANG`, `EDITOR`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `MAHAVISHNU_AUTO_MERGE`
+and the rest — with the effective value beside each. Any name showing
+`<unset>` is already broken today; note it, because the rewrite will not
+fix it and the verification in Step 8.5 will report it as missing.
+
+The `grep -v '=('` filter drops array assignments (`plugins=(...)` is
+oh-my-zsh's plugin list, not an export) and keeps command substitutions
+(`FOO=$(cmd)`), which are ordinary exports.
+
+- [ ] **Step 8.2: Snapshot the current `.zshrc`**
 
 ```bash
 BACKUP=~/dotfiles-backup-$(date +%Y-%m-%d)
 [ -f ~/.zshrc ] && cp -a ~/.zshrc "$BACKUP/.zshrc.pre-new"
 ```
 
-- [ ] **Step 8.2: Write the new `~/.zshrc`**
+- [ ] **Step 8.3: Write the new `~/.zshrc`**
 
 ```bash
 # ~/.zshrc — minimal zsh config (Sheldon + Starship)
@@ -755,7 +809,7 @@ alias find="fd"
 # (direnv prompts by default; nothing to add.)
 ```
 
-- [ ] **Step 8.3: Syntax-check the new `.zshrc`**
+- [ ] **Step 8.4: Syntax-check the new `.zshrc`**
 
 ```bash
 zsh -n ~/.zshrc && echo "syntax OK"
@@ -763,7 +817,36 @@ zsh -n ~/.zshrc && echo "syntax OK"
 
 Expected: `syntax OK`. If errors, fix them before going further.
 
-- [ ] **Step 8.4: Time the new shell**
+- [ ] **Step 8.5: Verify the inventory survived the rewrite**
+
+```bash
+INVENTORY=~/.config/mahavishnu/zsh-env-inventory.txt
+
+# The names the new files declare, against the names the old ones did.
+names() {
+  grep -hoE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=.' "$@" \
+    | grep -v '=(' \
+    | sed -E 's/^[[:space:]]*//; s/^export[[:space:]]+//; s/=.$//' | sort -u
+}
+
+# The names the inventory recorded as present before the rewrite.
+grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$INVENTORY" \
+  | sed -E 's/=.*$//' | sort -u > /tmp/zsh-env-before.txt
+names ~/.zshenv ~/.zshrc > /tmp/zsh-env-after.txt
+
+echo "--- dropped by the rewrite ---"
+comm -23 /tmp/zsh-env-before.txt /tmp/zsh-env-after.txt
+```
+
+Expected: **no output**. Any name listed there was exported before the
+rewrite and is not exported now — the rewrite dropped it. Restore it
+from the backup (`~/dotfiles-backup-<date>/.zshrc.pre-new`) or add it
+to the new `.zshrc` deliberately. `OTEL_EXPORTER_OTLP_ENDPOINT`,
+`SESSION_BUDDY_PATH`, `GRAFANA_URL` and the `*_CACHE_DIR` variables are
+the ones whose absence is silent: nothing errors, the behaviour just
+changes.
+
+- [ ] **Step 8.6: Time the new shell**
 
 ```bash
 { time zsh -i -c 'exit' ; } 2>&1 | tail -3
@@ -771,7 +854,7 @@ Expected: `syntax OK`. If errors, fix them before going further.
 
 Expected: under 200 ms cold (typically 50–150 ms on M-series Mac).
 
-- [ ] **Step 8.5: Compare against the OMZ baseline from Step 0.3**
+- [ ] **Step 8.7: Compare against the OMZ baseline from Step 0.3**
 
 ```bash
 echo "Baseline (OMZ):"; grep -A1 'zsh -i' ~/.config/mahavishnu/zsh-migration.log | tail -1
@@ -780,7 +863,7 @@ echo "New stack:"; { time zsh -i -c 'exit'; } 2>&1 | grep real
 
 Expected: new stack is faster than or comparable to OMZ. If it's slower, investigate — likely a plugin with a slow `init.zsh`.
 
-- [ ] **Step 8.6: Smoke-launch interactive features in a subshell**
+- [ ] **Step 8.8: Smoke-launch interactive features in a subshell**
 
 ```bash
 zsh -i -c '
@@ -799,8 +882,8 @@ Expected: `PROMPT4` is set (Starship overrode it), and the commands resolve.
 - *Triggered from:* Phases 5–7 complete.
 - *Returns to / updates:* `~/.zshrc` rewritten. OMZ is **not** yet uninstalled.
 - *Demonstrable by:* `time zsh -i -c exit` < 200 ms; all key commands resolve; prompt is Starship-rendered.
-- *Rollback signal:* `cp -a ~/dotfiles-backup-<date>/.zshrc ~/.zshrc` restores the OMZ version.
-- *Observability added:* Timing comparison logged at `~/.config/mahavishnu/zsh-migration.log`.
+- *Rollback signal:* `cp -a ~/dotfiles-backup-<date>/.zshrc ~/.zshrc` restores the OMZ version. A non-empty "dropped by the rewrite" list from Step 8.5 is the earlier signal — it fires before the shell is trusted.
+- *Observability added:* Timing comparison logged at `~/.config/mahavishnu/zsh-migration.log`; the environment inventory at `~/.config/mahavishnu/zsh-env-inventory.txt`.
 
 ______________________________________________________________________
 
