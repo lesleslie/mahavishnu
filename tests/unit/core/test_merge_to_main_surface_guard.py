@@ -153,28 +153,26 @@ class TestParseGuardFailures:
 class TestCheckMcpToolSurface:
     def test_a_repository_without_a_guard_is_clean(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        assert _check_mcp_tool_surface(repo, "main", "main") == []
+        assert _check_mcp_tool_surface(repo, "main") == []
 
     def test_a_clean_surface_has_no_failures(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         _write_guard(repo, CLEAN_REPORT, 0)
         _write_fixture(repo)
         _commit_all(repo)
-        assert _check_mcp_tool_surface(repo, "main", "main") == []
+        assert _check_mcp_tool_surface(repo, "main") == []
 
     def test_a_violating_surface_is_reported(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         _write_guard(repo, VIOLATION_REPORT, 1)
         _write_fixture(repo)
         _commit_all(repo)
-        reasons = _check_mcp_tool_surface(repo, "main", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert len(reasons) == 1
         assert "MCP tool-surface:" in reasons[0]
         assert "duplicate tool name" in reasons[0]
 
-    def test_a_branch_that_deleted_the_guard_is_reported(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_branch_that_deleted_the_guard_is_reported(self, tmp_path: Path) -> None:
         """Deleting the guard is a change worth a human look.
 
         The protected branch still has it, so the branch removed it
@@ -188,13 +186,11 @@ class TestCheckMcpToolSurface:
         (repo / MCP_SURFACE_GUARD).unlink()
         (repo / MCP_SURFACE_FIXTURE).unlink()
         _commit_all(repo)
-        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert len(reasons) == 1
         assert "removed the surface guard" in reasons[0]
 
-    def test_a_branch_that_modified_the_guard_is_reported(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_branch_that_modified_the_guard_is_reported(self, tmp_path: Path) -> None:
         """A branch must not be able to edit the thing that judges it.
 
         The guard that runs is the one committed on the protected
@@ -208,7 +204,7 @@ class TestCheckMcpToolSurface:
         _git(repo, "checkout", "-b", "feat")
         _write_guard(repo, "", 0)
         _commit_all(repo)
-        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert len(reasons) == 1
         assert "modifies the surface guard" in reasons[0]
 
@@ -223,13 +219,11 @@ class TestCheckMcpToolSurface:
         _write_fixture(repo)
         _commit_all(repo)
         (repo / MCP_SURFACE_FIXTURE).write_text('{"edited": true}\n', encoding="utf-8")
-        reasons = _check_mcp_tool_surface(repo, "main", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert len(reasons) == 1
         assert "reads committed data only" in reasons[0]
 
-    def test_a_branch_that_predates_the_guard_is_skipped(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_branch_that_predates_the_guard_is_skipped(self, tmp_path: Path) -> None:
         """A branch from before the guard landed has nothing to check.
 
         The protected branch lacks the guard too, so there is no
@@ -237,8 +231,22 @@ class TestCheckMcpToolSurface:
         """
         repo = _make_repo(tmp_path)
         _git(repo, "checkout", "-b", "feat")
-        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert reasons == []
+
+    def test_an_unresolvable_authority_is_reported(self, tmp_path: Path) -> None:
+        """A gate that cannot resolve its authority holds the push back.
+
+        "There is no guard to run" is a reason to skip. "Git would not
+        say" is not — it is a reason to refuse to wave the push through.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        _commit_all(repo)
+        reasons = _check_mcp_tool_surface(repo, "no-such-ref")
+        assert len(reasons) == 1
+        assert "could not resolve" in reasons[0]
 
     def test_a_guard_that_could_not_run_is_reported(self, tmp_path: Path) -> None:
         """A guard that exits with its own error code is a failure.
@@ -250,7 +258,7 @@ class TestCheckMcpToolSurface:
         _write_guard(repo, "", 2)
         _write_fixture(repo)
         _commit_all(repo)
-        reasons = _check_mcp_tool_surface(repo, "main", "main")
+        reasons = _check_mcp_tool_surface(repo, "main")
         assert len(reasons) == 1
         assert "without a parseable report" in reasons[0]
 
@@ -328,12 +336,10 @@ def test_the_guard_runs_with_this_interpreter(tmp_path: Path) -> None:
     guard = repo / MCP_SURFACE_GUARD
     guard.parent.mkdir(parents=True, exist_ok=True)
     guard.write_text(
-        "import sys\n"
-        f"open({str(record)!r}, 'w').write(sys.executable)\n"
-        "sys.exit(0)\n",
+        f"import sys\nopen({str(record)!r}, 'w').write(sys.executable)\nsys.exit(0)\n",
         encoding="utf-8",
     )
     _write_fixture(repo)
     _commit_all(repo)
-    assert _check_mcp_tool_surface(repo, "main", "main") == []
+    assert _check_mcp_tool_surface(repo, "main") == []
     assert record.read_text(encoding="utf-8") == sys.executable

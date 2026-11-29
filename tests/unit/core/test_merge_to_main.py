@@ -416,6 +416,14 @@ def _stub_helpers_for_pipeline(
         "mahavishnu.core.merge_to_main._run_consolidation_gate",
         lambda *args, **kwargs: (True, [], []),
     )
+    # The MCP tool-surface check reads git, so it needs a real
+    # repository; these tests exercise the stage-2 verdict mapping and
+    # stub every other stage. Its own behaviour is covered by
+    # tests/unit/core/test_merge_to_main_surface_guard.py.
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._check_mcp_tool_surface",
+        lambda *args, **kwargs: [],
+    )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main._write_held_back_log",
         lambda *args, **kwargs: None,

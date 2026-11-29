@@ -905,17 +905,35 @@ nothing reaches `origin/main` with a broken surface).
   follow-up rather than silently promised here.
 - **Trust boundary**: the hook executes only *committed* code and reads
   only *committed* data. Both the guard script and the snapshot must be
-  in the repository's index **and** the bytes on disk must be the bytes
-  HEAD holds — a file that was staged and then edited again does not
-  qualify. A file dropped into a working tree is never executed by the
-  gate.
+  in the repository's index, must be regular files rather than symlinks,
+  and the bytes on disk must be the bytes HEAD holds — a file that was
+  staged and then edited again does not qualify. A file dropped into a
+  working tree is never executed by the gate.
 - **The judge is not editable by the judged**: at the push gate, the
-  guard that runs is the one committed on the protected branch (the
-  merge-base with the base branch), and a branch that removed or
-  rewrote the guard is reported and held back rather than obeyed. The
-  snapshot is the exception: it is the *subject* under test, so it may
-  differ from the base — that is how a new tool reaches the check — but
-  it must still be committed as it stands.
+  authority is the tip of the protected branch *as it stood before this
+  branch's work landed on it*, captured by the pipeline before stage 4
+  moves anything. The guard that runs must be byte-identical to the one
+  that authority holds; a branch that removed or rewrote it is reported
+  and held back rather than obeyed. The snapshot is the exception: it is
+  the *subject* under test, so it may differ — that is how a new tool
+  reaches the check — but it must still be a regular committed file
+  whose bytes on disk are the bytes HEAD holds.
+- **Fail closed, including on git's own failures**: "the protected
+  branch never carried a guard" is the one case that skips, because
+  there is then nothing to judge by. An authority that does not resolve,
+  a guard that cannot be read, and a snapshot that is not a regular
+  committed file are all reported, and the push is held back — a gate
+  that quietly passes when its check cannot run is not a gate.
+- **What the guard reads is the branch's own**: it consults
+  `TOOL_VERSIONS` and `KNOWN_TOOLS` from the branch under review, and
+  that is deliberate. The check is about *this branch's* surface, and a
+  branch that renames a tool necessarily renames it in the registry too;
+  pinning the registry to the protected branch would fail every
+  legitimate rename. What the gate catches is the accidental regression
+  — a duplicate bare name, an empty description, a snapshot that
+  disagrees with the registry. What it cannot catch is a branch that
+  edits the snapshot and the registry together; for that, the live mode
+  and the review stage are the boundary, not this gate.
 - **Fail closed**: at the push gate, a branch that *removed* the guard
   (the merge-base with the base branch still has it) is reported and the
   push is held back. A branch that predates the guard — the merge-base

@@ -1323,18 +1323,51 @@ def _path_matches_head(repo_root: Path, rel: Path) -> bool:
     return True
 
 
-def _committed_source(repo_root: Path, tree: str, rel: Path) -> str | None:
-    """The content of ``rel`` as committed in the git tree ``tree``.
+def _is_regular_blob(repo_root: Path, tree: str, rel: Path) -> bool:
+    """Whether ``rel`` is a regular file blob in the git tree ``tree``.
 
-    ``tree`` is a commit-ish, so the caller names the ref it trusts —
-    for the push gate, the merge-base with the base branch, which is a
-    commit on the protected branch.
+    A symlink (mode ``120000``) is not a file the repository accepted
+    as source — it is a pointer, and following it would run whatever
+    it names, wherever that is. A submodule pointer (``160000``) is a
+    directory reference, not source at all. Only ``100644`` and
+    ``100755`` qualify.
     """
     result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "show", f"{tree}:{rel.as_posix()}"],
+        ["git", "ls-tree", tree, "--", rel.as_posix()],
         cwd=repo_root,
         capture_output=True,
         text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return False
+    for line in result.stdout.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4:
+            continue
+        mode, obj_type, path = parts[0], parts[1], parts[3]
+        if path != rel.as_posix():
+            continue
+        return obj_type == "blob" and mode in {"100644", "100755"}
+    return False
+
+
+def _committed_bytes(repo_root: Path, tree: str, rel: Path) -> bytes | None:
+    """The exact bytes of ``rel`` as committed in the git tree ``tree``.
+
+    ``cat-file`` rather than ``show``: the bytes the tree holds, with
+    no text conversion applied, so a comparison against the working
+    tree is exact rather than approximate.
+
+    ``tree`` is a commit-ish, so the caller names the commit it trusts.
+    ``None`` means the bytes could not be read — which is a different
+    condition from "the path is not in this tree", and the caller has
+    to tell them apart.
+    """
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "cat-file", "blob", f"{tree}:{rel.as_posix()}"],
+        cwd=repo_root,
+        capture_output=True,
         check=False,
     )
     if result.returncode != 0:
@@ -1342,13 +1375,61 @@ def _committed_source(repo_root: Path, tree: str, rel: Path) -> str | None:
     return result.stdout
 
 
-def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str]:
+def _resolve_commit(repo_root: Path, ref: str) -> str | None:
+    """Resolve ``ref`` to a commit SHA, or ``None`` if it does not resolve.
+
+    This runs before anything else, because "the ref does not exist" and
+    "the path is not in that ref" both come back from git as a
+    non-zero exit, and only one of them is a reason to skip the check.
+    """
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def _path_exists(repo_root: Path, tree: str, rel: Path) -> bool | None:
+    """Whether ``rel`` is present in the git tree ``tree``.
+
+    ``True`` and ``False`` are both answers from git: the path is
+    there, or git positively reported that it is not. ``None`` means
+    git could not answer at all — a broken tree, a missing object — and
+    that is a different condition, because "there is no guard to run"
+    is a reason to skip while "git would not say" is a reason to hold
+    the push back.
+    """
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "cat-file", "-e", f"{tree}:{rel.as_posix()}"],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        return True
+    if result.returncode == 128:
+        return False
+    return None
+
+
+def _check_mcp_tool_surface(repo_root: Path, authority: str) -> list[str]:
     """Run the MCP tool-surface guard in fixture mode.
 
-    Returns a list of failure reasons — empty when the surface is clean,
-    or when this branch predates the guard entirely. The script is the
-    same one Cracker's ``mcp-surface-guard`` fast hook runs, so the two
-    checks cannot disagree about what "clean" means.
+    ``authority`` is the commit the check judges against: the tip of the
+    protected branch as it stood *before* this branch's work landed on
+    it. The pipeline captures that SHA before stage 4, so the branch
+    under review cannot choose it.
+
+    Returns a list of failure reasons — empty when the surface is
+    clean, or when the protected branch never carried a guard at all.
+    The script is the same one Cracker's ``mcp-surface-guard`` fast
+    hook runs, so the two checks cannot disagree about what "clean"
+    means.
 
     Fixture mode, not live mode: the guard would otherwise probe the
     running fleet over MCP HTTP, and a push gate whose verdict depends
@@ -1361,50 +1442,92 @@ def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str
     independently of that flag, so the served surface is still checked
     before anything reaches ``origin/main``.
 
-    **Fail closed.** A gate that quietly passes when its check is
-    missing is not a gate, so every way the check could be neutered is
+    **Fail closed.** A gate that quietly passes when its check cannot
+    run is not a gate, so every way the check could be neutered is
     reported rather than skipped:
 
-    - the branch **removed** the guard — reported;
-    - the branch **modified** the guard — reported, and the version
-      committed on the protected branch is the authority either way. A
-      branch must not be able to edit the thing that judges it;
-    - the snapshot is **not committed as it stands** — reported. The
-      snapshot is the subject under test, so it may differ from the
-      base (that is how a new tool reaches the check), but it must be
-      committed and unmodified: an uncommitted snapshot could be
-      written to hide a violation.
+    - the authority cannot be resolved, or its guard cannot be read —
+      reported;
+    - the guard is not a regular file there, or the working copy is
+      not byte-identical to it — reported. A branch must not be able
+      to edit the thing that judges it;
+    - the snapshot is not a regular committed file, or the bytes on
+      disk are not the bytes HEAD holds — reported.
 
-    The one case that skips is the one where there is no authority to
-    judge by: a protected branch that never carried a guard. Then the
-    check does not apply, and nothing is reported.
+    The one case that skips is the one where there is nothing to judge
+    by: the protected branch never carried a guard.
+
+    **What the guard reads, and why it is the branch's own.** The guard
+    consults the repository's own registries — ``TOOL_VERSIONS`` and
+    ``KNOWN_TOOLS`` — and it reads them from the branch under review,
+    deliberately. The check is about *this branch's* surface: a branch
+    that renames a tool necessarily renames it in the registry too, and
+    pinning the registry to the protected branch would fail every
+    legitimate rename. What the gate catches is the accidental
+    regression — a duplicate bare name, an empty description, a
+    snapshot that disagrees with the registry. What it cannot catch is
+    a branch that edits the snapshot and the registry together, and
+    nothing inside the repository can catch that: the truth is what the
+    servers serve, which only the live mode and the review stage can
+    see.
     """
     guard = repo_root / MCP_SURFACE_GUARD
     fixture = repo_root / MCP_SURFACE_FIXTURE
 
-    merge_base = _git_output(repo_root, ["merge-base", base, branch])
-    trusted_source = (
-        _committed_source(repo_root, merge_base, MCP_SURFACE_GUARD)
-        if merge_base is not None
-        else None
-    )
-    if trusted_source is None:
-        # The protected branch never carried a guard, so there is no
-        # authority to judge this branch by — the check does not apply.
+    resolved = _resolve_commit(repo_root, authority)
+    if resolved is None:
+        summary = (
+            "MCP tool-surface: could not resolve the protected branch's "
+            f"guard at {authority} — the check cannot run"
+        )
+        return [summary]
+
+    guard_exists = _path_exists(repo_root, resolved, MCP_SURFACE_GUARD)
+    if guard_exists is None:
+        summary = (
+            "MCP tool-surface: could not read the protected branch's "
+            f"guard at {authority} — the check cannot run"
+        )
+        return [summary]
+    if not guard_exists:
+        # The protected branch never carried a guard: nothing to judge by.
         return []
 
-    # The guard that runs must be the one committed on the protected
-    # branch. A branch must not be able to edit the thing that judges
-    # it: if the working copy differs from the committed authority, the
-    # push is held back rather than the branch's version being run.
-    worktree_source = guard.read_text(encoding="utf-8") if guard.is_file() else None
-    if worktree_source is None:
+    if not _is_regular_blob(repo_root, resolved, MCP_SURFACE_GUARD):
+        summary = (
+            "MCP tool-surface: the guard committed at "
+            f"{authority} ({MCP_SURFACE_GUARD.as_posix()}) is not a "
+            "regular file — the check cannot run"
+        )
+        return [summary]
+
+    trusted_bytes = _committed_bytes(repo_root, resolved, MCP_SURFACE_GUARD)
+    if trusted_bytes is None:
+        summary = (
+            "MCP tool-surface: could not read the protected branch's guard "
+            f"at {authority} — the check cannot run"
+        )
+        return [summary]
+
+    if not guard.exists():
         summary = (
             "MCP tool-surface: this branch removed the surface guard "
             f"({MCP_SURFACE_GUARD.as_posix()}) — the check cannot run"
         )
         return [summary]
-    if worktree_source != trusted_source:
+    if guard.is_symlink() or not guard.is_file():
+        summary = (
+            "MCP tool-surface: the guard "
+            f"({MCP_SURFACE_GUARD.as_posix()}) is not a regular file — the "
+            "check cannot run"
+        )
+        return [summary]
+    try:
+        worktree_bytes = guard.read_bytes()
+    except OSError as exc:
+        summary = f"MCP tool-surface: could not read the guard: {exc}"
+        return [summary]
+    if worktree_bytes != trusted_bytes:
         summary = (
             "MCP tool-surface: this branch modifies the surface guard "
             f"({MCP_SURFACE_GUARD.as_posix()}) — the gate runs the version "
@@ -1413,28 +1536,51 @@ def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str
         return [summary]
 
     # The snapshot is the subject under test, so it may differ from the
-    # base — that is how a new tool reaches the check. It must still be
-    # committed and unmodified: an uncommitted snapshot could be
-    # written to hide a violation.
-    if not fixture.is_file():
+    # authority: that is how a new tool reaches the check. It must
+    # still be a regular committed file whose bytes on disk are the
+    # bytes HEAD holds.
+    if not fixture.exists():
         summary = (
             "MCP tool-surface: this branch removed the snapshot "
             f"({MCP_SURFACE_FIXTURE.as_posix()}) — the check cannot run"
         )
         return [summary]
-    if not (
-        _path_is_tracked(repo_root, MCP_SURFACE_FIXTURE)
-        and _path_matches_head(repo_root, MCP_SURFACE_FIXTURE)
-    ):
+    if fixture.is_symlink() or not fixture.is_file():
+        summary = (
+            "MCP tool-surface: the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular file — "
+            "the check cannot run"
+        )
+        return [summary]
+    if not _is_regular_blob(repo_root, "HEAD", MCP_SURFACE_FIXTURE):
+        summary = (
+            "MCP tool-surface: the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular committed "
+            "file — the check cannot run"
+        )
+        return [summary]
+    head_bytes = _committed_bytes(repo_root, "HEAD", MCP_SURFACE_FIXTURE)
+    if head_bytes is None:
+        summary = (
+            "MCP tool-surface: could not read the committed snapshot — "
+            "the check cannot run"
+        )
+        return [summary]
+    try:
+        on_disk = fixture.read_bytes()
+    except OSError as exc:
+        summary = f"MCP tool-surface: could not read the snapshot: {exc}"
+        return [summary]
+    if on_disk != head_bytes:
         summary = (
             "MCP tool-surface: the guard reads committed data only — "
-            f"{MCP_SURFACE_FIXTURE.as_posix()} is not committed as it stands"
+            f"{MCP_SURFACE_FIXTURE.as_posix()} is not the file HEAD holds"
         )
         return [summary]
 
     try:
         completed = subprocess.run(  # nosec B603 — argv-list, no shell
-            [sys.executable, str(guard), "--fixture", str(fixture)],
+            [sys.executable, "-I", str(guard), "--fixture", str(fixture)],
             capture_output=True,
             text=True,
             check=False,
@@ -1986,6 +2132,8 @@ def _run_consolidation_stage(
     branch: str,
     base: str,
     no_consolidation_gate: bool,
+    *,
+    authority: str | None = None,
 ) -> bool:
     """Stage 4.5 — pre-push consolidation gate (per new decision doc).
 
@@ -2000,7 +2148,7 @@ def _run_consolidation_stage(
         worktree_root,
         base,
     )
-    surface_failures = _check_mcp_tool_surface(worktree_root, branch, base)
+    surface_failures = _check_mcp_tool_surface(worktree_root, authority or base)
     if gate_clear and not surface_failures:
         return False
     _write_held_back_log(
@@ -2199,6 +2347,12 @@ def run_pipeline_detailed(
     if crackerjack_rc is not None:
         return _pipeline_outcome(crackerjack_rc)
 
+    # The authority the surface check judges against: the tip of the
+    # protected branch as it stands *before* this pipeline's squash
+    # commit lands on it. Captured here, before stage 4 moves anything,
+    # so the branch under review cannot choose it.
+    authority = _git_output(worktree_root, ["rev-parse", base])
+
     # Stage 4 — squash-merge (spec §4.5).
     squash_rc, _squash_stderr = run_squash_merge(worktree_root, base, branch)
     if squash_rc != 0:
@@ -2212,6 +2366,7 @@ def run_pipeline_detailed(
         branch,
         base,
         no_consolidation_gate,
+        authority=authority,
     )
     if held_back:
         return _pipeline_outcome(EXIT_OK, held_back=True)
