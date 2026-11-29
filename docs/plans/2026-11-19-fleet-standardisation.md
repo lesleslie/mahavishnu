@@ -1,13 +1,12 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-29
 topic: fleet-standardisation
 plan_kind: implementation
-blocks_on:
-  - docs/plans/2026-11-22-fleet-green-baseline-repair.md
+blocks_on: []
 related_plans:
   - akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md
   - session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md
@@ -15,6 +14,45 @@ related_plans:
   - oneiric/docs/plans/2026-08-22-hybrid-embeddings-design.md
   - mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md
   - mahavishnu/docs/plans/.archive/2026-10-14-decision-adapter-category.md
+requirements:
+  - id: REQ-FLEETSTD-001
+    title: "Every MCP server emits an enriched tool-call span"
+    implementation_repo: mcp-common
+  - id: REQ-FLEETSTD-002
+    title: "The fleet embedding width is one declaration, not several"
+    implementation_repo: oneiric
+  - id: REQ-FLEETSTD-003
+    title: "The embedding and pgvector adapters instantiate through the registry"
+    implementation_repo: oneiric
+  - id: REQ-FLEETSTD-004
+    title: "The provider chain reaches the standard provider, with no silent fallback"
+    implementation_repo: oneiric
+  - id: REQ-FLEETSTD-005
+    title: "The producer emits the vocabulary the consumer filters on"
+    implementation_repo: oneiric
+  - id: REQ-FLEETSTD-006
+    title: "Mahavishnu's embedding backend resolves to a real provider at the fleet width"
+  - id: REQ-FLEETSTD-007
+    title: "A width mismatch raises instead of falling through to the mock tier"
+  - id: REQ-FLEETSTD-008
+    title: "The embeddings settings file is read, not dead"
+  - id: REQ-FLEETSTD-009
+    title: "The warm tier is searchable at the fleet width"
+    implementation_repo: akosha
+  - id: REQ-FLEETSTD-010
+    title: "The conversation corpus reaches the store that analyses it"
+    implementation_repo: akosha
+  - id: REQ-FLEETSTD-011
+    title: "Session-Buddy declares the embedding width once"
+    implementation_repo: session-buddy
+  - id: REQ-FLEETSTD-012
+    title: "Real conversation turns reach the store"
+    implementation_repo: session-buddy
+  - id: REQ-FLEETSTD-013
+    title: "The semantic search path runs at the fleet width on real vectors"
+    implementation_repo: crackerjack
+  - id: REQ-FLEETSTD-014
+    title: "The release floor moves oneiric, mcp-common, then each consumer"
 ---
 
 # Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended
@@ -27,20 +65,28 @@ corpus reaching the store that analyses it; and the warm tier searchable.
 and points at the per-repo plans that hold the detail. It does not repeat
 their task lists.
 
-> **Deferred 2026-11-22 — this plan does not start until the green baseline
-> is green.** The decision is recorded in
+> **Deferred 2026-11-22 — lifted 2026-11-29. This plan is active.** The
+> deferral was recorded in
 > `docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`: the fleet
 > publishes a green patch baseline before the breaking embedding work
 > begins, because independent test and documentation drift gets repaired
 > first and plan-dependent width, model and chain documentation waits for
 > the later minor release so it is not rewritten twice.
 >
-> The precondition is **not met**. The measurements in
-> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` show mahavishnu
-> with 17 failed tests and 2 errors, oneiric and akosha with 1 each, and
-> session-buddy with many. A fleet-wide patch release on 2026-11-21 is not a
-> green baseline — the condition that matters is the sequential per-repo test
-> measurement, and that is what the repair plan exists to produce.
+> **The deferral was lifted by operator decision on 2026-11-29, not by a
+> green measurement.** The precondition is still not met — the measurements
+> in `docs/plans/2026-11-22-fleet-green-baseline-repair.md` show
+> mahavishnu with 17 failed tests and 2 errors, oneiric and akosha with 1
+> each, and session-buddy with many — and the operator has decided the
+> remaining failures are acceptable. So `blocks_on` is now empty: the
+> dependency the deferral created is gone, and
+> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` continues
+> independently rather than ahead of this plan.
+>
+> That decision supersedes the deferral's rule 4, which lifted the deferral
+> only on a green baseline. The deferral record carries the lift and the
+> measurement that is *not* green, so the chain stays honest about which
+> condition was waived.
 >
 > This plan's `last_reviewed` was 2026-11-19, which is a day before ten
 > substantive commits settled the fleet width at 1024, switched the model to
@@ -497,12 +543,35 @@ per-repo plans hold the task lists.
 Eight lines, and every MCP server in the fleet starts emitting enriched
 spans.
 
+#### Integration Contract
+
+- **Triggered from**: the `mcp_common/server/telemetry.py` middleware, on
+  every `tools/call` in every MCP server in the fleet.
+
+- **Returns to / updates**: the OTel span that server exports — the
+  `task_class`, `selector` and `outcome` attributes on it.
+
+- **Demonstrable by**: `pytest mcp-common/tests/ -k telemetry -v`; and a
+  captured `tools/call` span carries `task_class`, `selector` and
+  `outcome`.
+
+- **Rollback signal**: a `tools/call` span arrives without `task_class` —
+  the attributes were set on the wrong span, or not at all.
+
+- **Observability added**: the `mcp.tool_call` span gains `task_class`,
+  `selector` and `outcome`, so a request's route is readable from the
+  trace alone.
+
+- **Fulfils**: `REQ-FLEETSTD-001`.
+
 - [ ] **`mcp_common/server/telemetry.py:125-126`** — in the `tools/call`
   branch, add `task_class = "mcp_tool_call"` and
   `selector = component_name`. Both values are already in hand: the
   method is `context.method`, the tool name is `component_name`.
+
 - [ ] **`_annotate_result` (`:136-152`)** — set `outcome` from the result:
   `"error"` when `mcp.result.error` is present, else `"success"`.
+
 - [ ] **Set the attributes on the middleware's own span**, not via
   `trace.get_current_span()`. The launcher installs the global tracer
   provider before any component builds, so `trace.set_tracer_provider`
@@ -510,22 +579,27 @@ spans.
   (`mahavishnu/core/observability.py:296-299`) — a `get_current_span()`
   lookup can land in the wrong provider. The middleware already has
   its span.
+
 - [ ] The receiver already promotes all three attributes into typed
   columns, and `spans_substrate` already indexes
   `(selector, task_class, outcome, received_at_unix_nano DESC)`.
+
 - [ ] **mcp-common → release → every server picks it up.** This is the
   single change that makes `mcp_tool_call_feed` populate for
   mahavishnu, akosha, session-buddy and crackerjack at once.
+
 - [ ] **Mahavishnu's `tool_enrichment_enabled` must also be turned on**
   (`mahavishnu/core/config.py:1580`) — it is the second, independent
   gate on the producer. With mcp-common fixed, the enricher is
   redundant for `task_class`, but leaving it off keeps the
   `task.class` attribute (a second spelling the receiver also accepts)
   unavailable.
+
 - [ ] **Mahavishnu's `/health` needs a `data_feeds_ok` field and a
   `source` string per feed.** Both are absent from the payload
   entirely, so "which feeds are live" has no machine-readable answer
   on that component.
+
 - [ ] **Populate `ingester_running` truthfully — it is the whole
   dead-vs-warming discriminator.** mcp-common's feed vocabulary
   already distinguishes `FAILED` + `[feed_never_populated,     ingester_not_running]` from `WARMING_UP` + `[warming_up_empty_feed]`
@@ -538,11 +612,13 @@ spans.
   merely `warming_up` — which is exactly what Akosha's
   `mcp_tool_call_feed` (0 entities, 16,365 cycles) does today. A feed
   that has cycled 16,365 times and holds nothing is not warming up.
+
 - [ ] **Align the health envelope shape.** Crackerjack's `/health`
   envelope drops the four counters mcp-common's aggregator produces
   (`entities_count`, `last_updated_timestamp`, `cycles_total`,
   `errors_total`) — `crackerjack/mcp/health.py:108-129`. Oneiric keeps
   them; Crackerjack and Akosha must be checked against the same shape.
+
 - [ ] **Three `ReasonCode` members are dead** —
   `warming_up_never_cycled`, `no_producer_ever_cycled`,
   `producer_not_alive` (`mcp_common/health/feed.py:60-76`). Implement
@@ -553,6 +629,28 @@ spans.
 
 **Two blockers sit in front of everything else here**, and neither is
 about embeddings.
+
+#### Integration Contract
+
+- **Triggered from**: `oneiric.core.lifecycle.Lifecycle.use(...)` — the
+  registry swap, for the `vector` and `embedding` adapters.
+
+- **Returns to / updates**: Oneiric's adapter registry and the
+  `embedding__dim` / `warm__embedding_dim` bounds that gate the width.
+
+- **Demonstrable by**: `use("vector", provider="pgvector")` and
+  `use("embedding", provider="openai")` both return an adapter instead of
+  raising `LifecycleError`.
+
+- **Rollback signal**: `LifecycleError: Swap failed for adapter:vector` —
+  the settings argument was not threaded through the factory.
+
+- **Observability added**: the adapter's own readiness state, so a
+  provider that resolves but is not usable is distinguishable from one
+  that never resolved.
+
+- **Fulfils**: `REQ-FLEETSTD-003`, `REQ-FLEETSTD-004`,
+  `REQ-FLEETSTD-005`.
 
 - [ ] **BLOCKER 1 — the embedding and pgvector adapters cannot be
   instantiated through the registry.**
@@ -568,6 +666,7 @@ about embeddings.
   reaches the constructor. **Until this is fixed, no component can get
   the fleet's vector adapter or its embedding adapter through the
   registry.**
+
 - [x] ~~**BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
   Bifrost.** `adapters/embedding/openai.py:98-106` passes no
   `default_headers`, so the adapter authenticates with
@@ -811,12 +910,35 @@ about embeddings.
 `get_available_providers() == []`). The mock is not a fallback that
 sometimes engages — it is what the running server uses.
 
+#### Integration Contract
+
+- **Triggered from**: the Mahavishnu server's embedding client and the
+  `settings/embeddings.yaml` load, on every embedding request.
+
+- **Returns to / updates**: `mahavishnu/core/embeddings*.py`, the
+  embeddings settings, and the migration literals that carry the width.
+
+- **Demonstrable by**: `get_available_providers()` is non-empty and
+  `backend_name` is not `mock`;
+  `pytest tests/unit/test_core_embeddings_oneiric.py -v` passes.
+
+- **Rollback signal**: `backend_name=mock` again, or
+  `dimension != 1024` — the chain fell through to the mock tier, and the
+  width change would be 100% mock embeddings with one warning per call.
+
+- **Observability added**: the tier the chain resolved and the dimension
+  it settled on, recorded per embedding request.
+
+- **Fulfils**: `REQ-FLEETSTD-006`, `REQ-FLEETSTD-007`,
+  `REQ-FLEETSTD-008`.
+
 - [ ] **Adopt the shared embedding client** and delete the local
   `EmbeddingService` subclass in favour of Oneiric's — the August
   design's Phase 4 ("Simplify mahavishnu"), never done. Mahavishnu
   currently subclasses Oneiric's service but builds
   `_OneiricEmbeddingSettings()` from library defaults, so it never
   sees the fleet's settings either.
+
 - [ ] **Delete the dead config.** `EmbeddingConfig.provider` and
   `.model` (`mahavishnu/core/embeddings_oneiric.py:48-57`) have no
   effect: `EmbeddingService(provider=...)` at `:232` is
@@ -825,6 +947,7 @@ sometimes engages — it is what the running server uses.
   `openai_api_key` (`:60`) and `model` (`:54`) are written and read by
   nothing. The `backend == "openai"` branch at `embeddings.py:218-221`
   is unreachable. This is `REQ-DEAD-001` again, in the same file.
+
 - [ ] **Remove the FastEmbed traces the dead-config work does not
   reach.** FastEmbed survives in two places that are not the dead
   config:
@@ -844,6 +967,7 @@ sometimes engages — it is what the running server uses.
   `EmbeddingProvider.FASTEMBED` goes with `EmbeddingConfig.provider`
   in the same edit as the subclass removal; the OTel leg, the CLI
   strings and the two settings go with it.
+
 - [ ] **The committed `embeddings:` YAML block is unreachable.**
   `settings/mahavishnu.yaml:413` nests it under `embeddings:`, but
   `EmbeddingConfig` has no such sub-model and pydantic's
@@ -854,12 +978,14 @@ sometimes engages — it is what the running server uses.
   `mahavishnu/core/unified_config.py:24`). Also fix `load()`
   replacing rather than merging (`:173`) and its CWD-relative paths
   (`:168-171`).
+
 - [ ] **Remove the mock tier from `ResilientEmbeddingClient`.**
   `mahavishnu/core/resilient_embeddings.py:26-27` documents Tier 4 as
   *"Mock Embedding (last resort) — Non-semantic but functional"* and
   implements it at `:236-246`. It is live, via
   `mahavishnu/pools/memory_aggregator.py:66`. This is the clearest
   single violation of the fleet rule.
+
 - [ ] **Fix the ecosystem dimension constant.**
   `mahavishnu/core/resilient_embeddings.py:53`
   `STANDARD_EMBEDDING_DIMENSION = 384` → 1024, and
@@ -868,6 +994,7 @@ sometimes engages — it is what the running server uses.
   tier falls through, and `generate_embedding` lands on the mock tier
   (`:227-252`) — so a width change becomes **100% mock embeddings
   with one `logger.warning` per call**, and no error anywhere.
+
 - [ ] **Carry the width in the embedding cache key.**
   `core/embedding_cache.py:190` declares `model_version: str = "1.0.0"`
   and the cache key is `f"{model_version}:{text_hash}"` (`:347`) —
@@ -875,6 +1002,7 @@ sometimes engages — it is what the running server uses.
   bumping `model_version` serves stale-width vectors out of the L1/L2
   cache. The key must include the space id, not a hand-bumped
   version string.
+
 - [ ] **Raise `EmbeddingCreate`'s width bounds.**
   `core/repositories/embeddings.py:78-83` caps `embedding_dim` at
   `le=1024` and `embedding` at `max_length=1024`, while the column it
@@ -886,6 +1014,7 @@ sometimes engages — it is what the running server uses.
   embedding reaches `vector(384)` with no validation gate at all.
   Two write paths, two different gates, one table: both must go
   through the contract.
+
 - [ ] **Delete the committed `bifrost:` block.** *(2026-11-29: the "or make
   it live" half is decided — the block is deleted, not revived. `bifrost` is
   not a `MahavishnuSettings` field and the gateway is retired, so there is
@@ -896,6 +1025,7 @@ sometimes engages — it is what the running server uses.
   (`oneiric/adapters/llm/bifrost.py:218-275`) is a `BaseSettings` with
   an env prefix that reads **env vars only**, never YAML. Same for
   `settings/local.yaml:86`.
+
 - [ ] **Make the pgvector fork a true subclass of Oneiric's.** It is a
   standalone 715-line class with zero `oneiric` imports
   (`mahavishnu/adapters/pgvector_adapter.py:143`), despite its own
@@ -908,6 +1038,7 @@ sometimes engages — it is what the running server uses.
   rationale — "Oneiric's class supports HNSW per the verified source"
   (`docs/specs/2026-10-14-decision-adapter-category-design.md:596-598`)
   — would silently drop HNSW indexing.**
+
 - [ ] **Fix `ef_search`.** `SET LOCAL hnsw.ef_search = $1` (`:238`) is
   rejected by PostgreSQL — `SET` is a utility statement and takes no
   bind parameters — and it runs on a different pooled connection from
@@ -915,15 +1046,18 @@ sometimes engages — it is what the running server uses.
   `SELECT set_config('hnsw.ef_search', $1, true)` on the same
   connection inside an explicit transaction. The configured value has
   **never** reached a query.
+
 - [ ] **Add a real-Postgres integration test for that path.** The
   `AsyncMock` harness structurally cannot catch a SQL syntax error —
   which is why the bug survived.
+
 - [ ] **Fix the JSONB decode.** asyncpg returns JSONB as `str`;
   `register_vector` registers no jsonb codec. `otel_ingester.py:986`
   does `result["metadata"].get(...)` on a `str` and raises
   `AttributeError`, which the MCP tool's broad `except Exception`
   swallows into an empty result list. The GET path at `:1073-1078`
   already works around it.
+
 - [ ] **Make the MCP tool path honour `storage_type`.**
   `mahavishnu/mcp/tools/otel_tools.py:166,381,421` construct
   `OtelIngester(...)` without `storage_type` or `pgvector_dsn`, so the
@@ -931,16 +1065,19 @@ sometimes engages — it is what the running server uses.
   `otel_ingester.storage_type: postgresql`. Only
   `create_otel_ingester()` reads the config, and it has **no
   production caller** — only tests and examples.
+
 - [ ] **Stop reporting a hardcoded backend.**
   `mahavishnu/mcp/tools/otel_tools.py:203` and the default at `:36`
   return the literal `"duckdb_hotstore"`. Read
   `ingester.storage_type` instead.
+
 - [ ] **Fix the live `mahavishnu_hybrid_search` break.**
   `mahavishnu/core/database.py:74-83` defaults `ssl_mode="prefer"` and
   `_get_ssl_config()` (`:238-248`) returns `None` for `"prefer"`, but
   the DSN handling still attempts an SSL upgrade that Homebrew
   Postgres rejects — the tool errors live with
   `[MHV-002] Unexpected database error: PostgreSQL server at     "localhost:5432" rejected SSL upgrade`.
+
 - [ ] **Re-embed the live pgvector table.** In the `mahavishnu` database,
   `public.vectors_otel_traces` holds **7 rows, all 384-dim**, with the
   fork's exact schema and its HNSW (`m=16, ef_construction=64`) and GIN
@@ -948,6 +1085,7 @@ sometimes engages — it is what the running server uses.
   `CODE_GENERATION`/`REASONING`/`SEARCH` — **never** `mcp_tool_call` —
   and are from a manual run, not a live feed. A 1024 move needs a new
   column or table plus a re-embed; the rows cannot be reused.
+
 - [ ] **Promote `transcript_path` and `prompt_id` to the top level of the
   hook payload.** `mahavishnu/bodai_hook_bridge.py:159-187`
   (`_normalize`) — both are already present on every live entry but
@@ -955,10 +1093,12 @@ sometimes engages — it is what the running server uses.
   `raw.prompt` (the user's prompt text) and `raw.tool_response` are
   also flowing and unread. This is the cheapest path to an Akosha
   conversation corpus.
+
 - [ ] **Register the `hook_bridge_feed`.** The name at
   `bodai_hook_bridge.py:360` appears nowhere else; `_health_monitor`
   (`:706`) is set only by tests. The bridge's `errors_total` and
   `publish_failures_total` are a permanent no-op.
+
 - [ ] Delete the dead `HNSWIndexConfig` (`core/config.py:989-1032`), the
   third pgvector implementation in `core/vector_search.py`, and the
   0-byte `scripts/setup_otel_storage.sh` (referenced by three docs).
@@ -968,10 +1108,32 @@ sometimes engages — it is what the running server uses.
 Plan M (`akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md`) holds
 the detail. The fleet-relevant additions:
 
+#### Integration Contract
+
+- **Triggered from**: Akosha's hot-store migration and the warm-tier
+  service, on every warm-store write.
+
+- **Returns to / updates**: `akosha/storage/warm_store.py` — the DDL that
+  carries the width — and the `conversations` table it indexes.
+
+- **Demonstrable by**: `pytest akosha/tests/ -k warm -v`; and the warm
+  tier returns rows at the fleet width rather than rejecting the cast.
+
+- **Rollback signal**: DuckDB's *"Cannot cast list with length N to
+  INT8[M]"* reappears — the DDL still says `INT8[384]` while the vectors
+  are 1024-wide, and the exception is swallowed, so the warm tier
+  quietly stops migrating.
+
+- **Observability added**: the warm-tier migration's row count and age,
+  so a tier that stopped migrating is visible rather than silent.
+
+- **Fulfils**: `REQ-FLEETSTD-009`, `REQ-FLEETSTD-010`.
+
 - [ ] **Phase 0** — adopt Oneiric's client; delete `BACKEND_DEFAULT_DIMS`;
   rebuild `conversations` at 1024 (it holds 0 rows, so this is close to
   free; `hot.db` is 894 MB and needs `hot.db` **and** `hot.db.wal`
   backed up together).
+
 - [ ] **Parameterize the one hard-coded width left in Akosha's executable
   path: `embedding INT8[384]`** at `storage/warm_store.py:77`.
   `WarmStore.__init__` (`:49`) takes **no dimension parameter at
@@ -985,14 +1147,17 @@ the detail. The fleet-relevant additions:
   resolved dimension through, mirroring `PgvectorWarmStore`.
   **This single line breaks the fleet** — it is the first thing to
   fix.
+
 - [ ] **Fix the ingestion worker's zero-vector fallback.**
   `ingestion/worker.py:564` writes `embedding=conv.get("embedding",     [0.0] * 384)` — a 384-wide fallback regardless of the schema. At the
   fleet width a payload with no `embedding` key produces a
   wrong-width zero vector → `ValueError` from `HotStore.insert` →
   caught at `:580` → **the conversation is silently dropped**.
+
 - [ ] **Fix the byte-accounting constants.** `storage/aging.py:144` and
   `:246` add a flat `2500` bytes per record ("int8 embedding (384B)").
   At the fleet width that under-reports. Derive it from the width.
+
 - [ ] **Widen `akosha_store_memory`'s dimension check.**
   `mcp/tools/session_buddy_tools.py:138-145` compares the incoming
   width against a hardcoded 384 and, on a mismatch, **logs a warning
@@ -1006,6 +1171,7 @@ the detail. The fleet-relevant additions:
   It also discards ten lineage fields (`:26-42`), so the
   pushed rows carry no provenance — the same vocabulary problem the
   aging filter has.
+
 - [ ] **Carry the space id on every stored vector.** The warm tier's
   `public.vectors_otel_traces` has no width column and no model
   column, and Crackerjack's `embeddings` table has neither. Without
@@ -1015,6 +1181,7 @@ the detail. The fleet-relevant additions:
   to every vector-bearing table, write them on every insert, and
   assert the pair on read. This is the difference between a re-embed
   being a `DELETE` and it being a `SELECT ... WHERE`.
+
 - [ ] **Add the rerank stage to the retrieval pipeline.**
   `retrieve (vector) → fuse with FTS (RRF) → rerank → top-k`. The
   rerank leg is a separately configured model with **its own** space
@@ -1025,16 +1192,19 @@ the detail. The fleet-relevant additions:
   the ranker's model and space id separately, and the search response
   carries `rerank: {model, applied, reordered}` so the stage is
   observable rather than invisible.
+
 - [ ] **The Redis subscriber.** Per-process consumer name → XAUTOCLAIM the
   660 pending entries → delete the 405,790 stale consumers in pages →
   decode `{channel, headers, payload}` → drop the
   `payload["version"] == "1.0.0"` check → **widen the topic filter to
   the `bodai.hooks.*` channels** → read the PEL, not `>`. Log decode
   failures; a silent drop is how a retired producer survived unnoticed.
+
 - [ ] **The false-negative health flag.** `subscriber_wiring.py:128` reads
   `.running` off the *orchestrator*, which has no such property — it
   exists only on the inner subscriber. So `_event_subscriber_running`
   is always False while the consumer is demonstrably alive.
+
 - [ ] **The analytics instance that is never initialised.**
   `group_registers.py:73` creates a **second** `TimeSeriesAnalytics()`
   that never gets `initialize()`d, while the real one
@@ -1042,17 +1212,20 @@ the detail. The fleet-relevant additions:
   `~/.akosha/state/metrics.db` and are never loaded**, so four
   advertised analytics tools return "Insufficient data". A one-line
   wiring fix turns four dead tools into working ones.
+
 - [ ] **The metadata conventions.** `AgingService` filters
   `metadata->>'task_class' = 'mcp_tool_call'` — a *span* vocabulary —
   over a table holding both spans and memories. The Session-Buddy
   push path sets no `task_class` and discards ten lineage fields
   (`session_buddy_tools.py:26-42`). Settle the vocabulary **before**
   building the writer, or the writer produces rows no consumer can see.
+
 - [ ] `suppress(Exception)` around the feed count (a raised query reads as
   zero); `local_traces_feed` counts `query_traces` only while claiming
   `spans_substrate` too; `metrics_substrate` has 1,000 rows and **no MCP
   tool reads it**; `fitness_analyzer` has no `declared_pairs`;
   `discover_tools` is mcp-common's, not Akosha's.
+
 - [ ] **Phase 2** — the unified pgvector warm tier.
 
 ### 3.5 Session-Buddy
@@ -1123,11 +1296,34 @@ exported to **nothing**. `/health` carries two feeds (`skills_signer`,
 `bodai_events`); the latter is stale-but-green (its publisher has been
 idle since boot, and `health()` returns true on `entities_count > 0`).
 
+#### Integration Contract
+
+- **Triggered from**: the Session-Buddy server's reflection and embedding
+  chain, and the checkpoint push on every session end.
+
+- **Returns to / updates**: `session_buddy/reflection/embeddings.py`,
+  `session_buddy/memory/embedding_dim.py`, and the conversation store the
+  corpus reaches.
+
+- **Demonstrable by**: `get_embedding_system_info()` reports a real
+  provider and one width, with an empty `skipped_providers`; and the
+  store holds real turns — `source_type` is not NULL on any row.
+
+- **Rollback signal**: `skipped_providers` is non-empty — the OpenAI legs
+  went ineligible because the width constant moved and the duplicate did
+  not, so the chain silently has no provider.
+
+- **Observability added**: the resolved provider and dimension on the
+  embedding span.
+
+- **Fulfils**: `REQ-FLEETSTD-011`, `REQ-FLEETSTD-012`.
+
 - [ ] **Move 768 → 1024 in both constants, atomically**
   (`memory/embedding_dim.py:39` **and** `reflection/embeddings.py:81`).
   Leaving `llama_server` declared at its true 4096 and `llama_embed`
   at 768 is *correct* — they then become ineligible, which is the
   intended outcome, not a bug to fix.
+
 - [ ] **Point the request body at the fleet model and width.** Both OpenAI
   legs send `{"model", "input", "dimensions": OPENAI_EMBEDDING_DIM}`
   (`reflection/embeddings.py:323` and `:339`), and the model names
@@ -1143,41 +1339,49 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   `text-embedding-3-small` for a **768-wide truncation of a
   native-1536 model**, so the fleet has been running a lossy vector
   and calling it the model's width.
+
 - [ ] **Add the hard startup gate.** A `verify_provider_reachable()` that
   probes the eligible legs and returns the serving leg + width; the
   lifespan calls it and **aborts startup** on failure. The failure
   message must name both ("no real embedding provider reachable;
   required width 1024"). Do not follow the surrounding
   swallow-everything pattern.
+
 - [ ] **Add an embedding health feed** and expose `get_embedding_system_info()`
   via an MCP tool and in `/health` (mirroring the `skills_signer`
   pattern at `server_optimized.py:460-475`). The feed reports the
   **index space** and the **ranker's** model and space id separately
   (§1.2) — a single space id cannot express both.
+
 - [ ] **Stop storing embedding-less rows.** `coerce_embedding` and the
   write path (`adapters/reflection_adapter_oneiric.py:1284-1292`)
   must raise on a missing or wrong-width vector, not log a warning
   and store a degraded row.
+
 - [ ] **Rebuild the database at 1024.**
   `scripts/migrate_embedding_dim.py --to-dim 1024 --replace --re-embed`.
   **Without `--re-embed` the database comes back 100% NULL-embedded**
   (the script drops every vector, `:235-236`). Stop the server first
   — DuckDB is single-writer. 313 vectors in a 53 MB database, so the
   rebuild is cheap.
+
 - [ ] **Migrate the BLOB-backed embeddings separately.** The script only
   sees `FLOAT[N]` (`:96-120`). `skill_invocation.embedding` and
   `centroid_embedding` are BLOBs; `EMBEDDING_BYTES` must go to 4096
   at 1024 (`storage/skills_embeddings.py:46-47`) and every existing
   blob must be re-embedded and re-packed, or `unpack_embedding`
   (`:98-99`) raises.
+
 - [ ] **Remove the `llama_embed` leg from the fleet chain.** It is
   width-eligible at 768 alongside the two OpenAI legs, but it is a
   *different model in a different vector space* — the same width, a
   different meaning, silently mixable.
+
 - [ ] **Adopt the shared client, or pin SB's chain to the same constants
   and the same startup-failure rule.** Two embedding clients is the
   problem; SB's chain is currently the best of them, which is why it
   is worth keeping — but it must obey the same contract.
+
 - [ ] **Fix the push client — five defects, not one.** The current push
   does not reach Akosha at all:
   1\. `storage/akosha_sync.py:191` uses `config.cloud_endpoint` — the
@@ -1206,12 +1410,14 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   A **second** URL defect lives in `sync.py:521-527`
   (`POST {akosha_url}/store_memory` → 404); it must be an MCP
   `tools/call` to `/mcp` with the tool name `akosha_store_memory`.
+
 - [ ] **Interim path: use the MCP tool directly**
   (`akosha_batch_store_memories`) — it is already reachable and its
   payload matches the existing serializer. Land the HTTP-push repair
   as the automated path once Akosha's width moves to 1024.
   **Do not use Redis** — the Redis path publishes only `task.*`
   envelopes and a heartbeat, never conversation content.
+
 - [ ] **Build the transcript ingester, or decode the Redis hook events.**
   The receiving schema is ready (`source_type` CHECK, the
   `claude_turn` category, `turn_parent_id`, and an adapter writer that
@@ -1221,10 +1427,12 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   transport and restores the original intent. Until one of these
   ships, `conversations_v2` stays 156 synthetic markers and every
   semantic search over it is meaningless.
+
 - [ ] **Route the MCP `store_conversation` path through the
   provenance-capable writer** — the current path writes no
   `source_type`, so the manual tool would still write NULL provenance
   even after the ingester lands.
+
 - [ ] **Update `2026-11-06-fleet-embedding-width-768.md`** to 1024 and
   startup failure, and **retract its line 36** ("the `mock` fallback
   widens 384 → 768") — under startup failure the mock is not a write
@@ -1232,6 +1440,7 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   *updated*, not replaced. The companion spec
   (`2026-11-05-conversation-transcript-ingestion-design.md`) is also
   `draft` and must be marked superseded for its fleet section.
+
 - [ ] **Re-pin the stale fixtures and claims**: the test constants and
   `FLOAT[384]` DDL in the test suite, the `embeddings.py` docstring
   (claims `FLOAT[1536]`, live is `FLOAT[768]`), and `CLAUDE.md`
@@ -1258,24 +1467,50 @@ The current state is worse than "wrong width":
 | `embedding_backend` | `Literal["auto","onnxruntime","fallback"]` — **never read anywhere**; a `mode` key in `config_json` is silently ignored |
 | Cross-service embedding reads | **none** — `akosha_search_code_patterns` is regex/PyCharm-index; Session-Buddy reads metrics and skills only |
 
+#### Integration Contract
+
+- **Triggered from**: the Crackerjack AI-fix search path, on every
+  semantic query.
+
+- **Returns to / updates**: `crackerjack/services/ai/embeddings.py` — the
+  SHA-256 hash pseudo-vector replaced by a real embedding at the fleet
+  width.
+
+- **Demonstrable by**: `pytest crackerjack/tests/ -k embedding -v`; and
+  two near-identical queries return vectors with a non-zero cosine, which
+  hash vectors cannot do.
+
+- **Rollback signal**: the embedding implementation is still the hash
+  path, or `is_model_available()` is `False` — the search is returning
+  noise that merely looks like a vector.
+
+- **Observability added**: the embedding model and width on the search
+  span.
+
+- **Fulfils**: `REQ-FLEETSTD-013`.
+
 - [ ] **Replace the hash embedder with real embeddings** at the fleet
   width. A hash is not a semantic vector; every similarity against one
   is noise — and the index that would hold them is empty anyway.
+
 - [ ] **Raise the `embedding_dimension` bound**
   (`crackerjack/models/semantic_models.py:171`, `le=1024` → `le=4096`)
   and its default (`:169`, 384 → the fleet constant).
+
 - [ ] **Widen every 384 literal to the fleet constant**:
   `semantic_models.py:169`; `services/ai/embeddings.py:108, 111` (the
   hash pad/slice — both, not a magic number); `:290`
   (`get_model_info`); `services/vector_store.py:488` (the
   `index_size_mb` math); `mcp/tools/semantic_tools.py:566`
   (`_parse_semantic_config` default); `cli/semantic_handlers.py:39,     100, 189, 257` and the hard-coded display row `"384"` at `:211`.
+
 - [ ] **Create the leaf dimension constant**
   (`crackerjack/services/ai/dimensions.py` — does not exist). Both
   `semantic_models.py` and `services/ai/embeddings.py` must import it,
   and it must import nothing from `crackerjack.*` — otherwise the
   `semantic_models → embeddings → semantic_models` cycle makes
   `import crackerjack.models.semantic_models` fail.
+
 - [ ] **Add an OpenAI leg to the embedder**: direct OpenAI first
   (`OPENAI_API_KEY`, base URL resolved from the provider catalogue — not
   from `get_router().resolve(LLMProvider.OPENAI)`, which is the retired
@@ -1292,37 +1527,64 @@ The current state is worse than "wrong width":
   `{"model","input"}` on llama (llama.cpp rejects unknown body
   fields). The client is **sync** (`httpx2.Client`, per the
   repo's `import httpx2 as httpx` convention).
+
 - [ ] **Make `embedding_backend` mean something** — it should gate which
   legs are eligible: `"auto"` = the chain, `"openai"` = OpenAI legs
   only, `"local"` = local legs only. Today it selects nothing.
+
 - [ ] **Record the index width and rebuild on mismatch.** The `embeddings`
   table has no width column, so a stale 384-wide BLOB is read as if
   it were 1024. Add an `embedding_dim` column (or a `meta` table);
   compare on open and rebuild. The current failure mode is a loud
   numpy shape `ValueError` — the rebuild makes it deliberate.
+
 - [ ] **Fix the `file_types` filter** (`services/vector_store.py:396-416`)
   — the stored value is `Path.suffix` (dotted, `.py`) but callers
   pass `"py"`, and the SQL `WHERE file_type IN (?)` is exact-match, so
   the filter silently returns zero rows. Cheap, and strictly an
   improvement rather than a standard-alignment blocker.
+
 - [ ] **Add a semantic-index health feed.** `/health` reports `healthy`
   while the index is empty and the vectors are hashes, so the fleet
   cannot see the semantic subsystem fail. A `semantic_index` feed
   (`entities_count` = indexed chunks, `ingester_running` = whether a
   producer exists) closes this.
+
 - [ ] **Do not plan against the deleted fixer path.** The on-disk plan's
   B5 task list is stale; there is nothing to align.
 
 ### 3.7 Operational — the operator's actions
 
+#### Integration Contract
+
+- **Triggered from**: the operator's release and pin sequence — oneiric
+  first, then mcp-common, then each consumer.
+
+- **Returns to / updates**: the pinned versions in each consumer repo, and
+  the running processes that carry them.
+
+- **Demonstrable by**: `mahavishnu --version` reports the pinned version;
+  and a restarted server's process start time is after the commit that
+  pinned it.
+
+- **Rollback signal**: a server reports a version older than its repo's
+  pin — it was not restarted, and the running code is not the code under
+  test.
+
+- **Observability added**: the reported version on `/health`.
+
+- **Fulfils**: `REQ-FLEETSTD-014`, `REQ-FLEETSTD-002`.
+
 - [ ] **Oneiric release → pin bumps → publishes.** The floor moves in this
   order: oneiric → mcp-common → each consumer. The version bump is the
   operator's, per the standing rule.
+
 - [ ] **Restart every server after the pins move.** The running Mahavishnu
   reports version **0.39.0** while its repo is at **0.40.0** — it has
   been up ~85 hours and predates the current tree. The same is likely
   elsewhere; compare process start time against commit time before
   trusting any live observation.
+
 - [x] ~~**The gateway's virtual key is present and the gateway is live**
   (`x-bf-vk` auth, `BIFROST_VIRTUAL_KEY` in the environment and
   mirrored as `BODAI_BIFROST_VK`). No credential needs to be created
@@ -1331,24 +1593,29 @@ The current state is worse than "wrong width":
   2026-11-27 and is deleted outright, so there is no virtual key to
   verify and no gateway to be live. The general rule survives: no
   credential should ever be written into a committed file or a plan.
+
 - [ ] **Do not run `/tmp/akosha-pgvector-activation.py`.** It is obsolete:
   it sets `shard_count: 16` for a per-shard design the unified tier
   deletes, and sets `AKOSHA__STORAGE__WARM__PG_URL` — which
   `akosha/mcp/server.py:1833` ignores, because the lifespan hard-codes
   `create_warm_store(backend="duckdb-ssd")`.
+
 - [ ] **Do not run `/tmp/pgbouncer-add-crackerjack.py`.** The `crackerjack`
   route is already in `pgbouncer.ini`.
+
 - [ ] **pgbouncer and Postgres are already in place**: `127.0.0.1:6432`,
   `auth_type=trust`, `pool_mode=transaction`,
   `default_pool_size=20`, `max_client_conn=1000`; PostgreSQL 18.6 with
   routes for `akosha_pgvector`, `mahavishnu`, `otel`, `postgres` and
   `crackerjack`. **No infrastructure work is needed for this plan.**
+
 - [ ] Pushes are the operator's. Currently unpushed: oneiric 7,
   session-buddy 11, mahavishnu 5, mcp-common 2, crackerjack 0 — all
   docs, coverage and release-tooling work, none of it this plan.
   Akosha is on `fix/pgvector-warm-backend`, 7 commits ahead of
   `origin/main`: 4 warm-tier commits plus 3 unrelated (a coverage
   ratchet, a coverage-doc fix, and a plan-index wrapper).
+
 - [ ] **Do not run `scripts/regenerate_plan_index.py` in this repo.** It
   rewrites `PLAN_INDEX.md` into a broken shape — it prepends an
   unrelated document's frontmatter to the index and drops the whole
@@ -1453,6 +1720,29 @@ at the wrong width is *accepted* — but a 1024-wide vector cannot bind
 into a 384-wide DuckDB `FLOAT[N]` column at all. Widening the producer
 without widening the receiver produces rows that cannot be written, or
 that must be re-embedded later.
+
+### 4.2 Overlaps with other open plans
+
+This spine is promoted alongside 30 other open plans, so the shared files
+are listed here rather than discovered later. A shared file is not a
+conflict; the question is whether two plans prescribe different end-states
+for the same thing.
+
+| File | Shared with | Resolution |
+|---|---|---|
+| `mahavishnu/core/embeddings_oneiric.py` | `2026-11-05-config-that-nobody-reads.md` (REQ-DEAD-003), `2026-11-22-fleet-green-baseline-repair.md` | **Resolved here.** REQ-DEAD-003 leaves the file open — "delete the file and its mentions, *or* wire the loader" — and names the wiring condition as fixing the top-level-vs-nested shape mismatch at `embeddings_oneiric.py:96-99`. This plan wires it: it fixes that mismatch, and fixes `load()` replacing rather than merging (`:173`) and its CWD-relative paths (`:168-171`). REQ-DEAD-003's embeddings item is satisfied by this plan. The baseline repair only *reads* the file (`:262`). |
+| `mahavishnu/core/config.py` | `2026-11-01-control-plane-consolidation.md` (Phase 2's `pydantic_ai_enabled`, Phase 3's `AdapterRegistryConfig` removal) | Different targets in the same file. This plan deletes `HNSWIndexConfig` (`core/config.py:989-1032`) and the embeddings config; consolidation touches the eval field, the worker-registry schema and the adapter-registry block. No conflict. |
+| `mahavishnu/core/observability.py` | `2026-11-02-worker-tool-output-compaction.md`, `2026-11-22-pytest-otel-integration.md`, `2026-11-07-archived-requirements-registry.md`, `2026-11-28-pydantic-ai-adoption-surface-completion.md` | This plan only *reads* `observability.py:296-299` — the global tracer it names as the reason the mcp-common attributes must go on the middleware's own span. No edit. |
+| `mahavishnu/mcp/server_core.py` | `2026-11-01-control-plane-consolidation.md`, `2026-10-30-task-workflow-backlink.md`, `2026-11-07-mcp-tool-disambiguation.md`, `2026-11-21-fleet-session-start-status-banners.md` | This plan does not edit it. It names `server_core.py:258-262` as the *consumer* whose call the mcp-common telemetry change enriches. |
+| `oneiric/adapters/llm/bifrost.py` | `2026-11-23-oneiric-adapter-naming-convention.md`, `2026-11-28-native-llm-routing-service-implementation.md` | Already resolved by both: the routing plan deletes the module (2026-11-29) and the naming-convention plan records that the `bifrost` entry is dropped rather than renamed. Nothing for this plan to do. |
+| `mahavishnu/adapters/pgvector_adapter.py` | `2026-11-23-oneiric-adapter-naming-convention.md` | Different targets — a naming convention against a class name, against the adapter's registry entry here. No conflict. |
+
+Two of the three *real* overlaps were open questions elsewhere; this plan
+resolves them rather than leaving them open for a second plan to decide
+differently. The one that was a genuine conflict of direction —
+`settings/embeddings.yaml`, wired by this plan against a delete — is
+recorded in `docs/plans/2026-11-05-config-that-nobody-reads.md`'s
+REQ-DEAD-003 as an open choice, and the choice is *wire*.
 
 ______________________________________________________________________
 

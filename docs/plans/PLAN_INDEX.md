@@ -190,7 +190,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` | | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
 | [`docs/decisions/2026-11-23-execution-index-naming.md`](../../docs/decisions/2026-11-23-execution-index-naming.md) | 2026-11-23 | `active` | `canonical` | | `execution-index-naming` | The initiative is EXECUTION_INDEX, and the repository name comes from the package |
-| [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `active` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
+| [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `complete` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
 | [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` | | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | `active` | `canonical` | `decision` | `merge-review` | A reviewer's reply is read only when one block could be the answer |
 | [`docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md`](../../docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md) | 2026-11-20 | `complete` | `superseded` | `decision` | `bifrost-config-store-contention` | 2026 11 20 bifrost config store lock contention |
@@ -385,7 +385,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` | | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
 | [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `active` | `canonical` | | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
 | [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` | | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
-| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `draft` | `implementation` | | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
+| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` | | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-16-narrow-the-affinity-policy.md`](2026-11-16-narrow-the-affinity-policy.md) | 2026-11-16 | `complete` | `implementation` | | `pool-routing-affinity` | Narrow the shipped affinity policy to the deployment's pinnable pools |
 | [`docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`](2026-11-16-pool-affinity-and-worker-type-allowlist.md) | 2026-11-16 | `complete` | `implementation` | | `pool-routing-affinity` | Make pool affinity reachable and the worker-type allowlist agree with the registry |
 | [`docs/plans/2026-11-15-pool-dispatch-progress-heartbeat.md`](2026-11-15-pool-dispatch-progress-heartbeat.md) | 2026-11-15 | `complete` | `implementation` | | `mcp-dispatch-liveness` | Report pool dispatch liveness so long calls survive the client idle timeout |
@@ -646,10 +646,10 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 75 | 5 | 2 | 24 | **111** |
-| `implementation` | 6 | 17 | 5 | 6 | 36 | **70** |
+| `canonical` | 5 | 74 | 5 | 2 | 25 | **111** |
+| `implementation` | 5 | 18 | 5 | 6 | 36 | **70** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 36 | **36** |
 | `superseded` | · | · | 1 | · | 26 | **27** |
 
-| **Total** | **11** | **93** | **11** | **8** | **123** | **246** |
+| **Total** | **10** | **93** | **11** | **8** | **124** | **246** |

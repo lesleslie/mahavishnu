@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: decision
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-29
 topic: plan-execution-deferral
 title: "Fleet plan execution stays deferred until the green baseline is genuinely green, measured sequentially"
 ---
@@ -50,9 +50,11 @@ deferred, nor why, nor what would lift it.
    with the commit the tree was at — in this file, and flips `status` to
    `complete`.
 
-## Current state — the deferral is still in force
+## Current state — the precondition was never met
 
-As of 2026-11-22 the precondition is **not** met. The measurements in
+As of 2026-11-22 the precondition was **not** met, and it was still not
+met when the deferral was lifted on 2026-11-29. These are the
+measurements the lift was taken against — the ones in
 `docs/plans/2026-11-22-fleet-green-baseline-repair.md` §4:
 
 | Repo | Result | Warnings |
@@ -71,6 +73,42 @@ mcp-common 0.37.1, crackerjack 0.96.1, session-buddy 0.39.1, akosha
 versions match the published ones. That satisfies a release-ordering
 concern, not this one. The condition that matters is the test-suite
 measurement above, and it is not green.
+
+## Lifted — 2026-11-29
+
+**This deferral is lifted, by operator decision rather than by a green
+measurement.** The operator reviewed the outstanding failures and decided
+they are acceptable, and the fleet-standardisation spine
+(`docs/plans/2026-11-19-fleet-standardisation.md`) is promoted from
+`draft` to `active`, with its `blocks_on` emptied.
+
+That waives rule 4's condition — "the deferral lifts when, and only when,
+the baseline is green" — so the record has to say so plainly rather than
+imply a green baseline that does not exist. The measurement at the time of
+the lift is the one in **Current state** above, and it is still not green:
+mahavishnu 17 failed and 2 errors, oneiric 1, akosha 1, session-buddy
+many. Nothing in this file claims otherwise.
+
+| Repo | Result at lift (2026-11-22 measurement) |
+|---|---|
+| mcp-common | 2041 passed, 20 skipped |
+| crackerjack | 11772 passed, 127 skipped |
+| oneiric | 1 failed, 4759 passed, 16 skipped |
+| akosha | 1 failed, 3383 passed, 10 skipped |
+| mahavishnu | 17 failed, 2 errors, 20062 passed, 103 skipped |
+| session-buddy | measured separately; many failures |
+
+What the lift does **not** change:
+
+- `docs/plans/2026-11-22-fleet-green-baseline-repair.md` stays `active`
+  and keeps repairing the independent drift. It no longer blocks the
+  spine; the spine does not block it.
+- The deferral was never about the spine's technical content, which the
+  2026-11-22 review found accurate. It was about *ordering*: publish a
+  green baseline first so the breaking embedding work is not confounded
+  by unrelated failures. The operator has accepted that confounding.
+- `docs/plans/2026-11-20-fleet-memory-retrieval-quality.md` still
+  `blocks_on` the spine and starts when the spine does.
 
 ## Consequences
 
