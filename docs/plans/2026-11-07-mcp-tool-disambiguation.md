@@ -904,9 +904,18 @@ nothing reaches `origin/main` with a broken surface).
   emitted by the hook wrapper rather than the guard. Tracked as a
   follow-up rather than silently promised here.
 - **Trust boundary**: the hook executes only *committed* code and reads
-  only *committed* data — both the guard script and the snapshot must be
-  git-tracked, or the check skips. A file dropped into a working tree is
-  never executed by the gate.
+  only *committed* data. Both the guard script and the snapshot must be
+  in the repository's index **and** the bytes on disk must be the bytes
+  HEAD holds — a file that was staged and then edited again does not
+  qualify. A file dropped into a working tree is never executed by the
+  gate.
+- **The judge is not editable by the judged**: at the push gate, the
+  guard that runs is the one committed on the protected branch (the
+  merge-base with the base branch), and a branch that removed or
+  rewrote the guard is reported and held back rather than obeyed. The
+  snapshot is the exception: it is the *subject* under test, so it may
+  differ from the base — that is how a new tool reaches the check — but
+  it must still be committed as it stands.
 - **Fail closed**: at the push gate, a branch that *removed* the guard
   (the merge-base with the base branch still has it) is reported and the
   push is held back. A branch that predates the guard — the merge-base

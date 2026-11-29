@@ -1282,18 +1282,6 @@ def _git_output(repo_root: Path, args: list[str]) -> str | None:
     return result.stdout.strip()
 
 
-def _path_in_tree(repo_root: Path, tree: str, rel: Path) -> bool:
-    """Whether ``rel`` is present in the git tree named by ``tree``."""
-    result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "cat-file", "-e", f"{tree}:{rel.as_posix()}"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.returncode == 0
-
-
 def _path_is_tracked(repo_root: Path, rel: Path) -> bool:
     """Whether ``rel`` is a tracked file in ``repo_root``'s working tree."""
     result = subprocess.run(  # nosec B603 — argv-list, no shell
@@ -1307,6 +1295,51 @@ def _path_is_tracked(repo_root: Path, rel: Path) -> bool:
         return False
     tracked = {name for name in result.stdout.split("\x00") if name}
     return rel.as_posix() in tracked
+
+
+def _path_matches_head(repo_root: Path, rel: Path) -> bool:
+    """Whether the working tree and the index both match HEAD for ``rel``.
+
+    Trackedness alone is not enough. ``git ls-files`` lists index
+    entries, so a file that was staged and then edited again counts as
+    tracked while its working-tree content is no longer what was
+    committed — and the gate executes the working-tree content. Both
+    differences have to be rejected: the unstaged one
+    (``git diff HEAD``) and the staged one (``git diff --cached HEAD``).
+    """
+    for args in (
+        ["diff", "--quiet", "HEAD", "--", rel.as_posix()],
+        ["diff", "--cached", "--quiet", "HEAD", "--", rel.as_posix()],
+    ):
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", *args],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            return False
+    return True
+
+
+def _committed_source(repo_root: Path, tree: str, rel: Path) -> str | None:
+    """The content of ``rel`` as committed in the git tree ``tree``.
+
+    ``tree`` is a commit-ish, so the caller names the ref it trusts —
+    for the push gate, the merge-base with the base branch, which is a
+    commit on the protected branch.
+    """
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "show", f"{tree}:{rel.as_posix()}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout
 
 
 def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str]:
@@ -1328,47 +1361,74 @@ def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str
     independently of that flag, so the served surface is still checked
     before anything reaches ``origin/main``.
 
-    **Fail closed, with one exception.** A gate that quietly passes
-    when its check is missing is not a gate. So when the repository
-    shipped a guard before this branch's changes — the merge-base with
-    ``base`` has it — and the branch no longer does, the branch
-    *deleted* the guard and the push is held back. The one exception is
-    a branch that predates the guard: there the merge-base lacks it
-    too, the check does not apply, and nothing is reported.
+    **Fail closed.** A gate that quietly passes when its check is
+    missing is not a gate, so every way the check could be neutered is
+    reported rather than skipped:
+
+    - the branch **removed** the guard — reported;
+    - the branch **modified** the guard — reported, and the version
+      committed on the protected branch is the authority either way. A
+      branch must not be able to edit the thing that judges it;
+    - the snapshot is **not committed as it stands** — reported. The
+      snapshot is the subject under test, so it may differ from the
+      base (that is how a new tool reaches the check), but it must be
+      committed and unmodified: an uncommitted snapshot could be
+      written to hide a violation.
+
+    The one case that skips is the one where there is no authority to
+    judge by: a protected branch that never carried a guard. Then the
+    check does not apply, and nothing is reported.
     """
     guard = repo_root / MCP_SURFACE_GUARD
     fixture = repo_root / MCP_SURFACE_FIXTURE
 
     merge_base = _git_output(repo_root, ["merge-base", base, branch])
-    base_had_guard = merge_base is not None and _path_in_tree(
-        repo_root, merge_base, MCP_SURFACE_GUARD
+    trusted_source = (
+        _committed_source(repo_root, merge_base, MCP_SURFACE_GUARD)
+        if merge_base is not None
+        else None
     )
+    if trusted_source is None:
+        # The protected branch never carried a guard, so there is no
+        # authority to judge this branch by — the check does not apply.
+        return []
 
-    present = guard.is_file() and fixture.is_file()
-    if not present:
-        if not base_had_guard:
-            # The branch predates the guard: the check does not apply.
-            return []
-        missing = [
-            rel.as_posix()
-            for rel in (MCP_SURFACE_GUARD, MCP_SURFACE_FIXTURE)
-            if not (repo_root / rel).is_file()
-        ]
+    # The guard that runs must be the one committed on the protected
+    # branch. A branch must not be able to edit the thing that judges
+    # it: if the working copy differs from the committed authority, the
+    # push is held back rather than the branch's version being run.
+    worktree_source = guard.read_text(encoding="utf-8") if guard.is_file() else None
+    if worktree_source is None:
         summary = (
             "MCP tool-surface: this branch removed the surface guard "
-            f"({', '.join(missing)}) — the check cannot run"
+            f"({MCP_SURFACE_GUARD.as_posix()}) — the check cannot run"
+        )
+        return [summary]
+    if worktree_source != trusted_source:
+        summary = (
+            "MCP tool-surface: this branch modifies the surface guard "
+            f"({MCP_SURFACE_GUARD.as_posix()}) — the gate runs the version "
+            "committed on the protected branch, not this one"
         )
         return [summary]
 
-    uncommitted = [
-        rel.as_posix()
-        for rel in (MCP_SURFACE_GUARD, MCP_SURFACE_FIXTURE)
-        if not _path_is_tracked(repo_root, rel)
-    ]
-    if uncommitted:
+    # The snapshot is the subject under test, so it may differ from the
+    # base — that is how a new tool reaches the check. It must still be
+    # committed and unmodified: an uncommitted snapshot could be
+    # written to hide a violation.
+    if not fixture.is_file():
         summary = (
-            "MCP tool-surface: the guard only runs committed code — "
-            f"{', '.join(uncommitted)} is not tracked in this tree"
+            "MCP tool-surface: this branch removed the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) — the check cannot run"
+        )
+        return [summary]
+    if not (
+        _path_is_tracked(repo_root, MCP_SURFACE_FIXTURE)
+        and _path_matches_head(repo_root, MCP_SURFACE_FIXTURE)
+    ):
+        summary = (
+            "MCP tool-surface: the guard reads committed data only — "
+            f"{MCP_SURFACE_FIXTURE.as_posix()} is not committed as it stands"
         )
         return [summary]
 

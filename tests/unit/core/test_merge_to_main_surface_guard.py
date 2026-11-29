@@ -5,16 +5,17 @@ against the checked-in snapshot, so each test builds a throwaway *git
 repository* in ``tmp_path`` holding a synthetic guard script and a
 synthetic snapshot. The repository is real rather than a plain
 directory because the gate's rules are about what the repository has
-committed: the guard must be tracked, and the branch must not have
-deleted it. No test touches the real working tree and no test needs a
-live MCP server.
+committed: the guard that runs must be the one committed on the
+protected branch, and the snapshot must be committed as it stands. No
+test touches the real working tree and no test needs a live MCP server.
 
 Coverage targets:
 
   - ``_parse_guard_failures`` — a FAIL block with items, a clean
     report, a report whose trailing summary must not be read as an item
-  - ``_check_mcp_tool_surface`` — clean, violations, an uncommitted
-    guard, a branch that deleted the guard, a branch that predates it
+  - ``_check_mcp_tool_surface`` — clean, violations, a branch that
+    deleted the guard, a branch that modified it, an uncommitted
+    snapshot, a branch that predates the guard
   - ``_run_consolidation_stage`` — the stage holds the push back when
     the surface check fails, and does not when it passes
 """
@@ -171,25 +172,13 @@ class TestCheckMcpToolSurface:
         assert "MCP tool-surface:" in reasons[0]
         assert "duplicate tool name" in reasons[0]
 
-    def test_an_uncommitted_guard_is_not_run(self, tmp_path: Path) -> None:
-        """The gate executes committed code only.
-
-        A guard sitting in the working tree but absent from the index
-        is not this repository's guard, and running it would let
-        anything that can write into the tree choose the verdict.
-        """
-        repo = _make_repo(tmp_path)
-        _write_guard(repo, CLEAN_REPORT, 0)
-        _write_fixture(repo)
-        reasons = _check_mcp_tool_surface(repo, "main", "main")
-        assert len(reasons) == 1
-        assert "not tracked" in reasons[0]
-
-    def test_a_branch_that_deleted_the_guard_is_reported(self, tmp_path: Path) -> None:
+    def test_a_branch_that_deleted_the_guard_is_reported(
+        self, tmp_path: Path
+    ) -> None:
         """Deleting the guard is a change worth a human look.
 
-        The merge-base still has it, so the branch removed it rather
-        than predating it.
+        The protected branch still has it, so the branch removed it
+        rather than predating it.
         """
         repo = _make_repo(tmp_path)
         _write_guard(repo, CLEAN_REPORT, 0)
@@ -203,11 +192,48 @@ class TestCheckMcpToolSurface:
         assert len(reasons) == 1
         assert "removed the surface guard" in reasons[0]
 
-    def test_a_branch_that_predates_the_guard_is_skipped(self, tmp_path: Path) -> None:
+    def test_a_branch_that_modified_the_guard_is_reported(
+        self, tmp_path: Path
+    ) -> None:
+        """A branch must not be able to edit the thing that judges it.
+
+        The guard that runs is the one committed on the protected
+        branch, so a branch that rewrites the guard is reported rather
+        than obeyed.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        _commit_all(repo)
+        _git(repo, "checkout", "-b", "feat")
+        _write_guard(repo, "", 0)
+        _commit_all(repo)
+        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        assert len(reasons) == 1
+        assert "modifies the surface guard" in reasons[0]
+
+    def test_an_uncommitted_snapshot_is_not_read(self, tmp_path: Path) -> None:
+        """The gate reads committed data only.
+
+        An uncommitted snapshot could be written to hide a violation, so
+        it is refused rather than believed.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        _commit_all(repo)
+        (repo / MCP_SURFACE_FIXTURE).write_text('{"edited": true}\n', encoding="utf-8")
+        reasons = _check_mcp_tool_surface(repo, "main", "main")
+        assert len(reasons) == 1
+        assert "reads committed data only" in reasons[0]
+
+    def test_a_branch_that_predates_the_guard_is_skipped(
+        self, tmp_path: Path
+    ) -> None:
         """A branch from before the guard landed has nothing to check.
 
-        The merge-base lacks the guard too, so nothing was deleted and
-        nothing is reported.
+        The protected branch lacks the guard too, so there is no
+        authority to judge by and nothing is reported.
         """
         repo = _make_repo(tmp_path)
         _git(repo, "checkout", "-b", "feat")
@@ -302,7 +328,9 @@ def test_the_guard_runs_with_this_interpreter(tmp_path: Path) -> None:
     guard = repo / MCP_SURFACE_GUARD
     guard.parent.mkdir(parents=True, exist_ok=True)
     guard.write_text(
-        f"import sys\nopen({str(record)!r}, 'w').write(sys.executable)\nsys.exit(0)\n",
+        "import sys\n"
+        f"open({str(record)!r}, 'w').write(sys.executable)\n"
+        "sys.exit(0)\n",
         encoding="utf-8",
     )
     _write_fixture(repo)
