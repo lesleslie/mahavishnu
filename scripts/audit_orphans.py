@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -254,6 +255,13 @@ def parse_args() -> argparse.Namespace:
             "node_modules",
             ".eggs",
             "*.egg-info",
+            # Agent worktrees and the uv cache: neither is tracked source,
+            # and together they hold tens of thousands of .py files. The
+            # worktree tree also holds copies of this repo's own code, so
+            # leaving it in would let a stale copy answer for a symbol.
+            "worktrees",
+            ".crackerjack",
+            "htmlcov",
             # Standalone admin/tooling scripts (audit, benchmarks, migrations,
             # embeddings generators, etc.). Invoked as scripts, not imported
             # as modules — every public symbol would otherwise read as an
@@ -283,7 +291,41 @@ def should_skip(path: Path, root: Path, excludes: list[str]) -> bool:
     return _has_excluded_component(rel.parts, excludes)
 
 
-def run_git_log(root: Path, days: int) -> tuple[set[Path], dict[Path, datetime]]:
+def _python_files(root: Path, excludes: list[str]) -> list[Path]:
+    """Every ``.py`` file under ``root``, minus excluded directories.
+
+    Excluded directories are pruned from the traversal rather than filtered
+    afterwards. This audit walks the tree four times over, and the fleet's
+    worktree and uv-cache trees hold tens of thousands of ``.py`` files:
+    descending into them and rejecting each file afterwards costs more than
+    the audit's whole AST pass, and pushes the script past the 60-second
+    budget the wire-up contract sets for every ``scripts/audit_*.py``.
+
+    The file set is identical to filtering an ``rglob`` walk: ``should_skip``
+    already rejects a file when *any* component of its path matches, so
+    pruning a matching directory removes exactly the files beneath it that
+    the filter would have removed. A file whose own name matches is still
+    rejected by the per-file ``should_skip`` check.
+    """
+    paths: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(os.path.relpath(dirpath, root))
+        if rel_dir == Path("."):
+            rel_dir = Path()
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if not _has_excluded_component((rel_dir / name).parts, excludes)
+        ]
+        for name in filenames:
+            if name.endswith(".py"):
+                paths.append(Path(dirpath) / name)
+    return paths
+
+
+def run_git_log(
+    root: Path, days: int, excludes: list[str]
+) -> tuple[set[Path], dict[Path, datetime]]:
     """Collect recently-changed Python files plus their last-modified time.
 
     Uses ``git log --since=<N> days ago`` when available. Falls back to
@@ -325,7 +367,7 @@ def run_git_log(root: Path, days: int) -> tuple[set[Path], dict[Path, datetime]]
             f"warning: git log unavailable; using mtime fallback (last {days} days)",
             file=sys.stderr,
         )
-        for path in root.rglob("*.py"):
+        for path in _python_files(root, excludes):
             try:
                 mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
             except OSError:
@@ -333,28 +375,41 @@ def run_git_log(root: Path, days: int) -> tuple[set[Path], dict[Path, datetime]]
             if mtime >= cutoff:
                 files.add(path)
 
-    # Per-file last-modified time
+    # Per-file last-modified time. One pass over the history replaces one
+    # `git log -1` subprocess per file: the stream is newest-first, so the
+    # first commit that touches a path is that path's most recent commit —
+    # the same answer `git log -1 --format=%cI -- <path>` gives, at one
+    # process instead of one per file.
+    stamps: dict[str, str] = {}
+    if git_available:
+        try:
+            history = subprocess.run(
+                [
+                    "git",
+                    "log",
+                    "--name-only",
+                    "--pretty=format:%cI",
+                ],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError, FileNotFoundError:
+            history = None
+        if history is not None:
+            stamp: str | None = None
+            for raw in history.stdout.splitlines():
+                line = raw.strip()
+                if not line:
+                    continue
+                if line.endswith(".py"):
+                    stamps.setdefault(line, stamp or "")
+                else:
+                    stamp = line
+
     for path in list(files):
-        stamp: str | None = None
-        if git_available:
-            try:
-                result = subprocess.run(
-                    [
-                        "git",
-                        "log",
-                        "-1",
-                        "--format=%cI",
-                        "--",
-                        str(path.relative_to(root)),
-                    ],
-                    cwd=root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
-                stamp = result.stdout.strip()
-            except subprocess.CalledProcessError, FileNotFoundError, ValueError:
-                stamp = None
+        stamp = stamps.get(str(path.relative_to(root)))
         if stamp:
             try:
                 last_modified[path] = datetime.fromisoformat(stamp)
@@ -662,7 +717,7 @@ def _collect_discriminated_union_members(
     should be excluded from the orphan list.
     """
     members: set[str] = set()
-    for path in root.rglob("*.py"):
+    for path in _python_files(root, excludes):
         if should_skip(path, root, excludes):
             continue
         if not include_tests and "tests" in path.relative_to(root).parts:
@@ -790,7 +845,7 @@ def _build_defining_file_map(
     can't shadow top-level symbols.
     """
     defining: dict[str, Path] = {}
-    for path in root.rglob("*.py"):
+    for path in _python_files(root, excludes):
         if should_skip(path, root, excludes):
             continue
         if not include_tests and "tests" in path.relative_to(root).parts:
@@ -855,7 +910,7 @@ def _add_cross_module_all_refs(
     Net effect: ``__all__ = ["Foo"]`` in ``pkg_a/mod.py`` adds ``pkg_a/mod.py``
     to the reference set for the symbol ``Foo`` defined in ``pkg_b/mod.py``.
     """
-    for path in root.rglob("*.py"):
+    for path in _python_files(root, excludes):
         if should_skip(path, root, excludes):
             continue
         if not include_tests and "tests" in path.relative_to(root).parts:
@@ -894,7 +949,7 @@ def collect_references(
     :func:`_add_cross_module_all_refs`.
     """
     refs: dict[str, set[Path]] = defaultdict(set)
-    for path in root.rglob("*.py"):
+    for path in _python_files(root, excludes):
         if should_skip(path, root, excludes):
             continue
         if not include_tests and "tests" in path.relative_to(root).parts:
@@ -968,6 +1023,66 @@ def collect_references(
     _add_cross_module_all_refs(root, excludes, include_tests, defining_files, refs)
 
     return refs
+
+
+def _docstring_constants(tree: ast.Module) -> set[int]:
+    """Ids of the string constants that are docstrings.
+
+    A docstring mentions names in prose; a name in a docstring is not a
+    reference to anything, so the same-file reference probe must not
+    count one.
+    """
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(
+            node,
+            (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef),
+        ):
+            continue
+        body = getattr(node, "body", None)
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            out.add(id(body[0].value))
+    return out
+
+
+def _has_intra_file_reference(path: Path, symbol_name: str) -> bool:
+    """Return True when ``symbol_name`` is referenced from within ``path``.
+
+    The audit's same-file fallback recognises *calls* only (``foo()``). A
+    symbol wired by a dispatch table, an ``__all__`` entry or a type
+    annotation is referenced without a call, and read as unwired — a
+    false positive the wire-up contract does not support: the contract
+    counts a symbol's public API surface as wiring even before a
+    consumer imports it.
+
+    This probe looks for the reference shapes that carry that meaning —
+    a name node, an attribute node, and a string literal naming the
+    symbol. A mention in prose does not count: a docstring is not a
+    reference.
+    """
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, SyntaxError:
+        return False
+    docstrings = _docstring_constants(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == symbol_name:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == symbol_name:
+            return True
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and node.value == symbol_name
+            and id(node) not in docstrings
+        ):
+            return True
+    return False
 
 
 def _has_intra_file_call_site(path: Path, symbol_name: str) -> bool:
@@ -1131,6 +1246,15 @@ def classify_orphans(
             ref_files = references.get(sym.name, set())
             other_files = {f for f in ref_files if f != path}
             if not other_files:
+                # A reference from the defining file itself is wiring
+                # too, and not only a call: a dispatch-table entry, an
+                # ``__all__`` entry or a type annotation all name the
+                # symbol without a call. The wire-up contract counts a
+                # symbol's public API surface as wiring even before a
+                # consumer imports it, so a same-file reference is
+                # checked for the shapes that carry that meaning.
+                if _has_intra_file_reference(path, sym.name):
+                    continue
                 # M12: same-file intra-module call sites also count as
                 # wired. Without this check, helpers like
                 # ``merge_driver_health`` (called only by
@@ -1324,7 +1448,7 @@ def main() -> int:
         print(f"error: root directory not found: {root}", file=sys.stderr)
         return 2
 
-    recent_files, last_modified = run_git_log(root, args.days)
+    recent_files, last_modified = run_git_log(root, args.days, args.exclude)
     changed = changed_symbols(root, args.days, recent_files)
     results = classify_orphans(
         recent_files,

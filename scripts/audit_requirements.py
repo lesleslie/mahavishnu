@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import asdict, dataclass, field
@@ -64,6 +65,11 @@ BARE_ID_RE = re.compile(r"^REQ-\d+$")
 CLOSED_PLAN_STATUSES = frozenset({"complete", "shipped", "superseded"})
 
 # Paths excluded from reference scanning by default.
+#
+# Every directory pattern below names something the repo's own .gitignore
+# already excludes, so none of them can hold tracked source. The uv cache
+# is the expensive one: it holds unpacked third-party wheels, and it is the
+# reason the walk used to dominate this audit's runtime.
 _DEFAULT_EXCLUDES: list[str] = [
     "**/conftest.py",
     "**/secrets.py",
@@ -73,6 +79,9 @@ _DEFAULT_EXCLUDES: list[str] = [
     "**/__pycache__/**",
     "**/.venv/**",
     "**/.claude/worktrees/**",
+    "**/.crackerjack/uv/**",
+    "**/htmlcov/**",
+    "**/node_modules/**",
     # Self-exclude: the regex patterns themselves contain "REQ-001"
     # as examples, which would otherwise produce a phantom. The test file
     # writes the same marker strings into synthetic trees, so it has to be
@@ -468,16 +477,51 @@ def _matches_excluded(path: Path, exclude_globs: list[str]) -> bool:
     return any(path.full_match(pattern) for pattern in exclude_globs)
 
 
+def _prune_stems(exclude_globs: list[str]) -> list[str]:
+    """Glob stems that name a directory to prune during the walk.
+
+    A pattern of the form ``**/x/**`` means "this directory and everything
+    under it", so the directory itself is the prune point. Stripping the
+    trailing ``/**`` turns it into the matching form for the directory
+    (``**/x``), which ``Path.full_match`` resolves directly.
+
+    Patterns without the trailing ``/**`` (``**/conftest.py``) name a file,
+    not a directory, and are left to the per-file filter.
+    """
+    return [glob[:-3] for glob in exclude_globs if glob.endswith("/**")]
+
+
 def _collect_source_paths(root: Path, exclude_globs: list[str]) -> list[Path]:
-    """Walk ``root`` for ``*.py`` files, honoring exclusions."""
+    """Walk ``root`` for ``*.py`` files, honoring exclusions.
+
+    Excluded *directories* are pruned from the traversal rather than
+    filtered afterwards. The fleet's worktree and uv-cache trees hold tens
+    of thousands of ``.py`` files; descending into them and rejecting each
+    one afterwards costs more than the audit's entire regex pass, and the
+    whole-tree scan has to finish inside the 60-second budget the
+    wire-up contract sets for every ``scripts/audit_*.py`` script.
+    """
     if not root.exists():
         return []
+    stems = _prune_stems(exclude_globs)
     paths: list[Path] = []
-    for p in root.rglob("*.py"):
-        rel = p.relative_to(root) if p.is_relative_to(root) else p
-        if _matches_excluded(rel, exclude_globs):
-            continue
-        paths.append(p)
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(os.path.relpath(dirpath, root))
+        if rel_dir == Path("."):
+            rel_dir = Path()
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if not any((rel_dir / name).full_match(stem) for stem in stems)
+        ]
+        for name in filenames:
+            if not name.endswith(".py"):
+                continue
+            path = Path(dirpath) / name
+            rel = path.relative_to(root) if path.is_relative_to(root) else path
+            if _matches_excluded(rel, exclude_globs):
+                continue
+            paths.append(path)
     return paths
 
 
