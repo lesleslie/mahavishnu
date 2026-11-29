@@ -10,7 +10,7 @@ ______________________________________________________________________
 
 1. ✅ **mcp-common dependency added** to `pyproject.toml`
 2. ✅ **Messaging types created** at `mcp-common/messaging/types.py`
-3. ✅ **MCP tool contracts** at `mcp-common/mcp/contracts/code_graph_tools.yaml`
+3. ✅ **MCP tool contracts** at `mcp-common/mcp/contracts/code_graph_tools.md`
 4. ✅ **Committee review complete** (5/5 reviewers)
 5. ✅ **Implementation plan** at `IMPLEMENTATION_PLAN.md`
 6. ✅ **Progress tracker** at `PROGRESS.md`
@@ -158,7 +158,7 @@ ______________________________________________________________________
 
 - `pyproject.toml` - mcp-common dependency already added ✅
 - `mcp-common/messaging/types.py` - Shared types already created ✅
-- `mcp-common/mcp/contracts/code_graph_tools.yaml` - Tool contracts ✅
+- `mcp-common/mcp/contracts/code_graph_tools.md` - Tool contracts ✅
 
 ______________________________________________________________________
 

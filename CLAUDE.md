@@ -21,7 +21,7 @@ Mahavishnu is the control plane for the **Bodai Ecosystem**:
 | **Crackerjack Test WS** | Test execution | 8686 |
 | **web_reader** | Webpage ingestion MCP | 8699 |
 | **Bifrost** | LLM gateway (`bifrost-http`) | 8471 |
-| [Oneiric](https://github.com/lesleslie/oneiric) | Foundation | N/A |
+| [Oneiric](https://github.com/lesleslie/oneiric) | Foundation | 8681 |
 
 Routes tasks to Akosha, tracks context in Session-Buddy, validates with Crackerjack.
 
@@ -71,7 +71,7 @@ This is PR #2. It depends on PR #1 (session-buddy):
 
 - PR #1 ships `tasks_create`, `tasks_get`, `tasks_update` in session-buddy
 - PR #2 ships `tasks_handoff_to_workflow` in mahavishnu — the two-call flow (lookup → dispatch → back-link) calls session-buddy's `tasks_get` and `tasks_link_workflow`
-- **PR #2 cannot merge before PR #1 is tagged.** The pin is `session-buddy>=0.38.0` in this repo's `pyproject.toml` — 0.38.0 is the first release carrying `tasks_link_workflow`, the only channel that writes `Task.workflow_id` (per `feedback-mcp-common-version-bump-is-user`, the pin is bumped by the operator).
+- **PR #2 cannot merge before PR #1 is tagged.** The pin is `session-buddy>=0.38.1` in this repo's `pyproject.toml` — 0.38.0 was the first release carrying `tasks_link_workflow`, the only channel that writes `Task.workflow_id` (per `feedback-mcp-common-version-bump-is-user`, the pin is bumped by the operator). The floor is 0.38.1, not 0.38.0: 0.38.0's `SessionBuddySettings` raised `pydantic.ValidationError` at import time and killed the mahavishnu MCP server before it bound port 8680 (28 launchd restarts on 2026-11-06).
 
 ### Feature-flag fallback
 
@@ -157,8 +157,8 @@ Mahavishnu supports a **multi-pool orchestration architecture** that enables hor
 
 **PiPool** (Model-agnostic agent):
 
-- Single subprocess bridge to `npx @earendil-works/pi-coding-agent --rpc`
-- Content-Length framed JSON-RPC 2.0 over stdio
+- One-shot CLI bridge: each prompt is a single `npx @earendil-works/pi-coding-agent <prompt>` subprocess that prints the model response to stdout and exits
+- No long-lived subprocess, no JSON-RPC handshake and no Content-Length framing; `start()` runs only a `--version` probe
 - Stripped subprocess env (allowlist only); `scale(n>1)` raises `NotImplementedError`
 - Use for: model-agnostic agent execution via Bifrost routing
 
@@ -300,12 +300,6 @@ qc:
   enabled: true
   min_score: 80
 
-# WebSocket configuration
-websocket:
-  enabled: true
-  host: "127.0.0.1"
-  port: 8690
-
 # Pool management
 pools_enabled: true
 default_pool_type: "mahavishnu"  # mahavishnu, pi, session_buddy, runpod
@@ -322,14 +316,19 @@ ingestion:
 
 **oneiric.yaml**: Legacy Oneiric config (still supported for backward compatibility)
 
+> The example above is abbreviated. `MahavishnuSettings` has no top-level
+> `websocket:` block — the WebSocket servers take their host and port as
+> constructor arguments (`mahavishnu/websocket/server.py`, default
+> `127.0.0.1:8690`), not from a settings group.
+
 ## Critical Architecture Decisions
 
 ### LLM Provider Configuration (MiniMax M3 Primary)
 
-Mahavishnu uses MiniMax M3 models as the primary cloud LLM provider. The repo no longer references M2.7: MiniMax closed it to new users on 2026-10-19 and retires it on 2026-11-18, so the documented fallback is M3.1-Flash, with the local `llama_server` provider as the last resort.
+Mahavishnu uses MiniMax M3 models as the primary cloud LLM provider. The repo no longer references M2.7: MiniMax closed it to new users on 2026-10-19 and retires it on 2026-11-18, so the documented fallback is M3.1-Flash. The local `llama_server` provider is **disabled** in this deployment — `settings/models.yaml` sets `enabled: false` (2026-11-22) and no llama.cpp server listens on :8081 — so the live chain is MiniMax-only.
 
 - **Primary provider**: `minimax` (OpenAI-compatible API at `https://api.minimax.io/v1`)
-- **Local fallback**: `llama_server` (llama.cpp) at `http://localhost:8081` with `qwen3.5`
+- **Local provider (disabled)**: `llama_server` (llama.cpp) at `http://localhost:8081`, model `qwen3-8b-q4_k_m` — `enabled: false` since 2026-11-22; this deployment is cloud-only
 - **Default models**:
   - `MiniMax-M3` — primary for the 10 correctness-sensitive categories (CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, ML_INFERENCE); minimax's API does not expose a distinct MiniMax-M3-highspeed variant — verified 2026-09-16, model name rejected with error 2013
   - `MiniMax-M3.1-Flash` — latency-sensitive bucket (SWARM, QUICK, AGENT_LOOP, CREATIVE, GENERAL), moved off `MiniMax-M3` on 2026-10-19: 1M context + multimodal preview model, verified on the MiniMax API; also the final fallback when M3 is unavailable (replaced `MiniMax-M2.7` / `MiniMax-M2.7-highspeed` on 2026-10-29 — MiniMax closed the M2.x line to new users on 2026-10-19 and retires it on 2026-11-18)
@@ -371,8 +370,11 @@ Three rules matter when editing this:
 
 **Agno adapter provider chain** (added 2026-10-29): the Agno adapter uses the
 same MiniMax-first ordering as the cloud worker. `agno.llm.provider` defaults
-to `minimax`, with `agno.llm.fallback_providers: [llama_server]` — the local
-llama-server is only reached when the primary has no usable credential.
+to `minimax`, but the shipped `settings/mahavishnu.yaml:64` sets
+`agno.llm.fallback_providers: []` — the fallback chain is empty on purpose for
+this cloud-only deployment, so the local llama-server is not in the chain
+(`mahavishnu/core/config.py:244-245` still defaults the field to
+`[LLAMA_SERVER]` for a deployment that does not ship that YAML).
 `LLMProviderFactory.create_model()` walks the chain and picks the first
 available provider.
 
@@ -413,7 +415,7 @@ See `docs/adr/` for full Architecture Decision Records:
 - **ADR 002**: MCP-first design with FastMCP + mcp-common
 - **ADR 003**: Error handling with retry, circuit breakers, dead letter queues
 - **ADR 004**: Adapter architecture for multi-engine support
-- **ADR 005**: Unified memory architecture
+- **ADR 020**: Bodai ecosystem memory ownership and interoperability — replaces ADR 005 (Unified memory architecture), which is `role: superseded`; the façade it proposed was never implemented
 
 ## MCP Server Tools
 
@@ -523,7 +525,7 @@ Three external surfaces:
 - MCP log file at `~/.mahavishnu/logs/mcp.log` — tail it for structured events from every worker call.
 - WebSocket subscriber on port `8690` — channels `workflow:{workflow_id}`, `pool:{pool_id}`, `worker:{worker_id}`, and `global` (see [WebSocket Real-Time Architecture](#websocket-real-time-architecture) for the broadcast methods).
 
-For inline visibility from inside this Claude session, the `.claude/hooks/mahavishnu-activity-stream.py` hook surfaces a compact stream of worker events directly in the conversation so you can correlate them with the work you dispatched.
+For inline visibility from inside this Claude session, the `.claude/hooks/bodai-activity-post-tool-use.py` hook (a `PostToolUse` hook on `mcp__*`, wired in `.claude/settings.json`) surfaces a compact stream of worker events directly in the conversation so you can correlate them with the work you dispatched.
 
 See `docs/decisions/mahavishnu-tool-preference-policy.md` for the full operational rule on where tool-selection steering may live.
 
@@ -660,19 +662,32 @@ Several runtime integrations are **not** in `[project].dependencies` because the
 backing libraries are large, narrow in scope, or only meaningful on specific
 deployments. They live in optional `dependency-groups` so a lean install
 (`uv sync`) does not pull them in. Install per-group with `uv sync --group <name>`
-or include them in `dev` via `{include-group = "<name>"}` (already wired for `dev`).
+or include them in `dev` via `{include-group = "<name>"}`.
+
+`pyproject.toml` declares 14 groups in `[dependency-groups]`: `dev` plus the 13
+optional groups below.
 
 | Group | Use it for | Install |
 |-------|-----------|---------|
 | `ai` | The Pydantic AI agent runtime (`mahavishnu.adapters.ai.pydantic_ai_adapter`). Lazy-imported at runtime; only needed when that adapter is enabled. | `uv sync --group ai` |
-| `gpu` | **Empty since 2026-10-24.** The RunPod SDK moved out of the project: `runpod` needs `boto3>=1.43.97` while oneiric 0.33.2 needs `aiobotocore[boto3]==2.25.1` → `boto3<1.40.62`, and `uv lock` resolves every dependency group, so the group had to leave the project entirely to unblock the oneiric floor. Operators who want the RunPod provider install it themselves. | `uv pip install "runpod>=2.0.0rc1"` |
+| `cache` | Redis Streams transport — `coredis` + `anyio` for `mahavishnu/core/events/redis_stream_group.py` and the Oneiric queued publisher in `mahavishnu/bodai_hook_bridge.py`. | `uv sync --group cache` |
+| `compression` | `turboquant-pro` — the quantised content-ingest compressor (`mahavishnu/ingesters/turboquant_compressor.py`). | `uv sync --group compression` |
+| `compression-zstd` | `zstandard` — streaming `tar.zst` in the worktree storage providers (`mahavishnu/core/worktree_providers/`). | `uv sync --group compression-zstd` |
 | `content-ingest` | PDF, EPUB, and trafilatura readability extraction. The base `content_ingester.py` lazy-imports `pypdf`/`ebooklib`; `trafilatura` powers the web-extract escalation path. | `uv sync --group content-ingest` |
+| `ecosystem` | The sibling Bodai servers — `akosha`, `crackerjack`, `session-buddy` — installed so local development runs against the real components. | `uv sync --group ecosystem` |
+| `gpu` | **Empty since 2026-10-24.** The RunPod SDK moved out of the project: `runpod` needs `boto3>=1.43.97` while oneiric 0.33.2 needs `aiobotocore[boto3]==2.25.1` → `boto3<1.40.62`, and `uv lock` resolves every dependency group, so the group had to leave the project entirely to unblock the oneiric floor. Operators who want the RunPod provider install it themselves. | `uv pip install "runpod>=2.0.0rc1"` |
+| `hatchet` | The Hatchet workflow engine SDK, used by the Hatchet adapter (`mahavishnu/engines/hatchet_adapter_impl.py`). | `uv sync --group hatchet` |
+| `shepherd` | The Shepherd OS-level worker jail (`shepherd-ai`); `mahavishnu/workers/shepherd_backend.py` lazy-imports the SDK so a lean install does not pull pygit2. | `uv sync --group shepherd` |
 | `storage-pg` | PostgreSQL pgvector adapter with HNSW (`mahavishnu.adapters.pgvector_adapter`). Lazy-imported; only needed for the PostgreSQL OTel storage backend. | `uv sync --group storage-pg` |
+| `treesitter` | Tree-sitter parsing for the MCP treesitter tools (`mahavishnu/mcp/tools/treesitter_tools.py`). | `uv sync --group treesitter` |
+| `tui` | The optional Textual terminal UI (`textual>=8.2.8`), lazily imported behind `TUI_AVAILABLE`. | `uv sync --group tui` |
+| `vector` | `turbovec[llama-index]` — the vector store used by the LlamaIndex adapter (`mahavishnu/engines/llamaindex_adapter_impl.py`). | `uv sync --group vector` |
 
-All four groups are already pulled in by `dev` so the test suite exercises the
-wrapper modules. Production deployments that do not need a given integration
-can omit the group; the wrapper code raises a clear `RuntimeError` pointing to
-the missing install (e.g. `"pypdf not installed. Install with: uv pip install pypdf"`).
+`dev` already pulls in `ai`, `cache`, `compression-zstd`, `content-ingest`,
+`hatchet`, `shepherd` and `storage-pg` via `{include-group = ...}`, so the test
+suite exercises those wrapper modules. Production deployments that do not need a
+given integration can omit the group; the wrapper code raises a clear
+`RuntimeError` pointing to the missing install (e.g. `"pypdf not installed. Install with: uv pip install pypdf"`).
 
 ### OpenTelemetry Trace Ingestion
 
@@ -882,7 +897,7 @@ as `role: historical`.
 
 ### CLI Sub-commands
 
-The CLI is split between the package root (cross-cutting subsystems) and `mahavishnu/cli/` (workflow + scaffolding helpers). Entry point: `mahavishnu/cli.py`.
+The CLI is split between the package root (cross-cutting subsystems) and `mahavishnu/cli/` (workflow + scaffolding helpers). Entry point: `mahavishnu/_main_cli.py` (the `mahavishnu` console script in `pyproject.toml` points at `mahavishnu._main_cli:app`).
 
 #### Package-root CLIs (cross-cutting subsystems)
 
@@ -995,7 +1010,7 @@ If the gate is passing but this table disagrees, trust the gate. A sync test (an
   - `B008` in `mahavishnu/**/*cli*.py` AND `mahavishnu/cli/**/*.py` (two patterns overlap; both are intentional). Typer idiom: `typer.Option(...)` in default args.
   - `.claude/skills/tools/**/*.py` → `B008` only. Skill scripts use Typer defaults.
   - `tests/property/**/*.py` → `ALL`. Reference planned-but-never-implemented modules (`mahavishnu.learning.database.*` etc.). Pure noise until the tests are completed or removed.
-  - `tests/unit/test_core/test_validators_comprehensive.py`, `tests/unit/test_session_buddy.py` → `ALL`. Both self-skip at module load via `pytest.skip(..., allow_module_level=True)`.
+  - `tests/unit/test_core/test_validators_comprehensive.py` → `ALL`. It self-skips at module load via `pytest.skip(..., allow_module_level=True)`.
   - `tests/conftest.py` → `F401`. Uses `try/except ImportError` to re-export fixture symbols for global pytest availability.
   - `tests/**/*.py` → `B017, B007, E741, N801, N802, N803, N814, N818, SIM116, SIM117`. Stylistic test smells (capitalized fixtures, broad-blind `pytest.raises(Exception)`, nested `with`, etc.); enforced for `mahavishnu/` production code.
   - `scripts/**`, `monitoring/**`, `examples/**`, `migrations/**` → stylistic rules (`B007, B008, E741, F401, F841, I001, SIM108, SIM116, SIM117, TC003`, with rule selection tailored per path). Tooling/admin paths — not production.
@@ -1003,9 +1018,19 @@ If the gate is passing but this table disagrees, trust the gate. A sync test (an
 
 ### Type checker configuration
 
-- **Mypy strict** (Python 3.14, `disallow_untyped_defs`, `no_implicit_optional`, `warn_unused_ignores`, `warn_no_return`, `strict_optional`, `warn_return_any`).
-- **Pyright strict** with `reportMissingTypeStubs` downgraded to warning.
-- Both run; both must pass.
+- **`ty` is the fleet's type checker.** `[tool.ty]` is present in 4 of the 6 core
+  repos (mahavishnu, akosha, session-buddy, oneiric; absent from crackerjack and
+  mcp-common). This repo configures it in `pyproject.toml` `[tool.ty]`, and the
+  Crackerjack gate enforces it through the diagnostic-count ratchet
+  (`[tool.crackerjack] ty_max_errors_prod = 0` — the next production diagnostic
+  fails the gate; `ty_max_errors_test` is advisory).
+- **Mypy is gone.** The dependency was dropped fleet-wide and this repo's
+  `pyproject.toml` has no `[tool.mypy]` table (only a leftover
+  `[[tool.mypy.overrides]]` block). Do not add mypy syntax — suppress with
+  `# ty: ignore[<code>]`.
+- **Pyright** is still configured (`[tool.pyright]`, `typeCheckingMode = "strict"`
+  with `reportMissingTypeStubs` downgraded to warning) and is present in 5 of the
+  6 core repos (absent from oneiric).
 
 ### Known enforcement gaps
 
@@ -1020,7 +1045,7 @@ Before writing common primitives (HMAC, token gen, schema validation,
 retries, redaction, HTTP probing, serialization, compression, hashing,
 data transforms), check `oneiric.actions` — catalog lives at
 `oneiric/docs/action-kits.md` in the oneiric project. Discovery hint:
-`mahavishnu/docs/decisions/promote-oneiric-action-kits.md`.
+`docs/decisions/promote-oneiric-action-kits.md`.
 
 # Worktree location preference (per-repo)
 
@@ -1064,8 +1089,12 @@ operator-authorised paths — the SessionEnd hook under
 `MAHAVISHNU_AUTO_MERGE=1`, and the CLI
 (`python -m mahavishnu.core.merge_to_main`).
 
-See `docs/decisions/2026-10-03-trunk-based-agent-review.md`
-and `docs/decisions/2026-10-13-prepushconsolidationgate.md`.
+See `docs/decisions/2026-10-03-mainautopush.md` — the canonical source of
+truth for this workflow and for the quality-gate command `crackerjack run -v -f`
+(the same string the code uses: `mahavishnu/core/merge_to_main.py`
+`CRACKERJACK_INVOCATION = "crackerjack run -v -f "`) — together with
+`docs/decisions/2026-10-03-trunk-based-agent-review.md` (the staged workflow it
+amends) and `docs/decisions/2026-10-13-prepushconsolidationgate.md`.
 
 <!-- atlas:start -->
 

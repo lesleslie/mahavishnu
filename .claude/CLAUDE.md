@@ -49,7 +49,7 @@ operate within the current build*.
 
 **File shape:** one file per topic. A short header (`## Context`,
 `## Decision rule`, `## Status`) is enough; full ADR-style structure
-is not required. See `removed-scripts.md` for an example.
+is not required. See `docs/decisions/removed-scripts.md` for an example.
 
 **Index:** `docs/decisions/README.md` lists the current files.
 
@@ -91,11 +91,11 @@ is not required. See `removed-scripts.md` for an example.
 This repository represents a comprehensive AI-assisted development environment with:
 
 - **48 active ecosystem agents** (Bodai-curated; retired agents are archived *outside* the agents dir, at `~/.claude/.archive/agents-removed/`)
-- **49 active development tools** (100% active, zero deprecated)
+- **43 skills** in `.claude/skills/` — 25 general skills plus the workflow playbooks below
 - **18 production-ready workflows** (100% active, zero deprecated)
-- **15 MCP servers** providing enhanced capabilities
-- **92/100 quality score** (industry-leading)
+- **17 MCP servers** providing enhanced capabilities
+- **88% coverage floor** enforced by the test suite (`--cov-fail-under=88`)
 
-The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (120 agents); the 52 curated agents cover Bodai-specific components and stack specialists not in mycelium-core.
+The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (120 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core.
 
-**Key Advantage**: Your entire agent ecosystem (52 curated specialists + 67 tools/workflows + mycelium-core) works perfectly from plain text files with no marketplace dependencies!
+**Key Advantage**: Your entire agent ecosystem (48 curated specialists + 43 skills + mycelium-core) works perfectly from plain text files with no marketplace dependencies!

@@ -34,8 +34,10 @@ terminal:
   capture_lines: 100
   poll_interval: 0.5
   max_concurrent_sessions: 20
-  # Adapter preference: "auto", "mock", "crow", "tmux", or "mcpretentious".
-  adapter_preference: "auto"
+  # Adapter preference: "mock", "tmux", or "crow" ("auto" is a legacy alias
+  # for "mock"). The schema default is "mock"; the shipped
+  # settings/mahavishnu.yaml uses "tmux".
+  adapter_preference: "mock"
 
 # =============================================================================
 # Drift detection / change-point detector

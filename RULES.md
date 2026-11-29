@@ -6,7 +6,7 @@ This document defines the coding standards for the Mahavishnu project.
 
 ### Formatting
 
-- **Line length**: Maximum 100 characters (configured in Ruff)
+- **Line length**: Maximum 88 characters (configured in Ruff)
 - **Indentation**: 4 spaces (no tabs)
 - **Quotes**: Double quotes for strings, single quotes only for nested quotes
 - **Imports**: Grouped and sorted automatically by Ruff (isort-compatible)
@@ -286,7 +286,7 @@ Before submitting code, verify:
 
 - [ ] All type hints are present and correct
 - [ ] Docstrings follow Google style
-- [ ] Tests cover new functionality (minimum 80% coverage)
+- [ ] Tests cover new functionality (minimum 88% coverage)
 - [ ] Security review completed (no hardcoded secrets)
 - [ ] Error handling uses custom exceptions
 - [ ] Logging uses structlog with context

@@ -67,8 +67,8 @@ do not understand is not efficiency — it is a bug you have not found yet.
 **Never cut** — the floor is not negotiable: input validation at trust
 boundaries (Pydantic models, per `CLAUDE.md`); the `core/errors.py` exception
 hierarchy; `logger.exception(...)` inside `except` blocks; strict typing
-(`ty`, mypy and pyright all clean); the 89% coverage floor — new branches
-need tests; anything the user explicitly asked for.
+(`ty` clean — `ty` is the fleet's type checker); the 88% coverage floor — new
+branches need tests; anything the user explicitly asked for.
 
 Rung 6 is the floor, not the goal. "Smallest" means *smallest that passes
 every gate above*. A one-line change that skips validation, error handling

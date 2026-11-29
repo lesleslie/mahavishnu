@@ -414,7 +414,7 @@ built from a small set of worker families:
 - **`GenericShellWorker`** - Terminal, CLI, shell, REPL, remote, database, WebAssembly, and infrastructure workers. AI CLI extensions include `terminal-claude`, `terminal-qwen` (supported non-default), `terminal-codex`, `terminal-deepagents`, and `terminal-clai`.
 - **`ApplicationWorker`** - MCP-backed application integrations exposed as `application-*` worker types.
 - **Gateway workers** - Dedicated protocol workers including `gateway-openclaw`, `openhands`, `a2a`, and `terminal-crow`.
-- **Isolated workers** - `apple-container`, `e2b-sandbox`, and the optional `shepherd` backend. The compatibility names `container` and `container-executor` select the automatic Apple-container-to-E2B isolation path; they are not separate container implementations.
+- **Isolated workers** - the `shepherd` backend only (`mahavishnu/workers/shepherd_backend.py`, OS-level syscall-jail, fail-closed). The legacy `apple-container` and `e2b-sandbox` backends were removed in 2026-09 — see `docs/decisions/2026-09-24-legacy-worker-deprecation.md`.
 
 Use `mahavishnu workers list-types --all` to inspect the complete registry and
 `mahavishnu workers list-types --ready --explain` to see which types are ready
@@ -445,9 +445,14 @@ Optional runtime groups are installed with PEP 735 dependency groups, not projec
 
 ```bash
 uv sync --group ai        # Pydantic AI adapter
-uv sync --group gpu       # RunPod GPU pool
-uv sync --group sandbox   # E2B sandbox worker
 uv sync --group shepherd  # Shepherd worker backend
+```
+
+The `gpu` group is empty since 2026-10-24 (the RunPod SDK moved out of the
+project), so operators who want the RunPod provider install it directly:
+
+```bash
+uv pip install "runpod>=2.0.0rc1"
 ```
 
 External worker CLIs must still be installed separately and available on `PATH`.
@@ -761,8 +766,7 @@ providers below:
 - **Pydantic** - Typed configuration and request validation
 - **Typer** - Command-line interface framework
 - **OpenTelemetry** - Tracing, metrics, and observability conventions
-- **Apple Container** - Local microVM isolation on supported Apple silicon hosts
-- **E2B** - Cloud sandbox isolation fallback
+- **Shepherd** - OS-level syscall isolation for the `shepherd` worker backend
 - **RunPod** - Serverless GPU execution backend
 
 ______________________________________________________________________
