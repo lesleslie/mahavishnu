@@ -34,7 +34,45 @@ evidence accumulates (see the plan-flips notes for that trigger).
 | `persist_initial` | `mahavishnu/settle/persistence.py:93` | **Wired** by `mahavishnu/cli/settle_cli.py:settle start <run_ref> --worker <id> --task <sig>` (Typer sub-app calling `persist_initial` with a `SettleRunRecord`). Tests at `tests/unit/test_settle_cli.py`. |
 | `load_record_sync` | `mahavishnu/settle/persistence.py:186` | **Wired** by `mahavishnu/cli/settle_cli.py:settle status <run_ref>` (Typer sub-app wrapping `load_record_sync`). Tests at `tests/unit/test_settle_cli.py`. |
 | ~~`check_prerequisites`~~ | ~~`mahavishnu/terminal/backends.py:40`~~ | **DELETED 2026-09-06** along with `PtyBackend`, `BUILTIN_BACKENDS`, and the two test files. Investigation revealed the whole `terminal/backends.py` module was scaffolding for the removed `McpretentiousAdapter` (see CHANGELOG.md:1030-1033 + memory `mcpretentious-removed-mcp-first.md`). No upstream consumer exists; per wire-up contract, scaffolding for a removed module must be removed. |
-| `CloudWorker` | `mahavishnu/workers/cloud_worker.py:122` | **Wired** by `mahavishnu/workers/__init__.py:32` (`from mahavishnu.workers.cloud_worker import CloudWorker, CloudWorkerConfig`) plus listing in `__all__`. Routing now lives in `mahavishnu/core/model_routing.py` (Phase 3b atomic migration, 2026-09-25). |
+| `CloudWorker` | `mahavishnu/workers/cloud_worker.py:122` | **Exported, not wired** — *corrected 2026-11-29.* The original row read "Wired by `mahavishnu/workers/__init__.py:32`"; a package export is not a caller, and the 2026-11-28 audit found zero production imports outside the file itself and that export. See §Wired below. Routing lives in `mahavishnu/core/model_routing.py` (Phase 3b atomic migration, 2026-09-25). |
+
+## Wired (yes/no)
+
+**no — corrected 2026-11-29.** Four of the five symbols this sweep
+closed are wired: `persist_initial` and `load_record_sync` by the
+`settle` CLI sub-app, `merge_three_way_sync` by a deprecation shim, and
+`check_prerequisites` deleted rather than wired. `CloudWorker` is the
+exception, and the table above overstated it.
+
+The original table recorded `CloudWorker` as "**Wired** by
+`mahavishnu/workers/__init__.py:32`". A package export is not a
+caller: the 2026-11-28 audit in
+`docs/feature-tracking/2026-09-25-cloud-worker-decision.md` found zero
+production imports of `CloudWorker` outside the file itself and that
+export, and only two *test* modules importing it. Under
+`docs/decisions/wire-up-contract.md` a test is not a caller, so the
+class is built and exported but not wired to an entry point.
+
+The sweep's own count was never wrong, and that is the interesting
+part. `scripts/audit_orphans.py` reads the *public symbol* set, and
+`CloudWorker` is public — it is in `__all__` — so it never appeared in
+the orphan list. The export satisfied the audit without satisfying the
+contract: the audit's question is "is this symbol reachable from
+outside the module?", and a re-export answers that question without
+answering the one the contract asks.
+
+## Blocker
+
+`CloudWorker` has no dispatch site. Reaching it needs a production
+entry point — the OpenAI-compatible cloud worker that
+`settings/models.yaml`'s provider chain names is served by nobody in
+`mahavishnu/`. The other four symbols are closed.
+
+## Next action
+
+Decide the dispatch site for `CloudWorker`, or record the class as
+deliberately dormant the way `learning_pipeline_tools.py` is recorded:
+built, exported, served by nobody.
 
 ## Wiring targets (one per orphan)
 

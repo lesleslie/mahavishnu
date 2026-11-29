@@ -30,6 +30,30 @@ scope: "Historical record of the retired e2b-sandbox isolated-worker backend. Th
 | adopted | ⚠️ partial | 2026-07-27 | SDK installed and API shape verified against `e2b`; live sandbox run still blocked on `E2B_API_KEY` |
 | **retired** | ✅ | **2026-09-25** | **File deleted per Plan v3 Phase 4.5b. Replaced by `shepherd_backend` (only live isolated-worker backend).** |
 
+## Built (yes/no)
+
+**yes** — merged 2026-07-27; mock-only tests passed (12), the SDK was
+lazy-imported and no network call was made in the suite. The module
+was deleted on 2026-09-25 per Plan v3 Phase 4.5b, so the symbol no
+longer exists; this file is its historical record.
+
+## Wired (yes/no)
+
+**yes, then retired** — it was the fallback tier in
+`WorkerManager._create_isolated_worker` and the registry type
+`e2b-sandbox` from 2026-07-27. It was never fully adopted: the live
+sandbox run stayed blocked on `E2B_API_KEY`. `shepherd_backend` is the
+only live isolated-worker backend.
+
+## Blocker
+
+Not applicable — the backend was retired, not blocked. The rationale
+is in `docs/decisions/2026-09-24-legacy-worker-deprecation.md`.
+
+## Next action
+
+None. The record is closed.
+
 ## What it is
 
 `mahavishnu/workers/e2b_sandbox.py` — `E2BSandboxWorker`, a `BaseWorker`

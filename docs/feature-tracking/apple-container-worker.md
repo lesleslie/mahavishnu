@@ -30,6 +30,29 @@ scope: "Historical record of the retired apple-container isolated-worker backend
 | adopted | ❌ | — | Blocked on Apple silicon hardware for verification |
 | **retired** | ✅ | **2026-09-25** | **File deleted per Plan v3 Phase 4.5b. Replaced by `shepherd_backend` (only live isolated-worker backend).** |
 
+## Built (yes/no)
+
+**yes** — merged 2026-07-26; mock-only tests passed (25 tests). The
+module was deleted on 2026-09-25 per Plan v3 Phase 4.5b, so the
+symbol no longer exists; this file is its historical record.
+
+## Wired (yes/no)
+
+**yes, then retired** — it was the fallback tier in
+`WorkerManager._create_isolated_worker` (CONTAINER category → Apple
+tier → E2B tier) from 2026-07-27. It was never adopted: verification
+on Apple silicon hardware never happened. `shepherd_backend` is the
+only live isolated-worker backend.
+
+## Blocker
+
+Not applicable — the backend was retired, not blocked. The rationale
+is in `docs/decisions/2026-09-24-legacy-worker-deprecation.md`.
+
+## Next action
+
+None. The record is closed.
+
 ## What it is
 
 `mahavishnu/workers/apple_container.py` — `AppleContainerWorker`, a

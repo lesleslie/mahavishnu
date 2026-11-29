@@ -40,6 +40,33 @@ stale `AppleContainer/E2B microVM` references with `shepherd (OS syscall-jail)` 
   — **superseded 2026-11-28**: the `dispatch_to_pool` surface no longer
   exists; the keep decision is withdrawn (see §Finding 1).
 
+## Built (yes/no)
+
+**yes** — the 18 `worker_*` MCP tools are registered by
+`mahavishnu/mcp/tools/worker_tools.py` and covered by
+`tests/unit/pools/test_pool_worker_mcp_audit.py`.
+
+## Wired (yes/no)
+
+**yes** — the tools are registered on the `full` profile, so they
+appear in `tools/list` and are callable; the audit verified each one
+against a live registration. The `dispatch_to_pool` tool that the audit
+examined alongside them was **removed** from live code (2026-11-28), so
+the surface that remains is the 18 tools.
+
+## Blocker
+
+Nothing — the audit's three items are resolved: `dispatch_to_pool` is
+gone, the 18 tools are live, and the `mahavishnu_pool.py` docstring
+was corrected in commit `dddceca9`. The §10 #5 rewrite was resolved as
+a no-op (plan v4): `MahavishnuPool` wrapping `WorkerManager` is the
+correct leaf substrate-wrapper pattern.
+
+## Next action
+
+None. The record is closed; the decisions it made are the ones the
+code carries.
+
 ## Audit findings
 
 ### Finding 1 — `dispatch_to_pool` (REMOVED — the 2026-09-25 KEEP verdict is withdrawn)

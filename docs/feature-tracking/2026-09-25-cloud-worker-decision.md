@@ -22,6 +22,37 @@ progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud
 - [x] Docstring accuracy verified (already references post-Phase-3b `core.model_routing`)
 - [x] No code changes required
 
+## Built (yes/no)
+
+**yes** — `mahavishnu/workers/cloud_worker.py` is merged and exported from
+`mahavishnu/workers/__init__.py:33` as `CloudWorker, CloudWorkerConfig`.
+
+## Wired (yes/no)
+
+**no** — the class has no production caller. The 2026-11-28 correction
+to the audit found two *test* modules importing it
+(`tests/unit/workers/test_cloud_worker.py`,
+`tests/integration/test_bifrost_bodai_path_e2e.py`) and no production
+import at all outside the package export. Under
+`docs/decisions/wire-up-contract.md` a test is not a caller, so the
+class is built and exported but not wired to an entry point.
+
+## Blocker
+
+Nothing dispatches a `CloudWorker`. The 2026-09-25 KEEP decision was
+about the *file* — keeping the symbol rather than deleting it — and it
+stands; it was not a decision that the class is reachable. Reaching it
+needs a production entry point: the OpenAI-compatible cloud worker that
+`settings/models.yaml`'s provider chain names has no dispatch site in
+`mahavishnu/`.
+
+## Next action
+
+Decide the dispatch site, or record the class as deliberately dormant
+the way `learning_pipeline_tools.py` is recorded — as built, exported and
+served by nobody. `scripts/audit_orphans.py` is the standing evidence
+that the second option is the one a reader should expect.
+
 ## Audit findings
 
 CloudWorker lives at `mahavishnu/workers/cloud_worker.py` and is exported via
