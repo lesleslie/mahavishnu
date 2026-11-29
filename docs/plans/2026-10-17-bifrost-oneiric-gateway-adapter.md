@@ -26,6 +26,17 @@ title: "Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolid
 > - **Second rewrite** (this document): 3-agent final review pass (2 proper + 1 random). 33 findings addressed. See the §11 3-Agent Final Review Findings appendix.
 > - The generalist's B-1 (blocker) caught a real bug: the prior "drop dead fields" decision was based on a wrong audit. Live consumers in `mahavishnu/llm_gateway/contract.py`, `mahavishnu/health.py`, and `mahavishnu/core/health.py` need the fields. Redeclared on `BifrostLLMSettings`.
 
+> **Archive-path references (2026-11-28).** Three of the five entries in the
+> frontmatter `related:` list live under `docs/plans/.archive/`
+> (`2026-10-16-drop-ollama-favor-llama-server.md`,
+> `2026-10-15-bifrost-gateway-wiring.md`,
+> `2026-10-15-oneiric-substrate-rollout.md`), which `.gitignore:499`
+> (`**/.archive/`) keeps untracked. Those paths resolve only in a local
+> checkout that still carries the archive, not in a fresh clone.
+> `scripts/verify_plan_blocks.py` skips any path containing `.archive`
+> (`_is_excluded`), so no gate reports them; the relation record is kept
+> here deliberately.
+
 ## 1. Outcome
 
 When this plan ships:

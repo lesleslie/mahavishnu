@@ -24,8 +24,26 @@ requirements:
     title: LaunchAgent plist invokes the migrated gateway module
   - id: REQ-BIFROST-031
     title: Smoke checks are harness-parameterised
+    status: closed
+    closed: 2026-11-28
+    rationale: >-
+      Cancelled with the CLI it consolidated. The merged `mahavishnu bifrost
+      smoke` command was never built (no `mahavishnu/bifrost/smoke.py`, no
+      `smoke` command in `mahavishnu/cli/bifrost_cli.py`), and
+      docs/decisions/2026-11-27-native-llm-routing-service.md rule 10 deletes
+      the Bifrost CLI consolidation surface outright, so the command is no
+      longer to be written. The operator gate is served by `mahavishnu bifrost
+      verify-gate` (REQ-BIFROST-034) until the gateway itself is deleted.
   - id: REQ-BIFROST-032
     title: No references to retired script paths remain
+    status: closed
+    closed: 2026-11-28
+    rationale: >-
+      Cancelled with the CLI it consolidated. The retired script paths are
+      gone from code, config and `docs/CLI_REFERENCE.md`; the residual
+      citations live in two `docs/specs/` files about the Bifrost gateway,
+      which the same decision deletes, so the sweep target disappears with
+      the surface rather than being completed here.
 related_plans:
   - docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md
   - docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md
@@ -68,13 +86,33 @@ related_plans:
 > **Residue.** `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md` and
 > `docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md` still
 > cite the retired script paths, and `scripts/bifrost_perf_compare.py` remains
-> (it was never one of the eight). Hence `partial`, not `complete`.
+> (it was never one of the eight). Hence `partial`, not `complete` — a
+> reading the 2026-11-28 retirement below supersedes.
+
+> **Status resolved 2026-11-28.** The two paragraphs above are the
+> 2026-11-07 verification pass and are superseded by the "Retired
+> 2026-11-28" note above them. REQ-BIFROST-031 and REQ-BIFROST-032 are
+> **closed**, not outstanding: the remaining Phase 4 work is cancelled with
+> the CLI it consolidated, because
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 deletes
+> the Bifrost CLI consolidation surface outright (Stage 1) and the gateway
+> itself at Stage 2. A cancelled requirement is not an unmet one, so the
+> plan's `status` stays `complete` — the shape the frontmatter schema
+> prescribes for `role: superseded` — and the reason is recorded on the
+> two requirement entries in the frontmatter above. The
+> `docs/specs/2026-11-27-native-llm-routing-service-design.md` call that
+> this plan is "`partial` — an unfinished live CLI surface" was written
+> on 2026-11-27, before the 2026-11-28 retirement record.
 
 The final reference sweep must attach the Bifrost CLI verification output to
 the ecosystem acceptance packet: gateway/process version, enforcement state,
 resolved virtual-key route, harness used, and request result. Once that
 packet entry and the retired-script sweep are both clean, this plan can move
 to `complete`.
+
+> **Superseded 2026-11-28.** That path is cancelled with the gateway: there
+> is no gateway to attest, and the acceptance packet for the replacement is
+> produced by the native routing service, not by this CLI.
 
 ## 1. Outcome
 
@@ -299,9 +337,17 @@ provider response, not `virtual key is required`.
 `settings/mahavishnu.yaml`, `config/bifrost/README.md`, the three test
 modules, and `docs/CLI_REFERENCE.md`.
 
-**Exit criteria:** `ls scripts/bifrost*` returns nothing;
-`grep -rn "bifrost-ctl\|bifrost-toggle-\|bifrost-gateway.py" .` returns no hits
+**Exit criteria:** the eight retired scripts are gone —
+`ls scripts/bifrost-ctl scripts/bifrost-gateway.py scripts/bifrost-toggle-claude-url scripts/bifrost-toggle-qwen-url scripts/bifrost-auth-policy scripts/bifrost_anthropic_url_cutover_smoke.py scripts/bifrost_qwen_url_cutover_smoke.py scripts/verify_qwen_bifrost_gate.sh`
+returns nothing; `grep -rn "bifrost-ctl\|bifrost-toggle-\|bifrost-gateway.py" .` returns no hits
 outside this plan and the deprecation note.
+
+> **Corrected 2026-11-28.** The criterion originally read "`ls scripts/bifrost*`
+> returns nothing", which does not hold and never did:
+> `scripts/bifrost_perf_compare.py` exists. It was never one of the eight
+> retired scripts — it is a performance-comparison helper, not a retired
+> entry point — and the plan's own §4 records it as residual. The
+> criterion now names the eight retired scripts, which are gone.
 
 #### Integration Contract
 
@@ -358,15 +404,25 @@ outside this plan and the deprecation note.
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `mahavishnu bifrost --help` | lists lifecycle + url + policy + smoke + verify | terminal |
+| `mahavishnu bifrost --help` | lists lifecycle + url + policy + verify — **not** `smoke` (see the note below) | terminal |
 | `mahavishnu bifrost cc-url status` | URL + backup state | terminal |
 | `BIFROST_CTL_NO_CC_URL_REWRITE=1 mahavishnu bifrost cc-url bifrost` | no-op (gate) | terminal |
 | `mahavishnu bifrost restart` | gateway running; harness URL = Bifrost | terminal + `bifrost.log` |
-| `mahavishnu bifrost smoke --harness both` | exit `0`, no 401 | `bifrost.log` |
+| `mahavishnu bifrost smoke --harness both` | **never shipped** — no `smoke` command is registered; the equivalent operator gate is `mahavishnu bifrost verify-gate` | `bifrost.log` |
 | `mahavishnu bifrost policy enforce` | verdict line + exit code | terminal |
-| `ls scripts/bifrost*` | empty | terminal |
+| `ls scripts/bifrost-ctl scripts/bifrost-gateway.py scripts/bifrost-toggle-claude-url scripts/bifrost-toggle-qwen-url scripts/bifrost-auth-policy scripts/bifrost_anthropic_url_cutover_smoke.py scripts/bifrost_qwen_url_cutover_smoke.py scripts/verify_qwen_bifrost_gate.sh` | empty — the eight retired scripts. `ls scripts/bifrost*` is **not** empty: `scripts/bifrost_perf_compare.py` was never one of the eight | terminal |
 | `.venv/bin/pytest tests/unit/test_bifrost_*.py -q` | pass | terminal |
 | `crackerjack run -v` | pass (merge gate) | terminal |
+
+> **Corrected 2026-11-28.** Two rows named things that do not exist:
+> `mahavishnu bifrost smoke` was never built (no `mahavishnu/bifrost/smoke.py`,
+> no `smoke` command in `mahavishnu/cli/bifrost_cli.py`), and
+> `mahavishnu bifrost --help` does not list a `smoke` command for the same
+> reason — it lists `cc-url`, `qwen-url`, `policy`, `credential-source`,
+> `start`, `stop`, `restart`, `rebootstrap`, `install`, `status`,
+> `verify-gate`, `complexity-report`, the sweep-agent pair, and the cache
+> commands. The `ls scripts/bifrost*` row was corrected for the reason in
+> the Phase 4 exit-criterion note above.
 
 ## 8. Risks
 
@@ -389,8 +445,13 @@ enforcement still on**. Documentation polish may slip; the credential path
 **Verified 2026-11-07.** Three of the four conditions hold; the reference
 sweep holds for code, config, and `docs/CLI_REFERENCE.md` but not for two
 `docs/specs/` files, and REQ-BIFROST-031 (the merged `smoke` command) was
-never built. Status is `partial`: the consolidation is delivered, and the
-outstanding work is the one requirement plus the spec-file reference sweep.
+never built. Status was `partial` at that date: the consolidation was
+delivered, and the outstanding work was the one requirement plus the
+spec-file reference sweep. **As of 2026-11-28 both are closed** — cancelled
+with the CLI they belong to, under
+`docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10 — so the
+plan's status is `complete` again, with the closure recorded on the two
+requirement entries in the frontmatter.
 
 ## References
 

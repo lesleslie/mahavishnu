@@ -24,6 +24,17 @@ TUI, and the `mahavishnu monitor --tui` command all work end-to-end.
 > five per-repo admin shells build on; this plan ensures the bodai-level
 > TUIs reuse the same pattern instead of duplicating it.
 
+> **Archive-path references (2026-11-28).** Two references in this document
+> point into `docs/plans/.archive/`, which `.gitignore:499` (`**/.archive/`)
+> keeps untracked: the frontmatter `blocks_on` entry
+> (`docs/plans/.archive/2026-06-19-track3-toad-tui.md`) and the companion
+> plan `docs/plans/2026-08-25-bodai-cli-audit.md` named below (which lives
+> at `docs/plans/.archive/2026-08-25-bodai-cli-audit.md`). Both resolve only
+> in a local checkout that still carries the archive, not in a fresh clone.
+> `scripts/verify_plan_blocks.py` skips any path containing `.archive`
+> (`_is_excluded`), so no gate reports them; the dependency record is kept
+> here deliberately.
+
 **Origin**: Phase 6 of the 2026-08-25 ultracode CLI audit, split out
 into its own plan for focused review. Phase 6 was originally bundled
 with the CLI standardization plan

@@ -17,7 +17,16 @@ title: "Phase 6 — Bodai-Wide Observability Surfacing"
 > - **Phase 6.3** (`/bodai-status` slash command): wired in `mahavishnu/bodai_hook_bridge.py:286` and `mahavishnu/core/events/bodai_subscriber.py:5`.
 > - **Phase 6.4** (replace Phase 5 hook): `.claude/hooks/mahavishnu-activity-stream.py` is the deleted single-WebSocket hook; the Bodai hook is now the single activity subscriber.
 >
-> This document is retained as the work record; the PLAN_INDEX still references this plan as the canonical "Bodai-wide observability surface" authority (line 50).
+> This document is retained as the work record; it is no longer the "Bodai-wide observability surface" authority — `docs/plans/PLAN_INDEX.md`'s Authority Matrix (line 51) names `docs/specs/2026-10-19-bodai-substrate-otel-v7.md` for that concern.
+>
+> **Archive-path references (2026-11-28).** The Convergence Plan and the
+> Ultracode plan this document cites (`docs/plans/2026-05-10-bodai-control-plane-convergence-plan.md`,
+> `docs/plans/2026-07-11-ultracode-integration-wiring.md`, cited at §4,
+> §8, §9 and §10) live only under `docs/plans/.archive/`, which `.gitignore:499`
+> (`**/.archive/`) keeps untracked. Those paths therefore resolve only in a
+> local checkout that still carries the archive, not in a fresh clone.
+> `scripts/verify_plan_blocks.py` skips any path containing `.archive`
+> (`_is_excluded`), so no gate reports them.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > **Date:** 2026-07-11
@@ -202,7 +211,27 @@ ______________________________________________________________________
 
 - `pytest tests/integration/test_bodai_activity_subscriber.py -v -m integration` — all tests pass
 - `pytest tests/integration/test_websocket_subscriber.py -v -m integration` — SKIPPED (Phase 5 file removed; tests need migration or removal)
-- `grep -rn 'mahavishnu-activity-stream' .claude/ .claude/settings.json 2>/dev/null` returns zero hits
+- `find . -name '*activity-stream*' -not -path './.git/*'` returns zero files — the
+  Phase 5 hook is deleted and the Bodai hook is the only activity subscriber
+  (`.claude/hooks/bodai-activity-subscriber.py` and
+  `.claude/hooks/bodai-activity-post-tool-use.py` are the files that replaced it).
+
+> **Corrected 2026-11-28.** The criterion above originally read
+> "`grep -rn 'mahavishnu-activity-stream' .claude/ .claude/settings.json 2>/dev/null`
+> returns zero hits". Run verbatim it returns **one** hit, at
+> `.claude/skills/mahavishnu-status/SKILL.md` — the skill that used to
+> point at the deleted hook. The hook file itself is gone: `find` for
+> `*activity-stream*` returns zero files, and the only activity subscribers
+> are `.claude/hooks/bodai-activity-subscriber.py` and
+> `.claude/hooks/bodai-activity-post-tool-use.py`. As of commit
+> `1eb31d428` (2026-11-28) the skill's pointer is corrected to the Bodai
+> hook and the residual match is explanatory prose recording the deletion,
+> not a live pointer to a missing file — so the criterion is stated
+> against the file's absence above.
+>
+> (`docs/decisions/2026-10-15-unified-event-bus-wrapper.md` still
+> describes the Phase 6.4 cleanup as "pending" and needs the same
+> correction. That file is not owned by this plan.)
 
 #### Integration Contract — Phase 6.4
 

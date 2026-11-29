@@ -1,9 +1,9 @@
 ---
-status: complete
+status: partial
 role: superseded
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-11-01
+last_reviewed: 2026-11-28
 superseded_by: docs/plans/2026-11-01-control-plane-consolidation.md
 topic: worker-dispatch-trustworthiness
 title: "Terminal CLI harness demos and a trustworthy one-shot dispatch protocol"
@@ -40,6 +40,22 @@ requirements:
 > in `app.adapters`, and no substrate — engine or worker — is costed,
 > because `enable_cost_tracking` is a dead parameter and `CostOptimizer`
 > has no production caller.
+
+> **Status corrected to `partial` (2026-11-28).** The plan was marked
+> `complete`, but none of the artifacts it declares are in the tree.
+> Missing: the four test files named at §6 — `tests/unit/cli/test_demo_terminal_harnesses.py`,
+> `tests/unit/pools/test_dispatch_states.py`,
+> `tests/unit/workers/test_shell_launcher.py` and
+> `tests/unit/workers/test_shell_prompt_integrity.py`; the
+> `terminal-claude` / `terminal-qwen` / `terminal-codex` demo commands
+> (`mahavishnu/cli/demo_cli.py` registers 19 demos and none of them is
+> `terminal-claude`); and any code marker for `REQ-TERMCLI-001…010`
+> (`grep -rn 'REQ-TERMCLI'` over the repository returns nothing outside
+> this document). All 15 checklist boxes in §6 are still unticked. The
+> plan's §5 "Demonstrable by" command
+> (`mahavishnu demo terminal-claude`) therefore never shipped. The
+> successor `docs/plans/2026-11-01-control-plane-consolidation.md` is
+> honestly `partial`; this plan's status now agrees with it.
 
 # Terminal CLI harness demos and a trustworthy one-shot dispatch protocol
 

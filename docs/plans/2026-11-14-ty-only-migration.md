@@ -520,6 +520,16 @@ Executed 2026-11-14. The fleet now has one type checker.
 - **mypy's configuration removed fleet-wide**: no `mypy.ini`, no `[tool.mypy]`
   section, no mypy dependency in any dependency group. 33 repos carried mypy
   configuration; every one of them is gone.
+
+  > **Corrected 2026-11-28.** "Every one of them is gone" overstates the
+  > result: the mypy *dependency* and the `[tool.mypy]` sections are gone,
+  > but one configuration table survives — `pyproject.toml:615-617` still
+  > carries `[[tool.mypy.overrides]]` (`module = "tests.*"`,
+  > `disallow_untyped_defs = false`). It is inert (mypy is not installed
+  > and not invoked by CI), but it is not absent. The `mypy_args` key at
+  > `pyproject.toml:886` is **not** a residue: it lives in the
+  > `[tool.refurb]` section and carries refurb's own flags, which is the
+  > exception Task 7 Step 3 already names.
 - **`ty-ignore-syntax` on by default** (`hooks.enable_ty_ignore_syntax`). The
   gate reports **0 findings across every committed repo** in the fleet.
 - **Ratchet budgets re-measured** in the five repos that carry them

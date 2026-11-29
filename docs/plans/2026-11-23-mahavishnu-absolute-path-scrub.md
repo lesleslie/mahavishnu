@@ -172,6 +172,20 @@ scrub, `tests/unit/test_absolute_path_leaks.py` reports **17 passed**.
 The guard scans the complete `git ls-files --cached --others --exclude-standard -z` set, fails when enumeration is empty, scans its
 own source, and pins all six spellings, including the path-mangled form.
 
+> **Corrected 2026-11-28.** "17 passed" was true when the plan was
+> written (2026-11-23) and is no longer true now. Measured today:
+> **1 failed, 16 passed** — the failing case is the tree-wide scan,
+> `tests/unit/test_absolute_path_leaks.py::test_no_tracked_file_names_an_absolute_home_path`.
+> The regression came from later work, not from this scrub: three
+> subsequent plans reintroduced the operator's absolute path —
+> `docs/plans/2026-11-25-gpt-6-luna-model-id-update.md:305` (a
+> `--root` argument in a command transcript),
+> `docs/plans/2026-11-28-fleet-python-3.15-rollout.md:194-195` (a
+> command transcript), and
+> `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md:4169`
+> (a site-packages path). The scrub itself still holds; the guard is red
+> on those three files.
+
 **The measured disclosure count was 215 files.** The earlier plan recorded
 214; the tree had moved. The scrub removed the operator's exact path from
 all tracked files while preserving legitimate placeholders such as

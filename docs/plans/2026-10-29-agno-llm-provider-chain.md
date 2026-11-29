@@ -249,7 +249,23 @@ requirements:
 
 **Exit criteria:** `MahavishnuSettings().agno.llm.provider` is `minimax`;
 `model_id` is `MiniMax-M3`; `base_url` is `None`; `fallback_providers` is
-`[llama_server]`.
+`[]`.
+
+> **Corrected 2026-11-28.** The criterion originally read "`fallback_providers`
+> is `[llama_server]`". That value never shipped. The llama-server tier was
+> dropped from the shipped configuration on 2026-11-22 — this deployment is
+> cloud-only and nothing listens on `:8081` — so
+> `settings/mahavishnu.yaml:64` sets `fallback_providers: []`, and commit
+> `1eb31d428` aligned the code default with it
+> (`mahavishnu/core/config.py` now uses `default_factory=list` where it
+> used `default_factory=lambda: [LLMProvider.LLAMA_SERVER]`). Measured
+> through the real loader, `load_config()`
+> (`mahavishnu/core/bootstrap.py:152`) returns
+> `agno.llm.fallback_providers == []`.
+>
+> `base_url` needs the same code-versus-loaded distinction: the **code**
+> default is `None`, but the **loaded** value is
+> `https://api.minimax.io/v1`, which the Bifrost gateway supplies.
 
 #### Integration Contract ← REQUIRED
 
@@ -257,7 +273,11 @@ requirements:
   `AgnoAdapterConfig.llm` default factory.
 - **Returns to / updates:** `mahavishnu/core/config.py` (`AgnoLLMConfig`);
   every consumer reading `settings.agno.llm`.
-- **Demonstrable by:** `python -c "from mahavishnu.core.config import MahavishnuSettings; print(MahavishnuSettings().agno.llm)"`.
+- **Demonstrable by:** `python -c "from mahavishnu.core.bootstrap import load_config; print(load_config().agno.llm)"`.
+  This must go through the loader: the previous command
+  (`MahavishnuSettings()`) constructed the model directly and printed
+  the *code* default, so it could never have detected the divergence
+  between the code default and the shipped YAML.
 - **Rollback signal:** `AgnoError: Unsupported LLM provider` at adapter init
   — the provider enum and the factory map disagree.
 - **Observability added:** none (declarative config only).

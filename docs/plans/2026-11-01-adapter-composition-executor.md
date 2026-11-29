@@ -297,9 +297,23 @@ None. This plan authorizes no code. The demo lands in
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `mahavishnu demo workflow-engine-and-worker` | both legs settle in one run | terminal output |
+| `mahavishnu demo workflow-pool-worker-terminal` | the pool + worker + terminal legs settle in one run | terminal output |
 | `grep -c "AdapterType.WORKER" mahavishnu/core/routing.py` | `0` today — the finding this plan rests on | command output |
 | `grep -n "ADAPTER_COSTS" mahavishnu/core/cost_optimizer.py` | engine costs exist; pool costs do not | command output |
+
+> **Corrected 2026-11-28.** The first row named
+> `mahavishnu demo workflow-engine-and-worker`, which **never shipped**.
+> `mahavishnu/cli/demo_cli.py` registers 19 demos (18 `@demo_app.command`
+> entries plus the `mock` stub) and `workflow-engine-and-worker` is not
+> among them. The shipped demo that covers the worker leg is
+> `mahavishnu demo workflow-pool-worker-terminal` (a three-stage
+> pool → worker → terminal handoff). No shipped demo composes an
+> *engine* leg with a *worker* leg, so the "both legs settle in one run"
+> outcome is demonstrated only for the worker leg. §8 step 1 and Option 1
+> (§5) name the same demo that was never built; both remain the
+> demand-signal gate, and the successor plan
+> `docs/plans/2026-11-01-control-plane-consolidation.md` Phase 6 is
+> where the composition is now specified.
 
 ## 11. Risks
 

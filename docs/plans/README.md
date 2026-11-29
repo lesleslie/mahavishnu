@@ -17,7 +17,7 @@ This directory contains active and historical planning documents for Mahavishnu 
 
 1. Current plan map, implementation priority, and supersession notes:
    - [PLAN_INDEX.md](./PLAN_INDEX.md)
-2. **Authority for topic-specific plans**: see `PLAN_INDEX.md` (it lists the current spec/implementation plan for each concern, including Agno/TUI architecture, ecosystem health, docs canonicalization, and type-adapter migration). The historical plans formerly linked from this README (2026-04-16 master spec/impl, 2026-04-25 ecosystem update / docs canonicalization / type-adapter migration, 2026-05-11 remaining-work queue) are now under `docs/plans/.archive/` and tracked from `PLAN_INDEX.md`.
+2. **Authority for topic-specific plans**: see `PLAN_INDEX.md` (it lists the current spec/implementation plan for each concern, including Agno/TUI architecture, ecosystem health, docs canonicalization, and type-adapter migration). The historical plans formerly linked from this README (2026-04-16 master spec/impl, 2026-04-25 ecosystem update / docs canonicalization / type-adapter migration, 2026-05-11 remaining-work queue) are now under `docs/plans/.archive/` — **untracked** (`.gitignore:499` keeps `**/.archive/` out of the repository) and indexed by `docs/archive-index.md`, which `PLAN_INDEX.md` skips.
 
 ## Plan Categories
 
