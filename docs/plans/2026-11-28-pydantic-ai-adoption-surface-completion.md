@@ -3,13 +3,13 @@ status: active
 role: implementation
 kind: audit
 date: 2026-11-28
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
 topic: pydantic-ai-adoption
 title: "Pydantic AI adoption across the fleet — the surfaces the first audit did not reach"
 related:
-  - docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md
+  - docs/decisions/2026-11-28-pax-and-bodai-memory.md
   - docs/plans/2026-10-03-eval-adapter-phase1.md
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
@@ -23,11 +23,14 @@ related:
 and the phases below are sequenced and ready, but **no phase is authorised for
 implementation yet**. The operator's outstanding decisions are consolidated
 in §6.3.
-**Companion:** `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` (the first
-audit) covers memory, compaction, code mode, Pax, ACP, durable execution, the
-engine adapters, embeddings and the model layer. **This document covers what
-that audit did not reach**, and exists because that audit's own Decision Rule
-(§10) requires a recorded verdict on *every* adoption surface.
+**Companion:** the first audit (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`)
+was **folded into this document** on 2026-11-29. It covered memory,
+compaction, code mode, Pax, ACP, durable execution, the engine adapters,
+embeddings and the model layer; **this document covered what it did not
+reach**, and existed because that audit's own Decision Rule (§10) requires a
+recorded verdict on *every* adoption surface. Between them the two audits
+covered every surface — the merge makes that one document, and the section
+numbers this document is cited by now refer to it.
 
 ## 1. Outcome
 
@@ -130,7 +133,7 @@ split along the same seam:
 
 ### 4.1 The availability reality the first audit recorded from a different machine
 
-The prior audit's §4.1.1 states `pydantic-ai` **2.76.0**. The mahavishnu venv
+The prior audit's §4.1 states `pydantic-ai` **2.76.0**. The mahavishnu venv
 on this machine has **2.71.0**. Three of the five packages are in a different
 state than the audit assumed:
 
@@ -178,7 +181,7 @@ capture_run_conversation        YES
 ### 4.2 pydantic-evals — the largest surface the first audit never examined
 
 The first audit mentions `pydantic-evals` exactly once, in the version
-baseline (the prior audit's §4.1.1). It has no adoption-surface analysis at all.
+baseline (the prior audit's §4.1). It has no adoption-surface analysis at all.
 
 **The fleet maintains a complete evaluation framework, and it is live.**
 
@@ -271,7 +274,7 @@ integration surface, not the evaluation machinery.
    `_estimate_cost` (`engine.py:622`). Upstream's `cost_limit` needs a
    `ModelProfile` price and computes `None` for a custom OpenAI-compatible
    endpoint — which is exactly this fleet's MiniMax / llama.cpp shape (first
-   the prior audit's §4.6.1: *"the cost is `None` and the limit is unenforceable"*).
+   the prior audit's §4.24: *"the cost is `None` and the limit is unenforceable"*).
    **The fleet's hand-rolled pricing table is the better fit here.** Keep it;
    wrap upstream's `UsageLimits` for the token and request caps it does add.
 2. **Persistence.** Upstream's report is an in-memory object. The fleet's
@@ -315,7 +318,7 @@ two others.
 `reduce_list_append`, `reduce_list_extend`, `reduce_null`, `reduce_sum`,
 `StartNode`, `TypeExpression`.
 
-**`pydantic_graph.persistence` is absent**, confirming the first audit's §4.9.1
+**`pydantic_graph.persistence` is absent**, confirming the first audit's §4.3
 note that V2 removed it: graph state is not snapshotted.
 
 #### 4.3.1 Question 1 — the hand-rolled transition tables: **REJECT**
@@ -431,7 +434,7 @@ The other six repos have no pydantic-ai at all.
 
 V2 removed `pydantic_graph.persistence`. Agent-run state that must survive a
 crash needs the Harness's `StepPersistence` or a durable-execution engine —
-which is the first audit's Phase E, already scoped. The fleet's own durable
+which is Phase E, already scoped. The fleet's own durable
 stores (`oneiric/oneiric/runtime/checkpoints.py:12`,
 `oneiric/oneiric/runtime/durable.py:24`, `mahavishnu/settle/persistence.py`)
 do this job today.
@@ -439,7 +442,7 @@ do this job today.
 #### 4.3.4 What the fleet should do instead — the consolidation that pydantic-graph would not deliver
 
 The survey surfaced a larger, orthogonal opportunity that pydantic-graph
-would **not** have solved, and which the first audit's §4.11 noted but did not
+would **not** have solved, and which the first audit's §4.8 noted but did not
 locate:
 
 1. **Five near-duplicate CLOSED/OPEN/HALF_OPEN circuit breakers** —
@@ -473,7 +476,7 @@ not narrower: zero of roughly 45 fleet state machines are a fit.
 
 ### 4.4 pydantic-ai core capabilities the first audit did not ask about
 
-The first audit's §4.9 table covers what Pydantic **cannot** absorb. These are
+The first audit's §4.4.11 table covers what Pydantic **cannot** absorb. These are
 capabilities it **can**, that the first audit never asked about.
 
 **Two API names in circulation do not exist in 2.71.0**, and both are worth
@@ -494,14 +497,14 @@ naming before anything else: `DeferredToolset` is absent (the real names are
 3. **§4.4.9 — Two other repos hand-roll exactly what `output_type=` plus
    `ModelRetry` give.**
 4. **§4.4.10 — The MiniMax structured-output story is narrower than the
-   first audit's §4.12 states.**
+   first audit's §4.4.10 states.**
 5. **§4.4.11 — Four areas with no overlap at all**, recorded so they are not
    re-litigated.
 
 #### 4.4.1 Deferred tool loading — a cheaper alternative to Phase D's code mode
 
-The first audit's Phase D proposes **Code Mode** for the 178-tool surface, and
-The prior audit's §4.6.1 documents two Code Mode hazards: the IPython variant cannot run under a
+Phase D proposes **Code Mode** for the 178-tool surface, and
+The prior audit's §4.24 documents two Code Mode hazards: the IPython variant cannot run under a
 durable-execution engine, and Python 3.14 has CPython issue #148874, which can
 wedge the IPython kernel's output stream and lose state — *"This fleet targets
 Python 3.14."*
@@ -526,7 +529,7 @@ it trims return schemas from the tool definitions the model sees.
 
 #### 4.4.2 Declarative agent specs — a second answer to the 48-agent problem
 
-The prior audit's §4.7.1 handles the fleet's 48 Markdown agents by examining
+The prior audit's §4.4.2 handles the fleet's 48 Markdown agents by examining
 **Pax's disk-Markdown parser** and recording its limits: it recognises only
 `name`, `description`, `tools`/`allowed-tools`; it ignores `model` and
 `color`; and **46 of 48 descriptions use YAML folded-block syntax `description: >-`,
@@ -776,7 +779,7 @@ defaults to **`'tool'`** (`pydantic_ai/profiles/__init__.py:607`). So the
 fleet's `output_type=` path already lands on **Tool Output** and works on
 MiniMax.
 
-This **refines** the first audit's §4.12 rather than overturning it. The
+This **refines** the first audit's §4.4.10 rather than overturning it. The
 `NativeOutput` failure is real for the `minimax:` *provider profile*
 (`pydantic_ai/profiles/minimax.py:38`, `:41` omit
 `supports_json_schema_output`, inheriting `False` at
@@ -796,14 +799,14 @@ Recorded so they are not re-litigated.
 | Area | Why there is nothing to adopt |
 |---|---|
 | **Tool profile gating** | `mcp/tools/profiles.py` (381 lines) is **server-startup registration scoping**, not run-scoped toolset composition: `PROFILE_REGISTRATIONS` (`:169`) maps a profile to `_register_*` method names, and the canonical implementation lives in mcp-common (`mcp_common/tools/profiles.py:28`, `mcp_common/tools/dispatch.py:269` `apply_tool_profile()`), which *removes already-registered* FastMCP tools. `FilteredToolset` filters by a `(RunContext, ToolDefinition) -> bool` predicate *per agent run*. The fleet's only near-analogue is `crackerjack/services/tool_filter.py:37`. **Verdict: REJECT** — pydantic-ai's toolsets would add a second, redundant filtering layer over an already-gated surface |
-| **Native tools** | `FileSearchTool` would hand indexing and retrieval to the provider, abandoning the fleet-owned dimension contract the first audit's §4.9.2 settled — the fleet's search stack is 3,590+ lines (`core/search/hybrid_search.py` 704, `core/vector_search.py` 788, `core/cross_repo_search.py` 501, `ingesters/content_ingester.py` 1,035, `mcp/tools/search_tools.py` 562). `CodeExecutionTool` runs in the *provider's* sandbox, conflicting with the fleet's fail-closed local jail (`workers/shepherd_backend.py`, macOS Seatbelt), and the fleet has no agent-facing code-execution tool anyway (`engines/agno_tools/code_tools.py` is AST analysis, not execution). **Verdict: REJECT** |
+| **Native tools** | `FileSearchTool` would hand indexing and retrieval to the provider, abandoning the fleet-owned dimension contract the first audit's §6.2 settled — the fleet's search stack is 3,590+ lines (`core/search/hybrid_search.py` 704, `core/vector_search.py` 788, `core/cross_repo_search.py` 501, `ingesters/content_ingester.py` 1,035, `mcp/tools/search_tools.py` 562). `CodeExecutionTool` runs in the *provider's* sandbox, conflicting with the fleet's fail-closed local jail (`workers/shepherd_backend.py`, macOS Seatbelt), and the fleet has no agent-facing code-execution tool anyway (`engines/agno_tools/code_tools.py` is AST analysis, not execution). **Verdict: REJECT** |
 | **Caching** | The real 2.71.0 feature is the `Caching` capability over `ModelSettings.cache`/`CacheConfig` (`pydantic_ai/settings.py:43`) — **provider prompt-prefix caching** with fixed retention tiers (`'5m'`/`'30m'`/`'1h'`/`'12h'`), not a semantic response cache. `ModelProfile.supports_cache` defaults to `False` (`profiles/__init__.py:611`), and MiniMax's profile sets neither it nor `supported_cache_retentions`, so **MiniMax has no prompt caching in 2.71.0**. Bifrost's semantic cache was a different product with a fleet-owned TTL/Redis store — retired with the gateway on 2026-11-27. **Verdict: REJECT** |
 | **Multimodal content** | The fleet has none to replace: `BinaryContent`/`FilePart`/`EmbeddedResource`/`data:image` — zero hits fleet-wide. The only `base64` uses are key material (`skills_signer/manifest.py:194`, `:225`) and a KDF (`storage/encrypted_sqlite.py:145`). **Verdict: REJECT**, with a note for the future: MiniMax's profile sets `supports_image_input: True` |
 
 One related negative finding: **`pydantic_ai_harness` is a dead dependency.**
 `pyproject.toml:159` declares `pydantic-ai-harness[ipython]>=0.71.0`, but the
 package is imported nowhere in `mahavishnu/` or `tests/`. That is consistent
-with the first audit's Phase E being unauthorised — but it also means the
+with Phase E being unauthorised — but it also means the
 harness capabilities in §4.5 would arrive with an already-installed
 dependency.
 
@@ -857,7 +860,7 @@ upstream's.
 
 Second, and more significant: **the fleet parses verdicts out of free text.**
 The review prompt asks for `<verdict>decision: pass|needs_adjustment|block note: ...</verdict>` and the dispatcher extracts it. That fragility is not an
-accident — the first audit's §4.12 records that *"MiniMax documents no
+accident — the first audit's §4.4.10 records that *"MiniMax documents no
 `response_format` on its OpenAI-compatible API, so `NativeOutput` raises a
 `UserError` for the MiniMax models"*. Upstream's `ToolOutput` is the
 structured-output path that **does** work on MiniMax, because it uses
@@ -879,10 +882,10 @@ The pydantic-ai skills are present in three places:
 `.gitignore:483` carries `!.claude/skills/**`, so these are *un-ignored but
 uncommitted*. A fresh clone gets none of them.
 
-Two consequences, both relevant to the first audit's Phase C:
+Two consequences, both relevant to Phase C:
 
 1. **`.agents/skills/` is one of the skill roots Pax reads** (first audit
-   the prior audit's §4.7.1). The fleet's skill estate is therefore *already* in a Pax-compatible
+   the prior audit's §4.4.2). The fleet's skill estate is therefore *already* in a Pax-compatible
    path, with Pydantic's own migration skills already in it — but only on this
    machine.
 
@@ -909,10 +912,11 @@ Two consequences, both relevant to the first audit's Phase C:
 
 ### 4.7 What the fleet's own plan index says about this
 
-`docs/plans/PLAN_INDEX.md` already indexes
-`2026-11-27-pydantic-ai-fleet-adoption.md` as `active` / `audit`, and
-`2026-11-27-native-llm-routing-evaluation.md` as the settled routing
-companion. This document is the third entry in that series and completes it.
+`docs/plans/PLAN_INDEX.md` indexes the first audit
+(`2026-11-27-pydantic-ai-fleet-adoption.md`) as `complete` / `superseded`
+since 2026-11-29, and `2026-11-27-native-llm-routing-evaluation.md` as the
+settled routing companion. This document is the surviving entry in that
+series and completes it.
 
 ### 4.8 The engine layer — six adapters, 11,923 lines
 
@@ -922,7 +926,7 @@ companion. This document is the third entry in that series and completes it.
 `load_engine_registrations` (`:140`) resolves `requires` against `provides`,
 and `settings.engines.disabled` switches any off.
 
-The first audit's §4.11 asked whether Pydantic AI could replace the Prefect
+The first audit's §4.8 asked whether Pydantic AI could replace the Prefect
 and Agno engines. The fleet-wide answer is now recorded per engine.
 
 #### 4.8.1 Prefect — COMPOSE, and currently inert
@@ -1095,7 +1099,7 @@ Two facts make the substitution question concrete:
 Its §4.11 (`:703-705`) states that *"durable **parking** awaiting a human
 decision (only Temporal and AWS Lambda durable functions record that
 wait)"*. That was **right for the version it cited** — the prior audit's
-the prior audit's §4.1.1 baseline was upstream 2.76.0, which does ship
+the prior audit's §4.1 baseline was upstream 2.76.0, which does ship
 `durable_exec/temporal/_external_events.py`. The finding here is that **the
 fleet's pin is four releases behind upstream** and lacks the external-event
 waiter: for the **installed** 2.71.0, Temporal refuses. The upstream
@@ -1481,7 +1485,7 @@ defaults to `None` (`pydantic_ai_adapter.py:186-188`), so
 production construction of `PydanticAISettings` with a `primary_model` is
 `cli/demo_cli.py:1418`.**
 
-This is the same defect the first audit's Phase A describes as "the flag
+This is the same defect Phase J describes as "the flag
 gates the wrong thing", seen from the telemetry side: the capability is
 reachable in production and always fails.
 
@@ -1910,7 +1914,7 @@ cross-component compaction verdict.
 | **Message model** | REJECT | The fleet's flat role/content messages match its provider SDKs; the pydantic-ai adapter already delegates entirely to upstream and never touches `ModelMessage` |
 | **`image_generation` / `TemplateStr`** | REJECT | No image-generation implementation and no prompt-template corpus to replace |
 
-#### 4.17.2 The compaction taxonomy changes the first audit's Phase B
+#### 4.17.2 The compaction taxonomy changes Phase S
 
 The first audit did **not** map the fleet's `ConversationSummarizer` onto
 upstream's `TieredCompaction`; its Phase B said to *"evaluate Pydantic's
@@ -1938,7 +1942,7 @@ summariser does not even attempt, and one that any fleet-authored trimmer
 would have to special-case, because the fleet's own message model cannot
 represent tool calls at all (§4.17.4).
 
-This **adds a tier in front of** the first audit's Phase B conclusion; it does
+This **adds a tier in front of** Phase S conclusion; it does
 not replace it.
 
 #### 4.17.3 The fleet has a retry classifier that is never called
@@ -2076,8 +2080,8 @@ things:
    (`f"{system_id}:{span.get('spanId','')}"`), `oneiric/adapters/vector/duckdb_hot_store.py:701`.
 
 **Verdict: REJECT `ConversationStore` as a replacement for `conversations_v2`
-— and this does not reverse the prior audit.** The prior audit's §4.9.1
-(`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md:593`) recorded that
+— and this does not reverse the prior audit.** The prior audit's §4.3
+(now §4.23) recorded that
 *"the `Conversation` / `ConversationStore` pair is a genuine gap-filler for
 Session-Buddy's conversation store"*. That remains **true**: Session-Buddy
 has no *transcript* store — it stores conversation blobs, one row per
@@ -2181,10 +2185,10 @@ word *"registered"*:
   must be preserved or the `/health` aggregate regresses at MINIMAL.
 
 **The line to hold: this objection is about *server-side registration*, not
-client-side composition.** The prior audit's §4.6 says *"profile gating
+client-side composition.** The prior audit's §4.4.1 says *"profile gating
 survives unchanged"* for its Phase D, and this document's Phase G (deferred
 tool loading) composes *client-side* over a still-gated server — so Phase G
-and the prior audit's Phase D are **not** in conflict with this verdict.
+and Phase D are **not** in conflict with this verdict.
 What would violate the contract is moving the gate itself to run-time
 composition, which composes all 178 tools at every profile. Every transplant
 this document proposes (Phase G, Phase K task 3) is client-side for exactly
@@ -2535,9 +2539,9 @@ mentions `pydantic-ai` at all.**
 client-side.** That is an argument for the client-side taxonomy — and
 against the provider-native path, which is unreachable here.
 
-#### 4.19.5 What this does to the prior audit's Phase B
+#### 4.19.5 What this does to Phase S
 
-The prior audit's §4.5 called compaction *"the highest-confidence adoption
+The prior audit's §4.19 called compaction *"the highest-confidence adoption
 in the whole assessment"*, and its **Phase B** proposed wiring
 `session_buddy/memory_optimizer.py`'s `ConversationSummarizer` into
 `auto_compact`, *then evaluating* pydantic-ai's `TieredCompaction` and
@@ -2547,13 +2551,13 @@ provider-native compaction **before adopting either**.
 it.** What it adds is that the evaluation now has an answer, and the answer
 is narrower than the prior audit assumed:
 
-| Prior audit's Phase B expectation | What this survey found |
+| Phase S expectation | What this survey found |
 |---|---|
 | Wire `ConversationSummarizer` into `auto_compact` | Still correct — the stub at `server_optimized.py:1138-1147` is the hole. But note `ConversationSummarizer.summarize_conversation(content: str, strategy)` (`memory_optimizer.py:316-329`) is **string in / string out** with **no LLM call**; it is a heuristic summariser, not upstream's `SummarizingCompaction` |
 | Evaluate pydantic-ai's `TieredCompaction` | Evaluated: **WRAP.** The taxonomy is message-list-shaped; Session-Buddy has no message list. Its *algorithms* port, its machinery does not |
 | Evaluate provider-native compaction | Evaluated: **REJECT on this path.** Chat Completions cannot carry provider compaction parts; the Anthropic beta is Anthropic-only; MiniMax is neither |
 
-**The prior audit's Phase B therefore stands, with one correction to its
+**Phase S therefore stands, with one correction to its
 trigger.** The prior audit described the fleet's summariser as mapping onto
 `TieredCompaction`; the accurate statement is that the fleet has *no*
 trimming tier at all (§4.17.2), so its summariser is the only tier and
@@ -2815,6 +2819,234 @@ disambiguate that first. Relatedly, `mahavishnu/agents/mahavishnu_agent.py`
 is a module named "agent" whose `MahavishnuAgent` (`:146`) is a plain typed
 tool façade over `MahavishnuApp` with four methods and **no LLM in it**.
 
+### 4.22 The fleet's memory surface
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The first audit is `status: complete` / `role: superseded`; this section is its content, kept here so the audit's own conclusions live with the surfaces they are about.
+
+**Pydantic AI's memory is thinner than it looks, and thinner than advertised.**
+
+- `pydantic_ai.messages.MessageHistory` **does not exist** — not in the current
+  release, and not in any published tag from v0.0.1 to v2.76.0. The only
+  `MessageHistory`-named symbol in pydantic-ai 2.x is
+  `MessageHistoryMutatedWarning`, a `Warning`. `message_history` is a plain
+  `list[ModelMessage]` parameter.
+- There is no `pydantic_ai.memory` module. Agent memory lives in the separate
+  `pydantic-ai-harness` distribution.
+- The session analogue is `Conversation` / `ConversationStore` /
+  `conversation_id`, and **core ships only `InMemoryConversationStore`**. The
+  docs tell you to implement `ConversationStore` on your own database.
+- The Harness `Memory` capability is a **namespaced Markdown notebook**
+  (`MEMORY.md` plus focused files), with four model tools, compare-and-swap
+  idempotent writes, and a bounded excerpt auto-injected each run as an
+  explicitly *untrusted, agent-written* snapshot that "may contain stale or
+  false claims". The namespace is a tenant partition and is **not** an
+  authorisation mechanism. Stores: in-memory, file, SQLite, Postgres,
+  Pixeltable.
+- Search is **literal**: "Semantic ranking is not built in."
+  `ConversationSearch` is **BM25**.
+- Durable execution **does not store the transcript**. It journals model
+  requests and wrapped function-tool calls and replays them; `StepPersistence`
+  or a `ConversationStore` must be added on top.
+
+What Pydantic's memory does **not** have: tiers, promotion or demotion, a
+review gate on writes, a knowledge graph, cross-agent/cross-project sharing,
+deletion propagation, or durable provenance.
+
+### 4.23 What the fleet has instead — the memory verdict, corrected
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The first audit is `status: complete` / `role: superseded`; this section is its content, kept here so the audit's own conclusions live with the surfaces they are about.
+
+The earlier framing of this comparison understated the Bodai Kit. It is a full
+memory lifecycle, not a flat store, and the lowercase `bodai` meta-repo is
+blind to the app it fronts.
+
+**Bodai Kit** (proprietary; facts from published vendor documentation, the
+meta-repo, ADR 020 and the live public MCP contract — no decompilation):
+
+| Capability | Detail |
+|---|---|
+| Storage | Bundled **PostgreSQL 16 + pgvector**, **384-dim**, local ONNX via fastembed — on a dedicated instance (`127.0.0.1:5441`), distinct from the fleet's other Postgres |
+| Retrieval | **RRF-fused hybrid** — FTS `ts_rank_cd` + vector cosine, k=60 — then agent-side similarity filtering with bounded bonuses for exact words, titles and named entities; **plus graph-BFS subgraph recall**; plus importance×decay boosting from `access_count` and `search_hit_count`; plus an explicit lexical-miss probe (`ranking missed these`) |
+| Lifecycle | **Nightly dream cycle**, 36 stages in four chapters (tidying, settling, dreaming, checking) |
+| Decay | **Per-category half-life** — sessions 5d, decisions 90d, preferences 365d |
+| Promotion | `deepen` recall→archival→core; promotion to **core requires operator clearance** |
+| Demotion | **Never deletion** — `forget` preserves the row, content and embedding; `weight: less`/`again` evicts from core without leaving the store |
+| Graph | kNN edge promotion at cosine ≥ 0.55; dedup on write at 0.92 |
+| Corrections | Receipt chain — discover → propose → staged selection → **explicit Apply confirmation** → digest, with undo and `request_key` idempotency. "No automatic apply." |
+| Destructive ops | `dry_run=true` on **every** one, dream cycle included; plus a Tier-3 ingest exclusion gate |
+| Sharing | Signed, scoped, **expiring** cross-Kit grants; disagreement preserved rather than resolved |
+| Validity | Real windows (`at`/`until`/`true_until`/`current`/`ended`), with explicit gap reporting |
+
+**Session-Buddy** (v0.39.1) holds session evidence in **DuckDB** (`vss` + HNSW),
+768-dim, with tiers `working`/`short_term`/`long_term`, a 7-day demotion, tiered
+`progressive_search` with early stopping, entity/relationship graph traversal
+via DuckPGQ, causal chains with time-decayed evidence, provenance lineage, and
+179 MCP tools.
+
+**Akosha** holds searchable embeddings in pgvector hot (0–7d) / warm (7–90d)
+and S3 cold (90d+).
+
+Three physically separate stores. Per **ADR 020**, direct cross-repository
+database access is explicitly rejected; components integrate over MCP/HTTP,
+shared contracts, the event spine, or Oneiric adapters.
+
+**Verdict — memory: `bodai-is-stronger`.** Pydantic's memory is not a
+migration candidate for any part of the fleet. Standing it up as the fleet
+layer would collapse a governed multi-owner design — with a reviewable
+promotion lifecycle, per-category decay, operator-cleared core promotion, and
+a correction receipt chain — into a single writer with unilateral writes and no
+review. That is a governance regression dressed as a simplification.
+
+**The one legitimate use** is a per-agent scratch notebook for Pydantic-hosted
+runs, which the fleet's stateless adapter currently lacks entirely. That is a
+small, additive capability — not a substrate.
+
+### 4.24 The code-mode operational contract, and three findings that bite
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The first audit is `status: complete` / `role: superseded`; this section is its content, kept here so the audit's own conclusions live with the surfaces they are about.
+
+The `run_code` tool takes `{code: str, restart?: bool}` and returns a
+structured shape: the result alone, `{}`, `{'output': ...}`,
+`{'output': ..., 'result': ...}`, or a list when images are displayed. Output
+includes stdout, stderr and textual displays in encounter order, and is
+**capped at 10 MiB per call** with the truncation amount reported.
+
+Agent tools are injected into the kernel as **synchronous, keyword-only**
+Python functions and execute **sequentially** — the kernel waits for each
+result. Their signatures are listed in the `run_code` description.
+Non-Python identifiers are adapted (`get-weather` → `get_weather()`), though
+that conversion is documented only here. A selected tool that shadows a
+builtin raises `UserError`.
+
+Failure handling: an exception returns a **model retry** carrying the
+traceback, consuming one of `max_retries` (default **3**); state produced
+before the exception normally survives. `timeout` defaults to **60 s per
+`run_code` call**, excluding time inside tool calls; on timeout the running
+code receives `KeyboardInterrupt`, the model gets a retry, and state is
+normally preserved. Code that ignores the interrupt for 5 s causes the
+kernel to be **shut down**. A process crash (`os._exit()`) costs the kernel
+and the next attempt restarts it. `restart: true` resets the namespace
+deliberately. `max_tool_calls` defaults to **100** per `run_code`, and nested
+calls also count against the run's `tool_calls_limit`.
+
+Three findings that bear directly on this fleet:
+
+1. **Python 3.14 has an upstream defect that can wedge the kernel.** CPython
+   issue #148874: an interrupted print can hold the kernel's output stream.
+   3.11–3.13 are unaffected; 3.15 fixes it; roughly **3% of interrupts in
+   tight printing loops** trigger it on 3.14 — and it then kills the kernel
+   and loses state. **This fleet targets Python 3.14.**
+   `IPythonKernel` takes a `kernel_name`, so a pinned 3.13 interpreter is
+   the mitigation; the default `python3` kernelspec is the risk.
+2. **IPython Code Mode does not support durable execution.** A Temporal, DBOS
+   or Prefect run fails with `UserError` *before* any code executes. Code Mode
+   (Monty) does support it, with the REPL rebuilt by replaying recorded
+   snippets. If a fleet agent must be resumable, that is the Monty path.
+3. **The two modes differ in concurrency, not only in safety.** IPython's
+   injected functions are synchronous and sequential; Monty's are **async and
+   potentially concurrent** via `asyncio.gather`. A fleet whose tools are
+   network-bound wants Monty's shape.
+
+Two operational numbers worth internalising for any Pydantic-AI adoption:
+retries multiply — the docs' own example is **18 wire requests per logical
+call**, doubling with a fallback chain — and `cost_limit` is explicitly
+**not** a billing guarantee. With a custom OpenAI-compatible endpoint, which
+is exactly this fleet's MiniMax / llama.cpp shape, the cost is
+`None` and the limit is **unenforceable**. *(2026-11-29: this sentence
+listed "MiniMax / Bifrost / llama.cpp". The Bifrost gateway was retired on
+2026-11-27; the fleet's OpenAI-compatible shape is MiniMax / llama.cpp, and
+the native routing service that replaces the gateway is
+OpenAI-compatible too.)*
+
+### 4.25 Empirical comparison: the two cloned MCP Python REPLs
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The first audit is `status: complete` / `role: superseded`; this section is its content, kept here so the audit's own conclusions live with the surfaces they are about.
+
+Both candidates were cloned from GitHub and run locally, driven through a raw
+JSON-RPC 2.0 stdio client.
+
+| Behaviour | `hdresearch/mcp-python` v0.1.3 | `ConorForgie/ipython-mcp` v0.1.0 |
+|---|---|---|
+| State across calls | Yes | Yes |
+| Bare expression result | Source-line `eval()` fallback | Correctly captured (`2 + 2` → `4`) |
+| Assignment result | **Invisible** (`x = 42` → no output) | No output for assignment; next call inspects state |
+| Side effect exactly once | **No** — `bump()` returned `2`; the actual list was `[1, 1]` | Yes, ordinary IPython cell execution |
+| Exceptions | Traceback text, but no MCP `isError` bit | Proper MCP error with ANSI IPython traceback |
+| Timeout | **None** — `sleep(8)` took 8.01 s | Working: 8 s sleep with `timeout_s=3` timed out in 3.38 s, returned partial stdout, and kernel state survived |
+| Env selection | None — host `HOME`, cwd and uid visible | Per-session env selection, but default `env=None` is broken in a venv |
+| Session lifecycle | `reset` only | `interrupt`, `reset`, `shutdown`, `list_sessions` all exposed and verified |
+| Sandbox | None | None — full user privileges; kernel warns local TCP transport is unencrypted |
+| MCP SDK resolution | `uv.lock` pins `mcp==1.1.2`; console-script launch works | `uv.lock` pins `mcp==2.3.0`, incompatible with its `FastMCP` import; overlay `mcp<2` (tested with 1.30.0) is required to start |
+
+**`hdresearch/mcp-python` verdict: don't adopt.** The last-line `eval()`
+executes side effects twice, assignments are invisible, there is no timeout,
+and `list_variables` rejects an empty arguments object because `if not arguments` is true for `{}`. Its documented Claude Desktop command
+`uv run mcp_python` also fails (`mcp_python` is not the installed console
+script name); however **the actual `[project.scripts]` entry `mcp-python = mcp_python:main` works**. `src/mcp_python/__init__.py` defines a synchronous
+`main()` wrapper that calls `asyncio.run(server.main())`. A live JSON-RPC
+session through `uv run --project <dir> mcp-python` initialized correctly and
+served all three tools. The earlier claim that the console-script entry point
+was broken was an incorrect inference from an empty-stdin launch; a stdio
+server given EOF exits, so that test proved nothing about the entry point.
+
+An outbound HTTPS probe failed at TLS certificate validation in the
+uv-managed interpreter, so this evaluation **does not establish whether
+network egress succeeds**. The source provides no sandbox or network policy.
+
+**`ConorForgie/ipython-mcp` verdict: best of the two, but not ready as-is.**
+REPL behaviour is strong: state survives, bare expressions return values, a
+3-second timeout returned partial output and preserved state, errors are
+structured, and session reset/shutdown worked. Three deployment defects need
+fixing before a fleet trial: pin `mcp<2`; resolve `sys.executable` without
+following the venv symlink for the default environment; and use IPC or
+CurveZMQ instead of the observed unencrypted local TCP kernel transport. It
+must be started as a module (`python -m ipython_mcp.server`) because executing
+the file path directly fails its relative imports. Sessions have no TTL or
+maximum count.
+
+**Decision implication for Pax:** IPython Code Mode remains strictly better
+for a Pydantic agent because it injects the agent's own tools as Python
+functions and returns structured values/images; these MCP servers know
+nothing about the agent's toolset. `ipython-mcp` remains a real option if the
+REPL must be callable from a non-Pydantic harness. That is now a harness-
+strategy decision, not a Python execution feature-gap decision.
+
+### 4.26 The extraction bottleneck — the number that reframes the whole question
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The first audit is `status: complete` / `role: superseded`; this section is its content, kept here so the audit's own conclusions live with the surfaces they are about.
+
+Kit's **capture** surface is very broad: 11+ live coding tools (Claude Code,
+Codex, Cursor, VS Code, Gemini CLI, Qwen Code, Ollama Code, CodeWhale,
+Antigravity, OpenCode, and more), chat exports, live IMAP mail, documents
+(PDF/DOCX/PPTX/XLSX/EPUB/RTF/HTML), calendars, Obsidian, and a
+`POST /ingest/session` endpoint that accepts any transcript, structured event
+or custom record.
+
+And yet the ArtifactMemoryLink layer holds **1 linked file and 0 linked
+transcripts out of 323,416 artifacts**.
+
+**The bottleneck is not capture. It is extraction and linkage.** The corpus
+arrives and never becomes memory.
+
+This is the sharpest answer to "where would Pydantic AI help here": it has
+nothing to say about turning an un-extracted corpus into memories. The
+highest-leverage work on the Bodai side is a **Bodai extraction and link
+pipeline**, not a framework swap — and that work is unchanged by anything in
+this document.
+
+Two consequences worth acting on separately:
+
+- Kit ships an **MCP client** (`mcp>=1.2.0` in its runtime requirements, with
+  an `mcp_connections` route). It is a live but unused option for pulling
+  Session-Buddy and Akosha content in as artifacts — which would feed the
+  extraction pipeline a corpus it does not already have.
+- ADR 020's designed promotion path — evidence → Session-Buddy capture →
+  Akosha indexing → outcome validation → **reviewed** promotion → Kit durable
+  continuity — remains **proposed, not implemented**, and the live state
+  reflects it: 0 connected business systems, 0 linked Kits, and the designed
+  contract's review gate never fires. The federation is designed; the
+  federation is not built.
+
 ## 5. Requirements
 
 None declared. This document is a research record and authorises no
@@ -2839,19 +3071,26 @@ incomplete by the repo's own definition.
 
 ### 6.1 Phase status and ordering
 
-**Two of the prior audit's phases are carried here, and this document
-supersedes them.** The prior audit (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`)
-still lists them as live candidate phases; they are not, and the record must
-say so on both sides:
+**The first audit is folded into this document.** The first audit
+(`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`) was merged here on
+2026-11-29 and is `status: complete` / `role: superseded`. Its findings that
+only it had are now §4.22–§4.26, its Phases C, D and E are now Phases C, D
+and E here, and **the section numbers it is cited by now refer to this
+document** — an earlier "the first audit's §4.9" reads as "§4.4.11" here.
+
+Two of its phases are carried by *other* phases here, and this document
+supersedes them. The first audit still lists them as live candidate phases;
+they are not, and the record must say so on both sides:
 
 | Prior audit phase | Carried by | Change |
 |---|---|---|
 | **Phase A** — gate the adapter and the emitter with `pydantic_ai_enabled`; raise coverage; decide `emit_pydanticai_node`'s liveness | **Phase J**, task 10 | Unchanged in substance; J also fixes the two live adapter bugs |
 | **Phase B** — wire `ConversationSummarizer` into `auto_compact` | **Phase S** | **The destination changes.** The prior audit wrote the summary to `reflections_v2`; Phase S writes it to the stored conversation in `conversations_v2`, because `auto_compact` operates on the conversation text (`session_buddy/core/conversation_storage.py:175-219`). Phase S also corrects the trigger from a file-count heuristic to a token measurement (§4.19.5) |
 
-The prior audit's Phases C, D and E are unaffected: C remains the Pax
-decision, D remains the code-mode decision, and E remains the durable
-execution scope.
+The first audit's Phases C, D and E are carried here as Phases C, D and E:
+C is the Pax decision, D the code-mode decision, E the durable execution
+scope. Their letters are unchanged, because they were never superseded —
+only relocated.
 
 The phases are **not** independent, and this document does not leave the
 ordering to the reader. Three rules govern the sequence:
@@ -2868,6 +3107,9 @@ ordering to the reader. Three rules govern the sequence:
 
 | Phase | Status | Waits on |
 |---|---|---|
+| C | ready | the Pax pilot's own setup gates (4 paired task cases, 8 runs) |
+| D | conditional | Phase G — deferred tool loading must prove insufficient first |
+| E | ready | -- (the durable-execution scope decision) |
 | F | ready | `pydantic-evals` installed in the `ai` group (a prerequisite, not a phase) |
 | G | conditional | Phase D of the prior audit, and only if deferred tool loading proves insufficient |
 | H | ready | -- |
@@ -2885,6 +3127,156 @@ ordering to the reader. Three rules govern the sequence:
 | T | sequenced | J task 7 (`message_history=`) |
 | U | ready | -- |
 | V | ready | -- |
+
+### Phase C: Harness decision
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
+
+**Goal:** decide whether Pax becomes a primary harness candidate. Claude Code
+and Codex are incumbent comparison points only; this pilot assumes neither is
+retained.
+
+**Time box:** two days, **eight person-hours maximum**, plus one separate
+45-minute session-import probe. Do not mass-convert assets during the pilot.
+
+**Setup gates:** pin the Pax package/source version; use identical disposable
+repo snapshots; no pushes, merges or production data. Use the XDG worktree
+location created externally and launch Pax in it; do **not** use Pax's native
+`--worktree` until its `.worktrees` path/cleanup behavior matches the fleet.
+Set `/permissions auto` or stricter and record the policy. First run an
+OpenAI-compatible model smoke test; use the same backend/model on both sides
+if it works. If providers differ, label that as a confound, not a harness
+result.
+
+**Four paired task cases, eight runs (Pax + current-harness reference):**
+
+1. **Instruction and agent routing:** invoke one named Mahavishnu agent with
+   repo instructions; verify the role, description and declared tools actually
+   reach the run. Include a folded `description: >-` agent, because 46/48 use
+   that syntax, and test a disk subagent that declares tools.
+2. **Single-repo code change:** make a bounded Mahavishnu configuration or
+   model-routing regression fix in the disposable worktree; run its focused
+   unit test and report the exact diff.
+3. **MCP/profile integration:** perform a task requiring 3–5 calls across
+   Mahavishnu and Session-Buddy/Akosha; verify the `standard` profile and use
+   `full` only as a separate context-size probe. Check the actual `tools/list`
+   surface, not an assumed tool catalog.
+4. **Quality-gated delivery:** resolve a small existing Python failure under a
+   specified pytest + Ruff/ty contract. Do not merge or push; verify the
+   externally located worktree remained isolated.
+
+Repeat the two most variable/high-risk paired tasks once (four more runs).
+Capture a **separate 45-minute import probe**: import one Claude Code session
+with a tool call, attachment and subagent result using `/resume claude`, then
+ask a factual follow-up and compare fidelity. This tests lossy content import,
+not shared live-session resumption. Optionally repeat with Codex if it matters
+as a target.
+
+**Metrics:** task requirements met; focused tests pass; independent diff
+acceptance; wall-clock and time-to-first-useful-output; input/output/cached
+tokens and provider-reported cost; top-level and *inner* tool calls separately
+(Code Mode can package many inner calls in one `run_code`); retries/fallbacks;
+approval/deny events; shell commands; recovery behavior; and setup/maintenance
+hours. Record model/provider differences explicitly.
+
+**Decision rule:** only consider Pax primary if all required safety,
+worktree-isolation and MCP-profile checks pass; at least 3/4 task cases meet
+the same independent acceptance rubric with no MCP-task regression; and it
+shows a measurable benefit (suggested bar: ≥15% median cost or wall-clock
+improvement, or a required model/sandbox capability) without >10% worsening
+of the other metric. This small pilot is a practical go/no-go, not statistical
+proof. If agent routing, hooks or worktree controls fail, keep the architecture
+harness-agnostic and scope Pax to tasks where its gains are real. A missing
+Claude-specific feature is not itself failure; a missing *required operator
+control* is.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: stock `pax` (Coder stack) and separately
+  `pax --agent <module>:<factory>` for the imported fleet `Agent` path.
+- **Returns to / updates**: the Pax SQLite session store; the fleet's own
+  conversation and step records stay in Session-Buddy unless Phase B lands.
+- **Demonstrable by**: the paired pilot matrix above, including the folded-YAML
+  agent case, tool-routing check, MCP profile check, test-backed worktree task,
+  and session-import fidelity probe; record all stated metrics.
+- **Rollback signal**: any required operator boundary (approval, external
+  worktree isolation, or MCP profile scoping) cannot be reproduced, Pax fails
+  the predeclared task-success floor, or any file change escapes the disposable
+  worktree.
+- **Observability added**: the existing Logfire spans for the agent, plus a
+  `harness` dimension on the run records.
+
+### Phase D: Code mode for the tool surface
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
+
+**Goal:** decide whether the 178-tool surface is served better by code mode
+than by `discover_tools` plus profile gating.
+
+**Tasks:** stand up a `CodeMode` capability with the fleet's MCP tools
+mounted as functions; measure context cost and tool-call count against the
+current `discover_tools` path.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: the Pydantic AI agent's `run_code` tool, with
+  `MCPToolset` mounted per the active `MAHAVISHNU_TOOL_PROFILE`.
+- **Returns to / updates**: per-tool trace spans, so the code-mode call does
+  not collapse tool visibility.
+- **Demonstrable by**: a task that currently costs N tool-call round trips
+  costing 1 `run_code` call, with the same N tools appearing as separate
+  trace spans.
+- **Rollback signal**: tool-call count or context tokens rising under code
+  mode against the `discover_tools` baseline.
+- **Observability added**: a `code_mode` span attribute carrying the number
+  of tools called inside the script.
+
+### Phase E: Consolidate the durable and state layer beneath the engines
+
+> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
+
+**Goal:** the adapters keep their control-plane surfaces; the *state* layer
+underneath them stops being hand-rolled.
+
+**Tasks:** inventory the homegrown state layer — `StateManager`
+(`mahavishnu/core/task_router.py:185`, an in-memory dict plus a JSON file at
+`data/workflow_state/workflows.json`), `SettleState` / `SettleAction` /
+`_TRANSITIONS` (`mahavishnu/settle/state_machine.py:72`), `BudgetStateMachine`
+(`mahavishnu/core/budget.py:292`), `WorkflowExecutionStore`
+(`oneiric/runtime/durable.py:24`, a SQLite run/node store) and
+`oneiric/runtime/checkpoints.py` — and decide per surface whether it stays or
+moves under `PrefectDurability` / `TemporalDurability` / `DBOSDurability` plus
+`StepPersistence`.
+
+**Note before starting:** the durable engines **do not store the transcript**.
+They journal model requests and the tool calls they wrap; `StepPersistence`
+or a `ConversationStore` still has to be added on top. A migration that
+assumes otherwise loses the conversation.
+
+**Integration Contract (proposed)**
+
+- **Triggered from**: `StateManager.create()`
+  (`mahavishnu/core/task_router.py:283`), wired at
+  `mahavishnu/core/bootstrap.py:642`; and the settle transition table
+  (`mahavishnu/settle/state_machine.py:72`).
+- **Returns to / updates**: today an in-memory dict plus
+  `data/workflow_state/workflows.json`; after, the engine's own store —
+  `StepPersistence`'s `SqliteStepStore` / `PostgresStepStore` for run records
+  and the append-only step-event log, with continuable snapshots and a
+  tool-effect ledger (`started`/`returned`/`raised`, `unknown_after_crash`).
+- **Demonstrable by**: a run killed mid-flight and resumed from the engine's
+  store, asserting the resumed run replays the recorded model request instead
+  of issuing a second one.
+- **Rollback signal**: `mahavishnu/core/monitoring.py:520` reporting workflow
+  state absent or the state file no longer being written, while a
+  `workflow.state` span count drops to zero.
+- **Observability added**: an OTel span per journaled model request and per
+  wrapped tool call, so the durability layer is visible rather than inferred.
+
+**Risks specific to this phase:** the durable engines are *capabilities*, so
+the durable container has to be written by the application; `agent.override( capabilities=...)` silently drops `PrefectDurability`; `durable=False` and
+tool-placement changes invalidate in-flight flow caches; and result storage
+must be shared across workers or a resumed run sees nothing.
 
 ### Phase F: Adopt pydantic-evals for the evaluation surface
 
@@ -2945,7 +3337,7 @@ first.
 `MAHAVISHNU_TOOL_PROFILE`-gated MCP tools; measure prompt tokens and tool-call
 count against the current `discover_tools` baseline **and** against a Code Mode
 baseline; add `IncludeReturnSchemasToolset`; only if deferred loading is
-insufficient, proceed to the first audit's Phase D.
+insufficient, proceed to Phase D.
 
 **Exit criteria:** the deferred-tool-loading measurement is recorded next to the code-mode baseline, and the decision — deferred loading or code mode — is written down rather than left implicit.
 
@@ -3094,7 +3486,7 @@ identity.**
 09. Delete or implement the dead `enable_streaming` field (`:207`).
 10. **Fix the `pydantic_ai_enabled` gate.** The flag gates the demo CLI, not
     the adapter and the emitter — so a capability advertised as disabled is
-    reachable in production and always fails (the prior audit's Phase A, which
+    reachable in production and always fails (Phase J, which
     this document had dropped).
 11. Add one test that exercises a real `Agent.run()` against a `TestModel`,
     so the bugs cannot recur unseen.
@@ -3643,7 +4035,7 @@ string and compacts nothing
 (`should_suggest_compact()`, `:1101-1135`;
 `session_buddy/utils/quality/compaction.py:114-135`).
 
-This phase implements the prior audit's Phase B — wire the fleet's own
+This phase implements Phase S — wire the fleet's own
 `ConversationSummarizer` into `auto_compact` — with one correction: the
 trigger becomes token-based (§4.19.2, §4.19.5). It does **not** adopt
 pydantic-ai's compaction machinery, which §4.19.1 shows is message-list-shaped
@@ -3974,7 +4366,7 @@ them. This section consolidates them.
 | **D10** | Must the fleet's native message model learn to pair a tool result to its call? | §4.17.4; §4.19.2 | (a) accept the constraint and record a trigger; (b) extend the model now; (c) separately, wire or stop advertising oneiric's declared tool support | see the note below — (b) adds a field nothing reads, in a repo that deliberately has no pydantic-ai dependency | Session-Buddy's compaction (Phase S); **nothing** in the pydantic-ai path |
 | **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
 | **D12** | Should the two divergent fleet message models be unified? | §4.17.4 | (a) one shared dataclass; (b) leave them separate | (a) couples session-buddy to oneiric's API, and the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`) | nothing today — §6.2 records why it has no carrier |
-| **D13** | The prior audit's Phases C, D and E stay open: Pax, code mode, durable-execution scope | prior audit §6 | — | this document does not close them | — |
+| **D13** | Phases C, D and E stay open: Pax, code mode, durable-execution scope | §6 | — | this document does not close them | — |
 | **D14** | session-buddy's dead legacy provider layer: delete it or keep it? | §4.19.2; §6.2 | (a) delete the three modules; (b) keep them as a fallback | (a) is behaviour-neutral — nothing instantiates them — and removes three modules that invite the belief the fleet has a tool-capable provider path; (b) preserves a re-entry point if oneiric's transport ever stops sufficing | nothing today — a session-buddy-internal cleanup |
 
 #### D10 in detail — the fleet's message model and tool results
@@ -4130,7 +4522,7 @@ splits the cost of the two readings of "owns":
 **Fourth, D1 does not need to be answered in a vacuum — two steps already
 scheduled produce its evidence as a byproduct:**
 
-- **The prior audit's Phase C pilot** (Pax), case 1, is a direct test:
+- **Phase C's pilot** (Pax), case 1, is a direct test:
   *"invoke one named Mahavishnu agent with repo instructions; verify the
   role, description and declared tools actually reach the run. Include a
   folded `description: >-` agent, because 46/48 use that syntax."* If a
@@ -4224,7 +4616,7 @@ the non-sibling repos against their own trees.
 | The graph verdict is read as "the fleet has no duplication problem" | Medium | §4.3.4 — the problem is real and larger than pydantic-graph would have solved: five duplicated circuit breakers, two duplicated workflow DAGs, two dependency-graph implementations, nineteen duplicated status enums. Route that work on its own merits |
 | The SQLite storage half of the eval framework has no upstream equivalent | High | Confirmed — §4.2.3. It is fleet-owned and stays |
 | Upstream's `cost_limit` cannot price MiniMax, so a naive port loses cost enforcement | High | Confirmed — §4.2.3. Keep the fleet's per-1k-token pricing table; wrap `UsageLimits` for token and request caps only |
-| Adopting `Agent.from_file` for the 48-agent catalog implies a Markdown→YAML migration the folded-YAML problem makes non-trivial | Medium | §4.4.2. It is a candidate target format, not a drop-in; the folded `description: >-` blocker (the prior audit's §4.7.1) applies to any parser, including a fleet-written one |
+| Adopting `Agent.from_file` for the 48-agent catalog implies a Markdown→YAML migration the folded-YAML problem makes non-trivial | Medium | §4.4.2. It is a candidate target format, not a drop-in; the folded `description: >-` blocker (the prior audit's §4.4.2) applies to any parser, including a fleet-written one |
 | Guardrails silently alter tool behaviour on the worker path | Medium | `ToolGuardrail` `replace` and `retry` verdicts change outcomes; assert the verdict in the tool-result envelope so a change is visible rather than silent |
 | `RepairToolArguments` masks a malformed tool schema behind a silent repair | Medium | Upstream notes it is heuristic and does not use the tool schema; count repairs in a span attribute and alert on a rising rate |
 | The Logfire-backed eval path stalls on auth | Medium | §4.2.3. Adopt pydantic-evals without Logfire first; treat the hosted-dataset path as a separate decision with its own key scopes |
@@ -4306,8 +4698,8 @@ argument.
 
 ## 11. Related documents
 
-- `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` — the first audit;
-  this document covers what it did not reach.
+- `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` — the first audit,
+  folded into this document on 2026-11-29.
 - `docs/plans/2026-10-03-eval-adapter-phase1.md` — the origin plan for the
   hand-rolled eval framework; its deferred Phases 2-5 are what pydantic-evals
   would deliver.

@@ -1,20 +1,20 @@
 ---
-status: active
-role: implementation
+status: complete
+role: superseded
 kind: audit
 date: 2026-11-27
-last_reviewed: 2026-11-27
-superseded_by:
+last_reviewed: 2026-11-29
+superseded_by: docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
 blocks_on: []
 topic: pydantic-ai-adoption
 title: "Pydantic AI adoption across the fleet — the surfaces the routing plan does not cover"
 related:
+  - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/plans/2026-11-19-fleet-standardisation.md
   - docs/plans/2026-11-05-config-that-nobody-reads.md
-  - docs/plans/.archive/2026-10-14-decision-adapter-category.md
 ---
 
 # Pydantic AI adoption across the fleet
@@ -1092,3 +1092,36 @@ argument.
 - Bodai memory `m#11537` (routing and Pax prior art), `m#11539` (fleet
   inventory), `m#11543` (memory and ACP verdict), `m#11544` (corrected Kit
   basis).
+
+______________________________________________________________________
+
+## 12. Superseded — folded into the completion plan
+
+**2026-11-29.** This audit was merged into
+`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`, which
+is now `status: active` / `role: implementation`. It is `status: complete`
+/ `role: superseded` here.
+
+**What moved.** The findings only this audit had are now that plan's
+sections 4.22 to 4.26 — the fleet's memory surface, the memory verdict,
+the code-mode operational contract, the two cloned MCP Python REPLs, and
+the extraction bottleneck. Its Phases C, D and E are now Phases C, D and E
+there, with their letters unchanged, because they were never superseded:
+only relocated.
+
+**What did not move.** Phases A and B are carried by that plan's Phase J
+and Phase S. The ten-member verdict vocabulary, the decision register
+(D1–D14), and the seventeen phases F to V are that plan's own.
+
+**No requirement ids were re-stamped.** Neither this audit nor the
+completion plan declares any: both are research records that authorise no
+implementation, and declaring ids here would make
+`scripts/audit_requirements.py` expect code markers for work nobody has
+authorised. The three `REQ-COMP-*` ids this plan cites belong to
+`docs/plans/2026-11-02-worker-tool-output-compaction.md` and are unchanged.
+
+**Why this document is not archived.** The archive gate
+(`docs/decisions/2026-10-18-archive-completed-plans.md` rule 2) requires
+`status: shipped` first, and no phase of either audit has been
+implemented — let alone verified in production. The file stays tracked so
+`git log` and this note are the history.

@@ -1132,7 +1132,7 @@ rather than a blank.
 
 1. **Where do `pydantic-ai-slim[typesafe]` and the HTTP framework live?**
    The concurrent fleet-adoption session's plan
-   (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`) reaches the same
+   (`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`) reaches the same
    conclusion from the other direction, in §4.13: the *file-backed routing
    table* is one of four things the fleet has that Pydantic AI does not, and
    it calls it "the single strongest reason the fleet keeps its own routing
@@ -1205,7 +1205,7 @@ rather than a blank.
 
 - `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the research
   record behind this design.
-- `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` — the **sibling
+- `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` — the **sibling
   plan**: the Pydantic AI adoption surfaces the routing plan does not cover
   (code mode against the 178-tool surface, compaction, the Pax harness
   decision, durable execution, the engine question). Both plans share one

@@ -9,7 +9,7 @@ blocks_on: []
 topic: pax-harness
 title: "Bodai Kit memory under the Pax harness — reach it over MCP, never over the database"
 related:
-  - docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md
+  - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-28-native-llm-routing-service-implementation.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
@@ -21,8 +21,8 @@ related:
 
 Pax is Pydantic AI's terminal coding agent (beta, released 2026-11-25). The
 fleet-adoption assessment puts it forward as a candidate primary harness in
-§4.7 of `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, with a
-two-day paired pilot as its Phase C.
+§4.9 of `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`,
+with a two-day paired pilot as its Phase C.
 
 The question asked on 2026-11-28 was whether a plan exists to set up
 Bodai Kit memory with the Pax harness. **No plan does.** The reason is
@@ -148,7 +148,8 @@ into a new document. Rule 2's gap — the scratch notebook named in prose and
 scheduled nowhere — is closed by the same edit that schedules it.
 
 The Pax pilot itself remains a **candidate**, not a decision:
-`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` Phase C carries the
+`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` Phase C
+carries the
 go/no-go rule, and nothing here preempts it. If Pax is not adopted, rules
 3 and 4 lapse with it; rules 1, 2 and 5 stand on their own, because they
 are statements about where the fleet's memory lives rather than about which

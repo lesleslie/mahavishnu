@@ -12,7 +12,7 @@ related:
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
-  - docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md
+  - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-19-fleet-standardisation.md
 requirements:
   - id: REQ-ROUTING-001
@@ -220,7 +220,7 @@ Success is measurable on four surfaces:
   *declaration* seam only, and never the number.
 - **Not the wider Pydantic AI adoption surface.** Code mode, compaction, the
   Pax harness decision and the engine-adapter question are carried by
-  `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`.
+  `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`.
 
 ## 4. Current Findings
 
@@ -2296,7 +2296,7 @@ argument.
   record behind the design.
 - `docs/decisions/2026-11-27-native-llm-routing-service.md` — the thirteen
   scope decisions.
-- `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` — the sibling
+- `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` — the sibling
   plan: the adoption surfaces this one does not cover.
 - `docs/plans/2026-11-19-fleet-standardisation.md` — the fleet embedding
   width, which owns the number this plan only declares.

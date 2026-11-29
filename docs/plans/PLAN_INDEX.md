@@ -364,7 +364,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
 | [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `complete` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
-| [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
+| [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `absolute-path-scrub` | Absolute Path Scrub |
 | [`docs/plans/2026-11-23-execution-index.md`](2026-11-23-execution-index.md) | 2026-11-23 | `complete` | `implementation` |  | `execution-index` | Execution Index Implementation Plan |
@@ -650,9 +650,9 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 74 | 5 | 2 | 25 | **111** |
-| `implementation` | 5 | 16 | 6 | 6 | 36 | **69** |
+| `implementation` | 5 | 15 | 6 | 6 | 36 | **68** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 36 | **36** |
-| `superseded` | · | · | 1 | · | 27 | **28** |
+| `superseded` | · | · | 1 | · | 28 | **29** |
 
-| **Total** | **10** | **90** | **12** | **8** | **125** | **245** |
+| **Total** | **10** | **89** | **12** | **8** | **126** | **245** |
