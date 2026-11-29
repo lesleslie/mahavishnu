@@ -205,10 +205,6 @@ def get_all_repos(app: Any) -> list[dict[str, Any]]:
     return app.repos_config.get("repos", [])
 
 
-def get_all_repo_paths(app: Any) -> list[str]:
-    return [repo["path"] for repo in app.repos_config.get("repos", [])]
-
-
 def get_roles(app: Any) -> list[dict[str, Any]]:
     return getattr(app, "roles_config", app.repos_config.get("roles", []))
 
@@ -259,16 +255,6 @@ async def is_healthy(app: Any) -> bool:
             return False
 
     return True
-
-
-async def get_active_workflows(app: Any) -> list[str]:
-    from .status import WorkflowStatus
-
-    workflows = await app.workflow_state_manager.list_workflows(
-        status=WorkflowStatus.RUNNING,
-        limit=1000,
-    )
-    return [w.get("id", "") for w in workflows if w.get("id")]
 
 
 def update_workflow_runtime_gauges(app: Any) -> None:

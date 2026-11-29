@@ -964,6 +964,22 @@ def collect_references(
                 refs[node.attr].add(path)
             elif isinstance(node, ast.arg):
                 refs[node.arg].add(path)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "getattr"
+                and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)
+            ):
+                # ``getattr(app, "method", None)`` is a deliberate
+                # dynamic-dispatch shape in this codebase, and it is how
+                # an optional collaborator is reached when it may not be
+                # installed. The name lives in a string literal, so no
+                # Name or Attribute node carries it — without this case
+                # the symbol reads as unwired even though the call site
+                # is right there.
+                refs[node.args[1].value].add(path)
             elif isinstance(node, ast.alias):
                 # ast.alias lives inside ast.ImportFrom nodes and
                 # carries the imported name (``node.name``) plus an

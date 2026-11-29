@@ -235,7 +235,6 @@ class TestAccessors:
         )
 
         assert rs.get_all_repos(app)[0]["path"] == "a"
-        assert rs.get_all_repo_paths(app) == ["a", "b"]
         assert rs.get_roles(app) == [{"name": "dev"}, {"name": "ops"}]
         assert rs.get_role_by_name(app, "ops") == {"name": "ops"}
         assert rs.get_role_by_name(app, "missing") is None
@@ -278,17 +277,6 @@ class TestHealthAndMetrics:
         )
         app = _make_app(adapters={"a": boom_adapter})
         assert await rs.is_healthy(app) is False
-
-    @pytest.mark.asyncio
-    async def test_get_active_workflows(self):
-        workflow_state_manager = AsyncMock()
-        workflow_state_manager.list_workflows.return_value = [
-            {"id": "w1"},
-            {"id": ""},
-            {"id": "w2"},
-        ]
-        app = _make_app(workflow_state_manager=workflow_state_manager)
-        assert await rs.get_active_workflows(app) == ["w1", "w2"]
 
     def test_update_workflow_runtime_gauges(self):
         active = _Metric()

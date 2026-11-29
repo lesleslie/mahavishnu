@@ -97,9 +97,6 @@ from .control_surface import (
     get_fix_trace as _get_fix_trace,
 )
 from .control_surface import (
-    get_recovered_routing_decisions as _get_recovered_routing_decisions,
-)
-from .control_surface import (
     get_recovery_summary as _get_recovery_summary,
 )
 from .control_surface import (
@@ -130,9 +127,7 @@ from .repo_nicknames import get_repo_nicknames
 from .repository_surface import (
     check_user_repo_permission as _check_user_repo_permission_helper,
 )
-from .repository_surface import get_active_workflows as _get_active_workflows_helper
 from .repository_surface import get_all_nicknames as _get_all_nicknames_helper
-from .repository_surface import get_all_repo_paths as _get_all_repo_paths_helper
 from .repository_surface import get_all_repos as _get_all_repos_helper
 from .repository_surface import get_repos as _get_repos_helper
 from .repository_surface import get_repos_by_role as _get_repos_by_role_helper
@@ -753,12 +748,6 @@ class MahavishnuApp:
     async def get_recovery_summary(self) -> dict[str, Any]:
         return await _get_recovery_summary(self)
 
-    async def get_recovered_routing_decisions(
-        self,
-        task_class: str | None = None,
-    ) -> list[dict[str, Any]]:
-        return await _get_recovered_routing_decisions(self, task_class=task_class)
-
     def record_event_activity(self, envelope: Any) -> None:
         _record_event_activity(self, envelope)
 
@@ -873,14 +862,6 @@ class MahavishnuApp:
         """
         return _get_all_repos_helper(self)
 
-    def get_all_repo_paths(self) -> list[str]:
-        """Get all repository paths.
-
-        Returns:
-            List of all repository paths
-        """
-        return _get_all_repo_paths_helper(self)
-
     def get_roles(self) -> list[dict[str, Any]]:
         """Get all available roles.
 
@@ -934,17 +915,6 @@ class MahavishnuApp:
             True if application is healthy (all adapters accessible)
         """
         return await _is_healthy_helper(self)
-
-    async def get_active_workflows(self) -> list[str]:
-        """Get list of active workflow IDs.
-
-        Queries the workflow state manager for workflows that are currently
-        in RUNNING status and returns their IDs.
-
-        Returns:
-            List of active workflow IDs
-        """
-        return await _get_active_workflows_helper(self)
 
     async def get_metrics(self) -> dict[str, Any]:
         """Return a snapshot of key system metrics for monitoring dashboards."""

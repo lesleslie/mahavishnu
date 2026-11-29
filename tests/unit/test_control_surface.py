@@ -6,7 +6,6 @@ from mahavishnu.core.control_surface import (
     get_correlation_status,
     get_event_activity,
     get_fix_trace,
-    get_recovered_routing_decisions,
     get_recovery_summary,
     list_pending_approvals,
     record_event_activity,
@@ -131,44 +130,6 @@ def test_recovery_summary_swallows_mcp_errors() -> None:
     assert summary["recovered_routing_decisions"] == 0
     assert summary["mcp_available"] is False
     assert summary["last_recovered_at"] is None
-
-
-def test_get_recovered_routing_decisions_filters_and_handles_missing_state() -> None:
-    import asyncio
-
-    app = SimpleNamespace(_mcp_state=None)
-    assert asyncio.run(get_recovered_routing_decisions(app)) == []
-
-    async def recover_routing_decisions() -> list[dict[str, str]]:
-        return [
-            {"task_class": "build", "decision": "keep"},
-            {"task_class": "deploy", "decision": "drop"},
-            {"decision": "ignore"},
-        ]
-
-    mcp_state = SimpleNamespace(recover_routing_decisions=recover_routing_decisions)
-    app = SimpleNamespace(_mcp_state=mcp_state)
-    assert asyncio.run(get_recovered_routing_decisions(app)) == [
-        {"task_class": "build", "decision": "keep"},
-        {"task_class": "deploy", "decision": "drop"},
-        {"decision": "ignore"},
-    ]
-    assert asyncio.run(get_recovered_routing_decisions(app, task_class="build")) == [
-        {"task_class": "build", "decision": "keep"}
-    ]
-
-
-def test_get_recovered_routing_decisions_swallows_mcp_errors() -> None:
-    async def recover_routing_decisions() -> list[dict[str, str]]:
-        raise RuntimeError("mcp unavailable")
-
-    app = SimpleNamespace(
-        _mcp_state=SimpleNamespace(recover_routing_decisions=recover_routing_decisions)
-    )
-
-    import asyncio
-
-    assert asyncio.run(get_recovered_routing_decisions(app, task_class="build")) == []
 
 
 def test_event_activity_and_fix_traces() -> None:

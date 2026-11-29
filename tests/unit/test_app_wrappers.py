@@ -171,12 +171,6 @@ class TestWrapperMethods:
         )
         monkeypatch.setattr(
             app_module,
-            "_get_recovered_routing_decisions",
-            AsyncMock(return_value=[{"id": 1}]),
-            raising=True,
-        )
-        monkeypatch.setattr(
-            app_module,
             "_record_event_activity",
             lambda self, envelope: envelope,
             raising=True,
@@ -252,12 +246,6 @@ class TestWrapperMethods:
         )
         monkeypatch.setattr(
             app_module,
-            "_get_all_repo_paths_helper",
-            lambda self: ["/repo"],
-            raising=True,
-        )
-        monkeypatch.setattr(
-            app_module,
             "_get_roles_helper",
             lambda self: [{"name": "dev"}],
             raising=True,
@@ -285,12 +273,6 @@ class TestWrapperMethods:
         )
         monkeypatch.setattr(
             app_module,
-            "_get_active_workflows_helper",
-            AsyncMock(return_value=["wf-1"]),
-            raising=True,
-        )
-        monkeypatch.setattr(
-            app_module,
             "_update_workflow_runtime_gauges_helper",
             lambda self: None,
             raising=True,
@@ -311,7 +293,6 @@ class TestWrapperMethods:
 
         assert app.health_endpoint == "health"
         assert asyncio.run(app.get_recovery_summary()) == {"ok": True}
-        assert asyncio.run(app.get_recovered_routing_decisions()) == [{"id": 1}]
         app.record_event_activity({"id": "event"})
         assert app.get_event_activity(limit=3) == [3]
         app.record_fix_trace("c1", "stage", "message")
@@ -335,7 +316,6 @@ class TestWrapperMethods:
         assert app.get_repos(tag="x") == ["repo"]
         assert app._check_user_repo_permission("u", "/repo") is True
         assert app.get_all_repos() == [{"path": "/repo"}]
-        assert app.get_all_repo_paths() == ["/repo"]
         assert app.get_roles() == [{"name": "dev"}]
         assert app.get_role_by_name("dev") == {"name": "dev"}
         assert app.get_repos_by_role("dev") == [{"role": "dev"}]
@@ -344,7 +324,6 @@ class TestWrapperMethods:
             {"nicknames": ["alpha"], "path": "/repo"}
         ) == ["alpha"]
         assert asyncio.run(app.is_healthy()) is True
-        assert asyncio.run(app.get_active_workflows()) == ["wf-1"]
         app._update_workflow_runtime_gauges()
 
     @pytest.mark.asyncio

@@ -212,7 +212,7 @@ def _health_probe():
         watchers_running=app.is_healthy(),
         remote_enabled=False,
         lifecycle_state={"config_loaded": True},
-        activity_state={"active_workflows": len(app.get_active_workflows())},
+        activity_state={"active_workflows": len(app.active_workflows)},
     )
 
 

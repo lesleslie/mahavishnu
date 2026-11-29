@@ -48,30 +48,6 @@ async def get_recovery_summary(app: Any) -> dict[str, Any]:
     return summary
 
 
-async def get_recovered_routing_decisions(
-    app: Any,
-    task_class: str | None = None,
-) -> list[dict[str, Any]]:
-    """Return recovered routing decisions from MCP."""
-    if app._mcp_state is None:
-        return []
-
-    try:
-        decisions = await app._mcp_state.recover_routing_decisions()
-        if task_class is None:
-            return decisions
-        return [
-            decision
-            for decision in decisions
-            if isinstance(decision, dict) and decision.get("task_class") == task_class
-        ]
-    except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as exc:
-        from logging import getLogger
-
-        getLogger(__name__).debug("MCP routing recovery skipped: %s", exc)
-        return []
-
-
 def record_event_activity(app: Any, envelope: Any) -> None:
     """Record a canonical envelope for cockpit activity views."""
     payload = envelope.to_dict() if hasattr(envelope, "to_dict") else dict(envelope)

@@ -85,7 +85,7 @@ ______________________________________________________________________
 
 **What it is:** Mahavishnu workflows are config-driven DAGs in Oneiric. Allow one workflow to embed another as a step. Example: `pr-enhance` workflow contains a `quality-gate` workflow step.
 
-**Where it would live:** `mahavishnu/core/workflow_models.py` gains `parent_workflow_id: str | None` field. Oneiric loader handles recursion with a depth limit (default 3).
+**Where it would live:** `oneiric/actions/workflow.py` — `WorkflowStepSpec` gains a `parent_workflow_id: str | None` field. (Mahavishnu's own `mahavishnu/core/workflow_models.py` was removed on 2026-11-29 as unreachable — no production importer — so the model belongs to the Oneiric side that actually loads the DAG.) Oneiric loader handles recursion with a depth limit (default 3).
 
 **Why it's deferred:** Oneiric's loader doesn't love recursion; nested workflow YAML would need explicit `parent_workflow_id` and a depth limit. Risk: complexity without much operational gain if most workflows are already flat.
 
