@@ -96,20 +96,6 @@ REDACTED_SUBSTRINGS = ("key", "token", "secret", "password", "credential", "auth
 #: What a redacted header's value is replaced with.
 REDACTION_MARKER = "<redacted>"
 
-#: Query-parameter name fragments that mark a value as credential-bearing.
-#: A query string reaches the upstream in the URL, so a token in one would
-#: be recorded in the corpus and sent wherever the request goes.
-REDACTED_QUERY_PARAMS = (
-    "key",
-    "token",
-    "secret",
-    "password",
-    "signature",
-    "sig",
-    "auth",
-    "credential",
-)
-
 #: The mode the output directory is created with. The corpus can carry
 #: traffic, so the directory is private to the operator by default: a
 #: capture of live traffic belongs here and nowhere else.
@@ -120,18 +106,22 @@ OUTPUT_FILE_MODE = 0o600
 
 
 def redact_url(url: str) -> str:
-    """Return the URL with credential-like query values replaced.
+    """Return the URL with every query value replaced.
 
-    The path and the fragment are left alone; only the query string is
-    scrubbed, and only for parameters whose name says they are a secret.
+    Every value goes, not only the ones whose parameter name looks like a
+    secret. An upstream may authenticate with a parameter name this
+    recorder has never heard of, and a name can be percent-encoded to
+    slip past any name-based check -- so a name-based check is not a
+    check. Only the parameter names survive, which is the part of the URL
+    that describes the request rather than the credential.
     """
     parts = urlsplit(url)
     if not parts.query:
         return url
     scrubbed: list[str] = []
     for item in parts.query.split("&"):
-        name, _, _value = item.partition("=")
-        if any(marker in name.lower() for marker in REDACTED_QUERY_PARAMS):
+        name, separator, _value = item.partition("=")
+        if separator:
             scrubbed.append(f"{name}={REDACTION_MARKER}")
         else:
             scrubbed.append(item)

@@ -519,7 +519,11 @@ ______________________________________________________________________
   header names survive; the values do not. The proxy forwards the real
   values upstream untouched — only the recording is redacted — because a
   corpus written into a tracked fixture directory that carried a live
-  bearer token would be a credential leak into the repository.
+  bearer token would be a credential leak into the repository. Every
+  query *value* is replaced the same way, whatever the parameter is
+  called: the upstream chooses the name, and a name can be
+  percent-encoded to slip past a name-based check, so a name-based check
+  is not a check.
 - **The proxy forwards origin-form request targets only** (added
   2026-11-29). A path beginning with a single `/`; an absolute-form
   target (`GET http://elsewhere/x`) and a network-path reference

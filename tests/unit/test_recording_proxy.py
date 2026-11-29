@@ -272,22 +272,34 @@ async def test_a_network_path_target_is_refused(proxy_and_upstream) -> None:
     assert RECEIVED_HEADERS == []
 
 
-async def test_a_credential_in_the_query_is_redacted(proxy_and_upstream) -> None:
-    """A token in the query string does not reach the corpus."""
+async def test_every_query_value_is_redacted(proxy_and_upstream) -> None:
+    """No query value reaches the corpus, whatever the parameter is called.
+
+    A name-based check is not a check: the upstream chooses the name, and
+    a name can be percent-encoded to slip past one.
+    """
     base_url, out_dir = proxy_and_upstream
+    query = "api_key=secret-one&api%5Fke%79=secret-two&jwt=secret-three&plain=x"
 
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(30.0)) as client:
         async with client.stream(
             "POST",
-            f"{base_url}/v1/messages?api_key=super-secret-value",
+            f"{base_url}/v1/messages?{query}",
             content=REQUEST_BODY.encode("utf-8"),
             headers={"content-type": "application/json"},
         ) as response:
             await response.aread()
 
     record = json.loads(next(out_dir.glob("*.json")).read_text(encoding="utf-8"))
-    assert "super-secret-value" not in json.dumps(record)
-    assert record["request"]["url"].endswith("api_key=<redacted>")
+    recorded = json.dumps(record)
+    for secret in ("secret-one", "secret-two", "secret-three"):
+        assert secret not in recorded
+    # The names survive -- they describe the request, not the credential.
+    assert "api_key=" in record["request"]["url"]
+    assert "api%5Fke%79=" in record["request"]["url"]
+    assert "jwt=" in record["request"]["url"]
+    # Every value goes, including the one that looks harmless.
+    assert record["request"]["url"].count("<redacted>") == 4
 
 
 async def test_the_output_directory_and_files_are_private(proxy_and_upstream) -> None:

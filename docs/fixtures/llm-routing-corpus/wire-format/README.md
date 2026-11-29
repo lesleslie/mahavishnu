@@ -46,8 +46,12 @@ anything whose name mentions a key, a token, a secret, a password or an
 auth mechanism. The header *names* survive — that a request carried an
 `authorization` header is part of the wire format — but the values do not.
 The proxy forwards the real values upstream untouched; only the recording
-is redacted. Query parameters whose name says they are a secret are
-scrubbed the same way.
+is redacted.
+
+Every query value is replaced the same way, whatever the parameter is
+called. The upstream chooses the name, and a name can be percent-encoded
+to slip past a name-based check, so a name-based check is not a check. Only
+the parameter names survive.
 
 ## What may be committed
 
