@@ -420,7 +420,10 @@ ______________________________________________________________________
 
 **Files:**
 
-- Create: `docs/fixtures/llm-routing-corpus/routing-decisions.jsonl`
+- Create: `docs/fixtures/llm-routing-corpus/routing-decisions.jsonl` (one
+  object per **distinct** routing decision)
+- Create: `docs/fixtures/llm-routing-corpus/routing-decisions-full.jsonl.gz`
+  (one object per request, gzipped)
 - Create: `docs/fixtures/llm-routing-corpus/corpus-summary.md`
 - Create: `scripts/extract_routing_corpus.py`
 - Test: `tests/unit/test_routing_corpus.py`
@@ -430,13 +433,26 @@ ______________________________________________________________________
 - Consumes: `~/.config/bifrost/logs.db` (read-only; the `logs` table).
 
 - Produces: `extract_routing_corpus.py --db <path> --out <dir> --days 7`
-  writing `routing-decisions.jsonl` (one JSON object per row) and
-  `corpus-summary.md` (the rule/tier histogram). `routing-decisions.jsonl`
-  carries the fields `routing_rule_id`, `routing_rule_name`,
+  writing `routing-decisions.jsonl` (one JSON object per **distinct**
+  routing decision, carrying `count`, `first_seen` and `last_seen`),
+  `routing-decisions-full.jsonl.gz` (one JSON object per request) and
+  `corpus-summary.md` (the rule/tier histogram). Both JSONL files carry
+  the fields `routing_rule_id`, `routing_rule_name`,
   `complexity_tier`, `complexity_mechanism`, `complexity_score`,
   `provider`, `model`, `status`, `stop_reason`, `number_of_retries`,
   `fallback_index`, `attempt_trail`, `routing_engines_used`,
   `server_side_fallback_model`, `tool_calls`, `created_at`.
+
+> **Two files, not one (added 2026-11-29).** The plan said "one JSON object
+> per row". Measured on the live store, that is 42,182 objects and 26 MB
+> of JSONL — past the repo's 1000 KB limit for a newly added file, and
+> past the point where a corpus is a corpus rather than a log. The
+> decisions themselves repeat: 42,182 requests collapse to **306 distinct
+> routing decisions**, and that collapsed table is what the native router
+> has to reproduce. So the corpus proper is the collapsed form
+> (306 rows, 224 KB), and the raw per-request capture is kept beside it
+> gzipped (463 KB). Neither file is lost; the corpus is just the small
+> one.
 
 - [ ] **Step 1: Write the failing test**
 
