@@ -19,6 +19,9 @@ if TYPE_CHECKING:
 # look stale. ``tests/unit/test_config_validator_mcp.py`` pins both halves
 # against the checked-in surface snapshot, so a drift surfaces as a failing
 # test rather than as a quietly wrong report.
+#
+# req: REQ-MCPPREFIX-002 — the set names only tools a live server serves,
+# under their current names.
 KNOWN_TOOLS: frozenset[str] = frozenset(
     {
         # crackerjack (port 8676)

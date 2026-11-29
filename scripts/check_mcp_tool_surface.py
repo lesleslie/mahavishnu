@@ -489,6 +489,9 @@ def check_name_prefix(surface: Surface) -> list[str]:
     servers, which must keep one name), and oneiric's seven bare names
     while their cross-repo rename is pending.
     """
+    # req: REQ-MCPPREFIX-001 — every Bodai server's live tool names carry
+    # the component prefix, except the shared-baseline set the convention
+    # exempts.
     # req: REQ-MCPPREFIX-004 — the guard fails when a live tool name lacks
     # its component prefix.
     # req: REQ-DOCDRIFT-004 — the name-prefix guard exempts exactly the
