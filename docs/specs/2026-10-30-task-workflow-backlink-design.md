@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: spec
 date: 2026-10-30
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-28
 superseded_by:
 topic: task-workflow-backlink
 title: Task → Workflow Back-Link Contract (design)
@@ -42,10 +42,11 @@ Two more consequences follow from B3/B4:
 - **The orphan sweeper never converges.** Its idempotency check is
   `task.get("workflow_id")` — always `None` — so it re-links forever without ever
   satisfying its own check.
-- **The sweeper discards its input.** `get_session_buddy_client()` returns `None`
-  (an explicit stub), so every `task.handoff_orphan` event is consumed off the
+- **The sweeper discards its input.** `get_session_buddy_client()` returned `None`
+  (an explicit stub), so every `task.handoff_orphan` event was consumed off the
   `bodai:events` Redis stream and dropped with a log line. The error-handling matrix
-  the v1.1 spec describes — orphan event → sweeper re-link — has never executed.
+  the v1.1 spec describes — orphan event → sweeper re-link — had never executed.
+  (This break is closed as of 2026-11-28; see §7.9.)
 
 And one gap sits *upstream* of all of it:
 
@@ -201,7 +202,7 @@ the stream.
 mahavishnu binds, at registration time:
 
 - **`session_buddy_client`** → a thin adapter over the existing
-  `mahavishnu/mcp/bodai_component_client.py::BodaiComponentClient` (streamable HTTP,
+  `mahavishnu/mcp/bodai_component_client.py::BodaiComponentMCPClient` (streamable HTTP,
   `call_tool(name, arguments)`), exposing `tasks_get` and `tasks_link_workflow` with
   the shapes `tasks_handoff.py` and the sweeper expect. The URL comes from
   `MahavishnuSettings` (the same source the pool manager uses for its session-buddy
@@ -210,9 +211,10 @@ mahavishnu binds, at registration time:
   `@server.tool()` returns a `FunctionTool`, so the undecorated function is
   `FunctionTool.fn`.
 
-And `mahavishnu/mcp/lifecycle.py::get_session_buddy_client()` — currently `return None`
-with a docstring saying "a follow-up wires the real client" — returns that client, so
-the sweeper stops dropping every orphan it consumes.
+And `mahavishnu/mcp/lifecycle.py::get_session_buddy_client()` returns that client,
+so the sweeper stops dropping every orphan it consumes. (It used to `return None`
+with a docstring saying "a follow-up wires the real client"; that stub is gone —
+see §7.9.)
 
 `register_tasks_handoff_tools` keeps its injectable-seam signature; production simply
 passes the two bindings it was designed to accept.
@@ -227,8 +229,8 @@ passes the two bindings it was designed to accept.
 | 3 | link failed | `task.handoff_orphan` `reason="step_3_update_failed"` + `workflow_id` | re-raise |
 | — | caller disconnected between 2 and 3 | `task.handoff_orphan` `reason="caller_disconnected"` | `CancelledError` |
 
-C9 is what makes this matrix real rather than theoretical: today the sweeper that is
-supposed to consume the step-3 orphan has no client.
+C9 is what makes this matrix real rather than theoretical: before it landed, the
+sweeper that was supposed to consume the step-3 orphan had no client.
 
 ______________________________________________________________________
 
@@ -409,7 +411,9 @@ the caller skips registration rather than raising.
 
 ### 7.7 §5 — the operator steps are different
 
-- The pin is `session-buddy>=0.33.1` (installed 0.37.1), not 0.30.0.
+- The pin is `session-buddy>=0.38.1` (installed 0.39.1), not 0.30.0. (Corrected
+  2026-11-28: the pin in `pyproject.toml:302` is `session-buddy>=0.38.1`, and the
+  locked and installed version is 0.39.1.)
 - **session-buddy must be PUBLISHED and installed into mahavishnu's
   venv before the handoff edge activates.** mahavishnu depends on the
   published wheel, and the gate compares the two repos' envelopes — so
@@ -427,3 +431,23 @@ the caller skips registration rather than raising.
   of scope, §3).
 - `Task.metadata["uuid_alias"]` still lives in the blob's top-level
   `uuid_alias` key — unrelated to this contract.
+
+### 7.9 C9 — the wiring has shipped (2026-11-28)
+
+The C9 wiring is no longer a design proposal. Verified against the tree:
+
+- `mahavishnu/mcp/lifecycle.py:23-48` — `get_session_buddy_client()` returns the
+  live client (`get_session_buddy_task_client()`), not `None`. The stub, and the
+  "a follow-up wires the real client" docstring, are gone.
+- `mahavishnu/mcp/tools/tasks_session_buddy_client.py` — the adapter
+  (`SessionBuddyTaskClient`, `get_session_buddy_task_client()`) exposes
+  `tasks_get` and `tasks_link_workflow`.
+- `mahavishnu/mcp/tools/tasks_handoff_gate.py` — the shape gate skips
+  registration rather than raising.
+- session-buddy owns `tasks_link_workflow`
+  (`session_buddy/mcp/tools/tasks_tools.py:1594`); it is the only writer of
+  `Task.workflow_id`.
+
+So the §1 break "the sweeper discards its input" is closed, and the v1.1
+error-handling matrix — orphan event → sweeper re-link — now has a live
+consumer.

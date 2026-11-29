@@ -19,8 +19,8 @@ related:
   - docs/decisions/mcp-backend-wiring-discipline.md
   - docs/specs/.archive/2026-04-26-config-consolidation-design.md
 partially_superseded_by:
-  - docs/plans/.archive/2026-10-15-oneiric-substrate-rollout.md  # active umbrella; consolidates Phases A, E1, E2
-  - docs/plans/.archive/2026-10-16-drop-ollama-favor-llama-server.md  # active; supersedes Phase D ollama adapter
+  - docs/plans/.archive/2026-10-15-oneiric-substrate-rollout.md  # shipped umbrella; consolidates Phases A, E1, E2
+  - docs/plans/.archive/2026-10-16-drop-ollama-favor-llama-server.md  # shipped; supersedes Phase D ollama adapter
 title: "Shared Oneiric Substrate - Design v5"
 ---
 
@@ -46,8 +46,8 @@ After this design ships:
 
 **Proof it worked**:
 
-- `grep -rn "class QueryCacheManager\|class ColdStore" session_buddy/ akosha/` returns zero hits outside migration shims.
-- `grep -rn "from oneiric.adapters.vector.hot_store" mahavishnu/ session_buddy/ akosha/` returns hits in all three components.
+- `grep -rn "class QueryCacheManager" session_buddy/ akosha/` returns zero hits — session-buddy's `QueryCacheManager` shim is deleted. Akosha keeps its own `ColdStore` class (`akosha/storage/cold_store.py:98`), but its backends are oneiric storage adapters (`akosha/storage/cold_store.py:17-20`), which is what the deletion meant.
+- `grep -rn "from oneiric.adapters.vector.hot_store" mahavishnu/ session_buddy/ akosha/` returns hits in **mahavishnu only** (`mahavishnu/ingesters/otel_ingester.py:43`, `mahavishnu/mcp/tools/otel_tools.py:570`). Verified 2026-11-28: session-buddy and akosha have zero hits — akosha uses its own `akosha/storage/hot_store.py`, and session-buddy has no hot-store import at all.
 - `grep -rn "class SubstrateSettings" .` returns zero hits.
 - `pytest oneiric/tests/adapters/{cache,vector,storage,embedding}/ session_buddy/tests/ akosha/tests/ mahavishnu/tests/` all green.
 - `curl http://localhost:8682/health | jq .feeds` shows akosha's four substrate feeds; same shape for SB (8678) and mahavishnu (8680).

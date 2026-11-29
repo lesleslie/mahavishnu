@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: spec
 date: 2026-10-14
-last_reviewed: 2026-11-07
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 blocks_on: []
 topic: decision-adapter-category
 title: "Decision Adapter Category — Design Spec"
@@ -12,10 +12,22 @@ title: "Decision Adapter Category — Design Spec"
 
 # Decision Adapter Category — Design Spec
 
-**Status:** Approved design contract (`kind: spec`, `status: active`). Phase 0
-substrate PR targets Oneiric. Phase 1 Mahavishnu consumption was gated on the
-`task_router.py` migration — since resolved (see
-`docs/plans/2026-10-14-decision-adapter-category.md`, amended 2026-11-07).
+**Status:** Superseded, never built (`kind: spec`, `status: complete`,
+`role: superseded`). Phase 0 substrate PR targeted Oneiric; Phase 1
+Mahavishnu consumption was gated on the `task_router.py` migration — since
+resolved (see `docs/plans/2026-10-14-decision-adapter-category.md`, amended
+2026-11-07).
+
+> **Superseded — 2026-11-27.** Per
+> `docs/decisions/2026-11-27-native-llm-routing-service.md:173-176`: "The
+> `decision` category is **superseded, not implemented**. The category was
+> planned on 2026-10-14 and never built: `oneiric/adapters/decision/` does not
+> exist, `bootstrap.py` registers no `decision` entry, and the plan's
+> checkboxes read 73 unchecked and 0 checked." Verified 2026-11-28 against the
+> oneiric tree: `oneiric/adapters/decision/` does not exist and
+> `oneiric/adapters/bootstrap.py` has no `decision` entry. What ships upstream
+> instead is `SelectModel` in core `pydantic_ai.capabilities.select_model`.
+> This spec is retained for the chain; do not implement against it.
 
 > **Amendment — 2026-11-07.** The implementation plan was rescoped. Bifrost's
 > complexity router now classifies each request inside the gateway, where the
@@ -26,7 +38,9 @@ substrate PR targets Oneiric. Phase 1 Mahavishnu consumption was gated on the
 > `typesafe-sdk` transport) to **one** adapter over the Bifrost transport, with
 > **Decision 3.0 and BGE/TEI deferred to a follow-up plan**. Treat the Jev +
 > BGE/TEI + Decision 3.0 material below as the deferred shape, not the current
-> one; the Oneiric `decision/` category contract itself still stands.
+> one. (As of 2026-11-27 the Oneiric `decision/` category contract does not
+> stand either — the category was never built; see the supersession note
+> above.)
 >
 > **The canonical copy of this amendment is
 > `docs/plans/2026-10-14-decision-adapter-category.md` §"Amendment — 2026-11-07".**

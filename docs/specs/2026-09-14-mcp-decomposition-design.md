@@ -12,10 +12,10 @@ resolved_by:
   - "Phase 5 task 8 (HotStore import flip on mahavishnu side) shipped via commit f12d1155"
   - "Phases 3, 4, 6, 7, 9, 10 and Phase 1 task 16 verified shipped per drift note 2026-10-17"
 partially_superseded_by:
-  - docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md  # active umbrella; ships Phases 1, 4, 8
-  - docs/plans/2026-09-20-delete-all-legacy-named-code.md  # partial; Phase 4 crackerjack rename/delete
-  - docs/plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md  # partial; Phase 1.5 wrapper consolidation
-  - docs/adr/018-gateway-pattern-evaluation.md  # draft; Phase 11 gateway evaluation
+  - docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md  # shipped umbrella; ships Phases 1, 4, 8
+  - docs/plans/2026-09-20-delete-all-legacy-named-code.md  # complete; Phase 4 crackerjack rename/delete
+  - docs/plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md  # shipped; Phase 1.5 wrapper consolidation
+  - docs/adr/018-gateway-pattern-evaluation.md  # active; Phase 11 gateway evaluation
 blocks_on:
   - docs/adr/013-mahavishnu-adapter-tool-boundary.md
   - docs/adr/017-oneiric-shared-persistence-substrate.md
@@ -80,7 +80,7 @@ This design addresses all three by **decomposing the MCP surface into the compon
 | Component | Before | After | Tools gained |
 |-----------|--------|-------|--------------|
 | **Legacy package** | Engine + 7,580 LOC MCP server | Engine only | — (loses all `mcp__legacy__*` tools) |
-| **Oneiric** | Library + 54 adapters | Library + 54 adapters + MCP server | 7 (adapter_registry) |
+| **Oneiric** | Library + 54 adapters | Library + 59 adapters + MCP server | 7 (adapter_registry) |
 | **Akosha** | Seer/intelligence (32 tools) | Seer + trace query | 1 (`query_local_traces`) |
 | **Mahavishnu** | Orchestrator (141 tools) | Orchestrator + ecosystem state | 5 (ecosystem_state group) |
 | **Crackerjack** | Inspector (47 tools) | Inspector + signed content registry | 5 (skill_registry + agent_registry + signer_feed) |
@@ -277,7 +277,7 @@ async def run_server(config=None):
 
 **Why we don't use `MCPServerCLIFactory` directly:** `grep -rn "MCPServerCLIFactory" oneiric/` returns zero call sites and zero subclasses. The factory is dead code (the second-pass oneiric-specialist review flagged this). The actual Oneiric CLI uses `OneiricCLI(OneiricCLIBase)` with `app.add_typer(manifest_app, name="manifest")` / `secrets_app` / `event_app` / `workflow_app` (per `oneiric/cli/__init__.py:271-278`). The new MCP server uses this **Typer sub-app pattern** instead: Phase 1 task 2 adds `app.add_typer(mcp_app, name="mcp")` to `oneiric/cli/__init__.py:271-278` (where `mcp_app` is a `typer.Typer(help="Oneiric MCP server lifecycle.")` defined in `oneiric/mcp/server_core.py`). The unused `MCPServerCLIFactory` (lines 31-162 of `oneiric/core/cli.py`) is left as historical artifact; cleanup is deferred to a follow-up refactor.
 
-**Port choice:** Oneiric claims port **8681** (the retired server's old port, reclaimed). The default `OneiricMCPConfig.http_port` is **8000** today (per `oneiric/core/config.py:231-233`). Phase 1 task 1.5 creates `oneiric/settings/oneiric.yaml` with `mcp: { http_port: 8681, http_host: 127.0.0.1 }` override. The override is required — `oneiric/settings/` currently contains only `lavinmq.yaml`; there is no project-local config file. The legacy server's launchd plist on operator machines is retired as part of Phase 8 (R4 mitigation).
+**Port choice:** Oneiric claims port **8681** (the retired server's old port, reclaimed). The default `OneiricMCPConfig.http_port` is **8000** (per `oneiric/core/config.py:325`). Phase 1 task 1.5 was to create a project-local config file with an `mcp: { http_port: 8681, http_host: 127.0.0.1 }` override. **Current state (2026-11-28):** the project-local file `oneiric/settings/oneiric.yaml` now exists (added to the oneiric repo on 2026-11-08, commit `397350f`) and carries only an `adapters.selections` block — the `mcp:` override was never added. The 8681 binding comes from the CLI default `DEFAULT_MCP_PORT = 8681` (`oneiric/cli/mcp.py:52`), not from a settings file. The legacy server's launchd plist on operator machines is retired as part of Phase 8 (R4 mitigation).
 
 CLI subcommands (provided by the new Typer sub-app):
 
@@ -505,7 +505,7 @@ Adding Codex hooks (or any future harness) is ~15 lines per event. The canonical
 
 - **ADR 013 (active) — REVERSAL.** ADR-013's existing 2026-09-14 amendment (lines 169-199) explicitly states "**Option C (remove Mahavishnu's surface) is not chosen by this amendment.**" This spec **overturns** that amendment and adopts Option C (remove `mcp__mahavishnu__adapter_list` and `mcp__mahavishnu__adapter_metadata`). The rationale for reversal: Oneiric regaining an MCP server (Phase 1 of this spec) removes the original justification for the B-framing. With Oneiric's MCP server as the canonical surface per ADR-013's own "if Option C is later adopted" branch (lines 141-152), keeping Mahavishnu's adapter tools creates duplication, not boundary clarity. The amended ADR-013 must record this reversal explicitly with date and rationale; this spec is the contract for that amendment.
 
-- **ADR 017 (proposed)** — Oneiric as the shared persistence substrate. The Oneiric MCP server (Phase 1 of this spec) IS the ADR-013 "canonical surface" for adapter state queries, now owned by Oneiric per ADR-017's "owned by Oneiric" framing. ADR-017 needs a minor amendment noting that Oneiric now ships an MCP server alongside its 54 built-in adapters.
+- **ADR 017 (accepted 2026-09-14)** — Oneiric as the shared persistence substrate. The Oneiric MCP server (Phase 1 of this spec) IS the ADR-013 "canonical surface" for adapter state queries, now owned by Oneiric per ADR-017's "owned by Oneiric" framing. ADR-017 needs a minor amendment noting that Oneiric now ships an MCP server alongside its built-in adapters (59 as of 2026-11-28; `oneiric/adapters/bootstrap.py::builtin_adapter_metadata()`).
 
 - **Active plan `2026-09-14-bodai-serverless-readiness-and-component-substitution.md` — REQ REDIRECTS.** Phase 4 of the active plan has 5 named REQs that need explicit redirect after Phase 1 of this spec lands. Without this enumeration, the two plans silently conflict on the same legacy files:
 
@@ -546,7 +546,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 
 1. Create `oneiric/mcp/server_core.py` with `OneiricMCPServer` class following the legacy server's `run_http_async` pattern (NOT the broken `MCPServerCLIFactory._start_server()` loop — see §4.6 for the pattern).
 
-1.5. **Create `oneiric/settings/oneiric.yaml`** with `mcp: { http_port: 8681, http_host: 127.0.0.1 }` override. The default `OneiricMCPConfig.http_port` is 8000; without this override Phase 1 would bind the wrong port. Verify by `oneiric config show mcp` after the file lands.
+1.5. ~~**Create `oneiric/settings/oneiric.yaml`** with `mcp: { http_port: 8681, http_host: 127.0.0.1 }` override. The default `OneiricMCPConfig.http_port` is 8000; without this override Phase 1 would bind the wrong port. Verify by `oneiric config show mcp` after the file lands.~~ **Current state (2026-11-28):** the project-local file `oneiric/settings/oneiric.yaml` now exists (oneiric commit `397350f`, 2026-11-08) and carries no `mcp:` block; the default is still 8000 (`oneiric/core/config.py:325`); the 8681 binding comes from the CLI default (`oneiric/cli/mcp.py:52`).
 
 02. **Wire the Typer sub-app pattern** (oneiric MEDIUM #1 — MCPServerCLIFactory is dead code): in `oneiric/cli/__init__.py:271-278`, add `app.add_typer(mcp_app, name="mcp")` where `mcp_app` is a `typer.Typer` defined in `oneiric/mcp/server_core.py` registering `start|stop|status|health|restart|config` commands that invoke `OneiricMCPServer.run_http_async()`. The unused `MCPServerCLIFactory` (lines 31-162 of `oneiric/core/cli.py`) is left as historical artifact; cleanup deferred to a follow-up refactor.
 
@@ -583,7 +583,7 @@ Phase ordering matters because the migrations cascade and each phase leaves the 
 **ADR amendments (same commit as Phase 1):**
 
 - **ADR-013**: amendment overturning the 2026-09-14 Option B→"not chosen" decision. Rationale: Oneiric regaining an MCP server removes the original justification for the B-framing. Record reversal with date + rationale per ADR conventions.
-- **ADR-017**: minor amendment noting Oneiric now ships an MCP server alongside its 54 built-in adapters.
+- **ADR-017**: minor amendment noting Oneiric now ships an MCP server alongside its built-in adapters (59 as of 2026-11-28).
 
 **Mahavishnu changes (hard cutover in same commit):**
 

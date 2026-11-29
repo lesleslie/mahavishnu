@@ -811,7 +811,7 @@ The disposition falls into five shapes:
 |---|---|---|---|
 | **The document *is* about Bifrost** | 14 | `2026-10-17-bifrost-oneiric-gateway-adapter`, `2026-11-08-bifrost-cache-layers`, `2026-11-20-bifrost-config-store-lock-contention`, `2026-11-01-bifrost-cache-eviction-and-threshold`, `2026-10-29-bifrost-bodai-cache-wiring` | `role: historical`, `superseded_by:` this decision record — **except** the two that still hold open work (see below) |
 | **Bifrost is load-bearing inside a broader document** | 25 | `2026-11-07-mcp-profile-groups-and-shared-llm-egress` (its Bifrost half dies, phases 1–4 live), `2026-11-25-gpt-6-luna-model-id-update-design` (approved — holds the OpenAI fallback policy the native service must own), `2026-11-22-fleet-green-baseline-repair` (test pins are Bifrost-conditioned), `2026-11-01-control-plane-consolidation` (its envelope names the Bifrost egress decision) | Keep `active`, re-point the Bifrost half |
-| **The substantive rebuild work lives here** | 2 | `2026-10-29-bifrost-minimax-anthropic-route` (Anthropic-protocol-on-MiniMax and the alias map), `2026-10-21-bifrost-cli-consolidation` (`partial` — an unfinished live CLI surface) | **Re-home the requirements into this design before marking historical.** A `partial` plan is not history. |
+| **The substantive rebuild work lives here** | 2 | `2026-10-29-bifrost-minimax-anthropic-route` (Anthropic-protocol-on-MiniMax and the alias map), `2026-10-21-bifrost-cli-consolidation` (`status: complete`, `role: superseded`, `last_reviewed: 2026-11-28` — but with REQ-BIFROST-031 outstanding: the `mahavishnu bifrost smoke` command it planned was never built, so its pre-flight criterion is unmet) | **Re-home the requirements into this design before marking historical.** A plan with an unmet requirement is not history. |
 | **Incidental mentions** | 10 | OTel-producer census rows naming `bifrost-http`, running-service lists, illustrative examples | Text refresh only |
 | **Outside the five stores** | — | `CLAUDE.md` (the ecosystem port table lists Bifrost `:8471`), `README.md`, `CHANGELOG.md`, `config/bifrost/README.md` | Update with the rest of Stage 1 |
 
@@ -831,7 +831,10 @@ mistake:
 is `approved` and holds the live policy that Bifrost owns the OpenAI
 `gpt-6-luna` outage and quota fallback — the native routing service must own
 that fallback *before* the spec can land. And `2026-10-21-bifrost-cli-consolidation`
-is `partial`, so its CLI surface is unfinished live work.
+was re-reviewed on 2026-11-28 and closed as `status: complete` / `role: superseded`,
+so it is not `partial` — but its own §"Outstanding — REQ-BIFROST-031" records
+that the merged `mahavishnu bifrost smoke` command was never built, so its CLI
+surface is still unfinished live work.
 
 ### What the migration absorbs beyond the gateway
 

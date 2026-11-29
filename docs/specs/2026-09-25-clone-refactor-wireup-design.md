@@ -35,7 +35,7 @@ After this design ships:
 
 **Proof it worked**:
 
-- `git grep -n "gh_client\|create_pr\|get_pr_status" mahavishnu/` returns zero hits.
+- `git grep -n "gh_client\|get_pr_status" mahavishnu/` returns zero hits. `create_pr` is **not** part of the clone-refactor surface and survives only in `mahavishnu/repo_cli.py:77` — the separate repo-diff/repo-PR CLI, added 2026-06-26 (commit `0971b0d3c`), three months before this spec. The clone-refactor workflow (`mahavishnu/workflows/clone_refactor_workflow.py`) does not import it.
 - `pytest tests/unit/clone/test_clone_refactor_workflow.py tests/unit/workflows/test_git_ops.py tests/integration/test_clone_refactor_group_e2e.py` — all green.
 - `python scripts/audit_orphans.py` exits 0; no new symbols with zero callers.
 - `clone_refactor_group` MCP tool returns a `refactor_job_id` that is parseable as a UUID7 (proves the new ID format).

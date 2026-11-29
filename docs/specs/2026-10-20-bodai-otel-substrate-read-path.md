@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: spec
 date: 2026-10-20
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on:
   - docs/specs/2026-10-19-bodai-substrate-otel-v7.md
@@ -60,7 +60,8 @@ companion to the v7 substrate spec.
 **Repos in scope:** `akosha` (query surface, MCP tools, fitness projection), `mahavishnu` (one producer repointed), `oneiric` (substrate access only — read-only).
 **Blocked on:** the v7 substrate spec. The receiver must be ingesting before anything can query it.
 
-> **Note — 2026-11-21.** This spec's `depends_on:` named
+> **Note — 2026-11-21, corrected 2026-11-28.** This spec's frontmatter once
+> carried a `depends_on:` naming
 > `docs/plans/2026-10-19-bodai-substrate-otel-v7-implementation.md`, which was
 > deleted on 2026-10-28 by commit `8f149717` ("chore: bump version to 0.37.0")
 > along with this spec's own implementation plan
@@ -69,8 +70,15 @@ companion to the v7 substrate spec.
 > (`eaf9e162`), and then **archived again** on 2026-11-16 (`70c38a92`): the
 > documentation cleanup moved both shipped plans into
 > `docs/plans/.archive/implementation-reports/`, which `.gitignore` keeps out
-> of version control. The `depends_on:` now names the archived copy, which is
-> where both plans live.
+> of version control.
+>
+> **Correction (2026-11-28):** the sentence "The `depends_on:` now names the
+> archived copy" was wrong twice over. There is no `depends_on:` key in this
+> spec's frontmatter — it was removed on 2026-11-22 (see "Verified complete
+> 2026-11-22" above) precisely because it pointed into the untracked archive.
+> The frontmatter's chaining key is `blocks_on:`, and it points at the v7
+> **spec** (`docs/specs/2026-10-19-bodai-substrate-otel-v7.md`), which is
+> tracked.
 >
 > The consequence is worth stating plainly: an archived plan leaves version
 > control, so a tracked document that points into the archive resolves only
@@ -545,7 +553,7 @@ R-1 through R-3 are independently testable and independently rejectable.
 ## 9. References
 
 - v7 substrate spec: `docs/specs/2026-10-19-bodai-substrate-otel-v7.md` — §5.1 DDL, §8.2 cardinal rule, §9 attribute mapping, §11.3 metric contract
-- v7 implementation plan: `docs/plans/2026-10-19-bodai-substrate-otel-v7-implementation.md`
+- v7 implementation plan: archived on 2026-11-16 (`70c38a92`) into `docs/plans/.archive/implementation-reports/` as `2026-10-19-bodai-substrate-otel-v7-implementation.md` — the archive is **untracked** (`**/.archive/` is gitignored), so this reference resolves only on a machine that holds the archive
 - parent spec: `docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md` §5.6, §5.7
 - ADR 017 — oneiric owns the persistence substrate
 - `akosha/storage/hot_store.py:76` — `HotStore(DuckdbHotStore)`, `database_path=` kwarg

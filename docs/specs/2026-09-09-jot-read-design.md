@@ -1,9 +1,9 @@
 ---
 status: complete
 role: implementation
-kind: plan
+kind: spec
 date: 2026-09-09
-last_reviewed: 2026-10-17
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 topic: jot-read
@@ -14,7 +14,8 @@ title: "Jot Inbox: Read Sub-Plan Design"
 
 > **Sub-plan 2 of 3.** This spec covers the **read** surface (fold + render + MCP tools + CLI + /jot slash command).
 > Sub-plan 1 (capture) shipped at `8f8a90ea`.
-> Sub-plan 3 (drain) is deferred.
+> Sub-plan 3 (drain) shipped after this sub-plan; the tool contract below has
+> been corrected to the shipped surface (2026-11-28).
 > See `2026-09-09-jot-inbox-design.md` (removed; recoverable from git history) for the union.
 
 **Goal:** Users (and AI agents) can list, show, edit, mark done/reopen, search, and inspect vitals for the captured jots via MCP tools, the `mahavishnu jot` CLI, and the `/jot` slash command.
@@ -27,15 +28,17 @@ ______________________________________________________________________
 
 ## Decisions (this sub-plan)
 
-### R1. MCP tool surface — CRUD-only
+### R1. MCP tool surface — CRUD-only as designed; 15 tools shipped
 
-**Decision:** 8 tools: `jot_list`, `jot_show`, `jot_add`, `jot_edit`, `jot_done`, `jot_reopen`, `jot_vitals`, `jot_search`.
-**Why:** `jot_add` (not `jot_create`) per union spec R1. No dispatch (jot → worker) — keeps the surface minimal and aligned with the "inbox" framing. AI agents can use the existing Mahavishnu `pool_route_execute` if they need to dispatch.
+**Decision (original):** 8 tools: `jot_list`, `jot_show`, `jot_add`, `jot_edit`, `jot_done`, `jot_reopen`, `jot_vitals`, `jot_search`.
+**Decision (shipped, corrected 2026-11-28):** 15 tools — the 8 above plus 6 drain/dispatch tools (`mahavishnu_jot_drain`, `mahavishnu_jot_dispatch`, `mahavishnu_jot_defer`, `mahavishnu_jot_delete`, `mahavishnu_jot_retry`, `mahavishnu_jot_resurface`) and `mahavishnu_jot_export_markdown`. Verified against `mahavishnu/mcp/tools/jot_tools.py:359-375` (`register()`'s `names` list) and the checked-in surface snapshot `tests/fixtures/mcp_surface/tools_list.json`, which lists 15 `mahavishnu_jot_*` tools.
+**Why:** `jot_add` (not `jot_create`) per union spec R1. The "no dispatch (jot → worker)" clause was sub-plan 2's scope limit; sub-plan 3 shipped dispatch and the drain/dispatch tools it needs, so the surface is no longer CRUD-only.
 **Rejected:** (a) CRUD + dispatch — adds coupling to pool machinery. (b) CRUD + dispatch + search (drop add) — too kitchen-sink.
 
 ### R2. CLI surface — mirror MCP (no install-hook)
 
-**Decision:** 8 subcommands: `list`, `show`, `add`, `edit`, `done`, `reopen`, `vitals`, `search`.
+**Decision (original):** 8 subcommands: `list`, `show`, `add`, `edit`, `done`, `reopen`, `vitals`, `search`.
+**Decision (shipped, corrected 2026-11-28):** 15 subcommands — the 8 above plus `drain`, `dispatch`, `defer`, `delete`, `retry`, `resurface`, `export`. Verified against `mahavishnu/cli/jot_cli.py`.
 **Why:** CLI parity with MCP means users can do anything from either surface. Hook installation is handled via the **Mahavishnu plugin manifest** (sub-plan 1's `jot_capture.py` ships with the plugin), not via a CLI command — this matches how other Bodai plugins distribute hooks (Crackerjack, Akosha).
 **Rejected:** (a) Mirror MCP + tail (live log) — `tail` is dev/ops, out of user scope. (b) Mirror MCP + install-hook — install-hook belongs in the plugin manifest; CLI duplication risks divergence.
 
@@ -123,10 +126,13 @@ ______________________________________________________________________
 
 ## Non-goals (deferred)
 
-- ❌ Drain to the substrate (sub-plan 3)
-- ❌ Drain-time redaction (sub-plan 3)
+> **Corrected 2026-11-28.** Three of the bullets below shipped with sub-plan 3
+> (drain) and the drain/dispatch tool set. What remains out of scope:
+
+- ✅ ~~Drain to the substrate (sub-plan 3)~~ — shipped in sub-plan 3
+- ✅ ~~Drain-time redaction (sub-plan 3)~~ — shipped in sub-plan 3
 - ❌ Multi-machine sync (sub-plan 3)
-- ❌ Jot → worker dispatch (deferred to follow-on sub-plan after sub-plan 3)
+- ✅ ~~Jot → worker dispatch (deferred to follow-on sub-plan after sub-plan 3)~~ — shipped in sub-plan 3
 - ❌ Edit history visualization (just current state for v1)
 - ❌ Tags / labels / categories (future)
 - ❌ Cross-jot linking (future)
@@ -382,9 +388,13 @@ Jot inbox vitals
 
 ______________________________________________________________________
 
-## MCP Tools (8)
+## MCP Tools (15)
 
 All tools return TypedDicts (JSON-serializable, no `Any`). Errors raise specific `JotError` subclasses.
+
+The first 8 below are this sub-plan's original read surface. The 6 drain/dispatch
+tools and the board export were added by sub-plan 3 and by the C-11 board
+export; they ship as `mahavishnu_jot_*` (see `mahavishnu/mcp/tools/jot_tools.py`).
 
 ```python
 @mcp.tool()
@@ -437,11 +447,58 @@ def jot_vitals() -> JotVitalsDict:
 @mcp.tool()
 def jot_search(query: str, limit: int = 20) -> list[JotSummaryDict]:
     """Semantic search via Session-Buddy. Falls back to lexical substring match."""
+
+
+@mcp.tool()
+def mahavishnu_jot_drain(
+    query: str | None = None,
+    limit: int = 20,
+    include_in_flight: bool = False,
+) -> DrainPlanDict:
+    """Build a bulk-action plan over open jots. Performs NO dispatch."""
+
+
+@mcp.tool()
+def mahavishnu_jot_dispatch(handle: str) -> DispatchResultDict:
+    """Dispatch a single jot as a Mahavishnu workflow."""
+
+
+@mcp.tool()
+def mahavishnu_jot_defer(
+    handle: str,
+    until_ms: int,
+    reason: str | None = None,
+) -> JotSummaryDict:
+    """Snooze a jot until ``until_ms``. Rejects ``until_ms <= now_ms``."""
+
+
+@mcp.tool()
+def mahavishnu_jot_delete(handle: str, reason: str | None = None) -> JotSummaryDict:
+    """Soft delete (audit log retained)."""
+
+
+@mcp.tool()
+def mahavishnu_jot_retry(handle: str) -> DispatchResultDict:
+    """Manual retry of a FAILED-dispatched jot."""
+
+
+@mcp.tool()
+def mahavishnu_jot_resurface(
+    trigger: Literal["session_start", "tool_result"],
+    context_text: str,
+    limit: int = 3,
+) -> list[JotSummaryDict]:
+    """Surface jots relevant to the given trigger + context."""
+
+
+@mcp.tool()
+def mahavishnu_jot_export_markdown(output_path: str) -> dict[str, object]:
+    """C-11 board export — render the markdown board scaffold to disk."""
 ```
 
 ______________________________________________________________________
 
-## CLI Commands (8)
+## CLI Commands (15)
 
 ```bash
 mahavishnu jot list [--status open|done] [--limit N]
@@ -452,6 +509,15 @@ mahavishnu jot done <handle>
 mahavishnu jot reopen <handle>
 mahavishnu jot vitals
 mahavishnu jot search <query> [--limit N]
+
+# Added by sub-plan 3 (drain) and the C-11 board export:
+mahavishnu jot drain [--query Q] [--limit N] [--include-in-flight]
+mahavishnu jot dispatch <handle>
+mahavishnu jot defer <handle> --until-ms <ms> [--reason R]
+mahavishnu jot delete <handle> [--reason R]
+mahavishnu jot retry <handle>
+mahavishnu jot resurface --trigger <session_start|tool_result> [--context-text <text>]
+mahavishnu jot export [--output <path>]   # default .mahavishnu/board.md
 ```
 
 Typer app at `mahavishnu/cli/jot_cli.py`. Each subcommand handler in `mahavishnu/jot/cli.py`. Output via stdout (terminal-friendly render). Errors via stderr + exit code 1.
@@ -523,8 +589,8 @@ ______________________________________________________________________
 | `test_fold.py` | parse_events + build_states; HLC tiebreaker; parking; orphan→errors; log-idempotency; git enrichment fail-open |
 | `test_handle.py` | Exact ID, exact short_id, substring, ambiguity, not-found |
 | `test_render.py` | list, show, vitals formats; column alignment; truncation |
-| `test_cli.py` | Each of 8 subcommands; arg parsing; error handling |
-| `test_jot_tools.py` | All 8 MCP tools; error cases; status filters; search fallback |
+| `test_cli.py` | Each of 15 subcommands; arg parsing; error handling |
+| `test_jot_tools.py` | All 15 MCP tools; error cases; status filters; search fallback |
 | `test_errors.py` | Error hierarchy; subclass relations; message preservation |
 | `test_short_id.py` | Verify `id[-6:]` after UD5 fix (was `id[:6]`) |
 

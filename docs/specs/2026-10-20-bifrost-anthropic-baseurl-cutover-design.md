@@ -14,15 +14,23 @@ related:
   - docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md
   - docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md
   - config/bifrost/README.md
-  - scripts/bifrost-ctl
-  - scripts/bifrost-toggle-claude-url
-  - scripts/bifrost-gateway.py
+  - mahavishnu/cli/bifrost_cli.py
   - scripts/audit_bifrost_callers.py
-  - scripts/verify_qwen_bifrost_gate.sh
 title: "Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1"
 ---
 
 # Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1
+
+> **Script surface retired 2026-10-22.** The standalone `scripts/bifrost-ctl`,
+> `scripts/bifrost-toggle-claude-url`, `scripts/bifrost-toggle-qwen-url`,
+> `scripts/bifrost-gateway.py`, `scripts/bifrost_anthropic_url_cutover_smoke.py`,
+> `scripts/bifrost_qwen_url_cutover_smoke.py` and
+> `scripts/verify_qwen_bifrost_gate.sh` were deleted in commit `473690142`
+> ("feat(bifrost): retire the standalone scripts, complete CLI consolidation")
+> and replaced by the `mahavishnu bifrost` CLI
+> (`mahavishnu/cli/bifrost_cli.py`). The operator commands below are written
+> against that CLI. `scripts/audit_bifrost_callers.py` and
+> `scripts/bifrost_perf_compare.py` still exist.
 
 > **Retired 2026-11-28.** The Bifrost gateway was shut down on 2026-11-27 and
 > is no longer used by the fleet. The cutover this spec described — "Bifrost
@@ -42,7 +50,7 @@ title: "Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1"
 After this spec lands:
 
 1. The question *"is it safe to point Claude Code's `ANTHROPIC_BASE_URL` at Bifrost today?"* has a documented, runnable answer.
-2. A runnable pre-flight exists that verifies the cutover *plumbing* without requiring the gateway to be live. Empty-PASS + zero FAILs = go; any FAIL = blocked, see logs. **The pre-flight is owned by `REQ-BIFROST-031` in `docs/plans/2026-10-21-bifrost-cli-consolidation.md`, not by this spec** — the standalone script this criterion originally named was deleted by the CLI consolidation, and the replacement is the harness-parameterised `mahavishnu bifrost smoke` command that plan is still building. Until that lands, this criterion is unmet by design rather than by oversight.
+2. A runnable pre-flight exists that verifies the cutover *plumbing* without requiring the gateway to be live. Empty-PASS + zero FAILs = go; any FAIL = blocked, see logs. **The pre-flight is owned by `REQ-BIFROST-031` in `docs/plans/2026-10-21-bifrost-cli-consolidation.md`, not by this spec** — the standalone script this criterion originally named was deleted by the CLI consolidation, and the intended replacement was the harness-parameterised `mahavishnu bifrost smoke` command. That command never landed: `mahavishnu/bifrost/` has no `smoke.py` and `bifrost_cli.py` registers no `smoke` command (the consolidation plan records this as still outstanding at `:61-66`). This criterion is unmet by design rather than by oversight.
 3. The forward path is phased. Even after the gateway comes back, three stop-points separate "ready" from "Claude Code routed through it."
 
 ## 2. Current-state audit (2026-10-20)
@@ -51,7 +59,7 @@ After this spec lands:
 |---|---|---|
 | Bifrost gateway runtime | **paused** (no listener on `:8471`) | `config/bifrost/README.md:7-13` |
 | LaunchAgent plist | present in `~/Library/LaunchAgents/ai.bifrost.gateway.plist`, booted out 2026-06-26 | `config/bifrost/README.md:17` |
-| Config store | `~/.config/bifrost/config.{json,db}` | `scripts/bifrost-gateway.py:42-44` |
+| Config store | `~/.config/bifrost/config.{json,db}` | `mahavishnu/bifrost/paths.py` |
 | Mahavishnu LLM callers | direct to `https://api.minimax.io/{v1,anthropic}` | `CLAUDE.md` § "LLM Provider Configuration" |
 | Claude Code (host) | direct to `https://api.minimax.io/anthropic` via `minimax-coding-plan-mcp` MCP server | `CLAUDE.md` § "Tool Preferences" |
 | `mahavishnu bifrost start` | ready; the transport runs (the Gatekeeper blocker of 2026-10-20 is resolved) | `mahavishnu/bifrost/lifecycle.py` |
@@ -59,7 +67,7 @@ After this spec lands:
 | Routing rules in config | 6 rules (anthropic-native, think, long-context, web-search, background, classify) | `config/bifrost/config.template.json:16-147` |
 | Provider model set | `MiniMax-M3` primary, `MiniMax-M3.1-Flash` fallback, `qwen3-8b-q4_k_m` local | `config/bifrost/config.template.json:169-268`, `settings/models.yaml:29-56` |
 | `audit_bifrost_callers.py` | ready; exits 0 today (every LLM caller is oneiric-routed or local-allowlisted per the v1.5 spec) | `scripts/audit_bifrost_callers.py` |
-| `verify_qwen_bifrost_gate.sh` | ready; gates the Phase D Qwen cutover | `scripts/verify_qwen_bifrost_gate.sh` |
+| Qwen routing gate | superseded by `mahavishnu bifrost verify-gate` | `mahavishnu/cli/bifrost_cli.py` |
 | `TestRoutingCoverage` guard | green; the operator config names every `TaskCategory` (the in-code `DEFAULT_*_ROUTING` tables are the built-in fallback) | `tests/unit/test_task_router.py::TestRoutingCoverage` per `CLAUDE.md` |
 
 ## 3. Today's safety answer
@@ -68,23 +76,23 @@ After this spec lands:
 
 - The gateway is paused. `127.0.0.1:8471` doesn't accept connections.
 - `ANTHROPIC_BASE_URL` is read by Claude Code **once at session start**. With the URL pointed at a non-listening port, Claude Code's first API call will return `Connection refused` from the OS — Claude Code surfaces that to the user; it does **not** silently fall back to `https://api.anthropic.com`.
-- `scripts/bifrost-toggle-claude-url bifrost` saves the prior `ANTHROPIC_BASE_URL` (if any) to `~/.config/bifrost/claude-url-backup.txt` *before* overwriting `~/.claude/settings.json` (per `scripts/bifrost-toggle-claude-url:67-76`). Recovery is one command: `python scripts/bifrost-toggle-claude-url direct`.
+- `mahavishnu bifrost cc-url bifrost` saves the prior `ANTHROPIC_BASE_URL` (if any) to `~/.config/bifrost/claude-url-backup.txt` *before* overwriting `~/.claude/settings.json` (per `mahavishnu/bifrost/toggles.py`). Recovery is one command: `mahavishnu bifrost cc-url direct`.
 - Restarting Claude Code *without* the env var restores the default Anthropic endpoint. There is no global, persistent loss of model access from this env var.
 
-The one tool we'd run to convince ourselves: `python scripts/bifrost_anthropic_url_cutover_smoke.py`. It does not mutate `~/.claude/settings.json` — it dry-runs the toggle in both directions and reports the gateway port's bind state.
+The one tool we'd run to convince ourselves was `python scripts/bifrost_anthropic_url_cutover_smoke.py`. It did not mutate `~/.claude/settings.json` — it dry-ran the toggle in both directions and reported the gateway port's bind state. **Retired 2026-10-22** — the script was deleted in `473690142` and no merged replacement shipped, so there is no runnable form today.
 
 ## 4. Reactivation gate (when `@maximhq/bifrost` becomes usable again)
 
 To flip the gateway from paused to live on this Mac, ALL of these must hold:
 
 1. **Upstream fix landed** — `@maximhq/bifrost` ships a native binary whose `LC_BUILD_VERSION` (or `LC_VERSION_MIN_MACOSX >= 11.0`) is acceptable to modern macOS Gatekeeper. Until this is true, every other gate below is moot.
-2. **Optional ad-hoc codesign workaround** — if the upstream fix is delayed and the operator accepts the friction: `codesign --force --sign - ~/Library/Caches/bifrost/<version>/bin/bifrost-http-0` (per `config/bifrost/README.md:236`). Unblocks manual launches but does not survive `bifrost-ctl rebootstrap` (which re-extracts the cache).
-3. **Ready file written** — `~/.local/state/mcp/ready/bifrost.ready` exists. The `bifrost-gateway.py` launcher writes this only after `lsof` confirms the listener (per `scripts/bifrost-gateway.py:178-193`).
+2. **Optional ad-hoc codesign workaround** — if the upstream fix is delayed and the operator accepts the friction: `codesign --force --sign - ~/Library/Caches/bifrost/<version>/bin/bifrost-http-0` (per `config/bifrost/README.md:236`). Unblocks manual launches but does not survive `mahavishnu bifrost rebootstrap` (which re-extracts the cache).
+3. **Ready file written** — `~/.local/state/mcp/ready/bifrost.ready` exists. The gateway wrapper writes this only after the port bind is confirmed (per `mahavishnu/bifrost/gateway.py:492` `wait_for_ready`; the ready path is `mahavishnu/bifrost/paths.py:55-59`).
 4. **Port bound** — `lsof -tiTCP:8471 -sTCP:LISTEN` returns a PID.
 5. **Health endpoint live** — `curl -fsS http://127.0.0.1:8471/health` returns `{"status":"ok",...}` JSON. The v1.5 spec records `{"components":{"db_pings":"ok"},"status":"ok"}` from 2026-10-15.
-6. **`bifrost.log` structurally sane** — emits JSON lines. The launcher wraps with `stdbuf -oL -eL` (per `scripts/bifrost-gateway.py:87-117`); macOS without `coreutils` falls back to block-buffered output. The e2e tests already absorb the 15s window per `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md:518`.
+6. **`bifrost.log` structurally sane** — emits JSON lines. The launcher wraps with `stdbuf -oL -eL` (per `mahavishnu/bifrost/gateway.py`); macOS without `coreutils` falls back to block-buffered output. The e2e tests already absorb the 15s window per `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md:518`.
 
-When all six hold, `scripts/bifrost-ctl start` brings the gateway up and (after the ready file is written, within a 60s window) calls `bifrost-toggle-claude-url bifrost` to flip CC's base URL. Restart Claude Code for the new URL to take effect (per `scripts/bifrost-toggle-claude-url:18-22`).
+When all six hold, `mahavishnu bifrost start` brings the gateway up and (after the ready file is written, within a 60s window) calls `mahavishnu bifrost cc-url bifrost` to flip CC's base URL. Restart Claude Code for the new URL to take effect.
 
 ## 5. Forward cutover phases (after Bifrost is live)
 
@@ -92,13 +100,13 @@ Three independent stop-points. Each failure rolls back without disturbing the ne
 
 ### Phase A — pre-flight (no env change)
 
-- Run `python scripts/bifrost_anthropic_url_cutover_smoke.py` → exit 0, zero FAILs.
+- Run `python scripts/bifrost_anthropic_url_cutover_smoke.py` → exit 0, zero FAILs. **Retired 2026-10-22** — the script was deleted in `473690142`; the intended `mahavishnu bifrost smoke` replacement never landed.
 - Run `python scripts/audit_bifrost_callers.py` → exit 0.
 - Confirm `MINIMAX_API_KEY` is exported per `feedback-credentials-source-secrets-env`.
 
 ### Phase B — sandboxed Claude Code pilot
 
-- `python scripts/bifrost-toggle-claude-url bifrost` to flip CC's URL.
+- `mahavishnu bifrost cc-url bifrost` to flip CC's URL.
 - Launch a fresh Claude Code instance inside `/tmp/claude-bifrost-smoke/` (a scratch cwd, no real work).
 - Run three task types:
   1. Single file `Read` against a real file in the scratch dir.
@@ -109,7 +117,7 @@ Three independent stop-points. Each failure rolls back without disturbing the ne
 
 ### Phase C — production CC over Bifrost (only if Phase B passes)
 
-- `bifrost-ctl rebootstrap` to refresh `~/.config/bifrost/config.db` against the latest `config/bifrost/config.template.json`.
+- `mahavishnu bifrost rebootstrap` to refresh `~/.config/bifrost/config.db` against the latest `config/bifrost/config.template.json`.
 - Re-run the Phase A smoke (`rebootstrap` resets routing rules; per `config/bifrost/README.md:154-160`, after `config_store` is enabled, edits to `config.json` no longer take effect).
 - Promote CC out of `/tmp` and back to real work.
 
@@ -119,13 +127,13 @@ Each Phase is independent. Do not collapse them.
 
 Shape mirrors the CC cutover. Same three-phase structure (pre-flight, sandboxed Qwen pilot, production), same gate discipline.
 
-**Toggle helper**: `scripts/bifrost-toggle-qwen-url bifrost` writes `env.OPENAI_BASE_URL=http://127.0.0.1:8471/v1` into `~/.qwen/settings.json` (per-tool backup at `~/.config/bifrost/qwen-url-backup.txt`). Qwen reads its env vars at session start; restart any running Qwen CLI for the change to take effect.
+**Toggle helper**: `mahavishnu bifrost qwen-url bifrost` writes `env.OPENAI_BASE_URL=http://127.0.0.1:8471/v1` into `~/.qwen/settings.json` (per-tool backup at `~/.config/bifrost/qwen-url-backup.txt`). Qwen reads its env vars at session start; restart any running Qwen CLI for the change to take effect.
 
 **Default env-var name**: `OPENAI_BASE_URL` (per the v1.5 spec's `qwen_env_var` field). Override via `--env-var` or `BIFROST_QWEN_ENV_VAR`.
 
-**Smoke**: `python scripts/bifrost_qwen_url_cutover_smoke.py` — mirrors the CC smoke shape, with `~/.qwen/settings.json` as the target.
+**Smoke**: `python scripts/bifrost_qwen_url_cutover_smoke.py` — mirrored the CC smoke shape, with `~/.qwen/settings.json` as the target. **Retired 2026-10-22** — deleted in `473690142` along with its CC counterpart; no merged replacement shipped.
 
-**Verification gate**: this is where the v1.5 spec's `route_qwen_code: false` default lands. The shipped flag stays `false` until `test_qwen_actual_dispatch_emits_caller_id` passes. For an ad-hoc Qwen CLI dispatch, run `bash scripts/verify_qwen_bifrost_gate.sh` (a real Qwen spawn through `mahavishnu pool route --worker-type terminal-qwen`); the operator action flips `route_qwen_code: false → true` only once that gate passes.
+**Verification gate**: this is where the v1.5 spec's `route_qwen_code: false` default lands. The shipped flag stays `false` until `test_qwen_actual_dispatch_emits_caller_id` passes. For an ad-hoc Qwen CLI dispatch, run `mahavishnu bifrost verify-gate` (a real Qwen spawn through `mahavishnu pool route --worker-type terminal-qwen`); the operator action flips `route_qwen_code: false → true` only once that gate passes.
 
 Per-vendor independence: flipping Qwen does not affect CC and vice versa. Each toggle has its own backup file (`claude-url-backup.txt` vs `qwen-url-backup.txt`).
 
@@ -146,7 +154,7 @@ Until that's explored, no Codex toggle helper ships in this round. Codex remains
 **Workflow**:
 
 1. Capture baseline: `python scripts/bifrost_perf_compare.py --label-a direct --base-a https://api.minimax.io/v1 --allow-remote-base --model MiniMax-M3 --runs 5 > perf-baseline.json`.
-2. Flip CC's `ANTHROPIC_BASE_URL` onto Bifrost via `scripts/bifrost-toggle-claude-url bifrost`; restart CC; wait a few minutes for cache warmup.
+2. Flip CC's `ANTHROPIC_BASE_URL` onto Bifrost via `mahavishnu bifrost cc-url bifrost`; restart CC; wait a few minutes for cache warmup.
 3. Capture Bifrost: `python scripts/bifrost_perf_compare.py --label-a bifrost --base-a http://127.0.0.1:8471/v1 --model MiniMax-M3 --runs 5 > perf-bifrost.json`.
 4. Diff: `diff perf-baseline.json perf-bifrost.json` — focus on the `aggregate` block (median TTFT, total ms, tokens/sec).
 
@@ -161,15 +169,15 @@ Three independent revert paths. Pick whichever is fastest:
 **a) Via the toggle helper** (preserves backup):
 
 ```bash
-python scripts/bifrost-toggle-claude-url direct
+mahavishnu bifrost cc-url direct
 # Restores the saved ANTHROPIC_BASE_URL from ~/.config/bifrost/claude-url-backup.txt
 # Then restart Claude Code
 ```
 
-**b) Via `bifrost-ctl stop`** (also tears down the gateway):
+**b) Via `mahavishnu bifrost stop`** (also tears down the gateway):
 
 ```bash
-scripts/bifrost-ctl stop
+mahavishnu bifrost stop
 # Same direct action, then bootouts the launchd job and kill the listener
 ```
 
@@ -186,13 +194,13 @@ $EDITOR ~/.claude/settings.json    # remove env.ANTHROPIC_BASE_URL
 
 ## 7. Integration Contract
 
-**Triggered from**: operator command — `scripts/bifrost-ctl {start,stop,restart,rebootstrap}` or `python scripts/bifrost-toggle-claude-url {bifrost,direct,status}`.
+**Triggered from**: operator command — `mahavishnu bifrost {start,stop,restart,rebootstrap}` or `mahavishnu bifrost cc-url {bifrost,direct,status}`.
 
 **Returns to**: the gateway lifecycle (running or stopped) and the `~/.claude/settings.json:env.ANTHROPIC_BASE_URL` value.
 
 **Demonstrable by**:
 
-- `python scripts/bifrost_anthropic_url_cutover_smoke.py` → exit 0 + zero FAILs.
+- `python scripts/bifrost_anthropic_url_cutover_smoke.py` → exit 0 + zero FAILs. **Retired 2026-10-22**: the script was deleted in `473690142` and the intended CLI replacement (`mahavishnu bifrost smoke`) never landed — the command does not exist.
 - `python scripts/audit_bifrost_callers.py` → exit 0.
 - `curl -fsS http://127.0.0.1:8471/health` (gateway up) → `{"status":"ok",...}`.
 - `grep '"caller_id":"claude-code"' ~/.local/state/mcp/logs/bifrost.log | tail -1` returns a recent line within a Phase B pilot's run.
@@ -212,11 +220,11 @@ $EDITOR ~/.claude/settings.json    # remove env.ANTHROPIC_BASE_URL
 - `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md` — the upstream design spec (v1.5, Phase G)
 - `docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md` — the oneiric-router consolidation
 - `config/bifrost/README.md` — canonical "current state: paused" record (`LC_VERSION_MIN_MACOSX sdk 10.4` Gatekeeper rejection)
-- `scripts/bifrost-ctl` — orchestrator (install/start/stop/restart/rebootstrap/status/tail/foreground)
-- `scripts/bifrost-toggle-claude-url` — CC URL rewriter (bifrost/direct/status + idempotent backup)
-- `scripts/bifrost-gateway.py` — Python launcher resolving Oneiric secrets before spawning `@maximhq/bifrost`
+- `mahavishnu bifrost` — the live CLI (install/start/stop/restart/rebootstrap/status/cc-url/qwen-url/policy/credential-source/verify-gate/complexity-report); it replaced the retired `scripts/bifrost-ctl` and friends (see the note at the top of this spec)
+- `mahavishnu/bifrost/lifecycle.py` — gateway lifecycle, ready-file handling
+- `mahavishnu/bifrost/gateway.py` — launcher resolving Oneiric secrets before spawning `@maximhq/bifrost`
+- `mahavishnu/bifrost/toggles.py` — CC/Qwen URL rewriters (bifrost/direct/status + idempotent backup)
 - `scripts/audit_bifrost_callers.py` — cross-repo caller audit (REQ-BIFROST-013)
-- `scripts/verify_qwen_bifrost_gate.sh` — Phase D Qwen routing gate
 - `mahavishnu/CLAUDE.md` § "Tool Preferences" — the Claude-Code-default direct-to-MiniMax contract
 - `~/.claude/settings.json`, `~/.config/bifrost/config.{json,db}`, `~/.config/bifrost/claude-url-backup.txt` — runtime state files
 - `feedback-bodai-push-is-user-controlled.md` — push is user-controlled; the operator runs `git push` from their shell

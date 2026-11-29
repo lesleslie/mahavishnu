@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: spec
 date: 2026-11-23
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-28
 superseded_by:
 topic: execution-index
 title: "Execution Index — Advisory ranking for active and partial plans"
@@ -41,16 +41,19 @@ found it:
   (`mahavishnu_plan_list`, `_show`, `_search`, `_vitals`, `_rebuild_status`).
 - `mahavishnu/core/task_ordering.py` is a **complete, tested ranking engine**
   with weighted factors, dependency- and blocker-aware strategies, and
-  `reasoning` on every recommendation. It is unwired: its only importer in the
-  whole repo is `tests/unit/test_task_ordering.py:17`.
+  `reasoning` on every recommendation. It is driven at module level by
+  `mahavishnu/plan_execution_index/ranking.py:39` — the layer this spec
+  describes — and that wiring is guarded by
+  `tests/unit/plan_execution_index/test_ranking.py:184-202`.
 - `mahavishnu/core/conductor.py` already does `resolve()` → `select_candidates()`
   → `plan()` → `emit_flow()`, and `Candidate` already carries `score` and
   `reason`.
 
 So this is not a new subsystem. It is an **extension of a read model that
-exists**, with a **ranking engine that exists but is unwired**, and an
-**execution path that exists**. What is missing is the policy that connects
-them, and the explainability that makes it trustworthy.
+exists**, with a **ranking engine that exists and is driven by the
+execution-index layer**, and an **execution path that exists**. What is
+missing is the policy that connects them, and the explainability that makes it
+trustworthy.
 
 ## Goals
 
@@ -137,9 +140,13 @@ It already models the policy vocabulary this design needs:
 `reasoning` is the explainability requirement. `blocked_by`/`blocking` is the
 blocker gate. Its gap is that it models `Task`, not plan records.
 
-The repo's own discipline already flags the unwired state: `CLAUDE.md` requires
-`scripts/audit_orphans.py` before a feature is called done, and a symbol with
-zero callers means "either wire it or remove it". This design **wires it**.
+The repo's own discipline flagged the unwired state at design time:
+`CLAUDE.md` requires `scripts/audit_orphans.py` before a feature is called
+done, and a symbol with zero callers means "either wire it or remove it". This
+design **wires it**, and it has shipped:
+`mahavishnu/plan_execution_index/ranking.py:39` drives the ranker in
+production code, guarded by
+`tests/unit/plan_execution_index/test_ranking.py:184-202`.
 Two other rankers exist — `mahavishnu/jot/drain.py:1066-1250` (its semantic
 path is documented broken: the embeddings adapter returns an un-awaited
 coroutine, so semantic scoring always yields 0.0) and Crackerjack's
@@ -409,7 +416,7 @@ ties or balance ambiguous cases.
 
 ### 3. Hybrid — deterministic policy in-repo, model arbitration optional
 
-Extend the existing read model, extend the existing unwired ranker, and make
+Extend the existing read model, extend the existing ranker, and make
 model arbitration an optional, gated tie-break.
 
 *Trade-off:* two moving parts instead of one, but it uses machinery that

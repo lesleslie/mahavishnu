@@ -3,8 +3,10 @@ status: shipped
 role: implementation
 kind: spec
 date: 2026-10-02
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-28
 superseded_by:
+partially_superseded_by:
+  - docs/specs/2026-10-30-task-workflow-backlink-design.md  # back-link channel wording only; the rest of this spec stands
 topic: bodai-task-system-v1-1
 title: Bodai Task System — v1.1 (deferred items)
 ---
@@ -15,6 +17,13 @@ title: Bodai Task System — v1.1 (deferred items)
 > All T1–T18 design decisions stand. This doc fills in three items the
 > v1 spec explicitly deferred — T12 visibility_public follow-up, T4
 > Redis event-stream publishing, and the v1.1 orphan sweeper.
+
+> **Supersession note (2026-11-28).** The back-link channel named in this
+> spec's Integration Contract — `task.metadata["workflow_id"]` via
+> `tasks_update` — never worked. `docs/specs/2026-10-30-task-workflow-backlink-design.md`
+> is the newer, governing document: the link goes through `tasks_link_workflow`,
+> the typed channel that is the only writer of `Task.workflow_id`. Everything
+> else in this spec stands.
 
 **Goal:** Close out the three deferred items from the v1 release so the
 task-system emits real events, recovers from dispatch-edge orphans, and
@@ -647,7 +656,7 @@ async def start_server() -> None:
 | Field | Value |
 |---|---|
 | **Triggered from** | `task.handoff_orphan` events on `bodai:events` Redis Stream (channel filter) |
-| **Returns to / updates** | session-buddy's `task.metadata["workflow_id"]` field via `tasks_update` |
+| **Returns to / updates** | session-buddy's `Task.workflow_id` field via `tasks_link_workflow` (the typed channel; `tasks_update(metadata={"workflow_id": ...})` never wrote the field) |
 | **Demonstrable by** | `tests/integration/test_task_orphan_sweeper_e2e.py` (full loop); unit tests with fake adapter + fake session-buddy |
 | **Rollback signal** | `logger.warning("task_orphan_sweeper: init failed (degraded to no-op): %s", exc)` + `/health` returns 503 |
 | **Observability added** | `TaskOrphanSweeper.entities_count`, `last_updated_timestamp`, `errors_total`, `cycles_total` (§3 metrics); OTel span `task_orphan_sweeper.recover` with attributes `task_id`, `workflow_id`, `outcome=success\|skipped\|failed` |

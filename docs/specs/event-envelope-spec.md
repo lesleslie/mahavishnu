@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: reference
 date: 2026-04-06
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-28
 superseded_by:
 topic: mcp-design
 title: Event Envelope Specification
@@ -99,9 +99,26 @@ Built-in schemas registered at startup for all Mahavishnu event types:
 
 ## Publishing
 
-The `EventBus` provides two paths:
+Publishing goes through `EventPublisherProtocol`
+(`mahavishnu/core/events/contract.py:74-86`), whose single publish method
+takes a fully-built envelope:
 
-1. `publish(event_type, data, source)` — legacy, auto-wraps in EventEnvelope
-2. `publish_envelope(envelope)` — preferred, explicit envelope construction
+```python
+async def publish(self, envelope: EventEnvelope) -> EventEnvelope: ...
+```
 
-All persisted events include the envelope JSON in a dedicated `envelope` column.
+Implementations: `InMemoryEventTransport` (`contract.py:118`) and the
+Redis-stream transport (`mahavishnu/core/events/transport.py:357`). Producers
+construct the envelope explicitly — e.g. `create_oneiric_envelope(...)` in
+`mahavishnu/core/events/canonical.py` — and publish it.
+
+On the Redis stream the envelope travels as a dedicated `envelope` field
+carrying the envelope JSON (`mahavishnu/core/events/transport.py:258`).
+
+> **Correction (2026-11-28).** This section previously described an `EventBus`
+> with two publish paths — `publish(event_type, data, source)` (legacy,
+> auto-wrapping) and `publish_envelope(envelope)` (preferred). Neither exists:
+> there is no `EventBus` class in `mahavishnu/`, and `git grep publish_envelope`
+> matches only this document and
+> `docs/initiatives/09-typed-event-envelope-governance.md:52`. The auto-wrapping
+> path was never implemented.

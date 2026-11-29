@@ -3,7 +3,7 @@ status: draft
 role: canonical
 kind: spec
 date: 2026-10-19
-last_reviewed: 2026-11-07
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 topic: event-sourced-otel
@@ -165,7 +165,7 @@ ______________________________________________________________________
 |---|---|---|---|---|
 | `mcp-common` | 1 (`mcp_common/server/telemetry.py`, default-on flip) + tests | 1 (`factory.py` bootstrap) | ~120 | Substrate default-on flip; OTelSettings model |
 | `oneiric` | 0 | 2 (`adapters/monitoring/otlp.py`, `core/substrate_settings.py`) | ~50 | Settings default, namespace convention |
-| `akosha` | 6 (`fsm/types.py`, `fsm/base.py`, `fsm/registry.py`, `fsm/projections.py`, `fsm/selector_fitness.py`, `mcp/tools/selectors.py`, `migrations/2026_10_19_add_genai_and_dispatch_event_columns.py`) | 2 (`hotstore/schema.py`, `observability/tracing.py`) | ~750 | FSM substrate, first FSM, HotStore migration, MCP tool |
+| `akosha` | 6 (`fsm/types.py`, `fsm/base.py`, `fsm/registry.py`, `fsm/projections.py`, `fsm/selector_fitness.py`, `mcp/tools/selectors.py`, `migrations/2026_10_19_add_genai_and_dispatch_event_columns.py`) — **never built; see §5.6** | 2 (`hotstore/schema.py`, `observability/tracing.py`) | ~750 | FSM substrate, first FSM, HotStore migration, MCP tool |
 | `mahavishnu` | 2 (Redis recommendation reader in `pools/`, `DecisionSpanEmitter` in `pools/manager.py`) | 2 (`core/model_routing.py`, `pools/manager.py`) | ~200 | Router augmentation |
 | `session-buddy` | 0 | 1 (`settings/session-buddy.yaml`) + integration test | ~50 | Explicit substrate-default verification |
 | **Total** | **9 files new** | **6 files modified** | **~1170 LOC** | |
@@ -297,6 +297,17 @@ CREATE INDEX IF NOT EXISTS idx_spans_source_type
 `gen_ai.*` columns fill in as producers (Bifrost gateway first) emit `gen_ai.*` spans. `dispatch_event_*` columns reserved — stage 1 leaves them nullable; stage 1.5 (Mahavishnu's DecisionSpanEmitter) fills them.
 
 ### 5.6 The FSM selection filter
+
+> **Never built (recorded 2026-11-28).** The five `akosha/fsm/` modules this section
+> designs — `types.py`, `base.py`, `registry.py`, `projections.py`,
+> `selector_fitness.py` — do not exist: there is no `akosha/fsm/` directory in
+> the akosha tree. The read-path spec records the same fact from its side
+> (`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md:101`): "That file
+> does not exist, and that SQL has never run." The design below is retained as
+> the architecture narrative, not as a description of the shipped code. What
+> shipped instead is the parameterised query surface
+> `akosha/storage/span_query.py` (`SpanQuery`, `SpanSummary`), which the
+> read-path spec's "Verified complete 2026-11-22" section records.
 
 `akosha/fsm/projections.py` — the read-side projection materializes `FSMInput` for one `(selector, task_class)` pair from `HotStore.spans`. The SQL the projection runs:
 
