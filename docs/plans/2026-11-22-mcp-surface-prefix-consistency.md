@@ -97,7 +97,7 @@ moment a server renames.
 
 ### 4.3 `KNOWN_TOOLS` is a stale allowlist
 
-`KNOWN_TOOLS` (`mahavishnu/core/skill_mcp_validator.py:15`) is the
+`KNOWN_TOOLS` (`mahavishnu/core/skill_mcp_validator.py:25`) is the
 allowlist the validator uses to decide whether a tool reference is known.
 8 of its entries name crackerjack tools that **no live server serves**:
 
@@ -195,7 +195,7 @@ live snapshot; `python scripts/audit_requirements.py` finds the marker.
   consults this set; `tests/unit/test_skill_mcp_validator.py` exercises it.
 - **Returns to / updates**: the validator's verdict on a skill reference —
   `known` vs `unknown` — and the `stale_refs` report at
-  `skill_mcp_validator.py:194` and `:206`.
+  `skill_mcp_validator.py:225` and `:237`.
 - **Demonstrable by**: `python scripts/audit_mcp_launchers.py --json`
   reports zero `known_but_unserved` entries; and
   `pytest tests/unit/test_skill_mcp_validator.py -q` passes.

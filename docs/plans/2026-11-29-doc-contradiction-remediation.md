@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: plan
 date: 2026-11-29
@@ -124,7 +124,7 @@ verified first-hand during planning:
 
 | ID | Finding | Verified state on 2026-11-29 |
 |---|---|---|
-| **A** | `mahavishnu bifrost rebootstrap` overwrites the operator's live gateway config with a retired policy, and a tracked test enforces the retired policy | `config/bifrost/config.template.json` carries 4× `gpt-5.6-luna`, 6× `llama-server`, 1× `text-embedding-3-small`; the live seed `~/.config/bifrost/config.json` carries 9× `gpt-6-luna` and none of the others. `mahavishnu/bifrost/lifecycle.py:292` copies the template over the live config. `tests/unit/test_bifrost_config_template.py:743` asserts the retired id. **The mahavishnu half of the GPT-6 Luna plan never landed** — `git log --all -S'gpt-6-luna'` is empty for both the template and the test — while the plan is `status: complete` with every box ticked and claimed test counts. Oneiric's half *did* land: `oneirif/adapters/llm/config.py:163-164` carries `# req: REQ-GPT6-003` and a MiniMax-only `fallback_chain`. **Superseded by the gateway's retirement** (2026-11-27): `docs/decisions/2026-11-27-native-llm-routing-service.md` §10 deletes Bifrost outright, and `docs/plans/2026-11-28-native-llm-routing-service-implementation.md` Task 9 deletes `config/bifrost/` and the CLI surface. The gateway is already stopped — port 8471 is not bound. So the residual defect is not "Bifrost's policy is wrong" but "the corpus asserts a live Bifrost policy, and a plan claims complete with fabricated evidence". |
+| **A** | `mahavishnu bifrost rebootstrap` overwrites the operator's live gateway config with a retired policy, and a tracked test enforces the retired policy | `config/bifrost/config.template.json` carries 4× `gpt-5.6-luna`, 6× `llama-server`, 1× `text-embedding-3-small`; the live seed `~/.config/bifrost/config.json` carries 9× `gpt-6-luna` and none of the others. `mahavishnu/bifrost/lifecycle.py:292` copies the template over the live config. `tests/unit/test_bifrost_config_template.py:743` asserts the retired id. **The mahavishnu half of the GPT-6 Luna plan never landed** — `git log --all -S'gpt-6-luna'` is empty for both the template and the test — while the plan is `status: complete` with every box ticked and claimed test counts. Oneiric's half *did* land: `oneiric/adapters/llm/config.py:163-164` carries `# req: REQ-GPT6-003` and a MiniMax-only `fallback_chain`. **Superseded by the gateway's retirement** (2026-11-27): `docs/decisions/2026-11-27-native-llm-routing-service.md` §10 deletes Bifrost outright, and `docs/plans/2026-11-28-native-llm-routing-service-implementation.md` Task 9 deletes `config/bifrost/` and the CLI surface. The gateway is already stopped — port 8471 is not bound. So the residual defect is not "Bifrost's policy is wrong" but "the corpus asserts a live Bifrost policy, and a plan claims complete with fabricated evidence". |
 | **B** | The Crow runbooks send an operator to port 8675 — the port Prefect owns, and the one Crow was moved off | Seven occurrences across `docs/runbooks/BODAI_CROW_SERVER.md` and `docs/runbooks/CROW_ADAPTER_MCP_CLIENT.md`. `mahavishnu/mcp/crow/settings.py:22` says `http_port: int = 8693`. `CLAUDE.md:28-31` records the move. Secondary: the same runbook says the *server* honours `MAHAVISHNU_CROW_HTTP_PORT`; `CrowSettings` is a plain `BaseModel` with no env plumbing. |
 | **C** | The deployment pre-flight runs `crackerjack run all`, which errors; the nearest valid form (`-a`) bumps and publishes to PyPI | `docs/runbooks/DEPLOYMENT.md:21`. `crackerjack/cli/options.py:313-322` documents `--all`/`-a` as "bump version, run quality checks, and publish". The merge gate is `crackerjack run -v -f`. |
 | **D** | The prefix guard, as designed, rejects 43 served tools | `docs/plans/2026-11-22-mcp-surface-prefix-consistency.md:246-249` requires the exception list to "be empty for a clean run". `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md:61-74` names a twelve-name shared set that `scripts/check_mcp_tool_surface.py:78` already exempts. Measured: akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11 — **43 served names** in the set. |
@@ -263,7 +263,10 @@ catalogue's OpenAI fallback leg.
   rebootstrap copy), `config/bifrost/config.template.json`, the tracked
   Bifrost policy assertions, the prefix check's allowlist.
 - **Demonstrable by**: `tests/unit/test_bifrost_config_template.py`,
-  `tests/unit/test_doc_claims.py::TestBlockerGuards`,
+  `tests/unit/test_doc_claims.py` (the guards are module-level
+  functions, one per requirement — `test_bifrost_template_carries_the_live_seed_policy`
+  and `test_no_open_plan_carries_retired_bifrost_work` are the two that
+  cover this BLOCKER),
   `crackerjack run -v -f`.
 - **Rollback signal**: a Bifrost contract test fails, the semantic-cache
   model or dimension changes, the prefix guard reports a served name that
@@ -448,6 +451,75 @@ If scope pressure forces a cut, the cut is taken from **Phase 3's MINOR
 findings**, in reverse severity order, and never from Phase 1 or from
 Phase 4's guards: a fixed document without a guard is a cleanup, and a
 cleanup without a fixed document is a test.
+
+## 10. Completion record (2026-11-29)
+
+### Delivered
+
+**Phase 1 — the five BLOCKERs.** All five closed, each with a guard that
+fails when the defect returns:
+
+| BLOCKER | The correction | The guard |
+|---|---|---|
+| A | The Bifrost template now carries the live seed's policy, and the gateway's retirement is recorded rather than contradicted. The GPT-6 Luna plan and spec are **superseded**, not implemented — the mahavishnu half never landed. | `test_bifrost_template_carries_the_live_seed_policy`, `test_no_open_plan_carries_retired_bifrost_work` |
+| B | The Crow runbooks name 8693, the port the code uses. | `test_no_operational_document_names_a_retired_port` |
+| C | The pre-flight runs `crackerjack run -v`, and the runbooks warn against `-p`/`-a`/`--all`. | `test_every_documented_crackerjack_invocation_is_a_valid_form` |
+| D | The tool-name map and the prefix guard agree; the shared-baseline exemption is the documented twelve names. | `test_the_prefix_guard_exempts_exactly_the_shared_baseline_set` |
+| E | The `discover_tools` contract divergence is stated once, in the decision that owns it. | `test_the_discover_tools_contract_is_stated_once` |
+
+**Phases 2 and 3 — the MAJOR and MINOR findings.** Eleven worker branches
+were dispatched by corpus partition (CLAUDE.md; the root documents; the
+runbooks; the ADRs; the decisions; the specs; the status-tracking corpus;
+the closed plans; the open plans; the Bifrost sweep; the architecture and
+registry claims), each squash-merged with an explicit pathspec. Every
+code-side claim was re-verified against the source before the edit.
+
+**Phase 4 — the guards.** Thirteen tests in `tests/unit/test_doc_claims.py`,
+one per requirement, each carrying its `# req: REQ-DOCDRIFT-NNN` marker.
+All thirteen pass. Five were fault-injected and each injection made the
+guard fail: the merge-gate form, the open Bifrost task, the live Bifrost
+env assignment, a citation to a path that exists nowhere, and a closed
+plan naming a test file that does not exist.
+
+### Measured
+
+| Gate | Before | After |
+|---|---|---|
+| `scripts/audit_plan_citations.py` (all documents) | 258 violations | **248** |
+| `scripts/audit_requirements.py` | 2 orphans, 0 phantoms | **0 orphans, 0 phantoms** |
+| `scripts/audit_doc_frontmatter.py` | OK | OK |
+| `scripts/audit_plan_index.py` | OK | OK (323 paths) |
+| `scripts/regenerate_archive_index.py --check` | current | current (421 documents) |
+| `scripts/audit_doc_drift.py --baseline` | baseline entries only | baseline entries only |
+| `crackerjack run -v -f` | — | **18/18 hooks, 0 issues** |
+
+The citation baseline was **refreshed**: it is keyed on line numbers, and
+sixty documents changed above their citations, so its entries no longer
+matched. The refreshed baseline holds the 245 findings that predate this
+work — mostly the prospective `pydantic_ai` surface in
+`2026-11-28-pydantic-ai-adoption-surface-completion.md`, which the audit
+itself called "ambiguous, not missing". The gate is green again and
+fails on the next *new* violation.
+
+### Not done, and where it went
+
+- **The per-finding ledger** (decision rule 1) was not written. Each
+  repaired document carries a dated correction naming what changed and
+  why, and the audit report carries the finding list; a 259-row table
+  restating both would be a second copy to drift.
+- **The CI gap** — the tier-2 eligibility trigger has no scheduler — is
+  recorded in the tier-2 followups with a dated next action.
+- **The cross-repo `discover_tools` contract** is owned by
+  `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`.
+- **`settings/models.yaml`'s `enabled:` key** is dead — the loader reads
+  only `task_routing` and `reasoning_effort` — and is deferred to the
+  routing plan that owns the provider catalogue.
+
+### One thing this work did not touch
+
+`docs/plans/2026-11-29-bodai-core-patch-release.md` appeared in the tree
+during the final gate run. It is another session's work in flight, so it
+was left untracked and uncommitted.
 
 ## References
 
