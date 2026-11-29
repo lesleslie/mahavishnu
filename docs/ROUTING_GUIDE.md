@@ -62,17 +62,28 @@ metrics = get_routing_metrics()  # Lazy singleton pattern
 
 ## Routing Configuration
 
-Enable in `settings/mahavishnu.yaml`:
+There is no `routing:` settings block — `MahavishnuSettings` has no such
+field. The routing-relevant settings live on the `pools:` and `monitoring:`
+blocks. In `settings/mahavishnu.yaml`:
 
 ```yaml
-routing:
-  enabled: true
-  cost_budget_type: "daily"
-  cost_limit: 100
-  optimization_strategy: "cost"  # cost, latency, or balanced
+pools:
+  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity, peer_affinity
+
+# Optional — the shipped config ships no `monitoring:` block and takes the
+# model defaults (routing_metrics_enabled=True, routing_metrics_port=9091).
+monitoring:
+  routing_metrics_enabled: true   # register the routing collectors on the shared /metrics route
+  routing_metrics_port: 9091      # deprecated; nothing listens on it
 ```
 
-See `docs/plans/2026-05-10-minimax27-provider-migration.md` for task-to-model routing details.
+The `PoolSelector` strategies are `round_robin`, `least_loaded`, `random`,
+`affinity` and `peer_affinity` (`mahavishnu/pools/manager.py:55-74`).
+
+See `docs/plans/.archive/2026-05-10-minimax27-provider-migration.md` for
+task-to-model routing details. (That plan is archived — `docs/plans/.archive/`
+is gitignored — so it is present only in a working checkout, not in a fresh
+clone.)
 
 ## Bodai Observability — Component Survey
 
@@ -94,13 +105,14 @@ Convergence Plan §4 ownership rules.
 | ~~**MCP store**~~ | ~~8683~~ | *Removed 2026-09-20* | The standalone MCP server was retired; the substrate's role is now handled by Oneiric. |
 | **Session-Buddy** | 8678 | Slack/Signal/terminal events via `event_models.py` | Intentional per Convergence Plan §4 — no general surface exists. (unchanged) |
 
-**Pre-Phase 6 transition state (today):** Claude Code subscribes to
-Mahavishnu's WebSocket directly. This is acceptable because
-EventBridge does not yet publish an "activity" event category. The
-hook is at `.claude/hooks/mahavishnu-activity-stream.py`.
+**Live surface (today):** Claude Code reads activity from Oneiric
+EventBridge via the PostToolUse hook at
+`.claude/hooks/bodai-activity-post-tool-use.py` (wired in
+`.claude/settings.json`). The earlier Mahavishnu-only WebSocket hook
+at `.claude/hooks/mahavishnu-activity-stream.py` has been removed —
+`find` for `*activity-stream*` returns zero files.
 
-**Phase 6 (when EventBridge activity events land):** The
-Mahavishnu-only hook is replaced by a Bodai activity subscriber that
-reads from EventBridge. The Mahavishnu WebSocket subscriber is
-removed. Akosha and Crackerjack publish their events to EventBridge
-under the canonical envelope from Convergence Plan C2.
+**Still open:** Akosha and Crackerjack publish their events to
+EventBridge under the canonical envelope from Convergence Plan C2 —
+that publisher work (Phase 6.2a / 6.2b) is cross-repo and not
+started, so only the Mahavishnu side surfaces activity today.

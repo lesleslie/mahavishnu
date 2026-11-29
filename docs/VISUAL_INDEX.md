@@ -12,11 +12,16 @@ ______________________________________________________________________
 |-------|-------------|----------|------|
 | **Visual Guide** | Master reference for all architecture and system diagrams | 50+ | [VISUAL_GUIDE.md](VISUAL_GUIDE.md) |
 | **Workflow Diagrams** | Step-by-step operational procedures | 15+ | ~~WORKFLOW_DIAGRAMS.md~~ \*(removed 2026-10-14; see [docs consolidation log](https://github.com/lesleslie/mahavishnu/commits/main)) |
-| **Architecture** | High-level system architecture | 1 | ARCHITECTURE.md |
+| **Architecture** | High-level system architecture | 1 | `architecture/ARCHITECTURE.md` |
 
 ______________________________________________________________________
 
 ## 🎯 **Diagram Categories**
+
+> **Routing note:** `docs/WORKFLOW_DIAGRAMS.md` was archived on 2026-10-14
+> (it now lives only under the gitignored `docs/.archive/`). Every diagram
+> below routes to its current home — a `VISUAL_GUIDE.md` section, a section
+> of `architecture/ARCHITECTURE.md`, or an explicit "no current home" marker.
 
 ### 1. Architecture (8 diagrams)
 
@@ -24,8 +29,8 @@ ______________________________________________________________________
 |---|---------|------|----------|
 | 1 | Overall Architecture | Graph | VISUAL_GUIDE.md → Section 1 |
 | 2 | Pool Management System | Graph | VISUAL_GUIDE.md → Section 2 |
-| 3 | Configuration Priority | Graph | WORKFLOW_DIAGRAMS.md → Section 1 |
-| 4 | Adapter Architecture | Graph | ARCHITECTURE.md → Section: Adapter Architecture |
+| 3 | Configuration Priority | Graph | `architecture/ARCHITECTURE.md` → Configuration System |
+| 4 | Adapter Architecture | Graph | `architecture/ARCHITECTURE.md` → Section: Adapter Architecture |
 | 5 | Component Relationships | Graph | README.md → Section: Architecture |
 | 6 | Testing Architecture | Graph + Pie | VISUAL_GUIDE.md → Section 8 |
 | 7 | Security Architecture | Graph (5 layers) | VISUAL_GUIDE.md → Section 7 |
@@ -35,18 +40,18 @@ ______________________________________________________________________
 
 | # | Diagram | Type | Location |
 |---|---------|------|----------|
-| 1 | Quick Start Setup | Flowchart | WORKFLOW_DIAGRAMS.md → Section 1 |
-| 2 | Pool Spawn Lifecycle | State | WORKFLOW_DIAGRAMS.md → Section 2 |
-| 3 | Pool Spawn & Execute | Sequence | WORKFLOW_DIAGRAMS.md → Section 2 |
-| 4 | Auto-Routing Decision | Flowchart | WORKFLOW_DIAGRAMS.md → Section 2 |
-| 5 | Repository Sweep | Sequence | WORKFLOW_DIAGRAMS.md → Section 3 |
-| 6 | Tag-Based Filtering | Graph | WORKFLOW_DIAGRAMS.md → Section 3 |
+| 1 | Quick Start Setup | Flowchart | ~~WORKFLOW_DIAGRAMS.md~~ *(archived 2026-10-14; no current home)* |
+| 2 | Pool Spawn Lifecycle | State | VISUAL_GUIDE.md → Section 2 |
+| 3 | Pool Spawn & Execute | Sequence | VISUAL_GUIDE.md → Section 5 |
+| 4 | Auto-Routing Decision | Flowchart | VISUAL_GUIDE.md → Section 2 (Routing Strategy) |
+| 5 | Repository Sweep | Sequence | VISUAL_GUIDE.md → Section 5 |
+| 6 | Tag-Based Filtering | Graph | ~~WORKFLOW_DIAGRAMS.md~~ *(archived 2026-10-14; no current home)* |
 | 7 | Memory Aggregation | Sequence | VISUAL_GUIDE.md → Section 3 |
-| 8 | Cross-Pool Search | Sequence | WORKFLOW_DIAGRAMS.md → Section 4 |
-| 9 | Cache Performance | Graph | WORKFLOW_DIAGRAMS.md → Section 4 |
-| 10 | Quality Control Pipeline | Flowchart | WORKFLOW_DIAGRAMS.md → Section 5 |
-| 11 | Error Recovery Flow | Flowchart | WORKFLOW_DIAGRAMS.md → Section 6 |
-| 12 | MCP Tool Execution | Sequence | WORKFLOW_DIAGRAMS.md → Section 7 |
+| 8 | Cross-Pool Search | Sequence | VISUAL_GUIDE.md → Section 3 |
+| 9 | Cache Performance | Graph | VISUAL_GUIDE.md → Section 3 (Performance Comparison) |
+| 10 | Quality Control Pipeline | Flowchart | VISUAL_GUIDE.md → Section 5 |
+| 11 | Error Recovery Flow | Flowchart | VISUAL_GUIDE.md → Section 10 |
+| 12 | MCP Tool Execution | Sequence | VISUAL_GUIDE.md → Section 5 |
 
 ### 3. Authentication & Security (5 diagrams)
 
@@ -78,7 +83,7 @@ ______________________________________________________________________
 | 1 | Test Coverage Pyramid | Graph | VISUAL_GUIDE.md → Section 8 |
 | 2 | Test Score Evolution | XY Chart | VISUAL_GUIDE.md → Section 8 |
 | 3 | Test Architecture | Graph | VISUAL_GUIDE.md → Section 8 |
-| 4 | Quality Gates | Flowchart | WORKFLOW_DIAGRAMS.md → Section 5 |
+| 4 | Quality Gates | Flowchart | VISUAL_GUIDE.md → Section 8 |
 
 ### 6. Lifecycle Management (3 diagrams)
 
@@ -86,14 +91,14 @@ ______________________________________________________________________
 |---|---------|------|----------|
 | 1 | Adapter Lifecycle | State | VISUAL_GUIDE.md → Section 9 |
 | 2 | Adapter Resource Management | Sequence | VISUAL_GUIDE.md → Section 9 |
-| 3 | Pool Lifecycle | State | WORKFLOW_DIAGRAMS.md → Section 2 |
+| 3 | Pool Lifecycle | State | VISUAL_GUIDE.md → Section 2 |
 
 ### 7. Error Handling & DLQ (4 diagrams)
 
 | # | Diagram | Type | Location |
 |---|---------|------|----------|
-| 1 | Circuit Breaker Pattern | State | WORKFLOW_DIAGRAMS.md → Section 6 |
-| 2 | Error Handling Flow | Flowchart | WORKFLOW_DIAGRAMS.md → Section 6 |
+| 1 | Circuit Breaker Pattern | State | ~~WORKFLOW_DIAGRAMS.md~~ *(archived 2026-10-14; no current home)* |
+| 2 | Error Handling Flow | Flowchart | VISUAL_GUIDE.md → Section 10 |
 | 3 | Dead Letter Queue Architecture | Graph | VISUAL_GUIDE.md → Section 10 |
 | 4 | Retry Timeline | Sequence | VISUAL_GUIDE.md → Section 10 |
 
@@ -104,7 +109,7 @@ ______________________________________________________________________
 | 1 | Overall Score Timeline | XY Chart | VISUAL_GUIDE.md → Section 11 |
 | 2 | Category Breakdown | Radar Chart | VISUAL_GUIDE.md → Section 11 |
 | 3 | Phase Impact | Pie Chart | VISUAL_GUIDE.md → Section 11 |
-| 4 | QC Score Components | Pie Chart | WORKFLOW_DIAGRAMS.md → Section 5 |
+| 4 | QC Score Components | Pie Chart | VISUAL_GUIDE.md → Section 11 |
 | 5 | Performance Comparisons | Multiple Graphs | VISUAL_GUIDE.md → Section 6 |
 | 6 | Test Coverage Evolution | XY Chart | VISUAL_GUIDE.md → Section 8 |
 

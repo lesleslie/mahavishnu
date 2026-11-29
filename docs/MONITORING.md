@@ -28,7 +28,7 @@ This doc fills the gap: when those services are added, operators know which endp
 | Akosha | 8682 | `/health` (via `mcp__akosha__get_liveness`) | Akosha |
 | Session-Buddy | 8678 | `/health` (via `mcp__session-buddy__get_liveness`) | Session-Buddy |
 | Crackerjack | 8676 | `/health` (via `mcp__crackerjack__get_liveness`) | Crackerjack |
-| Bodai Crow (HTTP MCP) | 8693 | `/health` (planned; not yet live) | Mahavishnu |
+| Bodai Crow (HTTP MCP) | 8693 | `/health` — bundled HTTP server, configured via `terminal.crow_http_port` | Mahavishnu |
 | Oneiric | N/A | N/A (foundation library, no service) | Oneiric |
 
 ### WebSocket servers (existing)
@@ -157,6 +157,6 @@ When adding a new service or health surface:
 
 - `THIRD_PARTY_NOTICES.md` — adopted projects with license + posture
 - `followups/2026-06-22-bodai-ecosystem-candidates.md` — source evaluation
-- `.claude/plans/update-the-report-with-rippling-matsumoto.md` — implementation plans
+- `docs/plans/` — implementation plans
 - `mahavishnu/engines/prefect_adapter_impl.py` — workflow observability hooks
 - `mahavishnu/websocket/server.py` — workflow event broadcasting

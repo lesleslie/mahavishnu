@@ -23,7 +23,8 @@ qc:
   enabled: false
   min_score: 80
 
-# WebSocket integration reads these flat settings
+# WebSocket integration reads these flat keys
+# (not declared fields on MahavishnuSettings; accepted via extra="allow")
 websocket_enabled: true
 websocket_host: "127.0.0.1"
 websocket_port: 8690
@@ -101,11 +102,11 @@ State file path: XDG state dir (default `~/.local/state/mahavishnu/session-workt
 
 CLI cleanup: `mahavishnu worktree prune-abandoned --older-than-days 7` removes abandoned registry entries older than 7 days (the registry entry only — the git worktree itself stays until `mahavishnu worktree remove` is run explicitly).
 
-For the full design rationale and tradeoffs, see `docs/followups/2026-07-16-session-WORKTREE_ISOLATION.md` and `.claude/decisions/session-worktree-defaults.md`.
+For the full design rationale and tradeoffs, see `docs/decisions/2026-10-13-worktree-policy.md` (the consolidated worktree lifecycle decision).
 
 ## Other Configuration Files
 
-- `settings/ecosystem.yaml` — Repository manifest with tags and metadata.
+- `settings/ecosystem.yaml` — Repository manifest with tags and metadata (**gitignored, local-only**; the tracked template is `settings/ecosystem.yaml.example`).
 - `settings/embeddings.yaml` — Embedding model configuration used by content-ingestion components.
 - `settings/models.yaml` — LLM provider and task-routing model registry. Its `task_routing` blocks are the **live** routing: edit one and the next dispatch uses it.
 - `oneiric.yaml` — Legacy Oneiric config (backward compatible).
@@ -163,9 +164,15 @@ The defaults in this section are Pydantic model defaults for typed blocks when a
 
 ### WebSocket flat settings
 
-- `websocket_enabled` — `bool`, default `False` in the integration fallback; enables the real-time WebSocket server.
-- `websocket_host` — `str`, default `127.0.0.1`; bind host.
-- `websocket_port` — `int`, default `8690`; bind port.
+These three keys are **not declared fields** on `MahavishnuSettings`. The
+WebSocket integration reads them defensively with `getattr`
+(`mahavishnu/websocket/integration.py:158-166`), so they reach it only because
+the model sets `extra="allow"` — a typo in a key name fails silently rather
+than raising.
+
+- `websocket_enabled` — `bool`, integration fallback `False`; enables the real-time WebSocket server.
+- `websocket_host` — `str`, integration fallback `127.0.0.1`; bind host.
+- `websocket_port` — `int`, integration fallback `8690`; bind port.
 
 ### `pools.*` — multi-pool orchestration
 
@@ -198,8 +205,7 @@ pools:
 ### `pi_pool.*` — Pi coding-agent pool
 
 - `enabled` — `bool`, default `False`; opt-in pool backend.
-- `npx_command` — `tuple[str, ...]`, default `("npx", "-y", "@earendil-works/pi-coding-agent")`; allowlisted Pi invocation (one-shot CLI; no `--rpc` flag — that was removed in agent v1.x). Override the env var `MAHAVISHNU_PI_POOL__NPX_COMMAND` (comma-separated) to pin a specific version, e.g. `npx,-y,@earendil-works/pi-coding-agent@1.3.0`.
-- `default_model` — `str`, default `claude-sonnet-4-5`; default Pi model.
+- `npx_command` — `tuple[str, ...]`, default `("npx", "-y", "@earendil-works/pi-coding-agent")`; allowlisted Pi invocation. The pool drives the agent as a **one-shot CLI** — each `execute_task` spawns one `npx ... <prompt>` subprocess and reaps it; there is no `--rpc` JSON-RPC bridge, no long-lived subprocess and no Content-Length framing (`mahavishnu/pools/pi_pool.py:1-15`). Override the env var `MAHAVISHNU_PI_POOL__NPX_COMMAND` (comma-separated) to pin a specific version, e.g. `npx,-y,@earendil-works/pi-coding-agent@1.3.0`.
 
 ### `otel_storage.*` and `otel_ingester.*` — OpenTelemetry
 
@@ -209,7 +215,7 @@ pools:
 - `connection_string` — `str`, default `""`; PostgreSQL URL required when enabled.
 - `embedding_model` — `str`, default `all-MiniLM-L6-v2`; semantic embedding model.
 - `embedding_dimension` — `int`, default `384`; vector dimension.
-- `cache_size` — `int`, default `10000`; in-memory embedding cache size.
+- `cache_size` — `int`, model default `10000` (`mahavishnu/core/config.py:1086`); the shipped `settings/mahavishnu.yaml` sets `1000`, which is the effective value.
 - `similarity_threshold` — `float`, default `0.85`; minimum search score.
 - `batch_size` / `batch_interval_seconds` — `int`, defaults `100` / `5`; batch write controls.
 - `max_retries` — `int`, default `3`; retry attempts.
@@ -380,16 +386,16 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 **`llm`**:
 
 - `model` — `str`, default `qwen3-8b-q4_k_m`; embedding/LLM model name.
-- `base_url` — `str`, default `http://localhost:8081`; llama-server (llama.cpp) endpoint.
+- `base_url` — `str`, default `http://localhost:8081`; llama-server (llama.cpp) endpoint. These are the model defaults for the legacy local llama-server path, which the shipped configuration no longer uses (see **LLM Provider Configuration** below).
 
 **`agno`**:
 
 - `enabled` — `bool`, default `True`; enables the Agno adapter.
 - `llm.provider` — `LLMProvider`, default `minimax`; provider enum (`anthropic`, `openai`, `minimax`, `llama_server`).
-- `llm.model_id` — `str`; provider model. Defaults per provider: `MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`.
+- `llm.model_id` — `str`; provider model. Defaults per provider (`mahavishnu/core/config.py:153-158`): `MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`. The `llama_server` default id is `qwen3-8b-q4_k_m` — **not** `qwen3.5` — but the provider itself is disabled in the shipped `settings/models.yaml` (see below).
 - `llm.api_key_env` — `str | null`, default `None`; environment variable containing the provider key. Derived per provider when unset.
 - `llm.base_url` — `str | null`, default `None`; endpoint override. `None` lets each provider resolve its own endpoint (llama-server → `http://localhost:8081`; cloud providers → the Bifrost gateway when routed, otherwise their public API).
-- `llm.fallback_providers` — `list[LLMProvider]`, default `[llama_server]`; ordered providers tried when the primary has no usable credential. The first available provider wins.
+- `llm.fallback_providers` — `list[LLMProvider]`, model default `[llama_server]` (`mahavishnu/core/config.py:244-245`); ordered providers tried when the primary has no usable credential, and the first available provider wins. The shipped `settings/mahavishnu.yaml` sets this to `[]` — empty on purpose for a cloud-only deployment; re-enable by adding `- llama_server`.
 - `llm.temperature` — `float`, default `0.7`; sampling temperature.
 - `llm.max_tokens` — `int`, default `4096`; response token limit.
 - `memory.enabled` — `bool`, default `True`; enables Agno memory.
@@ -499,13 +505,12 @@ These are storage- and workflow-control YAML compatibility blocks. The values be
 
 **`terminal`**:
 
-- `enabled` — `bool`, default `False`; enables terminal management.
+- `enabled` — `bool`, default `True`; enables terminal management. Disabling it makes pool spawn fail with "terminal_manager is not available".
 - `default_columns` / `default_rows` — `int`, defaults `120` / `40`; terminal dimensions.
 - `capture_lines` — `int`, default `100`; captured output lines.
 - `poll_interval` — `float`, default `0.5`; output polling interval.
 - `max_concurrent_sessions` — `int`, default `20`; session limit.
-- `adapter_preference` — `str`, default `mock`; `mock`, `tmux`, `crow`, or `auto`.
-- `fallback_on_probe_failure` — `bool`, default `False`; fallback to the mock adapter on probe failure.
+- `adapter_preference` — `str`, model default `mock`; accepted values `mock`, `tmux`, `crow`, or `auto` (`mahavishnu/terminal/config.py:58-60`). The shipped `settings/mahavishnu.yaml` sets `tmux`; `settings/mahavishnu.yaml.example` still offers `mcpretentious`, which was removed 2026-08-12 and is rejected by the manager.
 - `crow_enabled` — `bool`, default `False`; enables the Crow adapter.
 - `crow_http_host` / `crow_http_port` — `str` / `int`, defaults `127.0.0.1` / `8693`; Crow server endpoint.
 
@@ -543,7 +548,7 @@ These are storage- and workflow-control YAML compatibility blocks. The values be
 
 Top-level fields on `MahavishnuSettings` (NOT a nested block — the names are flat on the model). See `mahavishnu/core/config.py:2756-2788` for the field declarations and `mahavishnu/settle/merge.py` for the runtime resolution matrix.
 
-- `merge_driver_default` — `str`, default `"line"`; global merge strategy. `"line"` uses `git merge-file` (Phase 0 default); `"mergiraf"` uses entity-aware `mergiraf merge`. Stays `"line"` for one release cycle; the follow-up plan (`docs/plans/2026-09-10-settle-semantic-merge-default-flip.md`) flips to `"mergiraf"` after a 30-day telemetry gate. Override via env `MAHAVISHNU_MERGE_DRIVER_DEFAULT`.
+- `merge_driver_default` — `str`, default `"line"`; global merge strategy. `"line"` uses `git merge-file` (Phase 0 default); `"mergiraf"` uses entity-aware `mergiraf merge`. Stays `"line"` for one release cycle; the shipped merge plan (`docs/plans/.archive/2026-09-10-settle-semantic-merge.md`) deferred the flip to `"mergiraf"` to a follow-up after one release cycle of opt-in telemetry — no tracked follow-up plan exists. Override via env `MAHAVISHNU_MERGE_DRIVER_DEFAULT`.
 - `merge_driver_required` — `bool`, default `False`; when `True`, the startup guard in `MahavishnuApp._init_observability` raises `MergeDriverUnavailableError` if `mergiraf` is missing from `$PATH`. Loud-failure semantics: the app refuses to boot rather than crash on first apply. Override via env `MAHAVISHNU_MERGE_DRIVER_REQUIRED`.
 
 Environment variables (transitional alias for `merge_driver_required` only, removed after one release cycle): `MAHAVISHNU_REQUIRE_MERGE_DRIVER` is a legacy single-underscore form for the same flag — `MAHAVISHNU_MERGE_DRIVER_REQUIRED` is the canonical dotted form.
@@ -564,7 +569,7 @@ See `scripts/check_merge_driver.py` for the full pre-flight matrix (binary PATH 
 
 ## LLM Provider Configuration
 
-See `settings/models.yaml` for the provider registry and task-based model routing. MiniMax M3 is the primary cloud provider; MiniMax M3.1-Flash is the fallback model (M2.7/M2.7-highspeed retired 2026-11-18). Local `llama_server` (`qwen3-8b-q4_k_m`) remains a secondary fallback.
+See `settings/models.yaml` for the provider registry and task-based model routing. MiniMax M3 is the primary cloud provider; MiniMax M3.1-Flash is the fallback model (M2.7/M2.7-highspeed retired 2026-11-18). The local `llama_server` provider (`qwen3-8b-q4_k_m`) is **disabled** in the shipped `settings/models.yaml` (`enabled: false`, marked DISABLED 2026-11-22 — this deployment is cloud-only and no llama.cpp server listens on `:8081`). Its `task_routing` block must stay for the routing-coverage test, but the live chain switches live on `settings/mahavishnu.yaml` (`agno.llm.fallback_providers`) and `mahavishnu/workers/cloud_worker.py` (`fallback_order`).
 
 Task-based routing maps categories to optimal models via `mahavishnu/core/model_routing.py` (Phase 3b atomic migration from `mahavishnu/workers/task_router.py`). The `task_routing` block under each provider in `settings/models.yaml` is the **authoritative** source: edit it and the routing resolves to the model you named — no code change, no redeploy. (A cloud worker snapshots the routing into its provider chain when it starts, so a worker that is already running keeps the pre-edit routing until it restarts.) The in-code `DEFAULT_*_ROUTING` tables are the built-in fallback, serving deployments that do not ship the file and filling in any category the file omits. Set `MAHAVISHNU_MODELS_PATH` to route the loader at a different file.
 

@@ -303,7 +303,7 @@ The shell will automatically detect Rich and use it.
 
 ### Extending the Shell
 
-**Add new helper function** (in `mahavishnu/shell/helpers.py`):
+**Add new helper function** (in `mahavishnu/shell/shell_commands.py`):
 
 ```python
 async def my_helper(app: MahavishnuApp) -> None:

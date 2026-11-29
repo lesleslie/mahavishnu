@@ -12,8 +12,6 @@ Mahavishnu provides terminal session management capabilities for launching, cont
 - **MCP integration**: Full support via MCP tools
 - **CLI interface**: Command-line tools for terminal operations
 - **Hot-swappable adapters**: Switch terminal backends without restart (Phase 4)
-- **Connection pooling**: Reuse tmux client connections (Phase 5)
-- **Profile selection**: Use named tmux session templates per session (Phase 6)
 
 ## Configuration
 
@@ -27,15 +25,20 @@ terminal:
   capture_lines: 100
   poll_interval: 0.5
   max_concurrent_sessions: 20
-  adapter_preference: "auto"  # Options: "auto", "tmux", "mock", "crow"
+  adapter_preference: "tmux"  # Options: "mock", "tmux", "crow", "auto"
 ```
 
 ### Adapter Options
 
-**Auto-Detection (default: `"auto"`):**
+**Default:** the schema default is `mock` (`mahavishnu/terminal/config.py:58-60`);
+the shipped `settings/mahavishnu.yaml` sets `tmux`.
 
-- Automatically detects and uses tmux if available (recommended for local development)
-- Falls back to mock adapter if tmux is not available
+**`"auto"`:**
+
+- An alias for `"mock"`, not auto-detection — the manager rewrites `auto` to
+  `mock` before adapter lookup (`mahavishnu/terminal/manager.py:588-590`)
+- An unknown preference raises `ConfigurationError`; `iterm2` is deprecated and
+  falls through to `mock` with a warning
 
 **tmux Adapter (`"tmux"`):**
 
@@ -56,31 +59,30 @@ terminal:
 
 ### Advanced Configuration (Optional)
 
-**Connection Pooling (tmux):**
+The `terminal` block has no tmux-specific keys. `TerminalSettings`
+(`mahavishnu/terminal/config.py`) declares exactly these fields — there is no
+`tmux_pooling_enabled`, `tmux_pool_max_size`, `tmux_pool_idle_timeout` or
+`tmux_default_template` key:
 
 ```yaml
 terminal:
   enabled: true
-  adapter_preference: "tmux"
-  tmux_pooling_enabled: true  # Enable connection pooling
-  tmux_pool_max_size: 3        # Max pooled connections
-  tmux_pool_idle_timeout: 300  # Close idle connections after 5 minutes
-```
-
-**Profile Selection (tmux):**
-
-```yaml
-terminal:
-  enabled: true
-  adapter_preference: "tmux"
-  tmux_default_template: "my-template"  # Default template for all sessions
+  default_columns: 120
+  default_rows: 40
+  capture_lines: 100
+  poll_interval: 0.5
+  max_concurrent_sessions: 20
+  adapter_preference: "tmux"  # "mock", "tmux", "crow" or "auto"
+  crow_enabled: false
+  crow_http_host: "127.0.0.1"
+  crow_http_port: 8693
 ```
 
 **Configuration Benefits:**
 
-- **Pooling**: Reduces connection overhead by reusing tmux client connections
-- **Profiles**: Customize appearance, color schemes, and behavior per session
-- **Auto-detection**: Seamlessly falls back to mock adapter if tmux unavailable
+- **Crow**: opt-in HTTP terminal bridge on port 8693
+- **tmux**: persistent, multiplexed sessions through the system `tmux` binary
+- **mock**: in-process adapter; no external dependencies
 
 ## CLI Usage
 

@@ -6,6 +6,10 @@
 
 **SessionBuddyPool** — Delegated to Session-Buddy instances. Each instance manages exactly 3 workers. Remote execution via MCP. Use for: distributed workloads, multi-server deployments.
 
+**PiPool** — Model-agnostic agent pool. One-shot `npx @earendil-works/pi-coding-agent <prompt>` subprocesses, one per task; no long-lived subprocess and no `--rpc` bridge. One logical worker — `scale(n>1)` raises `NotImplementedError`. Use for: running the Pi coding agent from Mahavishnu.
+
+**RunPodPool** — GPU cloud pool against a pre-existing RunPod serverless endpoint (runpod SDK 2.0 client). Cold start 30-60s on first invocation. Use for: GPU/ML workloads and VISION / REASONING batch work.
+
 **KubernetesPool** — Removed (Option B). Was for production deployments with K8s infrastructure; replaced by RunPodPool for cloud execution.
 
 ## Architecture
@@ -13,7 +17,7 @@
 | Module | Location | Purpose | Scope |
 |--------|----------|---------|-------|
 | **Multi-pool orchestration** | `mahavishnu/pools/` | Task distribution across pool types | Cross-server, auto-scaling |
-| **iTerm2 session pool** | `mahavishnu/terminal/adapters/` | Terminal adapter implementations (tmux, mock, crow) | Local development only |
+| **Terminal adapter registry** | `mahavishnu/terminal/adapters/` | Terminal adapter implementations (tmux, mock, crow) | Local development only |
 | **Process pool executor** | `mahavishnu/core/process_pool_executor.py` | CPU-bound operation offload | Single-process |
 
 ## Configuration
@@ -25,22 +29,23 @@ Enable in `settings/mahavishnu.yaml`:
 pools:
   enabled: true
   default_type: "mahavishnu"
-  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity
+  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity, peer_affinity
   min_workers: 1
   max_workers: 10
   memory_aggregation_enabled: true
   memory_sync_interval: 60
   session_buddy_url: "http://localhost:8678/mcp"
   akosha_url: "http://localhost:8682/mcp"
-
-# Pool WebSocket broadcasting (flat, read by websocket integration)
-pool_websocket_enabled: true
-pool_websocket_port: 8691
 ```
+
+There is no `pool_websocket_enabled` / `pool_websocket_port` setting: the pool
+broadcaster attaches to the shared Mahavishnu WebSocket server
+(`create_broadcaster(websocket_server=...)` in
+`mahavishnu/pools/websocket/broadcaster.py`).
 
 ## Key Features
 
-- **Auto-routing**: 4 strategies (round_robin, least_loaded, random, affinity)
+- **Auto-routing**: 5 strategies (round_robin, least_loaded, random, affinity, peer_affinity)
 - **Inter-pool communication**: Async message bus for coordination
 - **Memory aggregation**: Automatic sync from pools → Session-Buddy → Akosha
 - **Dynamic scaling**: Scale pools up/down based on load

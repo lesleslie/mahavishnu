@@ -40,7 +40,7 @@ The Learning Telemetry Dashboard provides comprehensive monitoring and analytics
 
    ```bash
    # Initialize the learning database
-   python scripts/migrate_learning_db.py
+   python scripts/init_learning_db.py
    ```
 
 ### Automated Setup
@@ -181,7 +181,9 @@ In Grafana UI:
 
 ## Queries Used
 
-All dashboard queries are optimized for DuckDB and located in `scripts/dashboard_queries.sql`. Key query patterns:
+All dashboard queries are optimized for DuckDB and are listed inline in the
+"Queries Used" section below — there is no `scripts/dashboard_queries.sql`
+file. Key query patterns:
 
 ### Time Series Aggregation
 
@@ -506,14 +508,14 @@ FROM executions;
 
 ## Related Documentation
 
-- **ADR-006:** DuckDB Learning Database Architecture
-  - Location: `~/Projects/mahavishnu/docs/adr/006-duckdb-learning-database.md`
+- **ADR-012:** Learning Pipeline Runtime Owner — the canonical decision for the learning subsystem
+  - Location: `docs/adr/012-learning-pipeline-runtime-owner.md`
 - **Query Reference:** Dashboard SQL Queries
-  - Location: `~/Projects/mahavishnu/scripts/dashboard_queries.sql`
+  - Location: the "Queries Used" section of this document
 - **Database Migration:** Learning Database Setup
-  - Location: `~/Projects/mahavishnu/scripts/migrate_learning_db.py`
+  - Location: `scripts/migrate_learning_db_hnsw.py`
 - **Monitoring:** Database Monitoring Guide
-  - Location: `~/Projects/mahavishnu/docs/DATABASE_MONITORING_GRAFANA.md`
+  - Location: `docs/grafana/GRAFANA_DASHBOARD_DEPLOYMENT.md`
 
 ## Support
 

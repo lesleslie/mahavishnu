@@ -53,15 +53,14 @@ graph TB
 
     subgraph "Adapters"
         LlamaIndex[LlamaIndexAdapter<br/>✅ Production<br/>RAG Pipelines]
-        Prefect[PrefectAdapter<br/>🚧 In Development<br/>Workflow Orchestration]
-        Agno[AgnoAdapter<br/>🚧 In Development<br/>Multi-Agent Systems]
+        Prefect[PrefectAdapter<br/>✅ Production<br/>Workflow Orchestration]
+        Agno[AgnoAdapter<br/>✅ Production<br/>Multi-Agent Systems]
     end
 
     subgraph "Worker Layer"
         WorkerMgr[WorkerManager]
         Terminal[TerminalManager]
-        AppleC[AppleContainerWorker<br/>Apple silicon microVMs]
-        E2B[E2BSandboxWorker<br/>E2B cloud sandboxes]
+        Shepherd[ShepherdBackend<br/>OS syscall jail]
         Cloud[CloudWorker<br/>MiniMax M3 / M3.1-Flash]
     end
 
@@ -103,8 +102,7 @@ graph TB
     Agno --> WorkerMgr
 
     WorkerMgr --> Terminal
-    WorkerMgr --> AppleC
-    WorkerMgr --> E2B
+    WorkerMgr --> Shepherd
     WorkerMgr --> Cloud
 
     App --> QC
@@ -120,8 +118,8 @@ graph TB
     style App fill:#4A90E2,stroke:#1E3A5F,stroke-width:4px,color:#fff
     style PoolMgr fill:#7B68EE,stroke:#4B0082,stroke-width:3px,color:#fff
     style LlamaIndex fill:#90EE90,stroke:#2E7D32,stroke-width:3px
-    style Prefect fill:#FFD700,stroke:#B8860B,stroke-width:2px,stroke-dasharray: 5 5
-    style Agno fill:#FFD700,stroke:#B8860B,stroke-width:2px,stroke-dasharray: 5 5
+    style Prefect fill:#90EE90,stroke:#2E7D32,stroke-width:3px
+    style Agno fill:#90EE90,stroke:#2E7D32,stroke-width:3px
     style QC fill:#FF6B6B,stroke:#8B0000,stroke-width:2px
     style SessionBuddy fill:#4ECDC4,stroke:#006666,stroke-width:2px
     style Akosha fill:#95E1D3,stroke:#2E8B57,stroke-width:2px

@@ -34,11 +34,18 @@ pip install -e .
 Optional dependency groups cover specific runtime integrations:
 
 ```bash
-uv sync --group ai        # Pydantic AI adapter
-uv sync --group gpu       # RunPod GPU pool
-uv sync --group sandbox   # E2B sandbox worker
-uv sync --group shepherd  # Shepherd worker backend
+uv sync --group ai             # Pydantic AI adapter
+uv sync --group shepherd       # Shepherd worker backend
+uv sync --group content-ingest # PDF/EPUB readability extraction
+uv sync --group storage-pg     # PostgreSQL pgvector adapter
 ```
+
+There is **no `sandbox` group** — the E2B sandbox worker was removed in 2026-09
+with the rest of the legacy worker backends
+(`docs/decisions/2026-09-24-legacy-worker-deprecation.md`). The `gpu` group
+exists but is **empty** (since 2026-10-24): the RunPod SDK moved out of the
+project, so operators who want the RunPod provider install it themselves with
+`uv pip install "runpod>=2.0.0rc1"`.
 
 ## Verifying Installation
 

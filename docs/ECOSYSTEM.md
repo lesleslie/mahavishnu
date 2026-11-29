@@ -12,6 +12,12 @@ The `ecosystem.yaml` file is the **single source of truth** for your entire deve
 Configuration and documentation treat `settings/ecosystem.yaml` as the single
 canonical manifest. The legacy `settings/repos.yaml` was retired on 2026-11-22.
 
+> **Note:** `settings/ecosystem.yaml` is **gitignored** — it is a local,
+> operator-maintained file, not a committed manifest. The tracked template is
+> `settings/ecosystem.yaml.example`; copy it to `settings/ecosystem.yaml` and
+> edit your local copy. `settings/mahavishnu.yaml` *is* tracked and is the
+> committed configuration.
+
 This guide is manually maintained. Run `mahavishnu docs audit` after catalog
 updates to confirm the counts below still match `settings/ecosystem.yaml`.
 
@@ -428,7 +434,7 @@ When adding or updating servers:
 **Port conflict**:
 
 ```
-❌ mahavishnu: Port 8680 conflicts with: oneiric
+❌ my-orchestrator: Port 8680 conflicts with: mahavishnu
 ```
 
 **Solution**: Change port in ecosystem.yaml

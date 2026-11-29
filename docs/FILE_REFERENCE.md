@@ -14,9 +14,8 @@
 - `mahavishnu/mcp/server.py` — Thin re-export wrapper around `server_core.py` (exposes `build_mahavishnu_mcp_server` for in-process use)
 - `mahavishnu/websocket/server.py` — Real-time updates
 - `mahavishnu/mcp/tools/` — Tool implementations
-  - `pool_tools.py` — Pool management (8 tools)
+  - `pool_tools.py` — Pool management (10 tools)
   - `worker_tools.py` — Worker orchestration (9 tools)
-  - `coordination_tools.py` — Issues, todos, dependencies (15 tools)
   - `repository_messaging_tools.py` — Inter-repo messaging (7 tools)
   - `otel_tools.py` — OpenTelemetry trace ingestion (5 tools)
   - `session_buddy_tools.py` — Session-Buddy integration (9 tools)
@@ -65,7 +64,7 @@
 
 ## Configuration & Architecture
 
-- `settings/ecosystem.yaml` — Repository manifest
+- `settings/ecosystem.yaml` — Repository manifest (**gitignored, local-only**; the tracked template is `settings/ecosystem.yaml.example`)
 - `settings/mahavishnu.yaml` — Main configuration (committed)
 - `settings/local.yaml` — Local overrides (gitignored)
 - `settings/models.yaml` — LLM provider routing (its `task_routing` blocks are live)

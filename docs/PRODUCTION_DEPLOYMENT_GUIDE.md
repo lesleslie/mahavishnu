@@ -226,7 +226,10 @@ docker-compose logs -f
 
 ### Option C: Kubernetes (For large-scale deployments)
 
-See `kubernetes/DEPLOYMENT.md` for detailed Kubernetes manifests and deployment procedures.
+This repository ships no Kubernetes manifests — there is no `kubernetes/`
+directory. For the target topology, cluster sizing and the security posture
+see `docs/DEPLOYMENT_ARCHITECTURE.md`; the manifests themselves are owned by
+the deployment repository.
 
 ______________________________________________________________________
 

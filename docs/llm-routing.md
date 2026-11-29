@@ -68,21 +68,27 @@ line); the canonical prefix is `ONEIRIC_BIFROST_`.
 |---|---|---|
 | `crackerjack/adapters/ai/unified.py:68` | OpenAI | Resolves the base URL for `FallbackChainCodeFixer._build_llm_settings()` (minimax + llama_server fallback) |
 
-### mcp-common
+### oneiric
+
+The `mcp_common/llm/` package no longer exists — it moved to
+`oneiric/adapters/llm/`.
 
 | File | Provider | What it does |
 |---|---|---|
-| `mcp_common/llm/provider.py:45, 54` | config-driven | Reads `config.base_url` from `LLMSettings.providers["minimax"]` (which is itself populated by the 3 consumer repos above) |
+| `oneiric/adapters/llm/provider.py:46, 137, 146` | config-driven | `OpenAICompatibleProvider` reads `config.base_url` from the `ProviderConfig` that `LLMSettings.providers["minimax"]` resolves to (which is itself populated by the 3 consumer repos above) |
 
-The `LLMSettings` model in `mcp_common/llm/config.py` defines
-`bifrost` as a reserved key in its YAML schema — this is metadata
-about what config keys are recognized, not a runtime call site.
+The `LLMSettings` model in `oneiric/adapters/llm/config.py:158` defines
+`bifrost` as a reserved key in its YAML schema (`config.py:190-196`) — this is
+metadata about what config keys are recognized, not a runtime call site.
 
 ## Call site #10 — PiPool (model-agnostic agent bridge)
 
 `mahavishnu/pools/pi_pool.py` is a per-task spawner against
-`npx @earendil-works/pi-coding-agent@1.3.0`. Each `execute_task`
-call runs one `npx ... pi <prompt>` subprocess and reaps it. The
+`npx @earendil-works/pi-coding-agent`. Each `execute_task`
+call runs one `npx ... pi <prompt>` subprocess and reaps it. The default
+`pi_pool.npx_command` is `("npx", "-y", "@earendil-works/pi-coding-agent")` —
+unpinned; pin a version by overriding
+`MAHAVISHNU_PI_POOL__NPX_COMMAND` (e.g. `npx,-y,@earendil-works/pi-coding-agent@1.3.0`). The
 agent is a third-party tool that reads the standard
 `OPENAI_API_KEY` / `OPENAI_BASE_URL` /
 `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL` env vars to call an

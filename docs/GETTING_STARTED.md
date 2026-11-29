@@ -207,7 +207,10 @@ terminal:
 
 ### Step 3: Configure Repositories
 
-Edit `settings/ecosystem.yaml` to add your repositories:
+`settings/ecosystem.yaml` is **gitignored** — it is your local manifest, not
+a committed file. Create it from the tracked template
+(`cp settings/ecosystem.yaml.example settings/ecosystem.yaml`), then edit it
+to add your repositories:
 
 ```yaml
 repos:
@@ -545,14 +548,19 @@ mahavishnu pool execute pool_abc --prompt "..." --timeout 600
 # In settings/mahavishnu.yaml:
 terminal:
   enabled: true
-  adapter_preference: "auto"  # or "tmux" / "mock" / "crow"
+  adapter_preference: "tmux"  # or "mock" / "crow" / "auto"
 
-# Install iTerm2 Python API (if using iTerm2)
-pip install iterm2
+# The tmux adapter needs the system tmux binary (no Python package):
+brew install tmux      # macOS
+apt install tmux       # Debian/Ubuntu
 
 # Check terminal status
 mahavishnu terminal list
 ```
+
+> There is no iTerm2 adapter. `adapter_preference: "iterm2"` was removed —
+> the manager warns and falls through to the mock adapter
+> (`mahavishnu/terminal/manager.py:592-600`).
 
 ## Next Steps
 

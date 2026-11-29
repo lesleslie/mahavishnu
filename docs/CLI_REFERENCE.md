@@ -3,8 +3,9 @@
 > **Note**: Refreshed on 2026-10-30 after the standalone MCP server component was retired (2026-09-20). Runtime references (ports, CLI flags, config blocks) now describe the current Oneiric-backed substrate.
 
 Quick reference for Mahavishnu CLI commands. Every command listed below is
-verified against `mahavishnu/_main_cli.py` and the per-subsystem CLI source
-under `mahavishnu/` and `mahavishnu/cli/`.
+verified against `mahavishnu/_main_cli.py` — the CLI entry point registered in
+`pyproject.toml` as `mahavishnu = "mahavishnu._main_cli:app"` — and the
+per-subsystem CLI source under `mahavishnu/` and `mahavishnu/cli/`.
 
 ## Top-level discovery
 
@@ -73,8 +74,12 @@ mahavishnu pool close <pool_id>
 mahavishnu pool close-all
 ```
 
-Available `--type` values: `mahavishnu`, `session-buddy`, `runpod` (canonical
-hyphen forms; legacy `session_buddy` underscore form is also accepted).
+Available `--type` values: `mahavishnu`, `session-buddy`, `runpod`,
+`runpod-public`, `pi`, `eval` — the canonical hyphen forms registered in
+`mahavishnu/pools/_registry.py` and validated against
+`list_pool_types()`. The legacy underscore forms (e.g. `session_buddy`,
+`runpod_public`) are normalized by `canonicalize_pool_type()` and also
+accepted.
 Available `--selector` values: `capability_score`, `random`,
 `least_loaded`, `round_robin`.
 
@@ -312,9 +317,10 @@ in order.
 ## Coordination
 
 Cross-repo issues, todos, plans, and dependencies live in the `coordination:`
-block of `settings/ecosystem.yaml`. There is **no MCP tool surface** for this
-capability — the `coord_*` MCP module was deleted on 2026-11-12 — so the CLI
-is the only way in.
+block of `settings/ecosystem.yaml` (a gitignored, operator-local file — copy
+`settings/ecosystem.yaml.example` to create it). There is **no MCP tool
+surface** for this capability — the `coord_*` MCP module was deleted on
+2026-11-12 — so the CLI is the only way in.
 
 ```bash
 # Issues

@@ -76,7 +76,7 @@ pip install 'oneiric[vector-pgvector]'
 ```python
 # mahavishnu/core/vector_store.py
 from oneiric.adapters.vector.pgvector import PgvectorAdapter, PgvectorSettings
-from oneiric.adapters.vector.common import VectorDocument, VectorSearchResult
+from oneiric.adapters.vector.vector_types import VectorDocument, VectorSearchResult
 
 
 class VectorStore:
@@ -123,7 +123,7 @@ class VectorStore:
 ```python
 # mahavishnu/core/adapters/vector_store.py
 from oneiric.adapters.vector.pgvector import PgvectorAdapter, PgvectorSettings
-from oneiric.adapters.vector.common import VectorDocument
+from oneiric.adapters.vector.vector_types import VectorDocument
 from mahavishnu.core.config import MahavishnuSettings
 
 
@@ -309,38 +309,44 @@ export MAHAVISHNU_VECTOR_DB_PASSWORD="your-secure-password"
 
 ### ADD These Tasks
 
+> **Status (verified 2026-11-28):** tasks 2–6 are **not started**. Neither
+> `mahavishnu/core/vector_store.py` nor
+> `tests/integration/test_oneiric_pgvector_adapter.py` exists, `MahavishnuSettings`
+> has no `vector_db` fields and no `to_pgvector_settings()` method, and no
+> vector MCP tools are registered.
+
 1. ✅ **Install pgvector Python package**
 
    ```bash
-   pip install 'pgvector>=0.2.0'
+   pip install 'pgvector>=0.5.1'
    ```
 
-2. ✅ **Create VectorStore wrapper** (2-4 hours)
+2. ⬜ **Create VectorStore wrapper** (2-4 hours)
 
    - Implement `mahavishnu/core/vector_store.py`
    - Add Mahavishnu-specific business logic
    - Add caching layer if needed
 
-3. ✅ **Update configuration** (1-2 hours)
+3. ⬜ **Update configuration** (1-2 hours)
 
    - Add vector_db fields to `MahavishnuSettings`
    - Add `to_pgvector_settings()` method
    - Update `settings/mahavishnu.yaml`
 
-4. ✅ **Write integration tests** (4-6 hours)
+4. ⬜ **Write integration tests** (4-6 hours)
 
-   - Test file created: `tests/integration/test_oneiric_pgvector_adapter.py`
+   - Test file to create: `tests/integration/test_oneiric_pgvector_adapter.py`
    - Test connection, CRUD operations
    - Test vector search and filtering
    - Test collection management
 
-5. ✅ **Initialize VectorStore in MahavishnuApp** (1-2 hours)
+5. ⬜ **Initialize VectorStore in MahavishnuApp** (1-2 hours)
 
    - Add `self.vector_store: VectorStore | None = None`
    - Initialize in `_initialize_adapters()` if `vector_db_enabled`
    - Add health check to `/health` endpoint
 
-6. ✅ **Create MCP tools for vector operations** (4-6 hours)
+6. ⬜ **Create MCP tools for vector operations** (4-6 hours)
 
    - `vector_search` - Search similar workflows
    - `vector_index_workflow` - Index workflow execution
@@ -437,7 +443,7 @@ export MAHAVISHNU_VECTOR_DB_PASSWORD="your-secure-password"
 
 ```python
 from oneiric.adapters.vector.pgvector import PgvectorAdapter, PgvectorSettings
-from oneiric.adapters.vector.common import VectorDocument
+from oneiric.adapters.vector.vector_types import VectorDocument
 
 # Configure
 settings = PgvectorSettings(
