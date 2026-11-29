@@ -115,7 +115,11 @@ rather than the current "we have neither" state.
 None. The TUI is wired and ready for the operator trial that flips
 it to `adopted`. The Toad decision (deferred per three prior plans)
 is gated on the ACP server build (`docs/plans/2026-07-26-mahavishnu-acp-server.md`,
-now `active`); that gate is unblocked but not yet shipped.
+now `status: shipped` — the plan is archived at
+`docs/plans/.archive/2026-07-26-mahavishnu-acp-server.md` and the server
+is in the tree at `mahavishnu/acp/server.py`); that gate is satisfied.
+What remains is the operator trial below plus the v1.5.7 Toad smoke
+tracked in `docs/followups/2026-07-27-acp-v15-followups.md`.
 
 ## Next action
 

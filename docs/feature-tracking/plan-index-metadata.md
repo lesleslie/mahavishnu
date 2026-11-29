@@ -27,9 +27,16 @@ The lifecycle of the plan_index MCP-canonical layer per
 
 ## State — pick one
 
-- [x] **built** (code merged, no callers wired)
-- [x] **wired** (entry-point exists; integration contract executed end-to-end)
+- [ ] **built** (code merged, no callers wired)
+- [ ] **wired** (entry-point exists; integration contract executed end-to-end)
 - [x] **adopted** (in active use by ≥1 user/workflow/agent)
+
+`adopted` is the state this entry records — the frontmatter `status:` is
+`adopted`, the Body says "Status: **adopted**", and the Blocker below
+says "None at the adoption gate". `built` and `wired` are earlier
+milestones on the way to it, not co-equal states; `built` and `wired`
+were unticked here because ticking more than one of the three breaks
+the state machine in `docs/decisions/wire-up-contract.md` § 4.
 
 ## Built (yes/no)
 
@@ -85,7 +92,7 @@ and remains conditional on the cut-over + 14 day grace period.
 
 ## Next action
 
-Step 8 (legacy index decommission) — gated by `scripts/check_step8_ready.py`
+Step 8 (legacy index decommission) — gated by `scripts/check_step8_ready.py`,
 which returns `ready: yes` only after cut-over + 14d grace AND this file's
 status is `adopted`.
 
@@ -94,6 +101,25 @@ status is `adopted`.
 `scripts/check_step8_ready.py` prints `ready: yes` only when the cut-over
 date plus 14 days has passed (and, when supplied, the jot sub-plan 3 ship
 date plus 14 days) *and* this file's `status` is `adopted`.
+
+> **Corrected 2026-11-28 — the gate points at a file that does not
+> exist.** `scripts/check_step8_ready.py:107` defaults `--feature-tracking`
+> to `docs/feature-tracking/plan-index-mcp.md`, which exists nowhere in the
+> repo. Run with the default arguments the script therefore always reports
+> "feature-tracking docs/feature-tracking/plan-index-mcp.md status != adopted"
+> and prints `ready: no` — the gate can never pass, no matter what this
+> file's status is. The check must be pointed at this tracker:
+>
+> ```bash
+> python scripts/check_step8_ready.py \
+>   --feature-tracking docs/feature-tracking/plan-index-metadata.md
+> ```
+>
+> With that argument the remaining blocker is only the cut-over date
+> ("cutover date unknown (set --cutover-date or PLAN_INDEX_CUTOVER_DATE)"),
+> which is an operator input, not a documentation defect. Fixing the
+> script's default is a change to `scripts/check_step8_ready.py`, outside
+> this tracker's scope.
 
 ## Related
 

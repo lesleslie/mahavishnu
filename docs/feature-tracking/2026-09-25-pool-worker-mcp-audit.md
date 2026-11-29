@@ -8,7 +8,7 @@ role: audit
 plan: .claude/plans/nifty-gliding-stallman.md v3 §10 follow-ups #1 + #2 + #5
 triggered_by: User direction after Plan v3 ship — "wire up the remaining §10 follow-ups"
 related: memory/pool-dispatch-async-default.md; memory/mahavishnu-dispatch-prompt-mangling.md; docs/feature-tracking/2026-07-11-dispatch-to-pool.md; docs/decisions/2026-09-24-legacy-worker-deprecation.md
-progress: "3/3 audited. worker_* tools (18) LIVE — no removal. dispatch_to_pool wired with documented env-failure (memory pool-dispatch-async-default). mahavishnu_pool.py docstring fixed (commit dddceca9); substantive rewrite deferred — see §Open work."
+progress: "3/3 audited. worker_* tools (18) LIVE — no removal. dispatch_to_pool REMOVED from live code — the 2026-09-25 KEEP verdict is withdrawn (see §Finding 1). mahavishnu_pool.py docstring fixed (commit dddceca9); substantive rewrite deferred — see §Open work."
 ---
 
 # Pool + Worker MCP Tool Audit (Plan v3 §10 follow-ups)
@@ -37,15 +37,36 @@ stale `AppleContainer/E2B microVM` references with `shepherd (OS syscall-jail)` 
 - [x] worker\_\* tools audit completed
 - [x] `mahavishnu_pool.py` docstring fixed (commit `dddceca9`)
 - [x] Decision recorded: keep `dispatch_to_pool`; defer §10 #5 rewrite
+      — **superseded 2026-11-28**: the `dispatch_to_pool` surface no longer
+      exists; the keep decision is withdrawn (see §Finding 1).
 
 ## Audit findings
 
-### Finding 1 — `dispatch_to_pool` (wired, env-failure documented)
+### Finding 1 — `dispatch_to_pool` (REMOVED — the 2026-09-25 KEEP verdict is withdrawn)
 
-**Status: KEEP — code is correct; environment is broken.**
+**Status: WITHDRAWN — the surface no longer exists.**
 
-Code is registered in `mahavishnu/mcp/tools/pool_tools.py` and has
-callers documented in:
+**Corrected 2026-11-28.** The 2026-09-25 verdict ("KEEP — code is
+correct; environment is broken") was based on the tool being registered
+in `mahavishnu/mcp/tools/pool_tools.py`. It is not registered there any
+more, and the tool does not exist in live code at all: `rg -c
+'dispatch_to_pool' mahavishnu/` returns **0 files**. The last live
+references were dropped in commit `59726f259` ("fix(agents): drop the
+stale dispatch_to_pool reference"), which records that the tool "was
+deliberately removed from mahavishnu" and that callers use
+`pool_route_execute` for pool dispatch and `trigger_workflow` for the
+durable-workflow path. Only `CHANGELOG.md` history mentions the name.
+
+The certification of the sibling tracker
+(`docs/feature-tracking/2026-07-11-dispatch-to-pool.md`) is therefore
+**withdrawn**: that tracker is the accurate one, not this one. Its
+2026-11-22 entry already records the removal ("superseded, not
+deferred … `dispatch_to_pool` has no occurrences in live code").
+
+The 2026-09-25 body is retained below as history — the env-failure
+investigation was real, and it described the tool's state on that date.
+
+The doc references cited at the time:
 
 - `CLAUDE.md:384` (recommended entry point with `async_callback=True`)
 - `docs/architecture/MEMORY_ARCHITECTURE.md` (multiple integration contracts)
@@ -65,7 +86,7 @@ Root cause unclear; most likely candidates: (a) durable key-value persistence no
 configured for `workflow-results/{workflow_id}/`, or (b) harness not
 capturing worker stdout.
 
-**Decision**: keep `dispatch_to_pool` as-is. The code is correct; the
+**Decision (superseded)**: keep `dispatch_to_pool` as-is. The code is correct; the
 failure is environment-level (durable substrate). Removing the tool
 would break the 13+ doc references and force an unrelated durable-substrate fix
 into scope.
@@ -82,6 +103,9 @@ when the durable substrate is working).
 already shipped (commit `4090965b`) and is the recommended forward
 path. The `2026-07-11-dispatch-to-pool.md` tracker remains accurate
 ("wired" with verified-failure caveat documented in memory).
+
+**Action (2026-11-28)**: none — the surface is gone. `pool_route_execute`
+remains the live pool-dispatch entry point.
 
 ### Finding 2 — worker\_\* MCP tools (all LIVE)
 
@@ -168,7 +192,7 @@ the plan parking lot.
 
 | Item | Decision | Action |
 |---|---|---|
-| `dispatch_to_pool` | KEEP — env-failure is the durable substrate, not code | none |
+| `dispatch_to_pool` | WITHDRAWN 2026-11-28 — tool removed from live code (`rg -c 'dispatch_to_pool' mahavishnu/` → 0 files); the 2026-09-25 KEEP verdict no longer applies | none |
 | worker\_\* tools (18) | KEEP all — all LIVE with tests | none |
 | `mahavishnu_pool.py` docstring | FIXED (commit `dddceca9`) | done |
 | `mahavishnu_pool.py` rewrite | RESOLVED 2026-09-25 as no-op (plan v4) | done |

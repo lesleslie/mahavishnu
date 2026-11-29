@@ -1,18 +1,29 @@
+---
+name: ultracode-tier2-parking-lot
+status: deferred
+date: 2026-07-11
+last_reviewed: 2026-11-28
+owner: mahavishnu core
+role: canonical
+plan: docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md
+scope: "Parking lot for six deferred Tier 2 ultracode-integration ideas (entries 2.1-2.6). None is built; each carries its own reconsideration trigger."
+---
+
 # Tier 2 Parking Lot — Deferred ultracode Integration Ideas
 
 **Owner:** mahavishnu core
 **Created:** 2026-07-11
-**Last updated:** 2026-07-11
+**Last updated:** 2026-11-28
 **Repo(s):** ~/Projects/mahavishnu
-**Source plan:** `docs/plans/2026-07-11-ultracode-integration-wiring.md`
+**Source plan:** `docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md`
 
 ## Purpose
 
-This file captures the five Tier 2 ultracode-integration ideas that were considered during the planning conversation on 2026-07-11 and **deferred** in favor of the three Tier 1 items in the source plan. Each entry below records the idea, the probability it would meaningfully improve Mahavishnu, the trigger condition that should prompt reconsideration, and the rough effort estimate. When a trigger condition is met, promote the relevant entry into its own feature-tracking file.
+This file captures the six Tier 2 ultracode-integration ideas that were considered during the planning conversation on 2026-07-11 and **deferred** in favor of the three Tier 1 items in the source plan (entry 2.6 was added later, deferred from the source plan's Phase 6). Each entry below records the idea, the probability it would meaningfully improve Mahavishnu, the trigger condition that should prompt reconsideration, and the rough effort estimate. When a trigger condition is met, promote the relevant entry into its own feature-tracking file.
 
 ## State — pick one
 
-- [ ] **parked** (deferred; not built; revisit when trigger condition met)
+- [x] **deferred** (deliberately not built; revisit when the entry's trigger condition is met)
 
 ## Built (yes/no)
 
@@ -146,7 +157,7 @@ Run `mcp__session-buddy__session_buddy_store_reflection` once after creating thi
 ```python
 mcp__session - buddy__store_reflection(
     content=(
-        "Feature ultracode-tier2-parking-lot: state=parked, "
+        "Feature ultracode-tier2-parking-lot: state=deferred, "
         "built=no, wired=no, "
         "blocker=none (deliberately deferred), "
         "next=monitor trigger conditions for 2.1-2.6 and promote when met"

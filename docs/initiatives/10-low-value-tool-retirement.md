@@ -13,7 +13,7 @@ title: "Initiative 10: Low-Value Tool Retirement"
 
 ## Metadata
 
-- Status: `not_started` <!-- legacy status: not_started — see YAML frontmatter -->
+- Status: `complete` <!-- legacy status: complete — see YAML frontmatter -->
 - Owner Role: `Product + Platform`
 - Target Window: `2026-05-25` to `2026-06-19`
 

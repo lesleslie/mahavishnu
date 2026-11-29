@@ -47,6 +47,18 @@ operation with the drift signal useful to operators) is the
 "validate locally first" enforcement — operators see the drift
 signal working before it expands cross-repo.
 
+> **Corrected 2026-11-28 — the trigger is not on a schedule.** The
+> `Makefile:18` comment claims the check is "Wired into monthly CI",
+> but the recipe (`Makefile:19-21`) is a bare
+> `uv run python scripts/feature_eligibility.py` and the repository has
+> **no CI at all** (`.github/` holds only `FUNDING.yml`; there is no
+> `workflows/` directory, no `.gitlab-ci.yml`, no `.circleci/`, no
+> `.buildkite/`, no `azure-pipelines.yml`). Nothing runs this check
+> monthly, so the trigger is only evaluated when an operator runs
+> `make tier2-eligibility` by hand. See
+> `docs/feature-tracking/2026-09-10-tier2-math-deferred.md` § "Next
+> action".
+
 ## Activation criteria for the Phase D plan
 
 When the trigger fires, open

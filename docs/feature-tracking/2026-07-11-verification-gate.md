@@ -30,7 +30,7 @@ scope: "Shipped and wired. The archived source plan is retained for history only
 
 ## State — pick one
 
-- [x] **built** (code merged, no callers wired)
+- [ ] **built** (code merged, no callers wired)
 - [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
@@ -75,7 +75,23 @@ landed; the entry was simply never updated.
 
 ## Next action
 
-Execute Phase 1, Tasks 1.1–1.6 of the source plan. Owner: mahavishnu core. Target: end of week 2026-07-18.
+**Adoption trigger (the `wired` → `adopted` criterion)**: this entry
+moves to `adopted` when the gate has been exercised on live
+`clone_refactor_group` / `self_improvement_generate` traffic and the
+resulting `VerificationResult` has been acted on in production. The
+gate is unconditional on that path today —
+`mahavishnu/mcp/tools/clone_tools.py:185` and
+`mahavishnu/mcp/tools/self_improvement_tools.py:576` both call
+`await verify_proposal(proposal)` before the job id is generated — so
+the remaining evidence is a production run, not more code.
+
+Owner: mahavishnu core. Target: 2026-12-12 — capture one production
+verification decision and flip this entry to `adopted`.
+
+The previous next action ("Execute Phase 1, Tasks 1.1–1.6 of the source
+plan", target 2026-07-18) was stale: the source plan
+(`docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md`) is
+`status: shipped`, and Phase 1 shipped with it.
 
 ## Related
 

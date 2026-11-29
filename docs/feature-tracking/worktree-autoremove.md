@@ -1,8 +1,8 @@
 ---
 name: worktree-autoremove
-status: built
+status: wired
 date: 2026-07-26
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-28
 owner: mahavishnu
 role: canonical
 plan: docs/plans/2026-11-21-prune-squash-merged-detection.md
@@ -12,11 +12,20 @@ user_docs: docs/worktree/WORKTREE_AUTOREMOVE.md
 
 # Worktree Autoremove — feature tracking
 
-## State: built
+## State: wired
 
 Wave 1 (policy), Wave 2 (core module), and Wave 3 (CLI) shipped. The
 `mahavishnu worktree prune-merged` CLI is operational against worktrees whose
 branches are detected as merged by the multi-signal classifier.
+
+**Corrected 2026-11-28 — `built` → `wired`.** The CLI is registered
+(`mahavishnu/worktree_cli.py:522` — `@worktree_app.command("prune-merged")`)
+*and* has a live production caller: the merge pipeline's stage 6 invokes it
+(`mahavishnu/core/merge_to_main.py:1524`, inside `_run_cleanup`, which shells
+out to `mahavishnu worktree prune-merged --path <worktree_root> --json`).
+The owning plan (`docs/plans/2026-11-21-prune-squash-merged-detection.md`)
+is `status: complete`. An entry-point that is registered and exercised
+end-to-end by the merge cycle is `wired`, not `built`.
 
 ## Built
 
@@ -95,3 +104,24 @@ branches are detected as merged by the multi-signal classifier.
 - The 19 merged-clean worktrees across 8 repos (per 2026-07-26 audit) are
   pending cleanup
 - SessionEnd hook + cron wrapper are DEFERRED until CLI is validated
+
+## Next action
+
+Owner: mahavishnu. Target: 2026-12-12.
+
+1. Run the 6-phase operator guide in
+   `docs/worktree/WORKTREE_AUTOREMOVE.md` against a real merged
+   worktree and record the result. Until an operator has driven the
+   command end-to-end, the state stays `wired`.
+2. Sweep the 19 merged-clean worktrees across 8 repos (per the
+   2026-07-26 audit) with an explicit
+   `mahavishnu worktree prune-merged` invocation — the merge cycle
+   only prunes the worktree it just merged (`--path` scoping), so the
+   fleet-wide sweep needs an operator run.
+3. Decide the deferred SessionEnd hook + cron wrapper once the CLI is
+   validated.
+
+Adoption trigger: this entry moves to `adopted` when an operator has
+run `mahavishnu worktree prune-merged` against a real merged worktree
+and the fleet-wide sweep has run, per
+`docs/worktree/WORKTREE_AUTOREMOVE.md` § "Manual testing guide".

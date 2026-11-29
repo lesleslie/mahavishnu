@@ -33,8 +33,9 @@ multi-lens review).
 >
 > This file was the oldest open item in the fleet at 64 days without review.
 
-**Trigger-state audit (2026-09-19, refreshed 2026-11-22):** All six
-remaining items verified correctly partial against their triggers:
+**Trigger-state audit (2026-09-19, refreshed 2026-11-22, count corrected
+2026-11-28):** All **seven** remaining items verified correctly
+partial against their triggers:
 
 | Item | Trigger | State |
 |------|---------|-------|
@@ -44,6 +45,7 @@ remaining items verified correctly partial against their triggers:
 | v1.5.4 (UUID v7) | v1.5.1 ships | unchanged downstream |
 | v1.5.5 (additional session methods) | v1.5.1 ships | unchanged downstream |
 | v1.5.7 (Toad smoke) | v1.0 ships + Toad configured | **v1.0 ships is satisfied**; "Toad configured" is an operator step outside this repo. **Partially unblocked.** |
+| v1.5.8 (A2UI payload carrier) | client demand for rich-UI rendering | **v1.0 ships is satisfied**; the A2UI spec is public at v0.2, so there is no upstream-stabilization blocker. The remaining trigger is client demand, which no ACP client has expressed. **Partially unblocked.** |
 
 The activation is paperwork — implementation work is a separate project
 and has not begun. Item statuses stay partial until the underlying

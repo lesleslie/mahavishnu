@@ -2,20 +2,22 @@
 name: cloud-worker-retirement-decision
 status: complete
 date: 2026-09-25
-last_reviewed: 2026-09-25
+last_reviewed: 2026-11-28
 owner: mahavishnu
 role: decision
 plan: .claude/plans/nifty-gliding-stallman.md v3 §10 follow-up #3
 triggered_by: User direction post §10 follow-up batch ship
 related: docs/decisions/2026-09-24-legacy-worker-deprecation.md; docs/feature-tracking/2026-09-06-orphan-sweep.md; docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md; commit 24ff5f2d (Phase 3b atomic migration)
-progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud_worker.py is already accurate (references core.model_routing, not the deleted task_router)."
+progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud_worker.py is already accurate (references core.model_routing, not the deleted task_router). Corrected 2026-11-28: the 'no internal callers in tests/' claim was wrong — two test modules import the class."
 ---
 
 # CloudWorker Retirement Decision (Plan §10 #3)
 
 ## State — complete
 
-- [x] Audit callers complete (no internal callers in `mahavishnu/` or `tests/`)
+- [x] Audit callers complete (**corrected 2026-11-28** — there *are*
+  internal callers, in `tests/`; see §Callers below. The KEEP decision is
+  unaffected)
 - [x] Decision recorded: **KEEP**
 - [x] Docstring accuracy verified (already references post-Phase-3b `core.model_routing`)
 - [x] No code changes required
@@ -23,7 +25,7 @@ progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud
 ## Audit findings
 
 CloudWorker lives at `mahavishnu/workers/cloud_worker.py` and is exported via
-`mahavishnu/workers/__init__.py:32` as `CloudWorker, CloudWorkerConfig`. After
+`mahavishnu/workers/__init__.py:33` as `CloudWorker, CloudWorkerConfig`. After
 Phase 3b's atomic migration of routing primitives to `core/model_routing.py`
 (commit `24ff5f2d`), the worker is a thin wrapper around:
 
@@ -39,12 +41,31 @@ Phase 3b's atomic migration of routing primitives to `core/model_routing.py`
 $ git grep -nE "from mahavishnu\.workers\.cloud_worker|import.*cloud_worker|CloudWorker|CloudWorkerConfig" mahavishnu/ tests/
 mahavishnu/core/model_routing.py:4:   # doc comment: "so that both OllamaWorker and CloudWorker can share the same routing."
 mahavishnu/core/model_routing.py:249: # doc comment: "final fallback in CloudWorkerConfig.model."
-mahavishnu/workers/__init__.py:32:    # export statement
-mahavishnu/workers/__init__.py:56:    # __all__ listing
+mahavishnu/workers/__init__.py:33:    # export statement
+mahavishnu/workers/__init__.py:57:    # __all__ listing ("CloudWorker")
+mahavishnu/workers/__init__.py:58:    # __all__ listing ("CloudWorkerConfig")
 ```
 
-**Zero production or test imports** of CloudWorker outside the file itself
-and its package export.
+**Zero production imports** of CloudWorker outside the file itself and
+its package export — that part of the 2026-09-25 audit still holds.
+
+**Corrected 2026-11-28 — the "no test imports" claim was wrong.** Two
+test modules import the class today:
+
+- `tests/unit/workers/test_cloud_worker.py:26-30` —
+  `from mahavishnu.workers.cloud_worker import (CloudWorkerConfig,
+  _build_fallback_chain, _resolve_minimax_endpoint)`
+- `tests/integration/test_bifrost_bodai_path_e2e.py:89,151` —
+  `from mahavishnu.workers.cloud_worker import CloudWorker,
+  CloudWorkerConfig`
+
+(A third test module, `tests/unit/test_task_router.py:527`, names
+`CloudWorker` in a comment but does not import it.)
+
+The KEEP decision is unaffected — if anything the test coverage is an
+additional reason to keep the symbol — but the "no internal callers in
+`mahavishnu/` or `tests/`" line in §State above was incorrect and is
+now corrected.
 
 ### Doc references (live)
 
@@ -116,8 +137,10 @@ No docstring update needed.
   bodai-crow) for `from mahavishnu.workers import CloudWorker` usage.
   Not blocking; revisit if user signals retirement interest.
 - **Deprecation shim**: not added. Adding `DeprecationWarning` on a
-  public symbol with no internal callers is premature — external impact
-  unverifiable, and no consumer has asked for the migration.
+  public symbol whose only in-repo callers are tests is premature —
+  external impact unverifiable, and no consumer has asked for the
+  migration. (Corrected 2026-11-28: the class does have in-repo test
+  callers — see §Callers.)
 - **`workers/cloud_worker.py` thin-wrapper doc update**: not needed;
   the existing docstring is accurate.
 
@@ -129,4 +152,4 @@ No docstring update needed.
   status (line 37)
 - `commit ca1cad18` — §10 audit batch, lists this as parked open work
 - `CLAUDE.md:726` — documents CloudWorker in the workers section
-- `mahavishnu/workers/__init__.py:32` — public export
+- `mahavishnu/workers/__init__.py:33` — public export

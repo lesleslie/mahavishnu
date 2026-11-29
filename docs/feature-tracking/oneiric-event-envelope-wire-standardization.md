@@ -1,14 +1,24 @@
+---
+name: oneiric-event-envelope-wire-standardization
+status: wired
+date: 2026-07-14
+last_reviewed: 2026-11-28
+owner: mahavishnu core
+role: canonical
+scope: "Phase 1 — the canonical wire format, the converter, the subscriber and the metrics CLI are shipped and wired. The EventBridge producer is wired but not adopted; promotion is conditional (see §Conditional adoption)."
+---
+
 # Feature: oneiric-event-envelope-wire-standardization
 
 **Owner:** Mahavishnu core
 **Created:** 2026-07-14
-**Last updated:** 2026-07-15
+**Last updated:** 2026-11-28
 **Repo(s):** ~/Projects/mahavishnu
 
 ## State — pick one
 
-- [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **built** (code merged, no callers wired)
+- [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
 ## Wiring checklist

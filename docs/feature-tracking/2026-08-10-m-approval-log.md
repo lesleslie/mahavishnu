@@ -104,6 +104,20 @@ Owner: mahavishnu core. Target: v1.1 hardening cycle.
    - MEDIUM — Tighten `approval_id` allowlist if `approval_id` is ever constructed from user input
    - MEDIUM — Never log `str(exception)` in `extra=` payloads (producer's `approval_log_persistence_skipped` already does this correctly per commit `3fe46719`)
 
+**Adoption trigger (the `wired` → `adopted` criterion)**: this entry
+moves to `adopted` when a downstream consumer reads back a record that
+`record_approval_decision()` wrote — i.e. when
+`mahavishnu approvals list-history` (or an MCP caller of
+`list_approval_history`) returns a live `approval-history/{approval_id}/`
+entry. The source plan (`docs/plans/2026-08-10-m-approval-log.md`) is
+`status: shipped`, so no further implementation is planned: what remains
+is the adoption evidence.
+
+**Corrected 2026-11-28.** This entry carried no adoption-trigger
+criterion, so `wired` had no defined exit. The criterion above supplies
+one; the v1.1 hardening items above are `wired`-state work, not adoption
+work.
+
 ## Spec coverage map
 
 | Spec section / requirement | Task(s) |

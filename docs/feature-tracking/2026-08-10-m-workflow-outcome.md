@@ -21,7 +21,7 @@ state_history:
 
 ## State — pick one
 
-- [x] **built** (code merged, no callers wired)
+- [ ] **built** (code merged, no callers wired)
 - [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
@@ -110,6 +110,20 @@ Owner: mahavishnu core. Target: v1.1 hardening cycle.
 4. **Minor** — Remove back-compat aliases (`_WORKFLOW_ID_PATTERN`, `_validate_workflow_id`) from `_workflow_id_guard.py:32-33` after one release cycle.
 5. **Minor** — Add docstring note that `started_at` is derived from `finished_at - timedelta(seconds=execution_time)` (approximate, not observed).
 6. **Minor** — Promote the C901 noqa to a per-file-ignore in `pyproject.toml`.
+
+**Adoption trigger (the `wired` → `adopted` criterion)**: this entry
+moves to `adopted` when a downstream consumer reads back a record that
+`record_workflow_outcome()` wrote — i.e. when
+`workflow_get_outcome_tool` returns a live
+`workflow-results/{workflow_id}/` entry for a real workflow. The source
+plan (`docs/plans/2026-08-10-m-workflow-outcome.md`) is `status:
+shipped`, so no further implementation is planned: what remains is the
+adoption evidence.
+
+**Corrected 2026-11-28.** This entry carried no adoption-trigger
+criterion, so `wired` had no defined exit. The criterion above supplies
+one; the v1.1 hardening items above are `wired`-state work, not adoption
+work.
 
 ## Related
 

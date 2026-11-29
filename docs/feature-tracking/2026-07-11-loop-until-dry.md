@@ -28,7 +28,7 @@ scope: "Shipped and wired. The archived source plan is retained for history only
 
 ## State — pick one
 
-- [x] **built** (code merged, no callers wired)
+- [ ] **built** (code merged, no callers wired)
 - [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
@@ -72,7 +72,23 @@ landed; the entry was simply never updated.
 
 ## Next action
 
-Execute Phase 2, Tasks 2.1–2.4 of the source plan. Owner: mahavishnu core. Target: end of week 2026-07-25.
+**Adoption trigger (the `wired` → `adopted` criterion)**: this entry
+moves to `adopted` when at least one production caller invokes
+`mahavishnu_clone_detect_ecosystem` or
+`mahavishnu_get_cross_project_patterns` with `detect_until_dry=True`.
+The flag is opt-in — `detect_until_dry: bool = False` at
+`mahavishnu/mcp/tools/clone_tools.py:244` and
+`mahavishnu/mcp/tools/git_analytics.py:202` — so the path is reachable
+but is not exercised unless a caller asks for it.
+
+Owner: mahavishnu core. Target: 2026-12-12 — record the first
+production invocation of the opt-in flag and flip this entry to
+`adopted`.
+
+The previous next action ("Execute Phase 2, Tasks 2.1–2.4 of the source
+plan", target 2026-07-25) was stale: the source plan
+(`docs/plans/.archive/2026-07-11-ultracode-integration-wiring.md`) is
+`status: shipped`, and Phase 2 shipped with it.
 
 ## Related
 

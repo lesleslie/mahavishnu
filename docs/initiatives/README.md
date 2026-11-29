@@ -29,6 +29,7 @@ These files are the executable plan set for `docs/plans/2026-04-04-ecosystem-exe
 
 - [00-phase0-cleanup.md](./00-phase0-cleanup.md)
 - [01-health-contract-and-command.md](./01-health-contract-and-command.md)
+- [01-health-schema-spec.md](./01-health-schema-spec.md)
 - [02-config-unification-validation-cli.md](./02-config-unification-validation-cli.md)
 - [03-mcp-lifecycle-formalization.md](./03-mcp-lifecycle-formalization.md)
 - [04-mcp-utility-tools.md](./04-mcp-utility-tools.md)

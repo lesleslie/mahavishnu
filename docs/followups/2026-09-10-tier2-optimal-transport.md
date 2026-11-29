@@ -34,9 +34,21 @@ optimal_transport: state=<below|above|unknown>
     threshold: >= 10000 akosha.patterns.cross_system_snapshot_count (30-day window)
 ```
 
-When the trigger fires, the script exits 1 (CI fail) UNLESS this
+When the trigger fires, the script exits 1 UNLESS this
 followup has `status: active` (which it does) — operators see the
 firing and decide whether to draft the Tier 2 follow-on plan.
+
+> **Corrected 2026-11-28 — the trigger is not on a schedule.** The
+> `Makefile:18` comment claims the check is "Wired into monthly CI",
+> but the recipe (`Makefile:19-21`) is a bare
+> `uv run python scripts/feature_eligibility.py` and the repository has
+> **no CI at all** (`.github/` holds only `FUNDING.yml`; there is no
+> `workflows/` directory, no `.gitlab-ci.yml`, no `.circleci/`, no
+> `.buildkite/`, no `azure-pipelines.yml`). Nothing runs this check
+> monthly, so the trigger is only evaluated when an operator runs
+> `make tier2-eligibility` by hand. See
+> `docs/feature-tracking/2026-09-10-tier2-math-deferred.md` § "Next
+> action".
 
 ## Activation criteria for the Tier 2 plan
 

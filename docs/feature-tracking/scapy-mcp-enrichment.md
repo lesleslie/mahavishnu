@@ -33,7 +33,7 @@ role: canonical
 
 ## Built (yes/no)
 
-yes — code merged to `docs/plans/2026-08-31-flowscape.md` rev 5 and `docs/specs/2026-08-31-flowscape-design.md` rev 3 (2026-09-06). Hook scaffolding specified; scapy-mcp server work pending in `docs/plans/2026-09-06-scapy-mcp.md`.
+yes — code merged to `docs/plans/2026-08-31-flowscape.md` rev 5 and `docs/specs/2026-08-31-flowscape-design.md` rev 3 (2026-09-06). Hook scaffolding specified; the scapy-mcp server plan (`docs/plans/2026-09-06-scapy-mcp.md`, now archived at `docs/plans/.archive/` with `status: shipped`) has landed.
 
 ## Wired (yes/no)
 
@@ -64,9 +64,27 @@ Five BLOCKERs from the 6-agent review of ADR 0016 must close before state transi
 
 ## Next action
 
-**Phase 0a (immediate, prerequisite for `wired`)**: Plan 0a Task 1 from `docs/plans/2026-09-06-registry-manifest-migration.md` — register `scapy-mcp` in `settings/ecosystem.yaml`. Unblocks archive-org-mcp Tasks 5+, medium-mcp, and scapy-mcp Phase 0a.
+**Corrected 2026-11-28 — Phase 0a is done.** The previous next action
+listed "Phase 0a (immediate, prerequisite for `wired`)" as
+outstanding: register `scapy-mcp` in `settings/ecosystem.yaml`. That
+registration is present (`settings/ecosystem.yaml:441-446` — `name:
+scapy-mcp`, `package: scapy_mcp`, `nickname: scapy`, `role: tool`,
+`status: active`), and both named plans are `status: shipped`:
+`docs/plans/.archive/2026-09-06-registry-manifest-migration.md` and
+`docs/plans/.archive/2026-09-06-scapy-mcp.md`. Note that
+`settings/ecosystem.yaml` is gitignored, so the registration lives in
+the operator's local manifest rather than in version control.
 
-**Phase 1 (after Plan 0a + scapy-mcp Task 1 lands, owner: mahavishnu-orchestrator, target: 2026-09-13)**: Ship the 5 BLOCKERs in `docs/adr/0016-multi-agent-review.md` §"Recommended path forward" items 3-7 (feed observability, SLOs, doctor envelope, timeout batching, registry realignment). Re-run the integration test as the canonical "wired" smoke check.
+**Phase 1 (owner: mahavishnu-orchestrator, target: 2026-12-12)**: Ship
+the 5 BLOCKERs in `docs/adr/0016-multi-agent-review.md` §"Recommended
+path forward" items 3-7 (feed observability, SLOs, doctor envelope,
+timeout batching, registry realignment). Re-run the integration test as
+the canonical "wired" smoke check. (The previous target, 2026-09-13,
+has passed.)
+
+The state stays `built`: the Flowscape enrichment hook is still gated
+behind `enrichment.scapy_mcp_enabled = false`, so no production code
+path exercises it.
 
 ## Related
 
@@ -91,7 +109,7 @@ mcp__session - buddy__store_reflection(
         "Feature scapy-mcp-enrichment: state=built, "
         "built=yes, wired=no, "
         "blocker=5 BLOCKERs from ADR 0016 6-agent review must close before wired (feed observability, SLOs, doctor envelope, timeout batching, registry realignment), "
-        "next=ship Plan 0a Task 1 (registry migration), then close BLOCKERs in 0016-multi-agent-review.md §Path Forward items 3-7 by 2026-09-13"
+        "next=close BLOCKERs in 0016-multi-agent-review.md §Path Forward items 3-7 by 2026-12-12 (Phase 0a registry-migration task is already done)"
     ),
     tags=[
         "feature-tracking",

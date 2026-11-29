@@ -2,7 +2,7 @@
 name: m-webhook-durable
 status: built
 date: 2026-08-10
-last_reviewed: 2026-08-10
+last_reviewed: 2026-11-28
 owner: mahavishnu core
 role: canonical
 ---
@@ -25,6 +25,22 @@ role: canonical
 
 **`wired` is NOT yet reached.** See "Blocker" below — production webhook ingress traffic still flows through `mahavishnu/webhooks/router.py` (OpenClaw-typed Pydantic surface), not through the new `receiver.py`. The receiver is a sibling leaf module that satisfies the plan's substrate-compat + durable-persistence contract but is not mounted in production. A future wiring plan must thread the durable receiver into the live ingress.
 
+> **Corrected 2026-11-28 — the mount exists, but it is gated off.**
+> `mahavishnu/mcp/bootstrap.py:927-929` does call
+> `mount_durable_webhooks(app)`, so the receiver is not an orphan
+> module. But that call lives inside `_register_a2a_routes_block`
+> (`bootstrap.py:873`), which returns early at `:880-881` when
+> `a2a.enabled` is false — and `settings/mahavishnu.yaml:567-568` sets
+> `a2a.enabled: false`. With the shipped configuration the durable
+> receiver is therefore **not** mounted, so the gap this entry reports
+> is real; the remedy is not "write a wiring plan from scratch" but
+> "decouple the mount from the A2A block (or enable A2A)".
+>
+> The named follow-up plan `M-WEBHOOK-DURABLE-WIRED` does **not exist**
+> — `find docs -iname '*M-WEBHOOK-DURABLE-WIRED*'` returns nothing but
+> this tracker. The next action below names the work instead of a
+> nonexistent document.
+
 ## Wiring checklist
 
 - [x] Entry point registered (`receive_webhook` lives in `mahavishnu/webhooks/receiver.py`; `webhook_replay` lives in `mahavishnu/webhooks/replay.py`; tests cover both)
@@ -40,7 +56,7 @@ yes — producer (Task 1), consumer (Task 2), and round-trip test (Task 3) all s
 
 ## Wired (yes/no)
 
-**no** — see Blocker. The receiver module is created and tested but production webhook traffic still flows through `router.py`. This plan's deliverable is `built`; the `wired` transition requires a follow-up plan that mounts `receiver.py` into the live ingress path.
+**no** — see Blocker. The receiver module is created and tested but production webhook traffic still flows through `router.py`. The only production mount — `mahavishnu/mcp/bootstrap.py:929` — sits inside `_register_a2a_routes_block` and is skipped because `a2a.enabled` is `false` (`settings/mahavishnu.yaml:568`). This plan's deliverable is `built`; the `wired` transition requires the receiver to be mounted independently of the A2A block.
 
 ## Trigger path (planned, not yet live)
 
@@ -102,19 +118,30 @@ Pre-existing test count summary:
 
 The plan's stated goal is to "close the durable-ingress gap," but as of this report's last update, production webhook traffic still arrives at `mahavishnu/webhooks/router.py` (`mahavishnu/webhooks/router.py` exposes OpenClaw-typed Pydantic surfaces for the per-endpoint sweep / workflow contracts and does NOT persist anything via the substrate). The `receiver.py` module built in this plan is a sibling leaf — its tests confirm validate-on-write + validate-on-read + round-trip semantics against a substrate-compat gate, but no inbound request from production has ever gone through it.
 
+**Corrected 2026-11-28:** the mount itself now exists —
+`mahavishnu/mcp/bootstrap.py:927-929` calls `mount_durable_webhooks(app)`
+from the A2A route-mount block — but the block returns early at
+`bootstrap.py:880-881` when `a2a.enabled` is false, and
+`settings/mahavishnu.yaml:567-568` sets `a2a.enabled: false`. So with
+the shipped configuration the durable receiver is still never mounted,
+and the gap this entry reports stands. The wiring work is to move the
+mount out of the A2A-gated block (or to enable A2A), not to write the
+receiver.
+
 In other words: the durable substrate writes never happen in production because `router.py` is still the live ingress. The plan delivers the durable receiver module but not the wiring that turns live inbound traffic into durable substrate writes.
 
 This gap was flagged by the Task 1 reviewer (see `task-1-fix-report.md`) and explicitly deferring it was the rationale for marking Task 1 review follow-ups as "Critical but deferrable to a future wiring pass."
 
 ## Next action
 
-Owner: mahavishnu core. Target: M-WEBHOOK-DURABLE-WIRED (follow-up plan) before this surface can transition out of `built`.
+Owner: mahavishnu core. No follow-up plan exists for this work — `M-WEBHOOK-DURABLE-WIRED` is a name this tracker invented and nothing in `docs/` carries it. The work below is the plan.
 
 1. **HIGH `producer-not-mounted-in-production`** — Thread the durable `receiver.py` into the live ingress path. Options:
    - **A.** Replace `router.py`'s per-endpoint handlers with a single dispatch to `receive_webhook` while preserving the OpenClaw-typed contracts (most invasive; preserves typed contracts downstream).
    - **B.** Add `receive_webhook` as an additional route alongside the existing `router.py` (low risk; surfaces both contracts; operators choose which to call).
    - **C.** Add a middleware wrapper in front of the FastAPI app that transparently mirrors every inbound `POST` to `receive_webhook` (lowest risk; transparent to existing callers; subtle caching semantics risk).
-     Default recommendation: **Option B** (sidecar route) for the first cut so operators can opt in to durable mode without taking on a typed-rewrite risk.
+   - **D.** Move the existing `mount_durable_webhooks(app)` call out of `_register_a2a_routes_block` (`mahavishnu/mcp/bootstrap.py:873-929`) so it is no longer gated on `a2a.enabled` (smallest diff; the mount already exists).
+     Default recommendation: **Option D** first (unblock the mount that is already written), then **Option B** (sidecar route) so operators can opt in to durable mode without taking on a typed-rewrite risk.
 2. **MEDIUM `cross-portfolio-consistency-drift`** — The `valid_payload` shape and substrate-compat pattern are now repeated across `tests/unit/test_decision_writer.py`, `tests/unit/approval/test_decision_writer.py`, `tests/unit/approval/test_list_history.py`, `tests/unit/workflow/test_outcome_writer.py`, and `tests/unit/webhooks/test_*`. A `tests/conftest.py` factory for substrate-compat fixture + canonical payload builders is overdue (cross-portfolio v1.1 candidate).
 3. **MEDIUM `missing-observability-counters`** — Producer uses `logger.info/warn` for v1 visibility; spec calls for `webhook_ingress_recorded_total{source}` and `webhook_replay_total{outcome}` counters. Switch to a metrics sink when one stabilizes.
 4. **Minor** — Promote the `webhook-ingress/{webhook_id}/` path prefix to a constant in `receiver.py` so the producer and consumer agree on it without string repetition (mirrors the approval-log follow-up).
@@ -146,7 +173,7 @@ Owner: mahavishnu core. Target: M-WEBHOOK-DURABLE-WIRED (follow-up plan) before 
 - Substrate-compat pattern: `mcp.schema` public re-exports (never `_base` / `_registry`)
 - Sibling precedent: `2026-08-10-m-workflow-outcome.md` and `2026-08-10-m-approval-log.md` (same validate-on-write + validate-on-read contract, same substrate-compat pattern)
 - Rollback: revert the 4 land commits; toggle `WEBHOOK_DURABLE_V1_ENABLED=false` for inline rollback without redeploy
-- **Open follow-up**: M-WEBHOOK-DURABLE-WIRED — Thread `receiver.py` into the live ingress path; replace `router.py` or add a sidecar route
+- **Open follow-up**: none filed — the `M-WEBHOOK-DURABLE-WIRED` plan name used by earlier revisions of this tracker does not exist anywhere in `docs/`. The outstanding work is "thread `receiver.py` into the live ingress path" (move the mount out of the A2A-gated block; replace `router.py` or add a sidecar route) and is described in § "Next action".
 
 ## Session-Buddy
 

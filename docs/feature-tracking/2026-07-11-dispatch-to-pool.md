@@ -1,10 +1,10 @@
 ---
 name: dispatch-to-pool
-status: deferred
+status: complete
 date: 2026-07-11
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 owner: mahavishnu core
-role: canonical
+role: superseded
 superseded_by: docs/plans/2026-10-30-task-workflow-backlink.md
 scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-to-workflow dispatch edge replaced it."
 ---
@@ -83,11 +83,20 @@ Plus integration: from an ultracode subagent, call `dispatch_to_pool(prompt="...
 
 ## Blocker
 
-None — implementation pending Phase 3 of `docs/plans/2026-07-11-ultracode-integration-wiring.md`.
+None — and none pending. The "implementation pending Phase 3 of
+`docs/plans/2026-07-11-ultracode-integration-wiring.md`" line that stood
+here was decided against a surface that no longer exists (see the
+2026-11-22 entry in §Decision). The `Trigger path`, `Integration point`
+and `End-to-end check` sections above are the original 2026-07-11
+proposal, retained as history; none of them describes live code.
 
 ## Next action
 
-Execute Phase 3, Tasks 3.1–3.7 of the source plan. Owner: mahavishnu core. Target: end of week 2026-07-18.
+None — this entry is closed. The `dispatch_to_pool` surface was removed
+rather than deferred, and its successor (the task→workflow dispatch edge,
+`docs/plans/2026-10-30-task-workflow-backlink.md`) is tracked there.
+Reopening this entry would mean re-adding the MCP tool, which the
+2026-11-22 decision explicitly declined.
 
 ## Related
 

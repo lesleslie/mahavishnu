@@ -38,6 +38,18 @@ The compound check (count AND coverage) guards against embedding a
 small but well-covered slice of the codebase that would not exercise
 the hierarchical properties the model is designed to capture.
 
+> **Corrected 2026-11-28 — the trigger is not on a schedule.** The
+> `Makefile:18` comment claims the check is "Wired into monthly CI",
+> but the recipe (`Makefile:19-21`) is a bare
+> `uv run python scripts/feature_eligibility.py` and the repository has
+> **no CI at all** (`.github/` holds only `FUNDING.yml`; there is no
+> `workflows/` directory, no `.gitlab-ci.yml`, no `.circleci/`, no
+> `.buildkite/`, no `azure-pipelines.yml`). Nothing runs this check
+> monthly, so the trigger is only evaluated when an operator runs
+> `make tier2-eligibility` by hand. See
+> `docs/feature-tracking/2026-09-10-tier2-math-deferred.md` § "Next
+> action".
+
 ## Activation criteria for the Tier 2 plan
 
 When the trigger fires, open `docs/plans/YYYY-MM-DD-tier2-hyperbolic-embeddings.md` with:

@@ -1,3 +1,14 @@
+---
+name: e2b-sandbox-worker
+status: complete
+date: 2026-07-27
+last_reviewed: 2026-11-28
+owner: mahavishnu
+role: historical
+superseded_by: docs/decisions/2026-09-24-legacy-worker-deprecation.md
+scope: "Historical record of the retired e2b-sandbox isolated-worker backend. The module was deleted 2026-09-25 per Plan v3 Phase 4.5b; shepherd_backend is the only live isolated-worker backend."
+---
+
 # E2B Sandbox Worker (tier-2 cloud microVM isolation) — **RETIRED 2026-09-25**
 
 > **This worker has been removed from the codebase.** `mahavishnu/workers/e2b_sandbox.py`

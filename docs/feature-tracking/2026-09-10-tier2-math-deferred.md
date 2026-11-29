@@ -2,9 +2,9 @@
 name: tier2-math-deferred
 status: deferred
 date: 2026-09-10
-last_reviewed: 2026-09-10
+last_reviewed: 2026-11-28
 owner: bodai-orchestrator
-role: deferred
+role: canonical
 ---
 
 # Feature: tier2-math-deferred
@@ -37,7 +37,17 @@ from
 - [x] Trigger path identified: `scripts/feature_eligibility.py` (REQ-007)
 - [x] Returns / state updates land in expected destination: `docs/followups/<trigger>.md` (status: `active` blocks exit-1)
 - [x] End-to-end smoke check documented: `make tier2-eligibility` (top-level Makefile, wired in Phase 9)
-- [x] Observability hook in place: monthly CI run via `make tier2-eligibility` is the recurring signal
+- [ ] **Observability hook in place: NO recurring signal.** The
+  `Makefile:18` comment still says "Wired into monthly CI", but the
+  recipe at `Makefile:19-21` is a bare
+  `uv run python scripts/feature_eligibility.py` with **no scheduler
+  behind it**. The repository has no CI: `.github/` contains only
+  `FUNDING.yml` (no `workflows/` directory), and there is no
+  `.gitlab-ci.yml`, `.circleci/`, `.buildkite/` or `azure-pipelines.yml`.
+  Nothing runs `make tier2-eligibility` on a recurring basis, so the
+  trigger that is supposed to flip the four deferred Tier-2 followups
+  (`docs/followups/2026-09-10-tier2-*.md`, all `status: active`) can
+  never fire on its own.
 - [x] Rollback signal defined: `--dry-run` flag for the script; `status: draft` flips a followup to non-blocking
 
 ## Built (yes/no)
@@ -46,10 +56,13 @@ yes (script + 4 followup docs + this tracking entry + Makefile target)
 
 ## Wired (yes/no)
 
-yes (script wired to monthly CI via `make tier2-eligibility`; the
-`feature_eligibility.py` script imports the trigger logic and is
-importable as a Python module — `tests/unit/test_feature_eligibility.py`
-exercises the trigger logic end-to-end)
+partially — the script and the `make tier2-eligibility` target exist and
+the `feature_eligibility.py` script imports the trigger logic and is
+importable as a Python module (`tests/unit/test_feature_eligibility.py`
+exercises the trigger logic end-to-end). But there is **no scheduler**
+that invokes it: the target is a manual command, not a recurring CI
+run. Wiring a monthly job (a `.github/workflows/` schedule, or any
+other cron) is the outstanding work.
 
 ## Trigger path
 
@@ -96,9 +109,19 @@ opens, this entry flips to `built` → `wired` → `adopted`.
 
 ## Next action
 
-Wait for the next monthly CI run of `make tier2-eligibility`. If
-any trigger fires, draft the corresponding Tier 2 plan (paths in
-the table above) and update this entry to `built`.
+Owner: bodai-orchestrator. Target: 2026-12-12.
+
+1. **Wire a scheduler.** Add a monthly CI job that runs
+   `make tier2-eligibility` (a `.github/workflows/` schedule, or an
+   equivalent cron). The repository currently has no CI at all, so
+   there is nothing to "wait for".
+2. Once a scheduler exists, run `make tier2-eligibility` monthly. If
+   any trigger fires, draft the corresponding Tier 2 plan (paths in
+   the table above) and update this entry to `built`.
+
+Until step 1 lands, the trigger is dormant: the four followups in
+`docs/followups/2026-09-10-tier2-*.md` stay `status: active` and no
+Tier 2 plan opens on its own.
 
 ## Related
 

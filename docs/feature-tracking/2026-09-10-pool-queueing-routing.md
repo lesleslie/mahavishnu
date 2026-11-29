@@ -2,7 +2,7 @@
 name: pool-queueing-routing
 status: adopted
 date: 2026-09-10
-last_reviewed: 2026-09-10
+last_reviewed: 2026-11-28
 owner: bodai-orchestrator
 role: canonical
 ---
@@ -22,47 +22,66 @@ Default `queueing_enabled: true` after Phase 3 validation passed
 on 2026-09-10. Phase 4 staged rollout playbook is in the
 "Staged rollout" section below.
 
+> **Corrected 2026-11-28.** This entry described the live re-ranking as
+> a `QueueingScorer` class. That class was **removed**
+> (`mahavishnu/pools/queueing/scorer.py:213` — "QueueingScorer class was
+> removed"; `tests/unit/pools/test_queueing_scorer.py:255` asserts
+> `not hasattr(queueing, "QueueingScorer")`). The production re-ranking
+> lives in `PoolManager._apply_queueing_penalty`
+> (`mahavishnu/pools/manager.py:1284`), which the queueing package's
+> own docstring names as the consumer of the M/M/c estimate. The
+> `QueueingScorer` references below are corrected to the live symbol.
+
 ## Wiring checklist
 
 - [x] Entry point registered (McpConfig + PoolConfig fields)
 - [x] Trigger path identified: `PoolManager.route_task` composes the
-  QueueingScorer between the fitness override and the GPU
-  category override
+  queueing re-rank (`PoolManager._apply_queueing_penalty`) between the
+  fitness override and the GPU category override
 - [x] Returns / state updates land in expected destination:
   `_mcp_state.persist_routing_decision` extended with
   `predicted_wait_s` and `effective_selector`
 - [x] End-to-end smoke check documented: `pytest tests/integration/pools/test_queueing_routing.py`
-- [x] Observability hook in place: OTel span
-  `mahavishnu.pool.routing_decision`, Prometheus counter
-  `mahavishnu_routing_decisions_total` (extended labels), new
-  histogram `mahavishnu.pool.queueing_prediction_error`,
-  debug log `mahavishnu.pool.queueing_warmup_pending`
+- [x] Observability hook in place: Prometheus counter
+  `mahavishnu_routing_decisions_total` (extended with the
+  `predicted_wait_bucket` and `effective_selector` labels —
+  allowlisted at `mahavishnu/observability/metrics.py:99-100`), and the
+  durable `routing_decision` record extended with `predicted_wait_s`,
+  `observed_wait_s` and `effective_selector`.
+  **Not present in code:** the OTel span `mahavishnu.pool.routing_decision`,
+  the histogram `mahavishnu.pool.queueing_prediction_error`, and the
+  `mahavishnu.pool.queueing_warmup_pending` debug log — no such
+  identifiers exist under `mahavishnu/`.
 - [x] Rollback signal defined: env-var
   `MAHAVISHNU_POOLS__QUEUEING_ENABLED=false` reverts to
   pre-Phase-2 behavior
 
 ## Built (yes/no)
 
-yes (Phase 1 + Phase 2 commits; the MmcQueue library and the
-QueueingScorer wrapper are merged).
+yes (Phase 1 + Phase 2 commits; the M/M/c `MmcQueue` library and the
+per-pool `QueueingObservationBuffer` are merged).
 
 ## Wired (yes/no)
 
-yes (Phase 2 commit; the scorer is invoked from
-`PoolManager.route_task` and the per-pool observation buffer is
+yes (Phase 2 commit; the re-ranking is invoked from
+`PoolManager.route_task` via `PoolManager._apply_queueing_penalty`
+(`mahavishnu/pools/manager.py:1157`) and the per-pool observation buffer is
 populated on every `route_task` call).
 
 ## Trigger path
 
-- Entry point: `PoolManager.route_task` (`mahavishnu/pools/manager.py:558`)
-- Composition order: `_apply_fitness_aware_routing` →
-  **`QueueingScorer.score`** → `_apply_gpu_category_override` →
-  `_persist_routing_decision` (with `predicted_wait_s` +
+- Entry point: `PoolManager.route_task` (`mahavishnu/pools/manager.py:910`)
+- Composition order: `_apply_fitness_aware_routing` (`:1063`) →
+  **`PoolManager._apply_queueing_penalty`** (`:1157`, defined at `:1284`) →
+  `_apply_gpu_category_override` (`:1166`) →
+  `_persist_routing_decision` (`:1213`, with `predicted_wait_s` +
   `effective_selector`)
 - Warmup: when `arrival_rate == 0` or
-  `len(buffer.arrivals) < min_observations`, the scorer logs
-  one `mahavishnu.pool.queueing_warmup_pending` debug line per
-  call and returns the inner selector's score unchanged.
+  `len(buffer.arrivals) < min_observations`, the re-rank has no fitted
+  model to compare against and leaves the inner selector's pick
+  unchanged. (No warmup debug line is emitted — the
+  `mahavishnu.pool.queueing_warmup_pending` log named in earlier
+  revisions of this entry does not exist in `mahavishnu/`.)
 
 ## Integration point
 
@@ -112,10 +131,10 @@ MAHAVISHNU_POOLS__QUEUEING_ENABLED=false mahavishnu mcp start
 - p95 prediction error stays < 50% (the spec's §1 success
   criterion for bursty/hyperexponential workloads).
 - Routing latency does NOT regress by more than 1ms p99
-  (the QueueingScorer is O(1) per pool candidate; the budget
-  catches any future regression in the buffer refit).
-- No errors from `mahavishnu.pool.queueing_warmup_pending` or
-  `mahavishnu.pool.routing_decision` span.
+  (the re-rank in `_apply_queueing_penalty` is O(1) per pool candidate;
+  the budget catches any future regression in the buffer refit).
+- No errors from the routing-decision persistence path
+  (`PoolManager._persist_routing_decision`).
 
 ### Per-environment opt-out template
 
