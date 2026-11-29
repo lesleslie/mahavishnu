@@ -185,6 +185,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | `active` | `canonical` | `decision` | `discover-tools-contract` | The `discover_tools` Contract Divergence |
+| [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | `active` | `canonical` | `decision` | `mcp-run-tool-callability` | The MCP Run-Tools Cannot Run Anything |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | `active` | `canonical` | `decision` | `pax-harness` | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
@@ -351,6 +352,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `active` | `canonical` |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
@@ -542,13 +544,14 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (81 entries)
+### `decision` (82 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
 | [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | The `discover_tools` Contract Divergence |
+| [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | The MCP Run-Tools Cannot Run Anything |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | 2026 11 22 fleet plan execution deferral |
@@ -630,7 +633,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (201 entries)
+### `plan` (202 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -642,10 +645,10 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 82 | 4 | 2 | 23 | **116** |
+| `canonical` | 5 | 84 | 4 | 2 | 23 | **118** |
 | `implementation` | 6 | 20 | 5 | 6 | 36 | **73** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 16 | **16** |
 
-| **Total** | **11** | **103** | **9** | **8** | **110** | **241** |
+| **Total** | **11** | **105** | **9** | **8** | **110** | **243** |
