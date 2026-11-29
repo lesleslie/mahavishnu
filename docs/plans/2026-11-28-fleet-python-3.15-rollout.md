@@ -1,29 +1,35 @@
 ---
 status: active
-role: umbrella
+role: implementation
 kind: plan
-date: 2026-11-28
-last_reviewed: 2026-11-28
+date: 2026-11-29
+last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
 topic: dependency-management
-title: "Fleet-wide Python 3.15 rollout — 37 repos, venv rebuilds, dependency sweep"
+title: "Fleet-wide Python 3.15 rollout -- 37 repos, the six-core dependency-aware sequence, venv rebuilds, dependency sweep"
 related_plans:
-  - docs/plans/2026-11-22-python-315-migration.md
+  - docs/adr/016-phase-4-streaming-tar-evolution.md
   - docs/plans/2026-11-22-fleet-green-baseline-repair.md
 requirements:
   - id: REQ-FLEETPY315-001
     title: "Every fleet repo declares requires-python >= 3.15 and pins .python-version 3.15"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-FLEETPY315-002
     title: "Every fleet repo's tool-config targets Python 3.15"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-FLEETPY315-003
     title: "Every fleet repo's venv is rebuilt on CPython 3.15 and reports 3.15"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-FLEETPY315-004
     title: "Every fleet dependency resolves a CPython 3.15 distribution"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-FLEETPY315-005
     title: "Every fleet repo's suite is green on 3.15"
+    implementation_repo: oneiric, akosha, crackerjack, mcp-common, mahavishnu, session-buddy
   - id: REQ-FLEETPY315-006
     title: "Every launchd-managed MCP server runs on the rebuilt 3.15 venv and reports healthy"
+    implementation_repo: mahavishnu
 ---
 
 # Fleet-wide Python 3.15 rollout
@@ -65,11 +71,11 @@ passes in every repo, and `mcp-ctl health` is green for every server.
 - **The six streaming-tar evolution candidates.** Gated on Phase 3
   monitoring telemetry, per ADR 016.
 - **Python 3.16.** 3.16.0a2 is in alpha.
-- **Re-doing the six core repos' suite migration.** That belongs to
-  `docs/plans/2026-11-22-python-315-migration.md`, which owns the
-  dependency-aware sequence and the `zstandard` decision. This plan owns the
-  cross-cutting sweep that applies to all 37 repos, and the core plan's six
-  repos are included in it.
+- **Re-doing the six core repos' suite migration.** That belongs to this
+  plan now: `docs/plans/2026-11-22-python-315-migration.md` was folded into
+  this one on 2026-11-29, and its dependency-aware sequence and its
+  `zstandard` decision are §4.13 and Phase 3 here. The six core repos are
+  the first six in the fleet-wide sweep, and the sweep applies to all 37.
 
 ## 4. Current Findings
 
@@ -94,17 +100,28 @@ The working scope is therefore **37 repos**: 34 manifest-active plus the
 included because they ship MCP servers the fleet operates, and
 `bodai-plugins` is still on `requires-python = ">=3.13"`.
 
-### 4.2 The six core repos already have a plan; this one is the umbrella
+### 4.2 The six core repos' plan is this plan
 
-`docs/plans/2026-11-22-python-315-migration.md` (status `active`) owns the
-six-repo dependency-aware sequence — mcp-common → oneiric → session-buddy →
-akosha → crackerjack — plus the `zstandard` build-strategy decision. Its
-requirement namespace is `REQ-PY315-001..004`.
+`docs/plans/2026-11-22-python-315-migration.md` owned the six-repo
+dependency-aware sequence — mcp-common → oneiric → session-buddy → akosha →
+crackerjack → **mahavishnu** — plus the `zstandard` build-strategy
+decision. It was folded into this plan on 2026-11-29 and deleted; its
+requirement ids were re-stamped into the `REQ-FLEETPY315-*` namespace here.
 
-This plan does **not** duplicate it. It uses the namespace
-`REQ-FLEETPY315-001..006` and owns what the core plan does not: the 32
-repos outside the core six, the explicit venv rebuild, the fleet-wide
-dependency-pin sweep, and the launchd restart.
+The re-stamp is **not positional**, and the reason is worth stating:
+`REQ-PY315-003` (the `zstandard` build strategy) became
+`REQ-FLEETPY315-004` ("every fleet dependency resolves a CPython 3.15
+distribution"), because `REQ-FLEETPY315-003` already meant "every fleet
+repo's venv is rebuilt on CPython 3.15". Likewise `REQ-PY315-004` (the
+green-suite gate) became `REQ-FLEETPY315-005`, because
+`REQ-FLEETPY315-004` already meant the dependency distribution. A
+positional rename would have silently overwritten two requirements with
+different ones.
+
+This plan now owns everything: the 31 repos outside the core six, the
+explicit venv rebuild, the fleet-wide dependency-pin sweep, the launchd
+restart, **and** the six-core dependency-aware sequence and the
+`zstandard` decision.
 
 ### 4.3 Every locked dependency resolves on a real 3.15 interpreter
 
@@ -137,7 +154,7 @@ Zero resolution errors. The full locked set across the six core repos —
 
 | Package | Locked version | Repos locking it | 3.15 story |
 |---|---|---|---|
-| `msgspec` | 0.21.1 | 15 repos | **0.22.0 ships cp315.** Mahavishnu's `msgspec>=0.21.1,<0.22` cap was the only thing holding it back — lifted 2026-11-28. |
+| `msgspec` | 0.21.1 | 15 repos | **0.22.0 ships cp315.** Mahavishnu's `msgspec>=0.21.1,<0.22` cap is the only thing holding it back — **and the cap is still there** (`pyproject.toml:81`, unchanged since `f103bcc40`, 2026-07-15). |
 | `PyYAML` | 6.0.3 | 21 repos | **6.0.4 ships cp315.** Mahavishnu already locked it. |
 | `tree-sitter` | 0.26.1 | 3 repos | **0.27.0 ships cp315.** |
 | `zstandard` | 0.25.0 | 15 repos | **No newer release has cp315.** Sdist builds on 3.15; source is clean of 3.15's removed C APIs. Optional group in both repos that use it. |
@@ -211,9 +228,13 @@ Every MCP server is launched by launchd from an absolute path into the
 repo's venv:
 
 ```
-/Users/les/Projects/mahavishnu/.venv/bin/python
-cd /Users/les/Projects/penpot-api-mcp && exec .venv/bin/python -m penpot_api_mcp start --force
+mahavishnu/.venv/bin/python
+cd penpot-api-mcp && exec .venv/bin/python -m penpot_api_mcp start --force
 ```
+
+The paths are rendered root-relative, the form
+`scripts/bodai_paths.py:render_repo_path` publishes: mahavishnu is a
+public repository, so no tracked file may name an absolute home path.
 
 **22 plists** are active under `~/Library/LaunchAgents/com.mcp.*.plist`,
 managed by `mcp-ctl` (`generate` / `load` / `unload` / `install` /
@@ -242,6 +263,106 @@ The October blocker — Homebrew's `python@3.15` failing to import
 `setuptools 84.2.1`, `setuptools.build_meta` imports cleanly, `pip 26.2.2`.
 This matters because the five source-build packages in §4.4 need a working
 PEP 517 backend.
+
+### 4.9 The trigger is half-fired, and the half that fired is measured
+
+ADR 016's trigger reads: *"When 3.15.0 final releases AND all tracked deps
+have 3.15 wheels."* Measured on 2026-11-22:
+
+| Trigger half | State | Evidence |
+|---|---|---|
+| 3.15.0 final releases | **fired** | 3.15.2 installed at `/usr/local/bin/python3.15`; 3.16.0a2 in alpha |
+| all tracked deps have 3.15 wheels | **partly fired** | 5 of 6 tracked deps resolve cp315 wheels; `zstandard` does not |
+
+The wheel test is `uv pip install --dry-run --python-version 3.15 --only-binary :all:` — `--only-binary` is what makes it discriminating.
+Without it, uv happily falls back to an sdist and the check passes whether
+or not a wheel exists.
+
+| Dependency | cp315 wheel | Repos that depend on it |
+|---|---|---|
+| `llama-index-core` | yes | mahavishnu |
+| `pydantic-ai-slim` | yes | mahavishnu (optional `ai` group) |
+| `selectolax` | yes | mahavishnu (optional `content-ingest` group) |
+| `pydantic-core` | yes | fleet-wide |
+| `httpx` | yes | fleet-wide |
+| **`zstandard` 0.25.0** | **no** — cp39–cp314 only | **mahavishnu, oneiric** |
+
+### 4.10 `zstandard` is a wheel gap, not a compatibility gap
+
+`zstandard` 0.25.0 publishes wheels for cp39 through cp314 and no cp315
+wheel. Its **sdist resolves and builds on cp315** — the same
+`uv pip install --python-version 3.15` that fails under `--only-binary :all:` succeeds without it.
+
+So the migration is not blocked by an incompatibility. It is blocked by a
+packaging choice: either the upstream wheel arrives, or the fleet builds
+one C extension from source.
+
+`zstandard` is the compression library under the Phase 3 streaming
+`tar.zst` pipeline (52 files in mahavishnu reference the streaming stack;
+3 in oneiric). It is the only C extension in the fleet without a 3.15
+wheel, so it is the only one that forces the decision — and Phase 3 now
+carries five such packages, not one.
+
+### 4.11 Four repos are unaffected by the wheel question
+
+`mcp-common`, `session-buddy`, `akosha` and `crackerjack` do not depend on
+`zstandard` at all (0 references in each `pyproject.toml` and 0 files
+matching the streaming stack). Only `oneiric` and `mahavishnu` carry the
+question — and `oneiric` comes second in the sequence, `mahavishnu` last.
+
+**Four of the six repos can move on 3.15 today.**
+
+### 4.12 The ADR's sequence is off by one
+
+ADR 016 lists **seven** PRs, with a separate step for "oneiric (curator
+substrate)". There is no curator repo — the curator substrate was folded
+into `oneiric`. `BODAI_UPGRADE_WATCH.md` lists six. The six-repo sequence
+in §4.13 is the correct one.
+
+### 4.13 The six core repos are one sequence, not six
+
+The six core repos move as **one dependency-aware sequence**, and the
+order is not a preference:
+
+- **`mcp-common` is the leaf.** Every other repo depends on it
+  transitively, so it moves first and everything else builds on it.
+- **`oneiric` second** — it is where the `zstandard` wheel question lands.
+- **`session-buddy` and `akosha` after oneiric**, for the same reason.
+- **`crackerjack` and `mahavishnu` come last**, because they consume the
+  whole fleet.
+
+The sequence must not be reordered, and the green-suite gate holds
+between repos: each repo's suite is green on 3.15 before the next repo
+starts. Phase 1 can start immediately — the pre-flight and the first
+repo's migration are independent.
+
+### 4.14 The tool-config pins have moved since ADR 016 was written
+
+ADR 016's sweep list names four pins. Measured across the six core repos
+on 2026-11-22:
+
+| Pin | mahavishnu | oneiric | session-buddy | akosha | crackerjack | mcp-common |
+|---|---|---|---|---|---|---|
+| Ruff `target-version` | `py314` | `py314` | `py314` | `py314` | `py314` | `py314` |
+| Pyright `pythonVersion` | `3.14` | — | `3.14` | `3.14` | `3.14` | `3.14` |
+| Refurb `python_version` | — | — | `3.14` | `3.14` | `3.14` | `3.14` |
+| `Programming Language :: Python` classifier | **absent** | **absent** | `3.14` | **absent** | `3.14` | `3.14` |
+
+Three things follow, and each one is a place where following ADR 016
+literally would fail:
+
+- **There is no `mypy` pin.** None of the six repos has a `[tool.mypy]`
+  block; all six type-check with `ty` (`[tool.ty]`), which reads the
+  target version from the interpreter it runs under. ADR 016's "mypy
+  `python_version = 3.15`" line names a key that does not exist.
+- **Oneiric has no `[tool.pyright]` block** — only Ruff's `target-version`.
+  Phase 2 does not add one; that is a separate decision.
+- **Three repos have no `Programming Language :: Python` classifier at
+  all.** The classifier has to be *added* there, not bumped.
+
+`ty` is the reason the mypy line went away: it does not need a pin, which
+means the 3.15 sweep for the type checker is "run it on 3.15" rather than
+"change a key".
 
 ## 5. Requirements
 
@@ -287,6 +408,7 @@ already-red repos marked.
 - **Rollback signal**: not applicable — this phase writes a record, it
   changes no code.
 - **Observability added**: none new. The upgrade watch *is* the record.
+- **Fulfils**: `REQ-FLEETPY315-005`.
 
 ### Phase 1: Dependency pins — the wheel-backed three
 
@@ -295,8 +417,13 @@ migration never depends on a local compiler for routine packages.
 
 **Tasks:**
 
-1. `msgspec` — mahavishnu's cap was lifted on 2026-11-28; the other 15
-   repos that lock 0.21.1 need `uv lock --upgrade-package msgspec`.
+1. `msgspec` — **mahavishnu's cap is still in place**: `pyproject.toml:81`
+   reads `"msgspec>=0.21.1,<0.22"` and `uv.lock` pins the same bound,
+   unchanged since commit `f103bcc40` (2026-07-15). The cap has to be
+   lifted *here*; until it is, `uv lock --upgrade-package msgspec` cannot
+   cross the `<0.22` bound and this task is unreachable. The other 15 repos
+   that lock 0.21.1 need `uv lock --upgrade-package msgspec` once the cap
+   is gone.
 2. `PyYAML` — the 21 repos locking 6.0.3 need 6.0.4.
 3. `tree-sitter` — the 3 repos locking 0.26.1 need 0.27.0.
 4. Verify with the discriminating pair (§7): the `--only-binary :all:`
@@ -316,6 +443,7 @@ cp315 wheel; `uv lock --check` passes in all 37 repos.
   names the package that still lacks a wheel.
 - **Observability added**: the resolved wheel filename in the uv install
   log — a `cp315-` filename is the proof that no source build happened.
+- **Fulfils**: `REQ-FLEETPY315-004`.
 
 ### Phase 2: Interpreter pin and venv rebuild
 
@@ -351,6 +479,7 @@ cp315 wheel; `uv lock --check` passes in all 37 repos.
 - **Rollback signal**: the version one-liner printing anything but `(3, 15)`, or a leftover `cp314` wheel in the install set — both visible in the same two commands.
 - **Observability added**: none new. The interpreter version is
   self-evident, and `uv sync` already prints the resolved interpreter path.
+- **Fulfils**: `REQ-FLEETPY315-001, REQ-FLEETPY315-003`.
 
 ### Phase 3: The two source-build holdouts, and the three sdist-only packages
 
@@ -393,6 +522,7 @@ recorded, working build strategy.
   `bundle_integrity_failure_total`) already carries the signal, and
   `bundle_integrity_failure_total` climbing above zero is the fleet-wide
   rollback trigger.
+- **Fulfils**: `REQ-FLEETPY315-004`.
 
 ### Phase 4: Tool-config sweep and per-repo suite verification
 
@@ -407,8 +537,13 @@ recorded, working build strategy.
    21 repos that have none, bumped in the 17 that have `3.14`.
 2. Fix `fastblocks`, which is still on `py313` / `3.13`.
 3. Run each repo's suite on 3.15. Green required, repo by repo.
-4. For the six core repos, this phase defers to
-   `docs/plans/2026-11-22-python-315-migration.md`'s Phase 1–6, which own
+4. For the six core repos, this phase follows the dependency-aware
+   sequence in §4.13 rather than sweeping them in parallel. `mcp-common`
+   is the leaf and moves first; `oneiric` carries the `zstandard` wheel
+   question and moves second; `crackerjack` and `mahavishnu` come last
+   because they consume the whole fleet. The green-suite gate holds
+   between repos. (This sequence was `docs/plans/2026-11-22-python-315-migration.md`'s
+   Phase 1–6, folded into this plan on 2026-11-29.) The remaining
    the dependency-aware sequence and the per-repo soak. The sweep in (1)
    applies to them here; the suite evidence comes from there.
 5. `crackerjack run` in `crackerjack` and `mahavishnu` — the fleet's own
@@ -427,6 +562,7 @@ zero in the two repos that run it.
 - **Rollback signal**: a suite that is green on 3.14 and red on 3.15 — the failing test names the incompatibility.
 - **Observability added**: none new. Crackerjack's own report is the
   signal, and it is the fleet's merge gate.
+- **Fulfils**: `REQ-FLEETPY315-002, REQ-FLEETPY315-005`.
 
 ### Phase 5: Restart the MCP servers onto the rebuilt venvs
 
@@ -460,6 +596,7 @@ interpreter, with no new failure against the Phase 0 baseline.
   Phase 0 baseline — visible as a non-zero exit from `mcp-ctl health` naming the server.
 - **Observability added**: none new. The health feed already reports
   per-server state; this phase changes which interpreter answers it.
+- **Fulfils**: `REQ-FLEETPY315-006`.
 
 ### Phase 6: Publish and roll the fleet's own packages
 
@@ -488,6 +625,7 @@ into a fresh 3.15 venv from PyPI.
 - **Rollback signal**: a consumer install failing with a `requires-python` mismatch, naming the consumer's interpreter version — visible in that consumer's resolver error.
 - **Observability added**: none new. The publish pipeline already records
   release metadata.
+- **Fulfils**: `REQ-FLEETPY315-001`.
 
 ### Phase 7: Close the record
 
@@ -512,6 +650,7 @@ migration does not re-measure what this one measured.
 - **Demonstrable by**: the upgrade watch's weekly checklist showing every repo's interpreter as 3.15.
 - **Rollback signal**: not applicable — a record, not a behaviour.
 - **Observability added**: none new.
+- **Fulfils**: `REQ-FLEETPY315-001, REQ-FLEETPY315-002, REQ-FLEETPY315-003, REQ-FLEETPY315-004, REQ-FLEETPY315-005, REQ-FLEETPY315-006`.
 
 ## 7. Required Code Changes
 
@@ -527,7 +666,7 @@ Per repo, for all 37:
 
 Fleet-wide:
 
-- [ ] `mahavishnu/pyproject.toml` — the `msgspec` upper cap (lifted
+- [ ] `mahavishnu/pyproject.toml` — the `msgspec` upper cap (**still present**; lift it
   2026-11-28, already in the tree)
 - [ ] `BODAI_UPGRADE_WATCH.md` — per-repo outcomes
 - [ ] `docs/adr/016-phase-4-streaming-tar-evolution.md` — Phase 4 row
@@ -559,7 +698,7 @@ Fleet-wide:
 | A repo's suite is red for an unrelated reason (network, service) | medium | Phase 0 records the 3.14 baseline. A failure that reproduces on 3.14 is not a migration failure. |
 | The launchd `load -w` race fires during the restart | medium | Retry the load once; the `EIO` race is known on this machine. |
 | A peer's uncommitted work in `uv.lock` or `PLAN_INDEX.md` gets swept into a commit | medium | Commit with explicit pathspecs, never a bare `git commit`. `uv.lock` and `PLAN_INDEX.md` are owned by another session's in-flight work in this repo as of 2026-11-28. |
-| The upgrade-watch tracker loses its tracked home | **high — already true** | As of 2026-11-28 a concurrent session has deleted the tracked `BODAI_UPGRADE_WATCH.md` and `BODAI_REPO_REGISTRY.md` from the repo root and relocated them under `docs/archive/reports/`, which `.gitignore` line 224 (`reports/`) ignores. The replacements will never be committed, so a commit of that migration **removes both files from the repository**. Phase 7 needs the tracker at a tracked path — either the repo root, or `docs/archive/reports/` with a `.gitignore` negation. Resolve this before Phase 7 records anything in it. |
+| The upgrade-watch tracker loses its tracked home | **medium — not yet true** | The tracked `BODAI_UPGRADE_WATCH.md` is **at the repo root and tracked today** (`git ls-files` confirms it); the copy under `docs/archive/reports/` is an **untracked duplicate**, and `docs/archive/reports/` has 0 tracked files (`.gitignore` line 224 ignores `reports/`). The hazard is therefore the duplicate, not the root file: a commit that moves the root file into `docs/archive/reports/` would **remove it from the repository**, because nothing there is tracked. Phase 7 needs the tracker at a tracked path — either the repo root, or `docs/archive/reports/` with a `.gitignore` negation. Resolve this before Phase 7 records anything in it. |
 
 ## 10. Decision Rule
 
@@ -589,10 +728,36 @@ consumers, and it needs the operator's explicit go.
 dependency-pin work in Phase 1 is worth doing even if nothing else
 happens: it is the part that makes the migration cheap later.
 
+**The six core repos move as one sequence, not six.** `mcp-common` is the
+leaf and moves first; `oneiric` carries the `zstandard` wheel question and
+moves second; `crackerjack` and `mahavishnu` come last because they consume
+the whole fleet. The order is not a preference and the sequence must not be
+reordered — see §4.13.
+
+**The green-suite gate holds between repos.** Each repo's suite is green on
+3.15 before the next repo starts (`REQ-FLEETPY315-005`). A red suite that
+reproduces on 3.14 is not a migration failure; a red suite that does not is
+the repo's gate.
+
+**The `zstandard` strategy is recorded before it is implemented.** The
+requirement is that the strategy is *recorded and workable*, not that a
+particular strategy is chosen — so the requirement id belongs on the
+decision, not on the code. **A third option is worth measuring** before the
+other two are dismissed: keep the *streaming tar* path on 3.14 while the
+rest of the repo moves to 3.15. `zstandard` is used in 52 files in
+mahavishnu, so this is not cheap — measure the real surface before
+dismissing it.
+
+**The ADR's monitoring window is 7 days.** After the merge that carries the
+streaming-tar change, Phase 4 is not declared complete until 7 days have
+passed. `bundle_integrity_failure_total` is the metric to watch.
+
 ## References
 
 - `docs/plans/2026-11-22-python-315-migration.md` — the six-core-repo
-  sequence and the `zstandard` decision this plan umbrellas
+  sequence and the `zstandard` decision, **folded into this plan on
+  2026-11-29** and deleted; its requirement ids were re-stamped into
+  `REQ-FLEETPY315-*`
 - `docs/adr/016-phase-4-streaming-tar-evolution.md` — the decision that
   starts the migration
 - `BODAI_UPGRADE_WATCH.md` — the standing readiness

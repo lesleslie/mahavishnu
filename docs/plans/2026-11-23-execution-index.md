@@ -188,7 +188,7 @@ Every figure below was measured on 2026-11-23.
 | `blocks_on` is thin substrate: 11 documents, 13 entries, and one target already missing (`docs/decisions/tool-description-rubric.md` → `docs/plans/2026-09-26-tool-surface-quality.md`). | corpus scan; `scripts/verify_plan_blocks.py` |
 | `blocked_by` is **not** a frontmatter key anywhere. Only `blocks_on` exists. | corpus scan |
 | 27 live plans are `active` or `partial` (18 active, 9 partial). Frontmatter keys actually used by them: `status` 27, `role` 27, `date` 27, `last_reviewed` 27, `superseded_by` 27, `topic` 27, `title` 26, `kind` 25, `requirements` 20, `blocks_on` 14, `related_plans` 11, `related` 3, `replaces` 2. | corpus scan of `docs/plans/*.md` |
-| `requirements:` is a list of `{id, title}` with an optional `implementation_repo`. | `docs/plans/2026-11-22-python-315-migration.md:12-15` |
+| `requirements:` is a list of `{id, title}` with an optional `implementation_repo`. | `docs/plans/2026-11-28-fleet-python-3.15-rollout.md:14-31` |
 | The corpus uses a **second** status vocabulary — 17 documents carry `wired` / `built` / `adopted` / `deferred` — and one carries the literal unfilled placeholder `status: <built|wired|adopted>`. | corpus scan; `mahavishnu/plan_index/record.py:32` |
 | 281 of 868 markdown files under `docs/` carry no frontmatter at all and are invisible to any index. | corpus scan |
 | 94 documents are `status: active`, including canonical decisions — because `active` means "approved and in current use; being executed **or applied as policy**". A status-only filter admits policy as work. | `docs/schemas/document-frontmatter-v1.md:16` |
@@ -1152,7 +1152,7 @@ def _related_plans_from_frontmatter(fm: dict[str, Any]) -> list[str]: ...
 **Invariants:**
 
 - A requirement entry without a non-empty `id` is **dropped**, not carried: a requirement without an id cannot be traced, and `scripts/audit_requirements.py` would report it either way.
-- `title` and `implementation_repo` are kept only when present and non-empty after stripping. The plan's own example is `docs/plans/2026-11-22-python-315-migration.md:12-15`.
+- `title` and `implementation_repo` are kept only when present and non-empty after stripping. The plan's own example is `docs/plans/2026-11-28-fleet-python-3.15-rollout.md:14-31`.
 - `related_plans` keeps only non-empty strings, stripped.
 - A `requirements:` or `related_plans:` value that is not a list yields `[]`, never an exception.
 - `RequirementDict` is imported under `TYPE_CHECKING` only.

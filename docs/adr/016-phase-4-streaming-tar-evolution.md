@@ -40,7 +40,7 @@ The one gap is `zstandard` — the compression library the Phase 3 streaming
 compiler in CI for that one package, or it waits for an upstream wheel.
 
 The Phase 4 execution plan is
-`docs/plans/2026-11-22-python-315-migration.md`.
+`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`.
 
 Phase 4 has two parallel tracks:
 
@@ -225,7 +225,7 @@ If Phase 3 7-day monitoring surfaces any of:
   repos still on py313" hygiene gap (§ Context — closed by the 2026-08-24
   sweep), and the `mypy` line in the tool-config sweep list (no core repo
   has a `[tool.mypy]` block any more). Phase 4 plan:
-  `docs/plans/2026-11-22-python-315-migration.md`.
+  `docs/plans/2026-11-28-fleet-python-3.15-rollout.md`.
 - Phase 4 trigger: see BODAI_UPGRADE_WATCH.md.
 
 ## References

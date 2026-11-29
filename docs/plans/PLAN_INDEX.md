@@ -357,9 +357,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
+| [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-29 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
-| [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
 | [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
@@ -379,7 +379,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
 | [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
-| [`docs/plans/2026-11-22-python-315-migration.md`](2026-11-22-python-315-migration.md) | 2026-11-22 | `active` | `implementation` |  | `dependency-management` | Python 3.15 migration |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
@@ -638,7 +637,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (203 entries)
+### `plan` (202 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -652,8 +651,8 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 74 | 5 | 2 | 25 | **111** |
 | `implementation` | 5 | 16 | 6 | 6 | 36 | **69** |
-| `umbrella` | · | 1 | · | · | 1 | **2** |
+| `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 36 | **36** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **91** | **12** | **8** | **125** | **246** |
+| **Total** | **10** | **90** | **12** | **8** | **125** | **245** |

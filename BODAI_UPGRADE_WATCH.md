@@ -34,7 +34,7 @@ When 3.15.0 final releases AND all tracked deps have 3.15 wheels:
 > dependency **except `zstandard`**, which has no cp315 wheel. Phase 4 can
 > start at `mcp-common` — the leaf, which does not depend on `zstandard` —
 > while the `zstandard` question is settled for the oneiric PR.
-> Execution plan: `docs/plans/2026-11-22-python-315-migration.md`.
+> Execution plan: `docs/plans/2026-11-28-fleet-python-3.15-rollout.md`.
 >
 > The sequence is **6 PRs, not 7**. ADR 016 lists a separate "oneiric
 > (curator substrate)" step; there is no curator repo — the curator
@@ -87,4 +87,4 @@ Per Bodai pre-1.0 policy: merge directly to `main`, no PRs. Branch + squash/ff-m
   ADR 016 accepted; its `blocks_on` blocker (ADR 015) is `complete`.
   All six core repos still pin `.python-version = 3.14` and
   `requires-python = ">=3.14"`. Phase 4 plan filed:
-  `docs/plans/2026-11-22-python-315-migration.md`.
+  `docs/plans/2026-11-28-fleet-python-3.15-rollout.md`.

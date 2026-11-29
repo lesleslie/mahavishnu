@@ -290,14 +290,14 @@ five states above, and the two documents travel together.
 ```yaml
 plan_id: 7f3c…            # repo-scoped sha256, NOT a path slug
 repo: mahavishnu
-path: docs/plans/2026-11-22-python-315-migration.md
+path: docs/plans/2026-11-28-fleet-python-3.15-rollout.md
 status: active
 recommended_order: 1
 bundle_id: py315-fleet-upgrade
 execution_surface: pool    # from the live registry, not an invented enum
 confidence: 0.86
 confidence_basis: rule      # rule | model | mixed
-reason: "Blocked only by REQ-PY315-002, which is satisfied; shares the
+reason: "Blocked only by REQ-FLEETPY315-002, which is satisfied; shares the
           wheel-availability dependency with one sibling plan."
 signals:
   verified: [blocks_on, requirements, repo]
@@ -310,7 +310,7 @@ do_not_auto_route: true    # advisory-only in v1, so this is a hint, not a gate
 ```yaml
 bundle_id: py315-fleet-upgrade
 purpose: "Align the Python 3.15 migration with the requirement-stamping cleanup"
-plans: [2026-11-22-python-315-migration, 2026-11-22-cross-repo-requirement-stamping]
+plans: [2026-11-28-fleet-python-3.15-rollout, 2026-11-22-cross-repo-requirement-stamping]
 shared_reasons:            # each names its provenance
   - {reason: "same sibling repositories", provenance: verified}
   - {reason: "same validation target", provenance: verified}
