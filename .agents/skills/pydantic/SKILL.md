@@ -40,9 +40,9 @@ Pydantic coerces compatible input: the ISO date string `'1970-01-01'` is parsed 
 The `Field()` function is used to provide metadata and constraints.
 You need to distinguish two types of metadata:
 
-* *field specific* metadata: metadata such as `deprecated` and `alias`, that only
+- *field specific* metadata: metadata such as `deprecated` and `alias`, that only
   have meaning when attached to a field.
-* *type specific* metadata: this includes constraints such as `gt`, `max_length`,
+- *type specific* metadata: this includes constraints such as `gt`, `max_length`,
   and also metadata that affects the JSON Schema (e.g. `description`, `title`).
 
 Model fields are declared with `Field()` using the assignment form:
@@ -69,29 +69,30 @@ class Model(BaseModel):
 
 The annotated pattern has some advantages:
 
-* Using the `f: <type> = Field()` form (no default) can be confusing and might trick users into thinking `f`
+- Using the `f: <type> = Field()` form (no default) can be confusing and might trick users into thinking `f`
   has a default value, while in reality the field is still required.
-* You can provide an arbitrary amount of metadata elements for a field. As shown in the example above,
+- You can provide an arbitrary amount of metadata elements for a field. As shown in the example above,
   the `Field()` function only supports a limited set of constraints/metadata,
   and you may have to use different Pydantic utilities such as `WithJsonSchema`
   in some cases.
 
 But note that:
 
-* You should use the assignment form for metadata that has a meaning for static type checkers. This includes: `alias`, `default` and `default_factory`.
-* *field specific* metadata can only be used on the "top-level" type. A common pitfall
+- You should use the assignment form for metadata that has a meaning for static type checkers. This includes: `alias`, `default` and `default_factory`.
+
+- *field specific* metadata can only be used on the "top-level" type. A common pitfall
   is to do the following:
 
-    ```python
-    from typing import Annotated
+  ```python
+  from typing import Annotated
 
-    from pydantic import BaseModel, Field
+  from pydantic import BaseModel, Field
 
 
-    class Model(BaseModel):
-        field_bad: Annotated[int, Field(deprecated=True)] | None = None
-        field_ok: Annotated[int | None, Field(deprecated=True)] = None
-    ```
+  class Model(BaseModel):
+      field_bad: Annotated[int, Field(deprecated=True)] | None = None
+      field_ok: Annotated[int | None, Field(deprecated=True)] = None
+  ```
 
   *field specific* metadata should apply to the whole union in this example.
 
@@ -183,8 +184,8 @@ applies to collection types: `list[str]` also accepts tuples, sets etc.
 
 This is why you should avoid:
 
-* using unions such as `int | str`, if your goal is to coerce the `str` to an `int` via a validator.
-* using abstract collections such as `collections.abc.Sequence`, if your goal is to accept both lists and tuples.
+- using unions such as `int | str`, if your goal is to coerce the `str` to an `int` via a validator.
+- using abstract collections such as `collections.abc.Sequence`, if your goal is to accept both lists and tuples.
   Using these abstract collections is inefficient.
 
 In the general case, unions are best avoided because every use of the field will need to check for each type before
@@ -308,5 +309,5 @@ m: Main[Sub1] = Main[Sub1](model={'base_field': 1, 'sub1_field': 'test'})  # Wil
 ```
 
 If neither discriminated unions nor generics fit, [polymorphic serialization](https://pydantic.dev/docs/validation/latest/concepts/serialization/#polymorphic-serialization) (in Pydantic >=2.13)
-or [*serialize as any*](https://pydantic.dev/docs/validation/latest/concepts/serialization/#serializing-as-any) (in Pydantic <2.13)
+or [*serialize as any*](https://pydantic.dev/docs/validation/latest/concepts/serialization/#serializing-as-any) (in Pydantic \<2.13)
 can be used as a last resort.

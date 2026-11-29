@@ -204,7 +204,7 @@ Parameters: `denied_commands` (default `rm`, `rmdir`, `mkfs`, `dd`, `format`, `s
 `denied_env_patterns`.
 
 - `ValueError` for: both `allowed_commands` and non-empty `denied_commands`; `max_file_bytes` with
-  `persist_cwd=True` or `tools=['shell']`; `tools=['shell']` with `default_timeout` outside (0, 270].
+  `persist_cwd=True` or `tools=['shell']`; `tools=['shell']` with `default_timeout` outside (0, 270\].
 - Only the first token is checked: `python`, `git`, `make`, `uv` can spawn anything.
 - `denied_env_patterns` does **not** filter `LocalWorkspace(env=)`.
 - Background commands **outlive the run**; a later run on the same workspace can check or stop them.
@@ -301,8 +301,7 @@ async def end_conversation(conv: Conversation) -> None:  # or on a TTL sweep
   `ModalSandboxBackend(working_dir=...)` (or E2B/Sprites), use `Workspace(backend)` (`write_text`,
   `run([...], timeout=300)`), pass `workspace=backend`, destroy `backend.ref` in `finally`; a Sprites
   backend you build needs `await backend.aclose()`.
-- Idempotent per-turn setup goes in a `@hooks.on.before_run` hook: `await ctx.workspace.run('test -d
-  repo/.git || git clone <url> repo', shell=True, timeout=300)`. Clone into a subdirectory: `shell`,
+- Idempotent per-turn setup goes in a `@hooks.on.before_run` hook: `await ctx.workspace.run('test -d repo/.git || git clone <url> repo', shell=True, timeout=300)`. Clone into a subdirectory: `shell`,
   background commands, and output spills create `.pydantic-ai-harness/` in the working directory, so
   `git clone <url> .` fails on later turns (or use `git init` + `git fetch`).
 - For an existing native sandbox pass `workspace=ModalSandboxBackend(sandbox=...)` (same for E2B and
@@ -314,8 +313,7 @@ async def end_conversation(conv: Conversation) -> None:  # or on a TTL sweep
 
 ### SmolSandbox
 
-`SmolSandbox(*, image=None, cpus=None, memory_mb=None, allow_internet_access=False,
-working_dir='/workspace', env=None)` (backend `SmolSandboxBackend`, extra `[smol]`) boots a local
+`SmolSandbox(*, image=None, cpus=None, memory_mb=None, allow_internet_access=False, working_dir='/workspace', env=None)` (backend `SmolSandboxBackend`, extra `[smol]`) boots a local
 [smolvm](https://github.com/smol-machines/smolvm) microVM on first use. No credentials; needs macOS on
 Apple silicon, or Linux x86_64/aarch64 with glibc 2.34+ and access to `/dev/kvm`.
 

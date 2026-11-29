@@ -279,6 +279,7 @@ Key parameters: `bands` (largest matching `over` wins; below the smallest passes
 `then` runs when the action cannot (store error, binary payload, failed summary call).
 
 Stores:
+
 - Default `WorkspaceStore()` writes under `.pydantic-ai-harness/tool-output/` in the run's
   workspace. If any band can spill and the run has no workspace, the run fails at start with
   `UserError`. `WorkspaceStore(workspace=LocalWorkspaceBackend(...))` takes a backend, not the

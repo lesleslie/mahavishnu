@@ -657,12 +657,15 @@ Four consequences worth naming:
    uses only `provider` and `model_name`. The adapter therefore **cannot**
    point at a non-default endpoint and **cannot** set temperature, max tokens
    or timeout on the model.
+
 2. **Chaining is string concatenation, not message history.**
    `chain_agents` (`:787-844`) passes the previous agent's text output into
    the next prompt (`:842`: `current_prompt = result.output or ""`).
+
 3. **The `context` parameters are dead.** `execute_agent` (`:708`) and
    `chain_agents` (`:791`) accept `context: dict[str, Any]` and never use it;
    both docstrings say "reserved for future use" (`:715`, `:800`).
+
 4. **The adapter is registered and dispatchable, but nothing routes to it
    automatically, and the one path that does reach it constructs it with no
    model.** `PydanticAIAdapter` **is** registered as an engine
@@ -882,6 +885,7 @@ Two consequences, both relevant to the first audit's Phase C:
    the prior audit's §4.7.1). The fleet's skill estate is therefore *already* in a Pax-compatible
    path, with Pydantic's own migration skills already in it — but only on this
    machine.
+
 2. **The migration skills are untracked.** They are the natural starting point
    for any harness pilot, and the eight `migrating-*-to-pydantic-ai` skills are
    a direct answer to "how would we move our Claude Code / Agno / LangChain

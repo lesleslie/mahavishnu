@@ -707,8 +707,7 @@ Six rules this plan takes on, from its §4.13, §2.1, and Phase 7:
 #### 4.11.2 `2026-10-29-bifrost-bodai-cache-wiring.md` — ordering
 
 **Retired 2026-11-29 — no ordering constraint remains.** The plan is
-`status: complete`, `role: superseded` (`superseded_by:
-docs/decisions/2026-11-27-native-llm-routing-service.md`), and its Phase 5
+`status: complete`, `role: superseded` (`superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md`), and its Phase 5
 is **cancelled rather than finished** with the gateway. It therefore never
 "lands first": the sequencing this section asserted pointed at work that
 will never land. Our Phase 3's registry work is no longer sequenced behind

@@ -25,7 +25,7 @@ literal in source or command arguments. Use `LOGFIRE_READ_TOKEN` in the applicat
 private environment. Interactive analysis through `logfire mcp query run` uses
 OAuth and does not need a separately created read token.
 
----
+______________________________________________________________________
 
 ## Python `LogfireQueryClient` (Sync)
 
@@ -82,7 +82,7 @@ with LogfireQueryClient(read_token=os.environ['LOGFIRE_READ_TOKEN']) as client:
     )
 ```
 
----
+______________________________________________________________________
 
 ## Python `AsyncLogfireQueryClient` (Async)
 
@@ -109,7 +109,7 @@ async with AsyncLogfireQueryClient(read_token=os.environ['LOGFIRE_READ_TOKEN']) 
     )
 ```
 
----
+______________________________________________________________________
 
 ## Python DB API 2.0 (`logfire.db_api`)
 
@@ -176,7 +176,7 @@ cursor.limit = 500
 cursor.min_timestamp = datetime.now(timezone.utc) - timedelta(days=14)
 ```
 
----
+______________________________________________________________________
 
 ## Direct REST API
 

@@ -518,6 +518,7 @@ mahavishnu stops carrying a fork.
    three of four servers already mount `health/` for `health_check_service`,
    `wait_for_dependency` and `wait_for_all_dependencies`, so that path would
    have to grow.
+
 2. **Un-shadow the `service_name` parameter.** Rename the outer parameter of
    `register_health_tools` (`mcp_common/health/__init__.py:670`) from
    `service_name` to `server_name`, so the tool's own parameter becomes
@@ -525,16 +526,19 @@ mahavishnu stops carrying a fork.
    Update the three callers: `akosha/mcp/tools/__init__.py`,
    `crackerjack/mcp/tools/health_tools_wrapper.py:60`, and session-buddy's
    health registration.
+
    > **Shipped upstream (verified 2026-11-22).** `mcp-common`'s
    > `register_health_tools` already takes `server_name` (line 672) and
    > `deprecated_tools` (line 676). Task 3 has landed too. The citation
    > above was stale — it said line 552.
+
 3. **Parameterize the deprecation shim.** Add an optional
    `deprecated_tools: Mapping[str, str] | None = None` argument to
    `register_health_tools`, mapping tool name → replacement name. Mahavishnu
    passes its `health_check_service` → `health_check_all` map. The warning is
    emitted only for names present in the map, so the other three servers stay
    warning-free.
+
 4. **De-vendor mahavishnu.** Replace `mahavishnu/mcp/tools/health_tools.py`
    with a thin module that mounts `mcp_common.health.register_health_tools`
    with mahavishnu's dependency map and deprecation map, and keeps the three
@@ -545,10 +549,12 @@ mahavishnu stops carrying a fork.
    (`REGISTRATION_MAP`, `MAHAVISHNU_MANDATORY_GROUPS`, `PROFILE_REGISTRATIONS`,
    `_OPTIONAL_TOOL_BLOCKS`) — per the four-table drift memory, missing the
    fourth changes nothing on the live server.
+
 5. **Stop session-buddy double-registering.** With baseline dropping the
    health trio, session-buddy's `register_baseline_tools` mount no longer
    overlaps `register_health_tools_sb`. Verify the served `get_liveness`
    description still comes from `health/__init__.py`.
+
 6. **Reconcile `discover_tools`.** Mahavishnu's own `discover_tools`
    (`mahavishnu/mcp/server_core.py:1611`, params `capability` + `query`)
    differs from mcp-common's baseline `discover_tools` (param `query`).
@@ -562,8 +568,7 @@ mahavishnu stops carrying a fork.
    > is the single implementation, and a server that needs
    > `routable_workers` extends the library rather than replacing it.
    >
-   > The migration is **pending, not done**: `rg 'register_baseline_tools'
-   > mahavishnu/'` returns 0, so mahavishnu still serves its inline copy.
+   > The migration is **pending, not done**: `rg 'register_baseline_tools' mahavishnu/'` returns 0, so mahavishnu still serves its inline copy.
    > It crosses four repositories and mcp-common's version bump is the
    > operator's, so it is tracked as deferred work against the decision —
    > not as a completed phase task.

@@ -23,6 +23,7 @@ hooks, workspaces, and testing -- use the `building-pydantic-ai-agents` skill.
 ## When to Use This Skill
 
 Invoke this skill when:
+
 - The user mentions `pydantic-ai-harness`, or code imports `pydantic_ai_harness`
 - The user wants a coding agent, or an agent that reads and edits files or runs shell commands, locally or in a sandbox
 - An agent should run model-written Python that calls its tools (Code Mode)
@@ -34,6 +35,7 @@ Invoke this skill when:
 - The user is using or evaluating Render Workflows for background agent jobs with separate retries, timeouts, and compute settings for model requests and tool calls
 
 Do **not** use this skill for:
+
 - Core Pydantic AI usage -- agents, tools, output types, streaming, hooks, core capabilities, or testing basics (use `building-pydantic-ai-agents`)
 - Migrating an application built on LangChain Deep Agents (use `migrating-deep-agents-to-pydantic-ai-harness`)
 - The Pydantic validation library on its own (`pydantic`/`BaseModel` without agents)

@@ -17,16 +17,17 @@ blocks_on: []
 > followup `active`". That was true on 2026-09-06 and is no longer true:
 > the **producer half** landed in session-buddy commit `149f68e1`
 > ("feat(checkpoint): add SubagentDetector.write() + lifecycle hook + CLI
-> + MCP tool"), and Mahavishnu wired it around
-> `SessionBuddyPool.worker_execute` / `worker_execute_batch`
-> (`mahavishnu/pools/session_buddy_pool.py:219,326` — the
-> `session_buddy_subagent_marker` MCP tool, cleared in a `try/finally`).
-> The "functionally dormant" caveat was removed from
-> `session_buddy/checkpoint/subagent_detector.py`; `SubagentDetector.write()`
-> now exists there (`:137`). The sibling note that was to carry the
-> producer half is `docs/followups/2026-09-19-sb-subagent-lockfile-producer.md`
-> (`status: complete`). This note's frontmatter `status: complete` is
-> therefore correct; the 2026-09-06 block is retained below as history.
+>
+> - MCP tool"), and Mahavishnu wired it around
+>   `SessionBuddyPool.worker_execute` / `worker_execute_batch`
+>   (`mahavishnu/pools/session_buddy_pool.py:219,326` — the
+>   `session_buddy_subagent_marker` MCP tool, cleared in a `try/finally`).
+>   The "functionally dormant" caveat was removed from
+>   `session_buddy/checkpoint/subagent_detector.py`; `SubagentDetector.write()`
+>   now exists there (`:137`). The sibling note that was to carry the
+>   producer half is `docs/followups/2026-09-19-sb-subagent-lockfile-producer.md`
+>   (`status: complete`). This note's frontmatter `status: complete` is
+>   therefore correct; the 2026-09-06 block is retained below as history.
 
 > **Verification (2026-09-06):** *Partially resolved, NOT closed.*
 > The session-buddy SubagentDetector infrastructure (`session_buddy/checkpoint/subagent_detector.py`) is in place and wired into both `policy.py` and `orchestrator.py` — but only the **read side**. Per the docstring at `subagent_detector.py:33-41`:

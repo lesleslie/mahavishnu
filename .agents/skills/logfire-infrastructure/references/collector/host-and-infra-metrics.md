@@ -256,7 +256,6 @@ containers within the last few minutes.
 
 Guide: https://pydantic.dev/docs/logfire/observe/docker/
 
-
 ## Kubernetes → Kubernetes page
 
 Collect cluster state, per-node/per-pod metrics, and the `k8s.*` resource

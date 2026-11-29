@@ -53,11 +53,9 @@ its package export — that part of the 2026-09-25 audit still holds.
 test modules import the class today:
 
 - `tests/unit/workers/test_cloud_worker.py:26-30` —
-  `from mahavishnu.workers.cloud_worker import (CloudWorkerConfig,
-  _build_fallback_chain, _resolve_minimax_endpoint)`
+  `from mahavishnu.workers.cloud_worker import (CloudWorkerConfig, _build_fallback_chain, _resolve_minimax_endpoint)`
 - `tests/integration/test_bifrost_bodai_path_e2e.py:89,151` —
-  `from mahavishnu.workers.cloud_worker import CloudWorker,
-  CloudWorkerConfig`
+  `from mahavishnu.workers.cloud_worker import CloudWorker, CloudWorkerConfig`
 
 (A third test module, `tests/unit/test_task_router.py:527`, names
 `CloudWorker` in a comment but does not import it.)

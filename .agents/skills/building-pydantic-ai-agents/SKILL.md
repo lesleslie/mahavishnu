@@ -16,6 +16,7 @@ This skill provides patterns, architecture guidance, and tested code examples fo
 ## When to Use This Skill
 
 Invoke this skill when:
+
 - User asks to build an AI agent, create an LLM-powered app, or mentions Pydantic AI
 - User wants to add tools, capabilities (thinking, web search), or structured output to an agent
 - User asks to define agents from YAML/JSON specs or use template strings
@@ -27,6 +28,7 @@ Invoke this skill when:
 - The agent design includes optional instructions, specialist workflows, long-tail tools, or any context the model does not need on most turns
 
 Do **not** use this skill for:
+
 - The Pydantic validation library alone (`pydantic`/`BaseModel` without agents)
 - Other AI frameworks (LangChain, LlamaIndex, CrewAI, AutoGen)
 - General Python development unrelated to AI agents

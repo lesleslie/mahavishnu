@@ -78,8 +78,7 @@ consumers, and verify the CLI works end-to-end on each.
    the symlink the plan proposed at
    `docs/archive/topic-vocabulary-v1.md` is **not** present on
    this tree — `docs/archive/` is untracked, so a symlink there
-   would not survive a clone. Pass `--vocab-path
-   docs/schemas/topic-vocabulary-v1.md` instead.
+   would not survive a clone. Pass `--vocab-path docs/schemas/topic-vocabulary-v1.md` instead.
    Other consumers may not have the vocabulary file yet — that's
    expected; the smoke test will either succeed (if the
    default path is right) or surface the new

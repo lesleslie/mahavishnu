@@ -68,6 +68,7 @@ async def build_memory() -> tuple[Memory[None], asyncpg.Pool]:
 ```
 
 Gotchas:
+
 - `FileStore` without an attached workspace fails the run at start (`UserError`). To keep memory
   on the host while the agent works in a sandbox, pass
   `FileStore('.', workspace=LocalWorkspaceBackend('/var/lib/app/memory'))` (a backend, not the
@@ -186,6 +187,7 @@ Key parameters: `source` (required; a `HistorySource`), `scope` (`'conversation'
 `tool_id='conversation-search'`.
 
 Gotchas:
+
 - Always set `scope` explicitly. Unset resolves to `'conversation'` and emits a
   `HarnessDeprecationWarning` once per instance. There is no per-run store resolver or tenant
   filter: to search one tenant's earlier conversations, give each tenant its own step store and pass
@@ -225,8 +227,7 @@ agent = Agent(
 )
 ```
 
-Signature: `Skills(directories, *, include=None, exclude=None, missing_directories='error',
-duplicate_names='error', workspace=None)`. `directories` is one path or a sequence of library
+Signature: `Skills(directories, *, include=None, exclude=None, missing_directories='error', duplicate_names='error', workspace=None)`. `directories` is one path or a sequence of library
 directories (not individual skill folders), in precedence order.
 
 To layer project and personal libraries as coding agents do, pass
@@ -238,8 +239,7 @@ A host that lets a person invoke a skill (a `/code-review src/app.py` command) r
 with `catalog = await skills.load(LocalWorkspaceBackend('.'))` and sends
 `skill.render(arguments)` as the prompt: `$ARGUMENTS` in the body is substituted, else
 `ARGUMENTS: ...` is appended (indexed forms like `$0` and `$ARGUMENTS[0]` are left as-is).
-`catalog.skipped` lists the `SKILL.md` files and library paths left out as `SkippedSkill(path,
-reason, message)`, `reason` one of `'invalid'`, `'duplicate_name'`, `'not_a_directory'`,
+`catalog.skipped` lists the `SKILL.md` files and library paths left out as `SkippedSkill(path, reason, message)`, `reason` one of `'invalid'`, `'duplicate_name'`, `'not_a_directory'`,
 `'skill_package'`, for the host to show; `load` emits no warnings itself.
 
 Frontmatter `disable-model-invocation: true` keeps a skill out of the model's catalog
@@ -248,6 +248,7 @@ Frontmatter `disable-model-invocation: true` keeps a skill out of the model's ca
 command; the model still sees it. Either field with a value other than `true` or `false` skips the skill.
 
 Gotchas:
+
 - Without PyYAML (the `skills` extra) importing the loader raises `ImportError`.
 - Reads from the run's workspace; no workspace fails the run at start. Use
   `workspace=LocalWorkspaceBackend('/app')` to read skills shipped with the app while the agent

@@ -518,7 +518,9 @@ def check_name_prefix(surface: Surface) -> list[str]:
                 "exemption set."
             )
 
-    served_names = {record.name for records in surface.tools.values() for record in records}
+    served_names = {
+        record.name for records in surface.tools.values() for record in records
+    }
     for name in sorted(TRANSITIONAL_PREFIX_EXEMPTIONS):
         if name not in served_names:
             findings.append(

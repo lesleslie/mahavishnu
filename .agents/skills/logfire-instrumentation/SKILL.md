@@ -155,6 +155,7 @@ For breadth after first data is proven, read the
 Compilation and a clean exporter log are not evidence of ingestion.
 
 1. Run the real application and exercise one identifiable operation.
+
 2. Query the exact project confirmed by the parent wizard handoff, or by
    `project current` for standalone use, for that service and operation within
    the test window. Replace the example service and span names with the ones exercised:
@@ -165,6 +166,7 @@ Compilation and a clean exporter log are not evidence of ingestion.
 
 3. Confirm timestamps are fresh, the service is not `unknown_service`, parent/
    child spans make sense, and captured content matches the intended privacy level.
+
 4. Fix the smallest gap and repeat until the exercised operation is visible.
 
 If the CLI cannot query because no read-capable login is available, stop the

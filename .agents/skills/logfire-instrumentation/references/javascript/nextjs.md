@@ -86,7 +86,6 @@ If using a Client Component fallback, import it normally from an App Router
 Server Component. Put `next/dynamic` with `ssr: false` in another Client
 Component; Next.js rejects that option directly in a Server Component.
 
-
 ## Vercel Deployment Notes
 
 - Add server OTLP and ordinary Logfire token values to the Vercel project environment. Supply the separate frontend application configuration through the app's existing public runtime-config mechanism.

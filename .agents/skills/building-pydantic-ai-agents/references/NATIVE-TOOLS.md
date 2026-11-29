@@ -6,7 +6,7 @@ Prefer provider-adaptive capabilities like `WebSearch()`, `WebFetch()`, `MCP()`,
 
 ## Give My Agent Web Search or Code Execution
 
-Native tools are wrapped in [`NativeTool`][pydantic_ai.capabilities.NativeTool] and passed via `capabilities=[...]`.
+Native tools are wrapped in \[`NativeTool`\][pydantic_ai.capabilities.NativeTool] and passed via `capabilities=[...]`.
 
 ```python
 from pydantic_ai import Agent

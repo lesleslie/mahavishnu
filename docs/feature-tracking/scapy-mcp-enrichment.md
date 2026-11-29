@@ -67,8 +67,7 @@ Five BLOCKERs from the 6-agent review of ADR 0016 must close before state transi
 **Corrected 2026-11-28 — Phase 0a is done.** The previous next action
 listed "Phase 0a (immediate, prerequisite for `wired`)" as
 outstanding: register `scapy-mcp` in `settings/ecosystem.yaml`. That
-registration is present (`settings/ecosystem.yaml:441-446` — `name:
-scapy-mcp`, `package: scapy_mcp`, `nickname: scapy`, `role: tool`,
+registration is present (`settings/ecosystem.yaml:441-446` — `name: scapy-mcp`, `package: scapy_mcp`, `nickname: scapy`, `role: tool`,
 `status: active`), and both named plans are `status: shipped`:
 `docs/plans/.archive/2026-09-06-registry-manifest-migration.md` and
 `docs/plans/.archive/2026-09-06-scapy-mcp.md`. Note that

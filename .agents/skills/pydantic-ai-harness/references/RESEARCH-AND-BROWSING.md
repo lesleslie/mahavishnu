@@ -66,8 +66,7 @@ custom = Researcher(instructions=DEFAULT_RESEARCHER_INSTRUCTIONS + 'Answer in Fr
 Gotchas:
 
 - A run without a workspace fails at start with `UserError`. Attach `LocalWorkspace('.')` or a sandbox
-  capability, or pass `store=LocalFileStore()` (`from pydantic_ai_harness.tool_output_limits import
-  LocalFileStore`) to spill on the agent's host. Custom delegates need their own store.
+  capability, or pass `store=LocalFileStore()` (`from pydantic_ai_harness.tool_output_limits import LocalFileStore`) to spill on the agent's host. Custom delegates need their own store.
 - `Researcher` has no search-backend parameter. For Exa or You.com, compose the parts yourself:
   `Capability(instructions=...)`, the search capability, `SubAgents(agents=[...], agent_folders=None)`,
   `ToolOutputLimits()`. The search capability goes on the delegate that searches (see the Exa
@@ -122,8 +121,7 @@ Gotchas:
 - Durable execution (Temporal, DBOS, Prefect) records each Exa request, so recovery does not repeat it.
   The records are named after the default `id` (`exa_search`, `exa_agent`); keep it stable once deployed.
 - Tests: pass `client=` any object satisfying the exported `ExaClient` protocol
-  (`pydantic_ai_harness.exa`), which needs two async methods, `search(query, *, contents, num_results,
-  type, output_schema, include_domains, exclude_domains)` and `get_contents(urls, *, text)`, both
+  (`pydantic_ai_harness.exa`), which needs two async methods, `search(query, *, contents, num_results, type, output_schema, include_domains, exclude_domains)` and `get_contents(urls, *, text)`, both
   returning an `exa_py` `SearchResponse`.
 
 Exa-backed research orchestrator: `ExaSearch` sits on the researcher delegate, and the orchestrator

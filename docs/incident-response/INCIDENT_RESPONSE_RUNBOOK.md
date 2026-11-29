@@ -625,8 +625,7 @@ ______________________________________________________________________
 > both print `ERROR: MCP server stop/restart not yet implemented` and exit
 > 1 without touching the process (`mahavishnu/_main_cli.py:741-746` and
 > `:749-767`). The server runs in the foreground, so the stop step has
-> to be done by hand — and the port must be free before `mahavishnu mcp
-> start` will bind it again.
+> to be done by hand — and the port must be free before `mahavishnu mcp start` will bind it again.
 
 ```bash
 # 1. Find the process holding the MCP port (8680 is the default)

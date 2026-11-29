@@ -4,7 +4,7 @@ role: canonical
 kind: reference
 date: 2026-11-29
 last_reviewed: 2026-11-29
-superseded_by: null
+superseded_by:
 blocks_on: []
 topic: execution-index
 title: "Execution Index — Advisory ranking for open plans"

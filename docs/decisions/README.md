@@ -58,43 +58,43 @@ index of the directory.
 Every file in `docs/decisions/` (the `.archive/` subtree is gitignored and untracked).
 Sorted newest-first by filename.
 
-- `2026-08-24-bodai-mcp-routing-pattern.md`  *(no rule summary above)*
-- `2026-08-25-bodai-tui-contract.md`  *(no rule summary above)*
-- `2026-08-28-cross-repo-fanout-cwd-isolation.md`  *(no rule summary above)*
-- `2026-08-29-settle-vs-langgraph.md`  *(no rule summary above)*
-- `2026-09-24-legacy-worker-deprecation.md`  *(no rule summary above)*
-- `2026-09-25-langgraph-as-engine-adapter.md`  *(no rule summary above)*
-- `2026-09-26-mcp-launcher-migration.md`  *(no rule summary above)*
-- `2026-10-03-main-branch-protection.md`  *(no rule summary above)*
-- `2026-10-03-mainautopush.md`  *(no rule summary above)*
-- `2026-10-03-plans-specs-canonical-paths.md`  *(no rule summary above)*
-- `2026-10-03-trunk-based-agent-review.md`  *(no rule summary above)*
-- `2026-10-09-slash-commands-multi-call-only.md`  *(no rule summary above)*
-- `2026-10-11-prefect-demo-cli-launchd.md`  *(no rule summary above)*
-- `2026-10-13-prepushconsolidationgate.md`  *(no rule summary above)*
-- `2026-10-13-worktree-policy.md`  *(no rule summary above)*
-- `2026-10-14-bypass-gate-parallel-sessions.md`  *(no rule summary above)*
-- `2026-10-14-decision-adapter-category.md`  *(no rule summary above)*
-- `2026-10-14-fast-hooks-vs-comprehensive.md`  *(no rule summary above)*
-- `2026-10-15-archive-dir-canonical.md`  *(no rule summary above)*
-- `2026-10-15-unified-event-bus-wrapper.md`  *(no rule summary above)*
-- `2026-10-17-runpod-flash-to-sdk-2.md`  *(no rule summary above)*
-- `2026-10-17-runpod-status-truth.md`  *(no rule summary above)*
-- `2026-10-18-archive-completed-plans.md`  *(no rule summary above)*
-- `2026-10-19-prefect-demo-process-pool-limitation.md`  *(no rule summary above)*
-- `2026-10-21-fitness-analyzer-pair-inventory.md`  *(no rule summary above)*
-- `2026-10-21-otel-substrate-port-ownership.md`  *(no rule summary above)*
-- `2026-10-23-otel-substrate-spec-corrections.md`  *(no rule summary above)*
-- `2026-10-29-learning-pipeline-tools-authz-block.md`  *(no rule summary above)*
-- `2026-11-05-external-skill-pattern-port.md`  *(no rule summary above)*
-- `2026-11-05-per-component-cold-storage-buckets.md`  *(no rule summary above)*
-- `2026-11-05-simdjson-abi-bump-breaks-node.md`  *(no rule summary above)*
-- `2026-11-05-terminal-codex-worker-and-bifrost-routing.md`  *(no rule summary above)*
-- `2026-11-07-bifrost-complexity-router.md`  *(no rule summary above)*
-- `2026-11-08-bifrost-cache-layers.md`  *(no rule summary above)*
-- `2026-11-08-mcp-tool-component-prefix-convention.md`  *(no rule summary above)*
-- `2026-11-12-mcp-tool-description-required.md`  *(no rule summary above)*
-- `2026-11-14-hooks-log-to-stderr.md`  *(no rule summary above)*
+- `2026-08-24-bodai-mcp-routing-pattern.md` *(no rule summary above)*
+- `2026-08-25-bodai-tui-contract.md` *(no rule summary above)*
+- `2026-08-28-cross-repo-fanout-cwd-isolation.md` *(no rule summary above)*
+- `2026-08-29-settle-vs-langgraph.md` *(no rule summary above)*
+- `2026-09-24-legacy-worker-deprecation.md` *(no rule summary above)*
+- `2026-09-25-langgraph-as-engine-adapter.md` *(no rule summary above)*
+- `2026-09-26-mcp-launcher-migration.md` *(no rule summary above)*
+- `2026-10-03-main-branch-protection.md` *(no rule summary above)*
+- `2026-10-03-mainautopush.md` *(no rule summary above)*
+- `2026-10-03-plans-specs-canonical-paths.md` *(no rule summary above)*
+- `2026-10-03-trunk-based-agent-review.md` *(no rule summary above)*
+- `2026-10-09-slash-commands-multi-call-only.md` *(no rule summary above)*
+- `2026-10-11-prefect-demo-cli-launchd.md` *(no rule summary above)*
+- `2026-10-13-prepushconsolidationgate.md` *(no rule summary above)*
+- `2026-10-13-worktree-policy.md` *(no rule summary above)*
+- `2026-10-14-bypass-gate-parallel-sessions.md` *(no rule summary above)*
+- `2026-10-14-decision-adapter-category.md` *(no rule summary above)*
+- `2026-10-14-fast-hooks-vs-comprehensive.md` *(no rule summary above)*
+- `2026-10-15-archive-dir-canonical.md` *(no rule summary above)*
+- `2026-10-15-unified-event-bus-wrapper.md` *(no rule summary above)*
+- `2026-10-17-runpod-flash-to-sdk-2.md` *(no rule summary above)*
+- `2026-10-17-runpod-status-truth.md` *(no rule summary above)*
+- `2026-10-18-archive-completed-plans.md` *(no rule summary above)*
+- `2026-10-19-prefect-demo-process-pool-limitation.md` *(no rule summary above)*
+- `2026-10-21-fitness-analyzer-pair-inventory.md` *(no rule summary above)*
+- `2026-10-21-otel-substrate-port-ownership.md` *(no rule summary above)*
+- `2026-10-23-otel-substrate-spec-corrections.md` *(no rule summary above)*
+- `2026-10-29-learning-pipeline-tools-authz-block.md` *(no rule summary above)*
+- `2026-11-05-external-skill-pattern-port.md` *(no rule summary above)*
+- `2026-11-05-per-component-cold-storage-buckets.md` *(no rule summary above)*
+- `2026-11-05-simdjson-abi-bump-breaks-node.md` *(no rule summary above)*
+- `2026-11-05-terminal-codex-worker-and-bifrost-routing.md` *(no rule summary above)*
+- `2026-11-07-bifrost-complexity-router.md` *(no rule summary above)*
+- `2026-11-08-bifrost-cache-layers.md` *(no rule summary above)*
+- `2026-11-08-mcp-tool-component-prefix-convention.md` *(no rule summary above)*
+- `2026-11-12-mcp-tool-description-required.md` *(no rule summary above)*
+- `2026-11-14-hooks-log-to-stderr.md` *(no rule summary above)*
 - `2026-11-15-dispatch-worker-working-directory.md`
 - `2026-11-15-mcp-dispatch-liveness-heartbeat.md`
 - `2026-11-15-parallel-ensemble-review.md`
@@ -104,7 +104,7 @@ Sorted newest-first by filename.
 - `2026-11-16-no-grpc-in-forking-processes.md`
 - `2026-11-20-bifrost-config-store-lock-contention.md`
 - `2026-11-21-verdict-parser-single-candidate.md`
-- `2026-11-22-fleet-plan-execution-deferral.md`  *(no rule summary above)*
+- `2026-11-22-fleet-plan-execution-deferral.md` *(no rule summary above)*
 - `2026-11-22-registry-scope-and-private-component-withholding.md`
 - `2026-11-23-adapter-naming-convention.md`
 - `2026-11-23-execution-index-naming.md`
@@ -113,20 +113,20 @@ Sorted newest-first by filename.
 - `2026-11-28-mcp-run-tools-are-not-callable.md`
 - `2026-11-28-pax-and-bodai-memory.md`
 - `README.md`
-- `agent-curation-strategy.md`  *(no rule summary above)*
-- `bodai-observability-pattern.md`  *(no rule summary above)*
-- `component-health-cli-gap.md`  *(no rule summary above)*
-- `deployability-discipline.md`  *(no rule summary above)*
-- `followups-lifecycle.md`  *(no rule summary above)*
-- `mahavishnu-tool-preference-policy.md`  *(no rule summary above)*
-- `mcp-backend-wiring-discipline.md`  *(no rule summary above)*
-- `mcp-key-prefixes-2026-07-15.md`  *(no rule summary above)*
-- `promote-oneiric-action-kits.md`  *(no rule summary above)*
-- `removed-scripts.md`  *(no rule summary above)*
-- `sdd-bundling-defensive-pattern.md`  *(no rule summary above)*
-- `skill-vs-agent-strategy.md`  *(no rule summary above)*
-- `technical-debt-roadmap.md`  *(no rule summary above)*
-- `test-matrix-review-followups.md`  *(no rule summary above)*
-- `tool-description-rubric.md`  *(no rule summary above)*
-- `ty-ignore-codes.md`  *(no rule summary above)*
-- `wire-up-contract.md`  *(no rule summary above)*
+- `agent-curation-strategy.md` *(no rule summary above)*
+- `bodai-observability-pattern.md` *(no rule summary above)*
+- `component-health-cli-gap.md` *(no rule summary above)*
+- `deployability-discipline.md` *(no rule summary above)*
+- `followups-lifecycle.md` *(no rule summary above)*
+- `mahavishnu-tool-preference-policy.md` *(no rule summary above)*
+- `mcp-backend-wiring-discipline.md` *(no rule summary above)*
+- `mcp-key-prefixes-2026-07-15.md` *(no rule summary above)*
+- `promote-oneiric-action-kits.md` *(no rule summary above)*
+- `removed-scripts.md` *(no rule summary above)*
+- `sdd-bundling-defensive-pattern.md` *(no rule summary above)*
+- `skill-vs-agent-strategy.md` *(no rule summary above)*
+- `technical-debt-roadmap.md` *(no rule summary above)*
+- `test-matrix-review-followups.md` *(no rule summary above)*
+- `tool-description-rubric.md` *(no rule summary above)*
+- `ty-ignore-codes.md` *(no rule summary above)*
+- `wire-up-contract.md` *(no rule summary above)*

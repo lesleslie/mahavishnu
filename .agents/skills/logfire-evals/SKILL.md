@@ -219,9 +219,13 @@ A report printing to the terminal isn't proof it reached Logfire — confirm the
    `project open --no-open` with the same target/org and `--no-input --output json`.
    Append `/evals` to the validated project URL, then find the run by name and
    timestamp under **Datasets & Experiments**.
+
 2. **Read the Overview tab (or the queried metadata) first**: completion count, assertion pass mix, task errors, average duration. **If completion says "Not reported,"** the run sent case data but never signaled it finished — treat that as a broken run, not a passing one.
+
 3. **Open the Cases tab**, starting from Needs Review / Failed / Errors, not the full list.
+
 4. **Drill into a failing case's trace in Live view** for the actual evidence, rather than trusting the summary score alone.
+
 5. **Fix and re-run** until the cases that should pass do, and any tool-call/trajectory checks show real span data, not "No span tree available."
 
 Close with a final report built from what you just confirmed — the run name,

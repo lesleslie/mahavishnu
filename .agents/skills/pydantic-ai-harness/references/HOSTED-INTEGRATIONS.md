@@ -205,8 +205,7 @@ annotate its tools. Note the underscore in the default `id`, `'day_ai'`.
 
 **StackOne** is the odd one out: HTTP Basic auth plus an account header, not bearer auth.
 
-- `StackOne(account_id, *, api_key=None, base_url='https://api.stackone.com', actions=(), tool_mode=None,
-  include_instructions=True, metadata=None, client=None)`. There is no `auth` and no `read_only`.
+- `StackOne(account_id, *, api_key=None, base_url='https://api.stackone.com', actions=(), tool_mode=None, include_instructions=True, metadata=None, client=None)`. There is no `auth` and no `read_only`.
 - `tool_mode='search_execute'` (the default when `actions` is empty) exposes two meta-tools: a search tool
   that returns runtime `action_id`s and an execute tool that takes them. `'individual'` registers one
   tool per action. Passing `actions` (case-insensitive `fnmatch` globs over `{connector}_{action}_{entity}`

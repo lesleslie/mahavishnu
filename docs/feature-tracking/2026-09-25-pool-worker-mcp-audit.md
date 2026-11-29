@@ -37,8 +37,8 @@ stale `AppleContainer/E2B microVM` references with `shepherd (OS syscall-jail)` 
 - [x] worker\_\* tools audit completed
 - [x] `mahavishnu_pool.py` docstring fixed (commit `dddceca9`)
 - [x] Decision recorded: keep `dispatch_to_pool`; defer §10 #5 rewrite
-      — **superseded 2026-11-28**: the `dispatch_to_pool` surface no longer
-      exists; the keep decision is withdrawn (see §Finding 1).
+  — **superseded 2026-11-28**: the `dispatch_to_pool` surface no longer
+  exists; the keep decision is withdrawn (see §Finding 1).
 
 ## Audit findings
 
@@ -49,8 +49,7 @@ stale `AppleContainer/E2B microVM` references with `shepherd (OS syscall-jail)` 
 **Corrected 2026-11-28.** The 2026-09-25 verdict ("KEEP — code is
 correct; environment is broken") was based on the tool being registered
 in `mahavishnu/mcp/tools/pool_tools.py`. It is not registered there any
-more, and the tool does not exist in live code at all: `rg -c
-'dispatch_to_pool' mahavishnu/` returns **0 files**. The last live
+more, and the tool does not exist in live code at all: `rg -c 'dispatch_to_pool' mahavishnu/` returns **0 files**. The last live
 references were dropped in commit `59726f259` ("fix(agents): drop the
 stale dispatch_to_pool reference"), which records that the tool "was
 deliberately removed from mahavishnu" and that callers use

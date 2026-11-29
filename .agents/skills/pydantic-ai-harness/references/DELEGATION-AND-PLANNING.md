@@ -78,8 +78,7 @@ executor = Agent('test', capabilities=[Planning(store=store)])
 # await planner.run('Write a plan. Do not implement.'); await executor.run('Implement the plan.')
 ```
 
-Stores: `InMemoryPlanStore()`, `SqlitePlanStore(database='.agent-plan.db', *, session='default',
-table='plan_items')`, `PostgresPlanStore(pool, *, session=..., table=...)` over your asyncpg pool,
+Stores: `InMemoryPlanStore()`, `SqlitePlanStore(database='.agent-plan.db', *, session='default', table='plan_items')`, `PostgresPlanStore(pool, *, session=..., table=...)` over your asyncpg pool,
 `RedisPlanStore(client, *, session=..., key_prefix='plan', expire_seconds=None)` over your
 `redis.asyncio` client. The harness installs no driver.
 
@@ -122,8 +121,7 @@ orchestrator = Agent(
 )
 ```
 
-`SubAgent(agent, name=None, description=None, models=None, usage_limits=None, timeout_seconds=None,
-max_calls=None, on_failure=None, contain_errors=None)` sets per-delegate controls.
+`SubAgent(agent, name=None, description=None, models=None, usage_limits=None, timeout_seconds=None, max_calls=None, on_failure=None, contain_errors=None)` sets per-delegate controls.
 
 `SubAgents` parameters that change behaviour:
 
@@ -230,8 +228,7 @@ Gotchas:
 - Sandbox: no third-party imports, no clock/randomness/filesystem/env. A child failure raises
   `RuntimeError` in the script; uncaught, the whole script retries.
 - Past `max_agent_calls` a call raises in the script, and whatever the script does next (even a
-  `try`/`except` that finishes), `run_workflow` returns `{'error': '...exhausted its sub-agent call
-  budget...', 'last_error': ..., 'completed': [...]}`; later calls in that run are refused.
+  `try`/`except` that finishes), `run_workflow` returns `{'error': '...exhausted its sub-agent call budget...', 'last_error': ..., 'completed': [...]}`; later calls in that run are refused.
 - Children do not inherit the parent's workspace: give each its own workspace capability. Children
   gathered in parallel on one checkout can overwrite each other's edits.
 - `defer_loading=True` requires a stable `id`. `workflow.reveal(agent)` adds a sub-agent mid-run.
@@ -259,8 +256,7 @@ agent = Agent('test', capabilities=[Advisor('anthropic:claude-opus-5-5', max_use
 typed = Agent('test', capabilities=[Advisor('openai:gpt-5.6-sol', output_type=Decision)])
 ```
 
-`Advisor(model, *, mode='auto', output_type=str, max_uses=None, max_tokens=None, caching=None,
-forward_history=False)`. `mode`: `'auto'`, `'native'` (provider tool; history gets provider-native
+`Advisor(model, *, mode='auto', output_type=str, max_uses=None, max_tokens=None, caching=None, forward_history=False)`. `mode`: `'auto'`, `'native'` (provider tool; history gets provider-native
 parts), or `'local'` (always the `advisor` function tool; history gets a `ToolCallPart` and
 `ToolReturnPart`).
 

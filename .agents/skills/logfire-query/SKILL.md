@@ -108,6 +108,7 @@ SELECT time_bucket(interval '5 minutes', start_timestamp) as bucket,
 ## MCP Approach (Interactive)
 
 Call the `query_run` MCP tool:
+
 - `query` (required): SQL query string
 - `project` (optional): target project (default: user's current project)
 - For a bounded time window, inspect the connected tool's schema for its timestamp arguments; do not use the REST API's argument names.

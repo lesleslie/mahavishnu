@@ -148,6 +148,7 @@ print(agent.run_sync('deploy').output)
 ```
 
 Key parameters:
+
 - `InputGuardrail(guard, parallel=False)`: `parallel=True` races the guard with the model call
   (no added latency on pass; tokens spent if it trips late); `replace` is refused in parallel mode.
 - `OutputGuardrail(guard)`: guard receives the output object unchanged (a Pydantic model for
@@ -166,6 +167,7 @@ Key parameters:
 Detectors (`pydantic_ai_harness.guardrails.detectors`), plain functions returning `GuardrailResult`
 (`.action` is `'allow'`, `'block'`, or `'replace'`; `.replacement` holds the redacted text). To block
 where a redactor would redact: `guard=lambda text: redact_secrets(text).action != 'replace'`.
+
 - `redact_secrets` = `secret_data()`: vendor API keys (Anthropic, OpenAI, AWS access key id,
   GitHub, Slack, Stripe, Google), JWTs, private-key blocks. Placeholder `[redacted:{name}]`.
 - `redact_personal_data` = `personal_data()`: `email`, `credit_card` (Luhn), `iban` (mod-97), `us_ssn`.
@@ -179,6 +181,7 @@ where a redactor would redact: `guard=lambda text: redact_secrets(text).action !
   non-text results (including `ToolReturn.content`) through unscanned.
 
 Gotchas:
+
 - Hard-fail instead of graceful: raise `InputBlocked`/`OutputBlocked`/`ToolBlocked(tool_name, reason)`
   (all subclass `GuardrailError`) from the guard; any exception propagates as-is.
 - Input `replace` on a multimodal prompt raises `UserError` (it would drop attachments).
@@ -318,8 +321,7 @@ Gotchas:
   reviewed. Add `ToolCallJudge` to block calls; the judge still runs on a call the reviewer approved.
 - A decision model such as `'typesafe:jev-latest'` works as the reviewer model, and its confidence lands
   on `ApprovalReview.confidence`. A `no` still approves however unsure it was: to send unsure reviews to a
-  language model, pass `FallbackModel('typesafe:jev-latest', <language model>, fallback_on=[ModelAPIError,
-  unsure])`, where `unsure(response)` checks `response.provider_details['confidence']` against a bar.
+  language model, pass `FallbackModel('typesafe:jev-latest', <language model>, fallback_on=[ModelAPIError, unsure])`, where `unsure(response)` checks `response.provider_details['confidence']` against a bar.
 - It is implemented with the `handle_deferred_tool_calls` hook and ordered before
   `HandleDeferredToolCalls`, so a human handler only receives what the reviewer left. Without a
   handler, the rest surface as `DeferredToolRequests` output.
@@ -376,8 +378,7 @@ limits = SpendLimits(
 windows: `'run' | 'conversation' | 'day' | 'month' | 'total'` (UTC). `'conversation'` keys on
 `ctx.conversation_id` (`run(conversation_id=...)`, else inherited from `message_history`, else new), so
 separate `agent.run` calls that pass the history share one bucket, kept 30 days by default. A budget
-with no ceiling is a counter only. `scope` returns a partition key string (tenant, user, model). `SpendLimits(budgets=(),
-store=InMemorySpendStore(), price=None, on_unpriced='zero', expose_tools=False, ...)`.
+with no ceiling is a counter only. `scope` returns a partition key string (tenant, user, model). `SpendLimits(budgets=(), store=InMemorySpendStore(), price=None, on_unpriced='zero', expose_tools=False, ...)`.
 
 - Readings: `await limits.status(ctx_or_none, scope='acme')` returns `BudgetStatus` list (`spent`,
   `remaining_usd`, `warning`, `exhausted`); `await limits.exhausted(scope=...)` for an admission
@@ -387,6 +388,7 @@ store=InMemorySpendStore(), price=None, on_unpriced='zero', expose_tools=False, 
 - `price=lambda response: Decimal(...) | None` prices models genai-prices does not know.
 
 Gotchas:
+
 - The guarantee is "no request **starts** after exhaustion", not "spend stays under the ceiling":
   the crossing request completes, and concurrent runs can overshoot.
 - Unknown models count as $0 under `on_unpriced='zero'` (warns once with a `usd` budget); use
@@ -396,8 +398,7 @@ Gotchas:
 - The built-in stores are `InMemorySpendStore` (default; per process and instance, lost on restart)
   and `RedisSpendStore` (shared across workers; install `redis` yourself, `RedisClient` is a protocol).
   For a restart-safe budget on one machine without Redis, implement `BatchSpendStore`:
-  `get_many(keys) -> Mapping[str, Spent]` (unknown keys read as zero) and `add_many(entries:
-  Sequence[SpendEntry]) -> Mapping[str, Spent]` (new totals; skip an entry whose `token` was already
+  `get_many(keys) -> Mapping[str, Spent]` (unknown keys read as zero) and `add_many(entries: Sequence[SpendEntry]) -> Mapping[str, Spent]` (new totals; skip an entry whose `token` was already
   applied to its `key`, honour `ttl`), both async. `SpendStore` (`get`/`add`) is deprecated. Pass the
   same store object to two `SpendLimits` to share counters. `defer_loading=True` is refused.
 - `SpendLimits` counts every billed response, including one a nested hook rejects, whatever the

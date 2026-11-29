@@ -32,6 +32,7 @@ Only report the in-app browser unavailable after the Browser plugin is not liste
 For project-level or aggregate UI requests, open or return Logfire directly by URL.
 
 Do not query telemetry first:
+
 - Do not call `query_run`.
 - Do not say you will query Logfire or fetch spans first.
 

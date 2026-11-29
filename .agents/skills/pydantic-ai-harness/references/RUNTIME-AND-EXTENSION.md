@@ -70,8 +70,7 @@ Stores, all in `pydantic_ai_harness.step_persistence`, all async, all accepting
 - `FileStepStore(directory)`: `<directory>/<run_id>/` with JSON/JSONL files.
 - `SqliteStepStore(database='runs.db')`, or `connection=` a `sqlite3.Connection` opened with
   `check_same_thread=False`.
-- `MongoStepStore(client=AsyncMongoClient | db_url=..., database=...)`: needs `uv add
-  "pydantic-ai-harness[mongodb]"`. Exactly one of `client`/`db_url`, and `database` is required. With
+- `MongoStepStore(client=AsyncMongoClient | db_url=..., database=...)`: needs `uv add "pydantic-ai-harness[mongodb]"`. Exactly one of `client`/`db_url`, and `database` is required. With
   `db_url` the store owns the client, so call `await store.aclose()`. It creates indexes on its first
   write, so the user needs index-creation privileges.
 - `PostgresStepStore(pool, *, table='step_persistence')`: `pool` is your own `asyncpg` pool (the
@@ -130,8 +129,7 @@ Gotchas:
   reverse order.
 - The default `id` is `'step_persistence'`, and store writes are durable operations, so it works
   alongside a durability capability. Pass `id=` only for a second instance.
-- Spec form: `{'StepPersistence': {'backend': 'memory' | 'file' | 'sqlite', 'directory': ..., 'database':
-  ..., 'max_snapshots_per_run': ...}}`. Any other `backend` raises `ValueError`. Mongo is Python-only.
+- Spec form: `{'StepPersistence': {'backend': 'memory' | 'file' | 'sqlite', 'directory': ..., 'database': ..., 'max_snapshots_per_run': ...}}`. Any other `backend` raises `ValueError`. Mongo is Python-only.
 
 ## Harness capabilities under core durable execution
 
@@ -254,8 +252,7 @@ opt out).
 
 Gotchas:
 
-- A run is durable only inside `durable_agent_handler` or `run_durable(lambda: agent.run(...),
-  context=context)`. `agent.run_sync(...)` or your own `asyncio.run` runs normally but checkpoints
+- A run is durable only inside `durable_agent_handler` or `run_durable(lambda: agent.run(...), context=context)`. `agent.run_sync(...)` or your own `asyncio.run` runs normally but checkpoints
   nothing, and raises no error to say so.
 - `@durable_execution` must be the outermost decorator. The reverse order raises `UserError`.
   `run_durable` cannot be called from inside a running event loop.
@@ -297,8 +294,7 @@ async def analyse(params: JsonValue, ctx: AsyncTaskContext) -> JsonValue:
     return {'output': result.output}
 ```
 
-Parameters: `AbsurdDurability(*, models=None, event_stream_handler=None, name=None,
-parallel_execution_mode='sequential')`. `models` maps ids to extra models for `agent.run(model='<id>')`.
+Parameters: `AbsurdDurability(*, models=None, event_stream_handler=None, name=None, parallel_execution_mode='sequential')`. `models` maps ids to extra models for `agent.run(model='<id>')`.
 `parallel_execution_mode` also accepts `'parallel_ordered_events'`, but not `'parallel'`.
 
 Gotchas:
@@ -339,8 +335,7 @@ async def analyse(task: Task, payload: dict[str, str]) -> dict[str, str]:
     return {'output': result.output}
 ```
 
-Parameters: `PGTaskDurability(*, models=None, event_stream_handler=None, name=None,
-parallel_execution_mode='sequential')`, the same as `AbsurdDurability`.
+Parameters: `PGTaskDurability(*, models=None, event_stream_handler=None, name=None, parallel_execution_mode='sequential')`, the same as `AbsurdDurability`.
 
 Gotchas:
 

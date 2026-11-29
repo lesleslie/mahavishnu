@@ -101,7 +101,7 @@ read-only SQLite verification.
 - **Live/seed divergence:** verify the local seed and repo template without
   writing the live SQLite store; report the remaining unrouted live Qwen key.
 
----
+______________________________________________________________________
 
 ## 1. Outcome
 
@@ -176,6 +176,7 @@ remove the retired Bifrost model entries without touching live SQLite.
 ### Task 1: Align the Bifrost template, seed, tests, and current guidance
 
 **Files:**
+
 - Modify: `config/bifrost/config.template.json`
 - Modify: `~/.config/bifrost/config.json` (local seed only)
 - Modify: `config/bifrost/README.md`
@@ -186,18 +187,23 @@ remove the retired Bifrost model entries without touching live SQLite.
 - Modify: `docs/plans/2026-11-19-fleet-standardisation.md`
 
 **Interfaces:**
+
 - Consumes: Bifrost's JSON schema and the current OpenAI/MiniMax route policy.
+
 - Produces: a seed/template that use GPT-6 Luna and `text-embedding-3-large`,
   contain no active small-embedding/Qwen entries, and preserve truthful history.
 
 - [x] **Step 1: Pin the expanded Bifrost contract in tests.** Tests now assert
   the GPT-6 fallback, no local-Qwen route tail, no small-embedding or Qwen
   allowlist entry, and continued large-embedding semantic-cache configuration.
+
 - [x] **Step 2: Update template and local seed.** Preserve GPT-6 as OpenAI
   fallback, remove the active retired entries, align the seed's eight fallback
   arrays with the template, and leave live SQLite untouched.
+
 - [x] **Step 3: Update current docs and dated snapshot.** Identify current GPT-6
   state while preserving dated GPT-5.6 Luna measurements and prior snapshots.
+
 - [x] **Step 4: Run focused Bifrost tests and validate JSON.** The Bifrost tests
   are included in the 458-passed Mahavishnu focused run; template and seed were
   parsed and checked for retired active entries.
@@ -229,6 +235,7 @@ behind Bifrost's own fallback.
 ### Task 2: Remove implicit local-Qwen fallback from shared defaults
 
 **Files:**
+
 - Modify: `oneiric/adapters/llm/config.py` in the external Oneiric worktree
 - Modify: `tests/adapters/llm/test_llm.py` in the external Oneiric worktree
 - Modify: `mahavishnu/core/config.py`
@@ -239,8 +246,10 @@ behind Bifrost's own fallback.
 - Modify: focused Mahavishnu config, Agno-team, goal-team, and CloudWorker tests
 
 **Interfaces:**
+
 - Consumes: Oneiric `LLMSettings`, Mahavishnu `AgnoLLMConfig` and `LLMConfig`,
   CloudWorker's provider builder, and the existing Bifrost router.
+
 - Produces: Oneiric default chain `['minimax']`; Agno default fallback list `[]`;
   generic OpenAI default `gpt-6-luna`; generic LLM and omitted team-member model
   defaults `MiniMax-M3` through the configured provider; CloudWorker default
@@ -252,17 +261,21 @@ behind Bifrost's own fallback.
   defaults for Agno/goal-team models, and no local provider/probe in
   CloudWorker's default chain. An explicit `LLAMA_SERVER_URL` opts the worker
   into a local tier after the existing MiniMax/RunPod order.
+
 - [x] **Step 2: Run tests to establish the red state.** Mahavishnu showed 9
   expected failures and 449 passes with old source defaults. The first Oneiric
   `uv --locked` invocation stopped before test collection because the lockfile
   was stale.
+
 - [x] **Step 3: Implement the smallest source changes.** Oneiric defaults and
   YAML omissions now resolve to MiniMax only; Mahavishnu config, CloudWorker,
   Agno teams, and goal-team defaults no longer select local Qwen implicitly.
+
 - [x] **Step 4: Run focused suites.** The final rerun passed 582 Mahavishnu
   Bifrost/config/Agno/CloudWorker/team/goal-team unit tests; the separate
   config-validator CLI/library/MCP suite passed 89 tests; Oneiric LLMSettings
   passed 112 tests with the worktree source on `PYTHONPATH`.
+
 - [x] **Step 5: Finish targeted lint and requirement audits.** Ruff passed on
   changed Python files with the known baseline TRY002 isolated at
   `tests/unit/test_agno_adapter_impl.py:103`. All three plan IDs are referenced

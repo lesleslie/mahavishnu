@@ -91,7 +91,7 @@ All spans, logs, and span events are stored in the `records` table.
 |--------|------|-------------|
 | `log_body` | string/JSON | Body for OpenTelemetry logs (non-span records) |
 
----
+______________________________________________________________________
 
 ## `metrics` Table
 
@@ -129,7 +129,7 @@ All spans, logs, and span events are stored in the `records` table.
 | `otel_scope_version` | string | Instrumenting library version |
 | `otel_scope_attributes` | JSON | Additional scope metadata |
 
----
+______________________________________________________________________
 
 ## JSON Attribute Access
 

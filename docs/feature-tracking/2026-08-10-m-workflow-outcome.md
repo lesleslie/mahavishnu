@@ -116,8 +116,7 @@ moves to `adopted` when a downstream consumer reads back a record that
 `record_workflow_outcome()` wrote — i.e. when
 `workflow_get_outcome_tool` returns a live
 `workflow-results/{workflow_id}/` entry for a real workflow. The source
-plan (`docs/plans/2026-08-10-m-workflow-outcome.md`) is `status:
-shipped`, so no further implementation is planned: what remains is the
+plan (`docs/plans/2026-08-10-m-workflow-outcome.md`) is `status: shipped`, so no further implementation is planned: what remains is the
 adoption evidence.
 
 **Corrected 2026-11-28.** This entry carried no adoption-trigger

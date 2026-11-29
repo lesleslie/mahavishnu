@@ -20,8 +20,7 @@ with `ModalSandbox`/`E2BSandbox`/`SpritesSandbox` attached: no sandbox is create
   `Agent('anthropic:claude-opus-5-5', defer_model_check=True, ...)`): a provider model string
   otherwise needs the provider's API key when the `Agent` is constructed, so importing the module in
   a test without keys raises `UserError`. `TrajectoryJudge(model='provider:...')` builds its judge
-  agent at construction and needs the key too; pass `agent=Agent(..., defer_model_check=True,
-  instructions=...)` instead (you then write the judge instructions). `Advisor`, `SubAgents(models=)`,
+  agent at construction and needs the key too; pass `agent=Agent(..., defer_model_check=True, instructions=...)` instead (you then write the judge instructions). `Advisor`, `SubAgents(models=)`,
   `SummarizingCompaction(model=)`, `Summarize(model=)`, and `LLMReminder` resolve their model lazily.
 - Override a sub-agent's model next to the parent's:
   `with parent.override(model=FunctionModel(script)), child.override(model=TestModel()):`.
@@ -314,8 +313,7 @@ says the history "continues in workspace `<provider>:<id>`", the conversation wa
 attach the capability for that provider or pass `workspace='new'`.
 
 **Missing extra.** Importing a capability without its extra usually raises `ImportError` naming the package and
-the install command, e.g. `pydantic-monty is required for CodeMode. Install it with: pip install
-"pydantic-ai-harness[code-mode]"`. Install the extra from that capability's reference or docs page.
+the install command, e.g. `pydantic-monty is required for CodeMode. Install it with: pip install "pydantic-ai-harness[code-mode]"`. Install the extra from that capability's reference or docs page.
 
 **Monty restrictions.** Generated code that breaks a sandbox rule surfaces as a `RetryPromptPart` on
 `run_code`, and the run keeps going until `max_retries` is used up. Typical contents:

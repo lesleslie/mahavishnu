@@ -159,11 +159,11 @@ two latent BLOCKERs can be implemented into a broken gate.
 
 - **T1.1 — Bifrost template, test and the GPT-6 Luna plan's fate (A).**
   Three moves, in this order:
+
   1. **Supersede the GPT-6 Luna plan and spec** —
      `docs/plans/2026-11-25-gpt-6-luna-model-id-update.md` and
      `docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md` become
-     `status: superseded`, `superseded_by:
-     docs/plans/2026-11-28-native-llm-routing-service-implementation.md`,
+     `status: superseded`, `superseded_by: docs/plans/2026-11-28-native-llm-routing-service-implementation.md`,
      with a header note recording that the plan's `status: complete` and
      its claimed test counts were false, that the model id's home is now
      the routing plan's provider catalogue, and that Oneiric's half
@@ -187,33 +187,38 @@ two latent BLOCKERs can be implemented into a broken gate.
 
   The template is **scheduled for deletion** by the routing plan's Task 9;
   this task removes a live contradiction, it does not maintain the gateway.
+
 - **T1.2 — Crow port and env plumbing (B).** All seven occurrences of
   `8675` in the two runbooks become `8693`; the claim that the *server*
   honours `MAHAVISHNU_CROW_HTTP_HOST`/`_PORT` is corrected to name the
   client-side variables and the `terminal.crow_http_port` setting.
+
 - **T1.3 — Deployment pre-flight (C).** `crackerjack run all` becomes
   `crackerjack run -v`, with an explicit "do not pass `-p`, `-a` or
   `--all` — that is the release workflow" warning in the checklist.
+
 - **T1.4 — Prefix guard (D).** `scripts/check_mcp_tool_surface.py` gains
   `check_name_prefix`, with the twelve-name shared-baseline set exempted by
   name from `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`;
   the plan's requirement text and its false non-goal ("all 53 crackerjack
   tools, all 178 mahavishnu tools carry the prefix") are corrected to the
   measured counts.
+
 - **T1.5 — `discover_tools` (E).** The disambiguation plan's Phase-2 row
   is amended to record the reversal with a date and rationale and to state
   that the migration is pending, not done; the decision's "zero users"
   claim is corrected to one user with its file:line.
+
 - **T1.6 — The Bifrost sweep across the live plan corpus.** Every
   `active`, `draft` and `partial` plan is checked for Bifrost work that is
   **not** the dismantling. Measured on 2026-11-29: sixteen plans mention
   Bifrost; ten already carry a 2026-11-28 "gateway retired" conditioning
   note. The residue is:
+
   - **`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`** —
     `REQ-MCP-008` is withdrawn, but Goal 4 (`:112`), the Outcome (`:79`),
     the requirement table (`:339`), the exit criteria (`:717`) and an
-    entire live **Phase 5** (`:507-591`, ~85 lines: a `mahavishnu bifrost
-    cache-report` command, shared `ONEIRIC_BIFROST_*` egress, a
+    entire live **Phase 5** (`:507-591`, ~85 lines: a `mahavishnu bifrost cache-report` command, shared `ONEIRIC_BIFROST_*` egress, a
     `x-bifrost-cache-*` hit-rate contract) still build for a retired
     gateway. Phase 5 is closed and its requirement withdrawn; the
     surrounding text is conditioned.

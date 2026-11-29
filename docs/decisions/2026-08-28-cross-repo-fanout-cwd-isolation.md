@@ -101,8 +101,7 @@ narrative. They should not duplicate.
   — same CWD-inheritance mechanism explains per-project
   `.mcp.json` scoping; the fanout CWD problem is the agent-
   dispatch analogue.
-- the narrow Rule 2 amendment permitting explicitly invoked `worktree
-  prune-merged` — it was the `worktree-autoremove-policy.md` decision
+- the narrow Rule 2 amendment permitting explicitly invoked `worktree prune-merged` — it was the `worktree-autoremove-policy.md` decision
   (`docs/decisions/worktree-autoremove-policy.md`), deleted in `0d769ccca`
   (2026-10-14); the current worktree policy is
   `docs/decisions/2026-10-13-worktree-policy.md`.

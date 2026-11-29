@@ -513,11 +513,14 @@ Executed 2026-11-14. The fleet now has one type checker.
 
 - **2,711 bracketed mypy directives deleted** across 46 git repositories. Every
   one of them was inert: ty never read the bracketed form.
+
 - **105 blanket `# type: ignore` directives** converted to specific
   `# ty: ignore[<rule>]` directives, or deleted where they were dead.
+
 - **Two production `NameError` defects fixed** — `SecureSubprocessExecutor`
   imported into a function scope in `git_analytics.py`, and `random` never
   imported in `memory_aware_scanner.py`. Both were hidden by a suppression.
+
 - **mypy's configuration removed fleet-wide**: no `mypy.ini`, no `[tool.mypy]`
   section, no mypy dependency in any dependency group. 33 repos carried mypy
   configuration; every one of them is gone.
@@ -531,8 +534,10 @@ Executed 2026-11-14. The fleet now has one type checker.
   > `pyproject.toml:886` is **not** a residue: it lives in the
   > `[tool.refurb]` section and carries refurb's own flags, which is the
   > exception Task 7 Step 3 already names.
+
 - **`ty-ignore-syntax` on by default** (`hooks.enable_ty_ignore_syntax`). The
   gate reports **0 findings across every committed repo** in the fleet.
+
 - **Ratchet budgets re-measured** in the five repos that carry them
   (oneiric 558, session-buddy 3279, akosha 1750, mahavishnu 3925,
   crackerjack 2475). Each count *fell* during the migration: a mypy-syntax

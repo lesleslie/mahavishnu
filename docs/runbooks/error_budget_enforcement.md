@@ -248,8 +248,7 @@ ______________________________________________________________________
 
 **This report is not automatable with the Mahavishnu CLI.** There is no
 `mahavishnu sre` sub-application — `mahavishnu/_main_cli.py` registers 35
-sub-app groups and `sre` is not among them — so `mahavishnu sre error-budget
-report --daily` does not exist. The `mahavishnu_budget_enforce` MCP tool
+sub-app groups and `sre` is not among them — so `mahavishnu sre error-budget report --daily` does not exist. The `mahavishnu_budget_enforce` MCP tool
 is a per-workflow spend gate, not an SLO error-budget report.
 
 Build the report by hand from the Prometheus metrics:
