@@ -85,7 +85,7 @@ mcp_state:
   max_routing_buffer_age_seconds: 3600
 ```
 
-The substrate URL is resolved by `resolve_mcp_url()` in `mahavishnu/core/bootstrap.py` from the `health.dependencies.mcp` entry (host/port); it defaults to `http://localhost:8683/mcp` when no dependency is configured.
+The substrate URL is resolved by `resolve_mcp_url()` in `mahavishnu/core/bootstrap.py`: first the `health.dependencies.mcp` entry (host/port), then `tools.mcp_server_url`, and otherwise `DEFAULT_SUBSTRATE_MCP_URL` — `http://localhost:8680/mcp`, Mahavishnu's own MCP server. The substrate used to default to a decommissioned service's port; that service's tool API exists on no live server in the fleet, and the KV and durable-state tools the substrate speaks (`mahavishnu_kv_*`) are registered on 8680.
 
 ### In-Memory Ring Buffers
 

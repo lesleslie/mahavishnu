@@ -47,6 +47,48 @@ RECORDS = frozenset(
     }
 )
 
+#: The environment surface the Bifrost retirement removed.
+_RETIRED_ENV_ASSIGNMENT = re.compile(r"ONEIRIC_BIFROST_[A-Z_]*\s*=")
+
+#: Phrases that mark a section as the *record* of something retired,
+#: rather than a live instruction. Only a heading or a blockquote
+#: banner can declare a section inert -- a passing mention inside
+#: prose does not retire the whole section.
+_INERT_SECTION_MARKERS = (
+    "historical",
+    "closed",
+    "withdrawn",
+    "superseded",
+    "no longer holds",
+    "not built",
+    "the record",
+)
+
+
+def _inert_line_numbers(text: str) -> set[int]:
+    """Line numbers that sit inside a section declaring itself historical.
+
+    A retired subject is legitimately named in the record of why it was
+    retired. What must not survive is a live instruction to build for
+    it -- so the guard skips the sections that declare themselves
+    historical, closed, withdrawn or superseded, and any line that is
+    struck through.
+    """
+    inert: set[int] = set()
+    section_is_inert = False
+    for number, line in enumerate(text.splitlines(), start=1):
+        lowered = line.lower()
+        if line.startswith("#"):
+            section_is_inert = any(
+                marker in lowered for marker in _INERT_SECTION_MARKERS
+            )
+        elif line.startswith(">"):
+            if any(marker in lowered for marker in _INERT_SECTION_MARKERS):
+                section_is_inert = True
+        if "~~" in line or section_is_inert:
+            inert.add(number)
+    return inert
+
 
 def _rel(path: Path) -> str:
     return str(path.relative_to(REPO_ROOT))
@@ -470,11 +512,20 @@ def test_every_merge_gate_invocation_equals_the_code_constant() -> None:
         "docs/decisions/2026-10-14-fast-hooks-vs-comprehensive.md",
     ):
         text = _read(rel_path)
-        bare = re.findall(r"crackerjack run -v(?! -f| -t| -c| --)", text)
-        assert not bare, (
-            f"{rel_path} states the merge gate as `crackerjack run -v`; the "
-            f"pipeline runs {expected!r}"
-        )
+        for number, line in enumerate(text.splitlines(), start=1):
+            if "gate" not in line.lower():
+                # A document may run other invocations for other reasons
+                # -- "run it locally before pushing" is not the gate.
+                # The defect is a line that names the gate and gives it
+                # the wrong form.
+                continue
+            for match in re.finditer(r"crackerjack run((?: [^\s`'\"]+)*)", line):
+                arguments = match.group(1).split()
+                assert "-f" in arguments, (
+                    f"{rel_path}:{number} names the gate as "
+                    f"`crackerjack run {' '.join(arguments)}`; the pipeline "
+                    f"runs {expected!r}"
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -544,15 +595,36 @@ def test_the_generated_indexes_reference_only_tracked_documents() -> None:
 def test_no_open_plan_carries_retired_bifrost_work() -> None:
     """The gateway was retired on 2026-11-27; no open plan may build for it.
 
-    ``ONEIRIC_BIFROST_*`` is the environment surface the retirement
-    removed. A plan still building for it would be building for a gateway
-    that no longer exists.
+    Naming the gateway is not the defect -- the record of why it was
+    retired is worth keeping, and a plan that still has to *delete* the
+    gateway's residue has to name it. The defect is a **live
+    instruction**: an open task that names the gateway without retiring
+    it, or a live instruction to set the environment surface the
+    retirement removed.
     """
     # req: REQ-DOCDRIFT-013
+    retirement_markers = (
+        "delete",
+        "removed",
+        "removing",
+        "remove",
+        "drop",
+        "dropped",
+        "retire",
+        "retired",
+        "decommission",
+        "eliminate",
+        "out of",
+        "go away",
+        "no longer",
+    )
     plans_dir = REPO_ROOT / "docs" / "plans"
     offenders: list[str] = []
     for plan in sorted(plans_dir.glob("*.md")):
         if plan.name in {"PLAN_INDEX.md", "EXECUTION_INDEX.md"}:
+            continue
+        if _rel(plan) in RECORDS:
+            # The remediation plan *records* the finding.
             continue
         text = plan.read_text(encoding="utf-8")
         status = ""
@@ -562,9 +634,22 @@ def test_no_open_plan_carries_retired_bifrost_work() -> None:
                 break
         if status not in {"active", "partial", "draft"}:
             continue
-        if "ONEIRIC_BIFROST_" in text:
-            offenders.append(plan.name)
+        inert = _inert_line_numbers(text)
+        for number, line in enumerate(text.splitlines(), start=1):
+            lowered = line.lower()
+            if "bifrost" not in lowered:
+                continue
+            is_open_task = line.lstrip().startswith(("- [ ]", "* [ ]"))
+            if is_open_task and not any(
+                marker in lowered for marker in retirement_markers
+            ):
+                offenders.append(f"{plan.name}:{number} open task: {line.strip()[:90]!r}")
+                continue
+            if _RETIRED_ENV_ASSIGNMENT.search(line) and number not in inert:
+                offenders.append(
+                    f"{plan.name}:{number} sets the retired env: {line.strip()[:90]!r}"
+                )
     assert not offenders, (
-        "these open plans still build for the retired Bifrost gateway's "
-        f"environment surface: {offenders}"
+        "these open plans still build for the retired Bifrost gateway: "
+        + "; ".join(offenders[:10])
     )

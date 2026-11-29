@@ -18,7 +18,9 @@ scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-t
 
 ## Decision
 
-- **2026-09-25:** `decision: deferred` — local MCP substrate at `http://localhost:8683`
+- **2026-09-25:** `decision: deferred` — the local MCP substrate, then on the
+  retired port `http://localhost:8683` (the substrate default has since moved
+  to `http://localhost:8680/mcp`, Mahavishnu's own MCP server),
   is unreachable in this dev environment (`MCPStateBackend.probe()` returns
   `False`; emits log line `MCP unavailable — state persistence disabled` before
   returning). Per Task 1 of the 2026-09-25 clone-refactor wire-up plan, this
