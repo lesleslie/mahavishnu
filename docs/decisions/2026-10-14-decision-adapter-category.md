@@ -1,14 +1,25 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-10-14
-last_reviewed: 2026-11-05
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: adapter-architecture
 ---
 
 # 2026-10-14-decision-adapter-category.md
+
+## Superseded
+
+**Superseded 2026-11-28** by
+`docs/decisions/2026-11-27-native-llm-routing-service.md` (rule 9): the
+`decision/` category this decision specifies was never built —
+`oneiric/adapters/decision/` does not exist, Oneiric's `bootstrap.py`
+registers no `decision` entry, and the plan's checkboxes read 73 unchecked
+and 0 checked. Pydantic AI's `SelectModel` and `DecisionModel` supply the
+same capability upstream, so the category is **replaced, not built**. The
+rules below are the historical record of what was planned on 2026-10-14.
 
 ## Context
 
@@ -38,6 +49,9 @@ shims rot; we should NOT add a `decision/` category to Oneiric that Mahavishnu
 cannot reach.
 
 ## Decision rule
+
+> **Superseded 2026-11-28.** The rules below were never implemented; see
+> § Superseded above.
 
 1. **A `decision/` category lands in Oneiric with three initial adapters:**
 
@@ -123,6 +137,9 @@ cannot reach.
    it, since Jev and BGE/TEI don't use it.
 
 ## Status
+
+**Superseded 2026-11-28** — the category was never built and the plan
+gated below was never reached; see § Superseded above.
 
 Phase 0 plan in `docs/plans/2026-10-14-decision-adapter-category.md`. Phase 0
 spec in `docs/specs/2026-10-14-decision-adapter-category-design.md`. Hard

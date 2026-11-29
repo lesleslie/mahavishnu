@@ -61,6 +61,16 @@ The tier rubric. **First-match-wins by row order.** The classifier emits ONE tie
 | **C** | `9.0 ≤ age_days < 30.0` AND `is_locked == False` AND not classified above | `git worktree remove --force` per Salvage rule |
 | **D** | `age_days < 9.0` | Manual review required (might be active) |
 
+> **Cohort note (2026-11-28).** Tier B's path is
+> `<get_worktree_base_path()>/agent-*` — worktrees flat under the base —
+> while the pre-push consolidation gate enumerates a **disjoint** cohort:
+> `<worktree-base>/<basename-of-cwd>/`, and
+> `merge_to_main.py::_list_repo_worktrees()` returns `[]` unless the current
+> worktree's parent is directly under the base. A worktree that matches
+> Tier B is therefore invisible to the gate. The gap is recorded in
+> `docs/decisions/2026-10-13-prepushconsolidationgate.md`; it is recorded
+> there, not closed.
+
 ### Boundary inclusivity
 
 Pin in code comments: `age_days < 9.0 → D`, `9.0 ≤ age_days < 30.0 → C`, `age_days ≥ 30.0 → A-*`. Never ambiguous.
@@ -75,7 +85,7 @@ Pin in code comments: `age_days < 9.0 → D`, `9.0 ≤ age_days < 30.0 → C`, `
 | `^plan7-phase5` | Plan 7 phase 5 (Aug 2026) | 2026-08-22 |
 | `^wave8-diagram-corrections` | Wave 8 diagram corrections (Aug 2026) | 2026-08-16 |
 
-A guard test (`tests/unit/test_worktree_scan.py::TestPlanOrphanPatternsSync`) asserts the doc/code parity.
+A guard test (`tests/unit/test_decision_doc_sync.py::test_doc_lists_current_plan_orphan_patterns`) asserts the doc/code parity.
 
 ## Salvage procedure
 
@@ -256,7 +266,11 @@ branch.
 
 This decision permits one user-invoked CLI. It does not permit SessionEnd,
 cron, or other unattended invocation. The amended rule is recorded in
-`.claude/decisions/session-worktree-defaults.md` § Decision rule, item 2.
+`session-worktree-defaults.md` § Decision rule, item 2 — a document that
+survives only at the untracked archive path
+`docs/decisions/.archive/session-artifacts/session-worktree-defaults.md`,
+so read this section (§ Amendment to session-worktree-defaults.md Rule 2)
+instead.
 
 ## Decision rule
 
@@ -291,14 +305,16 @@ cron, or other unattended invocation. The amended rule is recorded in
 
 ## Cross-references
 
-- Original rule: `.claude/decisions/session-worktree-defaults.md` Rule 2
+- Original rule: `session-worktree-defaults.md` Rule 2 — consolidated into
+  this document; the original survives only at the untracked archive path
+  `docs/decisions/.archive/session-artifacts/session-worktree-defaults.md`
 - Plan: `docs/plans/2026-07-26-worktree-autoremove.md`
 - Operator guide: `docs/worktree/WORKTREE_AUTOREMOVE.md`
 - CLI: `mahavishnu worktree prune-merged`
-- v4 worktree types: `docs/adr/015-worktree-and-cache-storage-v2.md` §13
+- v4 worktree types: `docs/adr/015-worktree-and-cache-storage-v4.md` §13
   (`WorktreeHandle`, `RemoteWorktreeProvider`, `Principal`)
 - v4 followup for automated cleanup (draft, not yet permitted):
-  `.claude/decisions/worktree-autoremove-v4-followup.md`
+  consolidated into this document, § 3
 - **See also**: [worktree-cleanup-policy.md] — tier rubric, salvage procedure, lock + live-PID semantics (2026-09-07)
 
 ______________________________________________________________________

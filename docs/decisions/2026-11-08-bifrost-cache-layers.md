@@ -1,13 +1,24 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-11-08
-last_reviewed: 2026-11-13
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-cache-layers
 ---
 
 # 2026-11-08-bifrost-cache-layers.md
+
+## Superseded
+
+**Superseded 2026-11-28** by
+`docs/decisions/2026-11-27-native-llm-routing-service.md` (rules 1 and
+10): the Bifrost gateway is retired and is being deleted outright, with no
+compatibility window, and its semantic cache is not carried forward
+natively. The removal is staged, not landed — `mahavishnu/bifrost/` still
+holds `cache_headers.py` and `cache_eviction.py` — so the rules below
+describe the gateway as it behaves today, not as it will.
 
 ## Context
 

@@ -41,8 +41,12 @@ For the current repo, the gate performs two checks:
 
 #### 1. Co-located-worktree check
 
-The gate enumerates **co-located worktrees** of the current repo: any
-worktree directory under `<worktree-base>/<basename-of-cwd>/`. The
+The gate enumerates **co-located worktrees** of the current repo: the
+siblings of the current worktree under `<worktree-base>/<basename-of-cwd>/`.
+`merge_to_main.py::_list_repo_worktrees()` returns an **empty list** unless
+the current worktree's parent is *directly* under the configured base, so a
+checkout outside `<worktree-base>/<basename-of-cwd>/` has no co-located
+siblings to check. The
 worktree base is resolved per `~/.claude/CLAUDE.md` §"Worktree location
 preference" — precedence: `MAHAVISHNU_WORKTREE_BASE_PATH` env var, then
 `~/.local/state/mahavishnu/worktrees`, then per-repo `.worktrees/`. (The
@@ -65,6 +69,18 @@ four states:
 Any co-located worktree whose branch is **not** in one of the four
 states holds back the push. The held-back list is surfaced in stderr
 and recorded in the dev-log entry.
+
+> **Known gap (2026-11-28).** This cohort is **not** the cohort the
+> worktree classifier uses. Tier B in
+> `docs/decisions/2026-10-13-worktree-policy.md` matches
+> `<get_worktree_base_path()>/agent-*` — worktrees sitting *flat* under the
+> base, not under `<base>/<repo>/` — and the two sets are disjoint. The
+> `agent-*` one is the populated one: 78 live worktree directories sit flat
+> under `~/.local/state/mahavishnu/worktrees/agent-*`, and the gate cannot
+> see any of them. The gate exists to stop exactly the stranded-WIP push an
+> unenumerated sibling causes, so this is a hole, not a naming difference.
+> Recorded, not fixed: widening the enumeration is a code change to
+> `merge_to_main.py::_list_repo_worktrees()`.
 
 #### 2. Pending-commit eligibility check
 

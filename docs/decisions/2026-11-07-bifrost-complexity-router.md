@@ -1,13 +1,25 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-11-07
-last_reviewed: 2026-11-07
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-complexity-router
 ---
 
 # 2026-11-07-bifrost-complexity-router.md
+
+## Superseded
+
+**Superseded 2026-11-28** by
+`docs/decisions/2026-11-27-native-llm-routing-service.md` (rules 2 and
+10): the Bifrost gateway is retired and is being deleted outright, with no
+compatibility window. The complexity router survives only as part of the
+native routing service, and Jev becomes its model-selection seam. The
+removal is staged, not landed — `mahavishnu/bifrost/` still holds
+`cache_headers.py` and `cache_eviction.py` — so the rules below describe
+the gateway as it behaves today, not as it will.
 
 ## Context
 
@@ -241,7 +253,8 @@ routing engine writes for each request.
 
 ## Status
 
-Active. The configuration landed in `config/bifrost/config.template.json` on
+Superseded (2026-11-28) — see § Superseded above. The configuration landed
+in `config/bifrost/config.template.json` on
 2026-11-07 and was applied with `mahavishnu bifrost rebootstrap` (store
 backed up to `~/.config/bifrost/.bak/20261107-044811-presync`; the store is
 authoritative and the template is only its seed). The gateway came back

@@ -58,10 +58,12 @@ session's stash being popped into a conflicting main tree.
      false positive (one extra round-trip) is far less than the cost of
      1.5K lines of conflict markers landing on `main`.
 2. **Conflict markers MUST NOT appear in any committed file.** Add a
-   `grep -r '<<<<<<<' docs/ .claude/decisions/` fast-hook in crackerjack
+   `grep -r '<<<<<<<' docs/` fast-hook in crackerjack
    that fails the run if any `<<<<<<<`, `=======`, or `>>>>>>>` line is
    found in a tracked markdown file. This is a belt for the procedural
-   rule above.
+   rule above. (`docs/` covers the decisions home — the decisions moved
+   from `.claude/decisions/` to `docs/decisions/`, and `.claude/decisions/`
+   no longer exists.)
 3. **The bypass does NOT loosen the gate's other checks** (squash-merge
    shape, dirty-worktree hold-back). Per
    `2026-10-13-prepushconsolidationgate.md`, the gate's job is unchanged;

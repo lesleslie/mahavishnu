@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-11-27
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -12,7 +12,7 @@ related:
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-10-14-decision-adapter-category.md
   - docs/decisions/2026-11-07-bifrost-complexity-router.md
-  - docs/decisions/2026-07-16-plans-specs-canonical-paths.md
+  - docs/decisions/2026-10-03-plans-specs-canonical-paths.md
 ---
 
 # 2026-11-27-native-llm-routing-service.md

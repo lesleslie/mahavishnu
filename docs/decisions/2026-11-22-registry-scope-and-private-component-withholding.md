@@ -4,7 +4,7 @@ role: canonical
 topic: registry-scope-private-withholding
 title: "Registry scope, private-component withholding, and what a plan may narrow"
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 ---
 
 ## Context
@@ -65,7 +65,7 @@ The rest of the fleet's tracked files keep their names:
 
 - *Load-bearing* — `scripts/audit_mcp_launchers.py` carries a
   skip-list, `mahavishnu/workers/registry.py` registers an
-  `application-mdinject` worker, and `patterns/**/*.yaml` lists a
+  `application-synxis-crs` worker, and `patterns/**/*.yaml` lists a
   repository as a source. Removing a name changes behaviour.
 - *Dated records* — ADRs, dated plans, dated reviews, dated security
   verifications, follow-ups, and the CHANGELOG. They record what was

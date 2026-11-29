@@ -2,7 +2,7 @@
 status: active
 role: canonical
 date: 2026-11-15
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-28
 topic: git-hooks
 ---
 
@@ -78,7 +78,7 @@ Two commit-path costs were also hiding behind the same arrangement:
   required — and pinning it breaks as soon as the repo moves.
 - **The commit path is cheap. Crackerjack is the merge gate.**
   `CRACKERJACK_INVOCATION = "crackerjack run -v -f "` in
-  `mahavishnu/core/merge_to_main.py:69`, at stage 3 of the
+  `mahavishnu/core/merge_to_main.py:140`, at stage 3 of the
   squash-merge to `main`. No crackerjack invocation runs at commit
   time, in any hook.
 - **The `pre-commit` framework is retired.** No `.pre-commit-config.yaml`

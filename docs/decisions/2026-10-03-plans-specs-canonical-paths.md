@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-10-03
-last_reviewed: 2026-10-03
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-10-18-archive-completed-plans.md
 topic: plans-specs-canonical-paths
 ---
 
@@ -65,8 +65,14 @@ truth) plus each repo's local `.gitignore`. The template's marker block
 is bounded by `# >>> bodai-shared-gitignore >>>` / `# <<< bodai-shared- gitignore <<<`, so `crackerjack gitignore sync` will propagate this rule
 to every fleet repo on next sync.
 
-`docs/plans/.archive/` and `docs/specs/.archive/` carry `!`-exceptions
-so superseded plans/specs remain tracked at their canonical paths.
+`docs/plans/.archive/` and `docs/specs/.archive/` are **untracked**, like every
+other `.archive/` directory — `.gitignore:499` is a blanket `**/.archive/`
+and the per-path `!`-exceptions were dropped in commit `6c5d6d2e0`
+(2026-10-14).
+
+> **Superseded 2026-11-28.** The archive-tracking rule above is superseded by
+> `docs/decisions/2026-10-18-archive-completed-plans.md` (rules 3 and 8); the
+> canonical-path rule itself (`docs/plans/`, `docs/specs/`) still stands.
 
 ## Migration (mahavishnu, 2026-10-03)
 

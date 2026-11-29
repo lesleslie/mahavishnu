@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-10-03
-last_reviewed: 2026-10-03
+last_reviewed: 2026-11-28
 superseded_by:
 topic: trunk-based-agent-review
 ---
@@ -13,7 +13,7 @@ topic: trunk-based-agent-review
 ## Context
 
 Replaces GitHub-PR-shaped review for AI-driven solo dev. Ephemeral
-branches + AI ensemble review + `crackerjack run -v` gate + squash-merge
+branches + AI ensemble review + `crackerjack run -v -f` gate + squash-merge
 
 - auto-push `main` + governed cleanup. See spec §"The Workflow".
 
@@ -37,6 +37,11 @@ Bodai ecosystem repos when an AI worker is driving. Branches are
 ephemeral (deleted with their worktree); auto-push is governed by
 `2026-10-03-mainautopush.md`; cleanup routes through `mahavishnu worktree prune-merged`.
 
+**The merge gate's exact invocation is the authority in
+`2026-10-03-mainautopush.md`** — `crackerjack run -v -f`, the string
+`mahavishnu/core/merge_to_main.py::CRACKERJACK_INVOCATION` pins. This
+document names the stage; the sibling decision names the command.
+
 `MAHAVISHNU_AUTO_MERGE=1` is the default (per user choice; explicitly
 exported in `~/.zshenv`). To disable auto-merge at SessionEnd, set
 `MAHAVISHNU_AUTO_MERGE=0`. The CLI (`python -m mahavishnu.core.merge_to_main`) still works after opt-out (explicit user
@@ -50,7 +55,7 @@ Stage summary (per spec §Workflow):
 |---|---|---|---|
 | 1. Worktree | AI worker | Ephemeral branch inside session worktree (or `git worktree add` if auto-worktree off) | Path outside repo, unique branch |
 | 2. Review | AI ensemble | 2 specialists + 1 random generalist; iterate on `needs_adjustment` | `block` from any agent blocks; else 2/3 `pass` proceeds |
-| 3. Quality gate | AI worker | `crackerjack run -v` | non-zero exit blocks merge |
+| 3. Quality gate | AI worker | `crackerjack run -v -f` | non-zero exit blocks merge |
 | 4. Squash-merge | AI worker | `git rebase <base>` → re-verify base SHA → `git merge --squash <branch>` → semantic `git commit` | Rebase clean; pre-merge `git status` clean |
 | 4.5. Consolidation gate | AI worker | check co-located worktrees + pending-commit eligibility (per `docs/decisions/2026-10-13-prepushconsolidationgate.md`) | Held back = write sticky-failure marker, skip stage 6, defer push (EXIT_OK); re-evaluates on next SessionEnd in any co-located worktree |
 | 5. Auto-push | AI worker | `git push origin main` | Non-fast-forward fails loudly; never force-pushes |

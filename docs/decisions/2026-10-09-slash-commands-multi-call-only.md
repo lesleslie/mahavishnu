@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-10-09
-last_reviewed: 2026-10-09
+last_reviewed: 2026-11-28
 superseded_by:
 topic: slash-commands-multi-call-only
 ---
@@ -80,7 +80,7 @@ MCP tools; slash commands are a Claude Code-specific UX convenience.
 
 ## Status of the existing fleet (audit 2026-10-09)
 
-Fifteen 1:1 wrappers exist today. All slated for deletion:
+Fifteen 1:1 wrappers existed on 2026-10-09. All were slated for deletion:
 
 | File | Wrapped MCP tool | Repo |
 |---|---|---|
@@ -94,11 +94,21 @@ Fifteen 1:1 wrappers exist today. All slated for deletion:
 | `session-buddy/commands/session-buddy-checkpoint.md` | `mcp__session-buddy__session_buddy_checkpoint` | session-buddy |
 | `session-buddy/commands/session-buddy-end.md` | `mcp__session-buddy__session_buddy_end` | session-buddy |
 | `session-buddy/commands/session-buddy-start.md` | `mcp__session-buddy__session_buddy_start` | session-buddy |
-| `crackerjack/commands/crackerjack-init.md` | `mcp__crackerjack__init_crackerjack` | crackerjack |
-| `crackerjack/commands/crackerjack-run.md` | `mcp__crackerjack__execute_crackerjack` | crackerjack |
+| `crackerjack/commands/crackerjack-init.md` | `mcp__crackerjack__crackerjack_init` | crackerjack |
+| `crackerjack/commands/crackerjack-run.md` | `mcp__crackerjack__crackerjack_execute` | crackerjack |
 | `crackerjack/commands/crackerjack-status.md` | `mcp__crackerjack__crackerjack_get_comprehensive_status` | crackerjack |
 | `mailgun-mcp/commands/mailgun-send.md` | `mcp__mailgun__send_message` | mailgun-mcp |
 | `porkbun-domain-mcp/commands/porkbun-domain-pricing.md` | `mcp__porkbun-domain__get_pricing` | porkbun-domain-mcp |
+
+> **Deletion status (2026-11-28).** Twelve of the fifteen wrappers above
+> are gone — the `akosha`, `session-buddy`, `crackerjack`, `mailgun-mcp`,
+> `porkbun-domain-mcp` and `legacy-mcp` entries. **Three user-level
+> wrappers remain, and the deletion is unexecuted for them**:
+> `~/.claude/commands/checkpoint.md`, `~/.claude/commands/start.md` and
+> `~/.claude/commands/end.md` still exist, and each is a verbatim 1:1
+> wrapper — "Please use the `mcp__session-buddy__session_buddy_checkpoint`
+> tool to …". They are forbidden by the rule above (a slash command that
+> wraps a single MCP tool call), and removing them is still outstanding.
 
 The remaining slash command files in the fleet (≈30 per-MCP-server
 orchestrations in css-mcp, excalidraw-mcp, graphics-mcp, langsmith-mcp,

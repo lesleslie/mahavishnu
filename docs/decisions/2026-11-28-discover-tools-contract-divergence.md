@@ -46,8 +46,15 @@ Three further facts sharpen this:
    registers the envelope contract and its docstring says it is "the
    entrypoint every Bodai core server calls at boot". Mahavishnu registers
    its own inline copy instead — `grep register_baseline_tools mahavishnu/`
-   returns nothing. So the library's canonical implementation has exactly
-   zero users in the fleet.
+   returns nothing. The library's canonical implementation has **one** user
+   in the fleet, not zero: `session_buddy/mcp/tools/profiles.py:102`
+   imports it, `:257` puts it in `REGISTRATION_MAP`, and `:329` puts it in
+   `SESSION_BUDDY_MANDATORY_GROUPS`, so it is mounted at every profile
+   tier. Its envelope never reaches the wire anyway, because a later
+   `remove_tool("discover_tools")` in
+   `mcp_common/tools/dispatch.py:242-252` takes the tool out and
+   re-registers the list contract over it — a materially different fact,
+   with a materially different fix.
 2. **The `capability="ready"` gate is a no-op in mcp-common.** Its
    docstring promises "the routable-worker snapshot from
    `mcp_common.health.DependencyConfig`", but the implementation never
@@ -101,7 +108,12 @@ paper over the shape difference.
 ## Migration
 
 Not yet implemented. The fleet's servers are the blast radius, and the
-change crosses four repositories. In order:
+change crosses four repositories. Note that
+`docs/plans/2026-11-07-mcp-tool-disambiguation.md` currently records the
+opposite for mahavishnu — its §Phase-2 table marks "mahavishnu keeps its
+own `discover_tools`" as done, which it is not: the migration is still
+**pending**, and it also crosses an operator-gated mcp-common version bump
+(step 1 below). In order:
 
 1. **mcp-common** — make `capability="ready"` real, or drop the parameter
    from `register_baseline_tools`. Decide which, then bump the version.

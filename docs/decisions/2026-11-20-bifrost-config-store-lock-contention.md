@@ -1,13 +1,24 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
+kind: decision
 date: 2026-11-20
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-config-store-contention
 title: "Bifrost's config-store write contention is upstream, and it is a hygiene problem rather than an availability one"
 ---
 
 ## Context
+
+> **Superseded 2026-11-28** by
+> `docs/decisions/2026-11-27-native-llm-routing-service.md` (rule 10): the
+> Bifrost gateway is retired and is being deleted outright, with no
+> compatibility window — so the upstream report to `maximhq/bifrost`
+> below is moot, and the config store goes with the gateway. The removal is
+> staged, not landed — `mahavishnu/bifrost/` still holds `cache_headers.py`
+> and `cache_eviction.py` — so the rules below describe the gateway as it
+> behaves today, not as it will.
 
 The Bifrost gateway logs `database is locked` when one of its background jobs
 cannot take the config store's write lock. The errors were first noticed on
@@ -84,7 +95,8 @@ the report would become urgent rather than informational.
 
 ## Status
 
-Active — detected and surfaced 2026-11-20. `mahavishnu bifrost status`
+Superseded (2026-11-28) — see the note above. Detected and surfaced
+2026-11-20. `mahavishnu bifrost status`
 reports the contention count (`config_store_contention()` in
 `mahavishnu/bifrost/gateway.py`, covered by
 `tests/unit/test_bifrost_transport_exec.py`). The upstream report to

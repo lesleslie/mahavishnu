@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-10-14
-last_reviewed: 2026-11-05
+last_reviewed: 2026-11-28
 superseded_by:
 topic: merge-gate
 related: docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md §4.1, REQ-013
@@ -17,12 +17,15 @@ Accepted, 2026-10-14. Implementing Phase 1 of the proposal: a per-merge
 operator-approved bypass (`--no-crackerjack` flag on the merge-to-main
 orchestrator) that skips Stage 3 when the operator has explicitly
 acknowledged the bypass. Phase 2 (full fast_hooks/comprehensive split)
-remains a follow-up.
+**shipped on 2026-10-15** in commit `587825c80`: the merge pipeline's
+gate invocation became `crackerjack run -v -f`, which is the fast-hooks
+tier only. The merge gate's exact invocation is the authority in
+`2026-10-03-mainautopush.md`.
 
 ## Context
 
 The trunk-based agent-review merge pipeline (spec §4.1) blocks every
-worktree merge on `crackerjack run -v` (REQ-013). The current
+worktree merge on `crackerjack run -v -f` (REQ-013). A bare
 `crackerjack run` invocation runs **all phases in sequence**: fast_hooks
 first, then comprehensive (ty, bandit, complexipy, coverage ratchet, full
 audit checks).

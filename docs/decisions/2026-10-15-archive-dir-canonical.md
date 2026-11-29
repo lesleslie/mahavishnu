@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-10-15
-last_reviewed: 2026-10-16
-superseded_by:
+last_reviewed: 2026-11-28
+superseded_by: docs/decisions/2026-10-18-archive-completed-plans.md
 topic: archive-dir-canonical
 ---
 
@@ -24,9 +24,11 @@ docs across the Bodai fleet. Over 2026 the convention drifted:
   dumps, ADRs, design docs from the v1+v2 quality system era) AND
   `docs/.archive/` (62 files — newer convention, dated analysis).
 
-- **akosha, session-buddy, mcp-common, oneiric** still use `docs/archive/`
-  exclusively, each with a per-repo `README.md` (or `ACB_COMPARISON.md`
-  / `BUILD_PROMPTS.md`) that establishes the archive policy:
+- **akosha, session-buddy, mcp-common, oneiric** each carry a top-level
+  archive directory, with a per-repo `README.md` (or `ACB_COMPARISON.md`
+  / `BUILD_PROMPTS.md`) that establishes the archive policy. As of 2026-10-15
+  that directory was `docs/archive/`; the 2026-10-16 amendment below
+  consolidated it into `docs/.archive/`:
 
   > *"Archived docs are retained for provenance, audits, migration
   > history, and context recovery. They are not current authority unless
@@ -34,7 +36,7 @@ docs across the Bodai fleet. Over 2026 the convention drifted:
   > Generated files, coverage reports, tarballs, and temporary
   > artifacts should not live here long-term."*
 
-  — `akosha/docs/archive/README.md` and `mcp-common/docs/archive/README.md`
+  — `akosha/docs/.archive/README.md` and `mcp-common/docs/.archive/README.md`
   (text identical, original authorship unclear — preserved verbatim).
 
 The 2026-10-14 fast hook failure on oneiric
@@ -79,16 +81,22 @@ for repos under the cj publish gate.
 `docs/.archive/` and the previously-decided nested archives
 `docs/plans/.archive/` and `docs/specs/.archive/` coexist by design:
 
-- `docs/plans/.archive/` and `docs/specs/.archive/` are the *tracked
-  per-document* supersession paths for plans and specs (decision
+- `docs/plans/.archive/` and `docs/specs/.archive/` are the *per-document*
+  supersession paths for plans and specs (decision
   `2026-10-03-plans-specs-canonical-paths.md`).
-- `docs/.archive/` is the *untracked bulk-provenance* location for
+- `docs/.archive/` is the *bulk-provenance* location for
   dated analysis, historical designs, ADRs, decision-quality
   reviews, and similar.
 
-They do not collapse into one another, and the tracked/untracked
-status is a feature: plans/specs need revision history,
-bulk-provenance does not.
+They do not collapse into one another; the distinction is path
+semantics, not git tracking. All three are **untracked** —
+`.gitignore:499` is a blanket `**/.archive/`, and the per-path
+`!`-exceptions were dropped in commit `6c5d6d2e0` (2026-10-14).
+
+> **Superseded 2026-11-28.** The tracked/untracked split above is superseded
+> by `docs/decisions/2026-10-18-archive-completed-plans.md` (rules 3 and 8):
+> every `.archive/` directory is untracked. The canonical-location rule
+> (`docs/.archive/`) and the rule-2 test-artifact ban still stand.
 
 **2. Test artifacts must NEVER live under `docs/.archive/`.**
 
