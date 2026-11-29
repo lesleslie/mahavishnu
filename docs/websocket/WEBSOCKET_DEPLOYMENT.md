@@ -14,12 +14,29 @@ This guide provides comprehensive instructions for deploying and maintaining Web
 
 | Service | WebSocket Port | HTTP Port | Purpose | Status |
 |---------|---------------|-----------|---------|--------|
-| **session-buddy** | 8765 | 8678 | Session management | Production Ready |
+| **session-buddy** | 8677 | 8678 | Session management | Not deployed |
 | **mahavishnu** | 8690 | 8680 | Orchestration | Production Ready |
-| **crackerjack** | 8686 | 8676 | Quality control | Production Ready |
-| **akosha** | 8692 | 8682 | Analytics | Production Ready |
+| **crackerjack** | 8686 | 8676 | Quality control | Not deployed |
+| **akosha** | 8692 | 8682 | Analytics | Not deployed |
 | **excalidraw-mcp** | 3042 | 3032 | Diagram collaboration | Production Ready |
 | **fastblocks** | 8684 | - | UI updates | Production Ready |
+
+**Deployment status (verified 2026-11-28).** The `Not deployed` rows are
+configured but nothing is bound to their WebSocket port: a
+`lsof -nP -iTCP -sTCP:LISTEN` census showed only 8676, 8678, 8680, 8681,
+8682, 3032 and 3042 listening — no 8677, 8686, 8690 or 8692 — and no
+launchd plist installs them. Treat those rows as *not running*: the
+commands below are the recipe for bringing one up, not a description of
+something already up. The `session-buddy` WebSocket port is **8677**, the
+value Session-Buddy's own CLI settings carry
+(`session_buddy/cli/base.py:80`, `websocket_port: int = 8677`).
+
+**Port map.** The HTTP ports in this table match the canonical port map
+at the top of the repository `CLAUDE.md` (Mahavishnu 8680, Akosha 8682,
+Session-Buddy 8678, Crackerjack 8676). The WebSocket column adds the
+per-service WS listeners on top of that map; Crackerjack's test
+WebSocket is 8686 and Akosha's pattern WebSocket is 8692, both from the
+same map.
 
 ______________________________________________________________________
 
@@ -79,7 +96,7 @@ brew install python@3.11 openssl redis nginx
 
 **Port Allocation:**
 
-- WebSocket ports: 8600-8800 range (8684, 8686, 8690, 8692, 8765, 3042)
+- WebSocket ports: 8600-8800 range (8677, 8684, 8686, 8690, 8692, 3042)
 - HTTP ports: 8600-8800 range (8678, 8680, 8682, 8676, 3032)
 - Metrics ports: 9090-9099 (Prometheus metrics)
 
@@ -91,7 +108,7 @@ sudo ufw allow 8684/tcp  # fastblocks
 sudo ufw allow 8686/tcp  # crackerjack
 sudo ufw allow 8690/tcp  # mahavishnu
 sudo ufw allow 8692/tcp  # akosha
-sudo ufw allow 8765/tcp  # session-buddy
+sudo ufw allow 8677/tcp  # session-buddy
 sudo ufw allow 3042/tcp  # excalidraw-mcp
 
 # Allow HTTP/HTTPS
@@ -403,7 +420,7 @@ environment: "production"
 websocket:
   enabled: true
   host: "0.0.0.0"
-  port: 8765
+  port: 8677
   tls_enabled: true
   cert_file: "/opt/bodhisattva/certificates/session-buddy/cert.pem"
   key_file: "/opt/bodhisattva/certificates/session-buddy/key.pem"
@@ -792,7 +809,7 @@ done
 
 ```bash
 # Check all WebSocket ports
-for port in 8684 8686 8690 8692 8765 3042; do
+for port in 8677 8684 8686 8690 8692 3042; do
     echo "Checking port $port..."
     nc -z localhost $port && echo "✓ Listening" || echo "✗ Not listening"
 done
@@ -866,7 +883,7 @@ services:
       context: ./services/session-buddy
       dockerfile: Dockerfile.websocket
     ports:
-      - "8765:8765"
+      - "8677:8677"
     environment:
       - PYTHONUNBUFFERED=1
       - SESSION_BUDDY_JWT_SECRET=${SESSION_BUDDY_JWT_SECRET}
@@ -1517,9 +1534,9 @@ upstream mahavishnu_websocket_backend {
 
 upstream session_buddy_websocket_backend {
     least_conn;
-    server backend1:8765 weight=1;
-    server backend2:8765 weight=1;
-    server backend3:8765 weight=1;
+    server backend1:8677 weight=1;
+    server backend2:8677 weight=1;
+    server backend3:8677 weight=1;
 }
 
 # Mahavishnu WebSocket
@@ -2026,7 +2043,7 @@ ______________________________________________________________________
 
 | Service | WebSocket Port | HTTP Port | Metrics Endpoint |
 |---------|---------------|-----------|------------------|
-| session-buddy | 8765 | 8678 | 9091 |
+| session-buddy | 8677 | 8678 | 9091 |
 | mahavishnu | 8690 | 8680 | 8680 `/metrics` |
 | crackerjack | 8686 | 8676 | 9092 |
 | akosha | 8692 | 8682 | 9093 |

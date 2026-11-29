@@ -85,14 +85,21 @@ should be near zero — partial frontmatter is rare.
 ## Step 3 — Live bootstrap into the durable key-value store
 
 Connect the bootstrap script to a live durable key-value store (port
-8683 in the canonical Bodai layout). The script is idempotent — re-running
+8680 in the canonical Bodai layout). The script is idempotent — re-running
 overwrites the same records with no duplicates.
+
+> **8683 is retired.** Nothing listens on it. The substrate's canonical
+> MCP URL is `http://localhost:8680/mcp`
+> (`mahavishnu/core/mcp_adapter.py:49`), and
+> `tests/unit/test_mcp_substrate_rewire.py:53-61`
+> (`test_never_returns_the_retired_port`) asserts that no default may
+> point at 8683.
 
 ```bash
 cd ~/Projects/mahavishnu
 uv run python scripts/bootstrap_plan_index.py \
     --repo-root . \
-    --mcp-url http://localhost:8683/mcp \
+    --mcp-url http://localhost:8680/mcp \
     --backup-index
 # stderr ⇒ backed up PLAN_INDEX.md -> docs/plans/PLAN_INDEX.20260915T000000Z.backup
 # stderr ⇒ bootstrap complete: success=N errors=0 skipped=K (no frontmatter)
@@ -117,7 +124,7 @@ The three-way audit script surfaces drift.
 
 ```bash
 cd ~/Projects/mahavishnu
-uv run python scripts/bootstrap_plan_index.py --repo-root . --mcp-url http://localhost:8683/mcp > /tmp/bootstrap.summary.json
+uv run python scripts/bootstrap_plan_index.py --repo-root . --mcp-url http://localhost:8680/mcp > /tmp/bootstrap.summary.json
 uv run python scripts/audit_plan_index.py --repo-root . --mcp-records /tmp/bootstrap.summary.json
 # exit 0 ⇒ consistent; proceed to step 5
 # exit 1 ⇒ drift detected; inspect which leg diverged

@@ -23,14 +23,20 @@ ______________________________________________________________________
 
 | Severity | Name | Response Time | Definition |
 |----------|------|---------------|------------|
-| **P1** | Critical | 15 minutes | Complete service outage, data loss, security breach |
-| **P2** | High | 1 hour | Major feature down, significant degradation |
-| **P3** | Medium | 4 hours | Minor feature down, partial degradation |
-| **P4** | Low | 1 business day | Cosmetic issues, minor bugs |
+| **P0** | Critical | 15 minutes | Complete service outage, data loss, security breach |
+| **P1** | High | 1 hour | Major feature down, significant degradation |
+| **P2** | Medium | 4 hours | Minor feature down, partial degradation |
+| **P3** | Low | 1 business day | Cosmetic issues, minor bugs |
+
+This is the house severity ladder: **P0 = Critical, P1 = High, P2 = Medium,
+P3 = Low**. `docs/runbooks/on_call_handbook.md`,
+`docs/incident-response/DISASTER_RECOVERY_RUNBOOK.md`,
+`docs/runbooks/SECURITY.md` and `docs/runbooks/disaster_recovery.md` use
+the same ladder and the same response targets.
 
 ### Classification Criteria
 
-**P1 - Critical** 🚨
+**P0 - Critical** 🚨
 
 - Service completely unavailable
 - Data corruption or loss
@@ -38,7 +44,7 @@ ______________________________________________________________________
 - Payment processing failure
 - > 50% of users affected
 
-**P2 - High** ⚠️
+**P1 - High** ⚠️
 
 - Major feature non-functional
 - Performance degradation > 50%
@@ -46,7 +52,7 @@ ______________________________________________________________________
 - API error rate > 10%
 - > 20% of users affected
 
-**P3 - Medium** ⚡
+**P2 - Medium** ⚡
 
 - Minor feature non-functional
 - Performance degradation < 50%
@@ -54,7 +60,7 @@ ______________________________________________________________________
 - API error rate 5-10%
 - > 5% of users affected
 
-**P4 - Low** 📝
+**P3 - Low** 📝
 
 - UI/UX issues
 - Typos or documentation errors
@@ -69,19 +75,19 @@ ______________________________________________________________________
 
 **Primary On-Call Engineer**
 
-- **Response Time**: 15 minutes (P1), 1 hour (P2)
+- **Response Time**: 15 minutes (P0), 1 hour (P1)
 - **Authority**: Can execute recovery procedures, restart services
 - **Escalation**: Escalates to Tech Lead if unresolved after 1 hour
 
 **Tech Lead**
 
-- **Response Time**: 30 minutes (P1), 2 hours (P2)
+- **Response Time**: 30 minutes (P0), 2 hours (P1)
 - **Authority**: Can approve drastic measures, coordinate team response
 - **Escalation**: Escalates to Engineering Manager if business impact > $10k
 
 **Engineering Manager**
 
-- **Response Time**: 1 hour (P1 only)
+- **Response Time**: 1 hour (P0 only)
 - **Authority**: Can authorize external communication, customer refunds
 - **Escalation**: Escalates to CTO for security incidents
 
@@ -98,15 +104,15 @@ ______________________________________________________________________
 1. **On-Call Engineer** → Slack: @oncall-mahavishnu
 2. **Tech Lead** → Slack: @tech-lead, Phone: +1-XXX-XXXX
 3. **Engineering Manager** → Slack: @eng-manager, Phone: +1-XXX-XXXX
-4. **CTO** → Slack: @cto (P1 or security only)
+4. **CTO** → Slack: @cto (P0 or security only)
 
 ### External Communication
 
 **Customer Communication**
 
-- **P1**: Within 30 minutes via status page + email
-- **P2**: Within 2 hours via status page
-- **P3/P4**: Next release notes or status page update
+- **P0**: Within 30 minutes via status page + email
+- **P1**: Within 2 hours via status page
+- **P2/P3**: Next release notes or status page update
 
 **Status Page**: https://status.mahavishnu.com
 **Incident Blog**: https://blog.mahavishnu.com/incidents
@@ -139,7 +145,7 @@ mahavishnu pool health
 mahavishnu pool list
 
 # Check logs
-tail -f /var/log/mahavishnu/mcp.log | grep ERROR
+tail -f ~/.local/state/mcp/logs/mahavishnu.log | grep ERROR
 ```
 
 **Root Causes**
@@ -265,7 +271,7 @@ curl http://localhost:8680/mcp -X POST -H "Content-Type: application/json" -d '{
 }'
 
 # Check logs
-tail -100 /var/log/mahavishnu/mcp.log
+tail -100 ~/.local/state/mcp/logs/mahavishnu.log
 journalctl -u mahavishnu-mcp -n 100
 ```
 
@@ -280,21 +286,23 @@ journalctl -u mahavishnu-mcp -n 100
 
 ```bash
 # 1. Check error logs
-tail -50 /var/log/mahavishnu/error.log
+tail -50 ~/.local/state/mcp/logs/mahavishnu.log
 
 # 2. Fix configuration if needed
 cd ~/Projects/mahavishnu
-python -m mahavishnu.core.config --validate
+mahavishnu validate --config-dir settings
 
-# 3. Restart MCP server
-pkill -f mahavishnu
-python -m mahavishnu.mcp start
+# 3. Restart MCP server — free the port first, then start it again
+MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+[ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
+sleep 10
+mahavishnu mcp start
 
 # 4. Or use systemd
 sudo systemctl restart mahavishnu-mcp
 
 # 5. Verify health
-curl http://localhost:8680/health
+curl -s http://localhost:8680/health | jq '.status'
 mahavishnu mcp health
 ```
 
@@ -328,7 +336,7 @@ curl http://localhost:8680/mcp -X POST -H "Content-Type: application/json" -d '{
 grep -A 10 "rate_limit" settings/mahavishnu.yaml
 
 # Check who is being rate limited
-grep "rate limit exceeded" /var/log/mahavishnu/access.log | tail -20
+grep "rate limit exceeded" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 ```
 
 **Root Causes**
@@ -382,48 +390,55 @@ ______________________________________________________________________
 
 ```bash
 # Check backup logs
-tail -100 /var/log/mahavishnu/backup.log
+tail -100 ~/.local/state/mcp/logs/mahavishnu.log
 
 # Check backup directory
-ls -lh /backup/mahavishnu/
-du -sh /backup/mahavishnu/*
+ls -lh ~/Projects/mahavishnu/backups/
+du -sh ~/Projects/mahavishnu/backups/*
 
 # Check disk space
-df -h /backup
+df -h ~/.local/state/mahavishnu
 
-# Verify backup integrity
-python -m mahavishnu.scripts.backup_manager --verify latest
-
-# Check backup configuration
-cat settings/backup.yaml
+# Verify backup integrity (the archive against its recorded checksum)
+cd ~/Projects/mahavishnu
+mahavishnu backup list
+mahavishnu backup info <backup_id>
+sha256sum -c <backup_id>.tar.gz.sha256
 ```
 
 **Root Causes**
 
 1. Disk full
 2. Database locked during backup
-3. Backup script permission error
+3. Backup directory not writable
 4. Network issue (remote backup)
 
 **Recovery**
 
 ```bash
 # 1. Clear disk space if needed
-sudo rm -rf /backup/mahavishnu/old_*
+rm -f ~/Projects/mahavishnu/backups/backup_*.tar.gz.old
 
-# 2. Fix permissions
-sudo chmod +x ~/Projects/mahavishnu/scripts/backup_manager.py
+# 2. Make sure the backup directory is writable
+ls -ld ~/Projects/mahavishnu/backups
 
 # 3. Manually trigger backup
 cd ~/Projects/mahavishnu
-python -m mahavishnu.scripts.backup_manager --backup
+mahavishnu backup create
 
-# 4. Verify backup
-python -m mahavishnu.scripts.backup_manager --verify latest
+# 4. Verify the new archive against its checksum
+mahavishnu backup list
+sha256sum -c <backup_id>.tar.gz.sha256
 
 # 5. Check backup retention
-python -m mahavishnu.scripts.backup_manager --list
+mahavishnu backup list
+mahavishnu backup check
 ```
+
+> There is no `mahavishnu.scripts.backup_manager` module and no
+> `settings/backup.yaml`. The backup surface is the `mahavishnu backup`
+> CLI (`mahavishnu/backup_cli.py` → `mahavishnu/core/backup_recovery.py`):
+> `create`, `list`, `restore`, `info`, `check`, `procedures`.
 
 **Prevention**
 
@@ -447,19 +462,19 @@ ______________________________________________________________________
 
 ```bash
 # Check request patterns
-tail -10000 /var/log/mahavishnu/access.log | awk '{print $1}' | sort | uniq -c | sort -rn | head -20
+tail -10000 ~/.local/state/mcp/logs/mahavishnu.log | awk '{print $1}' | sort | uniq -c | sort -rn | head -20
 
 # Check auth failures
-grep "auth failed" /var/log/mahavishnu/auth.log | tail -50
+grep "auth failed" ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 
 # Check for SQL injection attempts
-grep -i "union select" /var/log/mahavishnu/access.log
+grep -i "union select" ~/.local/state/mcp/logs/mahavishnu.log
 
 # Check rate limit violations
-grep "rate limit" /var/log/mahavishnu/access.log | tail -50
+grep "rate limit" ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 
 # Check for suspicious user agents
-grep -E "bot|crawler|spider" /var/log/mahavishnu/access.log | tail -20
+grep -E "bot|crawler|spider" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 
 # Run security scan
 cd ~/Projects/mahavishnu
@@ -559,19 +574,19 @@ psql -h localhost -U akosha -d akosha_db -c "SELECT pg_size_pretty(pg_database_s
 
 ```bash
 # Recent errors
-grep ERROR /var/log/mahavishnu/*.log | tail -50
+grep ERROR ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 
 # Request rate
-tail -10000 /var/log/mahavishnu/access.log | awk '{print $4}' | uniq -c
+tail -10000 ~/.local/state/mcp/logs/mahavishnu.log | awk '{print $4}' | uniq -c
 
 # Slow requests
-grep "duration" /var/log/mahavishnu/access.log | awk -F= '{print $2}' | awk '$1 > 1000'
+grep "duration" ~/.local/state/mcp/logs/mahavishnu.log | awk -F= '{print $2}' | awk '$1 > 1000'
 
 # Auth failures
-grep "401\|403" /var/log/mahavishnu/access.log | tail -20
+grep "401\|403" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 
 # Rate limit violations
-grep "429" /var/log/mahavishnu/access.log | tail -20
+grep "429" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 ```
 
 ### MCP Server Diagnostics
@@ -606,25 +621,41 @@ ______________________________________________________________________
 
 ### Service Restart
 
-```bash
-# 1. Stop Mahavishnu gracefully
-mahavishnu mcp stop
+> `mahavishnu mcp stop` and `mahavishnu mcp restart` **do not work**:
+> both print `ERROR: MCP server stop/restart not yet implemented` and exit
+> 1 without touching the process (`mahavishnu/_main_cli.py:741-746` and
+> `:749-767`). The server runs in the foreground, so the stop step has
+> to be done by hand — and the port must be free before `mahavishnu mcp
+> start` will bind it again.
 
-# 2. Wait for shutdown (max 30 seconds)
+```bash
+# 1. Find the process holding the MCP port (8680 is the default)
+lsof -nP -iTCP:8680 -sTCP:LISTEN -t
+
+# 2. Stop it gracefully (SIGTERM), then wait for the port to be released
+MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+kill -TERM "$MCP_PID"
 sleep 10
 
-# 3. Check process stopped
-ps aux | grep mahavishnu
+# 3. If it is still holding the port, force it
+lsof -nP -iTCP:8680 -sTCP:LISTEN -t && kill -KILL "$MCP_PID"
 
-# 4. Start Mahavishnu
+# 4. Confirm the port is free — otherwise `mcp start` fails to bind
+lsof -nP -iTCP:8680 -sTCP:LISTEN
+
+# 5. Start Mahavishnu again (foreground; Ctrl+C stops it)
 mahavishnu mcp start
 
-# 5. Verify health
-curl http://localhost:8680/health
+# 6. Verify health
+curl -s http://localhost:8680/health | jq '.status, .canonical_status'
 
-# 6. Check logs
-tail -f /var/log/mahavishnu/mcp.log
+# 7. Check logs
+tail -f ~/.local/state/mcp/logs/mahavishnu.log
 ```
+
+If the server was started from a terminal rather than in the
+background, **Ctrl+C in that terminal** is the graceful stop and steps
+1–4 are unnecessary.
 
 ### Database Recovery
 
@@ -636,8 +667,9 @@ sudo systemctl stop akosha
 # 2. Backup current database (even if corrupted)
 cp data/sessions.db data/sessions.db.corrupted.$(date +%Y%m%d_%H%M%S)
 
-# 3. Restore from backup
-python -m mahavishnu.scripts.backup_manager --restore backup_20260201_120000.tar.gz
+# 3. Restore the Mahavishnu configuration and workflow states
+cd ~/Projects/mahavishnu
+mahavishnu backup restore backup_20260201_120000_000000
 
 # 4. Verify integrity
 sqlite3 data/sessions.db "PRAGMA integrity_check"
@@ -705,7 +737,7 @@ ______________________________________________________________________
 
 ### 1. Incident Review Meeting
 
-**Schedule**: Within 1 week of P1/P2 incidents
+**Schedule**: Within 1 week of P0/P1 incidents
 **Attendees**: On-call engineer, tech lead, engineering manager
 
 **Agenda**:
@@ -724,7 +756,7 @@ ______________________________________________________________________
 # Incident Post-Mortem: [Title]
 
 **Date**: [YYYY-MM-DD]
-**Severity**: [P1/P2/P3/P4]
+**Severity**: [P0/P1/P2/P3]
 **Duration**: [X hours]
 **Impact**: [Description]
 

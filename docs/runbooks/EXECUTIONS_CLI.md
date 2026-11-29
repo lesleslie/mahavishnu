@@ -54,4 +54,4 @@ These are deferred to follow-up commits; the current `--watch` is functional but
 ## Related
 
 - [docs/plans/2026-09-26-impl-C-12-executions-cli.md] — implementation plan
-- [docs/runbooks/ON_CALL_HANDBOOK.md](./ON_CALL_HANDBOOK.md) — escalation procedures
+- [docs/runbooks/on_call_handbook.md](./on_call_handbook.md) — escalation procedures

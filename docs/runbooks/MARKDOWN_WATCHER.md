@@ -22,7 +22,7 @@ The watcher uses `async with asyncio.timeout(...)` (NOT `wait_for(async_generato
    # Default: watcher_lag_seconds=30, timeout = 30 * 3 = 90s
    cat settings/mahavishnu.yaml | grep -A1 markdown_board
    ```
-4. Check whether `awatch()` raised an unhandled exception: `grep "watcher crashed" /var/log/mahavishnu/watcher.log`
+4. Check whether `awatch()` raised an unhandled exception: `grep "watcher crashed" ~/.local/state/mcp/logs/mahavishnu.log`
 
 **Recovery:**
 
@@ -46,7 +46,7 @@ The watcher uses `async with asyncio.timeout(...)` (NOT `wait_for(async_generato
 
 **Diagnosis:**
 
-1. Check the restart interval: `grep "watcher timeout" /var/log/mahavishnu/watcher.log | tail -10`
+1. Check the restart interval: `grep "watcher timeout" ~/.local/state/mcp/logs/mahavishnu.log | tail -10`
 2. Check whether the file is being modified too frequently:
    ```bash
    inotifywait -t 30 .mahavishnu/board.md

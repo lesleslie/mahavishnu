@@ -246,19 +246,39 @@ ______________________________________________________________________
 
 ### Daily Error Budget Report
 
-```bash
-# Generate daily error budget report
-mahavishnu sre error-budget report --daily
+**This report is not automatable with the Mahavishnu CLI.** There is no
+`mahavishnu sre` sub-application — `mahavishnu/_main_cli.py` registers 35
+sub-app groups and `sre` is not among them — so `mahavishnu sre error-budget
+report --daily` does not exist. The `mahavishnu_budget_enforce` MCP tool
+is a per-workflow spend gate, not an SLO error-budget report.
 
-# Output:
+Build the report by hand from the Prometheus metrics:
+
+```bash
+# 1. Error rate (the numerator of the error-rate SLI)
+curl -s "http://prometheus.example.com/api/v1/query?query=rate(mahavishnu_task_errors_total%5B5m%5D)" | jq
+
+# 2. Total task volume (the denominator)
+curl -s "http://prometheus.example.com/api/v1/query?query=rate(mahavishnu_task_operations_total%5B5m%5D)" | jq
+
+# 3. Multi-window burn rate, per the SLO burn-rate policy
+curl -s "http://prometheus.example.com/api/v1/query?query=rate(mahavishnu_task_errors_total%5B1h%5D)%20/%20(1%20-%200.005)" | jq
+curl -s "http://prometheus.example.com/api/v1/query?query=rate(mahavishnu_task_errors_total%5B6h%5D)%20/%20(1%20-%200.005)" | jq
+curl -s "http://prometheus.example.com/api/v1/query?query=rate(mahavishnu_task_errors_total%5B24h%5D)%20/%20(1%20-%200.005)" | jq
+
+# 4. Record the outcome in the daily report
 # Error Budget Report - 2026-02-18
 # =================================
 # Availability Budget: 38.2 min remaining (88.4%)
 # Error Rate Budget: 98.7% remaining
 # Current Burn Rate: 1.2x (normal)
-# Status: HEALTHY 🟢
+# Status: HEALTHY
 # Days until budget exhausted at current rate: 26.5 days
 ```
+
+The window lengths and the burn-rate multipliers above are the ones
+written down in `docs/slos/`; substitute the objective from the SLO the
+service is measured against.
 
 ### Weekly SLO Review
 

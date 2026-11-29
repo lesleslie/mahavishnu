@@ -97,32 +97,43 @@ ______________________________________________________________________
 
 ### Backup Retention Policy
 
+The retention the code actually applies is the one in
+`mahavishnu/core/backup_recovery.py:47-53` — daily 7, weekly 4,
+monthly 12 — and it is swept automatically after every backup.
+
 | Tier | Retention | Purpose |
 |------|-----------|---------|
-| **Daily** | 30 days | Point-in-time recovery |
-| **Weekly** | 12 weeks | Long-term recovery |
-| **Monthly** | 6 months | Archive/compliance |
+| **Daily** | 7 backups | Point-in-time recovery |
+| **Weekly** | 4 backups | Long-term recovery |
+| **Monthly** | 12 backups | Archive/compliance |
 
 ### Backup Schedule
 
 - **Daily Full Backups**: 2:00 AM UTC
 - **Weekly Full Backups**: Sunday 3:00 AM UTC
-- **Automatic Cleanup**: After each backup
+- **Automatic Cleanup**: After each backup (`_cleanup_old_backups`)
 
 ### Backup Locations
 
-- **Primary**: `~/Projects/mahavishnu/backups/`
+- **Primary**: `~/Projects/mahavishnu/backups/` — `BackupManager` writes to
+  `app.config.backup_directory`, falling back to `./backups` relative to
+  the working directory
 - **Offsite**: [To be configured - S3/GCS/Azure Blob]
 - **Encryption**: AES-256 at rest
 
 ### Backup Components
 
-Each backup includes:
+Each backup is a `.tar.gz` archive named
+`backup_<YYYYMMDD>_<HHMMSS>_<microseconds>.tar.gz`, with a
+`.tar.gz.sha256` checksum sidecar written next to it, and includes:
 
-1. **Database dumps** (Session-Buddy, Akosha)
-2. **Configuration files** (YAML, environment, .mcp.json)
-3. **Workflow states** (Mahavishnu)
-4. **Metadata** (checksums, timestamps, file manifests)
+1. **Configuration files** (copies of `settings/mahavishnu.yaml`,
+   `settings/local.yaml`, `settings/ecosystem.yaml`)
+2. **Workflow states** (`workflows/workflows.json`)
+3. **Metadata** (`metadata.json` — id, timestamp, type, resolved config)
+
+A Mahavishnu backup contains **no database dumps**. Session-Buddy and
+Akosha data are backed up by their own owners, not by this archive.
 
 ______________________________________________________________________
 
@@ -282,30 +293,37 @@ journalctl -u mahavishnu -n 100 --no-pager
 
 **Objective**: Restart the failed service
 
+> `mahavishnu mcp stop` and `mahavishnu mcp restart` do not work: both
+> print `ERROR: MCP server stop/restart not yet implemented` and exit 1
+> without touching the process (`mahavishnu/_main_cli.py:741-746` and
+> `:749-767`). The server runs in the foreground, so the stop step is
+> done by hand — and the port must be free before `mahavishnu mcp start`
+> can bind it again.
+
 ```bash
-# Graceful shutdown
-pkill -TERM -f "mahavishnu mcp"
+# Graceful shutdown — target the process holding the MCP port (8680)
+MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+[ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
 
 # Wait for shutdown (10 seconds)
 sleep 10
 
 # Force kill if still running
-pkill -KILL -f "mahavishnu mcp"
+lsof -nP -iTCP:8680 -sTCP:LISTEN -t && kill -KILL "$MCP_PID"
+
+# Confirm the port is free
+lsof -nP -iTCP:8680 -sTCP:LISTEN
 
 # Start service
 cd ~/Projects/mahavishnu
 mahavishnu mcp start
 
 # Verify startup
-tail -f /var/log/mahavishnu/mcp.log
+tail -f ~/.local/state/mcp/logs/mahavishnu.log
 ```
 
-**Alternative: Using MCP tools**
-
-```bash
-# If Mahavishnu CLI is available
-mahavishnu mcp restart
-```
+If the server was started from a terminal rather than in the background,
+**Ctrl+C in that terminal** is the graceful stop.
 
 #### Step 4: Verify Recovery
 
@@ -313,13 +331,13 @@ mahavishnu mcp restart
 
 ```bash
 # Health check
-curl http://localhost:8680/health
+curl -s http://localhost:8680/health | jq '.status, .canonical_status'
 
 # Test MCP tools
 mahavishnu list-repos
 
 # Check metrics
-curl http://localhost:8680/metrics
+curl -s http://localhost:8680/metrics | head
 ```
 
 **Success Criteria**:
@@ -374,40 +392,48 @@ sqlite3 /path/to/session_buddy.db ".schema"
 
 #### Step 3: Restore from Last Good Backup
 
-**Objective**: Restore databases from backup
+**Objective**: Restore the Mahavishnu configuration and workflow states
+from backup.
+
+> The archive holds **configuration files and workflow states — not
+> database dumps**. There is no `session_buddy.sql` or `akosha.sql`
+> inside it, and no `sqlite3` restore step. The Session-Buddy and
+> Akosha databases are backed up by their own owners; recovering them
+> is their procedure, not this one.
 
 ```bash
 # List available backups
-ls -lth ~/Projects/mahavishnu/backups/
+cd ~/Projects/mahavishnu
+mahavishnu backup list
 
-# Select most recent good backup
+# Select the most recent good backup
 # (Check timestamps and verify before this incident)
+mahavishnu backup info <backup_id>
 
-# Extract backup
-cd /tmp
-tar -xzf ~/Projects/mahavishnu/backups/backup_YYYYMMDD_HHMMSS.tar.gz
+# Restore it — the restore path verifies the recorded checksum first
+mahavishnu backup restore <backup_id>
 
-# Verify SQL dump files
-ls -lh backup_*/session_buddy.sql
-ls -lh backup_*/akosha.sql
+# Confirm the archive contents
+tar -tzf ~/Projects/mahavishnu/backups/<backup_id>.tar.gz
+#   config/mahavishnu.yaml
+#   config/local.yaml
+#   config/ecosystem.yaml
+#   workflows/workflows.json
+#   metadata.json
 
 # Stop services (if not already stopped)
 # ... (see Step 1)
 
-# Backup corrupted databases (just in case)
-cp /path/to/session_buddy.db /path/to/session_buddy.db.corrupted
-cp /path/to/akosha.db /path/to/akosha.db.corrupted
-
-# Restore databases
-sqlite3 /path/to/session_buddy.db < backup_*/session_buddy.sql
-sqlite3 /path/to/akosha.db < backup_*/akosha.sql
+# Restore the Session-Buddy / Akosha databases from THEIR backups
+# (their owners' procedure — not part of this archive)
 
 # Verify restored databases
 sqlite3 /path/to/session_buddy.db "PRAGMA integrity_check"
 sqlite3 /path/to/akosha.db "PRAGMA integrity_check"
 ```
 
-**If restore fails**: Try next older backup
+**If restore fails**: the archive checksum did not match its recorded
+value — try the next older backup with `mahavishnu backup list`.
 
 #### Step 4: Verify Data Integrity
 
@@ -624,7 +650,7 @@ done
 mahavishnu list-repos
 
 # Check logs
-tail -100 /var/log/mahavishnu/*.log
+tail -100 ~/.local/state/mcp/logs/mahavishnu.log
 tail -100 /var/log/session-buddy/*.log
 ```
 
@@ -827,23 +853,28 @@ ______________________________________________________________________
 
 | Severity | Definition | Response Time | Notification |
 |----------|------------|----------------|--------------|
-| **P1 - Critical** | Complete system failure | 15 minutes | Page all |
-| **P2 - High** | Major service degradation | 1 hour | Email + Slack |
-| **P3 - Medium** | Single service down | 4 hours | Email |
-| **P4 - Low** | Minor issues | Next business day | Ticket |
+| **P0 - Critical** | Complete system failure | 15 minutes | Page all |
+| **P1 - High** | Major service degradation | 1 hour | Email + Slack |
+| **P2 - Medium** | Single service down | 4 hours | Email |
+| **P3 - Low** | Minor issues | Next business day | Ticket |
+
+This is the house severity ladder: **P0 = Critical, P1 = High, P2 = Medium,
+P3 = Low** — the same ladder and response targets as
+`docs/incident-response/INCIDENT_RESPONSE_RUNBOOK.md`,
+`docs/runbooks/on_call_handbook.md` and `docs/runbooks/SECURITY.md`.
 
 ### Notification Templates
 
 #### Initial Incident Notification
 
 **To**: eng-manager@example.com, oncall@example.com
-**Subject**: 🔴 INCIDENT: [Service Name] Down - Severity P1
+**Subject**: 🔴 INCIDENT: [Service Name] Down - Severity P0
 
 **Body**:
 
 ```
 Service: [Service Name]
-Severity: P1 - Critical
+Severity: P0 - Critical
 Impact: [Brief description]
 Started: [Timestamp]
 Investigator: [Your name]
@@ -905,7 +936,7 @@ Incident ticket: [Link]
 **Who to Notify**:
 
 - **End users**: If user-facing service affected
-- **Management**: If P1 or P2 severity
+- **Management**: If P0 or P1 severity
 - **Dependent teams**: If your service is their dependency
 - **Customers**: If production customer-facing system
 

@@ -43,7 +43,10 @@ Attempted to deploy Grafana dashboard for learning database monitoring. Dashboar
 
    - Learning database exists: `~/Projects/mahavishnu/data/learning.db` (3.3 MB)
    - Database is currently locked by embedding generation process
-   - Process: `python3 scripts/generate_embeddings.py`
+   - Process: `python3 scripts/generate_embeddings.py` — **this script does
+     not exist in the repository**; the embeddings in the learning database
+     are produced by the ingestion pipeline
+     (`mahavishnu/core/embeddings.py`), not by a standalone script
    - `executions` table structure exists but being populated
 
 3. **Dashboard Verification Failed**
@@ -208,8 +211,13 @@ The dashboard includes 17 monitoring panels organized in a grid layout:
 
 2. **Migrate DuckDB data to PostgreSQL**
 
+   There is no `scripts/migrate_to_postgres.py` in the repository — it has
+   to be written, or the export done by hand:
+
    ```bash
-   python scripts/migrate_to_postgres.py
+   # Export from DuckDB, then load into PostgreSQL
+   duckdb data/learning.db -c "COPY (SELECT * FROM executions) TO 'executions.csv' (HEADER)"
+   psql -h $PG_HOST -U $PG_USER -d grafana -c "\copy executions FROM 'executions.csv' CSV HEADER"
    ```
 
 3. **Configure PostgreSQL datasource in Grafana**

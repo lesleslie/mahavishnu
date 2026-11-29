@@ -60,7 +60,7 @@ The endpoint sanitizes via `DataSanitizeAction` and forwards via `safe_publish`.
 ## Runbooks
 
 - [docs/runbooks/ECOSYSTEM_INTAKE.md](../runbooks/ECOSYSTEM_INTAKE.md) — ecosystem-intake scenarios
-- [docs/runbooks/ON_CALL_HANDBOOK.md](../runbooks/ON_CALL_HANDBOOK.md) — escalation procedures
+- [docs/runbooks/on_call_handbook.md](../runbooks/on_call_handbook.md) — escalation procedures
 
 ## Related
 

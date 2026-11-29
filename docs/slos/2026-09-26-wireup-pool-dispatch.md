@@ -72,7 +72,7 @@ The following alerts MUST fire to PagerDuty / Slack:
 - [docs/runbooks/WORKTREE_ISOLATION.md](../runbooks/WORKTREE_ISOLATION.md) — worktree-isolation scenarios
 - [docs/runbooks/CONCURRENCY_LIMIT_STORM.md](../runbooks/CONCURRENCY_LIMIT_STORM.md) — concurrency-limit scenarios
 - [docs/runbooks/MARKDOWN_WATCHER.md](../runbooks/MARKDOWN_WATCHER.md) — markdown-watcher scenarios
-- [docs/runbooks/ON_CALL_HANDBOOK.md](../runbooks/ON_CALL_HANDBOOK.md) — escalation procedures
+- [docs/runbooks/on_call_handbook.md](../runbooks/on_call_handbook.md) — escalation procedures
 
 ## Related
 

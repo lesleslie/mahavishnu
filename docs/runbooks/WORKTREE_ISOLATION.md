@@ -55,7 +55,7 @@ Operational guide for the `pool_route_execute(worktree=WorktreeOptions(...))` fe
 **Diagnosis:**
 
 1. Check `IdempotencyCircuitBreaker` state (if exposed) or `eventbridge_publish_total{result="error"}` rate
-2. Check EventStore health: `curl http://localhost:8680/health | jq .event_store`
+2. Check EventStore health: `curl http://localhost:8680/health | jq '.checks.storage'`
 3. Check DB connection: `psql $DATABASE_URL -c "SELECT 1"` (round-trip latency should be \<10ms)
 
 **Recovery:**
@@ -82,7 +82,7 @@ Operational guide for the `pool_route_execute(worktree=WorktreeOptions(...))` fe
 **Diagnosis:**
 
 1. Confirm circuit state: `curl http://localhost:8680/metrics | grep idempotency_circuit_state`
-2. Check EventStore health: `curl http://localhost:8680/health | jq .event_store`
+2. Check EventStore health: `curl http://localhost:8680/health | jq '.checks.storage'`
 3. Check DB latency: `psql $DATABASE_URL -c "SELECT 1"` (round-trip should be \<10ms)
 4. Check if circuit is in cooldown probe: `idempotency_circuit_transitions_total{transition="half_open"}` — frequent probes indicate sustained outage
 
@@ -195,4 +195,4 @@ and `git worktree list` for the worktrees.
 - [docs/adr/0001-mahavishnu-niche.md](../adr/0001-mahavishnu-niche.md) — niche filter that motivated the worktree REPLACEMENT
 - [docs/plans/2026-09-26-impl-C-8-worktree-isolation.md] — implementation plan
 - [docs/slos/2026-09-26-wireup-pool-dispatch.md](../slos/2026-09-26-wireup-pool-dispatch.md) — SLO targets
-- `docs/runbooks/ON_CALL_HANDBOOK.md` — escalation procedures
+- `docs/runbooks/on_call_handbook.md` — escalation procedures

@@ -1,12 +1,33 @@
 # Dead Letter Queue CLI Integration Guide
 
+> ## ⚠️ NOT IMPLEMENTED — design proposal, not an operator guide
+>
+> **None of the `mahavishnu dlq ...` commands in this document exist.**
+> The CLI registers 35 sub-app groups and `dlq` is not among them; there
+> is no `dlq` group on `mahavishnu --help`, so every command below
+> (`dlq status`, `dlq list`, `dlq retry`, `dlq purge`, …) fails with
+> "No such command".
+>
+> This file is a **proposal** for commands that would be added to
+> `mahavishnu/_main_cli.py`; the code blocks below are sketches to be
+> written, not commands to run. Do not paste them into an incident.
+>
+> What exists today:
+>
+> - The DLQ itself, configured by the two fields of `DLQConfig`
+>   (`mahavishnu/core/config.py:1317-1343`) — see
+>   `docs/runbooks/DEAD_LETTER_QUEUE.md`.
+> - The `dead_letter_queue` / DLQ machinery wired into workflow
+>   execution, with Prometheus counters for its outcomes.
+
 ## Overview
 
 This guide shows how to integrate Dead Letter Queue CLI commands into the Mahavishnu CLI for operational management of failed workflows.
 
 ## CLI Commands to Add
 
-Add these commands to `mahavishnu/cli.py`:
+Add these commands to `mahavishnu/_main_cli.py` (not `mahavishnu/cli.py`,
+which does not exist — the CLI entry point is `mahavishnu/_main_cli.py`):
 
 ### 1. DLQ Status Command
 
@@ -683,7 +704,10 @@ mahavishnu dlq stop-processor
 # Handle DLQ not enabled
 if not app.dlq:
     console.print("[yellow]DLQ is not enabled in configuration[/yellow]")
-    console.print("Enable with: dlq_enabled: true in settings/mahavishnu.yaml")
+    console.print(
+        "Configure under the `dlq:` block in settings/mahavishnu.yaml "
+        "(fail_on_opensearch_unavailable, max_size)"
+    )
     raise typer.Exit(1)
 
 # Handle task not found

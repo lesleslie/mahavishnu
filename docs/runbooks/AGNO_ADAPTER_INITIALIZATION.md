@@ -2,7 +2,7 @@
 
 **Status:** Active. Use when `get_health` reports the Agno adapter as healthy (`adapter: "agno"` present) but with `agents_cached=0, mcp_tools_initialized=false`.
 
-**Plan:** `docs/AGNO_ADAPTER_IMPLEMENTATION_PLAN.md`
+**Plan:** `docs/plans/2026-10-29-agno-llm-provider-chain.md` (provider chain, defaults and fallback) and `docs/plans/2026-10-29-agno-failover-and-gateway-repairs.md` (failover and gateway credential resolution)
 
 ## 1. Severity
 
@@ -45,17 +45,23 @@ Two failure modes account for nearly every case. The master switch is **already 
 
 ### 3.1 Master switch off
 
-Rare. The default in `settings/mahavishnu.yaml:30` is `adapters.agno_enabled: true`, so this only fires if an operator deliberately disabled it or an env override is set.
+Rare. The default in `settings/mahavishnu.yaml:34` is `adapters.agno_enabled: true`, so this only fires if an operator deliberately disabled it or an env override is set.
+
+The switch the adapter registry consults is `adapters.agno_enabled`
+(`mahavishnu/core/bootstrap.py:394`), so its env form is
+`MAHAVISHNU_ADAPTERS__AGNO_ENABLED` — **not**
+`MAHAVISHNU_AGNO__ENABLED`, which is not a field of the settings model
+and is dropped at load time.
 
 ```bash
 # Check the committed default
 grep -n "agno_enabled" settings/mahavishnu.yaml
 
 # Check for an env override that wins over YAML
-env | grep -i MAHAVISHNU_AGNO__ENABLED
+env | grep -i MAHAVISHNU_ADAPTERS__AGNO_ENABLED
 ```
 
-If `MAHAVISHNU_AGNO__ENABLED=0` is set, that is the cause. Fix by unsetting it or by setting `adapters.agno_enabled: true` in `settings/local.yaml`.
+If `MAHAVISHNU_ADAPTERS__AGNO_ENABLED=false` is set, that is the cause. Fix by unsetting it or by setting `adapters.agno_enabled: true` in `settings/local.yaml`.
 
 ### 3.2 Initialize failed (`agno_enabled: true` but init raised)
 
@@ -90,7 +96,7 @@ Numbered steps. Apply in order; each step is independently reversible.
    export MAHAVISHNU_AGNO__LLM__API_KEY="sk-..."   # load from your secrets manager
    ```
 
-2. **Pick a supported provider.** `MAHAVISHNU_AGNO__LLM__PROVIDER` must be one of `anthropic`, `openai`, `minimax`, `llama_server`. Typos (`antropic`, `minimaxio`) and unsupported names (`bedrock`, `vertex`) silently fail inside `initialize()`. The local fallback (`llama_server` at `http://localhost:8081`) works without a cloud key.
+2. **Pick a supported provider.** `MAHAVISHNU_AGNO__LLM__PROVIDER` must be one of `anthropic`, `openai`, `minimax`, `llama_server` — the members of the `LLMProvider` enum (`mahavishnu/core/config.py:121-127`). A typo (`antropic`, `minimaxio`) or an unsupported name (`bedrock`, `vertex`) is **not** a silent failure inside `initialize()`: `AgnoLLMConfig.provider` is typed as the enum, so the settings fail to load with a loud `ValidationError` at startup and the server refuses to start. If the server is running with the Agno adapter healthy but no agents cached, the provider name was accepted — look elsewhere. The local fallback (`llama_server` at `http://localhost:8081`) works without a cloud key.
 
    ```bash
    export MAHAVISHNU_AGNO__LLM__PROVIDER="anthropic"
@@ -131,8 +137,19 @@ Numbered steps. Apply in order; each step is independently reversible.
 
 6. **Restart the MCP server.** Configuration loaded at startup; an in-process reload won't pick up env changes.
 
+   `mahavishnu mcp restart` does **not** work — it prints
+   `ERROR: MCP server restart not yet implemented` and exits 1 without
+   touching the process (`mahavishnu/_main_cli.py:749-767`). The server
+   runs in the foreground, so stop it and start it again by hand:
+
    ```bash
-   mahavishnu mcp restart
+   # Stop the process holding the MCP port (8680 is the default)
+   MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+   [ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
+   sleep 10
+
+   # Start it again
+   mahavishnu mcp start
    ```
 
 ## 5. Verification
@@ -172,5 +189,5 @@ If the routed worker reports `engine: agno` and returns a result, the adapter is
 
 - `mahavishnu/engines/agno_adapter_impl.py:1527-1568` — adapter status block (`agents_cached`, `mcp_tools_initialized`, `healthy`)
 - `mahavishnu/core/config.py:2023` — `AgnoAdapterConfig` Pydantic model (`llm`, `memory`, `tools`, `teams_config_path`, `default_timeout_seconds`, `max_concurrent_agents`, `telemetry_enabled`)
-- `settings/mahavishnu.yaml:30` — `adapters.agno_enabled` master switch (defaults `true`)
-- `docs/AGNO_ADAPTER_IMPLEMENTATION_PLAN.md` — implementation roadmap and configuration surface
+- `settings/mahavishnu.yaml:34` — `adapters.agno_enabled` master switch (defaults `true`)
+- `docs/plans/2026-10-29-agno-llm-provider-chain.md` — provider chain and configuration surface

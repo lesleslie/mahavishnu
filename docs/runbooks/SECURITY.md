@@ -30,13 +30,13 @@ ______________________________________________________________________
 
 ```bash
 # Check recent authentication failures
-grep "task_access_denied" /var/log/mahavishnu/audit.log | tail -50
+grep "task_access_denied" ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 
 # Check webhook authentication failures
-grep "signature_mismatch\|replay_attack" /var/log/mahavishnu/webhook.log | tail -50
+grep "signature_mismatch\|replay_attack" ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 
 # Check validation failures
-grep "task_validation_failure" /var/log/mahavishnu/audit.log | tail -50
+grep "task_validation_failure" ~/.local/state/mcp/logs/mahavishnu.log | tail -50
 ```
 
 #### Step 2: Contain (5-15 minutes)
@@ -81,22 +81,32 @@ ______________________________________________________________________
 
 ### Monitoring Webhook Health
 
-```bash
-# Check webhook authentication statistics
-curl -s http://localhost:8680/api/webhooks/stats | jq
+There is no `/api/webhooks/...` REST surface — the MCP server registers only
+`/health`, `/healthz`, `/metrics` and `/mcp`. Webhook authentication
+statistics are exposed as Prometheus metrics on `/metrics`:
 
-# View recent webhook failures
-curl -s http://localhost:8680/api/webhooks/failures?limit=20 | jq
+```bash
+# Webhook verification results, by reason
+curl -s http://localhost:8680/metrics | grep mahavishnu_webhook_operations_total
+
+# Verification failures only
+curl -s http://localhost:8680/metrics | \
+  grep 'mahavishnu_webhook_operations_total{operation="verify",result!="success"}'
 ```
 
 ### Webhook Statistics Explained
 
+The single metric family is
+`mahavishnu_webhook_operations_total{operation,result}`. `operation` is
+`verify`; `result` is `success` or the rejection reason
+(`signature_mismatch`, `expired`, `replay_attack`, …).
+
 | Metric | Normal Range | Action Threshold |
 |--------|--------------|------------------|
-| `total_verified` | Increasing | - |
-| `signature_failures` | < 1% of total | > 5% |
-| `replay_attacks_blocked` | 0 | Any |
-| `expired_webhooks_rejected` | < 0.1% | > 1% |
+| `result="success"` | Increasing | - |
+| `result="signature_mismatch"` | < 1% of total | > 5% |
+| `result="replay_attack"` | 0 | Any |
+| `result="expired"` | < 0.1% | > 1% |
 
 ### Common Webhook Issues
 
@@ -104,7 +114,7 @@ curl -s http://localhost:8680/api/webhooks/failures?limit=20 | jq
 
 **Symptoms:**
 
-- High `signature_failures` count
+- High `mahavishnu_webhook_operations_total{result="signature_mismatch"}` rate
 - 401 responses to webhook calls
 
 **Troubleshooting:**
@@ -133,7 +143,7 @@ print(f'Signature: {signature}')
 
 **Symptoms:**
 
-- `replay_attacks_blocked` > 0
+- `mahavishnu_webhook_operations_total{result="replay_attack"}` > 0
 - Same webhook_id seen multiple times
 
 **Action:**
@@ -144,9 +154,17 @@ print(f'Signature: {signature}')
 
 ### Cleaning Up Old Webhook Records
 
+There is no REST cleanup endpoint. The webhook ingress log is written
+through the server's own durable key-value store (the substrate behind
+the `mahavishnu_kv_*` MCP tools), so old records are inspected and
+pruned with those tools rather than with an HTTP call:
+
 ```bash
-# Remove webhook records older than 30 days
-curl -X POST http://localhost:8680/api/webhooks/cleanup?retention_days=30
+# List the webhook ingress records through the KV tools
+# (via the MCP tool mahavishnu_kv_list, filtering the webhook prefix)
+
+# Replay a specific webhook through the supported tool
+# mcp__mahavishnu__mahavishnu_webhook_replay_tool
 ```
 
 ______________________________________________________________________
@@ -166,11 +184,11 @@ ______________________________________________________________________
 
 ```bash
 # Find recent validation failures
-grep "task_validation_failure" /var/log/mahavishnu/audit.log | \
+grep "task_validation_failure" ~/.local/state/mcp/logs/mahavishnu.log | \
   jq -r '.details.validation_errors[]' | sort | uniq -c | sort -rn
 
 # Most common attack patterns
-grep "dangerous" /var/log/mahavishnu/audit.log | \
+grep "dangerous" ~/.local/state/mcp/logs/mahavishnu.log | \
   jq -r '.details.submitted_data.query' | sort | uniq -c | sort -rn | head -20
 ```
 
@@ -196,9 +214,16 @@ ______________________________________________________________________
 ### Audit Log Location
 
 ```
-/var/log/mahavishnu/audit.log          # Main audit log
-/var/log/mahavishnu/audit.json         # Structured JSON format
+~/.local/state/mcp/logs/mahavishnu.log   # The one runtime log this stack writes
 ```
+
+There is no separate `audit.json` file and no `/var/log/mahavishnu/`
+directory. Task-level audit events are recorded in the `task_audit_log`
+table (`mahavishnu/core/task_audit.py`) — query that table for
+structured rows, and grep the runtime log above for the surrounding
+context. The log is plain text by default; the `jq` pipelines below only
+parse when the JSON renderer is enabled (`emit_json` in
+`mahavishnu/core/bootstrap.py`).
 
 ### Audit Event Types
 
@@ -215,18 +240,18 @@ ______________________________________________________________________
 
 ```bash
 # Find all actions by a user
-grep "user_id.*user-123" /var/log/mahavishnu/audit.json | jq
+grep "user_id.*user-123" ~/.local/state/mcp/logs/mahavishnu.log
 
 # Find all denied accesses today
-grep "task_access_denied" /var/log/mahavishnu/audit.json | \
-  jq "select(.timestamp | startswith(\"$(date +%Y-%m-%d)\"))"
+grep "task_access_denied" ~/.local/state/mcp/logs/mahavishnu.log | \
+  grep "$(date +%Y-%m-%d)"
 
 # Find potential data exfiltration (large exports)
-grep "task.*list" /var/log/mahavishnu/audit.json | \
-  jq "select(.details.result_count > 1000)"
+grep "task.*list" ~/.local/state/mcp/logs/mahavishnu.log | \
+  grep "result_count"
 
 # Count events by type
-grep -o '"event_type": "[^"]*"' /var/log/mahavishnu/audit.json | \
+grep -o 'event_type[^,]*' ~/.local/state/mcp/logs/mahavishnu.log | \
   sort | uniq -c | sort -rn
 ```
 
@@ -265,7 +290,7 @@ ______________________________________________________________________
 
 ```bash
 # Check user's recent access attempts
-grep "user-123" /var/log/mahavishnu/audit.json | \
+grep "user-123" ~/.local/state/mcp/logs/mahavishnu.log | \
   jq "select(.event_type == \"task_access_denied\")"
 ```
 

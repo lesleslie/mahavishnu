@@ -106,28 +106,40 @@ The DLQ automatically classifies errors to determine retry strategy:
 
 ### Enable DLQ
 
-Add to `settings/mahavishnu.yaml`:
+`DLQConfig` (`mahavishnu/core/config.py:1317-1343`) has exactly **two**
+fields. Everything else this document used to list does not exist:
 
 ```yaml
-# Dead Letter Queue configuration
-dlq_enabled: true
-dlq_max_size: 10000
-dlq_default_retry_policy: exponential  # Options: never, linear, exponential, immediate
-dlq_default_max_retries: 3
-dlq_retry_processor_enabled: true
-dlq_retry_interval_seconds: 60  # Check for retries every minute
+# Dead Letter Queue configuration — settings/mahavishnu.yaml
+dlq:
+  fail_on_opensearch_unavailable: false  # True = raise instead of silently
+                                         # dropping to the in-memory queue
+  max_size: 10000                         # per-process in-memory queue cap;
+                                         # enqueue raises ValueError when full
 ```
 
 ### Environment Variables
 
 ```bash
-export MAHAVISHNU_DLQ_ENABLED=true
-export MAHAVISHNU_DLQ_MAX_SIZE=10000
-export MAHAVISHNU_DLQ_DEFAULT_RETRY_POLICY=exponential
-export MAHAVISHNU_DLQ_DEFAULT_MAX_RETRIES=3
-export MAHAVISHNU_DLQ_RETRY_PROCESSOR_ENABLED=true
-export MAHAVISHNU_DLQ_RETRY_INTERVAL_SECONDS=60
+export MAHAVISHNU_DLQ__FAIL_ON_OPENSEARCH_UNAVAILABLE=true
+export MAHAVISHNU_DLQ__MAX_SIZE=10000
 ```
+
+### What happens to the keys that are not on that list
+
+`DLQConfig` is declared with `extra="forbid"`, so a key like
+`dlq_enabled` or `dlq_retry_interval_seconds` **inside** the `dlq:`
+block is a hard validation error — the settings fail to load and the
+server refuses to start. The same key written at the top level of
+`settings/mahavishnu.yaml` (as `dlq_enabled: true`) is accepted
+silently and ignored, because `MahavishnuSettings` itself is
+`extra="allow"`: the operator's edit lands in the settings' extra bag,
+nothing reads it, and the behaviour does not change.
+
+There is no separate `dlq_enabled` master switch and no
+retry-policy / retry-processor / retry-interval setting. The retry
+policy is chosen per task by the error classifier (see the retry-policy
+table above), not by a global configuration key.
 
 ## Usage Examples
 
@@ -299,73 +311,52 @@ Add to `mahavishnu/core/app.py` in `MahavishnuApp.__init__()`:
 
 ```python
 # Initialize Dead Letter Queue
-if self.config.dlq_enabled:
-    from .dead_letter_queue import DeadLetterQueue
-    from .dlq_integration import create_dlq_integration
+from .dead_letter_queue import DeadLetterQueue
+from .dlq_integration import create_dlq_integration
 
-    self.dlq = DeadLetterQueue(
-        max_size=self.config.dlq_max_size,
-        opensearch_client=self.opensearch_integration.client
-        if self.opensearch_integration
-        else None,
-        observability_manager=self.observability,
-    )
+self.dlq = DeadLetterQueue(
+    max_size=self.config.dlq.max_size,
+    opensearch_client=self.opensearch_integration.client
+    if self.opensearch_integration
+    else None,
+    observability_manager=self.observability,
+)
 
-    self.dlq_integration = create_dlq_integration(self)
-else:
-    self.dlq = None
-    self.dlq_integration = None
+self.dlq_integration = create_dlq_integration(self)
 ```
 
 ### Add DLQ Configuration
 
-Add to `mahavishnu/core/config.py` in `MahavishnuSettings` class:
+Already shipped, in `mahavishnu/core/config.py` as `DLQConfig`
+(`:1317-1343`), wired into `MahavishnuSettings` as `dlq` (`:3359`):
 
 ```python
-# Dead Letter Queue configuration
-dlq_enabled: bool = Field(
-    default=True,
-    description="Enable Dead Letter Queue for failed workflow reprocessing",
-)
-dlq_max_size: int = Field(
-    default=10000,
-    ge=100,
-    le=100000,
-    description="Maximum number of tasks in DLQ (100-100000)",
-)
-dlq_default_retry_policy: str = Field(
-    default="exponential",
-    description="Default retry policy (never, linear, exponential, immediate)",
-)
-dlq_default_max_retries: int = Field(
-    default=3,
-    ge=0,
-    le=10,
-    description="Default maximum retry attempts (0-10)",
-)
-dlq_retry_processor_enabled: bool = Field(
-    default=True,
-    description="Enable automatic DLQ retry processor",
-)
-dlq_retry_interval_seconds: int = Field(
-    default=60,
-    ge=10,
-    le=3600,
-    description="DLQ retry processor check interval in seconds (10-3600)",
-)
+class DLQConfig(BaseModel):
+    """Dead Letter Queue configuration."""
 
+    fail_on_opensearch_unavailable: bool = Field(
+        default=False,
+        description=(
+            "When True, the DLQ raises instead of silently dropping tasks "
+            "to in-memory storage when OpenSearch is unreachable."
+        ),
+    )
 
-@field_validator("dlq_default_retry_policy")
-@classmethod
-def validate_dlq_retry_policy(cls, v: str) -> str:
-    """Validate DLQ retry policy value."""
-    valid_policies = ["never", "linear", "exponential", "immediate"]
-    if v not in valid_policies:
-        raise ValueError(
-            f"dlq_default_retry_policy must be one of {valid_policies}, got '{v}'"
-        )
-    return v
+    max_size: int = Field(
+        default=10000,
+        description=(
+            "Maximum number of failed tasks the DLQ holds in memory. When the "
+            "queue is full, ``enqueue`` raises ``ValueError``. Per-process; "
+            "the canonical durable copy lives in OpenSearch."
+        ),
+    )
+
+    model_config = ConfigDict(extra="forbid")
 ```
+
+There is no `dlq_enabled` switch and no retry-policy setting: the retry
+policy is chosen per task by the error classifier, and the DLQ is always
+constructed.
 
 ### Start DLQ Processor
 
@@ -373,12 +364,8 @@ Add async method to `MahavishnuApp`:
 
 ```python
 async def start_dlq_processor(self) -> None:
-    """Start the DLQ retry processor if configured."""
-    if not self.config.dlq_enabled or not self.dlq:
-        return
-
-    if not self.config.dlq_retry_processor_enabled:
-        self.logger.info("DLQ retry processor disabled in configuration")
+    """Start the DLQ retry processor."""
+    if not self.dlq:
         return
 
     # Define retry callback
@@ -393,15 +380,15 @@ async def start_dlq_processor(self) -> None:
             repos=repos,
         )
 
-    # Start processor
+    # Start processor — 60s is the default of
+    # DeadLetterQueue.start_retry_processor()
     await self.dlq.start_retry_processor(
         callback=dlq_retry_callback,
-        check_interval_seconds=self.config.dlq_retry_interval_seconds,
+        check_interval_seconds=60,
     )
 
     self.logger.info(
-        f"DLQ retry processor started "
-        f"(interval={self.config.dlq_retry_interval_seconds}s)"
+        f"DLQ retry processor started (interval=60s)"
     )
 
 

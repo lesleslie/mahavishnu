@@ -13,7 +13,7 @@ The endpoint sanitizes via `DataSanitizeAction` and forwards via `safe_publish`.
 
 **Diagnosis:**
 
-1. Identify the source: `grep '<unknown>' /var/log/mahavishnu/access.log | tail -5`
+1. Identify the source: `grep '<unknown>' ~/.local/state/mcp/logs/mahavishnu.log | tail -5`
 2. Check whether the source is a legitimate Bodai component that should be added to the allowlist
 3. Check whether the source is an external system probing for endpoints (potential security concern)
 4. Check whether the path is a typo: `<unknown>` might be a misspelling of `git-monitor` or `crontroller`
@@ -41,7 +41,7 @@ The endpoint sanitizes via `DataSanitizeAction` and forwards via `safe_publish`.
 **Diagnosis:**
 
 1. Check current `max_payload_size_bytes` setting: `cat settings/mahavishnu.yaml | grep max_payload_size`
-2. Identify the oversized payloads: `grep 'too_large' /var/log/mahavishnu/access.log | head -5`
+2. Identify the oversized payloads: `grep 'too_large' ~/.local/state/mcp/logs/mahavishnu.log | head -5`
 3. Check what changed: did the source system start sending bigger payloads (new feature) or is one-off large data?
 
 **Recovery:**
@@ -66,13 +66,26 @@ The endpoint sanitizes via `DataSanitizeAction` and forwards via `safe_publish`.
 
 **Diagnosis:**
 
-1. Check whether the EventBridgePublisher is wired: `curl http://localhost:8680/health | jq .eventbridge_publisher`
+1. Check whether the EventBridgePublisher is wired: `curl http://localhost:8680/health | jq '.checks.message_bus'`
 2. Check `mahavishnu/factories.py:_wire_eventbridge_publisher` is called at boot
 3. Check Akosha reachability: `curl http://localhost:8682/health` (Akosha is at port 8682 per ecosystem port table)
 
+> The health body has **no** `eventbridge_publisher` key. Every feed is
+> nested under a single `checks` object, and the canonical feed names are
+> `storage`, `message_bus` and `adapters`
+> (`mahavishnu/core/health_aggregator.py:461-506`). A `jq .eventbridge_publisher`
+> returns `null`, which reads as "not reported" and sends the operator
+> down the wrong branch.
+
 **Recovery:**
 
-1. **If publisher not wired**: check `settings/webhook_intake.yaml` for `eventbridge_publisher` configuration; restart Mahavishnu to re-run `_wire_eventbridge_publisher`
+1. **If publisher not wired**: the publisher is opt-in — it is constructed
+   only when `eventbridge.enabled` is true, `eventbridge.dry_run` is false,
+   and a bridge is resolvable (either the `MAHAVISHNU_EVENTBRIDGE_BRIDGE`
+   env var or `eventbridge.endpoint`). Set those in
+   `settings/mahavishnu.yaml` (the `eventbridge:` block — there is no
+   `settings/webhook_intake.yaml`) and restart Mahavishnu to re-run
+   `_wire_eventbridge_publisher`
 2. **If Akosha unreachable**: bring Akosha back up; `safe_publish` will succeed on retry
 3. **If misconfigured**: fix the config; restart Mahavishnu
 

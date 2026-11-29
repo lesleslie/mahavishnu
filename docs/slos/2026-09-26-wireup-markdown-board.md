@@ -70,7 +70,7 @@ State sidecar consistency:
 ## Runbooks
 
 - [docs/runbooks/MARKDOWN_WATCHER.md](../runbooks/MARKDOWN_WATCHER.md) — markdown-watcher scenarios
-- [docs/runbooks/ON_CALL_HANDBOOK.md](../runbooks/ON_CALL_HANDBOOK.md) — escalation procedures
+- [docs/runbooks/on_call_handbook.md](../runbooks/on_call_handbook.md) — escalation procedures
 
 ## Related
 

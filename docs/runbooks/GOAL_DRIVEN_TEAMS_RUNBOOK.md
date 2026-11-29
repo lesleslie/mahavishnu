@@ -572,8 +572,15 @@ grep -A5 "goal_teams:" settings/mahavishnu.yaml
 # Step 4: Or enable via environment
 export MAHAVISHNU_GOAL_TEAMS__ENABLED=true
 
-# Step 5: Restart Mahavishnu if needed
-mahavishnu mcp restart
+# Step 5: Restart Mahavishnu if needed.
+# `mahavishnu mcp restart` does not work — it prints
+# "ERROR: MCP server restart not yet implemented" and exits 1 without
+# touching the process (mahavishnu/_main_cli.py:749-767). The server
+# runs in the foreground, so stop it and start it again by hand:
+MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+[ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
+sleep 10
+mahavishnu mcp start
 ```
 
 #### "Context not initialized" (MHV-011)
@@ -599,8 +606,14 @@ mahavishnu mcp status
 # Step 2: Check server health
 mahavishnu mcp health
 
-# Step 3: Restart MCP server
-mahavishnu mcp stop
+# Step 3: Restart MCP server.
+# `mahavishnu mcp stop` does not work — it prints
+# "ERROR: MCP server stop not yet implemented" and exits 1 without
+# touching the process (mahavishnu/_main_cli.py:741-746). Stop the
+# process holding the port and free it before starting again:
+MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+[ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
+sleep 10
 mahavishnu mcp start
 
 # Step 4: Verify Agno adapter is enabled
@@ -608,7 +621,7 @@ grep -A5 "agno:" settings/mahavishnu.yaml
 # Should show: enabled: true
 
 # Step 5: Check logs for initialization errors
-tail -f logs/mahavishnu.log | grep -i "context\|adapter\|init"
+tail -f ~/.local/state/mcp/logs/mahavishnu.log | grep -i "context\|adapter\|init"
 ```
 
 #### Low Confidence Parsing
@@ -703,10 +716,10 @@ wscat -c ws://localhost:8690
 
 ```bash
 # Application logs
-tail -f logs/mahavishnu.log | grep -i "goal\|team\|parse"
+tail -f ~/.local/state/mcp/logs/mahavishnu.log | grep -i "goal\|team\|parse"
 
 # Error logs specifically
-tail -f logs/mahavishnu.log | grep -i "error\|exception\|failed"
+tail -f ~/.local/state/mcp/logs/mahavishnu.log | grep -i "error\|exception\|failed"
 
 # Verbose logging
 MAHAVISHNU_LOG_LEVEL=DEBUG mahavishnu mcp start
@@ -730,7 +743,7 @@ ______________________________________________________________________
    curl -s http://localhost:9092/metrics | grep "errors_total.*MHV-460"
 
    # Check recent errors in logs
-   grep "MHV-460" logs/mahavishnu.log | tail -20
+   grep "MHV-460" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
    ```
 
 2. **Identify Root Cause**
@@ -792,10 +805,10 @@ ______________________________________________________________________
    curl http://localhost:8081/v1/models
 
    # Agno adapter
-   grep "agno" logs/mahavishnu.log | tail -20
+   grep "agno" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 
    # Database (if using persistent storage)
-   grep -i "database\|sqlite\|postgres" logs/mahavishnu.log
+   grep -i "database\|sqlite\|postgres" ~/.local/state/mcp/logs/mahavishnu.log
    ```
 
 3. **Check Resource Constraints**
@@ -1270,7 +1283,7 @@ QUICK COMMANDS:
   curl http://localhost:9092/metrics - View Prometheus metrics
 
 CONFIG FILE: settings/mahavishnu.yaml
-LOGS: logs/mahavishnu.log
+LOGS: ~/.local/state/mcp/logs/mahavishnu.log
 METRICS: http://localhost:9092/metrics
 WEBSOCKET: ws://localhost:8690
 ```

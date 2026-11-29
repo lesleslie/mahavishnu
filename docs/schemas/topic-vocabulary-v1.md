@@ -36,7 +36,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `memory-architecture` | Unified memory layer across Bodai components (ADR 005). |
 | `adapter-architecture` | Engine adapter (Prefect/LlamaIndex/Agno/Pydantic-AI) patterns. |
 | `adapter-registry` | Hybrid adapter registry with dynamic discovery (ADR 009). |
-| `adapter-security` | Adapter security specification (ADR 010). |
+| `adapter-security` | Adapter security specification (ADR 010 — superseded by ADR 017, `docs/adr/017-oneiric-shared-persistence-substrate.md`; the ADR is `role: superseded`). |
 | `adapter-tool-boundary` | Mahavishnu ↔ adapter-registry tool boundary (ADR 013). |
 | `saga-pattern` | Saga coordinator for distributed transactions (ADR 007). |
 | `zero-downtime-migration` | Zero-downtime SQLite-to-PostgreSQL migration (ADR 008). |

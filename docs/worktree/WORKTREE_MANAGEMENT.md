@@ -23,13 +23,13 @@ mahavishnu worktree list
 mahavishnu worktree list --repo mahavishnu
 
 # Check safety status before removal
-mahavishnu worktree safety-status mahavishnu ~/worktrees/mahavishnu/feature-auth
+mahavishnu worktree safety-status mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-auth
 
 # Remove a worktree (safe - checks for uncommitted changes)
-mahavishnu worktree remove mahavishnu ~/worktrees/mahavishnu/feature-auth
+mahavishnu worktree remove mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-auth
 
 # Force remove a worktree with uncommitted changes (requires reason)
-mahavishnu worktree remove mahavishnu ~/worktrees/mahavishnu/feature \
+mahavishnu worktree remove mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/feature \
   --force \
   --force-reason "Fixing critical security bug, backup created automatically"
 
@@ -142,12 +142,12 @@ The worktree system uses a **provider pattern** for resilience:
 
 ```bash
 # SAFE: Force removal with reason
-mahavishnu worktree remove repo /worktrees/repo/feature \
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/feature \
   --force \
   --force-reason "Fixing critical bug in production"
 
 # BLOCKED: Force removal without reason
-mahavishnu worktree remove repo /worktrees/repo/feature --force
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/feature --force
 # Error: Worktree has uncommitted changes. --force requires --force-reason.
 ```
 
@@ -168,15 +168,15 @@ mahavishnu worktree remove repo /worktrees/repo/feature --force
 
 ```bash
 # BLOCKED: Path with null bytes
-mahavishnu worktree create repo /worktrees/repo\x00feature
+mahavishnu worktree create repo ~/.local/state/mahavishnu/worktrees/repo\x00feature
 # Error: Invalid worktree path: Path contains null bytes (CWE-170)
 
 # BLOCKED: Path traversal attempt
-mahavishnu worktree create repo /worktrees/../../../etc/passwd
+mahavishnu worktree create repo ~/.local/state/mahavishnu/worktrees/../../../etc/passwd
 # Error: Invalid worktree path: Path contains dangerous component: .. (CWE-22)
 
 # BLOCKED: Shell metacharacters
-mahavishnu worktree create repo "/worktrees/repo;rm -rf /"
+mahavishnu worktree create repo "~/.local/state/mahavishnu/worktrees/repo;rm -rf /"
 # Error: Invalid worktree path: Path contains shell metacharacters (CWE-114)
 ```
 
@@ -243,7 +243,7 @@ mahavishnu worktree create backend-api feature-auth
 # (Not just the backend-api repo in general)
 
 # Try to remove (blocked)
-mahavishnu worktree remove backend-api ~/worktrees/backend-api/feature-auth
+mahavishnu worktree remove backend-api ~/.local/state/mahavishnu/worktrees/backend-api/feature-auth
 # Error: Worktree is depended on by 1 other repositories
 #        Dependents: ['frontend']
 ```
@@ -257,26 +257,26 @@ mahavishnu worktree remove backend-api ~/worktrees/backend-api/feature-auth
 mahavishnu worktree create mahavishnu feature-user-auth
 
 # 2. Work in the worktree
-cd ~/worktrees/mahavishnu/feature-user-auth
+cd ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth
 # ... make changes ...
 
 # 3. Check safety status before removal
-mahavishnu worktree safety-status mahavishnu ~/worktrees/mahavishnu/feature-user-auth
+mahavishnu worktree safety-status mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth
 # Output:
-# 🔍 Safety Status for ~/worktrees/mahavishnu/feature-user-auth:
+# 🔍 Safety Status for ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth:
 #    Uncommitted changes: ⚠️ Yes
 #    Is valid worktree: ✅ Yes
 #    Path is safe: ✅ Yes
 #    ✅ No blocking dependencies
 
 # 4. Commit changes
-cd ~/worktrees/mahavishnu/feature-user-auth
+cd ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth
 git add .
 git commit -m "Implement user authentication"
 
 # 5. Remove worktree (safe - no uncommitted changes)
-mahavishnu worktree remove mahavishnu ~/worktrees/mahavishnu/feature-user-auth
-# ✅ Removed worktree: ~/worktrees/mahavishnu/feature-user-auth
+mahavishnu worktree remove mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth
+# ✅ Removed worktree: ~/.local/state/mahavishnu/worktrees/mahavishnu/feature-user-auth
 ```
 
 ### Workflow 2: Emergency Force Removal
@@ -285,21 +285,21 @@ mahavishnu worktree remove mahavishnu ~/worktrees/mahavishnu/feature-user-auth
 # Scenario: Worktree has critical bug that must be removed immediately
 
 # 1. Check safety status
-mahavishnu worktree safety-status mahavishnu ~/worktrees/mahavishnu/broken-feature
+mahavishnu worktree safety-status mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/broken-feature
 # Shows uncommitted changes
 
 # 2. Force remove with reason and backup
-mahavishnu worktree remove mahavishnu ~/worktrees/mahavishnu/broken-feature \
+mahavishnu worktree remove mahavishnu ~/.local/state/mahavishnu/worktrees/mahavishnu/broken-feature \
   --force \
   --force-reason "Critical bug: breaking production, hotfix deployed"
 
 # Output:
 # ✅ Backup created: ~/.local/state/mahavishnu/worktree_backups/mahavishnu_broken-feature_20260218_143052
-# ✅ Removed worktree: ~/worktrees/mahavishnu/broken-feature
+# ✅ Removed worktree: ~/.local/state/mahavishnu/worktrees/mahavishnu/broken-feature
 
 # 3. If needed, restore from backup
 mahavishnu worktree restore ~/.local/state/mahavishnu/worktree_backups/mahavishnu_broken-feature_20260218_143052 \
-  ~/worktrees/mahavishnu/broken-feature-restored
+  ~/.local/state/mahavishnu/worktrees/mahavishnu/broken-feature-restored
 ```
 
 ### Workflow 3: Multi-Repo Coordination
@@ -318,12 +318,12 @@ mahavishnu worktree create frontend feature-auth-ui
 mahavishnu worktree list
 # Output:
 # 📋 Worktrees (2 total):
-#   ✅ ~/worktrees/backend-api/feature-auth-api (feature/auth-api)
-#   ✅ ~/worktrees/frontend/feature-auth-ui (feature/auth-ui)
+#   ✅ ~/.local/state/mahavishnu/worktrees/backend-api/feature-auth-api (feature/auth-api)
+#   ✅ ~/.local/state/mahavishnu/worktrees/frontend/feature-auth-ui (feature/auth-ui)
 
 # 4. When ready, remove both worktrees
-mahavishnu worktree remove backend-api ~/worktrees/backend-api/feature-auth-api
-mahavishnu worktree remove frontend ~/worktrees/frontend/feature-auth-ui
+mahavishnu worktree remove backend-api ~/.local/state/mahavishnu/worktrees/backend-api/feature-auth-api
+mahavishnu worktree remove frontend ~/.local/state/mahavishnu/worktrees/frontend/feature-auth-ui
 ```
 
 ### Workflow 4: Cleanup Stale Worktrees
@@ -376,38 +376,63 @@ result = await client.call_tool(
         "user_id": "user-123",
         "action": "safety_status",
         "repo_nickname": "mahavishnu",
-        "worktree_path": "~/worktrees/mahavishnu/feature-auth",
+        "worktree_path": "~/.local/state/mahavishnu/worktrees/mahavishnu/feature-auth",
     },
 )
 ```
 
 ## Configuration
 
+### Where worktrees live
+
+The base directory is **not** a settings key. It is resolved by
+`get_worktree_base_path()` (`mahavishnu/core/paths.py:215-245`), in this
+order:
+
+1. `MAHAVISHNU_WORKTREE_BASE_PATH` — canonical; set it in the shell
+   profile (`~/.local/state/mahavishnu/worktrees`)
+2. `MAHAVISHNU_AUTO_WORKTREE_ROOT` — legacy one-release alias
+3. `STATE_DIR/"worktrees"` — `~/.local/state/mahavishnu/worktrees` on
+   Linux, the platformdirs equivalent on macOS
+
+With the canonical value set, the worktree for repo `mahavishnu` on
+branch `feature-auth` lives at
+`~/.local/state/mahavishnu/worktrees/mahavishnu/feature-auth` — the
+bucket is `<basename-of-cwd>/<branch>`.
+
+The path validator's allow-list is computed from the same helper, plus
+the current working directory and each registered repo's `.worktrees/`
+and `.claude/worktrees/` subdirectories
+(`mahavishnu/core/worktree_coordination.py:129-160`). There is **no**
+`worktree_coordination.allowed_roots` setting.
+
 ### Worktree Settings
 
-Configure in `settings/mahavishnu.yaml`:
+The only worktree settings the model binds are `worktree_storage` and
+`worktree_cache` in `settings/mahavishnu.yaml`:
 
 ```yaml
-# Worktree coordination
-worktree_coordination:
-  enabled: true
+worktree_storage:
+  enabled: false
+  storage_root: null      # null = $XDG_DATA_HOME/mahavishnu/worktrees/
+  max_concurrent: 5
+  ttl_seconds: 86400
 
-  # Allowed root directories for worktrees
-  allowed_roots:
-    - ~/worktrees
-    - /path/to/custom/worktrees
-
-  # Provider selection (optional, auto-detected)
-  providers:
-    - session_buddy  # Primary
-    - direct_git    # Fallback
-
-  # Backup settings
-  backup:
-    enabled: true
-    retention_days: 30
-    location: ~/.local/state/mahavishnu/worktree_backups
+worktree_cache:
+  l1_enabled: true        # in-process memory tier
+  l1_max_entries: 1024
+  l1_ttl_seconds: 600.0
+  l2_enabled: true        # Redis tier
+  l2_host: "localhost"
+  l2_port: 6379
+  l2_db: 1
+  l2_ttl_seconds: 86400
 ```
+
+Provider selection (Session-Buddy primary, direct-git fallback) is
+automatic — it follows provider health, not a setting — and backup
+retention is a `WorktreeBackupManager(retention_days=N)` constructor
+argument, not a settings key.
 
 ### Repository Configuration
 
@@ -445,12 +470,12 @@ mahavishnu worktree create mahavishnu main  # Use nickname, not full name
 
 ```bash
 # Option 1: Commit changes first
-cd ~/worktrees/repo/branch
+cd ~/.local/state/mahavishnu/worktrees/repo/branch
 git add .
 git commit -m "Save work"
 
 # Option 2: Use force with reason
-mahavishnu worktree remove repo ~/worktrees/repo/branch \
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/branch \
   --force \
   --force-reason "Reason for bypassing safety check"
 ```
@@ -462,10 +487,12 @@ mahavishnu worktree remove repo ~/worktrees/repo/branch \
 **Solution**:
 
 ```bash
-# Create in allowed location (default: ~/worktrees)
-mahavishnu worktree create repo feature  # Goes to ~/worktrees/repo/feature
+# Create in the allowed location (default:
+# ~/.local/state/mahavishnu/worktrees)
+mahavishnu worktree create repo feature  # Goes to ~/.local/state/mahavishnu/worktrees/repo/feature
 
-# Or configure custom allowed roots in settings/mahavishnu.yaml
+# Or point the base path somewhere else with the environment variable
+export MAHAVISHNU_WORKTREE_BASE_PATH=/path/to/custom/worktrees
 ```
 
 ### Issue: "Provider unavailable"
@@ -508,7 +535,7 @@ chmod 750 ~/.local/state/mahavishnu/worktree_backups
 Before removing a worktree, check safety status:
 
 ```bash
-mahavishnu worktree safety-status repo ~/worktrees/repo/branch
+mahavishnu worktree safety-status repo ~/.local/state/mahavishnu/worktrees/repo/branch
 ```
 
 ### 2. Commit Before Removal
@@ -517,13 +544,13 @@ Avoid force removal when possible:
 
 ```bash
 # BETTER: Commit first, then remove
-cd ~/worktrees/repo/branch
+cd ~/.local/state/mahavishnu/worktrees/repo/branch
 git add .
 git commit -m "Save work"
-mahavishnu worktree remove repo ~/worktrees/repo/branch
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/branch
 
 # AVOID: Force removal (unless emergency)
-mahavishnu worktree remove repo ~/worktrees/repo/branch --force --force-reason "..."
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/branch --force --force-reason "..."
 ```
 
 ### 3. Use Descriptive Force Reasons
@@ -532,12 +559,12 @@ When using force removal, provide clear reasons:
 
 ```bash
 # GOOD
-mahavishnu worktree remove repo ~/worktrees/repo/broken \
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/broken \
   --force \
   --force-reason "Hotfix deployed, this worktree has breaking bug"
 
 # BAD
-mahavishnu worktree remove repo ~/worktrees/repo/broken \
+mahavishnu worktree remove repo ~/.local/state/mahavishnu/worktrees/repo/broken \
   --force \
   --force-reason "oops"  # Not helpful for audit trail
 ```

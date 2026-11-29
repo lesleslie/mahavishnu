@@ -601,7 +601,7 @@ ______________________________________________________________________
 
 For issues or questions:
 
-- Check server logs: `/var/log/mahavishnu/websocket.log`
+- Check server logs: `~/.local/state/mcp/logs/mahavishnu.log`
 - Review health status: Use MCP `websocket_health_check` tool
 - API issues: Open issue on GitHub
 

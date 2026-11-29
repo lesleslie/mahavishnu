@@ -144,8 +144,16 @@ Phase 3 writers before allowing Phase 2 readers back in.
 
 4. **Restart with Phase 2 code path.**
 
+   `mahavishnu mcp stop` does not work — it prints
+   `ERROR: MCP server stop not yet implemented` and exits 1 without
+   touching the process (`mahavishnu/_main_cli.py:741-746`). Stop the
+   server by hand and free the port before starting it again:
+
    ```bash
-   mahavishnu mcp stop && mahavishnu mcp start
+   MCP_PID=$(lsof -nP -iTCP:8680 -sTCP:LISTEN -t)
+   [ -n "$MCP_PID" ] && kill -TERM "$MCP_PID"
+   sleep 10
+   mahavishnu mcp start
    ```
 
 5. **Verify.** Re-run the Verification Steps above. The
@@ -203,6 +211,6 @@ When filing, include:
   line.
 - S3/GCS request ID for the storage-side leg (if applicable).
 
-For the on-call rotation, see `docs/runbooks/ON_CALL_HANDBOOK.md`.
+For the on-call rotation, see `docs/runbooks/on_call_handbook.md`.
 For cross-component ripple (Oneiric / Session-Buddy / Akosha), see
 `docs/runbooks/ERROR_BUDGET_ENFORCEMENT.md`.

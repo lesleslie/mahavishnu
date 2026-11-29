@@ -28,10 +28,17 @@ As an on-call engineer for Mahavishnu, you are responsible for:
 
 | Severity | Initial Response | Update Frequency |
 |----------|------------------|------------------|
-| **P0 - Critical** | 5 minutes | Every 15 minutes |
-| **P1 - High** | 15 minutes | Every 30 minutes |
-| **P2 - Medium** | 1 hour | Every 2 hours |
-| **P3 - Low** | 4 hours | Daily |
+| **P0 - Critical** | 15 minutes | Every 15 minutes |
+| **P1 - High** | 1 hour | Every 30 minutes |
+| **P2 - Medium** | 4 hours | Every 2 hours |
+| **P3 - Low** | 1 business day | Daily |
+
+This is the house severity ladder: **P0 = Critical, P1 = High, P2 = Medium,
+P3 = Low**. The same ladder and the same response targets appear in
+`docs/incident-response/INCIDENT_RESPONSE_RUNBOOK.md`,
+`docs/incident-response/DISASTER_RECOVERY_RUNBOOK.md` and
+`docs/runbooks/SECURITY.md`. "Page for P1" means the same thing in every
+one of them.
 
 ### On-Call Tools
 
@@ -172,7 +179,7 @@ kubectl logs -n mahavishnu -l app=mahavishnu --tail=200 | grep -i webhook
 # Check if secret was rotated without updating external services
 
 # 4. If replay attacks, check for duplicate webhook sources
-grep "replay_attack" /var/log/mahavishnu/audit.log | tail -20
+grep "replay_attack" ~/.local/state/mcp/logs/mahavishnu.log | tail -20
 ```
 
 ### Alert: Memory Usage High
@@ -211,8 +218,8 @@ kubectl set resources deployment/mahavishnu \
 # 1. Check task distribution
 curl -s "http://prometheus.example.com/api/v1/query?query=mahavishnu_active_tasks" | jq
 
-# 2. Check for blocked tasks
-curl -s "https://mahavishnu.example.com/api/tasks?status=blocked" | jq 'length'
+# 2. Check for blocked tasks (no /api/tasks REST route exists — use the metric)
+curl -s "http://prometheus.example.com/api/v1/query?query=mahavishnu_active_tasks%7Bstatus%3D%22blocked%22%7D" | jq
 
 # 3. Check worker health
 kubectl get pods -n mahavishnu -l role=worker
