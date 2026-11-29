@@ -790,6 +790,21 @@ markdown_board:
 # T9 (v1.1 Bodai task system): the orphan sweeper re-links tasks whose
 # handoff back-link to session-buddy failed. It runs as a background
 # asyncio task started/stopped by the MCP server's lifespan hooks (T10).
+#
+# `stream` and `consumer_group` below are the fleet-wide canonical
+# identifiers, not free-form names, so the "no `bodai` prefix in config
+# names" vocabulary rule does not apply to them. `bodai:events` is the
+# cross-component Redis stream every component publishes to and consumes
+# from — Oneiric's `RedisStreamsQueueSettings` defaults to it
+# (`oneiric/adapters/queue/redis_streams.py:63`), and Mahavishnu hard-codes
+# it at `mahavishnu/core/events/bodai_subscriber.py:70`,
+# `mahavishnu/core/events/transport.py:345` and
+# `mahavishnu/mcp/tools/tasks_handoff.py:322`.
+# `bodai-task-orphan-sweeper` is this sweeper's consumer group
+# (`mahavishnu/core/config.py:2984`,
+# `mahavishnu/mcp/sweepers/task_orphan_sweeper.py:144`).
+# Renaming either value here would point the sweeper at a stream nothing
+# publishes to, and would orphan the existing group's pending list.
 task_orphan_sweeper:
   enabled: true
   stream: "bodai:events"

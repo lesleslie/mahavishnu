@@ -54,7 +54,7 @@ Neither router imports the other. The composition is implicit: the Task Router s
 
 The MiniMax routing below mirrors `settings/models.yaml` (provider chain: minimax → llama_server). M3 is the primary for the correctness-sensitive categories — minimax's API does not expose a distinct M3-highspeed variant (verified 2026-09-16; that name returns error 2013). The latency-sensitive bucket moved to M3.1-Flash on 2026-10-19. M2.7/M2.7-highspeed are retired (MiniMax closes them to new users 2026-10-19 and retires them 2026-11-18), so the fallback entries now point at M3 / M3.1-Flash.
 
-The `llama_server` provider is `enabled: false` in `settings/models.yaml` since 2026-11-22 — this deployment is cloud-only and no llama.cpp server listens on `:8081`. The *Local Model* column therefore records the **configured** model id (`qwen3-8b-q4_k_m`, every category), not a live fallback.
+The local column names the model `settings/models.yaml` routes every category to under `llama_server`: `qwen3-8b-q4_k_m`. The `llama_server` provider is `enabled: false` in that file — this deployment is cloud-only since 2026-11-22, and no llama.cpp server listens on `:8081` — so the local column records the **configured** model id (every category), not a live fallback.
 
 | TaskCategory | Cloud Model (MiniMax) | Local Model |
 |-------------|-------------|-------------|

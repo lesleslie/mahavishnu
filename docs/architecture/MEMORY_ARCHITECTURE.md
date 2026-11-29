@@ -9,14 +9,22 @@
 > (`adapter_list`, `adapter_resolve`, `adapter_metadata`, `adapter_health`,
 > `adapter_enable`, `adapter_discover`, `adapter_cache_invalidate`) are gone;
 > consumers use `mcp__oneiric__oneiric_list_adapters`, `mcp__oneiric__oneiric_get_adapter`,
-> `mcp__oneiric__oneiric_get_adapter_health`. The remaining references to
-> `HybridAdapterRegistry` in the tables and examples below are pre-migration
-> historical context — see
+> `mcp__oneiric__oneiric_get_adapter_health`. Neither the class nor its satellite
+> modules exist in `mahavishnu/` any more (verified 2026-11-28:
+> `rg 'class HybridAdapterRegistry|class AdapterDiscoveryEngine' mahavishnu/`
+> returns 0 hits), so there is no live registry left to describe — see
 > `docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md` for the
 > new substrate. No `mahavishnu adapter` CLI subcommand is registered —
 > `list`, `resolve`, and `health` were all removed with the module. (The
 > internal helper `_async_adapter_resolve` survives in `mahavishnu/_main_cli.py`
 > but is not wired to any command.) Use the Oneiric-backed MCP tools instead.
+>
+> **2026-09 legacy-worker deprecation**: the isolated-worker backends
+> `apple_container` (Apple silicon microVMs) and `e2b_sandbox` (E2B cloud
+> sandboxes) were removed in 2026-09; `mahavishnu/workers/manager.py` now
+> accepts only `worker_type="shepherd"`. See
+> `docs/decisions/2026-09-24-legacy-worker-deprecation.md`.
+>
 > **Source of truth**: `mahavishnu/core/paths.py` (XDG layout), `mahavishnu/mcp/tool_versions.py` (versioned tool registry), `mahavishnu/mcp/tools/profiles.py` (profile gating), `mahavishnu/pools/manager.py` (PoolManager + caller_kind quota), `mahavishnu/pools/peer_routing.py` (ADR-014 caller authorization), `mahavishnu/mcp/tools/pool_tools.py` (workflow-results persistence), and `mahavishnu/websocket/server.py` (broadcast channels).
 
 Mahavishnu is the **Orchestrator / control plane** of the Bodai ecosystem. It owns
@@ -131,8 +139,8 @@ erDiagram
     WorkerState ||--|{ WorkerRecord : "worker-state/{id}"
     WorkerRecord {
         string worker_id PK
-        string worker_type "terminal-claude | terminal-shell | e2b-sandbox | ..."
-        string runtime_kind "shell | apple-container | e2b | none"
+        string worker_type "terminal-claude | terminal-shell | shepherd | ..."
+        string runtime_kind "shell | none"
         string status "idle | busy | error | closed"
         string last_result_id FK
         int pid "0 if non-PTY"
@@ -247,7 +255,7 @@ erDiagram
 | `RoutingDecisionBuffer` | `get_observability_metrics` (last-N), `mahavishnu_publisher` (push to Akosha) | `TaskRouter._record_decision` (every successful routing) | Per-task-class ring buffer `maxlen=1000`; no on-disk persistence |
 | `WSBroadcastLog` | Reconnecting WebSocket clients (catch-up on connect), `pool_monitor` | `MahavishnuWebSocketServer._broadcast` | `deque(maxlen=1000)`; no on-disk persistence |
 | `OTelStore.conversations` (transitional) | legacy Mahavishnu OTel tools and Akosha compatibility reads | legacy Mahavishnu ingestion paths | Transitional/derived; canonical telemetry is Akosha `spans_substrate`; migrate/remove per OTel substrate plans |
-| `adapter:{d}:{k}:{p}` | `adapter_resolve`, `adapter_list`, `adapter_metadata`, `adapter_health`; every consumer looking up an Oneiric adapter at runtime | `adapter_discover` (publish new version), `store_adapter` (CLI / one-shot), WorkerManager on first cache miss | Bounded by Oneiric `AdapterConfig.max_versions_per_adapter` (default 10) |
+| `adapter:{d}:{k}:{p}` | `mcp__oneiric__oneiric_list_adapters`, `mcp__oneiric__oneiric_get_adapter`, `mcp__oneiric__oneiric_get_adapter_health`; every consumer looking up an Oneiric adapter at runtime | `store_adapter` (CLI / one-shot), WorkerManager on first cache miss | Bounded by Oneiric `AdapterConfig.max_versions_per_adapter` (default 10) |
 | `Settings` | One-shot on `MahavishnuSettings` instantiation; `reload_settings` CLI | Layered config writer at startup (YAML + env); manual edits to `settings/local.yaml` | Operator-controlled; no automatic aging |
 | `~/.mahavishnu/async-dead-letter/` | `dispatch_to_pool` recovery path (operator replays); `dump_async_dead_letter` CLI | `dispatch_to_pool` async result-lifecycle handler when the Mahavishnu KV `put` for terminal state fails | No TTL — manual cleanup or replay-then-delete |
 | `bodai-event-queue.json` | `bodai_subscriber` flush loop | `mahavishnu_publisher.publish_*` | Flushed every 60s when EventBridge reachable; bounded by `_MAX_QUEUE_SIZE=1000` |
@@ -306,8 +314,8 @@ ______________________________________________________________________
 
 ## 2. MCP Write Surface
 
-Mahavishnu's MCP write surface is **broad**: 174+ tools organized into 14
-groups. Every group is gated by `MAHAVISHNU_TOOL_PROFILE` (`full` / `standard`
+Mahavishnu's MCP write surface is **broad**: 180 tools organized into 41
+profile-gated groups. Every group is gated by `MAHAVISHNU_TOOL_PROFILE` (`full` / `standard`
 / `minimal`). The first cluster below covers the **always-on core tools**
 (`_register_tools` in `server_core.py:211`), the second cluster lists
 **profile-gated groups**, and the third covers side-effect tools that
@@ -358,6 +366,7 @@ for the canonical per-tool version registry.
 | `_register_health_tools` | MINIMAL | `health_tools.py` | 9 | (health probes — read) |
 | `_register_skills_signer_tools` | MINIMAL | `skill_tools.py` | 2 | `mahavishnu_list_skills` / `mahavishnu_get_skill`; signer feed state in `mahavishnu.mcp.signer_feed` |
 | `_register_audit_health_tools` | MINIMAL | `audit_health_tool.py` | 1 | Fleet audit across the 5 Bodai core repos; surfaces the silent-degraded case (HTTP 200 + degraded body) |
+| `_register_kv_tools` | MINIMAL | `kv_tools.py` | 4 | Self-hosted KV (`mahavishnu_kv_get/put/list/delete`); the plan-index lock store reads it over the MCP substrate |
 | `_register_terminal_tools` | STANDARD | `terminal_tools.py` | 10 | Side effect: iTerm2/tmux/crow sessions in `TerminalManager` |
 | `_register_pool_tools` | STANDARD | `pool_tools.py` | 10 | Writes `pool-state/{id}/`, `workflow-results/{id}/`; quota decisions in caller-kind buckets |
 | `_register_worker_tools` | STANDARD | `worker_tools.py` | 9 | Writes `worker-state/{id}/`; executes against `WorkerManager` |
@@ -367,6 +376,10 @@ for the canonical per-tool version registry.
 | `_register_session_buddy_tools` | STANDARD | `session_buddy_tools.py` | 9 | Pushes code graphs to Session-Buddy `kg_entities` via `store_code_graph_from_mahavishnu` |
 | `_register_openhands_tools` | STANDARD | `openhands_tools.py` | n/a | Bridges OpenHands-compatible actions through `WorkerManager` |
 | `_register_primitive_tools` | STANDARD | `primitive_tools.py` | 2 | Introspection of `mahavishnu/primitives/` (Keystone keystone_show analog) |
+| `_register_budget_tools` | STANDARD | `budget_tools.py` | 1 | `mahavishnu_budget_enforce`; declares a per-workflow budget the watchdog enforces |
+| `_register_ecosystem_publish_url_tool` | STANDARD | `ecosystem_publish_url_tool.py` | 1 | `mahavishnu_get_publish_url`; read-only, no auth gate |
+| `_register_eval_tools` | STANDARD | `eval_tools.py` | 3 | `eval_register_dataset` / `eval_run_suite` / `eval_get_run`; registers nothing when eval is off |
+| `_register_capability_tools` | STANDARD | `capability_tools.py` | 4 | `mahavishnu_list_capabilities` / `resolve_capabilities` / `plan_capability` / `execute_capability` |
 | `_register_otel_tools` | FULL | `otel_tools.py` | 5 | Writes OTel `conversations` rows via `otel_ingester.ingest_trace` |
 | `_register_self_improvement_tools` | FULL | `self_improvement_tools.py` | 7 | `review_and_fix` runs the Crackerjack self-improvement loop; approval queue in `approval_manager` |
 | `_register_clone_tools` | FULL | `clone_tools.py` | 4 | `clone_detect_ecosystem` snapshots repo fingerprints to Mahavishnu `ecosystem_events` |
@@ -437,7 +450,7 @@ by access pattern: discovery, state, recall, monitor, health.
 | Tool | What it reads | Use when |
 |------|---------------|----------|
 | `discover_tools(query=, capability=)` | FastMCP 3.x `server.list_tools()` + `TOOL_VERSIONS` registry | Caller wants to know what is registered under the active profile |
-| `get_tool_versions(tool_name=)` | `TOOL_VERSIONS` dict (174+ entries) | Consumer compatibility check before invoking a tool |
+| `get_tool_versions(tool_name=)` | `TOOL_VERSIONS` dict (180 entries) | Consumer compatibility check before invoking a tool |
 | `ecosystem_status(sections=)` | `EcosystemStatusService.generate_report` (per-section timeout 5s) | Canonical control-plane status (services / adapters / capabilities / workflows / alerts) |
 | `ecosystem_capabilities(capability=)` | Same report, `capabilities` section | "What can the ecosystem do for `code_review`?" |
 | `ecosystem_routing_readiness(task_class=)` | Same report, filtered to `task_class` adapters | "Which adapters are healthy for `AI_TASK`?" |
@@ -516,12 +529,12 @@ Mahavishnu via the Bodai EventBridge).
 
 | Consumer | Surface | Reads from Mahavishnu | Writes to Mahavishnu |
 |----------|---------|-----------------------|----------------------|
-| **Session-Buddy** | MCP `mcp__session-buddy__store_reflection` (called by Mahavishnu workers); `kg_entities` via `store_code_graph_from_mahavishnu` | (no direct reads; Session-Buddy is write-side from Mahavishnu's perspective) | Optional heartbeat via `component_endpoint/session_buddy` Mahavishnu key (written by SB, not Mahavishnu) |
+| **Session-Buddy** | MCP `session_buddy_store_reflection` (called by Mahavishnu workers); `kg_entities` via `store_code_graph_from_mahavishnu` | (no direct reads; Session-Buddy is write-side from Mahavishnu's perspective) | Optional heartbeat via `component_endpoint/session_buddy` Mahavishnu key (written by SB, not Mahavishnu) |
 | **Akosha** | `mcp__mahavishnu__*` for control-plane reads; Akosha `FitnessAnalyzer` polls `routing_fitness/*` keys that **Mahavishnu writes** | `ecosystem_status`, `ecosystem_capabilities`, `ecosystem_routing_readiness`, `pool_health`, `dispatch_to_pool` results | (none — Akosha is read-side from Mahavishnu's perspective) |
 | **Shared persistence substrate** | `mcp__mahavishnu__*`; Mahavishnu writes `workflow-results/*`, `pool-state/*`, `worker-state/*`, `routing_fitness/*`, `adapters/*` via the Mahavishnu MCP tools | `component_endpoint/*` (other components' URLs); `adapters/*` for Oneiric distribution | **All operational state above**; `component_endpoint/mahavishnu` at Phase 0; `record_time_series` for every routing decision |
-| **Crackerjack** | `mahavishnu trigger_workflow(adapter="prefect")`; Mahavishnu reads Crackerjack MCP for `crackerjack_run` / `crackerjack_metrics` / `crackerjack_history` | `crackerjack_skill_names` via `mahavishnu/quality/` (writes `distilled_skills` via SB after successful fix) | Optional heartbeat via `component_endpoint/crackerjack` |
+| **Crackerjack** | `mahavishnu trigger_workflow(adapter="prefect")`; Mahavishnu reads Crackerjack MCP for `crackerjack_run_stage`. Crackerjack's metrics/history tools are served by **Session-Buddy**, not by Crackerjack (`session_buddy_crackerjack_metrics`, `session_buddy_crackerjack_history`) | `crackerjack_skill_names` via `mahavishnu/quality/` (writes `distilled_skills` via SB after successful fix) | Optional heartbeat via `component_endpoint/crackerjack` |
 | **Oneiric** | `oneiric://settings`, `oneiric://adapters`; `oneiric_client.py` factory | Settings (no data); adapter factory paths via `list_adapters` | (config only) |
-| **Claude Code** | MCP client `mcp__mahavishnu__*` | All read tools, all write tools | All write tools; hooks (`mahavishnu-activity-stream.py`) for activity stream |
+| **Claude Code** | MCP client `mcp__mahavishnu__*` | All read tools, all write tools | All write tools; hooks (`.claude/hooks/bodai-activity-post-tool-use.py`, wired at `.claude/settings.json:7`) for the activity stream |
 
 ### Routing layer detail
 
@@ -682,8 +695,9 @@ actually-routable worker types (a subset filtered by
 include `routable_workers` — the same list returned by
 `select_routable_workers()` that the pool router uses for selector
 decisions. The list reflects runtime state (e.g., worker templates
-disabled by Oneiric settings, removed Docker/OrbStack backends 2026-07),
-not the profile registration plan.
+disabled by Oneiric settings, the isolated-worker backends retired in
+2026-09 — `apple_container` and `e2b_sandbox` — leaving `shepherd` as the
+only isolated backend), not the profile registration plan.
 
 **Regression test**:
 `tests/integration/test_mcp_tools.py::TestDiscoverToolsRoutableWorkers`
@@ -701,10 +715,10 @@ effect so the test is deterministic.
   real `AsyncConnection`. Round-trip identity checks (e.g.,
   `fake_state.persist_routing_decision_calls[-1]["workflow_id"] == expected`)
   are required.
-- **Real Oneiric adapter resolution for `adapter_resolve` tests**:
-  `tests/integration/test_oneiric_integration.py` constructs a real
-  Oneiric `LifecycleManager` and asserts the resolved factory path; do
-  not collapse to `MagicMock`.
+- **Real Oneiric adapter resolution tests**:
+  `tests/integration/test_oneiric_integration.py` exercises the real
+  Oneiric-backed adapter registry client (it asserts `factory_path` on the
+  resolved adapter entries); do not collapse to `MagicMock`.
 - **Profile tests must cover all three tiers**:
   `tests/unit/test_mcp_profiles.py` (or equivalent) covers MINIMAL,
   STANDARD, FULL with a `DummyFastMCP` that records every registered
@@ -726,10 +740,10 @@ what's wired today.
 |-----|--------------------|-----------------|---------------------------|
 | **OTel warm-tier aging** | `akosha/storage/aging.py` exists; `mahavishnu/ingesters/otel_ingester.py` does not invoke it | `OTelStore.conversations` accumulates indefinitely; only manual `delete_document` clears rows | Wire `AgingService.migrate_hot_to_warm(cutoff_days=7)` into `OtelIngester.initialize`; see `akosha/mcp/tools/__init__.py` for the Akosha-side hook |
 | **Shared substrate SQL tables for `workflow-results/*`** | the legacy persistence library's `migrations/sql/0001_initial.sql` defines `workflows_progress_snapshots`; Mahavishnu's `dispatch_to_pool` writes to `connection.get_root()["kv"]` | Inline KV writes via `MCPThinClient.put` | Track Workstream D; migrate when the shared substrate promotes the SQL substrate |
-| **Oneiric `parent_hash` chain for adapter versions** | `oneiric/mcp/tools/adapter_registry.py` has `Adapter.version_history` (append-only); no parent-hash linking | Caller-supplied semver, no integrity check | Track Workstream D parent-hash migration |
+| **Oneiric `parent_hash` chain for adapter versions** | `oneiric/mcp/adapter_registry.py` has `AdapterRecord.version_history` (append-only); no parent-hash linking | Caller-supplied semver, no integrity check | Track Workstream D parent-hash migration |
 | **`PoolSelector.PEER_AFFINITY` ACL provider wiring in production** | `PoolManager.__init__` accepts an `acl_provider`; production wiring defaults to `DEFAULT_ACL_PROVIDER` (deny) | `PEER_AFFINITY` always falls back to `LEAST_LOADED` in production until an ACL provider is wired | Wire `mahavishnu/auth.py::get_peer_models_acl_provider` into `PoolManager`; add `tests/integration/test_pool_routing_peer_affinity.py::test_production_acl_provider_wired` |
 | **`worktree_tools` always-registered** | `register_worktree_tools` is gated by `app.worktree_coordinator is not None`; not by profile | Some deployments see `worktree_manage`; others don't | Track feature flag in `app.worktree_coordinator` initialization; document in `mahavishnu/mcp/tool_versions.py` |
-| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists ~174 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 174 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
+| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists 180 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `mahavishnu_jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 180 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
 
 ### Tool-profile documentation drift (specific finding)
 
@@ -747,35 +761,38 @@ FULL_REGISTRATIONS: list[str] = STANDARD_REGISTRATIONS + [
     "_register_plan_tools",  # 5 plan_* tools (Task 12)
     # Jot inbox (14 keys). Each key delegates to the same idempotent
     # ``register`` callable, which re-decorates all 14 against the server.
-    "jot_list",
-    "jot_show",
-    "jot_add",
-    "jot_edit",
-    "jot_done",
-    "jot_reopen",
-    "jot_vitals",
-    "jot_search",
-    "jot_drain",
-    "jot_dispatch",
-    "jot_defer",
-    "jot_delete",
-    "jot_retry",
-    "jot_resurface",
+    "mahavishnu_jot_list",
+    "mahavishnu_jot_show",
+    "mahavishnu_jot_add",
+    "mahavishnu_jot_edit",
+    "mahavishnu_jot_done",
+    "mahavishnu_jot_reopen",
+    "mahavishnu_jot_vitals",
+    "mahavishnu_jot_search",
+    "mahavishnu_jot_drain",
+    "mahavishnu_jot_dispatch",
+    "mahavishnu_jot_defer",
+    "mahavishnu_jot_delete",
+    "mahavishnu_jot_retry",
+    "mahavishnu_jot_resurface",
+    "_register_bodai_activity_tools",  # 1 tool
+    "_register_merge_tools",  # 1 tool
 ]
 ```
 
-The `MAHAVISHNU_TOOL_PROFILE` description in `docs/CLI_REFERENCE.md` says
-"~174 tools" but `profiles.py` enumerates only 22 *registration entries*
-beyond STANDARD — 8 `_register_*` *group* methods (each registering
-multiple tools via a `@mcp.tool()` decorator) plus 14 inline `jot_*`
-keys that resolve to a single shared registration callable. The actual
-tool count under FULL is the sum of every `@server.tool()` decorated
-function in the registered modules. Operators reading `profiles.py`
-alone cannot derive the 174 number — they have to read each tool file.
-This is documented but not currently a contract violation; the next
-refactor that splits a group (e.g., moving OTel ingestion into a separate
-module) must update both `profiles.py` and the count assertion in the
-profile tests.
+`docs/CLI_REFERENCE.md` does not describe `MAHAVISHNU_TOOL_PROFILE` at all
+(verified 2026-11-28: `rg 'MAHAVISHNU_TOOL_PROFILE' docs/CLI_REFERENCE.md`
+returns 0 hits, and the file carries no tool-count claim either). The
+authoritative numbers live in the code: `profiles.py` enumerates **24**
+*registration entries* beyond STANDARD — 10 `_register_*` *group* methods
+(each registering multiple tools via a `@mcp.tool()` decorator) plus 14
+inline `mahavishnu_jot_*` keys that resolve to a single shared
+registration callable — and `mahavishnu/mcp/tool_versions.py` enumerates the
+**180** individual tool names. Operators reading `profiles.py` alone cannot
+derive the 180 number — they have to read each tool file. This is
+documented but not currently a contract violation; the next refactor that
+splits a group (e.g., moving OTel ingestion into a separate module) must
+update both `profiles.py` and the count assertion in the profile tests.
 
 ______________________________________________________________________
 
@@ -976,7 +993,7 @@ mcp__mahavishnu__respond_to_approval(
 ```
 
 Writes to `approval_manager` queue; approved fixes get applied via
-`crackerjack_run` in a follow-up call.
+`crackerjack_run_stage` in a follow-up call.
 
 ______________________________________________________________________
 
@@ -995,7 +1012,7 @@ Three diagrams are embedded above and persisted with this document:
    invariants.
 3. **Tool profile gate** (this section) — `flowchart` of how
    `MAHAVISHNU_TOOL_PROFILE` filters the registration entries of the active
-   tier (37 under FULL, 15 under STANDARD, 3 under MINIMAL).
+   tier (41 under FULL, 17 under STANDARD, 4 under MINIMAL).
 
 ### Pool routing flow (ADR-014 + caller-kind + peer resolver)
 
@@ -1138,8 +1155,8 @@ invariants apply:
 | Profile | Total tools registered | Use case | Migration risk |
 |---------|------------------------|----------|----------------|
 | `MINIMAL` | 27 core + 9 health + 3 ecosystem = **39** | Boot probes only; no orchestration | Calling `pool_route_execute` returns "tool not found" — callers must check `discover_tools` first |
-| `STANDARD` | MINIMAL + 9 groups (terminal/pool/worker/worker-contract/repository-messaging/git-analytics/session-buddy/openhands/primitive) = **MINIMAL + ~50 tools** (~89 total) | Daily development; most operational workflows | `otel_*` not available; metric dashboards return empty. Adapter tools are not a Mahavishnu profile concern at all — use `mcp__oneiric__*` |
-| `FULL` (default) | STANDARD + 22 registration entries (8 groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan, plus 14 inline `jot_*` keys) = **~174 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
+| `STANDARD` | MINIMAL + 13 groups (terminal/pool/worker/worker-contract/repository-messaging/git-analytics/session-buddy/openhands/primitive/budget/ecosystem-publish-url/eval/capability) = **MINIMAL + ~55 tools** (~94 total) | Daily development; most operational workflows | `otel_*` not available; metric dashboards return empty. Adapter tools are not a Mahavishnu profile concern at all — use `mcp__oneiric__*` |
+| `FULL` (default) | STANDARD + 24 registration entries (10 `_register_*` groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan/bodai-activity/merge, plus 14 inline `mahavishnu_jot_*` keys) = **180 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
 
 **Profile migration gotcha**: tool names in `tool_versions.py::DEPRECATED_TOOLS`
 (`health_check_service`, `get_liveness`, `get_readiness`,
@@ -1194,7 +1211,7 @@ CLI under `mahavishnu/backup_cli.py` is the canonical entrypoint.
 | `ecosystem_routing_readiness` | 50-200 ms (filtered report) | No |
 | `otel_search_traces` (semantic) | 50-300 ms (DuckDB) / 10-50 ms (pgvector HNSW) | Yes |
 | `hybrid_search` | 100-400 ms | No |
-| `adapter_resolve` | 5-30 ms (Mahavishnu KV + factory import probe) | Yes (cold start) |
+| `oneiric_get_adapter` | 5-30 ms (Oneiric adapter store + factory import probe) | Yes (cold start) |
 | `treesitter_*` (with cache) | 1-20 ms | Yes |
 | `treesitter_*` (cold) | 200-2000 ms per file | No |
 | `clone_detect_ecosystem` | 1-30 s (git fingerprint + similarity) | No |
@@ -1211,7 +1228,7 @@ CLI under `mahavishnu/backup_cli.py` is the canonical entrypoint.
   `RuntimeError: pgvector connection lost` (or `DuckDB locked`); operators
   restart the MCP server or switch to in-memory DuckDB. See Akosha's
   Contract 5.x on `PgvectorHotStore` for fallback options.
-- **Adapter load failure** (Oneiric): `adapter_resolve` returns
+- **Adapter load failure** (Oneiric): `mcp__oneiric__oneiric_get_adapter` returns
   `{"status": "factory_import_failed", "factory_path": "..."}`; the
   adapter is marked `health_status="unhealthy"` in Oneiric `adapters[id].health_checks`.
 - **Shared KV substrate unreachable**: `dispatch_to_pool` writes dead-letter
@@ -1254,8 +1271,9 @@ CLI under `mahavishnu/backup_cli.py` is the canonical entrypoint.
 ### Tool profile drift between `profiles.py` and registered tools
 
 `mahavishnu/mcp/tools/profiles.py` enumerates `_register_*` **method
-names** (14 total under FULL). `mahavishnu/mcp/tool_versions.py` enumerates
-**individual tool names** (174+ entries). The relationship is
+names** (27 under FULL, plus 14 inline `mahavishnu_jot_*` keys — 41
+registration entries in all). `mahavishnu/mcp/tool_versions.py` enumerates
+**individual tool names** (180 entries). The relationship is
 many-to-many: each `_register_*` method calls a `register_*_tools(mcp)`
 function that registers N tools via `@mcp.tool()` decorators.
 
@@ -1263,9 +1281,9 @@ Operators reading only `profiles.py` cannot derive the per-tool count
 without reading every tool file. The registration-entry counts are now
 pinned by
 `tests/unit/mcp/test_profiles.py::test_profile_registration_counts_are_canonical`
-(4 / 17 / 39), but the per-tool total is still unpinned. Add a count
+(4 / 17 / 41), but the per-tool total is still unpinned. Add a count
 assertion to `tests/unit/test_mcp_profiles.py::test_full_profile_tool_count`
-that pins the FULL count (currently ~174) and the per-group breakdown,
+that pins the FULL count (currently 180) and the per-group breakdown,
 so a refactor that drops or adds tools is flagged immediately.
 
 ### ADR references
@@ -1291,7 +1309,7 @@ ______________________________________________________________________
 
 - `mahavishnu/core/paths.py` — XDG-compliant path layout (DATA_DIR, CONFIG_DIR, CACHE_DIR, STATE_DIR, LOG_DIR, AUDIT_DIR).
 - `mahavishnu/core/config.py` — `MahavishnuSettings` (Oneiric-layered Pydantic config with `extra="forbid"` per group).
-- `mahavishnu/mcp/tool_versions.py` — Authoritative per-tool version registry (~174 entries + `DEPRECATED_TOOLS`).
+- `mahavishnu/mcp/tool_versions.py` — Authoritative per-tool version registry (180 entries + `DEPRECATED_TOOLS`).
 - `mahavishnu/mcp/tools/profiles.py` — `MAHAVISHNU_TOOL_PROFILE` → registration method lists (MINIMAL/STANDARD/FULL).
 - `mahavishnu/mcp/bootstrap.py` — `register_profile_tools()` dispatcher; the actual `if methods_set.contains("_register_*"):` gates.
 - `mahavishnu/mcp/server_core.py` — `FastMCPServer` + inline `_register_tools()` (27 always-on tools).

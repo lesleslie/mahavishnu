@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -161,6 +162,109 @@ def _date_str(value: Any) -> str:
     return ""
 
 
+def tracked_archive_files() -> list[str]:
+    """Return the tracked files that live under an archive directory.
+
+    The archive policy keeps the archive untracked, but a document can slip
+    through. The index has to say which of its links survive a clone, so the
+    note is computed rather than asserted.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "--", "*/.archive/*"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return []
+    if result.returncode != 0:
+        return []
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+_ARCHIVE_BASENAMES: dict[str, list[Path]] | None = None
+
+
+def _tracked_archive_note() -> list[str]:
+    """Say which of the index's links survive a clone."""
+    tracked = tracked_archive_files()
+    if not tracked:
+        return [
+            "Every link below resolves only on a machine that still holds the",
+            "untracked archive.",
+            "",
+        ]
+    lines = [
+        f"{len(tracked)} archive document(s) are tracked and survive a clone:",
+        "",
+    ]
+    lines.extend(f"- `{path}`" for path in tracked)
+    lines.extend(
+        [
+            "",
+            "Every other link below resolves only on a machine that still holds",
+            "the untracked archive.",
+            "",
+        ]
+    )
+    return lines
+
+
+def _archive_basenames() -> dict[str, list[Path]]:
+    """Index every archived document by file name (built once per run)."""
+    global _ARCHIVE_BASENAMES
+    if _ARCHIVE_BASENAMES is None:
+        index: dict[str, list[Path]] = {}
+        for rel_dir, _label, _lifecycle in ARCHIVE_DIRS:
+            directory = DOCS_DIR / rel_dir
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.rglob("*.md")):
+                index.setdefault(path.name, []).append(path)
+        _ARCHIVE_BASENAMES = index
+    return _ARCHIVE_BASENAMES
+
+
+_LIVE_BASENAMES: dict[str, list[Path]] | None = None
+
+
+def _live_basenames() -> dict[str, list[Path]]:
+    """Index the live (non-archive) documents by file name."""
+    global _LIVE_BASENAMES
+    if _LIVE_BASENAMES is None:
+        index: dict[str, list[Path]] = {}
+        for path in sorted(DOCS_DIR.rglob("*.md")):
+            if ".archive" in path.parts:
+                continue
+            index.setdefault(path.name, []).append(path)
+        _LIVE_BASENAMES = index
+    return _LIVE_BASENAMES
+
+
+def resolve_superseded_by(superseded: str) -> str:
+    """Point a ``superseded_by`` value at the document that exists today.
+
+    An archived document keeps the path its successor had when the pointer
+    was written. Once that successor is archived as well, the live path
+    resolves nowhere. The successor is still on disk under an archive
+    directory, so rewrite the pointer to the archive path — otherwise the
+    index sends the reader to a document that does not exist.
+    """
+    if not superseded or ".archive/" in superseded:
+        return superseded
+    if (REPO_ROOT / superseded).exists() or (DOCS_DIR / superseded).exists():
+        return superseded
+    tail = superseded.rsplit("/", 1)[-1]
+    if _live_basenames().get(tail):
+        return superseded
+    matches = _archive_basenames().get(tail, [])
+    if len(matches) == 1:
+        return matches[0].relative_to(REPO_ROOT).as_posix()
+    return superseded
+
+
 def collect() -> list[dict[str, Any]]:
     """Collect every archived document's metadata."""
     rows: list[dict[str, Any]] = []
@@ -175,6 +279,7 @@ def collect() -> list[dict[str, Any]]:
                 continue
             meta = extract_frontmatter(text) or {}
             status = meta.get("status")
+            superseded_by = meta.get("superseded_by")
             rows.append(
                 {
                     "archive": rel_dir,
@@ -193,10 +298,8 @@ def collect() -> list[dict[str, Any]]:
                     "topic": meta.get("topic")
                     if isinstance(meta.get("topic"), str)
                     else "",
-                    "superseded_by": (
-                        meta.get("superseded_by")
-                        if isinstance(meta.get("superseded_by"), str)
-                        else ""
+                    "superseded_by": resolve_superseded_by(
+                        superseded_by if isinstance(superseded_by, str) else ""
                     ),
                 }
             )
@@ -257,11 +360,12 @@ def render(rows: list[dict[str, Any]]) -> str:
         "",
         "## Why this file exists",
         "",
-        "Every `.archive/` directory in this repo is gitignored, and the plan",
-        "index deliberately skips archive directories. So the archive is invisible",
-        "twice over: it does not survive a clone, and no index points at it.",
-        "This file is the index into it, and it *is* tracked.",
+        "Almost every `.archive/` directory in this repo is gitignored, and the",
+        "plan index deliberately skips archive directories. So the archive is",
+        "invisible twice over: it does not survive a clone, and no index points",
+        "at it. This file is the index into it, and it *is* tracked.",
         "",
+        *_tracked_archive_note(),
         "The archive stays untracked by policy",
         "(`docs/decisions/2026-10-18-archive-completed-plans.md` rule 3 —",
         "`git rm --cached` plus an on-disk `mv`). This index changes nothing",
@@ -285,9 +389,10 @@ def render(rows: list[dict[str, Any]]) -> str:
         "documents never carried per-document frontmatter. The policy check",
         "below counts only the plans.",
         "",
-        "The archived documents themselves are NOT in git. This index lists their",
-        "paths, titles and dispositions so a reader knows what exists, what",
-        "state it was in, and where to look for it in a working checkout.",
+        "The archived documents themselves are not in git, apart from the",
+        "exception listed above. This index lists their paths, titles and",
+        "dispositions so a reader knows what exists, what state it was in, and",
+        "where to look for it in a working checkout.",
         "",
         "## Archive-policy check",
         "",

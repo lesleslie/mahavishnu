@@ -438,10 +438,9 @@ def render_summary(bucketed: dict[str, list[dict]], overlay: dict) -> str:
 
 def build_header(eco: dict, overlay: dict) -> str:
     last_updated = eco.get("last_updated", "unknown")
-    maintainer = eco.get("maintainer", "unknown")
     return f"""# Bodai Repo Registry
 
-Maintained by `{maintainer}` and the Bodai ecosystem. Authoritative source for
+Maintained by the Bodai ecosystem. Authoritative source for
 Python version coordination, dependency mapping, and Phase 4 (3.15) planning.
 
 <!--

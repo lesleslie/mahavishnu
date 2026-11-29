@@ -81,7 +81,7 @@ python scripts/standardize_ecosystem_docs_structure.py
 
 Current cleanup state:
 
-- `docs/.archive/` (untracked) holds historical markdown moved out of the active paths. `docs/archive/` was removed in 2026-10-14.
+- `docs/.archive/` (untracked) holds historical markdown moved out of the active paths. `docs/archive/` never existed in this repo — the defensive gitignore for it is still **pending** (see the migration table in [docs/decisions/2026-10-15-archive-dir-canonical.md](decisions/2026-10-15-archive-dir-canonical.md)).
 - Mahavishnu root-level stale reports and old implementation plans have been moved under `docs/.archive/`.
 - All active ecosystem repos currently report no immediate structural recommendations in [Ecosystem Docs Audit](./reports/ecosystem-docs-audit.md).
 

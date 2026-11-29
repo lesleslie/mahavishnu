@@ -1,6 +1,6 @@
 # Bodai Repo Registry
 
-Maintained by `les` and the Bodai ecosystem. Authoritative source for
+Maintained by the Bodai ecosystem. Authoritative source for
 Python version coordination, dependency mapping, and Phase 4 (3.15) planning.
 
 <!--

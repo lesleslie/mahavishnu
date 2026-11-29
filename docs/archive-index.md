@@ -15,10 +15,17 @@ title: "Archive Index — every archived document in this repo"
 
 ## Why this file exists
 
-Every `.archive/` directory in this repo is gitignored, and the plan
-index deliberately skips archive directories. So the archive is invisible
-twice over: it does not survive a clone, and no index points at it.
-This file is the index into it, and it *is* tracked.
+Almost every `.archive/` directory in this repo is gitignored, and the
+plan index deliberately skips archive directories. So the archive is
+invisible twice over: it does not survive a clone, and no index points
+at it. This file is the index into it, and it *is* tracked.
+
+1 archive document(s) are tracked and survive a clone:
+
+- `docs/plans/.archive/2026-07-16-native-macos-automation-backend-plan.md`
+
+Every other link below resolves only on a machine that still holds
+the untracked archive.
 
 The archive stays untracked by policy
 (`docs/decisions/2026-10-18-archive-completed-plans.md` rule 3 —
@@ -43,9 +50,10 @@ workflow decisions, and a legacy bulk-provenance directory whose
 documents never carried per-document frontmatter. The policy check
 below counts only the plans.
 
-The archived documents themselves are NOT in git. This index lists their
-paths, titles and dispositions so a reader knows what exists, what
-state it was in, and where to look for it in a working checkout.
+The archived documents themselves are not in git, apart from the
+exception listed above. This index lists their paths, titles and
+dispositions so a reader knows what exists, what state it was in, and
+where to look for it in a working checkout.
 
 ## Archive-policy check
 
@@ -81,12 +89,12 @@ where the current truth lives.
 
 | Date | Status | Role | Kind | Topic | Document |
 |---|---|---|---|---|---|
-| 2026-09-26 | active | implementation | plan | oneiric-runtime-config-registry | [Oneiric Runtime Config Registry — Implementation Plan (v3) → superseded by `2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-09-26-oneiric-runtime-config-registry.md) |
+| 2026-09-26 | active | implementation | plan | oneiric-runtime-config-registry | [Oneiric Runtime Config Registry — Implementation Plan (v3) → superseded by `docs/plans/.archive/2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-09-26-oneiric-runtime-config-registry.md) |
 | 2026-09-27 | active | implementation | plan | akosha-eval-integration | [Akosha Eval Metric Sink — Cross-Repo Follow-On Plan (DRAFT)](plans/.archive/2026-09-27-akosha-eval-metric-sink.md) |
 | 2026-09-27 | active | implementation | plan | observability | [Akosha Tool-Call Feed Lifecycle — Follow-On Plan (DEFERRED)](plans/.archive/2026-09-27-akosha-tool-call-feed-lifecycle.md) |
-| 2026-10-04 | active | implementation | plan | session-buddy-settings-oneiric-shape | [Plan: Convert `SessionMgmtSettings` → `SessionBuddySettings` (Oneiric-shaped) → superseded by `2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-10-04-session-buddy-settings-oneiric-shape.md) |
+| 2026-10-04 | active | implementation | plan | session-buddy-settings-oneiric-shape | [Plan: Convert `SessionMgmtSettings` → `SessionBuddySettings` (Oneiric-shaped) → superseded by `docs/plans/.archive/2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-10-04-session-buddy-settings-oneiric-shape.md) |
 | 2026-10-29 | active | implementation | plan | documentation-tooling | [Plan Index Store Drift — index regenerated, tool-side fix pending](plans/.archive/implementation-plans/2026-10-29-plan-index-store-drift.md) |
-| 2026-07-21 | partial | superseded | plan | worker-readiness | [Worker Readiness Repair — Implementation Plan → superseded by `docs/plans/2026-08-29-worker-registry-capability-refactor.md`](plans/.archive/2026-07-21-worker-readiness.md) |
+| 2026-07-21 | partial | superseded | plan | worker-readiness | [Worker Readiness Repair — Implementation Plan → superseded by `docs/plans/.archive/2026-08-29-worker-registry-capability-refactor.md`](plans/.archive/2026-07-21-worker-readiness.md) |
 | 2026-09-14 | partial | implementation | plan | dhara-mcp-decomposition | [Dhara MCP Decomposition — Implementation Plan](plans/.archive/implementation-reports/2026-09-14-mcp-decomposition-implementation.md) |
 | 2026-02-18 | draft | superseded | plan | task-orchestration | [Mahavishnu Task Orchestration System - Master Plan v3.0 → superseded by `docs/plans/.archive/2026-09-29-task-system.md`](plans/.archive/2026-02-18-task-orchestration.md) |
 | 2026-07-16 | draft | implementation | plan | unified-iterm2-applescript | [Unified iTerm2 AppleScript Integration — Implementation Plan](plans/.archive/2026-05-23-unified-iterm2-applescript-plan.md) |
@@ -97,7 +105,7 @@ where the current truth lives.
 | 2026-07-16 | draft | implementation | plan | precommitment-hypothesis-lock | [Precommitment Hypothesis Lock v1.1 Implementation Plan](plans/.archive/2026-06-22-precommitment-hypothesis-lock.md) |
 | 2026-07-16 | draft | implementation | plan | project-scoped-sop-evolution | [Project-Scoped SOP Evolution v1.0 Implementation Plan](plans/.archive/2026-06-22-project-scoped-sop-evolution.md) |
 | 2026-07-16 | draft | implementation | plan | three-zone-skill-pipeline | [Three-Zone Skill Pipeline v1.0 Implementation Plan](plans/.archive/2026-06-22-three-zone-skill-pipeline.md) |
-| 2026-07-16 | draft | implementation | plan | fastmcp-3-upgrade | [FastMCP 3.x Ecosystem Upgrade Plan → superseded by `2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-06-26-fastmcp-3-upgrade.md) |
+| 2026-07-16 | draft | implementation | plan | fastmcp-3-upgrade | [FastMCP 3.x Ecosystem Upgrade Plan → superseded by `docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-06-26-fastmcp-3-upgrade.md) |
 | 2026-07-16 | draft | implementation | plan | dhara-substrate-implementation | [Dhara Substrate Implementation Plan](plans/.archive/2026-06-27-mcp-substrate-implementation.md) |
 | 2026-07-16 | draft | implementation | plan | constellation-tui | [Constellation TUI Implementation Plan](plans/.archive/2026-07-15-constellation-tui.md) |
 | 2026-08-12 | draft | implementation | plan | bodai-conformance | [Bodai Ecosystem Conformance](plans/.archive/2026-08-12-bodai-conformance.md) |
@@ -105,7 +113,7 @@ where the current truth lives.
 | 2026-09-18 | draft | implementation | plan | mcp-registrar | [MCP Registrar Implementation Plan](plans/.archive/implementation-reports/2026-09-18-mcp-registrar-implementation.md) |
 | 2026-09-26 | draft | implementation | plan | adapter-architecture | [Evaluation Methodology — Implementation Plan (DEFERRED)](plans/.archive/2026-09-26-eval-methodology.md) |
 | 2026-09-26 | draft | implementation | plan | mcp-design | [C-10: ecosystem event intake (radically simplified — niche-filter scope cut)](plans/.archive/2026-09-26-impl-C-10-ecosystem-intake.md) |
-| 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase B: SB Warm Tier = pgvector — Implementation Plan → superseded by `2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-09-27-shared-bodai-substrate-phase-b.md) |
+| 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase B: SB Warm Tier = pgvector — Implementation Plan → superseded by `docs/plans/.archive/2026-10-15-oneiric-substrate-rollout.md`](plans/.archive/2026-09-27-shared-bodai-substrate-phase-b.md) |
 | 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase C: Cold Consolidation (Akosha + SB) — Implementation Plan](plans/.archive/2026-09-27-shared-bodai-substrate-phase-c.md) |
 | 2026-09-27 | draft | implementation | plan | shared-oneiric-substrate | [Phase D: Embedding Consolidation — Implementation Plan](plans/.archive/2026-09-27-shared-bodai-substrate-phase-d.md) |
 | 2026-10-19 | draft | historical | plan | master-plan-index-phase2 | [Master Plan Index — Phase 2 Fork Cleanup + Master-Land Follow-On Plan](plans/.archive/implementation-plans/2026-10-19-master-plan-index-phase2-fork-cleanup.md) |
@@ -129,7 +137,7 @@ where the current truth lives.
 | 2026-04-08 | shipped | historical | plan | convergence-control-plane | [Ecosystem Consolidation Review](plans/.archive/2026-04-08-ecosystem-consolidation-review.md) |
 | 2026-04-13 | shipped | historical | plan | mcp-design | [MCP Context Optimization Plan](plans/.archive/2026-04-13-mcp-context-optimization.md) |
 | 2026-04-16 | shipped | canonical | plan | mcp-design | [Bodai Agent Platform Master Spec](plans/.archive/2026-04-16-bodai-agent-platform-master-spec.md) |
-| 2026-04-16 | shipped | superseded | plan | convergence-control-plane | [Bodai Master Implementation Plan → superseded by `docs/plans/2026-05-10-bodai-control-plane-convergence-plan.md`](plans/.archive/2026-04-16-bodai-master-implementation-plan.md) |
+| 2026-04-16 | shipped | superseded | plan | convergence-control-plane | [Bodai Master Implementation Plan → superseded by `docs/plans/.archive/2026-05-10-bodai-control-plane-convergence-plan.md`](plans/.archive/2026-04-16-bodai-master-implementation-plan.md) |
 | 2026-04-25 | shipped | historical | plan | adapter-architecture | [Type Adapter Migration Plan](plans/.archive/2026-04-25-type-adapter-migration-plan.md) |
 | 2026-05-07 | shipped | canonical | plan | storage-consolidation | [P2 Addendum — MCPStateBackend Interface](plans/.archive/2026-05-07-mcp-state-backend-addendum.md) |
 | 2026-05-09 | shipped | superseded | plan | observability | [Bodai Unified Event Bus — Standardization Plan → superseded by `docs/decisions/2026-10-15-unified-event-bus-wrapper.md`](plans/.archive/2026-05-09-unified-event-bus-spec.md) |
@@ -144,7 +152,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | implementation | plan | bodai-radar | [Bodai Radar Implementation Plan](plans/.archive/2026-04-14-bodai-radar.md) |
 | 2026-07-16 | shipped | implementation | plan | session-archaeologist | [Session Archaeologist Implementation Plan](plans/.archive/2026-04-14-session-archaeologist.md) |
 | 2026-07-16 | shipped | implementation | plan | convergence-control-plane | [Ecosystem Docs Canonicalization Plan](plans/.archive/2026-04-25-ecosystem-docs-canonicalization-plan.md) |
-| 2026-07-16 | shipped | superseded | plan | observability | [Mahavishnu Ecosystem Control Plane Update Plan → superseded by `docs/plans/2026-10-12-adapter-registry-consolidation-to-oneiric.md`](plans/.archive/2026-04-25-mahavishnu-ecosystem-control-plane-update-plan.md) |
+| 2026-07-16 | shipped | superseded | plan | observability | [Mahavishnu Ecosystem Control Plane Update Plan → superseded by `docs/plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md`](plans/.archive/2026-04-25-mahavishnu-ecosystem-control-plane-update-plan.md) |
 | 2026-07-16 | shipped | implementation | plan | agent-skill-modernization | [Agent & Skill Modernization Implementation Plan](plans/.archive/2026-04-26-agent-skill-modernization.md) |
 | 2026-07-16 | shipped | implementation | plan | code-indexing-integration | [Code Indexing Integration Plan](plans/.archive/2026-04-26-code-indexing-integration.md) |
 | 2026-07-16 | shipped | implementation | plan | config-consolidation | [Config Consolidation: Mahavishnu as Self-Contained Dev Environment — Implementation Plan](plans/.archive/2026-04-26-config-consolidation.md) |
@@ -183,7 +191,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | superseded | plan | wave2b-a2a-worker | [Wave 2b: A2A Worker & Server Implementation Plan → superseded by `docs/decisions/2026-09-24-legacy-worker-deprecation.md`](plans/.archive/2026-06-19-wave2b-a2a-worker.md) |
 | 2026-07-16 | shipped | implementation | plan | style-sop | [Anti-AI-Flavor Style SOP v1.0 Implementation Plan → superseded by `mahavishnu/core/style_sop.py`](plans/.archive/2026-06-22-anti-ai-flavor-style-sop.md) |
 | 2026-07-16 | shipped | historical | plan | bodai-crow-http-server | [Bodai Crow HTTP MCP Server — Implementation Plan](plans/.archive/2026-06-22-bodai-crow-http-server.md) |
-| 2026-07-16 | shipped | implementation | plan | completion-report-schema | [Completion Report Schema v1 Implementation Plan → superseded by `docs/specs/2026-08-03-bodai-openclaw-hermes-inspired-portfolio-design.md`](plans/.archive/2026-06-22-completion-report-schema-v1.md) |
+| 2026-07-16 | shipped | implementation | plan | completion-report-schema | [Completion Report Schema v1 Implementation Plan → superseded by `docs/specs/.archive/2026-08-03-bodai-openclaw-hermes-inspired-portfolio-design.md`](plans/.archive/2026-06-22-completion-report-schema-v1.md) |
 | 2026-07-16 | shipped | implementation | plan | confidence-ceiling-gate | [Confidence Ceiling Gate v1.1 Implementation Plan → superseded by `mahavishnu/core/events/confidence_ceiling.py`](plans/.archive/2026-06-22-confidence-ceiling-gate.md) |
 | 2026-07-16 | shipped | implementation | plan | three-layer-self-heal | [Three-Layer Self-Heal v1.0 Implementation Plan](plans/.archive/2026-06-22-three-layer-self-heal.md) |
 | 2026-07-16 | shipped | implementation | plan | vestigial-bs4-removal | [Remove Vestigial beautifulsoup4 from Mahavishnu Implementation Plan](plans/.archive/2026-06-23-remove-vestigial-bs4-from-mahavishnu.md) |
@@ -209,11 +217,11 @@ where the current truth lives.
 | 2026-07-16 | shipped | historical | plan | convergence-control-plane | [Plan Coherence Review](plans/.archive/REVIEW_plan_coherence.md) |
 | 2026-07-16 | shipped | historical | plan | convergence-control-plane | [Serverless Architecture Review — v3 Plan](plans/.archive/REVIEW_serverless.md) |
 | 2026-07-16 | shipped | historical | plan | mcp-design | [TLS/WSS Implementation Summary](plans/.archive/TLS_IMPLEMENTATION_SUMMARY.md) |
-| 2026-07-16 | shipped | superseded | plan | routing-composition | [Claw-Inspired Orchestration Enhancements for Mahavishnu → superseded by `docs/plans/2026-04-25-mahavishnu-ecosystem-control-plane-update-plan.md`](plans/.archive/claw-inspired-orchestration-proposal.md) |
+| 2026-07-16 | shipped | superseded | plan | routing-composition | [Claw-Inspired Orchestration Enhancements for Mahavishnu → superseded by `docs/plans/.archive/2026-04-25-mahavishnu-ecosystem-control-plane-update-plan.md`](plans/.archive/claw-inspired-orchestration-proposal.md) |
 | 2026-07-16 | shipped | historical | plan | convergence-control-plane | [Plan Lifecycle Unification — Frontmatter Standardization Across Documentation Stores](plans/.archive/implementation-plans/2026-07-16-plan-lifecycle-unification.md) |
-| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop-v2.md) |
-| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop-v3.md) |
-| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop.md) |
+| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/.archive/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop-v2.md) |
+| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/.archive/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop-v3.md) |
+| 2026-07-16 | shipped | superseded | plan | routing-composition | [Bodai Ecosystem Feedback Loop — Routing Intelligence via OTel → superseded by `docs/plans/.archive/2026-05-23-bodai-routing-feedback-loop-v4.md`](plans/.archive/legacy-routing-feedback-loops/2026-05-23-bodai-routing-feedback-loop.md) |
 | 2026-07-16 | shipped | historical | plan | routing-composition | [LLM Provider Reconfiguration Plan v2 (Reviewed)](plans/.archive/llm-provider-reconfiguration-v2.md) |
 | 2026-07-16 | shipped | historical | plan | mcp-design | [MCP Server Connection Stability Plan](plans/.archive/mcp-connection-stability-plan.md) |
 | 2026-07-16 | shipped | implementation | plan | storage-consolidation | [Dhara AsyncStorage Bug Fix + Outstanding Items Plan](plans/.archive/mcp-outstanding-items-plan.md) |
@@ -222,7 +230,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | historical | plan | convergence-control-plane | [Security Review — TensorZero Gateway Plan](plans/.archive/reviews/security-review.md) |
 | 2026-07-16 | shipped | historical | plan | routing-composition | [Plan: Replace ONNX + Transformers with llama-server + Ollama in Bodai Ecosystem](plans/.archive/session-buddy-llama-server-ollama-migration.md) |
 | 2026-07-16 | shipped | implementation | plan | memory-architecture | [Session-Buddy Multi-Channel Tracking — Concrete Spec](plans/.archive/session-buddy-multi-channel-spec.md) |
-| 2026-07-16 | shipped | superseded | plan | routing-composition | [TensorZero Gateway — Final Implementation Plan → superseded by `docs/plans/2026-05-16-llm-routing-plan1-mcp-common.md`](plans/.archive/tensorzero-gateway-plan.md) |
+| 2026-07-16 | shipped | superseded | plan | routing-composition | [TensorZero Gateway — Final Implementation Plan → superseded by `docs/plans/.archive/2026-05-16-llm-routing-plan1-mcp-common.md`](plans/.archive/tensorzero-gateway-plan.md) |
 | 2026-07-21 | shipped | implementation | plan | lifecycle | [PyPI Auth Redesign Implementation Plan](plans/.archive/2026-07-17-pypi-auth-redesign.md) |
 | 2026-07-25 | shipped | historical | plan | license-false-intent-postmortem | [2026-07-20 LICENSE False-Intent Incident: Postmortem and Forward Rules](plans/.archive/2026-07-25-license-false-intent-postmortem.md) |
 | 2026-07-25 | shipped | implementation | plan | mcp-common-http-health-route-helper | [mcp-common `register_http_health_route` Helper — Implementation Plan](plans/.archive/2026-07-25-mcp-common-http-health-route-helper.md) |
@@ -242,7 +250,7 @@ where the current truth lives.
 | 2026-08-10 | shipped | implementation | plan | m-approval-log | [M-APPROVAL-LOG Implementation Plan](plans/.archive/2026-08-10-m-approval-log.md) |
 | 2026-08-10 | shipped | implementation | plan | m-webhook-durable | [M-WEBHOOK-DURABLE Implementation Plan](plans/.archive/2026-08-10-m-webhook-durable.md) |
 | 2026-08-10 | shipped | implementation | plan | m-workflow-outcome | [M-WORKFLOW-OUTCOME Implementation Plan](plans/.archive/2026-08-10-m-workflow-outcome.md) |
-| 2026-08-18 | shipped | superseded | plan | mcp-tool-profile-adoption | [MCP Tool Profile Adoption Implementation Plan → superseded by `docs/plans/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-08-18-mcp-tool-profile-adoption.md) |
+| 2026-08-18 | shipped | superseded | plan | mcp-tool-profile-adoption | [MCP Tool Profile Adoption Implementation Plan → superseded by `docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-08-18-mcp-tool-profile-adoption.md) |
 | 2026-08-19 | shipped | implementation | plan | mcp-design | [2-Repo Plugin POC Scope: graphics-mcp + css-mcp](plans/.archive/2026-08-19-mcp-plugin-poc-scope.md) |
 | 2026-08-20 | shipped | implementation | plan | bodai-mcp-surface-standardization | [Bodai Core MCP Surface Standardization](plans/.archive/2026-08-20-bodai-mcp-surface-standardization.md) |
 | 2026-08-20 | shipped | canonical | plan | mcp-lifespan-startup-ordering | [Mahavishnu MCP `/health` Lifespan Bypass](plans/.archive/2026-08-20-mahavishnu-lifespan-health-bypass.md) |
@@ -305,7 +313,7 @@ where the current truth lives.
 | 2026-09-26 | shipped | implementation | plan | impl-c-6-pool-route-execute-idempotency | [C-6: pool_route_execute idempotency layer](plans/.archive/2026-09-26-impl-C-6-pool-route-execute-idempotency.md) |
 | 2026-09-26 | shipped | implementation | plan | impl-c-8-worktree-isolation | [C-8: pool_route_execute worktree isolation](plans/.archive/2026-09-26-impl-C-8-worktree-isolation.md) |
 | 2026-09-26 | shipped | implementation | plan | impl-c-9-concurrency-limits | [C-9: per-TaskCategory concurrency limits (WP-4)](plans/.archive/2026-09-26-impl-C-9-concurrency-limits.md) |
-| 2026-09-26 | shipped | superseded | plan | mcp-launcher-standardization | [MCP Launcher Standardization Plan → superseded by `docs/plans/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-09-26-mcp-launcher-standardization.md) |
+| 2026-09-26 | shipped | superseded | plan | mcp-launcher-standardization | [MCP Launcher Standardization Plan → superseded by `docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md`](plans/.archive/2026-09-26-mcp-launcher-standardization.md) |
 | 2026-09-26 | shipped | implementation | plan | pyscn-complexity-reduction | [Plan B: pyscn Cyclomatic Complexity Reduction](plans/.archive/2026-09-26-pyscn-complexity-reduction.md) |
 | 2026-09-26 | shipped | implementation | plan | mcp-design | [Tool Surface Quality — Implementation Plan (v2)](plans/.archive/2026-09-26-tool-surface-quality.md) |
 | 2026-09-26 | shipped | implementation | plan | workers-manager-dead-dispatch-removal | [Plan A: Remove dead non-isolated dispatch factory in `workers/manager.py`](plans/.archive/2026-09-26-workers-manager-dead-dispatch-removal.md) |
@@ -315,7 +323,7 @@ where the current truth lives.
 | 2026-09-29 | shipped | implementation | plan | bodai-task-system-v1 | [Bodai Task System Implementation Plan](plans/.archive/2026-09-29-task-system.md) |
 | 2026-10-02 | shipped | implementation | plan | bodai-task-system-v1-1 | [Bodai Task System v1.1 Implementation Plan](plans/.archive/2026-10-02-bodai-task-system-v1.1.md) |
 | 2026-10-03 | shipped | implementation | plan | trunk-based-agent-review | [Trunk-Based Agent-Reviewed Dev Workflow Implementation Plan](plans/.archive/2026-10-03-trunk-based-agent-review.md) |
-| 2026-10-04 | shipped | superseded | plan | session-buddy-lifespan-publisher-inline | [Plan: Inline BodaiEventsPublisher install into session_lifecycle; delete _lifespan_with_dhara_cleanup → superseded by `docs/plans/2026-10-15-session-buddy-wrapper-cleanup.md`](plans/.archive/2026-10-04-session-buddy-lifespan-publisher-inline.md) |
+| 2026-10-04 | shipped | superseded | plan | session-buddy-lifespan-publisher-inline | [Plan: Inline BodaiEventsPublisher install into session_lifecycle; delete _lifespan_with_dhara_cleanup → superseded by `docs/plans/.archive/2026-10-15-session-buddy-wrapper-cleanup.md`](plans/.archive/2026-10-04-session-buddy-lifespan-publisher-inline.md) |
 | 2026-10-09 | shipped | implementation | plan | mcp-design | [Bodai MCP Search Infrastructure Fix — akosha / crackerjack / session-buddy](plans/.archive/2026-10-09-bodai-search-infrastructure-fix.md) |
 | 2026-10-09 | shipped | implementation | plan | mcp-design | [Bodai MCP `/health` Enrichment — Fleet-Wide Feed Aggregation + 503 on Degraded](plans/.archive/2026-10-09-mcp-health-check-enrichment.md) |
 | 2026-10-11 | shipped | implementation | plan | prefect-adapter-bug-fixes-cli | [Plan: Fix 3 Prefect adapter bugs + `mahavishnu demo prefect` + `mahavishnu launchd prefect`](plans/.archive/2026-10-11-prefect-adapter-bug-fixes-demo-cli-launchd.md) |
@@ -368,7 +376,7 @@ where the current truth lives.
 | 2026-08-31 | draft | implementation | plan | flowscape | [flowscape — Modern Network Visualization for macOS](specs/.archive/2026-08-31-flowscape-design.md) |
 | 2026-09-18 | draft | implementation | plan | mcp-registrar | [Mahavishnu MCP Registrar](specs/.archive/2026-09-18-mcp-registrar-design.md) |
 | 2026-10-19 | draft | canonical | plan | convergence-control-plane | [Master Plan Index + Centralized Regenerator (Round 3 Revision)](specs/.archive/implementation-plans/2026-10-19-master-plan-index-and-regenerator-design.md) |
-| 2026-07-16 | shipped | superseded | plan | tui | [Bodai TUI: Claude Code-Style Terminal Application → superseded by `docs/specs/2026-07-15-constellation-tui-design.md`](specs/.archive/2026-04-09-tui-design.md) |
+| 2026-07-16 | shipped | superseded | plan | tui | [Bodai TUI: Claude Code-Style Terminal Application → superseded by `docs/specs/.archive/2026-07-15-constellation-tui-design.md`](specs/.archive/2026-04-09-tui-design.md) |
 | 2026-07-16 | shipped | historical | plan | adapter-architecture | [Agent & Skill Modernization: Ecosystem Tool Integration](specs/.archive/2026-04-26-agent-skill-modernization-design.md) |
 | 2026-07-16 | shipped | historical | plan | storage-consolidation | [Code Knowledge Graph Integration Design](specs/.archive/2026-04-26-code-indexing-integration-design.md) |
 | 2026-07-16 | shipped | superseded | plan | oneiric-config | [Config Consolidation: Mahavishnu as Self-Contained Dev Environment → superseded by `docs/specs/2026-09-27-shared-bodai-substrate-design.md`](specs/.archive/2026-04-26-config-consolidation-design.md) |

@@ -15,9 +15,18 @@ Mahavishnu uses a role-based taxonomy to organize repositories and enable intell
 | **app** | End-user applications with graphical interfaces | — |
 | **asset** | UI libraries, component collections, and style guides | fastbulma |
 | **foundation** | Foundational utilities, libraries, and shared code | mcp-common |
-| **visualizer** | Creates visual diagrams and documentation | excalidraw-mcp |
+| **visualizer** | Creates visual diagrams and documentation | — (standalone MCP servers only) |
 | **extension** | Extends framework capabilities with pluggable modules | jinja2-inflection |
-| **tool** | Specialized tools and integrations via MCP protocol | mailgun-mcp, raindropio-mcp |
+| **tool** | Specialized tools and integrations via MCP protocol | — (standalone MCP servers only) |
+
+> **Standalone `*-mcp` servers are not ecosystem members.** The
+> `visualizer` and `tool` roles are populated only by `*-mcp` servers
+> (`excalidraw-mcp`, `mailgun-mcp`, `raindropio-mcp`, …), which
+> `BODAI_REPO_REGISTRY.md` lists under "Bodai MCP servers (standalone)"
+> — a section kept separate from the "Core 6" member list. They are
+> catalogued in `settings/ecosystem.yaml` so the router can reach them,
+> but they are managed alongside Bodai rather than being part of it, so
+> they are not named as member examples here.
 
 ## Repository Metadata
 

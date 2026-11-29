@@ -11,14 +11,17 @@
 # this file, and they fill in any category this file omits. See
 # `docs/plans/2026-11-05-yaml-backed-model-routing.md`.
 #
-# Provider chain:
+# Provider chain (built in code, NOT in this file):
 #   1. minimax  - MiniMax M3 (primary cloud, API key required)
 #   2. llama_server - llama.cpp server (local, no auth) -- DISABLED 2026-11-22
+# The chain itself is `fallback_order` in `mahavishnu/workers/cloud_worker.py`;
+# the loader below only supplies the per-category model ids and the thinking-depth
+# policy.
 #
 # Related files:
 #   - mahavishnu/core/model_routing.py - routing tables and the loader
+#   - mahavishnu/workers/cloud_worker.py - provider chain (`fallback_order`)
 #   - mahavishnu/engines/agno_adapter_impl.py - Agno LLMProviderFactory
-#   - config/bifrost/config.template.json - Bifrost gateway config
 
 # =============================================================================
 # CLOUD PROVIDERS
@@ -100,13 +103,18 @@ minimax:
 # "connection refused" into every cloud-outage error message.
 #
 # What `enabled: false` does on its own: NOTHING yet. The routing loader
-# (`mahavishnu/core/model_routing.py::_effective_routing`) reads only
-# `task_routing` from this file; it has no notion of an `enabled` flag. The
-# live chain switches are:
+# (`mahavishnu/core/model_routing.py`) reads only `task_routing` and
+# `reasoning_effort` from this file; it has no notion of an `enabled` flag.
+# The live chain switches are:
 #   - settings/mahavishnu.yaml -> agno.llm.fallback_providers  (Agno adapter)
 #   - mahavishnu/workers/cloud_worker.py -> fallback_order      (cloud worker)
-# This flag records the operator's intent for when the loader learns to
-# honor it.
+# Consequence as of 2026-11-28: the cloud worker still registers a
+# `llama_server` provider and still lists it in `fallback_order`
+# (`mahavishnu/workers/cloud_worker.py`), so the dead tier this flag
+# describes is still in that chain. This flag records the operator's intent
+# for when the loader learns to honor it; the provider catalogue and the
+# chain that honours it are owned by
+# `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
 #
 # The `task_routing` block below MUST stay: `TestRoutingCoverage` asserts
 # that this provider block exists and names every TaskCategory.
@@ -183,5 +191,13 @@ runpod_public:
 # DEFAULTS
 # =============================================================================
 
+# NOTE (2026-11-28): neither key below is read by any code. The routing
+# loader (`mahavishnu/core/model_routing.py`) reads only `task_routing` and
+# `reasoning_effort` under a provider block, and the provider chain is
+# built in code (`fallback_order` in `mahavishnu/workers/cloud_worker.py`;
+# the Agno adapter chain comes from `settings/mahavishnu.yaml` ->
+# `agno.llm.fallback_providers`). They are kept here as the operator's
+# stated intent. The provider catalogue and the chain that honours it are
+# owned by `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
 default_provider: "minimax"
 fallback_chain: ["minimax", "llama_server"]
