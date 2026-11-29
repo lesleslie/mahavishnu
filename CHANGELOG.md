@@ -5,6 +5,167 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.0] - 2026-11-29
+
+### Added
+
+- adapters: Exempt the adapter-runtime observer from the residue rule
+- docs: Index the archive and make the citation and requirement gates honest
+- docs: Make the tool-alias inventory regenerable; record the discover_tools divergence
+- embeddings: Standardise on text-embedding-3-large
+- plan-execution-index: Bundle plans, and rank them with the ranker
+- plan-execution-index: Resolve blockers, and recommend a surface
+- plan-execution-index: Ship the index as a tracked document, with a gate
+- plan-execution-index: The scope table, the facts layer, and repo discovery
+- plan-index: Carry the declared facts, and admit a plan with no title
+- Reserve "adapter" for Oneiric adapters, and check the fleet
+- scripts: Add the sequential fleet baseline runner
+- skills: Add python-tui-design skill with prompt_toolkit depth
+- verify-plan-blocks: Add a fleet-wide blocks_on link check
+
+### Changed
+
+- core: Retire the legacy workflow_state module
+- Docs/absolute-path-scrub-plan -> main
+- Docs/adapter-naming-phase1-closeout -> main
+- Docs/execution-index-initiative-rename -> main
+- Docs/private-product-relocation -> main
+- Docs/private-repo-leak-scrub-outcome -> main
+- Docs/relocation-req-update -> main
+- Feat/fleet-registry-consolidation -> main
+- Feat/slash-command-consolidation -> main
+- Fix/abs-path-followups-merge-2026-11-26 -> main
+- Fix/abs-path-scrub-mv -> main
+- Fix/adapter-audit-scope -> main
+- Fix/private-repo-leak-scrub -> main
+- Worktree-agent-a484be2386285a7f3 -> main
+- Worktree-agent-a7ec3b8352ae1b0d1 -> main
+- Worktree-agent-ad9da4901793f57eb -> main
+- Worktree-agent-af48c5d1bed785b0e -> main
+
+### Fixed
+
+- agents: Point the agent estate at tools that actually run
+- auth: Lengthen the default dev JWT secret above PyJWT's 32-byte floor
+- bifrost: Read the gateway's live config store, not the seed file
+- bifrost: Read the live store, and stop sweeping a stale prefix set
+- Call the Session-Buddy MCP tools by their registered names
+- crow: Stop inheriting the unused standard server settings profile
+- deployment: Read the certificate expiry as UTC, not as local time
+- deprecations: Remove the deprecation warnings the fleet no longer wants
+- docs: Close the five audit BLOCKERs — Bifrost policy, Crow port, pre-flight, prefix guard, discover_tools
+- docs: Scope the archive policy check to the documents it governs
+- flags: Read model_fields off the class, not the instance
+- Green the orphan and doc-drift gates on main
+- jot: Close the embeddings coroutine the sync scorer cannot await
+- monitoring: Use inspect.iscoroutinefunction, not the deprecated alias
+- paths: Scrub the post-merge plan example
+- plan-execution-index: The repo name a fact carries is the manifest's
+- plan-execution-index: Wire the three symbols the orphan audit found
+- plan-index: Keep the generated indexes out of the corpus they index
+- plan-index: Parse frontmatter as YAML, and mint repo-scoped plan ids
+- pools: Register the runpod public pool type
+- scripts: Use the marker form the requirements audit recognises
+- settle: Remove the deprecated public synchronous merge wrapper
+- Stamp the two orphaned prefix requirements
+- Stop reporting closed plans' requirements as unstamped
+- tests: Green the permissions, requirements and plan-index gates
+- tests: Repair the four mahavishnu failures that are the repo's own
+- tui: A fetch that resumes after teardown must not kill its worker
+- types: Drop the redundant cast in the sync encode wrapper
+- verify-plan-blocks: Keep a blocks_on target inside the repo roots
+- warnings: Await the real wait_for, and correct the embeddings contract
+- warnings: Close the coroutines the task and adapter tests leave behind
+
+### Documentation
+
+- Apply the process-discipline review's findings to both plans
+- Break the adapter naming rule out into its own decision file
+- claude: Correct the root guidance's drift from the code
+- claude: Name the discover_tools contract the server actually serves
+- Correct plan statuses and make the plan-governance gates real
+- Correct the ADRs' drift from the code
+- Correct the decisions layer's drift from the code
+- Correct the remaining port claim and tighten the doc-claim guards
+- Correct the root documents' drift from the code
+- Correct the specs' drift from the code
+- decisions: Record that the crackerjack MCP run path now runs
+- Fix 27 archived plans' frontmatter so the index tells the truth
+- Fleet-wide Python 3.15 rollout plan
+- Mark the adoption plans active, and consolidate the operator's open decisions
+- Mark the consolidation plan complete
+- plan: Add the compaction verdict, restructure the phases, fix the review findings
+- plan: Add the coverage sweep's findings and correct the citations
+- plan: Add the crow evaluation and the stale-skill corrections
+- plan: Add the nine unassessed surfaces, the frontmatter gap, and phases R-T
+- plan: Add the pydantic-ai core-surface findings to the adoption audit
+- plan: Cite the sibling repo's path so the citation audit resolves it
+- plan: Classify the Typer is_flag warning as stale-install drift
+- plan: Correct D1's own dependency claim, and split what "owns" means
+- plan: Correct the adapter's entry-point claim against the engine registry
+- plan: Correct the citation-auditor note, and close the decision loop
+- plan: Correct the folded-YAML claim -- it is a portability wart, not a bug
+- plan: Correct the message-model finding against the source
+- plan: Correct three contradictions the implementation found, and sync the spec
+- plan: Defer two unbuilt requirements as prose, not orphan declarations
+- plan: Drop a misleading cross-reference in the new validation row
+- plan: Extend the adoption audit to the engine, worker and OTel layers
+- plan: Implementation workflow index
+- plan: Map the agent catalogue, and find the adapter's missing entry point
+- plan: Pydantic AI / Pax fleet-adoption assessment
+- plan: Pydantic AI adoption surfaces the first audit missed
+- plan: Record D8 as decided -- the skills estate is committed
+- plan: Record how the branch actually landed
+- plan: Record that 16 of the 23 failures were one test deleting PATH and HOME
+- plan: Record that the mid-session fleet measurement is stale by construction
+- plan: Record the certificate-validation defect the TLS warning exposed
+- plan: Record the checkpoint fix, and the resume point
+- plan: Record the fleet green-baseline repair
+- plan: Record the GCS work, the audit results, and the resume point
+- plan: Record the never-awaited investigation and its verification trap
+- plan: Record the process-pool and empty-repo fixes
+- plan: Record the re-measurement, the HOME leak, and the four sites
+- plan: Record the registry-guard and external-condition findings
+- plan: Record the regression the measurement caught
+- plan: Record the session-buddy findings and the cross-repo wire-shape observation
+- plan: Record the session-buddy re-measurement and the 23 that remain
+- plan: Record the warning and audit findings, and carry the anchor
+- plan: Record what the execution index shipped, and refresh the archive index
+- plan: Settle the ACP surface against pydantic-ai's implementation
+- plan: The absolute-path scrub has landed on all three local mains
+- plan: Tick the remaining never-awaited repairs in the checklist
+- plan: Tick this session's repairs in the required-changes checklist
+- plans: Accept ADR 016 and open the work its re-assessment exposed
+- plans: Record the remediation's completion and refresh the citation gate
+- Point overlapping plans at each other and correct what drifted
+- Promote the six new plans to active and fix what that exposed
+- Reconcile the root documents' drift and add the doc-claim guards
+- Record the 259-finding contradiction audit and its remediation plan
+- Regenerate the plan indexes so the adoption plan is discoverable
+- Repair the dead pointers the citation guard found
+- Restructure the execution-index plan from the review round
+- runbooks: Correct the operational documents' drift from the code
+- spec: Implementation workflow index, revised after two reviews
+- The execution index has shipped, so the plan says so
+- The native routing plan, its decision records, and the Bifrost sweep
+
+### Testing
+
+- clone: Give the store mock a real verification result
+- crow: Make the http client mock an async context manager
+- mcp: Make the class-scoped fixtures staticmethods
+- plan-execution-index: Pin the fleet deferral as machine-readable
+- pool: Keep the bootstrap e2e halves in one ordered flow
+- Repair the mocks that did not match the code they stood in for
+- Size the SHA-384 key correctly and tidy the imports
+- Stop the websocket auth tests leaking environment into the session
+- Use the non-deprecated spellings for coroutine and copy checks
+
+### Internal
+
+- Commit the pydantic-ai skills estate so it is not machine-local
+- The merge gate's own churn
+
 ## [0.40.2] - 2026-11-22
 
 ### Changed
