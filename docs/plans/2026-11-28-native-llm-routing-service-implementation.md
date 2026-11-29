@@ -512,6 +512,14 @@ ______________________________________________________________________
   requests byte-for-byte and writes each request/response pair (and, for
   streaming responses, the raw SSE transcript) as JSON under `<out>/`.
   `README.md` documents the format: `{"request": {...}, "response": {...}, "sse": "...", "request_headers": {...}}`.
+- **Credential-bearing headers are redacted before the exchange is
+  written** (added 2026-11-29). `authorization`, `x-api-key`, `cookie`
+  and any header whose name mentions a key, a token, a secret, a password
+  or an auth mechanism have their values replaced with `<redacted>`. The
+  header names survive; the values do not. The proxy forwards the real
+  values upstream untouched — only the recording is redacted — because a
+  corpus written into a tracked fixture directory that carried a live
+  bearer token would be a credential leak into the repository.
 
 **Why a proxy and not the log store:** `content_hidden=1` on 55,544 of
 55,580 recent rows means the bodies were never persisted. The proxy is the
@@ -547,9 +555,18 @@ Expected: PASS.
 - [ ] **Step 5: Capture against the live provider**
 
 Run the proxy in front of `https://api.minimax.io/anthropic`, point a
-Claude Code session at it, exercise a tool call, and stop the proxy.
+client at it, exercise a tool call, and stop the proxy.
 Expected: at least one captured pair containing a `tool_use` block and its
 `tool_result`.
+
+> **Captured on 2026-11-29.** Three exchanges, against
+> `https://api.minimax.io/anthropic/v1/messages` with `MiniMax-M3`:
+> `0001.json` streaming (the SSE transcript, carrying the `input_json`
+> delta for the tool call), `0002.json` non-streaming (the `tool_use`
+> block whole, in a JSON body), `0003.json` streaming (the follow-up: the
+> assistant's `tool_use` block and the user's `tool_result` block). Together
+> they are one full tool round trip — request with tools, response with
+> `tool_use`, request with `tool_result`, response.
 
 - [ ] **Step 6: Commit**
 
