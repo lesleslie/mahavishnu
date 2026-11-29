@@ -40,10 +40,16 @@ import os
 from pathlib import Path
 import signal
 import sys
+import tempfile
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx2
+
+#: This repository's root. A capture written inside it is a candidate for
+#: commit, and the bodies it holds are the operator's traffic unless they
+#: were synthetic.
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: Headers that describe one hop and must not be forwarded. RFC 9110
 #: section 7.6.1.
@@ -103,6 +109,70 @@ OUTPUT_DIR_MODE = 0o700
 
 #: The mode each recorded exchange is created with, for the same reason.
 OUTPUT_FILE_MODE = 0o600
+
+
+def _ensure_private_dir(path: Path) -> None:
+    """Force a directory to be owner-only, whatever mode it already had.
+
+    ``mkdir(mode=...)`` is still subject to the process umask, and a
+    directory that already existed keeps the mode it was created with.
+    Both cases are repaired here rather than trusted.
+
+    Args:
+        path: The directory to make owner-only.
+    """
+    try:
+        current = path.stat().st_mode & 0o777
+    except OSError:
+        return
+    if current != OUTPUT_DIR_MODE:
+        os.chmod(path, OUTPUT_DIR_MODE)
+
+
+def _is_inside_repo(path: Path) -> bool:
+    """Whether a capture directory lands inside this repository.
+
+    A capture written into the repository is a candidate for commit, and
+    the bodies it holds are the operator's traffic unless they were
+    synthetic. The guard in :func:`main` makes that an explicit choice
+    rather than an accident.
+
+    Args:
+        path: The capture directory.
+
+    Returns:
+        ``True`` when the directory is inside the repository.
+    """
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    try:
+        resolved.relative_to(REPO_ROOT)
+    except ValueError:
+        return False
+    return True
+
+
+def _output_location_error(out_dir: Path, acknowledged: bool) -> str | None:
+    """The refusal for a capture that would land in the tracked tree.
+
+    Args:
+        out_dir: Where the capture is going.
+        acknowledged: Whether the caller confirmed the traffic is
+            synthetic.
+
+    Returns:
+        The message to refuse with, or ``None`` when the capture may
+        proceed.
+    """
+    if acknowledged or not _is_inside_repo(out_dir):
+        return None
+    return (
+        "--out lands inside the repository, where a capture is a candidate "
+        "for commit. Pass --acknowledge-synthetic-traffic if the traffic was "
+        "synthetic, or write to a directory outside the repository."
+    )
 
 
 def redact_url(url: str) -> str:
@@ -204,10 +274,13 @@ class Recorder:
     _client: httpx2.AsyncClient | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        self.out_dir.mkdir(parents=True, exist_ok=True)
         # The corpus can carry live traffic, so the directory is private
-        # to the operator whatever the process umask happens to be.
-        os.chmod(self.out_dir, OUTPUT_DIR_MODE)
+        # to the operator whatever the process umask happens to be. The
+        # mode is set at CREATION, not by a chmod afterwards: a chmod
+        # after mkdir leaves a window in which the directory is
+        # world-readable.
+        self.out_dir.mkdir(parents=True, exist_ok=True, mode=OUTPUT_DIR_MODE)
+        _ensure_private_dir(self.out_dir)
 
     async def client(self) -> httpx2.AsyncClient:
         """The shared upstream client, created on first use."""
@@ -253,11 +326,23 @@ class Recorder:
         # Written atomically and with restrictive permissions: a reader
         # must never see a half-written exchange, and the file must not
         # be world-readable while it holds traffic.
-        temporary = path.with_suffix(".json.tmp")
-        with temporary.open("w", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False, indent=2))
-        os.chmod(temporary, OUTPUT_FILE_MODE)
-        os.replace(temporary, path)
+        #
+        # The temporary file is created with its final mode (mkstemp
+        # opens at 0600) rather than chmod'd afterwards, and it gets a
+        # unique name so two writers cannot collide on it. A failure
+        # removes it, so no ``.tmp`` is ever left behind.
+        descriptor, temporary_name = tempfile.mkstemp(
+            dir=self.out_dir, prefix=f"{path.stem}-", suffix=".tmp"
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False, indent=2))
+            os.chmod(temporary, OUTPUT_FILE_MODE)
+            os.replace(temporary, path)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
         return path
 
 
@@ -487,7 +572,21 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="Directory to write the captured exchanges into",
     )
+    parser.add_argument(
+        "--acknowledge-synthetic-traffic",
+        action="store_true",
+        help=(
+            "Required when --out lands inside this repository. The bodies a "
+            "capture holds are the wire format under test, which is only "
+            "safe to commit when the traffic that produced them was "
+            "synthetic."
+        ),
+    )
     args = parser.parse_args(argv)
+
+    refusal = _output_location_error(args.out, args.acknowledge_synthetic_traffic)
+    if refusal:
+        parser.error(refusal)
 
     try:
         asyncio.run(serve(args.listen, args.upstream, args.out))

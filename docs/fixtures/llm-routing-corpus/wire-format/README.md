@@ -65,10 +65,12 @@ time, a made-up tool result, and the model's answers to them. Nothing
 here is user traffic.
 
 **Live traffic belongs in a private directory and nowhere else.** The
-output directory is created mode `0700` and each exchange mode `0600`,
-written atomically so a reader never sees a half-written file and a
-trailing temporary file is never left behind. That protects a capture on
-disk; it is not a substitute for not committing one.
+output directory is created mode `0700` and each exchange mode `0600` —
+the mode is set at creation, not by a chmod afterwards, so there is no
+window in which either is readable by anyone else — written atomically
+so a reader never sees a half-written file and a trailing temporary file
+is never left behind. That protects a capture on disk; it is not a
+substitute for not committing one.
 
 ## Request targets
 
@@ -95,8 +97,17 @@ response carrying `tool_use`, request carrying `tool_result`, response.
 ```bash
 python scripts/record_llm_corpus.py --listen 127.0.0.1:8472 \
     --upstream https://api.minimax.io/anthropic \
-    --out docs/fixtures/llm-routing-corpus/wire-format
+    --out docs/fixtures/llm-routing-corpus/wire-format \
+    --acknowledge-synthetic-traffic
 ```
 
 Point a client at `http://127.0.0.1:8472` instead of the upstream and
 exercise it; every exchange lands in the output directory as it happens.
+
+The `--acknowledge-synthetic-traffic` flag is required because `--out`
+lands inside the repository. The proxy refuses that combination
+otherwise: a capture written into the tracked tree is a candidate for
+commit, and the bodies it holds are the operator's traffic unless they
+were synthetic. Write to a directory outside the repository and the flag
+is not needed — the proxy creates that one mode `0700` and writes each
+exchange mode `0600`.

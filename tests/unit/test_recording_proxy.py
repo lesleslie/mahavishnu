@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 import socket
 import sys
@@ -13,7 +14,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from record_llm_corpus import serve
+from record_llm_corpus import (
+    Recorder,
+    _is_inside_repo,
+    _output_location_error,
+    serve,
+)
+
+#: This repository's root. A capture written inside it is a candidate for
+#: commit, which is why the proxy refuses that without an acknowledgement.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: The two events the stub upstream answers with. The raw text has to
 #: survive the proxy byte for byte -- the corpus exists to be replayed
@@ -320,3 +330,63 @@ async def test_the_output_directory_and_files_are_private(proxy_and_upstream) ->
     assert oct(captured.stat().st_mode)[-3:] == "600"
     # No temporary file is left behind.
     assert list(out_dir.glob("*.tmp")) == []
+
+
+def test_an_existing_loose_output_directory_is_made_private(tmp_path: Path) -> None:
+    """A directory left over from an earlier run is repaired, not trusted.
+
+    ``mkdir(mode=...)`` cannot change the mode of a directory that
+    already exists, so a capture directory that was created loosely by
+    something else would stay readable. The recorder forces it back.
+    """
+    out_dir = tmp_path / "corpus"
+    out_dir.mkdir()
+    os.chmod(out_dir, 0o755)
+
+    Recorder(out_dir=out_dir)
+
+    assert oct(out_dir.stat().st_mode)[-3:] == "700"
+
+
+def test_a_capture_inside_the_repository_is_refused_without_acknowledgement() -> None:
+    """A capture that lands in the tracked tree needs a deliberate choice."""
+    inside = REPO_ROOT / "docs" / "fixtures" / "capture-under-test"
+
+    assert _is_inside_repo(inside)
+    refusal = _output_location_error(inside, acknowledged=False)
+    assert refusal is not None
+    assert "--acknowledge-synthetic-traffic" in refusal
+
+
+def test_the_acknowledgement_lets_the_capture_proceed() -> None:
+    """Confirming the traffic is synthetic is what unblocks it."""
+    inside = REPO_ROOT / "docs" / "fixtures" / "capture-under-test"
+
+    assert _output_location_error(inside, acknowledged=True) is None
+
+
+def test_a_capture_outside_the_repository_needs_no_acknowledgement(
+    tmp_path: Path,
+) -> None:
+    """A private directory outside the repository is the documented home."""
+    assert not _is_inside_repo(tmp_path)
+    assert _output_location_error(tmp_path, acknowledged=False) is None
+
+
+def test_the_refusal_stops_the_proxy_before_it_serves() -> None:
+    """The guard runs before anything binds a port."""
+    from record_llm_corpus import main
+
+    inside = REPO_ROOT / "docs" / "fixtures" / "capture-under-test"
+    with pytest.raises(SystemExit) as excinfo:
+        main(
+            [
+                "--listen",
+                "127.0.0.1:1",
+                "--upstream",
+                "https://example.invalid",
+                "--out",
+                str(inside),
+            ]
+        )
+    assert excinfo.value.code == 2
