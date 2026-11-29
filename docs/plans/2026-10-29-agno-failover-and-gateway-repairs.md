@@ -267,6 +267,26 @@ the server was launched.
   subprocess output.
 - **Observability added:** none (the credential is not logged).
 
+#### Retired — 2026-11-29
+
+The Bifrost gateway was deleted, so the virtual key this phase forwarded
+no longer authorises anything. Pi now calls MiniMax directly:
+`~/.pi/agent/models.json` declares the `minimax` provider with
+`apiKey: "$MINIMAX_API_KEY"`, and the pool forwards that one name from
+the parent environment.
+
+The credential no longer comes from the gateway's own reader. The
+fleet's launcher (`mcp_common.server.launcher.launch`) merges
+`~/.config/secrets.env` into `os.environ` before any server starts, so a
+launchd-spawned Mahavishnu already carries the key — the pool reads no
+credential store of its own.
+
+`REQ-PIVK-006` is therefore obsolete as written: the pool no longer
+resolves a Bifrost virtual key from the canonical source. What replaced
+it is pinned by `tests/unit/pools/test_pi_pool_provider_credential.py`
+and `tests/unit/test_pi_pool_env_stripping.py` (REQ-PI-003), which hold
+the boundary at *exactly one* MiniMax variable reaching the subprocess.
+
 ### Phase 5: Stale assertions
 
 **Goal:** the three drifting tests pass.

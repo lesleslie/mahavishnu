@@ -65,8 +65,6 @@ from mahavishnu.core.errors import (
     PiUnavailable,
 )
 
-from ..bifrost.gateway import load_secrets_env
-from ..bifrost.models import VIRTUAL_KEY_ENV
 from . import pi_observability
 from .base import BasePool, PoolConfig, PoolMetrics, PoolStatus
 
@@ -76,40 +74,34 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-#: Env var the Pi subprocess resolves for the Bifrost virtual key.
+#: Env var the Pi subprocess resolves for its provider credential.
 #:
-#: ``~/.pi/agent/models.json`` declares ``apiKey: "$BODAI_BIFROST_VK"`` for
-#: the ``minimax-via-bifrost`` provider, and Pi interpolates ``$NAME`` from
-#: its own environment (see the agent's ``docs/custom-provider.md``). The
-#: name is intentionally NOT ``BIFROST_*`` prefixed — the runtime denylist
-#: (:data:`_FORBIDDEN_ENV_PREFIXES`, REQ-BIFROST-014) strips any var
-#: matching ``BIFROST_*`` regardless of explicit allowlist entries, and
-#: that rule wins.
-BODAI_VIRTUAL_KEY_ENV = "BODAI_BIFROST_VK"
+#: ``~/.pi/agent/models.json`` declares ``apiKey: "$MINIMAX_API_KEY"`` for
+#: the ``minimax`` provider, and Pi interpolates ``$NAME`` from its own
+#: environment (see the agent's ``docs/custom-provider.md``).
+#:
+#: This replaces the Bifrost virtual key (``BODAI_BIFROST_VK``), which
+#: authorised Pi against the retired gateway. The gateway was deleted on
+#: 2026-11-29, so the key that authorises Pi against MiniMax now has to
+#: reach the subprocess directly.
+#:
+#: The pool does not read the operator's credential store itself. The
+#: fleet's launcher (``mcp_common.server.launcher.launch``) merges
+#: ``~/.config/secrets.env`` into ``os.environ`` before any server
+#: starts, so a launchd-spawned Mahavishnu already carries this value;
+#: an interactive shell carries it through ``~/.zshenv``. The pool
+#: forwards what its parent has, the same way the cloud worker reads
+#: its MiniMax key.
+PROVIDER_KEY_ENV = "MINIMAX_API_KEY"
 
-
-def resolve_gateway_credential() -> str | None:
-    """Return the Bifrost virtual key, or ``None`` when it is unavailable.
-
-    Read from the environment first, then from the operator credential
-    store (``~/.config/secrets.env``). A Mahavishnu spawned by launchd
-    inherits no interactive environment, so the environment alone is not
-    a reliable source.
-
-    Returns:
-        The virtual key, or ``None``.
-    """
-    value = os.environ.get(VIRTUAL_KEY_ENV, "").strip()
-    if value:
-        return value
-    try:
-        value = (
-            load_secrets_env(keys=(VIRTUAL_KEY_ENV,)).get(VIRTUAL_KEY_ENV, "").strip()
-        )
-    except OSError:
-        logger.debug("Could not read the operator credential store", exc_info=True)
-        return None
-    return value or None
+#: Env vars exempt from the runtime denylist, by exact name.
+#:
+#: The denylist matches on prefix, and the provider credential's name
+#: (``MINIMAX_API_KEY``) matches a denied prefix. Exempting the one
+#: name Pi needs -- rather than dropping the prefix -- keeps every
+#: other ``MINIMAX_``-prefixed var denied, which is what the denylist
+#: is for.
+_ALLOWED_ENV_EXCEPTIONS: frozenset[str] = frozenset({PROVIDER_KEY_ENV})
 
 
 # Default keys always passed through to the subprocess, in addition to the
@@ -139,7 +131,15 @@ _REQUIRED_PASSTHROUGH_KEYS: tuple[str, ...] = (
 # ``MAHAVISHNU_`` is the mahavishnu operator's own config;
 # ``BIFROST_`` covers the bifrost gateway config (any env var
 # controlling the oneiric router or the legacy local bifrost).
-# Pinned by ``tests/unit/pools/test_pi_security.py``.
+# Pinned by ``tests/unit/test_pi_pool_env_stripping.py`` (REQ-PI-003).
+#
+# ``MINIMAX_`` stays on this list. Pi now calls MiniMax itself (the
+# gateway that fronted it was deleted on 2026-11-29), so the provider
+# credential has to reach the subprocess -- but the prefix is worth
+# keeping, because every OTHER ``MINIMAX_``-prefixed var is still a
+# secret Pi has no business holding. The one carve-out is by exact name
+# (:data:`_ALLOWED_ENV_EXCEPTIONS`), so a caller who allowlists
+# ``MINIMAX_BASE_URL`` still gets nothing.
 _FORBIDDEN_ENV_PREFIXES: tuple[str, ...] = (
     "MAHAVISHNU_",
     "MINIMAX_",
@@ -285,31 +285,26 @@ def _build_subprocess_env(env_allowlist: tuple[str, ...]) -> dict[str, str]:
     the explicit ``env_allowlist`` keys taken from ``os.environ``.
     Sensitive parent env vars (see :data:`_FORBIDDEN_ENV_PREFIXES`)
     are NEVER copied — a denylist match is logged at WARNING and the
-    key is dropped, even if the caller's allowlist included it.
+    key is dropped, even if the caller's allowlist included it. The one
+    exception is an exact name in :data:`_ALLOWED_ENV_EXCEPTIONS`.
 
-    The Bifrost gateway credential is additionally resolved from the
-    canonical source (the environment, then the operator credential
-    store) and exposed to the subprocess under
-    :data:`BODAI_VIRTUAL_KEY_ENV`. A Mahavishnu spawned by launchd
-    inherits no interactive environment, so the pool would otherwise hand
-    Pi no key at all and every task would fail authentication — the
-    subprocess resolves ``$BODAI_BIFROST_VK`` from its own environment,
-    and Pi's ``models.json`` points the default provider at the gateway.
+    The provider credential is forwarded from the parent environment
+    under :data:`PROVIDER_KEY_ENV`. The subprocess resolves
+    ``$MINIMAX_API_KEY`` from its own environment, and Pi's
+    ``models.json`` points the default provider at MiniMax directly.
     """
     env: dict[str, str] = {}
     for key in _REQUIRED_PASSTHROUGH_KEYS:
         if key in os.environ:
             env[key] = os.environ[key]
     for key in env_allowlist:
-        if any(key.startswith(prefix) for prefix in _FORBIDDEN_ENV_PREFIXES):
+        if key not in _ALLOWED_ENV_EXCEPTIONS and any(
+            key.startswith(prefix) for prefix in _FORBIDDEN_ENV_PREFIXES
+        ):
             logger.warning("pi-pool refusing to forward sensitive env var: %s", key)
             continue
         if key in os.environ:
             env[key] = os.environ[key]
-    if BODAI_VIRTUAL_KEY_ENV not in env:
-        virtual_key = resolve_gateway_credential()
-        if virtual_key:
-            env[BODAI_VIRTUAL_KEY_ENV] = virtual_key
     return env
 
 
@@ -388,10 +383,7 @@ class PiPool(BasePool):
             # these directly to call the upstream). The operator
             # sets them in their shell before spawning the pool;
             # the pool forwards them through the allowlist rather
-            # than embedding them in the repo. To route through
-            # Bifrost, set ``OPENAI_BASE_URL=http://127.0.0.1:8471/v1``
-            # (the gateway serves the OpenAI-compatible endpoint at
-            # ``/v1/chat/completions`` per the oneiric 0.32.1 default).
+            # than embedding them in the repo.
             "OPENAI_API_KEY",
             "OPENAI_BASE_URL",
             "ANTHROPIC_API_KEY",
@@ -403,23 +395,17 @@ class PiPool(BasePool):
             # PiPool forwards whichever the operator has set so the
             # subprocess loads the right provider catalog.
             "PI_CODING_AGENT_DIR",
-            # Bodai's Bifrost vkey. Pi's models.json authorises via
-            # ``apiKey: "$BODAI_BIFROST_VK"`` (env interpolation per
-            # Pi docs) — forwarding this env var lets the
-            # ``pi-coding-agent`` subprocess resolve the literal
+            # The provider credential Pi authorises with. Pi's
+            # models.json declares ``apiKey: "$MINIMAX_API_KEY"`` (env
+            # interpolation per Pi docs) — forwarding this env var lets
+            # the ``pi-coding-agent`` subprocess resolve the literal
             # against the operator's shell secret instead of falling
             # through to the OpenAI env-var auth precedence.
-            # NB: the name is intentionally NOT ``BIFROST_*`` prefixed
-            # — the pool's runtime denylist
-            # (:data:`_FORBIDDEN_ENV_PREFIXES`, REQ-BIFROST-014) strips
-            # any var matching ``BIFROST_*`` regardless of explicit
-            # allowlist entries, and that rule wins. Use
-            # ``BODAI_*`` instead.
-            # When the parent env does not carry it (launchd spawns the
-            # server without an interactive environment), the value is
-            # resolved from the canonical source instead — see
-            # :func:`_build_subprocess_env`.
-            BODAI_VIRTUAL_KEY_ENV,
+            # The value comes from the parent environment: the fleet's
+            # launcher merges the operator credential store into
+            # ``os.environ`` before the server starts, so a
+            # launchd-spawned Mahavishnu carries it too.
+            PROVIDER_KEY_ENV,
         )
         # Pool state — populated by start() (version probe) and
         # execute_task (last task telemetry). The pool is otherwise
@@ -635,14 +621,18 @@ class PiPool(BasePool):
         with ``npx @earendil-works/pi-coding-agent --help``).
         """
         argv: list[str] = list(self._resolve_npx_command())
-        # Default to the Bodai Bifrost provider+model when the task
+        # Default to the operator's MiniMax provider+model when the task
         # dict doesn't pin one. Without these defaults, ``pi --print``
         # mode resolves the prompt against its built-in openai
         # provider (hitting platform.openai.com directly), not the
         # models.json provider the operator configured under
         # ``~/.pi/agent/``. ``--provider REQUIRES --model`` per
         # ``npx pi --help``, so we either set both or neither.
-        provider = task.get("provider") or "minimax-via-bifrost"
+        # The provider key matches the entry in ``~/.pi/agent/models.json``
+        # -- it was ``minimax-via-bifrost`` while the retired gateway
+        # fronted MiniMax, and is now ``minimax`` because Pi calls
+        # MiniMax itself.
+        provider = task.get("provider") or "minimax"
         model = task.get("model") or "MiniMax-M3"
         argv.extend(["--provider", str(provider), "--model", str(model)])
         argv.append(prompt)

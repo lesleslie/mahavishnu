@@ -6,12 +6,15 @@ security boundary for the PiPool subprocess env forwarding. The
 positive ``env_allowlist`` in :class:`PiPool` is the second line of
 defense; this test pins the denylist directly.
 
+The boundary moved on 2026-11-29, when the Bifrost gateway that fronted
+MiniMax was deleted. Pi now calls MiniMax itself, so
+``MINIMAX_API_KEY`` has to reach the subprocess — but only that one
+exact name. Every other ``MINIMAX_``-prefixed var stays denied.
+
 Req: REQ-PI-003
 """  # req: REQ-PI-003
 
 from __future__ import annotations
-
-import os
 
 import pytest
 
@@ -26,6 +29,7 @@ def seed_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pre-populate the parent env with the secrets we expect to be stripped."""
     monkeypatch.setenv("MAHAVISHNU_AUTH_SECRET", "super-secret-mahavishnu-token-value")
     monkeypatch.setenv("MINIMAX_API_KEY", "sk-minimax-abcdef1234567890XYZ")
+    monkeypatch.setenv("MINIMAX_BASE_URL", "https://minimax.invalid/v1")
     monkeypatch.setenv("ZAI_API_KEY", "sk-zai-abcdef1234567890XYZ")
     monkeypatch.setenv("AKOSHA_AUTH_SECRET", "akosha-secret-token-value")
     monkeypatch.setenv("SESSION_BUDDY_API_KEY", "session-buddy-secret-value")
@@ -38,11 +42,16 @@ def seed_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_build_subprocess_env_strips_minimax_and_mahavishnu_secrets(
     seed_secrets: None,
 ) -> None:
-    """``_build_subprocess_env`` must NEVER copy secret-shaped env keys."""
+    """``_build_subprocess_env`` must NEVER copy secret-shaped env keys.
+
+    ``MINIMAX_API_KEY`` is not in that set any more: it is the one name
+    Pi's provider needs. ``MINIMAX_BASE_URL`` is — the provider's key
+    is not the provider's whole environment.
+    """
     env = _build_subprocess_env(env_allowlist=("PATH",))
     forbidden = {
         "MAHAVISHNU_AUTH_SECRET",
-        "MINIMAX_API_KEY",
+        "MINIMAX_BASE_URL",
         "ZAI_API_KEY",
         "AKOSHA_AUTH_SECRET",
         "SESSION_BUDDY_API_KEY",
@@ -54,6 +63,16 @@ def test_build_subprocess_env_strips_minimax_and_mahavishnu_secrets(
     # Benign keys MUST survive.
     assert "PATH" in env
     assert env["PATH"] == "/usr/bin:/bin"
+
+
+def test_the_provider_credential_is_the_one_minimax_var_that_reaches(
+    seed_secrets: None,
+) -> None:
+    """The provider key reaches; its siblings do not."""
+    env = _build_subprocess_env(env_allowlist=("MINIMAX_API_KEY", "MINIMAX_BASE_URL"))
+
+    assert env["MINIMAX_API_KEY"] == "sk-minimax-abcdef1234567890XYZ"
+    assert "MINIMAX_BASE_URL" not in env
 
 
 def test_build_subprocess_env_forwards_allowlist_keys() -> None:
@@ -81,7 +100,7 @@ def test_build_subprocess_env_drops_allowlist_keys_matching_denylist() -> None:
     """
     sensitive_keys = {
         "MAHAVISHNU_AUTH_SECRET": "supersecret-1234567890",
-        "MINIMAX_API_KEY": "minimax-key-abcdef",
+        "MINIMAX_BASE_URL": "https://minimax.invalid/v1",
         "ZAI_API_KEY": "zai-key-xyz",
         "AKOSHA_TOKEN": "akosha-tok-1",
         "SESSION_BUDDY_TOKEN": "sb-tok-1",
@@ -118,11 +137,14 @@ def test_forbidden_env_prefixes_includes_mahavishnu_and_bifrost() -> None:
     """REQ-BIFROST-014: ``MAHAVISHNU_`` covers the mahavishnu operator's
     own config; ``BIFROST_`` covers the bifrost gateway config (any env
     var controlling the oneiric router or the legacy local bifrost).
+    ``MINIMAX_`` covers the provider's own configuration, of which Pi is
+    given exactly one name.
     These must not leak into a PiPool subprocess.
     """
     assert "MAHAVISHNU_" in _FORBIDDEN_ENV_PREFIXES
     assert "BIFROST_" in _FORBIDDEN_ENV_PREFIXES
     assert "ONEIRIC_" in _FORBIDDEN_ENV_PREFIXES
+    assert "MINIMAX_" in _FORBIDDEN_ENV_PREFIXES
 
 
 def test_usr_bin_env_npx_is_accepted() -> None:
