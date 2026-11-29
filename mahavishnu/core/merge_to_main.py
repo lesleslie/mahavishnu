@@ -144,6 +144,7 @@ CRACKERJACK_INVOCATION: str = "crackerjack run -v -f "
 #: duplicate bare name, an empty description, registry drift, a
 #: parameter-signature drift, a stale ``KNOWN_TOOLS`` entry, or a
 #: missing component prefix.
+# req: REQ-MCPTD-012 — the surface guard runs in the build, not only in a test.
 MCP_SURFACE_GUARD: Path = Path("scripts") / "check_mcp_tool_surface.py"
 
 #: The snapshot the guard reads in fixture mode, relative to the root.
@@ -1264,13 +1265,57 @@ def _parse_guard_failures(stdout: str) -> list[str]:
     return reasons
 
 
-def _check_mcp_tool_surface(repo_root: Path) -> list[str]:
+def _git_output(repo_root: Path, args: list[str]) -> str | None:
+    """Return a git command's stripped stdout, or ``None`` if it failed."""
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", *args],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
+
+
+def _path_in_tree(repo_root: Path, tree: str, rel: Path) -> bool:
+    """Whether ``rel`` is present in the git tree named by ``tree``."""
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "cat-file", "-e", f"{tree}:{rel.as_posix()}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def _path_is_tracked(repo_root: Path, rel: Path) -> bool:
+    """Whether ``rel`` is a tracked file in ``repo_root``'s working tree."""
+    result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "ls-files", "-z", "--", rel.as_posix()],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return False
+    tracked = {name for name in result.stdout.split("\x00") if name}
+    return rel.as_posix() in tracked
+
+
+def _check_mcp_tool_surface(repo_root: Path, branch: str, base: str) -> list[str]:
     """Run the MCP tool-surface guard in fixture mode.
 
     Returns a list of failure reasons — empty when the surface is clean,
-    or when the repository ships no guard. The script is the same one
-    Cracker's ``mcp-surface-guard`` fast hook runs, so the two checks
-    cannot disagree about what "clean" means.
+    or when this branch predates the guard entirely. The script is the
+    same one Cracker's ``mcp-surface-guard`` fast hook runs, so the two
+    checks cannot disagree about what "clean" means.
 
     Fixture mode, not live mode: the guard would otherwise probe the
     running fleet over MCP HTTP, and a push gate whose verdict depends
@@ -1282,11 +1327,50 @@ def _check_mcp_tool_surface(repo_root: Path) -> list[str]:
     ``--no-crackerjack``; this check lives in stage 4.5 and runs
     independently of that flag, so the served surface is still checked
     before anything reaches ``origin/main``.
+
+    **Fail closed, with one exception.** A gate that quietly passes
+    when its check is missing is not a gate. So when the repository
+    shipped a guard before this branch's changes — the merge-base with
+    ``base`` has it — and the branch no longer does, the branch
+    *deleted* the guard and the push is held back. The one exception is
+    a branch that predates the guard: there the merge-base lacks it
+    too, the check does not apply, and nothing is reported.
     """
     guard = repo_root / MCP_SURFACE_GUARD
     fixture = repo_root / MCP_SURFACE_FIXTURE
-    if not guard.is_file() or not fixture.is_file():
-        return []
+
+    merge_base = _git_output(repo_root, ["merge-base", base, branch])
+    base_had_guard = merge_base is not None and _path_in_tree(
+        repo_root, merge_base, MCP_SURFACE_GUARD
+    )
+
+    present = guard.is_file() and fixture.is_file()
+    if not present:
+        if not base_had_guard:
+            # The branch predates the guard: the check does not apply.
+            return []
+        missing = [
+            rel.as_posix()
+            for rel in (MCP_SURFACE_GUARD, MCP_SURFACE_FIXTURE)
+            if not (repo_root / rel).is_file()
+        ]
+        summary = (
+            "MCP tool-surface: this branch removed the surface guard "
+            f"({', '.join(missing)}) — the check cannot run"
+        )
+        return [summary]
+
+    uncommitted = [
+        rel.as_posix()
+        for rel in (MCP_SURFACE_GUARD, MCP_SURFACE_FIXTURE)
+        if not _path_is_tracked(repo_root, rel)
+    ]
+    if uncommitted:
+        summary = (
+            "MCP tool-surface: the guard only runs committed code — "
+            f"{', '.join(uncommitted)} is not tracked in this tree"
+        )
+        return [summary]
 
     try:
         completed = subprocess.run(  # nosec B603 — argv-list, no shell
@@ -1856,7 +1940,7 @@ def _run_consolidation_stage(
         worktree_root,
         base,
     )
-    surface_failures = _check_mcp_tool_surface(worktree_root)
+    surface_failures = _check_mcp_tool_surface(worktree_root, branch, base)
     if gate_clear and not surface_failures:
         return False
     _write_held_back_log(

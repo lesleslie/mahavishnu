@@ -1,23 +1,27 @@
 """Tests for the MCP tool-surface check in the pre-push consolidation gate.
 
 The check runs the repository's own ``scripts/check_mcp_tool_surface.py``
-against the checked-in snapshot, so each test builds a throwaway
-repository in ``tmp_path`` holding a synthetic guard script and a
-synthetic snapshot. No test touches the real working tree and no test
-needs a live MCP server.
+against the checked-in snapshot, so each test builds a throwaway *git
+repository* in ``tmp_path`` holding a synthetic guard script and a
+synthetic snapshot. The repository is real rather than a plain
+directory because the gate's rules are about what the repository has
+committed: the guard must be tracked, and the branch must not have
+deleted it. No test touches the real working tree and no test needs a
+live MCP server.
 
 Coverage targets:
 
   - ``_parse_guard_failures`` — a FAIL block with items, a clean
     report, a report whose trailing summary must not be read as an item
-  - ``_check_mcp_tool_surface`` — no guard, clean guard, violations,
-    a guard that could not run
+  - ``_check_mcp_tool_surface`` — clean, violations, an uncommitted
+    guard, a branch that deleted the guard, a branch that predates it
   - ``_run_consolidation_stage`` — the stage holds the push back when
     the surface check fails, and does not when it passes
 """
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -42,9 +46,34 @@ sys.exit({code})
 """
 
 
-def _write_guard(repo_root: Path, report: str, code: int) -> Path:
+def _git(repo: Path, *args: str) -> str:
+    """Run a git command in ``repo`` and return its stripped stdout."""
+    result = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def _make_repo(tmp_path: Path) -> Path:
+    """Create a git repository with one commit on ``main``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "README.md").write_text("seed\n", encoding="utf-8")
+    _git(repo, "add", "README.md")
+    _git(repo, "commit", "-m", "seed")
+    return repo
+
+
+def _write_guard(repo: Path, report: str, code: int) -> Path:
     """Write a synthetic guard that prints ``report`` and exits ``code``."""
-    guard = repo_root / MCP_SURFACE_GUARD
+    guard = repo / MCP_SURFACE_GUARD
     guard.parent.mkdir(parents=True, exist_ok=True)
     guard.write_text(
         GUARD_SCRIPT.format(report=report, code=code),
@@ -53,12 +82,18 @@ def _write_guard(repo_root: Path, report: str, code: int) -> Path:
     return guard
 
 
-def _write_fixture(repo_root: Path) -> Path:
+def _write_fixture(repo: Path) -> Path:
     """Write a synthetic snapshot at the conventional path."""
-    fixture = repo_root / MCP_SURFACE_FIXTURE
+    fixture = repo / MCP_SURFACE_FIXTURE
     fixture.parent.mkdir(parents=True, exist_ok=True)
     fixture.write_text("{}\n", encoding="utf-8")
     return fixture
+
+
+def _commit_all(repo: Path) -> None:
+    """Stage and commit everything in the working tree."""
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "guard")
 
 
 CLEAN_REPORT = """\
@@ -116,24 +151,68 @@ class TestParseGuardFailures:
 
 class TestCheckMcpToolSurface:
     def test_a_repository_without_a_guard_is_clean(self, tmp_path: Path) -> None:
-        assert _check_mcp_tool_surface(tmp_path) == []
-
-    def test_a_guard_without_a_snapshot_is_clean(self, tmp_path: Path) -> None:
-        _write_guard(tmp_path, CLEAN_REPORT, 0)
-        assert _check_mcp_tool_surface(tmp_path) == []
+        repo = _make_repo(tmp_path)
+        assert _check_mcp_tool_surface(repo, "main", "main") == []
 
     def test_a_clean_surface_has_no_failures(self, tmp_path: Path) -> None:
-        _write_guard(tmp_path, CLEAN_REPORT, 0)
-        _write_fixture(tmp_path)
-        assert _check_mcp_tool_surface(tmp_path) == []
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        _commit_all(repo)
+        assert _check_mcp_tool_surface(repo, "main", "main") == []
 
     def test_a_violating_surface_is_reported(self, tmp_path: Path) -> None:
-        _write_guard(tmp_path, VIOLATION_REPORT, 1)
-        _write_fixture(tmp_path)
-        reasons = _check_mcp_tool_surface(tmp_path)
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, VIOLATION_REPORT, 1)
+        _write_fixture(repo)
+        _commit_all(repo)
+        reasons = _check_mcp_tool_surface(repo, "main", "main")
         assert len(reasons) == 1
         assert "MCP tool-surface:" in reasons[0]
         assert "duplicate tool name" in reasons[0]
+
+    def test_an_uncommitted_guard_is_not_run(self, tmp_path: Path) -> None:
+        """The gate executes committed code only.
+
+        A guard sitting in the working tree but absent from the index
+        is not this repository's guard, and running it would let
+        anything that can write into the tree choose the verdict.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        reasons = _check_mcp_tool_surface(repo, "main", "main")
+        assert len(reasons) == 1
+        assert "not tracked" in reasons[0]
+
+    def test_a_branch_that_deleted_the_guard_is_reported(self, tmp_path: Path) -> None:
+        """Deleting the guard is a change worth a human look.
+
+        The merge-base still has it, so the branch removed it rather
+        than predating it.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, CLEAN_REPORT, 0)
+        _write_fixture(repo)
+        _commit_all(repo)
+        _git(repo, "checkout", "-b", "feat")
+        (repo / MCP_SURFACE_GUARD).unlink()
+        (repo / MCP_SURFACE_FIXTURE).unlink()
+        _commit_all(repo)
+        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        assert len(reasons) == 1
+        assert "removed the surface guard" in reasons[0]
+
+    def test_a_branch_that_predates_the_guard_is_skipped(self, tmp_path: Path) -> None:
+        """A branch from before the guard landed has nothing to check.
+
+        The merge-base lacks the guard too, so nothing was deleted and
+        nothing is reported.
+        """
+        repo = _make_repo(tmp_path)
+        _git(repo, "checkout", "-b", "feat")
+        reasons = _check_mcp_tool_surface(repo, "feat", "main")
+        assert reasons == []
 
     def test_a_guard_that_could_not_run_is_reported(self, tmp_path: Path) -> None:
         """A guard that exits with its own error code is a failure.
@@ -141,9 +220,11 @@ class TestCheckMcpToolSurface:
         The repository shipped a guard, so the build expects a verdict.
         A guard that dies is not a skip.
         """
-        _write_guard(tmp_path, "", 2)
-        _write_fixture(tmp_path)
-        reasons = _check_mcp_tool_surface(tmp_path)
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, "", 2)
+        _write_fixture(repo)
+        _commit_all(repo)
+        reasons = _check_mcp_tool_surface(repo, "main", "main")
         assert len(reasons) == 1
         assert "without a parseable report" in reasons[0]
 
@@ -216,13 +297,15 @@ def test_the_guard_runs_with_this_interpreter(tmp_path: Path) -> None:
     ``python`` is first on PATH, which on a developer machine is
     frequently not the venv the pipeline is running under.
     """
-    record = tmp_path / "interpreter.txt"
-    guard = tmp_path / MCP_SURFACE_GUARD
+    repo = _make_repo(tmp_path)
+    record = repo / "interpreter.txt"
+    guard = repo / MCP_SURFACE_GUARD
     guard.parent.mkdir(parents=True, exist_ok=True)
     guard.write_text(
         f"import sys\nopen({str(record)!r}, 'w').write(sys.executable)\nsys.exit(0)\n",
         encoding="utf-8",
     )
-    _write_fixture(tmp_path)
-    assert _check_mcp_tool_surface(tmp_path) == []
+    _write_fixture(repo)
+    _commit_all(repo)
+    assert _check_mcp_tool_surface(repo, "main", "main") == []
     assert record.read_text(encoding="utf-8") == sys.executable
