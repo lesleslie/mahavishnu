@@ -367,7 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mcp-url",
         metavar="URL",
         help=(
-            "MCP MCP URL (e.g. http://localhost:8683/mcp). When omitted, "
+            "MCP MCP URL (e.g. http://localhost:8680/mcp). When omitted, "
             "the script runs in audit-only mode (scan + counts, no writes)."
         ),
     )

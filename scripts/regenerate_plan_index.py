@@ -531,7 +531,7 @@ def _authority_matrix(
 | Bodai-wide observability surface | `docs/specs/2026-10-19-bodai-substrate-otel-v7.md` |
 | Repo-local decisions index | `docs/decisions/README.md` |
 | Follow-up tracker index | `docs/followups/README.md` |
-| Historical source plan defining this index | `docs/plans/.archive/implementation-plans/2026-07-16-plan-lifecycle-unification.md` |
+| Historical source plan defining this index | `docs/archive-index.md` (the archive itself is untracked — `.gitignore` keeps `**/.archive/` out of the repository, so a clean clone has the index and not the plans) |
 """
 
     # Generic matrix — list every discovered store with status breakdown.

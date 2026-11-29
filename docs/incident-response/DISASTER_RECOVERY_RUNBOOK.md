@@ -2,7 +2,9 @@
 
 **Version**: 1.0
 **Last Updated**: 2026-02-02
-**Target RTO**: 4 hours (Recovery Time Objective)
+**Target RTO**: 1 hour for a P0 (complete outage), 4 hours for a P1
+(partial outage) — the house ladder in
+`docs/runbooks/disaster_recovery.md` § Disaster Severity Levels
 **Target RPO**: 24 hours (Recovery Point Objective)
 
 ______________________________________________________________________
@@ -24,7 +26,8 @@ ______________________________________________________________________
 
 This runbook provides step-by-step procedures for recovering the MCP ecosystem from various disaster scenarios. It covers:
 
-- **Recovery Time Objective (RTO)**: 4 hours - Maximum acceptable downtime
+- **Recovery Time Objective (RTO)**: 1 hour (P0) / 4 hours (P1) - Maximum
+  acceptable downtime
 - **Recovery Point Objective (RPO)**: 24 hours - Maximum acceptable data loss
 
 ### Scope

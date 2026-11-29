@@ -92,7 +92,7 @@ fi
 
 # 7. Check error logs (last 24 hours)
 echo "[7/7] Checking error logs..."
-ERROR_COUNT=$(grep -c ERROR /var/log/mahavishnu/*.log 2>/dev/null || echo "0")
+ERROR_COUNT=$(grep -c ERROR ~/.local/state/mcp/logs/mahavishnu.log 2>/dev/null || echo "0")
 if [ $ERROR_COUNT -lt 10 ]; then
     echo "✅ Error count: ${ERROR_COUNT}"
 else
@@ -107,7 +107,7 @@ echo "=== Health Check Complete ==="
 
 ```bash
 # Add to crontab: crontab -e
-0 9 * * * /path/to/daily_health_check.sh >> /var/log/mahavishnu/health_check.log 2>&1
+0 9 * * * /path/to/daily_health_check.sh >> ~/.local/state/mcp/logs/mahavishnu.log 2>&1
 ```
 
 ______________________________________________________________________
@@ -129,27 +129,27 @@ echo ""
 
 # 1. Top errors by count
 echo "[1/5] Top errors this week..."
-grep ERROR /var/log/mahavishnu/*.log \
+grep ERROR ~/.local/state/mcp/logs/mahavishnu.log \
     | awk '{print $0}' \
     | sort | uniq -c | sort -rn | head -20
 
 # 2. Slow requests (> 1s)
 echo "[2/5] Slow requests this week..."
-grep "duration" /var/log/mahavishnu/access.log \
+grep "duration" ~/.local/state/mcp/logs/mahavishnu.log \
     | awk -F= '{if ($2 > 1000) print $0}' \
     | wc -l
 
 # 3. Auth failures
 echo "[3/5] Auth failures this week..."
-grep "401\|403" /var/log/mahavishnu/access.log | wc -l
+grep "401\|403" ~/.local/state/mcp/logs/mahavishnu.log | wc -l
 
 # 4. Rate limit violations
 echo "[4/5] Rate limit violations this week..."
-grep "429" /var/log/mahavishnu/access.log | wc -l
+grep "429" ~/.local/state/mcp/logs/mahavishnu.log | wc -l
 
 # 5. Top user agents
 echo "[5/5] Top user agents this week..."
-awk -F'"' '{print $6}' /var/log/mahavishnu/access.log \
+awk -F'"' '{print $6}' ~/.local/state/mcp/logs/mahavishnu.log \
     | sort | uniq -c | sort -rn | head -10
 
 echo ""
@@ -167,22 +167,22 @@ echo ""
 
 # 1. Response time metrics
 echo "[1/3] Response time (p50, p95, p99)..."
-grep "duration" /var/log/mahavishnu/access.log \
+grep "duration" ~/.local/state/mcp/logs/mahavishnu.log \
     | awk -F= '{print $2}' \
     | sort -n \
     | awk 'NR==1 {min=$1} NR==NR*0.5 {p50=$1} NR==NR*0.95 {p95=$1} END {print "p50:", p50, "ms\np95:", p95, "ms\nmin:", min, "ms"}'
 
 # 2. Request rate
 echo "[2/3] Average request rate..."
-TOTAL_REQUESTS=$(wc -l < /var/log/mahavishnu/access.log)
+TOTAL_REQUESTS=$(wc -l < ~/.local/state/mcp/logs/mahavishnu.log)
 DAYS=7
 RATE=$((TOTAL_REQUESTS / DAYS / 86400))
 echo "Requests per second: ${RATE}"
 
 # 3. Error rate
 echo "[3/3] Error rate..."
-TOTAL_REQUESTS=$(wc -l < /var/log/mahavishnu/access.log)
-ERROR_REQUESTS=$(grep -c "5[0-9][0-]" /var/log/mahavishnu/access.log)
+TOTAL_REQUESTS=$(wc -l < ~/.local/state/mcp/logs/mahavishnu.log)
+ERROR_REQUESTS=$(grep -c "5[0-9][0-]" ~/.local/state/mcp/logs/mahavishnu.log)
 ERROR_RATE=$(echo "scale=2; $ERROR_REQUESTS / $TOTAL_REQUESTS * 100" | bc)
 echo "Error rate: ${ERROR_RATE}%"
 ```
@@ -306,13 +306,13 @@ ls -lht /backup/mahavishnu/*.tar.gz | head -10
 # 2. Verify latest backup integrity
 echo "[2/4] Verifying latest backup integrity..."
 LATEST_BACKUP=$(ls -t /backup/mahavishnu/*.tar.gz | head -1)
-python -m mahavishnu.scripts.backup_manager --verify "$LATEST_BACKUP"
+mahavishnu backup check
 
 # 3. Test restore (to temporary location)
 echo "[3/4] Testing restore to temporary location..."
 TEMP_DIR="/tmp/backup_test_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$TEMP_DIR"
-python -m mahavishnu.scripts.backup_manager --restore "$LATEST_BACKUP" --dest "$TEMP_DIR"
+mahavishnu backup restore "$LATEST_BACKUP"
 
 # Verify restored files
 if [ -f "$TEMP_DIR/data/sessions.db" ]; then
@@ -358,8 +358,7 @@ cp ~/Projects/session-buddy/data/sessions.db \
    ~/Projects/session-buddy/data/sessions.db.before_restore
 
 # 3. Restore from backup
-python -m mahavishnu.scripts.backup_manager \
-    --restore /backup/mahavishnu/backup_20260201_120000.tar.gz
+mahavishnu backup restore backup_20260201_120000
 
 # 4. Verify database integrity
 sqlite3 ~/Projects/session-buddy/data/sessions.db "PRAGMA integrity_check"
@@ -467,7 +466,7 @@ ______________________________________________________________________
 
 ```bash
 # /etc/logrotate.d/mahavishnu
-/var/log/mahavishnu/*.log {
+~/.local/state/mcp/logs/mahavishnu.log {
     daily
     rotate 30
     compress
@@ -494,15 +493,15 @@ echo ""
 
 # 1. Compress logs older than 7 days
 echo "[1/3] Compressing old logs..."
-find /var/log/mahavishnu -name "*.log" -mtime +7 -exec gzip {} \;
+find ~/.local/state/mcp/logs -name "*.log" -mtime +7 -exec gzip {} \;
 
 # 2. Remove compressed logs older than 90 days
 echo "[2/3] Removing old compressed logs..."
-find /var/log/mahavishnu -name "*.gz" -mtime +90 -delete
+find ~/.local/state/mcp/logs -name "*.gz" -mtime +90 -delete
 
 # 3. Report disk space saved
 echo "[3/3] Disk space usage..."
-du -sh /var/log/mahavishnu
+du -sh ~/.local/state/mcp/logs
 
 echo ""
 echo "=== Log Cleanup Complete ==="
@@ -606,7 +605,7 @@ ______________________________________________________________________
 ```bash
 # 1. Identify slow queries
 echo "Finding slow queries..."
-grep "duration" /var/log/mahavishnu/access.log \
+grep "duration" ~/.local/state/mcp/logs/mahavishnu.log \
     | awk -F= '{if ($2 > 1000) print $0}' \
     | sort -t= -k2 -rn | head -20
 

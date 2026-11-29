@@ -37,7 +37,7 @@ This doc fills the gap: when those services are added, operators know which endp
 |---|---|---|
 | Mahavishnu WS | 8690 | Workflow events broadcast |
 | Pool WS | 8691 | Pool status broadcast |
-| Session-Buddy WS | 8765 | Session events broadcast |
+| Session-Buddy WS | 8677 | Session events broadcast |
 | Akosha WS | 8692 | Pattern detection broadcast |
 | Crackerjack WS | 8686 | Test execution broadcast |
 

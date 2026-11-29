@@ -112,8 +112,13 @@ pytest tests/security/ -v
 ./scripts/deploy.sh staging
 
 # Verify staging is healthy
-curl -s https://staging.mahavishnu.example.com/health | jq
+curl -s http://localhost:8680/health | jq
 ```
+
+> **`scripts/deploy.sh` does not exist in this repository.** The stack
+> deploys locally on macOS under launchd; there is no staging or
+> production host, and no blue-green switch. Treat the steps above as
+> the shape of a deployment procedure, not as commands that run here.
 
 #### Step 4: Deploy to Production
 
@@ -138,9 +143,11 @@ curl -s https://mahavishnu.example.com/health | jq
 curl -s https://mahavishnu.example.com/metrics | head -20
 
 # Verify task operations work
-curl -X POST https://mahavishnu.example.com/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Test task", "repository": "test-repo"}'
+# There is no /api/tasks REST route. The server registers exactly
+# /health, /healthz and /metrics, plus FastMCP's /mcp; tasks are created
+# over MCP:
+#   mcp__session-buddy__session_buddy_tasks_create
+#   mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow
 ```
 
 ### Canary Deployment
@@ -183,37 +190,30 @@ ______________________________________________________________________
 ### Health Checks
 
 ```bash
-# Application health
-curl -s https://mahavishnu.example.com/health | jq
+# Application health -- the only health route the server registers
+curl -s http://localhost:8680/health | jq
 
-# MCP server health
-curl -s https://mahavishnu.example.com:8680/mcp/health | jq
+# Liveness and readiness
+curl -s http://localhost:8680/healthz | jq
 
-# Database connectivity
-curl -s https://mahavishnu.example.com/health/db | jq
+# Storage feed (there is no /health/db route)
+curl -s http://localhost:8680/health | jq '.checks.storage'
 
-# All components
-curl -s https://mahavishnu.example.com/health/all | jq
+# Every feed (there is no /health/all route)
+curl -s http://localhost:8680/health | jq '.checks'
 ```
 
 ### Smoke Tests
 
 ```bash
-# Create a test task
-TASK_ID=$(curl -s -X POST https://mahavishnu.example.com/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Smoke test", "repository": "test-repo"}' | jq -r '.id')
-
-# Verify task was created
-curl -s "https://mahavishnu.example.com/api/tasks/$TASK_ID" | jq
-
-# Update task
-curl -s -X PATCH "https://mahavishnu.example.com/api/tasks/$TASK_ID" \
-  -H "Content-Type: application/json" \
-  -d '{"status": "in_progress"}' | jq
-
-# Delete test task
-curl -s -X DELETE "https://mahavishnu.example.com/api/tasks/$TASK_ID"
+# There is no /api/tasks REST route -- tasks are created, read, updated
+# and completed over MCP:
+#   mcp__session-buddy__session_buddy_tasks_create
+#   mcp__session-buddy__session_buddy_tasks_get
+#   mcp__session-buddy__session_buddy_tasks_update
+#   mcp__session-buddy__session_buddy_tasks_complete
+# and dispatched to a workflow with
+#   mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow
 ```
 
 ### Monitoring Verification

@@ -11,7 +11,7 @@ Mahavishnu is the control plane for the **Bodai Ecosystem**:
 | **Mahavishnu** | Orchestrator | 8680 |
 | [Akosha](https://github.com/lesleslie/akosha) | Seer (Intelligence) | 8682 |
 | [Session-Buddy](https://github.com/lesleslie/session-buddy) | Builder (Memory) MCP | 8678 |
-| [Session-Buddy WebSocket](https://github.com/lesleslie/session-buddy) | Real-time metrics | 8765 |
+| [Session-Buddy WebSocket](https://github.com/lesleslie/session-buddy) | Real-time metrics | 8677 |
 | [Crackerjack](https://github.com/lesleslie/crackerjack) | Inspector (Quality) | 8676 |
 | **Bodai Crow** | Browser/automation MCP bridge | 8693 |
 | **Prefect API** | Workflow orchestration backend (`uvicorn prefect.server.api.server`) | 4200 |
@@ -389,8 +389,8 @@ Two resolution rules matter when editing this code:
   rejects a provider key with `401 virtual_key_required`.
 
 Model ids are provider-scoped: `AgnoLLMConfig.model_id` defaults per provider
-(`MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3.5`), and a fallback
-provider uses its own default rather than inheriting the primary's.
+(`MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`), and a
+fallback provider uses its own default rather than inheriting the primary's.
 Plan: `docs/plans/2026-10-29-agno-llm-provider-chain.md`.
 
 **Key files**:
@@ -736,13 +736,20 @@ The `examples/` directory contains runnable examples for key features:
 
 1. **All adapters are production-ready** - Prefect, LlamaIndex (0.14.x), and Agno are fully implemented
 
-2. **WebSocket servers run on separate ports**:
+2. **WebSocket servers run on separate ports** — the ports are reserved,
+   but only some are actually bound. A port census on 2026-11-28
+   (`lsof -nP -iTCP -sTCP:LISTEN`) found **only 8676, 8678, 8680, 8681 and
+   8682** listening; none of the WebSocket ports below had a listener, and
+   no launchd plist installs one:
 
-   - Mahavishnu: 8690 (orchestration events)
-   - Pool events: 8691 (pool status updates)
-   - Session-Buddy: 8765 (already deployed)
-   - Akosha: 8692 (pattern detection)
-   - Crackerjack: 8686 (test execution)
+   - Mahavishnu: 8690 (orchestration events) — **not bound**
+   - Pool events: 8691 (pool status updates) — **not bound**
+   - Session-Buddy: 8677 (real-time metrics) — **not bound**
+   - Akosha: 8692 (pattern detection) — **not bound**
+   - Crackerjack: 8686 (test execution) — **not bound**
+
+   Session-Buddy's own setting is `websocket_port: int = 8677`
+   (`session_buddy/cli/base.py`), not 8765.
 
 3. **MCP tools are organized by domain** - Each file in `mcp/tools/` serves a specific domain
 

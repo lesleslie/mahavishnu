@@ -37,11 +37,11 @@ This file lists third-party projects adopted by Mahavishnu, with version, licens
 
 | Project | License | URL | Reason for decline |
 |---|---|---|---|
-| Crawl4AI | AGPL-3.0 | https://github.com/unclecode/crawl4ai | Re-deferred per `docs/specs/defer-crawl4ai.md` (Playwright dep + 0.x version) |
+| Crawl4AI | AGPL-3.0 | https://github.com/unclecode/crawl4ai | Re-deferred — the Playwright dependency and the 0.x version line (the deferral note is archived; see `docs/archive-index.md`) |
 | Firecrawl | Commercial | https://firecrawl.dev | Commercial; out of strategy |
-| AutoGen | MIT | https://github.com/microsoft/autogen | Already-decided per `docs/LIBRARY_EVALUATION_2025.md` |
-| CrewAI | MIT | https://github.com/crewAIInc/crewAI | Already-decided per `docs/LIBRARY_EVALUATION_2025.md` |
-| LangGraph | MIT | https://github.com/langchain-ai/langgraph | Already-decided per `docs/LIBRARY_EVALUATION_2025.md` |
+| AutoGen | MIT | https://github.com/microsoft/autogen | Already-decided in the 2025 library evaluation (archived; see `docs/archive-index.md`) |
+| CrewAI | MIT | https://github.com/crewAIInc/crewAI | Already-decided in the 2025 library evaluation (archived; see `docs/archive-index.md`) |
+| LangGraph | MIT | https://github.com/langchain-ai/langgraph | Already-decided in the 2025 library evaluation (archived; see `docs/archive-index.md`) |
 
 ## Legal posture summary
 

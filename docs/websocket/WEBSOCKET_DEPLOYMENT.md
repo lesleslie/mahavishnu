@@ -15,11 +15,11 @@ This guide provides comprehensive instructions for deploying and maintaining Web
 | Service | WebSocket Port | HTTP Port | Purpose | Status |
 |---------|---------------|-----------|---------|--------|
 | **session-buddy** | 8677 | 8678 | Session management | Not deployed |
-| **mahavishnu** | 8690 | 8680 | Orchestration | Production Ready |
+| **mahavishnu** | 8690 | 8680 | Orchestration | Not deployed |
 | **crackerjack** | 8686 | 8676 | Quality control | Not deployed |
 | **akosha** | 8692 | 8682 | Analytics | Not deployed |
 | **excalidraw-mcp** | 3042 | 3032 | Diagram collaboration | Production Ready |
-| **fastblocks** | 8684 | - | UI updates | Production Ready |
+| **fastblocks** | 8684 | - | UI updates | Not deployed |
 
 **Deployment status (verified 2026-11-28).** The `Not deployed` rows are
 configured but nothing is bound to their WebSocket port: a

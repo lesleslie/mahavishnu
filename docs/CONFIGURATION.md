@@ -413,7 +413,7 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 **`oneiric_mcp`**:
 
 - `enabled` — `bool`, default `False`; enables Oneiric MCP adapter discovery.
-- `base_url` — `str`, default `http://localhost:8683/mcp`; Oneiric MCP URL.
+- `base_url` — `str`, default `http://localhost:8680/mcp`; Oneiric MCP URL.
 - `timeout_sec` — `int`, default `30`; request timeout.
 - `cache_ttl_sec` — `int`, default `300`; adapter cache lifetime.
 - `token` — `str | null`, default `None`; optional bearer token.
