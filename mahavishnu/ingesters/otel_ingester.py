@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, Self, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, Self, runtime_checkable
 
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 
@@ -271,7 +271,7 @@ class AkoshaEmbedder:
 
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future = executor.submit(asyncio.run, self._encode_async(text))
-                return cast("list[float]", future.result())
+                return future.result()
         except RuntimeError:
             # No running loop, we can use asyncio.run
             return asyncio.run(self._encode_async(text))
