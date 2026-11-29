@@ -69,7 +69,7 @@ record the deployment shape, which remains open — see §6.
     The decision adapter's transport assumption changes with this, and the
     category's fate is settled by rule 9 below: the `decision` category is
     **superseded**, not revisited. The 2026-11-07 amendment to
-    `docs/plans/2026-10-14-decision-adapter-category.md` had rescoped Task 1 to
+    `docs/plans/.archive/2026-10-14-decision-adapter-category.md` had rescoped Task 1 to
     a single adapter reaching Jev **through Bifrost** (`/v1/decisions`); that
     amendment is moot because Pydantic AI now supplies the model-selection
     layer directly (rule 9).

@@ -14,7 +14,7 @@ related:
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/plans/2026-11-19-fleet-standardisation.md
   - docs/plans/2026-11-05-config-that-nobody-reads.md
-  - docs/plans/2026-10-14-decision-adapter-category.md
+  - docs/plans/.archive/2026-10-14-decision-adapter-category.md
 ---
 
 # Pydantic AI adoption across the fleet
@@ -124,7 +124,8 @@ as new work:
   (status `active`) already records `settings/embeddings.yaml` as never opened
   by any code, with all 16 keys functionally dead.
 - The `EMBEDDING` task category pointing at `MiniMax-M3` — covered by
-  `docs/plans/2026-10-14-decision-adapter-category.md` (status `active`).
+  `docs/plans/.archive/2026-10-14-decision-adapter-category.md` (archived
+  2026-11-29, superseded, never built).
 
 ### 4.3 The fleet's memory surface
 

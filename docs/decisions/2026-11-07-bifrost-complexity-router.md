@@ -138,7 +138,7 @@ provider fails with `no_key_supports_model`.
    separate change with its own risk.
 
 8. **The decision-adapter plan is rescoped, not cancelled.** See the
-   amendment in `docs/plans/2026-10-14-decision-adapter-category.md`: Task 1
+   amendment in `docs/plans/.archive/2026-10-14-decision-adapter-category.md`: Task 1
    cuts to one Bifrost-backed adapter, Task 2's sequencing gate is already
    satisfied, Task 3's three `task_router` selectors are dropped, and Task 4
    becomes an independent PR.
@@ -326,7 +326,7 @@ admin-auth-gated). 30/30 config-contract tests pass, and the merge gate
 
 ## Related
 
-- `docs/plans/2026-10-14-decision-adapter-category.md` — rescoped by this
+- `docs/plans/.archive/2026-10-14-decision-adapter-category.md` — rescoped by this
   record
 - `docs/decisions/2026-10-14-decision-adapter-category.md` — the decision
   category this record narrows

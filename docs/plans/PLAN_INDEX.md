@@ -356,7 +356,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `active` | `canonical` | | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
+| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` | | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-29 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-28 | `active` | `umbrella` | | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` | | `llm-routing` | Native LLM routing service — implementation plan |
@@ -421,7 +421,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` | | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
 | [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `implementation` | | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
 | [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `partial` | `canonical` | | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
-| [`docs/plans/2026-10-14-decision-adapter-category.md`](2026-10-14-decision-adapter-category.md) | 2026-10-14 | `active` | `implementation` | | `decision-adapter-category` | Decision Adapter Category Implementation Plan |
 | [`docs/plans/2026-10-12-mcp-common-test-backfill.md`](2026-10-12-mcp-common-test-backfill.md) | 2026-10-12 | `partial` | `implementation` | | `mcpserver-settings-convention` | mcp-common CommonMCPClient + HealthFeedState Test Backfill |
 | [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `partial` | `implementation` | | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
 | [`docs/plans/2026-10-03-eval-adapter-phase1.md`](2026-10-03-eval-adapter-phase1.md) | 2026-10-03 | `complete` | `implementation` | | `model-evaluation` | Model Evaluation — Phase 1 Implementation Plan |
@@ -635,7 +634,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (204 entries)
+### `plan` (203 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -647,10 +646,10 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 76 | 5 | 2 | 23 | **111** |
-| `implementation` | 6 | 18 | 5 | 6 | 36 | **71** |
+| `canonical` | 5 | 75 | 5 | 2 | 24 | **111** |
+| `implementation` | 6 | 17 | 5 | 6 | 36 | **70** |
 | `umbrella` | · | 1 | · | · | 1 | **2** |
 | `historical` | · | · | · | · | 36 | **36** |
 | `superseded` | · | · | 1 | · | 26 | **27** |
 
-| **Total** | **11** | **95** | **11** | **8** | **122** | **247** |
+| **Total** | **11** | **93** | **11** | **8** | **123** | **246** |

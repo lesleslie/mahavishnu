@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-11-28
-last_reviewed: 2026-11-28
+date: 2026-11-29
+last_reviewed: 2026-11-29
 superseded_by:
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **421** archived documents across **7** archive
+- **422** archived documents across **7** archive
   directories.
-- **262** of them are archived **plans**, which are the
+- **263** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **287** carry a closed status (`shipped`, `complete` or
+- **288** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,12 +68,12 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 262 archived plans in `docs/plans/.archive/`.
+Scope: the 263 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
 | Archived with `status: shipped` | 232 |
-| Archived with a different status | 30 |
+| Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
 | Carrying a status outside the schema's five-value vocabulary | 0 |
@@ -351,6 +351,7 @@ where the current truth lives.
 | 2026-10-19 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8)](plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation__002.md) |
 | 2026-10-20 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__001.md) |
 | 2026-10-20 | shipped | implementation | plan | substrate-otel | [Bodai OTel Substrate Read Path — Implementation Plan](plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__002.md) |
+| 2026-10-14 | complete | superseded | plan | decision-adapter-category | [Decision Adapter Category — Implementation Plan → superseded by `docs/decisions/2026-11-27-native-llm-routing-service.md`](plans/.archive/2026-10-14-decision-adapter-category.md) |
 
 ## Specs (`docs/specs/.archive/`)
 

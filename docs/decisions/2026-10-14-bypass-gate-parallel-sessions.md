@@ -24,7 +24,7 @@ not on the `mahavishnu_merge_to_main` MCP tool.)
 
 On 2026-10-14 that escape hatch was used in a context it was not designed
 for: a parallel session held a stash with 3 files targeting the same
-canonical filenames (`docs/plans/2026-10-14-decision-adapter-category.md`,
+canonical filenames (`docs/plans/.archive/2026-10-14-decision-adapter-category.md`,
 `docs/specs/...`, `.claude/decisions/...`) that the active session had
 already committed on `main` under a different shape (3 adapters vs 2,
 Decision 3.0 + quantization field, multimodal extension, decision file

@@ -98,7 +98,7 @@ cannot reach.
    > The rule's *shape* survives — the Mahavishnu side must not be built
    > before the substrate side — but the gate it described is open. The
    > plan that rescopes this work is
-   > `docs/plans/2026-10-14-decision-adapter-category.md`, whose
+   > `docs/plans/.archive/2026-10-14-decision-adapter-category.md`, whose
    > 2026-11-07 amendment is the fuller record; this decision now points at
    > that amendment rather than restating it.
 
@@ -141,7 +141,7 @@ cannot reach.
 **Superseded 2026-11-28** — the category was never built and the plan
 gated below was never reached; see § Superseded above.
 
-Phase 0 plan in `docs/plans/2026-10-14-decision-adapter-category.md`. Phase 0
+Phase 0 plan in `docs/plans/.archive/2026-10-14-decision-adapter-category.md`. Phase 0
 spec in `docs/specs/2026-10-14-decision-adapter-category-design.md`. Hard
 sequencing on the `task_router.py` migration. Phase 1 (live routing
 in `mcp__mahavishnu__mahavishnu_pool_route_execute`) gated on a 7-day disagreement

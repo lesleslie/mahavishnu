@@ -12,7 +12,7 @@ related:
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/decisions/2026-10-14-decision-adapter-category.md
-  - docs/plans/2026-10-14-decision-adapter-category.md
+  - docs/plans/.archive/2026-10-14-decision-adapter-category.md
   - docs/decisions/2026-11-07-bifrost-complexity-router.md
 ---
 
@@ -1215,7 +1215,7 @@ rather than a blank.
   decisions this design implements.
 - `docs/decisions/2026-10-14-decision-adapter-category.md` — the typed contract
   for the `decision` category that Option D supersedes.
-- `docs/plans/2026-10-14-decision-adapter-category.md` — the plan whose
+- `docs/plans/.archive/2026-10-14-decision-adapter-category.md` — the plan whose
   transport assumption Option D replaces.
 - `docs/decisions/2026-11-07-bifrost-complexity-router.md` — the measurement
   that motivates keeping the capability and dropping the implementation.

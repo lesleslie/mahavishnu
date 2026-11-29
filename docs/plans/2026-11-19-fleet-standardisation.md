@@ -14,7 +14,7 @@ related_plans:
   - session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md
   - oneiric/docs/plans/2026-08-22-hybrid-embeddings-design.md
   - mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md
-  - mahavishnu/docs/plans/2026-10-14-decision-adapter-category.md
+  - mahavishnu/docs/plans/.archive/2026-10-14-decision-adapter-category.md
 ---
 
 # Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended

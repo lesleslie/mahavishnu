@@ -168,7 +168,7 @@ reserved is a slot for a model-backed **pointwise scorer / reranker**, with a
 contract of `PointwiseRequest`/`PointwiseResponse`, `RankRequest`/
 `RankResponse`, a `Question` union (noul / choice / score), calibrated
 probability, and a capability taxonomy
-(`docs/plans/2026-10-14-decision-adapter-category.md`).
+(`docs/plans/.archive/2026-10-14-decision-adapter-category.md`).
 
 That is a **scoring provider**, not a policy engine. Using it to own plan
 ranking would break the reserved contract or squat the category before it is

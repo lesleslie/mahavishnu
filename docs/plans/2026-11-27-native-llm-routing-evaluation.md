@@ -11,7 +11,7 @@ title: "Native LLM routing — evaluation of replacing the Bifrost gateway"
 related:
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/decisions/2026-10-14-decision-adapter-category.md
-  - docs/plans/2026-10-14-decision-adapter-category.md
+  - docs/plans/.archive/2026-10-14-decision-adapter-category.md
   - docs/decisions/2026-11-07-bifrost-complexity-router.md
   - docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md
 ---
@@ -466,7 +466,7 @@ exists in Oneiric source. There is no `mahavishnu/decision/` package, no
 `mahavishnu decision` CLI sub-command, and no `decision_*` MCP tool.
 
 The plan's own checkboxes read **73 unchecked, 0 checked**
-(`docs/plans/2026-10-14-decision-adapter-category.md`).
+(`docs/plans/.archive/2026-10-14-decision-adapter-category.md`).
 
 Two amendments constrain what can be built:
 
@@ -474,7 +474,7 @@ Two amendments constrain what can be built:
    direct `typesafe-sdk` transport to **one** adapter with **Bifrost
    transport**, and dropped Task 3's three `task_router` selectors because
    "Bifrost now classifies requests itself, inside the gateway, where the tier
-   is available to CEL" (`docs/plans/2026-10-14-decision-adapter-category.md:14-71`).
+   is available to CEL" (`docs/plans/.archive/2026-10-14-decision-adapter-category.md:14-71`).
    **Removing Bifrost invalidates this amendment.** A Bifrost-free decision
    adapter needs a direct transport — the thing the amendment argued against.
 2. **The Phase-1 pilot** was redirected to a shadow-mode disagreement test
@@ -1018,7 +1018,7 @@ gateway at all. The design is
   taken on 2026-11-27 that this evaluation records the evidence for.
 - `docs/decisions/2026-10-14-decision-adapter-category.md` — the `decision`
   adapter category contract.
-- `docs/plans/2026-10-14-decision-adapter-category.md` — the implementation
+- `docs/plans/.archive/2026-10-14-decision-adapter-category.md` — the implementation
   plan, whose 2026-11-07 amendment assumes Bifrost remains.
 - `docs/decisions/2026-11-07-bifrost-complexity-router.md` — the measured
   complexity-router behaviour.

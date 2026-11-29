@@ -269,7 +269,7 @@ must then be kept in sync.
     workflow lane is sound, and lands on a store that can carry it.
     §2.1 carries the optimization criteria in the meantime.
 09. **Not** deciding the Oneiric adapter-bridge migration's shape. That
-    is owned by `docs/plans/2026-10-14-decision-adapter-category.md`
+    is owned by `docs/plans/.archive/2026-10-14-decision-adapter-category.md`
     (§4.13); this plan must route *around* it, not duplicate it.
 10. **No backwards compatibility.** This plan is **forward-only**
     (the repo's recorded pre-1.0 policy: *replace, not extend*). Where
@@ -837,7 +837,7 @@ by construction, so it is stated with its date.)
 > `task_router.py:394, 403, 430, 493, 591` are ported to Oneiric's
 > `AdapterBridge.use(...)`."*
 
-That plan's Task 2 (`docs/plans/2026-10-14-decision-adapter-category.md:576`)
+That plan's Task 2 (`docs/plans/.archive/2026-10-14-decision-adapter-category.md:576`)
 owns exactly the `core/task_router.py` surface my Phase 3 wanted to
 delete, on branch `feat/task-router-adapter-bridge`.
 

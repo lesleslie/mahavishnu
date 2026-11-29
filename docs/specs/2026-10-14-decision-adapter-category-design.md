@@ -15,7 +15,7 @@ title: "Decision Adapter Category — Design Spec"
 **Status:** Superseded, never built (`kind: spec`, `status: complete`,
 `role: superseded`). Phase 0 substrate PR targeted Oneiric; Phase 1
 Mahavishnu consumption was gated on the `task_router.py` migration — since
-resolved (see `docs/plans/2026-10-14-decision-adapter-category.md`, amended
+resolved (see `docs/plans/.archive/2026-10-14-decision-adapter-category.md`, amended
 2026-11-07).
 
 > **Superseded — 2026-11-27.** Per
@@ -43,7 +43,7 @@ resolved (see `docs/plans/2026-10-14-decision-adapter-category.md`, amended
 > above.)
 >
 > **The canonical copy of this amendment is
-> `docs/plans/2026-10-14-decision-adapter-category.md` §"Amendment — 2026-11-07".**
+> `docs/plans/.archive/2026-10-14-decision-adapter-category.md` §"Amendment — 2026-11-07".**
 > That copy is the fuller one — it carries the before/after task table and
 > the reasoning for dropping the three `task_router` selectors. This summary
 > exists so a reader who opens the spec alone does not implement the
