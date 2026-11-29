@@ -139,6 +139,18 @@ PUSHED_BRANCH: str = "main"
 # itself.
 CRACKERJACK_INVOCATION: str = "crackerjack run -v -f "
 
+#: The repository's MCP tool-surface guard, relative to the repository
+#: root. It analyses the tool names the fleet serves and fails on a
+#: duplicate bare name, an empty description, registry drift, a
+#: parameter-signature drift, a stale ``KNOWN_TOOLS`` entry, or a
+#: missing component prefix.
+MCP_SURFACE_GUARD: Path = Path("scripts") / "check_mcp_tool_surface.py"
+
+#: The snapshot the guard reads in fixture mode, relative to the root.
+MCP_SURFACE_FIXTURE: Path = (
+    Path("tests") / "fixtures" / "mcp_surface" / "tools_list.json"
+)
+
 
 def write_review_state(worktree_root: Path, state: dict[str, Any]) -> None:
     """Atomically write the review-state JSON for a worktree.
@@ -1213,6 +1225,93 @@ def _check_pending_commit_eligibility(
     return ineligible
 
 
+def _parse_guard_failures(stdout: str) -> list[str]:
+    """Extract one reason per failing check from the guard's report.
+
+    The guard prints ``  ok    <label>`` and ``  FAIL  <label> (n)``
+    lines, with each offending item indented ten spaces under its
+    ``FAIL`` block. Everything else on the line — the summary counts,
+    the trailing "no violations" line — closes the block it follows
+    rather than becoming an item of it.
+    """
+    reasons: list[str] = []
+    label: str | None = None
+    items: list[str] = []
+
+    def flush() -> None:
+        nonlocal label, items
+        if label is not None:
+            detail = f": {', '.join(items)}" if items else ""
+            reasons.append(f"{label}{detail}")
+        label = None
+        items = []
+
+    for raw in stdout.splitlines():
+        if raw.startswith(" " * 10):
+            if label is not None:
+                items.append(raw.strip())
+            continue
+        stripped = raw.strip()
+        if stripped.startswith("FAIL"):
+            flush()
+            label = stripped
+            continue
+        if stripped.startswith("ok"):
+            flush()
+            continue
+        flush()
+    flush()
+    return reasons
+
+
+def _check_mcp_tool_surface(repo_root: Path) -> list[str]:
+    """Run the MCP tool-surface guard in fixture mode.
+
+    Returns a list of failure reasons — empty when the surface is clean,
+    or when the repository ships no guard. The script is the same one
+    Cracker's ``mcp-surface-guard`` fast hook runs, so the two checks
+    cannot disagree about what "clean" means.
+
+    Fixture mode, not live mode: the guard would otherwise probe the
+    running fleet over MCP HTTP, and a push gate whose verdict depends
+    on the fleet being up is a push gate that fails for the wrong
+    reason.
+
+    This is not redundant with the fast hook. The fast hook lives in
+    stage 3 and is skipped when the operator passes
+    ``--no-crackerjack``; this check lives in stage 4.5 and runs
+    independently of that flag, so the served surface is still checked
+    before anything reaches ``origin/main``.
+    """
+    guard = repo_root / MCP_SURFACE_GUARD
+    fixture = repo_root / MCP_SURFACE_FIXTURE
+    if not guard.is_file() or not fixture.is_file():
+        return []
+
+    try:
+        completed = subprocess.run(  # nosec B603 — argv-list, no shell
+            [sys.executable, str(guard), "--fixture", str(fixture)],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=repo_root,
+        )
+    except OSError as exc:
+        return [f"MCP tool-surface guard could not run: {exc}"]
+
+    if completed.returncode == 0:
+        return []
+
+    reasons = _parse_guard_failures(completed.stdout)
+    if not reasons:
+        summary = (
+            f"MCP tool-surface guard failed (exit {completed.returncode}) "
+            "without a parseable report"
+        )
+        return [summary]
+    return [f"MCP tool-surface: {reason}" for reason in reasons]
+
+
 def _run_consolidation_gate(
     worktree_root: Path,
     base: str,
@@ -1270,6 +1369,7 @@ def _write_held_back_log(
     base: str,
     held_back_siblings: list[str],
     ineligible_commits: list[str],
+    surface_failures: list[str] | None = None,
 ) -> None:
     """Write the dev-log entry for a held-back gate (best-effort).
 
@@ -1296,12 +1396,15 @@ def _write_held_back_log(
         metadata["held_back_sibling_worktrees"] = held_back_siblings
     if ineligible_commits:
         metadata["held_back_pending_commits"] = ineligible_commits
+    if surface_failures:
+        metadata["held_back_mcp_surface_failures"] = surface_failures
     body = (
         f"# merge-to-main held back by pre-push consolidation gate\n\n"
         f"Branch: {branch}\n"
         f"Base: {base}\n"
         f"Held-back sibling worktrees: {len(held_back_siblings)}\n"
-        f"Ineligible pending commits: {len(ineligible_commits)}\n\n"
+        f"Ineligible pending commits: {len(ineligible_commits)}\n"
+        f"MCP tool-surface failures: {len(surface_failures or [])}\n\n"
         f"Per `docs/decisions/2026-10-13-prepushconsolidationgate.md`. "
         f"Stage 6 cleanup was skipped; `.review-state.json` carries the "
         f"sticky-failure marker (`stage_failed: "
@@ -1391,6 +1494,7 @@ def _write_sticky_failure_marker(
     branch: str,
     held_back_siblings: list[str],
     ineligible_commits: list[str],
+    surface_failures: list[str] | None = None,
 ) -> None:
     """Write the sticky-failure marker for a held-back gate.
 
@@ -1421,6 +1525,7 @@ def _write_sticky_failure_marker(
     state["stages_completed"] = completed
     state["held_back_sibling_worktrees"] = held_back_siblings
     state["held_back_pending_commits"] = ineligible_commits
+    state["held_back_mcp_surface_failures"] = surface_failures or []
     state["current_stage"] = "stage_5_push_held_back"
     try:
         state_path.write_text(json.dumps(state, indent=2, sort_keys=True))
@@ -1751,7 +1856,8 @@ def _run_consolidation_stage(
         worktree_root,
         base,
     )
-    if gate_clear:
+    surface_failures = _check_mcp_tool_surface(worktree_root)
+    if gate_clear and not surface_failures:
         return False
     _write_held_back_log(
         worktree_root,
@@ -1759,17 +1865,20 @@ def _run_consolidation_stage(
         base,
         held_back_siblings,
         ineligible_commits,
+        surface_failures,
     )
     _write_sticky_failure_marker(
         worktree_root,
         branch,
         held_back_siblings,
         ineligible_commits,
+        surface_failures,
     )
     print(
         f"[merge_to_main] push held back: pre-push consolidation gate "
         f"(siblings={len(held_back_siblings)}, "
-        f"ineligible={len(ineligible_commits)}); "
+        f"ineligible={len(ineligible_commits)}, "
+        f"surface={len(surface_failures)}); "
         f"see dev-log entry and .review-state.json for details",
         file=sys.stderr,
     )
