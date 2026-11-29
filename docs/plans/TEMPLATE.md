@@ -109,6 +109,10 @@ block MUST link back to the requirement IDs it fulfils.
   us to revert? include threshold if applicable>
 - **Observability added**: \<prompt: which OTel/metric/log signal was
   added so this wiring is visible in production>
+- **Fulfils**: \<the requirement IDs this deliverable delivers — the
+  same IDs the plan's frontmatter declares. Every phase's block MUST
+  carry this line; it is what ties a deliverable to the requirement
+  that claims it>
 
 ## 6. Required Code Changes
 

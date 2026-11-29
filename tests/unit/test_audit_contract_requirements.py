@@ -1,0 +1,185 @@
+"""Tests for scripts.audit_contract_requirements.
+
+The audit finds Integration Contract blocks that do not name the
+requirements they deliver, and splits them into two buckets: *unlinked*
+(the plan declares requirements and the block cites none) and *exempt*
+(the plan declares none, so there is nothing to cite).
+
+Each test builds a throwaway plans directory rather than reading the
+repository's own, so the assertions are about the rules and not about
+whatever the live plans happen to contain today.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from scripts.audit_contract_requirements import (
+    _find_findings,
+    _key,
+    load_baseline,
+    main,
+    render_json,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+CONTRACT_BLOCK = """\
+### Phase 1: The first phase
+
+#### Integration Contract
+
+- **Triggered from**: the CLI command.
+- **Returns to / updates**: the state store.
+- **Demonstrable by**: `pytest tests/unit/test_x.py`.
+- **Rollback signal**: the error log line.
+- **Observability added**: the `x_total` metric.
+{fulfils}
+"""
+
+PLAN_WITH_REQUIREMENTS = """\
+---
+status: active
+role: implementation
+kind: plan
+date: 2026-11-29
+last_reviewed: 2026-11-29
+superseded_by:
+topic: example
+title: "Example"
+requirements:
+  - id: REQ-EXAMPLE-001
+    title: "The example thing happens"
+---
+
+# Example
+
+"""
+
+
+def _write_plan(plans_root: Path, name: str, body: str) -> None:
+    """Write a plan file into the throwaway plans directory."""
+    path = plans_root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def _plan(
+    *,
+    status: str = "active",
+    declares_requirements: bool = True,
+    fulfils: str = "",
+) -> str:
+    """Build a plan body with one contract block.
+
+    ``declares_requirements=False`` strips the frontmatter's
+    ``requirements:`` block, which is what makes a contract block
+    *exempt* rather than *unlinked*.
+    """
+    head = PLAN_WITH_REQUIREMENTS.replace("status: active", f"status: {status}")
+    if not declares_requirements:
+        head = head.split("requirements:")[0] + "\n"
+    return head + CONTRACT_BLOCK.format(fulfils=fulfils)
+
+
+class TestFindings:
+    def test_a_linked_block_is_not_a_finding(self, tmp_path: Path) -> None:
+        _write_plan(
+            tmp_path,
+            "linked.md",
+            _plan(fulfils="- **Fulfils**: `REQ-EXAMPLE-001`.\n"),
+        )
+        assert _find_findings(tmp_path) == []
+
+    def test_an_unlinked_block_in_a_declaring_plan_is_unlinked(
+        self, tmp_path: Path
+    ) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["bucket"] == "unlinked"
+        assert findings[0]["document"] == "unlinked.md"
+
+    def test_an_unlinked_block_in_a_plan_with_no_requirements_is_exempt(
+        self, tmp_path: Path
+    ) -> None:
+        _write_plan(
+            tmp_path,
+            "exempt.md",
+            _plan(declares_requirements=False),
+        )
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["bucket"] == "exempt"
+
+    def test_a_completed_plan_is_not_scanned(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "done.md", _plan(status="complete"))
+        assert _find_findings(tmp_path) == []
+
+    def test_a_block_missing_a_field_is_not_a_contract_block(
+        self, tmp_path: Path
+    ) -> None:
+        body = _plan().replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        assert _find_findings(tmp_path) == []
+
+    def test_the_finding_names_the_phase(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        findings = _find_findings(tmp_path)
+        assert findings[0]["phase"].startswith("Phase 1")
+
+    def test_two_blocks_in_one_plan_get_distinct_keys(self, tmp_path: Path) -> None:
+        body = (
+            _plan()
+            + "\n### Phase 2: The second phase\n\n"
+            + CONTRACT_BLOCK.format(fulfils="")
+        )
+        _write_plan(tmp_path, "two.md", body)
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 2
+        assert _key(findings[0]) != _key(findings[1])
+
+
+class TestBaseline:
+    def test_a_baseline_suppresses_a_known_finding(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(render_json(_find_findings(tmp_path)), encoding="utf-8")
+        assert load_baseline(baseline)
+        assert main(["--plans-root", str(tmp_path), "--baseline", str(baseline)]) == 0
+
+    def test_a_new_finding_is_not_suppressed(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(render_json([]), encoding="utf-8")
+        assert main(["--plans-root", str(tmp_path), "--baseline", str(baseline)]) == 1
+
+    def test_a_missing_baseline_file_suppresses_nothing(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        assert (
+            main(
+                [
+                    "--plans-root",
+                    str(tmp_path),
+                    "--baseline",
+                    str(tmp_path / "absent.json"),
+                ]
+            )
+            == 1
+        )
+
+
+class TestWriteBaseline:
+    def test_the_baseline_is_written_and_readable(self, tmp_path: Path) -> None:
+        _write_plan(tmp_path, "unlinked.md", _plan())
+        baseline = tmp_path / "written.json"
+        assert (
+            main(["--plans-root", str(tmp_path), "--write-baseline", str(baseline)])
+            == 0
+        )
+        assert baseline.is_file()
+        assert len(load_baseline(baseline)) == 1

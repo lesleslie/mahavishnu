@@ -454,6 +454,7 @@ docstrings naming the negative case — `crackerjack/mcp/tools/pycharm_tools.py`
   8676 returns a non-empty `description` for `search_code`.
 - **Rollback signal**: the guard reports a description *length* drop below
   the floor for any tool whose description was non-empty before this phase.
+- **Fulfils**: `REQ-MCPTD-001`.
 - **Observability added**: the guard's `empty_descriptions` count is emitted
   as a CI-visible non-zero exit; per-tool description length is printed in
   `--describe` mode.
@@ -545,6 +546,7 @@ rather than unified (`REQ-MCPTD-002`).
   "unexpected keyword argument" from the server — that is the wire contract
   breaking in the superset direction. (There is no live consumer to watch,
   so the tripwire is the error, not a trace count.)
+- **Fulfils**: `REQ-MCPTD-002`, `REQ-MCPTD-003`.
 - **Observability added**: the guard records a per-tool parameter signature
   hash; a change to a shared tool's signature is visible in the guard's diff
   output rather than in a production trace-count change.
@@ -667,6 +669,7 @@ operator's. `REQ-MCPTD-004` and `REQ-MCPTD-006` are implemented but
   the expected delta, or `health_check_service` fails with "missing required
   parameter `service_name_arg`" — the latter means a caller was not updated
   in the same change.
+- **Fulfils**: `REQ-MCPTD-004`, `REQ-MCPTD-005`.
 - **Observability added**: the fleet guard reports, per shared tool name, the
   set of servers exposing it and the count of distinct implementations
   behind it. A count above 1 is a regression.
@@ -755,6 +758,7 @@ resolves when Phase 5 lands.
   frontmatter reference resolves to a tool absent from `tools/list` — the
   latter means a model-visible routing hint was left dangling, which breaks
   agent selection rather than a build.
+- **Fulfils**: `REQ-MCPTD-006`.
 - **Observability added**: the guard's `duplicate_names` list is empty and is
   asserted in CI.
 
@@ -877,6 +881,7 @@ nothing reaches `origin/main` with a broken surface).
 - **Rollback signal**: the guard fails on a **live** fleet whose servers are
   simply down — the fixture-backed test is the authority in that case, and
   the live mode should skip (not fail) when a server is unreachable.
+- **Fulfils**: `REQ-MCPTD-007`, `REQ-MCPTD-011`, `REQ-MCPTD-012`.
 - **Observability added**: guard violations are logged with a
   `mcp_tool_surface_violations` counter, so a rise is visible without
   reading CI output.
@@ -997,6 +1002,7 @@ set. Oneiric's seven are the only exception — Phase 6.
   component-prefixed, except the shared-baseline allowlist; typing
   `/ak` in the Claude Code TUI picker surfaces akosha's tools.
 - **Rollback signal**: the guard reports a bare name outside the allowlist.
+- **Fulfils**: `REQ-MCPTD-009`, `REQ-MCPTD-010`.
 - **Observability added**: the guard's `unprefixed_tools` count (outside the
   allowlist) is asserted to be zero.
 

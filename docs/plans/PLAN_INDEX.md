@@ -358,6 +358,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
+| [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `draft` | `implementation` |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
 | [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-29 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
@@ -438,7 +439,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `complete` | `superseded` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `execution-index` | Execution Index — Advisory ranking for active and partial plans |
-| [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `draft` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
+| [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `active` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
 | [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `complete` | `superseded` | `spec` | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
 | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | 2026-10-20 | `complete` | `canonical` | `spec` | `substrate-otel` | Bodai OTel Substrate — Read Path |
@@ -637,7 +638,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (202 entries)
+### `plan` (203 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -649,10 +650,10 @@ Counts of entries per (lifecycle, role) cell across all 12 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 74 | 5 | 2 | 25 | **111** |
-| `implementation` | 5 | 15 | 6 | 6 | 36 | **68** |
+| `canonical` | 4 | 75 | 5 | 2 | 25 | **111** |
+| `implementation` | 6 | 15 | 6 | 6 | 36 | **69** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 36 | **36** |
 | `superseded` | · | · | 1 | · | 28 | **29** |
 
-| **Total** | **10** | **89** | **12** | **8** | **126** | **245** |
+| **Total** | **10** | **90** | **12** | **8** | **126** | **246** |
