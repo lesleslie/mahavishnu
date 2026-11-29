@@ -772,6 +772,7 @@ today it is a pytest and not a gate.
    itself — it does not read `settings/repos.yaml`; that is a live
    divergence between this plan and the shipped guard, recorded in
    §11), and asserts:
+
    1. **no duplicate bare name** across servers, except the documented
       shared-library set (§5.3), which is asserted as an explicit allowlist;
 
@@ -796,12 +797,42 @@ today it is a pytest and not a gate.
    4. **every same-named tool shares one parameter signature**, with an
       allowlist for the intentional per-service `get_health` / `pycharm_health`
       differences.
+
 2. Add a test that runs the guard's pure analysis (no network) over a
    checked-in fixture of the five `tools/list` responses, so CI catches a
    duplicate even when the servers are down.
+
 3. Wire the guard into Crackerjack's quality hooks
    (`crackerjack run -v -f`) as a fast check, and into the pre-push
    consolidation gate as a blocking stage.
+
+   **Which mode belongs in which tier.** The guard has two modes, and
+   they have different cost profiles. `--fixture` analyses the
+   checked-in snapshot and measures **0.44 s** (0.24 s user) — stdlib
+   only, no network, deterministic, non-zero exit on a violation. That
+   is fast-hook grade, and the closest builtin analogue is
+   `check-local-links`: also a local, file-based check that fails the
+   build. `--live` probes the five fleet servers over MCP HTTP; it
+   needs the fleet up, it is slow when they are down, and its result
+   varies with fleet state — so it is **not** fast-hook material. It
+   belongs in a slow stage, or in the CI job that *regenerates* the
+   snapshot the fast hook then reads.
+
+   **The caveat that decides the design.** A fast hook running only
+   `--fixture` checks a snapshot, so it is only as fresh as the
+   snapshot. Today they agree exactly — the snapshot of 2026-11-28 and
+   the live probe both report 5 servers, 516 served names, 485 distinct
+   names, all six checks clean — but keeping them in step needs the
+   slow job that regenerates it.
+
+   **Fleet-generic, or Bodai-specific?** The six checks are universal
+   MCP hygiene; none of them is Bodai-specific. The *harness* is: the
+   script's `SERVER_URLS` hard-codes the five Bodai endpoints, and
+   check 3 compares against **mahavishnu's own `TOOL_VERSIONS`
+   registry**. A fleet-wide version therefore belongs in **mcp-common**
+   (which owns the MCP server base and the registry conventions), with
+   the server list and the registry supplied as config. As it stands
+   the script lives here because this repo owns the registry it checks.
 
 #### Integration Contract
 
