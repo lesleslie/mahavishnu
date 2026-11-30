@@ -19,6 +19,14 @@ archive itself stays untracked (that is the recorded policy, in
 ``docs/decisions/2026-10-18-archive-completed-plans.md`` rule 3); the
 index is what makes the archive's *contents* reachable.
 
+**The file has two writers.** This generator writes it, and the
+repository's pre-commit hook runs ``mdformat`` over every markdown
+file. The hook runs *after* the generator, so the formatter's spelling
+is the one that survives — and ``--check`` compares bytes. A generator
+whose spelling the formatter rewrites can therefore never be green. So
+the generator runs the formatter over its own output (see
+:func:`canonical`), and the two agree by construction.
+
 Usage::
 
     python scripts/regenerate_archive_index.py            # write the index
@@ -33,7 +41,7 @@ import datetime
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 try:  # pragma: no cover - import guard for direct execution
     import yaml
@@ -43,6 +51,15 @@ except ImportError:  # pragma: no cover
     # comment. A mypy-style ignore directive suppresses nothing under
     # ty, which is this repo's type checker.
     yaml = None
+
+try:  # pragma: no cover - import guard for direct execution
+    import mdformat
+    import mdformat.plugins
+except ImportError:  # pragma: no cover
+    # The formatter is optional in the same way PyYAML is: the script
+    # says so plainly and exits, rather than writing bytes the
+    # repository's own hook would rewrite.
+    mdformat = None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS_DIR = REPO_ROOT / "docs"
@@ -111,6 +128,21 @@ STATUS_VOCABULARY = frozenset({"draft", "active", "partial", "shipped", "complet
 STATUS_REQUIRED_FOR_ARCHIVE = "shipped"
 
 STATUS_ORDER = ("active", "partial", "draft", "shipped", "complete", "superseded")
+
+#: The formatter's options, matching the invocation the repository's
+#: pre-commit hook uses: ``mdformat --no-codeformatters --number``.
+#: ``wrap`` stays at its default ("keep") so the formatter never
+#: re-wraps a line -- the file's line breaks are the generator's.
+_MDFORMAT_OPTIONS: Final[dict[str, Any]] = {
+    "wrap": "keep",
+    "number": True,
+    "end_of_line": "lf",
+    "validate": True,
+    "exclude": (),
+    "plugin": {},
+    "extensions": None,
+    "codeformatters": None,
+}
 
 
 def extract_frontmatter(text: str) -> dict[str, Any] | None:
@@ -491,6 +523,58 @@ def render(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def canonical(text: str) -> str:
+    """Return the bytes the formatter would leave behind.
+
+    **Why this exists.** The tracked index has two writers: this
+    generator, and the repository's pre-commit hook, which runs
+    ``mdformat`` over every markdown file. The hook runs *after* the
+    generator, so the formatter's spelling is the one that survives --
+    and ``--check`` compares bytes, so a generator whose spelling the
+    formatter rewrites can never be green.
+
+    Rather than hand-match the formatter's escaping -- which depends on
+    how the formatter parses the *whole* document, and an archived
+    plan's title can carry an underscore or an asterisk the formatter
+    then escapes -- the generator runs the formatter over its own
+    output. Same library, same options, same extensions: the two agree
+    by construction, and the tracked file is a fixed point of the
+    formatter by definition.
+    """
+    if mdformat is None:  # pragma: no cover - guarded by main()
+        return text
+    return mdformat.text(
+        text,
+        options=_MDFORMAT_OPTIONS,
+        extensions=mdformat.plugins.PARSER_EXTENSIONS,
+        codeformatters={},
+    )
+
+
+def _display_path(path: Path) -> str:
+    """Return ``path`` relative to the repository root when it is inside it.
+
+    ``--out`` accepts any path, including one outside the repository,
+    so a path that cannot be made relative is shown as it was given.
+    """
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def empty_corpus_blocks_write(rows: list[dict[str, Any]], existing: str) -> bool:
+    """Whether an empty corpus must not replace a populated index.
+
+    The tracked index is a *record* of an archive that lives on other
+    machines -- the archive itself is gitignored, by policy. A machine
+    that holds no archive has nothing to add to that record, and
+    replacing it with an empty index would turn a record into a claim
+    that there is no archive.
+    """
+    return not rows and bool(existing.strip())
+
+
 def _normalize_dates(text: str) -> str:
     """Blank out the frontmatter date fields for comparison.
 
@@ -529,18 +613,35 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    if mdformat is None:
+        print(
+            "regenerate_archive_index.py: mdformat is required (pip install "
+            "mdformat mdformat-frontmatter)",
+            file=sys.stderr,
+        )
+        return 2
 
     rows = collect()
-    content = render(rows)
+    content = canonical(render(rows))
     out_path = Path(args.out)
     if not out_path.is_absolute():
         out_path = REPO_ROOT / out_path
+    existing = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
 
     if args.check:
-        current = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
-        if _normalize_dates(current) != _normalize_dates(content):
+        if not rows:
+            # This machine holds no archive. The tracked index records an
+            # archive that lives on other machines, so there is nothing
+            # here for it to be stale against -- and failing would put
+            # every fresh clone's test suite in the red.
             print(
-                f"archive index is stale: {out_path.relative_to(REPO_ROOT)} "
+                "no archive documents on disk; the tracked index records an "
+                "archive this machine does not have -- nothing to check"
+            )
+            return 0
+        if _normalize_dates(existing) != _normalize_dates(content):
+            print(
+                f"archive index is stale: {_display_path(out_path)} "
                 f"({len(rows)} documents on disk)",
                 file=sys.stderr,
             )
@@ -548,9 +649,18 @@ def main() -> int:
         print(f"archive index is current: {len(rows)} documents")
         return 0
 
+    if empty_corpus_blocks_write(rows, existing):
+        print(
+            f"refusing to replace a populated archive index with an empty one: "
+            f"{_display_path(out_path)} (this machine holds no archive "
+            f"documents)",
+            file=sys.stderr,
+        )
+        return 2
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(content, encoding="utf-8")
-    print(f"wrote {out_path.relative_to(REPO_ROOT)} ({len(rows)} documents)")
+    print(f"wrote {_display_path(out_path)} ({len(rows)} documents)")
     return 0
 
 

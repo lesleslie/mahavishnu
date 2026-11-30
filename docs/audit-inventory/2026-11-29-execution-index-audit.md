@@ -303,8 +303,13 @@ file — `docs/plans/2026-11-21-merge-review-convergence.md:955` records the
 identical rewrite and explains that *"the gate insists on the spelling"*.
 
 **Precedent for the fix:** the sibling generated index `docs/archive-index.md`
-already emits the mdformat-compatible `superseded_by:`. The generator's
-`render.py:79` hard-codes `superseded_by: null`. One line.
+*looked* like it already emitted the mdformat-compatible `superseded_by:`. That
+was the **tracked file**, which the format hook had rewritten — its generator
+emitted `superseded_by: null` too, and escaped nothing else: the hook also
+rewrote an underscore and an asterisk in two archived plans' titles. The
+sibling had the same latent defect, masked by a tracked file that had already
+been through the hook. The generator's `render.py:79` hard-codes
+`superseded_by: null`. One line.
 
 ## 5. The corpus the index ranks
 
@@ -657,6 +662,11 @@ Recorded because the corrections are as useful as the findings.
   plans invoke resolves, except the specific names listed in §5.3.
 - **"The plan and its spec are absent from the corpus."** *Refuted.* Both are
   present and excluded by the documented scope table — the intended behaviour.
+- **"The sibling index already emits the mdformat-compatible spelling."**
+  *Refined.* `docs/archive-index.md` is a *tracked file*, and the format hook
+  had already rewritten it; its generator emitted `superseded_by: null` and
+  escaped nothing. The defect was latent in both generators and masked in the
+  sibling by a file that had been through the hook.
 
 ## 10. Remediation status (2026-11-30)
 
@@ -669,6 +679,7 @@ re-runs is the same gap the audit found.
 ```bash
 cd /Users/les/Projects/mahavishnu
 .venv/bin/python scripts/regenerate_execution_index.py --check   # exit 0
+.venv/bin/python scripts/regenerate_archive_index.py --check    # exit 0
 .venv/bin/python scripts/audit_plan_index.py                     # exit 0
 .venv/bin/python scripts/audit_orphans.py \
   --baseline docs/audit-inventory/orphan-baseline.json           # exit 0
@@ -740,3 +751,10 @@ Three principles, applied consistently:
   not see a call dispatched through a name lookup, and the publisher's
   `--check` reported a sanitised remote correctly only after the fix. Both
   were found by re-running the gate rather than by reading it.
+- **The archive index carried the same latent defect as the execution index.**
+  Its generator emitted `superseded_by: null` and escaped nothing, so the
+  formatter rewrote the file it wrote — an underscore and an asterisk in two
+  archived plans' titles besides the frontmatter. The tracked file looked
+  right only because the hook had rewritten it. The generator now runs the
+  formatter over its own output, so the two agree by construction and
+  `--check` is green.
