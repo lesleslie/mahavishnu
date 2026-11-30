@@ -137,7 +137,79 @@ PUSHED_BRANCH: str = "main"
 # the comprehensive suite is still expected to pass via the
 # SessionEnd hook's pre-merge check (or CI), not on the merge path
 # itself.
+#
+# Do NOT add ``-t`` (--run-tests) to this constant. The test suite takes
+# five-plus minutes, and the merge gate is deliberately fast: it runs on
+# every squash-merge, so its cost is paid on every merge. The suite is
+# still expected to pass via the SessionEnd hook's pre-merge check (or
+# CI). What the merge path *does* need is a check on the artifacts the
+# merge is about to publish -- see ``EXECUTION_INDEX_CHECK`` below, which
+# is a targeted single-subprocess check rather than the whole suite.
 CRACKERJACK_INVOCATION: str = "crackerjack run -v -f "
+
+#: The tracked execution index's drift gate, relative to the repository
+#: root. ``docs/plans/EXECUTION_INDEX.md`` is a tracked document that
+#: describes the plan corpus; the index is advisory, so nothing breaks
+#: when it drifts -- which is exactly why it needs a gate, because a
+#: stale advisory index is worse than none: a reader trusts it.
+#:
+#: The gate runs ``scripts/regenerate_execution_index.py --check`` over
+#: the tree being merged. It is deliberately *not* part of the crackerjack
+#: invocation: ``-t`` would drag the whole five-minute suite onto the
+#: merge path, and the suite does not run on the merge path at all today,
+#: so the index drifted across seven corpus commits without anyone
+#: noticing.
+#:
+#: **The generator that runs is the TRUSTED one** — the copy in the
+#: checkout that is running the pipeline — with the candidate tree
+#: handed to it as data. See ``check_execution_index_current``.
+# req: REQ-PLANEXEC-011 — the tracked execution index matches the corpus.
+EXECUTION_INDEX_CHECK: Path = Path("scripts") / "regenerate_execution_index.py"
+
+#: The tracked document the check compares against, relative to the root.
+EXECUTION_INDEX_DOCUMENT: Path = Path("docs") / "plans" / "EXECUTION_INDEX.md"
+
+#: Seconds the execution-index check may take before the merge gives up
+#: on it. The check is a single subprocess that renders the corpus; it
+#: measures at roughly ten to fifteen seconds on this machine, most of
+#: it spent importing the generator's own dependencies. The ceiling
+#: keeps a wedged generator from hanging the merge pipeline forever.
+EXECUTION_INDEX_CHECK_TIMEOUT: int = 300
+
+#: The repository root of the checkout running the pipeline. This is the
+#: **trusted** root: the code the operator is running, as opposed to the
+#: candidate branch's code.
+TRUSTED_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+
+#: The files and directories whose contents decide what the generator
+#: renders. A candidate that changes any of them cannot be refereed by
+#: the trusted generator — the two answer the question differently — so
+#: the check reports the divergence instead of comparing two different
+#: rulesets and calling the difference "staleness".
+#:
+#: The set is the generator's own inputs: its entry point, the package
+#: that ranks and renders (``plan_execution_index``), the package that
+#: walks the corpus (``plan_index``), the ranker that produces the
+#: Reason column (``core/task_ordering``), and the MCP tool registry
+#: the surface catalogue reads. All three leaf modules are leaves: they
+#: import nothing else from this package, so the set is closed.
+#:
+#: Two content inputs are deliberately *not* in the set, because they
+#: are data rather than rules: the pool registry and the skills
+#: catalogue. The trusted generator reads the trusted checkout's copies
+#: of both, so a branch that adds a pool type or a skill can produce a
+#: stale verdict that no corpus change caused. That is the
+#: machine-dependence the 2026-11-29 audit records as finding #9, and
+#: it is a reason to fix that finding, not to widen this set.
+GENERATOR_INPUT_FILES: tuple[Path, ...] = (
+    EXECUTION_INDEX_CHECK,
+    Path("mahavishnu") / "core" / "task_ordering.py",
+    Path("mahavishnu") / "mcp" / "tool_versions.py",
+)
+GENERATOR_INPUT_DIRS: tuple[Path, ...] = (
+    Path("mahavishnu") / "plan_execution_index",
+    Path("mahavishnu") / "plan_index",
+)
 
 #: The repository's MCP tool-surface guard, relative to the repository
 #: root. It analyses the tool names the fleet serves and fails on a
@@ -615,6 +687,200 @@ def run_crackerjack_gate(worktree_root: Path) -> tuple[int, str]:
         check=False,
     )
     return (result.returncode, result.stderr)
+
+
+def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]:
+    """The generator inputs the candidate changed, relative to the trusted tree.
+
+    Returns a list of repository-relative paths. An empty list means the
+    candidate changed nothing the generator's output depends on, so the
+    trusted generator answers the same question about the candidate's
+    corpus that the candidate's own generator would.
+
+    The comparison is byte-wise over the files the generator reads, not
+    over the diff of the branch: the question is not "did the branch
+    touch these files" but "would the two generators render the same
+    document".
+    """
+    divergent: list[str] = []
+
+    try:
+        for relative in GENERATOR_INPUT_FILES:
+            trusted_file = trusted_root / relative
+            candidate_file = candidate_root / relative
+            if not candidate_file.is_file():
+                divergent.append(f"{relative.as_posix()} (removed)")
+            elif not trusted_file.is_file():
+                divergent.append(f"{relative.as_posix()} (added)")
+            elif trusted_file.read_bytes() != candidate_file.read_bytes():
+                divergent.append(relative.as_posix())
+
+        for relative_dir in GENERATOR_INPUT_DIRS:
+            trusted_dir = trusted_root / relative_dir
+            candidate_dir = candidate_root / relative_dir
+            trusted_files = {
+                path.relative_to(trusted_root).as_posix(): path
+                for path in sorted(trusted_dir.rglob("*.py"))
+                if "__pycache__" not in path.parts
+            }
+            candidate_files = (
+                {
+                    path.relative_to(candidate_root).as_posix(): path
+                    for path in sorted(candidate_dir.rglob("*.py"))
+                    if "__pycache__" not in path.parts
+                }
+                if candidate_dir.is_dir()
+                else {}
+            )
+            for name in sorted(set(trusted_files) | set(candidate_files)):
+                trusted_file = trusted_files.get(name)
+                candidate_file = candidate_files.get(name)
+                if trusted_file is None:
+                    divergent.append(f"{name} (added)")
+                elif candidate_file is None:
+                    divergent.append(f"{name} (removed)")
+                elif trusted_file.read_bytes() != candidate_file.read_bytes():
+                    divergent.append(name)
+    except OSError as error:
+        # The comparison itself could not be completed, so the check
+        # cannot know whether the two generators agree. That is a
+        # divergence for the purpose of the gate.
+        divergent.append(f"the generator inputs could not be compared ({error!r})")
+
+    return divergent
+
+
+def check_execution_index_current(worktree_root: Path) -> str | None:
+    """Check that the tracked execution index matches the corpus.
+
+    ``docs/plans/EXECUTION_INDEX.md`` is a tracked document that
+    describes the plan corpus. It is advisory, so nothing breaks when it
+    drifts -- which is exactly why it needs a gate: a stale advisory
+    index is worse than none, because a reader trusts it.
+
+    **The generator that runs is the trusted one.** The merge pipeline
+    takes an agent-authored branch and merges it, so the candidate tree
+    is untrusted code. Running the candidate's own
+    ``scripts/regenerate_execution_index.py`` during the gate would give
+    that branch the operator's full privileges -- secrets, credentials,
+    network, write access -- at exactly the moment the pipeline is
+    deciding whether to trust it. It would also make the check
+    self-defeating: a referee that the contestant can rewrite is not a
+    referee.
+
+    So the trusted generator (the copy in the checkout running the
+    pipeline) is run with the candidate tree handed to it as **data**:
+    ``--repo-root`` selects the corpus to walk, ``--out`` selects the
+    tracked file to compare against. The candidate's tree is only ever
+    read -- the corpus walker parses frontmatter with ``yaml.safe_load``
+    and shells out to ``git`` with a fixed argv -- and never executed.
+
+    The candidate's own copy of the generator is compared byte-wise
+    against the trusted one. If they differ, the trusted generator would
+    render the candidate's corpus under *different* rules than the
+    candidate used to render its tracked file, so the comparison would
+    be between two different questions and a difference would be called
+    "staleness" when it is not. That case fails the merge with a loud,
+    actionable message rather than skipping the check: a branch that
+    changes the rules for the tracked index has to land those rules
+    first, and a check that quietly stops checking is the gap this whole
+    arrangement exists to close.
+
+    The check is read-only. ``--check`` never writes, so the merge path
+    cannot mutate the tree it is judging.
+
+    Ordering matters, and this function is called *before* the
+    crackerjack gate for that reason: crackerjack's mdformat hook
+    reaches frontmatter'd files and rewrites generated indexes, so
+    running this check afterwards would judge the gate's own output
+    rather than the committed bytes. The bytes that are about to be
+    published are the ones that must match the corpus.
+
+    Returns ``None`` when the index is current, or a one-line reason
+    naming the remediation when it is not. The reason is a string
+    rather than a return code because the caller prints it verbatim and
+    the operator needs the remediation, not just a number.
+
+    **Fail closed inside a checkout.** When the tree is a git checkout
+    of this repository, a missing or divergent generator is a failure,
+    not a skip: a gate that quietly passes when its check cannot run is
+    not a gate. Outside a checkout there is no tracked index and no
+    corpus, so there is nothing to check and the check is skipped.
+    ``.git`` is created by ``git worktree add`` and is not a tracked
+    file, so a branch cannot delete it to slip past the gate.
+    """
+    if not (worktree_root / ".git").exists():
+        # Not a checkout: no tracked index, no corpus, nothing to judge.
+        return None
+
+    trusted_script = TRUSTED_REPO_ROOT / EXECUTION_INDEX_CHECK
+    if not trusted_script.is_file():
+        # Never fall back to the candidate's copy: that is the whole
+        # point of the trust boundary.
+        return (
+            "execution index: the trusted generator "
+            f"{EXECUTION_INDEX_CHECK.as_posix()} is missing from "
+            f"{TRUSTED_REPO_ROOT} -- the check cannot run"
+        )
+
+    divergent = _generator_divergence(TRUSTED_REPO_ROOT, worktree_root)
+    if divergent:
+        listed = ", ".join(divergent[:8])
+        more = "" if len(divergent) <= 8 else f" (and {len(divergent) - 8} more)"
+        return (
+            "execution index: this branch changes the generator "
+            f"({listed}{more}), so the trusted generator cannot referee "
+            "its index. Land the generator change on the target branch "
+            "first, then rebase this branch onto it; the check then "
+            "judges the index under the new rules."
+        )
+
+    # The trusted generator, the trusted working directory, and the
+    # candidate tree as data. ``-I`` drops the script's directory and
+    # PYTHONPATH from ``sys.path``; the generator puts its own trusted
+    # root back at the front, so the trusted ``mahavishnu`` package is
+    # what gets imported.
+    cmd = [
+        sys.executable,
+        "-I",
+        str(trusted_script),
+        "--check",
+        "--repo-root",
+        str(worktree_root),
+        "--out",
+        str(worktree_root / EXECUTION_INDEX_DOCUMENT),
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            cwd=TRUSTED_REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=EXECUTION_INDEX_CHECK_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return (
+            "execution index: the check timed out after "
+            f"{EXECUTION_INDEX_CHECK_TIMEOUT}s -- the check cannot run"
+        )
+    except OSError as error:
+        return (
+            "execution index: the check could not be started "
+            f"({error!r}) -- the check cannot run"
+        )
+
+    if result.returncode == 0:
+        return None
+
+    detail = (result.stderr or result.stdout).strip()
+    reason = (
+        f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} is stale. "
+        "Regenerate it with: python scripts/regenerate_execution_index.py"
+    )
+    if detail:
+        reason = f"{reason}\n{detail}"
+    return reason
 
 
 def _find_main_checkout_path(worktree_root: Path) -> Path | None:
@@ -2105,11 +2371,31 @@ def _run_review_stage(
 
 
 def _run_crackerjack_stage(worktree_root: Path, no_crackerjack: bool) -> int | None:
-    """Stage 3 — crackerjack gate (REQ-013).
+    """Stage 3 — quality gate (REQ-013, plus the execution-index gate).
+
+    Two checks, in this order:
+
+    1. **The tracked execution index** must match the corpus that is
+       being merged. This runs first because its failure is precise and
+       names the remedy, and because crackerjack's mdformat hook
+       rewrites generated indexes — running this check second would
+       judge the gate's own output rather than the committed bytes.
+    2. **The crackerjack gate** (``crackerjack run -v -f``), which the
+       operator may bypass with ``--no-crackerjack``.
+
+    The index check is *not* bypassed by ``--no-crackerjack``: that
+    flag is about the code-quality gate, and the index check is a
+    read-only document-drift check that costs one subprocess. A
+    stale tracked document is what this stage exists to prevent.
 
     Returns the exit code when the gate failed, or ``None`` when the
     pipeline may continue.
     """
+    index_failure = check_execution_index_current(worktree_root)
+    if index_failure is not None:
+        print(f"[merge_to_main] {index_failure}", file=sys.stderr)
+        return EXIT_CRACKERJACK_FAILURE
+
     if no_crackerjack:
         # Explicit operator opt-out (fail-loud bypass per
         # `feedback-bodai-push-is-user-controlled`). Logged here, not
@@ -2117,7 +2403,8 @@ def _run_crackerjack_stage(worktree_root: Path, no_crackerjack: bool) -> int | N
         print(
             "[merge_to_main] --no-crackerjack set: skipping stage 3 "
             "crackerjack gate (operator-approved bypass; per "
-            "docs/decisions/2026-10-14-fast-hooks-vs-comprehensive.md)",
+            "docs/decisions/2026-10-14-fast-hooks-vs-comprehensive.md); "
+            "the execution-index check still ran",
             file=sys.stderr,
         )
         return None
@@ -2489,7 +2776,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "skip stage 3 crackerjack gate (operator-approved bypass; "
-            "logged in dev-log per docs/decisions/2026-10-14-fast-hooks-vs-comprehensive.md)"
+            "logged in dev-log per docs/decisions/2026-10-14-fast-hooks-vs-comprehensive.md). "
+            "The stage's execution-index drift check still runs."
         ),
     )
     parser.add_argument(
