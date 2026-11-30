@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-10-18
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-30
 superseded_by:
 topic: archive-completed-plans
 title: "Archive Policy for Completed Plans"
@@ -111,6 +111,18 @@ Two consequences worth stating plainly:
   visible. `scripts/audit_doc_frontmatter.py` does not scan `.archive/`,
   so the status vocabulary and the rule-2 gate are checked by the index
   generator instead.
+
+**The corpus stays untracked for now; tracking it is worth revisiting.**
+The operator reaffirmed this on 2026-11-30: the archive stays untracked
+and `docs/archive-index.md` stays a *record* of an archive that lives on
+some machines, not on all of them. The alternative is still on the table
+for later — tracking the archive so the index is reproducible on a fresh
+clone — and it is the one change that would make the index *verifiable*
+everywhere rather than merely current on the machine that generated it.
+It reverses rule 3, and it carries the cost rule 8 already names: a
+growing pile of historical documents in every clone. Nothing about it is
+blocked, so it is a decision to take when the archive's growth, or the
+index's machine-dependence, makes the cost worth paying.
 
 **9. The index's bytes are the generator's bytes, not the formatter's.**
 
