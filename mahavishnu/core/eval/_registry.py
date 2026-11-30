@@ -32,10 +32,9 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from oneiric.plugins import iter_entry_points
-
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+    from importlib.metadata import EntryPoint
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +91,31 @@ def _resolve(target: str) -> Callable[..., Any]:
     module = import_module(module_name)
     resolved: Callable[..., Any] = getattr(module, attribute)
     return resolved
+
+
+def iter_entry_points(group: str) -> Sequence[EntryPoint]:
+    """Return the installed entry points declared for ``group``.
+
+    A thin proxy over ``oneiric.plugins.iter_entry_points``. The upstream
+    import lives in the body so ``oneiric.plugins`` (~3.4 s) is not pulled
+    in when this module is imported: the merge gate's execution-index
+    check imports it on every merge, and nothing here needs the entry
+    points until discovery actually runs.
+
+    The name stays bound at module scope on purpose. Binding it inside
+    ``_discover`` would remove the module attribute that
+    ``tests/unit/core/eval/test_registry.py`` monkeypatches to prove an
+    installed entry point overrides a built-in of the same name.
+
+    Args:
+        group: The entry-point group name.
+
+    Returns:
+        The entry points registered for the group.
+    """
+    from oneiric.plugins import iter_entry_points as _iter_entry_points
+
+    return _iter_entry_points(group)
 
 
 def _discover(group: str) -> dict[str, Callable[..., Any]]:
