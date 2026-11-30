@@ -1,0 +1,881 @@
+{
+  "gaps": [
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_discover_tools_e2e.py (accepted stems: discover_tools)",
+      "tool": "discover_tools"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_get_channel_sessions_e2e.py (accepted stems: get_channel_sessions)",
+      "tool": "get_channel_sessions"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_get_health_e2e.py (accepted stems: get_health)",
+      "tool": "get_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_get_liveness_e2e.py (accepted stems: get_liveness)",
+      "tool": "get_liveness"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_get_readiness_e2e.py (accepted stems: get_readiness)",
+      "tool": "get_readiness"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_health_check_all_e2e.py (accepted stems: health_check_all)",
+      "tool": "health_check_all"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_health_check_service_e2e.py (accepted stems: health_check_service)",
+      "tool": "health_check_service"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_acknowledge_alert_e2e.py or tests/integration/test_acknowledge_alert_e2e.py (accepted stems: mahavishnu_acknowledge_alert, acknowledge_alert)",
+      "tool": "mahavishnu_acknowledge_alert"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_acknowledge_repository_message_e2e.py or tests/integration/test_acknowledge_repository_message_e2e.py (accepted stems: mahavishnu_acknowledge_repository_message, acknowledge_repository_message)",
+      "tool": "mahavishnu_acknowledge_repository_message"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_audit_health_e2e.py or tests/integration/test_audit_health_e2e.py (accepted stems: mahavishnu_audit_health, audit_health)",
+      "tool": "mahavishnu_audit_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_broadcast_repository_message_e2e.py or tests/integration/test_broadcast_repository_message_e2e.py (accepted stems: mahavishnu_broadcast_repository_message, broadcast_repository_message)",
+      "tool": "mahavishnu_broadcast_repository_message"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_budget_enforce_e2e.py or tests/integration/test_budget_enforce_e2e.py (accepted stems: mahavishnu_budget_enforce, budget_enforce)",
+      "tool": "mahavishnu_budget_enforce"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_cancel_worker_e2e.py or tests/integration/test_cancel_worker_e2e.py (accepted stems: mahavishnu_cancel_worker, cancel_worker)",
+      "tool": "mahavishnu_cancel_worker"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_cancel_workflow_e2e.py or tests/integration/test_cancel_workflow_e2e.py (accepted stems: mahavishnu_cancel_workflow, cancel_workflow)",
+      "tool": "mahavishnu_cancel_workflow"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_capture_output_e2e.py or tests/integration/test_capture_output_e2e.py (accepted stems: mahavishnu_capture_output, capture_output)",
+      "tool": "mahavishnu_capture_output"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_check_permission_e2e.py or tests/integration/test_check_permission_e2e.py (accepted stems: mahavishnu_check_permission, check_permission)",
+      "tool": "mahavishnu_check_permission"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_clone_detect_ecosystem_e2e.py or tests/integration/test_clone_detect_ecosystem_e2e.py (accepted stems: mahavishnu_clone_detect_ecosystem, clone_detect_ecosystem)",
+      "tool": "mahavishnu_clone_detect_ecosystem"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_clone_refactor_status_e2e.py or tests/integration/test_clone_refactor_status_e2e.py (accepted stems: mahavishnu_clone_refactor_status, clone_refactor_status)",
+      "tool": "mahavishnu_clone_refactor_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_create_backup_e2e.py or tests/integration/test_create_backup_e2e.py (accepted stems: mahavishnu_create_backup, create_backup)",
+      "tool": "mahavishnu_create_backup"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_create_user_e2e.py or tests/integration/test_create_user_e2e.py (accepted stems: mahavishnu_create_user, create_user)",
+      "tool": "mahavishnu_create_user"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_cross_repo_search_e2e.py or tests/integration/test_cross_repo_search_e2e.py (accepted stems: mahavishnu_cross_repo_search, cross_repo_search)",
+      "tool": "mahavishnu_cross_repo_search"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_delete_document_e2e.py or tests/integration/test_delete_document_e2e.py (accepted stems: mahavishnu_delete_document, delete_document)",
+      "tool": "mahavishnu_delete_document"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_dispatch_specialist_e2e.py or tests/integration/test_dispatch_specialist_e2e.py (accepted stems: mahavishnu_dispatch_specialist, dispatch_specialist)",
+      "tool": "mahavishnu_dispatch_specialist"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_ecosystem_capabilities_e2e.py or tests/integration/test_ecosystem_capabilities_e2e.py (accepted stems: mahavishnu_ecosystem_capabilities, ecosystem_capabilities)",
+      "tool": "mahavishnu_ecosystem_capabilities"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_ecosystem_routing_readiness_e2e.py or tests/integration/test_ecosystem_routing_readiness_e2e.py (accepted stems: mahavishnu_ecosystem_routing_readiness, ecosystem_routing_readiness)",
+      "tool": "mahavishnu_ecosystem_routing_readiness"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_ecosystem_status_e2e.py or tests/integration/test_ecosystem_status_e2e.py (accepted stems: mahavishnu_ecosystem_status, ecosystem_status)",
+      "tool": "mahavishnu_ecosystem_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_execute_capability_e2e.py or tests/integration/test_execute_capability_e2e.py (accepted stems: mahavishnu_execute_capability, execute_capability)",
+      "tool": "mahavishnu_execute_capability"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_find_related_code_e2e.py or tests/integration/test_find_related_code_e2e.py (accepted stems: mahavishnu_find_related_code, find_related_code)",
+      "tool": "mahavishnu_find_related_code"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_flush_metrics_e2e.py or tests/integration/test_flush_metrics_e2e.py (accepted stems: mahavishnu_flush_metrics, flush_metrics)",
+      "tool": "mahavishnu_flush_metrics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_active_alerts_e2e.py or tests/integration/test_get_active_alerts_e2e.py (accepted stems: mahavishnu_get_active_alerts, get_active_alerts)",
+      "tool": "mahavishnu_get_active_alerts"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_bodai_status_e2e.py or tests/integration/test_get_bodai_status_e2e.py (accepted stems: mahavishnu_get_bodai_status, get_bodai_status)",
+      "tool": "mahavishnu_get_bodai_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_capability_result_e2e.py or tests/integration/test_get_capability_result_e2e.py (accepted stems: mahavishnu_get_capability_result, get_capability_result)",
+      "tool": "mahavishnu_get_capability_result"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_cross_project_patterns_e2e.py or tests/integration/test_get_cross_project_patterns_e2e.py (accepted stems: mahavishnu_get_cross_project_patterns, get_cross_project_patterns)",
+      "tool": "mahavishnu_get_cross_project_patterns"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_function_context_e2e.py or tests/integration/test_get_function_context_e2e.py (accepted stems: mahavishnu_get_function_context, get_function_context)",
+      "tool": "mahavishnu_get_function_context"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_git_velocity_dashboard_e2e.py or tests/integration/test_get_git_velocity_dashboard_e2e.py (accepted stems: mahavishnu_get_git_velocity_dashboard, get_git_velocity_dashboard)",
+      "tool": "mahavishnu_get_git_velocity_dashboard"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_log_statistics_e2e.py or tests/integration/test_get_log_statistics_e2e.py (accepted stems: mahavishnu_get_log_statistics, get_log_statistics)",
+      "tool": "mahavishnu_get_log_statistics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_monitoring_dashboard_e2e.py or tests/integration/test_get_monitoring_dashboard_e2e.py (accepted stems: mahavishnu_get_monitoring_dashboard, get_monitoring_dashboard)",
+      "tool": "mahavishnu_get_monitoring_dashboard"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_observability_metrics_e2e.py or tests/integration/test_get_observability_metrics_e2e.py (accepted stems: mahavishnu_get_observability_metrics, get_observability_metrics)",
+      "tool": "mahavishnu_get_observability_metrics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_otel_trace_e2e.py or tests/integration/test_get_otel_trace_e2e.py (accepted stems: mahavishnu_get_otel_trace, get_otel_trace)",
+      "tool": "mahavishnu_get_otel_trace"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_pending_approvals_e2e.py or tests/integration/test_get_pending_approvals_e2e.py (accepted stems: mahavishnu_get_pending_approvals, get_pending_approvals)",
+      "tool": "mahavishnu_get_pending_approvals"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_publish_url_e2e.py or tests/integration/test_get_publish_url_e2e.py (accepted stems: mahavishnu_get_publish_url, get_publish_url)",
+      "tool": "mahavishnu_get_publish_url"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_recovery_metrics_e2e.py or tests/integration/test_get_recovery_metrics_e2e.py (accepted stems: mahavishnu_get_recovery_metrics, get_recovery_metrics)",
+      "tool": "mahavishnu_get_recovery_metrics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_repository_health_e2e.py or tests/integration/test_get_repository_health_e2e.py (accepted stems: mahavishnu_get_repository_health, get_repository_health)",
+      "tool": "mahavishnu_get_repository_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_repository_messages_e2e.py or tests/integration/test_get_repository_messages_e2e.py (accepted stems: mahavishnu_get_repository_messages, get_repository_messages)",
+      "tool": "mahavishnu_get_repository_messages"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_service_e2e.py or tests/integration/test_get_service_e2e.py (accepted stems: mahavishnu_get_service, get_service)",
+      "tool": "mahavishnu_get_service"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_skill_e2e.py or tests/integration/test_get_skill_e2e.py (accepted stems: mahavishnu_get_skill, get_skill)",
+      "tool": "mahavishnu_get_skill"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_tool_versions_e2e.py or tests/integration/test_get_tool_versions_e2e.py (accepted stems: mahavishnu_get_tool_versions, get_tool_versions)",
+      "tool": "mahavishnu_get_tool_versions"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_verification_result_e2e.py or tests/integration/test_get_verification_result_e2e.py (accepted stems: mahavishnu_get_verification_result, get_verification_result)",
+      "tool": "mahavishnu_get_verification_result"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_workflow_statistics_e2e.py or tests/integration/test_get_workflow_statistics_e2e.py (accepted stems: mahavishnu_get_workflow_statistics, get_workflow_statistics)",
+      "tool": "mahavishnu_get_workflow_statistics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_get_workflow_status_e2e.py or tests/integration/test_get_workflow_status_e2e.py (accepted stems: mahavishnu_get_workflow_status, get_workflow_status)",
+      "tool": "mahavishnu_get_workflow_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_heal_workflows_e2e.py or tests/integration/test_heal_workflows_e2e.py (accepted stems: mahavishnu_heal_workflows, heal_workflows)",
+      "tool": "mahavishnu_heal_workflows"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_hybrid_search_e2e.py or tests/integration/test_hybrid_search_e2e.py (accepted stems: mahavishnu_hybrid_search, hybrid_search)",
+      "tool": "mahavishnu_hybrid_search"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_index_code_graph_e2e.py or tests/integration/test_index_code_graph_e2e.py (accepted stems: mahavishnu_index_code_graph, index_code_graph)",
+      "tool": "mahavishnu_index_code_graph"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_index_document_e2e.py or tests/integration/test_index_document_e2e.py (accepted stems: mahavishnu_index_document, index_document)",
+      "tool": "mahavishnu_index_document"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_index_documentation_e2e.py or tests/integration/test_index_documentation_e2e.py (accepted stems: mahavishnu_index_documentation, index_documentation)",
+      "tool": "mahavishnu_index_documentation"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_ingest_otel_traces_e2e.py or tests/integration/test_ingest_otel_traces_e2e.py (accepted stems: mahavishnu_ingest_otel_traces, ingest_otel_traces)",
+      "tool": "mahavishnu_ingest_otel_traces"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_add_e2e.py or tests/integration/test_jot_add_e2e.py (accepted stems: mahavishnu_jot_add, jot_add)",
+      "tool": "mahavishnu_jot_add"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_defer_e2e.py or tests/integration/test_jot_defer_e2e.py (accepted stems: mahavishnu_jot_defer, jot_defer)",
+      "tool": "mahavishnu_jot_defer"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_delete_e2e.py or tests/integration/test_jot_delete_e2e.py (accepted stems: mahavishnu_jot_delete, jot_delete)",
+      "tool": "mahavishnu_jot_delete"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_dispatch_e2e.py or tests/integration/test_jot_dispatch_e2e.py (accepted stems: mahavishnu_jot_dispatch, jot_dispatch)",
+      "tool": "mahavishnu_jot_dispatch"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_done_e2e.py or tests/integration/test_jot_done_e2e.py (accepted stems: mahavishnu_jot_done, jot_done)",
+      "tool": "mahavishnu_jot_done"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_drain_e2e.py or tests/integration/test_jot_drain_e2e.py (accepted stems: mahavishnu_jot_drain, jot_drain)",
+      "tool": "mahavishnu_jot_drain"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_edit_e2e.py or tests/integration/test_jot_edit_e2e.py (accepted stems: mahavishnu_jot_edit, jot_edit)",
+      "tool": "mahavishnu_jot_edit"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_export_markdown_e2e.py or tests/integration/test_jot_export_markdown_e2e.py (accepted stems: mahavishnu_jot_export_markdown, jot_export_markdown)",
+      "tool": "mahavishnu_jot_export_markdown"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_list_e2e.py or tests/integration/test_jot_list_e2e.py (accepted stems: mahavishnu_jot_list, jot_list)",
+      "tool": "mahavishnu_jot_list"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_reopen_e2e.py or tests/integration/test_jot_reopen_e2e.py (accepted stems: mahavishnu_jot_reopen, jot_reopen)",
+      "tool": "mahavishnu_jot_reopen"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_resurface_e2e.py or tests/integration/test_jot_resurface_e2e.py (accepted stems: mahavishnu_jot_resurface, jot_resurface)",
+      "tool": "mahavishnu_jot_resurface"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_retry_e2e.py or tests/integration/test_jot_retry_e2e.py (accepted stems: mahavishnu_jot_retry, jot_retry)",
+      "tool": "mahavishnu_jot_retry"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_search_e2e.py or tests/integration/test_jot_search_e2e.py (accepted stems: mahavishnu_jot_search, jot_search)",
+      "tool": "mahavishnu_jot_search"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_show_e2e.py or tests/integration/test_jot_show_e2e.py (accepted stems: mahavishnu_jot_show, jot_show)",
+      "tool": "mahavishnu_jot_show"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_jot_vitals_e2e.py or tests/integration/test_jot_vitals_e2e.py (accepted stems: mahavishnu_jot_vitals, jot_vitals)",
+      "tool": "mahavishnu_jot_vitals"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_kv_delete_e2e.py or tests/integration/test_kv_delete_e2e.py (accepted stems: mahavishnu_kv_delete, kv_delete)",
+      "tool": "mahavishnu_kv_delete"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_kv_get_e2e.py or tests/integration/test_kv_get_e2e.py (accepted stems: mahavishnu_kv_get, kv_get)",
+      "tool": "mahavishnu_kv_get"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_kv_list_e2e.py or tests/integration/test_kv_list_e2e.py (accepted stems: mahavishnu_kv_list, kv_list)",
+      "tool": "mahavishnu_kv_list"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_kv_put_e2e.py or tests/integration/test_kv_put_e2e.py (accepted stems: mahavishnu_kv_put, kv_put)",
+      "tool": "mahavishnu_kv_put"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_launch_worker_e2e.py or tests/integration/test_launch_worker_e2e.py (accepted stems: mahavishnu_launch_worker, launch_worker)",
+      "tool": "mahavishnu_launch_worker"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_adapters_e2e.py or tests/integration/test_list_adapters_e2e.py (accepted stems: mahavishnu_list_adapters, list_adapters)",
+      "tool": "mahavishnu_list_adapters"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_backups_e2e.py or tests/integration/test_list_backups_e2e.py (accepted stems: mahavishnu_list_backups, list_backups)",
+      "tool": "mahavishnu_list_backups"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_capabilities_e2e.py or tests/integration/test_list_capabilities_e2e.py (accepted stems: mahavishnu_list_capabilities, list_capabilities)",
+      "tool": "mahavishnu_list_capabilities"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_events_e2e.py or tests/integration/test_list_events_e2e.py (accepted stems: mahavishnu_list_events, list_events)",
+      "tool": "mahavishnu_list_events"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_primitives_tool_e2e.py or tests/integration/test_list_primitives_tool_e2e.py (accepted stems: mahavishnu_list_primitives_tool, list_primitives_tool)",
+      "tool": "mahavishnu_list_primitives_tool"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_project_messages_e2e.py or tests/integration/test_list_project_messages_e2e.py (accepted stems: mahavishnu_list_project_messages, list_project_messages)",
+      "tool": "mahavishnu_list_project_messages"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_repos_e2e.py or tests/integration/test_list_repos_e2e.py (accepted stems: mahavishnu_list_repos, list_repos)",
+      "tool": "mahavishnu_list_repos"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_services_e2e.py or tests/integration/test_list_services_e2e.py (accepted stems: mahavishnu_list_services, list_services)",
+      "tool": "mahavishnu_list_services"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_skills_e2e.py or tests/integration/test_list_skills_e2e.py (accepted stems: mahavishnu_list_skills, list_skills)",
+      "tool": "mahavishnu_list_skills"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_specialists_e2e.py or tests/integration/test_list_specialists_e2e.py (accepted stems: mahavishnu_list_specialists, list_specialists)",
+      "tool": "mahavishnu_list_specialists"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_team_skills_e2e.py or tests/integration/test_list_team_skills_e2e.py (accepted stems: mahavishnu_list_team_skills, list_team_skills)",
+      "tool": "mahavishnu_list_team_skills"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_list_workflows_e2e.py or tests/integration/test_list_workflows_e2e.py (accepted stems: mahavishnu_list_workflows, list_workflows)",
+      "tool": "mahavishnu_list_workflows"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_mcp_get_metrics_e2e.py or tests/integration/test_mcp_get_metrics_e2e.py (accepted stems: mahavishnu_mcp_get_metrics, mcp_get_metrics)",
+      "tool": "mahavishnu_mcp_get_metrics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_mcp_list_tools_e2e.py or tests/integration/test_mcp_list_tools_e2e.py (accepted stems: mahavishnu_mcp_list_tools, mcp_list_tools)",
+      "tool": "mahavishnu_mcp_list_tools"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_mcp_test_connection_e2e.py or tests/integration/test_mcp_test_connection_e2e.py (accepted stems: mahavishnu_mcp_test_connection, mcp_test_connection)",
+      "tool": "mahavishnu_mcp_test_connection"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_merge_to_main_e2e.py or tests/integration/test_merge_to_main_e2e.py (accepted stems: mahavishnu_merge_to_main, merge_to_main)",
+      "tool": "mahavishnu_merge_to_main"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_notify_repository_changes_e2e.py or tests/integration/test_notify_repository_changes_e2e.py (accepted stems: mahavishnu_notify_repository_changes, notify_repository_changes)",
+      "tool": "mahavishnu_notify_repository_changes"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_notify_workflow_status_e2e.py or tests/integration/test_notify_workflow_status_e2e.py (accepted stems: mahavishnu_notify_workflow_status, notify_workflow_status)",
+      "tool": "mahavishnu_notify_workflow_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_cancel_e2e.py or tests/integration/test_openhands_openhands_cancel_e2e.py (accepted stems: mahavishnu_openhands_openhands_cancel, openhands_openhands_cancel)",
+      "tool": "mahavishnu_openhands_openhands_cancel"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_health_e2e.py or tests/integration/test_openhands_openhands_health_e2e.py (accepted stems: mahavishnu_openhands_openhands_health, openhands_openhands_health)",
+      "tool": "mahavishnu_openhands_openhands_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_run_e2e.py or tests/integration/test_openhands_openhands_run_e2e.py (accepted stems: mahavishnu_openhands_openhands_run, openhands_openhands_run)",
+      "tool": "mahavishnu_openhands_openhands_run"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_status_e2e.py or tests/integration/test_openhands_openhands_status_e2e.py (accepted stems: mahavishnu_openhands_openhands_status, openhands_openhands_status)",
+      "tool": "mahavishnu_openhands_openhands_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_otel_ingester_stats_e2e.py or tests/integration/test_otel_ingester_stats_e2e.py (accepted stems: mahavishnu_otel_ingester_stats, otel_ingester_stats)",
+      "tool": "mahavishnu_otel_ingester_stats"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_parse_goal_e2e.py or tests/integration/test_parse_goal_e2e.py (accepted stems: mahavishnu_parse_goal, parse_goal)",
+      "tool": "mahavishnu_parse_goal"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_capability_e2e.py or tests/integration/test_plan_capability_e2e.py (accepted stems: mahavishnu_plan_capability, plan_capability)",
+      "tool": "mahavishnu_plan_capability"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_list_e2e.py or tests/integration/test_plan_list_e2e.py (accepted stems: mahavishnu_plan_list, plan_list)",
+      "tool": "mahavishnu_plan_list"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_rebuild_status_e2e.py or tests/integration/test_plan_rebuild_status_e2e.py (accepted stems: mahavishnu_plan_rebuild_status, plan_rebuild_status)",
+      "tool": "mahavishnu_plan_rebuild_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_search_e2e.py or tests/integration/test_plan_search_e2e.py (accepted stems: mahavishnu_plan_search, plan_search)",
+      "tool": "mahavishnu_plan_search"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_show_e2e.py or tests/integration/test_plan_show_e2e.py (accepted stems: mahavishnu_plan_show, plan_show)",
+      "tool": "mahavishnu_plan_show"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_plan_vitals_e2e.py or tests/integration/test_plan_vitals_e2e.py (accepted stems: mahavishnu_plan_vitals, plan_vitals)",
+      "tool": "mahavishnu_plan_vitals"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_close_e2e.py or tests/integration/test_pool_close_e2e.py (accepted stems: mahavishnu_pool_close, pool_close)",
+      "tool": "mahavishnu_pool_close"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_close_all_e2e.py or tests/integration/test_pool_close_all_e2e.py (accepted stems: mahavishnu_pool_close_all, pool_close_all)",
+      "tool": "mahavishnu_pool_close_all"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_health_e2e.py or tests/integration/test_pool_health_e2e.py (accepted stems: mahavishnu_pool_health, pool_health)",
+      "tool": "mahavishnu_pool_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_list_e2e.py or tests/integration/test_pool_list_e2e.py (accepted stems: mahavishnu_pool_list, pool_list)",
+      "tool": "mahavishnu_pool_list"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_monitor_e2e.py or tests/integration/test_pool_monitor_e2e.py (accepted stems: mahavishnu_pool_monitor, pool_monitor)",
+      "tool": "mahavishnu_pool_monitor"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_route_execute_e2e.py or tests/integration/test_pool_route_execute_e2e.py (accepted stems: mahavishnu_pool_route_execute, pool_route_execute)",
+      "tool": "mahavishnu_pool_route_execute"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_scale_e2e.py or tests/integration/test_pool_scale_e2e.py (accepted stems: mahavishnu_pool_scale, pool_scale)",
+      "tool": "mahavishnu_pool_scale"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pool_search_memory_e2e.py or tests/integration/test_pool_search_memory_e2e.py (accepted stems: mahavishnu_pool_search_memory, pool_search_memory)",
+      "tool": "mahavishnu_pool_search_memory"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_list_problems_e2e.py or tests/integration/test_pycharm_list_problems_e2e.py (accepted stems: mahavishnu_pycharm_list_problems, pycharm_list_problems)",
+      "tool": "mahavishnu_pycharm_list_problems"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_open_file_e2e.py or tests/integration/test_pycharm_open_file_e2e.py (accepted stems: mahavishnu_pycharm_open_file, pycharm_open_file)",
+      "tool": "mahavishnu_pycharm_open_file"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_refactor_symbol_e2e.py or tests/integration/test_pycharm_refactor_symbol_e2e.py (accepted stems: mahavishnu_pycharm_refactor_symbol, pycharm_refactor_symbol)",
+      "tool": "mahavishnu_pycharm_refactor_symbol"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_reformat_file_e2e.py or tests/integration/test_pycharm_reformat_file_e2e.py (accepted stems: mahavishnu_pycharm_reformat_file, pycharm_reformat_file)",
+      "tool": "mahavishnu_pycharm_reformat_file"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_replace_in_file_e2e.py or tests/integration/test_pycharm_replace_in_file_e2e.py (accepted stems: mahavishnu_pycharm_replace_in_file, pycharm_replace_in_file)",
+      "tool": "mahavishnu_pycharm_replace_in_file"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_run_diagnostics_e2e.py or tests/integration/test_pycharm_run_diagnostics_e2e.py (accepted stems: mahavishnu_pycharm_run_diagnostics, pycharm_run_diagnostics)",
+      "tool": "mahavishnu_pycharm_run_diagnostics"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_pycharm_search_in_project_e2e.py or tests/integration/test_pycharm_search_in_project_e2e.py (accepted stems: mahavishnu_pycharm_search_in_project, pycharm_search_in_project)",
+      "tool": "mahavishnu_pycharm_search_in_project"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_record_event_e2e.py or tests/integration/test_record_event_e2e.py (accepted stems: mahavishnu_record_event, record_event)",
+      "tool": "mahavishnu_record_event"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_request_approval_e2e.py or tests/integration/test_request_approval_e2e.py (accepted stems: mahavishnu_request_approval, request_approval)",
+      "tool": "mahavishnu_request_approval"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_resolve_capabilities_e2e.py or tests/integration/test_resolve_capabilities_e2e.py (accepted stems: mahavishnu_resolve_capabilities, resolve_capabilities)",
+      "tool": "mahavishnu_resolve_capabilities"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_respond_to_approval_e2e.py or tests/integration/test_respond_to_approval_e2e.py (accepted stems: mahavishnu_respond_to_approval, respond_to_approval)",
+      "tool": "mahavishnu_respond_to_approval"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_restore_backup_e2e.py or tests/integration/test_restore_backup_e2e.py (accepted stems: mahavishnu_restore_backup, restore_backup)",
+      "tool": "mahavishnu_restore_backup"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_review_and_fix_e2e.py or tests/integration/test_review_and_fix_e2e.py (accepted stems: mahavishnu_review_and_fix, review_and_fix)",
+      "tool": "mahavishnu_review_and_fix"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_run_disaster_recovery_check_e2e.py or tests/integration/test_run_disaster_recovery_check_e2e.py (accepted stems: mahavishnu_run_disaster_recovery_check, run_disaster_recovery_check)",
+      "tool": "mahavishnu_run_disaster_recovery_check"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_search_by_repository_e2e.py or tests/integration/test_search_by_repository_e2e.py (accepted stems: mahavishnu_search_by_repository, search_by_repository)",
+      "tool": "mahavishnu_search_by_repository"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_search_documentation_e2e.py or tests/integration/test_search_documentation_e2e.py (accepted stems: mahavishnu_search_documentation, search_documentation)",
+      "tool": "mahavishnu_search_documentation"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_search_logs_e2e.py or tests/integration/test_search_logs_e2e.py (accepted stems: mahavishnu_search_logs, search_logs)",
+      "tool": "mahavishnu_search_logs"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_search_otel_traces_e2e.py or tests/integration/test_search_otel_traces_e2e.py (accepted stems: mahavishnu_search_otel_traces, search_otel_traces)",
+      "tool": "mahavishnu_search_otel_traces"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_search_workflows_e2e.py or tests/integration/test_search_workflows_e2e.py (accepted stems: mahavishnu_search_workflows, search_workflows)",
+      "tool": "mahavishnu_search_workflows"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_self_improvement_analyze_failures_e2e.py or tests/integration/test_self_improvement_analyze_failures_e2e.py (accepted stems: mahavishnu_self_improvement_analyze_failures, self_improvement_analyze_failures)",
+      "tool": "mahavishnu_self_improvement_analyze_failures"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_self_improvement_generate_e2e.py or tests/integration/test_self_improvement_generate_e2e.py (accepted stems: mahavishnu_self_improvement_generate, self_improvement_generate)",
+      "tool": "mahavishnu_self_improvement_generate"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_self_improvement_status_e2e.py or tests/integration/test_self_improvement_status_e2e.py (accepted stems: mahavishnu_self_improvement_status, self_improvement_status)",
+      "tool": "mahavishnu_self_improvement_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_send_input_e2e.py or tests/integration/test_send_input_e2e.py (accepted stems: mahavishnu_send_input, send_input)",
+      "tool": "mahavishnu_send_input"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_send_project_message_e2e.py or tests/integration/test_send_project_message_e2e.py (accepted stems: mahavishnu_send_project_message, send_project_message)",
+      "tool": "mahavishnu_send_project_message"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_send_quality_alert_e2e.py or tests/integration/test_send_quality_alert_e2e.py (accepted stems: mahavishnu_send_quality_alert, send_quality_alert)",
+      "tool": "mahavishnu_send_quality_alert"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_send_repository_message_e2e.py or tests/integration/test_send_repository_message_e2e.py (accepted stems: mahavishnu_send_repository_message, send_repository_message)",
+      "tool": "mahavishnu_send_repository_message"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_show_primitive_tool_e2e.py or tests/integration/test_show_primitive_tool_e2e.py (accepted stems: mahavishnu_show_primitive_tool, show_primitive_tool)",
+      "tool": "mahavishnu_show_primitive_tool"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_tasks_handoff_to_workflow_e2e.py or tests/integration/test_tasks_handoff_to_workflow_e2e.py (accepted stems: mahavishnu_tasks_handoff_to_workflow, tasks_handoff_to_workflow)",
+      "tool": "mahavishnu_tasks_handoff_to_workflow"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_team_from_goal_e2e.py or tests/integration/test_team_from_goal_e2e.py (accepted stems: mahavishnu_team_from_goal, team_from_goal)",
+      "tool": "mahavishnu_team_from_goal"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_capture_e2e.py or tests/integration/test_terminal_capture_e2e.py (accepted stems: mahavishnu_terminal_capture, terminal_capture)",
+      "tool": "mahavishnu_terminal_capture"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_capture_all_e2e.py or tests/integration/test_terminal_capture_all_e2e.py (accepted stems: mahavishnu_terminal_capture_all, terminal_capture_all)",
+      "tool": "mahavishnu_terminal_capture_all"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_close_e2e.py or tests/integration/test_terminal_close_e2e.py (accepted stems: mahavishnu_terminal_close, terminal_close)",
+      "tool": "mahavishnu_terminal_close"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_close_all_e2e.py or tests/integration/test_terminal_close_all_e2e.py (accepted stems: mahavishnu_terminal_close_all, terminal_close_all)",
+      "tool": "mahavishnu_terminal_close_all"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_current_adapter_e2e.py or tests/integration/test_terminal_current_adapter_e2e.py (accepted stems: mahavishnu_terminal_current_adapter, terminal_current_adapter)",
+      "tool": "mahavishnu_terminal_current_adapter"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_launch_e2e.py or tests/integration/test_terminal_launch_e2e.py (accepted stems: mahavishnu_terminal_launch, terminal_launch)",
+      "tool": "mahavishnu_terminal_launch"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_list_e2e.py or tests/integration/test_terminal_list_e2e.py (accepted stems: mahavishnu_terminal_list, terminal_list)",
+      "tool": "mahavishnu_terminal_list"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_list_adapters_e2e.py or tests/integration/test_terminal_list_adapters_e2e.py (accepted stems: mahavishnu_terminal_list_adapters, terminal_list_adapters)",
+      "tool": "mahavishnu_terminal_list_adapters"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_send_e2e.py or tests/integration/test_terminal_send_e2e.py (accepted stems: mahavishnu_terminal_send, terminal_send)",
+      "tool": "mahavishnu_terminal_send"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_terminal_switch_adapter_e2e.py or tests/integration/test_terminal_switch_adapter_e2e.py (accepted stems: mahavishnu_terminal_switch_adapter, terminal_switch_adapter)",
+      "tool": "mahavishnu_terminal_switch_adapter"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_batch_analyze_e2e.py or tests/integration/test_treesitter_batch_analyze_e2e.py (accepted stems: mahavishnu_treesitter_batch_analyze, treesitter_batch_analyze)",
+      "tool": "mahavishnu_treesitter_batch_analyze"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_cache_stats_e2e.py or tests/integration/test_treesitter_cache_stats_e2e.py (accepted stems: mahavishnu_treesitter_cache_stats, treesitter_cache_stats)",
+      "tool": "mahavishnu_treesitter_cache_stats"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_clear_cache_e2e.py or tests/integration/test_treesitter_clear_cache_e2e.py (accepted stems: mahavishnu_treesitter_clear_cache, treesitter_clear_cache)",
+      "tool": "mahavishnu_treesitter_clear_cache"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_extract_symbols_e2e.py or tests/integration/test_treesitter_extract_symbols_e2e.py (accepted stems: mahavishnu_treesitter_extract_symbols, treesitter_extract_symbols)",
+      "tool": "mahavishnu_treesitter_extract_symbols"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_find_usages_e2e.py or tests/integration/test_treesitter_find_usages_e2e.py (accepted stems: mahavishnu_treesitter_find_usages, treesitter_find_usages)",
+      "tool": "mahavishnu_treesitter_find_usages"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_parse_e2e.py or tests/integration/test_treesitter_parse_e2e.py (accepted stems: mahavishnu_treesitter_parse, treesitter_parse)",
+      "tool": "mahavishnu_treesitter_parse"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_treesitter_query_e2e.py or tests/integration/test_treesitter_query_e2e.py (accepted stems: mahavishnu_treesitter_query, treesitter_query)",
+      "tool": "mahavishnu_treesitter_query"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_trigger_test_alert_e2e.py or tests/integration/test_trigger_test_alert_e2e.py (accepted stems: mahavishnu_trigger_test_alert, trigger_test_alert)",
+      "tool": "mahavishnu_trigger_test_alert"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_trigger_workflow_e2e.py or tests/integration/test_trigger_workflow_e2e.py (accepted stems: mahavishnu_trigger_workflow, trigger_workflow)",
+      "tool": "mahavishnu_trigger_workflow"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_upsert_service_e2e.py or tests/integration/test_upsert_service_e2e.py (accepted stems: mahavishnu_upsert_service, upsert_service)",
+      "tool": "mahavishnu_upsert_service"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_wait_for_state_e2e.py or tests/integration/test_wait_for_state_e2e.py (accepted stems: mahavishnu_wait_for_state, wait_for_state)",
+      "tool": "mahavishnu_wait_for_state"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_webhook_replay_tool_e2e.py or tests/integration/test_webhook_replay_tool_e2e.py (accepted stems: mahavishnu_webhook_replay_tool, webhook_replay_tool)",
+      "tool": "mahavishnu_webhook_replay_tool"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_worker_revoke_e2e.py or tests/integration/test_worker_revoke_e2e.py (accepted stems: mahavishnu_worker_revoke, worker_revoke)",
+      "tool": "mahavishnu_worker_revoke"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_worker_run_with_settle_e2e.py or tests/integration/test_worker_run_with_settle_e2e.py (accepted stems: mahavishnu_worker_run_with_settle, worker_run_with_settle)",
+      "tool": "mahavishnu_worker_run_with_settle"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_worker_settle_e2e.py or tests/integration/test_worker_settle_e2e.py (accepted stems: mahavishnu_worker_settle, worker_settle)",
+      "tool": "mahavishnu_worker_settle"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_worker_status_e2e.py or tests/integration/test_worker_status_e2e.py (accepted stems: mahavishnu_worker_status, worker_status)",
+      "tool": "mahavishnu_worker_status"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_mahavishnu_workflow_get_outcome_tool_e2e.py or tests/integration/test_workflow_get_outcome_tool_e2e.py (accepted stems: mahavishnu_workflow_get_outcome_tool, workflow_get_outcome_tool)",
+      "tool": "mahavishnu_workflow_get_outcome_tool"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_pycharm_health_e2e.py (accepted stems: pycharm_health)",
+      "tool": "pycharm_health"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_query_local_traces_e2e.py (accepted stems: query_local_traces)",
+      "tool": "query_local_traces"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_track_channel_session_e2e.py (accepted stems: track_channel_session)",
+      "tool": "track_channel_session"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_wait_for_all_dependencies_e2e.py (accepted stems: wait_for_all_dependencies)",
+      "tool": "wait_for_all_dependencies"
+    },
+    {
+      "category": "missing_e2e_test",
+      "detail": "no tests/integration/test_wait_for_dependency_e2e.py (accepted stems: wait_for_dependency)",
+      "tool": "wait_for_dependency"
+    }
+  ],
+  "schema": "mcp-tool-e2e-baseline/v1",
+  "tools_registered": 180
+}
