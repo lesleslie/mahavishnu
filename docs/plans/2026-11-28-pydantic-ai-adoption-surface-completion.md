@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 superseded_by:
 blocks_on: []
 topic: pydantic-ai-adoption
@@ -147,7 +147,7 @@ state than the audit assumed:
 | `pydantic-ai` | 2.76.0 | **2.71.0** | Audit is one release ahead; the API surfaces below were verified against 2.71.0 |
 | `pydantic-graph` | 2.76.0 | **2.71.0**, installed transitively (`pydantic-ai-slim==2.71.0` requires `pydantic-graph==2.71.0`) | Present, but **unclaimed** — zero `pydantic_graph` imports in fleet source |
 | `pydantic-evals` | 2.76.0 | **not installed** (`ModuleNotFoundError`) | **A new dependency**, not a dormant one |
-| `pydantic-ai-harness` | 0.76.0 | `pydantic-ai-harness[ipython]>=0.71.0` (`pyproject.toml:159`) | Present |
+| `pydantic-ai-harness` | 0.76.0 | **not installed** (`ModuleNotFoundError`), **not declared** in `pyproject.toml`, **0 matches** in `uv.lock` | **A new dependency**, not a dormant one — and the current release (0.77.0) pins `pydantic-ai-slim==2.77.0` exactly, so adding it drags the core from this machine's 2.71.0 |
 | `logfire` | not assessed | installed **only in oneiric** (`oneiric/adapters/monitoring/logfire.py`) | The Logfire-backed eval path carries install + auth friction |
 
 `pydantic-ai-slim[mcp,openai,anthropic,google,groq]>=2.55.0` sits in the
@@ -534,11 +534,17 @@ it trims return schemas from the tool definitions the model sees.
 
 #### 4.4.2 Declarative agent specs — a second answer to the 48-agent problem
 
-The prior audit's §4.4.2 handles the fleet's 48 Markdown agents by examining
-**Pax's disk-Markdown parser** and recording its limits: it recognises only
-`name`, `description`, `tools`/`allowed-tools`; it ignores `model` and
-`color`; and **46 of 48 descriptions use YAML folded-block syntax `description: >-`,
-which the parser does not implement**.
+The prior audit's §4.4.2 handles the fleet's **then** 48 Markdown agents by
+examining **Pax's disk-Markdown parser** and recording its limits: it
+recognises only `name`, `description`, `tools`/`allowed-tools`; it ignores
+`model` and `color`; and **46 of 48 descriptions use YAML folded-block syntax
+`description: >-`, which the parser does not implement**.
+
+**Measured 2026-11-30, the estate has grown and the gap with it.** There are
+now **58** agents, and **56 of the 58** use the folded-block syntax — the two
+exceptions are `critical-audit-specialist.md` and
+`mahavishnu-orchestrator.md`. The parser still does not implement it, and
+there are now four more files for it to fail on.
 
 There is a second, different mechanism the first audit does not consider:
 `Agent.from_file()` / `AgentSpec`, which reads **YAML or JSON** specs with
@@ -882,7 +888,7 @@ The pydantic-ai skills are present in three places:
 |---|---|---|
 | `~/.claude/plugins/cache/claude-plugins-official/pydantic-ai/0.1.0/` | plugin `ai`, skill `building-pydantic-ai-agents` + 10 reference files | n/a (plugin cache) |
 | `mahavishnu/.claude/skills/` | `pydantic-ai-harness`, `migrating-deep-agents-to-pydantic-ai-harness`, `logfire-evals` | **no** — `??` untracked |
-| `mahavishnu/.agents/skills/` | 23 entries: `building-pydantic-ai-agents`, `pydantic-ai-harness`, all 8 `migrating-*-to-pydantic-ai` skills, and 10 `logfire-*` skills | **no** — `?? .agents/` untracked |
+| `mahavishnu/.agents/skills/` | 24 entries: `building-pydantic-ai-agents`, `pydantic`, `pydantic-ai-harness`, all 9 `migrating-*-to-pydantic-ai*` skills, the 10 `logfire-*` skills, plus `library-skills` and `python-tui-design` | **no** — `?? .agents/` untracked |
 
 `.gitignore:483` carries `!.claude/skills/**`, so these are *un-ignored but
 uncommitted*. A fresh clone gets none of them.
@@ -2278,11 +2284,18 @@ section records the gap.
 
 | Surface | Frontmatter key sets observed | Count |
 |---|---|---|
-| `SKILL.md` (fleet-wide) | `{name, description}` (31 files); `{name, description, license, compatibility, metadata}` (2 files — both pydantic-ai's own vendored skills) | 33 total, **all in mahavishnu**; crackerjack, session-buddy, akosha, oneiric, mcp-common, bodai have **0** each |
-| `.claude/agents/*.md` | `allowed-tools:` (hyphen) in **0** files; `tools:` (bare) in **1** (`.claude/agents/mahavishnu-orchestrator.md:11`, the block-list form) | 48 agent files, **47 declare no tool restriction at all** |
+| `SKILL.md` (fleet-wide) | `{name, description}` (30 files); the repo-native skill shape `{category, description, id, last_reviewed, name, owner, …}` (28 files — 17 with `risk`, 2 also with `related_tools`); `{name, description, license, compatibility, metadata}` (2 files — both pydantic-ai's own vendored skills) | **60** total; 53 in mahavishnu (29 in `.claude/skills/`, 24 in `.agents/skills/`), 7 in siblings (crackerjack 2, session-buddy 2, oneiric 3); akosha and mcp-common have **0** each |
+| `.claude/agents/*.md` | `allowed-tools:` (hyphen) in **0** files; `tools:` (bare) in **11** (`.claude/agents/mahavishnu-orchestrator.md:11` plus the ten reviewers and specialists promoted into the repo) | **58** agent files, **47 declare no tool restriction at all** |
 | `mahavishnu/mcp/agents/*.md` | `tools:` (bare) in **3**, all at `:5` | 3 MCP-published agents |
-| `.claude/commands/*.md`, `mahavishnu/commands/*.md` | `allowed-tools:` | **3 files** (`.claude/commands/jot.md`, `.claude/commands/merge-to-main.md`, `mahavishnu/commands/jot.md` — the last holds 11 separate `allowed-tools: []` blocks, one per command definition) |
+| `.claude/commands/*.md`, `mahavishnu/commands/*.md` | — | **0 files: neither directory exists.** The command markdown that does exist is **plugin-provided** (111 `.md` under the plugins' `commands/` directories) or global (9 under `~/.claude/commands/`) — the fleet owns none of it |
 | `mahavishnu/mcp/skills_catalog/*.md` | `name` / `description` / `allowed-tools` | 3 server-published skills |
+| `.claude/hooks/*.py` | — | **13** python hooks |
+
+Measured 2026-11-30. The two rows that moved most are the agent row and
+the commands row: the agent estate has grown from 48 to 58 files — ten of
+them promoted in from the plugin and the global scope — and the commands
+row is not stale, it is **wrong**: the three `.claude/commands/` files it
+names were consolidated away, and the directory no longer exists.
 
 `allowed-tools` appears in **zero** `SKILL.md` files. The keys `scripts`,
 `resources`, `references` and `bundled` appear **nowhere** in the fleet.
@@ -2311,7 +2324,7 @@ section records the gap.
    `mcp__session-buddy__code_search_symbols` does not exist — the live name is
    `mcp__session-buddy__session_buddy_code_search_symbols`. A stale
    allowlist entry is a *permission that silently does not apply*.
-3. **The folded-YAML blocker applies only to non-YAML parsers.** 46 of 48
+3. **The folded-YAML blocker applies only to non-YAML parsers.** 56 of 58
    `.claude/agents/` descriptions use `description: >-` (YAML folded-block
    syntax); the three MCP-published agents
    (`mahavishnu/mcp/agents/`) use none. **The folded form is valid YAML** —
@@ -3150,8 +3163,9 @@ ordering to the reader. Three rules govern the sequence:
 
 > **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
 
-**Goal:** decide whether Pax becomes a primary harness candidate. Claude Code
-and Codex are incumbent comparison points only; this pilot assumes neither is
+**Goal:** decide whether **a measured candidate** becomes a primary harness
+candidate. Two are measured here — Pax and Hermes Agent — and Claude Code and
+Codex are incumbent comparison points only; this pilot assumes neither is
 retained.
 
 **Time box:** two days, **eight person-hours maximum**, plus one separate
@@ -3166,12 +3180,33 @@ OpenAI-compatible model smoke test; use the same backend/model on both sides
 if it works. If providers differ, label that as a confound, not a harness
 result.
 
-**Four paired task cases, eight runs (Pax + current-harness reference):**
+**The shipped configuration does not satisfy those gates as written.**
+`pax config show` reports `permissions: "full"` and
+`repo_context_walk_up_roots: ["~"]` — a **home-wide** read scope. Both must
+be tightened for the pilot: `permissions` to `auto` or stricter, and the
+walk-up roots pinned to the disposable worktree, so the pilot cannot read the
+operator's home.
+
+**The three arms, and how each is wired.** Pax is a uv tool on this machine
+(`pax` 0.77.0); note that `/bin/pax` — the macOS archiver — shadows it on
+`PATH`, so the harness must be invoked by its absolute path. Hermes Agent
+(NousResearch/hermes-agent, MIT, v0.23.5) is installed and answers on
+MiniMax using **only** the ambient `MINIMAX_API_KEY`: no config file, no
+secret file, no `~/.hermes/.env`. Its provider config is
+`providers: {api, key_env, default_model, api_mode}` — the native routing
+service's shape — so it sits behind the routing gateway with no secret of its
+own. `api_mode` must be set explicitly for MiniMax (the Hermes docs name
+MiniMax as an endpoint where URL auto-detection fails; use `chat_completions`
+for an OpenAI-compatible `/v1` endpoint). The one-shot flag is `hermes -z`
+(long form `--oneshot`), **not** `-p`.
+
+**Four paired task cases, twelve runs (Pax + current-harness reference +
+Hermes Agent):**
 
 1. **Instruction and agent routing:** invoke one named Mahavishnu agent with
    repo instructions; verify the role, description and declared tools actually
-   reach the run. Include a folded `description: >-` agent, because 46/48 use
-   that syntax, and test a disk subagent that declares tools.
+   reach the run. Include a folded `description: >-` agent, because 56 of the
+   58 use that syntax, and test a disk subagent that declares tools.
 2. **Single-repo code change:** make a bounded Mahavishnu configuration or
    model-routing regression fix in the disposable worktree; run its focused
    unit test and report the exact diff.
@@ -3183,7 +3218,8 @@ result.
    specified pytest + Ruff/ty contract. Do not merge or push; verify the
    externally located worktree remained isolated.
 
-Repeat the two most variable/high-risk paired tasks once (four more runs).
+Repeat the two most variable/high-risk paired tasks once (six more runs — one
+per arm).
 Capture a **separate 45-minute import probe**: import one Claude Code session
 with a tool call, attachment and subagent result using `/resume claude`, then
 ask a factual follow-up and compare fidelity. This tests lossy content import,
@@ -3197,21 +3233,34 @@ tokens and provider-reported cost; top-level and *inner* tool calls separately
 approval/deny events; shell commands; recovery behavior; and setup/maintenance
 hours. Record model/provider differences explicitly.
 
-**Decision rule:** only consider Pax primary if all required safety,
-worktree-isolation and MCP-profile checks pass; at least 3/4 task cases meet
-the same independent acceptance rubric with no MCP-task regression; and it
-shows a measurable benefit (suggested bar: ≥15% median cost or wall-clock
-improvement, or a required model/sandbox capability) without >10% worsening
-of the other metric. This small pilot is a practical go/no-go, not statistical
-proof. If agent routing, hooks or worktree controls fail, keep the architecture
-harness-agnostic and scope Pax to tasks where its gains are real. A missing
+**Decision rule:** only consider **a candidate** primary if all required
+safety, worktree-isolation and MCP-profile checks pass; at least 3/4 task
+cases meet the same independent acceptance rubric with no MCP-task
+regression; and **the candidate** shows a measurable benefit (suggested bar:
+≥15% median cost or wall-clock improvement, or a required model/sandbox
+capability) without >10% worsening of the other metric. The rule is
+**candidate-agnostic**: it is applied to each measured arm on the same
+rubric, and the candidate it selects is the one that satisfies it. This
+small pilot is a practical go/no-go, not statistical proof. If agent routing,
+hooks or worktree controls fail, keep the architecture harness-agnostic and
+scope the candidate to tasks where its gains are real. A missing
 Claude-specific feature is not itself failure; a missing *required operator
 control* is.
 
 **Integration Contract (proposed)**
 
-- **Triggered from**: stock `pax` (Coder stack) and separately
-  `pax --agent <module>:<factory>` for the imported fleet `Agent` path.
+- **Triggered from**: stock `pax` (Coder stack), `hermes -z` for the Hermes
+  arm, and separately `pax --agent <module>:<factory>` for the imported
+  fleet `Agent` path. **The `--agent` arm is not the same harness, and must
+  not be read as one:** `-a MODULE:ATTR` "loads no plugins for this session
+  and keeps the agent's model unless `-m` is given" (`pax --help`). On this
+  machine `pax plugins list` reports *"No plugins"*, so the plugin half of
+  that difference is currently empty — the difference that actually bites
+  is the **model**: the imported agent keeps its own unless `-m` is given,
+  while the stock arm takes the pilot's model. So the two Pax arms must be
+  run with the **same model passed explicitly**, or the pilot measures the
+  model rather than the harness — which is the confound this phase's own
+  setup gate already names.
 - **Returns to / updates**: the Pax SQLite session store; the fleet's own
   conversation and step records stay in Session-Buddy unless Phase B lands.
 - **Demonstrable by**: the paired pilot matrix above, including the folded-YAML
@@ -3817,6 +3866,18 @@ must declare: its `runtime_kind`; whether it is jail-backed, and if so that
 `worker_type` string it registers under. **Without those three, the phase
 has no reachable spawn path.**
 
+**And the phase cannot exit without a dependency it does not have.**
+`pydantic_ai_harness` is **not installed** in `mahavishnu/.venv`
+(`ModuleNotFoundError`), is **not declared** in `pyproject.toml` at all, and
+has **0 matches** in `uv.lock`; what the optional `ai` group carries is
+`pydantic-ai-slim`, not the harness. Adding it is not a one-line entry: the
+current release (`pydantic-ai-harness` 0.77.0) pins `pydantic-ai-slim==2.77.0`
+**exactly**, so installing it drags the core from this machine's 2.71.0 — a
+six-release jump, in a plan whose own §4.1.1 already records that the audit
+was one release ahead of the installed core. The dependency, the core version
+it forces, and the group it goes in are one decision, and the phase's exit
+criterion is unreachable until it is made.
+
 **Exit criteria:** a pool task runs under the new worker type inside the same Seatbelt profile and the jail refuses a write outside the granted root; `WORKER_SUPPORTED_TYPES` contains the new type.
 
 **Integration Contract (proposed)**
@@ -4001,12 +4062,12 @@ included (§4.4.2).
      catches `mcp__crackerjack__smart_error_analysis` and
      `mcp__session-buddy__code_search_symbols` today;
    - **reports** (does not fail) the agent files that declare no tool
-     restriction — 47 of 48 today. Making that an error would block the
+     restriction — 47 of 58 today. Making that an error would block the
      fleet on a decision nobody has made; making it invisible loses the
      signal.
      Add the same check to `scripts/agent_metadata_audit.py`.
-3. **Decide the folded-block question — it is smaller than it looks.** 46 of
-   48 `.claude/agents/` descriptions use `description: >-`. That form is
+3. **Decide the folded-block question — it is smaller than it looks.** 56 of
+   58 `.claude/agents/` descriptions use `description: >-`. That form is
    **valid YAML**; it only trips a reader that does not use a YAML library,
    which today means Pax's disk-Markdown parser (§4.4.2, §4.18.2 item 3).
    Two acceptable outcomes, and the decision is which one the fleet wants:
@@ -4396,9 +4457,9 @@ not know the plan is waiting on them. This section consolidates them.
 | **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
 | **D3** | Is an Agno single-agent slice worth a pilot? | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | Phase N |
 | **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | the two plans, which must be reconciled rather than run in parallel |
-| **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise 46 agent descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | (a) is a mechanical 46-file diff producing long lines; (b) is zero diff, and the fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
+| **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise 56 agent descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | (a) is a mechanical 56-file diff producing long lines; (b) is zero diff, and the fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
 | **D6** | Which copy of the tool-restriction list is the single source? | Phase R task 4 | (a) the canonical schema in mcp-common; (b) keep the per-repo Python tables and enforce agreement with the validator | (a) makes the per-repo tables thin wrappers; (b) keeps the duplication and relies on the validator forever | Phase R |
-| **D7** | Must every agent declare a tool restriction? | Phase R task 2 and the decision record | (a) yes — an agent with no restriction is a validator error; (b) no — report the count, do not fail | 47 of 48 agents declare none today. (a) blocks the fleet on an unmade decision; (b) loses nothing and keeps the count visible | Phase R's exit criteria; the "how many agents can touch the fleet" signal |
+| **D7** | Must every agent declare a tool restriction? | Phase R task 2 and the decision record | (a) yes — an agent with no restriction is a validator error; (b) no — report the count, do not fail | 47 of 58 agents declare none today. (a) blocks the fleet on an unmade decision; (b) loses nothing and keeps the count visible | Phase R's exit criteria; the "how many agents can touch the fleet" signal |
 | **D8** | Are the pydantic-ai skills committed or provisioned? **→ DECIDED: (a), committed** (`1d747abde`, 2026-11-28) | §4.6 | (a) commit `.agents/skills/`; (b) provision them with a script; (c) leave them machine-local | (c) is the status quo, and it is why "a pilot on another machine lacks them" is the one §9 risk that is already true | **Closed.** The prior audit's Phase C (Pax) and any harness pilot now find the estate on any machine |
 | **D9** | Which sandbox provider backs Phase O? | §4.13; Phase O | (a) keep the Seatbelt/Landlock jail and swap the agent inside it; (b) Pax; (c) an Apple container | the stale harness reference must be refreshed first (§4.13) — it has no owner today | Phase O; OpenHands' `Macroscope` replacement (§6.2) |
 | **D10** | Must the fleet's native message model learn to pair a tool result to its call? | §4.17.4; §4.19.2 | (a) accept the constraint and record a trigger; (b) extend the model now; (c) separately, wire or stop advertising oneiric's declared tool support | see the note below — (b) adds a field nothing reads, in a repo that deliberately has no pydantic-ai dependency | Session-Buddy's compaction (Phase S); **nothing** in the pydantic-ai path |
@@ -4563,7 +4624,7 @@ scheduled produce its evidence as a byproduct:**
 - **Phase C's pilot** (Pax), case 1, is a direct test:
   *"invoke one named Mahavishnu agent with repo instructions; verify the
   role, description and declared tools actually reach the run. Include a
-  folded `description: >-` agent, because 46/48 use that syntax."* If a
+  folded `description: >-` agent, because 56 of the 58 use that syntax."* If a
   fleet agent definition survives that, the estate has a second consumer
   and J3 stops being hypothetical. (It is also the same folded-YAML
   question Phase R's J2 closes — which is why D8 and D5 are prerequisites
