@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-11-06
+last_reviewed: 2026-11-30
 topic: agent-curation
 ---
 
@@ -49,6 +49,75 @@ Before adding an agent to the curated catalog, apply this test in order:
    `web-components-specialist`, `css-architect`, `accessibility-auditor`.
    If a new agent fits this category, document it here.
 
+### Rule 1 exception: vendored plugin reviewers (2026-11-30)
+
+Rule 1 has one exception, and the exception is a **repo dependency** rather than a
+preference for breadth.
+
+Seven agent definitions have been vendored into this repository from the
+`mycelium-core` plugin:
+
+| Agent | Upstream plugin file |
+|---|---|
+| `security-auditor` | `agents/04-quality-security-auditor.md` |
+| `sre-engineer` | `agents/03-infrastructure-sre-engineer.md` |
+| `backend-developer` | `agents/01-core-backend-developer.md` |
+| `ux-researcher` | `agents/08-business-ux-researcher.md` |
+| `nlp-engineer` | `agents/05-data-nlp-engineer.md` |
+| `ml-engineer` | `agents/05-data-ml-engineer.md` |
+| `frontend-developer` | `agents/01-core-frontend-developer.md` |
+
+**Why the exception exists.** Rule 1 assumes a mere preference for breadth: if
+`mycelium-core` already covers a role, do not spend a slot in the curated catalog,
+because the plugin's copy will be available automatically. That assumption does not
+hold for an agent this repository's own machinery names by bare name.
+
+`.claude/skills/task-orchestration-review/SKILL.md` §"Reviewer Roster" states that
+every role on its fourteen-row table *"resolves to a real agent in this repository"*
+and is *"backed by a file under `.claude/agents/`"*, and lists these seven names with
+`Source: repo`. Before the vendoring, **seven of those fourteen files did not exist**
+— the claim was false, and the phase-boundary review gate could not run on a machine
+where the plugin was not installed. A gate that names an agent is a dependency, not a
+preference: the agent has to resolve whether or not the plugin is present.
+
+**What the exception buys.** The vendored copies are repository-owned. The plugin
+copies are third-party and will be overwritten by `plugin update` (see
+"Description trimming" below); a repo copy is not. That is the whole point of
+vendoring: the roster keeps resolving whether or not the plugin is installed, and
+whether or not the plugin is later updated.
+
+**Pointer.** The skill that depends on these seven is
+`.claude/skills/task-orchestration-review/SKILL.md` (§"Reviewer Roster"). Changing
+that roster changes the vendoring set, and changing the vendoring set changes that
+roster — keep them in step.
+
+**A second rule keeps other global agents out, independently of rule 1.**
+`docs/decisions/2026-08-24-bodai-mcp-routing-pattern.md` §3 — *"Agents are scoped to
+the project that uses them"* — moved the five fastblocks-stack specialists out of this
+repository on 2026-08-24; they live in `~/Projects/fastblocks/.claude/agents/`, where
+the project that uses them can load them. So the test for promoting a global agent is
+not *"does a document in this repository mention it"* but *"does this repository use
+it"*. A decision record that names an agent in order to record where it lives is not a
+dependency on it. See "Count deltas" for the five that were left alone.
+
+### Vendored plugin reviewers: licence and upstream (2026-11-30)
+
+The vendored material is third-party and MIT-licensed.
+
+| Field | Value |
+|---|---|
+| Upstream | `https://github.com/gsornsen/mycelium` |
+| Licence | MIT — the upstream `LICENSE` reads `Copyright (c) 2025 Gerald` |
+| Licence text | `https://github.com/gsornsen/mycelium/blob/main/LICENSE` |
+| Plugin author of record | Gerald Sornsen (`mycelium-core` `.claude-plugin/plugin.json`) |
+| Plugin version vendored | `mycelium-core` 1.0.0 |
+
+Each of the seven files carries a provenance note in its body naming the plugin, the
+plugin version, and the upstream file it was promoted from, so the attribution
+travels with the file. That note identifies the source; the licence and the upstream
+URL are stated here and in `THIRD_PARTY_NOTICES.md`, which is this repository's
+canonical notice for third-party attribution.
+
 ## Archive pattern
 
 **Do NOT archive to a subdirectory inside `~/.claude/agents/` or `mahavishnu/.claude/agents/`.**
@@ -66,18 +135,20 @@ mv ~/.claude/.archive/agents-removed/<batch>/<name>.md ~/.claude/agents/
 cp ~/.claude/agents/<name>.md mahavishnu/.claude/agents/
 ```
 
-## Current counts (2026-11-06)
+## Current counts (2026-11-30)
 
 Measured against Claude Code v2.1.318. Claude Code's own startup warning reported
 **~17.3k tokens** before the cleanup below. After the archive removal and the
 description trims, the corpus measures ~51k characters of name+description across
 **213 unique agent names**, which projects to **~13.8k tokens** on Claude Code's
-estimator — ~1.2k under the limit.
+estimator — ~1.2k under the limit. (Those corpus-wide figures are the 2026-11-06
+measurement; the per-scope counts in the table are as of 2026-11-30. The delta the
+count change makes is set out under "What the vendoring costs" below.)
 
 | Location | Active | Archived | Notes |
 |----------|--------|----------|-------|
-| `~/.claude/agents/` | 63 | 49 (in `~/.claude/.archive/agents-removed/`) | ~2.8k tokens |
-| `mahavishnu/.claude/agents/` | 49 | 0 (removed from the repo) | ~2.4k tokens |
+| `~/.claude/agents/` | 62 | 49 (in `~/.claude/.archive/agents-removed/`) | ~2.8k tokens |
+| `mahavishnu/.claude/agents/` | 58 | 0 (removed from the repo) | ~3.0k tokens |
 | `mycelium-core` plugin | 119 | — | ~7.8k tokens — **enabled** |
 | `pr-review-toolkit` plugin | 6 | — | ~850 tokens |
 | `claude-security` plugin | 9 | — | ~490 tokens |
@@ -87,6 +158,59 @@ estimator — ~1.2k under the limit.
 Counts are deduplicated by agent name (Claude Code shows one entry per name). Token
 figures are `chars/4` scaled to Claude Code's estimator using the pre-cleanup 17.3k
 measurement as the calibration point; treat them as ±8%.
+
+### Count deltas (2026-11-30)
+
+- **`~/.claude/agents/` 63 → 62.** The global scope lost one agent to the archive. The
+  three global-scope agents promoted into this repository remain in the global scope as
+  well — project scope (3) outranks user scope (4), so the repository's copy is the one
+  that loads here, and the global copy still serves the other repositories.
+- **`mahavishnu/.claude/agents/` 49 → 58.** The repo scope gained the seven vendored
+  plugin reviewers (see "Rule 1 exception" above) and three global-scope agents serving
+  this repository's own components — `quality-strategist` (Crackerjack's quality floor),
+  `pool-router-agent` and `workflow-monitor` (both Mahavishnu control-plane features).
+- **Five further global agents were *not* promoted, and that is the decision working.**
+  `fastblocks-specialist`, `htmx-specialist`, `htmy-specialist`, `pwa-specialist` and
+  `web-components-specialist` were moved out of this repository on 2026-08-24 by
+  `docs/decisions/2026-08-24-bodai-mcp-routing-pattern.md` §3 — *"Agents are scoped to
+  the project that uses them"* — and live in `~/Projects/fastblocks/.claude/agents/`.
+  That is a second, orthogonal rule to rule 1: an agent the global scope holds, and a
+  document in this repository mentions, still does not belong here if this repository
+  does not use it. **A mention in a decision record is not a dependency.**
+
+### What the vendoring costs in the loaded catalog (2026-11-30)
+
+The token figures in the table above are the 2026-11-06 measurement and are left
+untouched. The vendoring is not free, so the delta is recorded here explicitly
+rather than folded into a stale projection.
+
+Measured over `name` + `description` — the only part of an agent file the catalog
+budget charges for; the body loads only when that agent is actually invoked:
+
+| Scope | Chars | ~Tokens |
+|---|---|---|
+| 48 tracked repo agents | 9,454 | ~2,363 |
+| + 7 vendored plugin reviewers | 1,968 | ~492 |
+| + 3 promoted global-scope agents | 550 | ~137 |
+| **Repo scope at 58 agents** | **11,972** | **~2,993** |
+| Global scope at 62 agents | 11,018 | ~2,754 |
+
+So the vendoring and the promotion add **~629 tokens** (~2,518 characters) to the loaded
+catalog: the repo scope moves from the ~2.4k its row records to ~3.0k, and the corpus
+total moves from ~13.8k to **~14.4k** — about **~0.6k under the 15,000-token limit**
+instead of ~1.2k.
+
+The conservative reading is the one above: `mycelium-core` stays enabled, so the
+plugin's namespaced copies (`mycelium-core:security-auditor` and the rest) load too,
+and the vendored copies are additional entries rather than replacements. If Claude
+Code ever deduplicates a bare repo name against the plugin's namespaced copy, the
+marginal cost of the seven drops to zero and the corpus total stays near ~13.8k.
+Re-measure against a fresh startup warning before relying on either number.
+
+The three promoted agents remain in the global scope as well, so their ~137 tokens
+are paid once here and not again in the global row. Either way the headroom is now
+measured in hundreds of tokens, not thousands: **the next addition to the catalog should
+be justified against the 15,000-token limit, not against the old ~1.2k cushion.**
 
 ### Description trimming (2026-11-06)
 
@@ -207,3 +331,16 @@ per the routing-signal/body rule below. `mycelium-core` was left enabled by oper
 choice, so the catalog sits at ~13.8k — under the limit, with ~1.2k of headroom.
 Archive pattern re-asserted; a filesystem-level guard is still needed so it cannot
 regress silently.
+
+Amended 2026-11-30: rule 1 gained one exception — seven plugin reviewers
+(`security-auditor`, `sre-engineer`, `backend-developer`, `ux-researcher`,
+`nlp-engineer`, `ml-engineer`, `frontend-developer`) are vendored into
+`.claude/agents/` because the phase-boundary review gate names them bare and they
+must resolve without the plugin installed. Their MIT licence and upstream
+(`https://github.com/gsornsen/mycelium`) are recorded above and in
+`THIRD_PARTY_NOTICES.md`. Three global-scope agents serving this repository's own
+components were promoted in as well; five others were left where the 2026-08-24
+scoping decision put them. The counts table was re-measured: the global scope holds
+62 agents, the repo scope 58. The corpus now sits at ~14.4k against the 15,000-token
+limit, so the cushion is ~0.6k rather than ~1.2k — see "What the vendoring costs"
+for the arithmetic.

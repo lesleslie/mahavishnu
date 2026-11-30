@@ -90,12 +90,12 @@ is not required. See `docs/decisions/removed-scripts.md` for an example.
 
 This repository represents a comprehensive AI-assisted development environment with:
 
-- **48 active ecosystem agents** (Bodai-curated; retired agents are archived *outside* the agents dir, at `~/.claude/.archive/agents-removed/`)
-- **43 skills** in `.claude/skills/` — 25 general skills plus the workflow playbooks below
-- **18 production-ready workflows** (100% active, zero deprecated)
+- **58 active ecosystem agents** — 48 Bodai-curated specialists, 7 mycelium-core reviewers promoted into this repo (`security-auditor`, `sre-engineer`, `backend-developer`, `ux-researcher`, `nlp-engineer`, `ml-engineer`, `frontend-developer`), and 3 global-scope specialists promoted in (`quality-strategist`, `pool-router-agent`, `workflow-monitor`); retired agents are archived *outside* the agents dir, at `~/.claude/.archive/agents-removed/`
+- **43 skills** in `.claude/skills/` — 24 general skills plus the workflow playbooks below
+- **19 production-ready workflows** (100% active, zero deprecated)
 - **17 MCP servers** providing enhanced capabilities
 - **88% coverage floor** enforced by the test suite (`--cov-fail-under=88`)
 
-The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (120 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core.
+The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (119 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core. Seven mycelium-core reviewers are additionally promoted into this repo, so the phase-boundary review gate (`workflows:monitoring:task-orchestration-review`) resolves its roster without the plugin installed, and three global-scope specialists serving this repo's own components are promoted in so a fresh clone resolves them.
 
-**Key Advantage**: Your entire agent ecosystem (48 curated specialists + 43 skills + mycelium-core) works perfectly from plain text files with no marketplace dependencies!
+**Key Advantage**: Your entire agent ecosystem (58 local specialists + 43 skills + mycelium-core) works perfectly from plain text files with no marketplace dependencies!

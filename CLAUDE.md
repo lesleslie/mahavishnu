@@ -555,7 +555,9 @@ The MCP search tools return ranked, scored results across an indexed knowledge g
 
 ### Cross-harness tool aliases (any MCP harness)
 
-The built-in `Read`/`Write`/`Edit`/`WebFetch` are Claude-Code-specific — they don't exist in Goose, OpenHands, Aider, or other MCP clients. For code that must run in any MCP harness (agents defined in `.claude/agents/`, slash commands, scripts under `scripts/`, the Mahavishnu `crow` terminal adapter, etc.) use the Crow equivalents — same intent, reachable from any MCP client:
+The built-in `Read`/`Write`/`Edit`/`WebFetch` are Claude-Code-specific — they don't exist in Goose, OpenHands, Aider, or other MCP clients.
+
+**What this governs.** Code whose consumer may not be Claude Code: scripts under `scripts/`, hooks, slash commands, MCP server code, the Mahavishnu `crow` terminal adapter, and code a definition in `.claude/agents/` writes for such a host. That code calls the Crow equivalents — same intent, reachable from any MCP client:
 
 | Built-in (Claude Code only) | Cross-harness equivalent |
 |---|---|
@@ -563,6 +565,11 @@ The built-in `Read`/`Write`/`Edit`/`WebFetch` are Claude-Code-specific — they 
 | `Write` | `mcp__crow__write` (`file_path`, `content`) |
 | `Edit` (exact match) | `mcp__crow__edit` (fuzzy match — use when the file may have drifted) |
 | `WebFetch` | `mcp__crow__web_fetch` (URL → markdown) |
+| `Bash` | `mcp__crow__terminal` (`command`) — **one-shot**: each call runs a fresh `bash -c`, so cwd and env do not persist the way Claude Code's `Bash` does |
+
+`mcp__crow__*` is the **crow-mcp** stdio server. This repository's own HTTP server exposes the same capabilities under a **different prefix** — `mcp__bodai-crow__*`, on `http://localhost:8693/mcp` (see `docs/runbooks/BODAI_CROW_SERVER.md`) — and `mahavishnu/terminal/adapters/crow.py` proxies there. Match the prefix to the server you actually mean.
+
+**What this does not govern.** A definition's own `tools:` frontmatter is a Claude Code permission list, so it names Claude Code built-ins (`Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`) — never a Crow alias. Naming a served MCP tool there (`mcp__mahavishnu__…`) is a call to a tool the server actually serves, not an alias substitution; the same holds for a definition's body, which may name any served MCP tool.
 
 **Default to built-ins in this project** (faster, IDE-integrated, works in MiniMax sessions). Reach for the Crow equivalents only when writing code that needs to survive outside Claude Code. Note: `mcp__crow__edit` is **fuzzy** — a pre-computed exact `old_string` can match a different region if the file drifted; use the built-in `Edit` for precise patches. See `feedback-crow-cross-harness-tool-aliases.md` for the full rule and its dual-store mirror.
 
@@ -778,7 +785,12 @@ question explicitly before the work is considered done.
   only while the wiring work is open and dated.
 - The `feature-delivery-lifecycle` workflow (`workflows:feature:feature-delivery-lifecycle`)
   contains a dedicated **Wiring** phase between Design and Validate —
-  follow it for every non-trivial delivery.
+  follow it for every non-trivial delivery. The phase-boundary review
+  gate is `workflows:monitoring:task-orchestration-review`: a separate
+  workflow invoked *at* a boundary, not a sub-step inside the Wiring
+  phase. At the **Wiring → Validate** boundary it puts the full
+  reviewer roster on the change; at **Design → Wiring** it runs the
+  security review.
 
 The full policy lives in `docs/decisions/wire-up-contract.md`. The
 canonical template lives in `docs/plans/TEMPLATE.md`.
