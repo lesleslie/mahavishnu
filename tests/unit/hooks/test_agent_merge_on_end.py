@@ -29,6 +29,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from typing import Protocol, cast
 
 import pytest
 
@@ -36,6 +37,18 @@ _HOOK_PATH = (
     Path(__file__).resolve().parents[3] / ".claude" / "hooks" / "agent-merge-on-end.py"
 )
 _HOOKS_DIR = _HOOK_PATH.parent
+
+
+class MergeHook(Protocol):
+    """The hook surface these tests use.
+
+    The hook is a script, loaded by path, so its attributes are not
+    statically visible. A protocol says which of them are expected.
+    """
+
+    def is_sticky_failed(self, worktree_path: str) -> bool: ...
+
+    def _build_invoke_argv(self, worktree_path: str) -> list[str]: ...
 
 
 @pytest.fixture(autouse=True)
@@ -52,12 +65,14 @@ def _add_hooks_to_syspath() -> None:
 
 
 @pytest.fixture
-def hook_module() -> object:
+def hook_module() -> MergeHook:
     """Import the hook script as a module via importlib."""
     spec = importlib.util.spec_from_file_location("agent_merge_on_end_hook", _HOOK_PATH)
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
+    return cast("MergeHook", module)
 
 
 def _write_review_state(
@@ -93,7 +108,7 @@ def _write_review_state(
 
 def test_is_sticky_failed_true_when_stage_failed_set(
     tmp_path: Path,
-    hook_module: object,
+    hook_module: MergeHook,
 ) -> None:
     """``.review-state.json`` with ``stage_failed="stage_6_cleanup"`` → True.
 
@@ -110,7 +125,7 @@ def test_is_sticky_failed_true_when_stage_failed_set(
 
 def test_is_sticky_failed_false_when_marker_absent_or_clean(
     tmp_path: Path,
-    hook_module: object,
+    hook_module: MergeHook,
 ) -> None:
     """No marker file → False; clean state (stage_failed=None) → False.
 
@@ -130,7 +145,7 @@ def test_is_sticky_failed_false_when_marker_absent_or_clean(
 # ── the hook merges but does not push ─────────────────────────────────
 
 
-def test_invoke_argv_passes_no_push(hook_module: object) -> None:
+def test_invoke_argv_passes_no_push(hook_module: MergeHook) -> None:
     """The hook's argv carries ``--no-push``.
 
     The SessionEnd hook fires unattended, on every way a session ends,
@@ -144,7 +159,7 @@ def test_invoke_argv_passes_no_push(hook_module: object) -> None:
     assert "mahavishnu.core.merge_to_main" in argv
 
 
-def test_invoke_argv_carries_no_force_flags(hook_module: object) -> None:
+def test_invoke_argv_carries_no_force_flags(hook_module: MergeHook) -> None:
     """No force-push flag may ever appear in the hook's argv.
 
     Belt-and-braces beside the decision doc's rule 2: the push command
