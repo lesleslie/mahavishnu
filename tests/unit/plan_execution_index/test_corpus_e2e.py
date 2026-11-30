@@ -36,7 +36,11 @@ from mahavishnu.plan_execution_index.dependencies import (
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import build_index
 from mahavishnu.plan_execution_index.render import render_markdown
-from mahavishnu.plan_execution_index.scope import ScopeDecision, is_in_scope
+from mahavishnu.plan_execution_index.scope import (
+    ScopeDecision,
+    is_in_scope,
+    summarize_scope,
+)
 from mahavishnu.plan_execution_index.surfaces import (
     SurfaceCatalog,
     build_surface_catalog,
@@ -303,6 +307,91 @@ class TestCorpusPipeline:
             )
         )
         assert "EXECUTION_INDEX.md" not in rendered
+
+    def test_the_rendered_document_discloses_what_it_left_out(
+        self, snapshot: Path
+    ) -> None:
+        """A reader must be able to tell a subset from the whole.
+
+        "Ranked plans: N" does not say whether the document lists all
+        the open work or only the part of it that passed a filter. The
+        counts come from the scope layer's own derived numbers.
+        """
+        records = _records(snapshot)
+        facts = _facts(records)
+        scope = summarize_scope(records)
+        rendered = render_markdown(
+            build_index(
+                facts,
+                catalog=_CATALOG,
+                corpus=_corpus(records),
+                generated_at="2026-01-01",
+            ),
+            scope_summary=scope,
+        )
+        assert f"Corpus documents: {scope.total}" in rendered
+        assert f"Excluded from the ranking: {scope.excluded}" in rendered
+        assert "Scope: docs/plans/" in rendered
+
+    def test_no_row_claims_a_blocker_probability(
+        self, snapshot: Path
+    ) -> None:
+        """The constant was not a measurement.
+
+        The engine was given no predictions, so "Blocker probability:
+        0%" was a hard-coded zero -- and it described the probability
+        that the plan blocks OTHERS, not the plan's own blockers.
+        """
+        records = _records(snapshot)
+        facts = _facts(records)
+        rendered = render_markdown(
+            build_index(
+                facts,
+                catalog=_CATALOG,
+                corpus=_corpus(records),
+                generated_at="2026-01-01",
+            )
+        )
+        assert "Blocker probability" not in rendered
+        assert "Estimated:" not in rendered
+
+    def test_a_blocked_plan_does_not_publish_a_full_confidence(
+        self, snapshot: Path
+    ) -> None:
+        """The corpus has a plan blocked by pending plans.
+
+        It must not publish ``1.000``: a recommendation for work
+        nobody can start is not an actionable recommendation.
+        """
+        records = _records(snapshot)
+        facts = _facts(records)
+        index = build_index(
+            facts,
+            catalog=_CATALOG,
+            corpus=_corpus(records),
+            generated_at="2026-01-01",
+        )
+        blocked = [plan for plan in index.plans if plan.pending_blockers > 0]
+        assert blocked, "the corpus has no blocked plan to check"
+        for plan in blocked:
+            assert plan.confidence < 1.0
+            assert "blocked by" in plan.reason
+
+    def test_every_row_carries_a_detail_or_says_why_it_has_none(
+        self, snapshot: Path
+    ) -> None:
+        records = _records(snapshot)
+        facts = _facts(records)
+        index = build_index(
+            facts,
+            catalog=_CATALOG,
+            corpus=_corpus(records),
+            generated_at="2026-01-01",
+        )
+        for plan in index.plans:
+            assert plan.surface_detail or plan.surface_reason, (
+                f"{plan.path} carries neither a surface entry nor a reason"
+            )
 
 
 class TestTheLiveCatalog:

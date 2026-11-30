@@ -18,6 +18,7 @@ from mahavishnu.plan_execution_index.facts import (
 )
 from mahavishnu.plan_execution_index.ranking import (
     RankBasis,
+    confidence_for,
     derive_priority,
     rank_plans,
 )
@@ -142,6 +143,112 @@ class TestTheAdvisoryPosture:
         """The ranker has no opinion about where the work should run."""
         facts = [_facts("p1")]
         assert rank_plans(facts, {}, [])[0].execution_surface is None
+
+    def test_the_surface_detail_is_left_to_the_index_builder(self) -> None:
+        facts = [_facts("p1")]
+        recommendation = rank_plans(facts, {}, [])[0]
+        assert recommendation.surface_detail == ""
+        assert recommendation.surface_reason == ""
+
+
+class TestConfidenceIsActionability:
+    """Confidence is the probability that the recommendation is usable.
+
+    Not a quality score of the plan -- so a plan nobody can start does
+    not publish a full-confidence recommendation.
+    """
+
+    def test_a_clean_recommendation_is_fully_confident(self) -> None:
+        assert confidence_for(pending_blockers=0, surface_named=True) == 1.0
+
+    def test_a_pending_blocker_halves_it(self) -> None:
+        assert confidence_for(pending_blockers=1, surface_named=True) == 0.5
+
+    def test_each_further_blocker_halves_it_again(self) -> None:
+        """More blockers, less actionable -- and the number says so."""
+        assert confidence_for(pending_blockers=2, surface_named=True) == 0.25
+        assert confidence_for(pending_blockers=3, surface_named=True) == 0.125
+
+    def test_an_unnamed_surface_halves_it(self) -> None:
+        assert confidence_for(pending_blockers=0, surface_named=False) == 0.5
+
+    def test_the_two_gates_are_independent(self) -> None:
+        assert confidence_for(pending_blockers=1, surface_named=False) == 0.25
+
+    def test_the_confidence_is_never_zero_or_more_than_one(self) -> None:
+        for blockers in range(5):
+            for named in (True, False):
+                value = confidence_for(pending_blockers=blockers, surface_named=named)
+                assert 0.0 < value <= 1.0
+
+    def test_a_blocked_plan_does_not_publish_one(self) -> None:
+        """The minimum the design demands.
+
+        A recommendation for work nobody can start is not an actionable
+        recommendation.
+        """
+        facts = [_facts("blocked"), _facts("blocker")]
+        graph = {"blocked": ["blocker"], "blocker": []}
+        ranked = {r.plan_id: r for r in rank_plans(facts, graph, [])}
+        assert ranked["blocked"].confidence < 1.0
+        assert ranked["blocked"].pending_blockers == 1
+
+    def test_an_unblocked_plan_still_publishes_one(self) -> None:
+        facts = [_facts("p1")]
+        assert rank_plans(facts, {}, [])[0].confidence == 1.0
+
+
+class TestTheReasonSaysWhatThePlanWaitsOn:
+    """The reason is the plan's own, not the engine's constants.
+
+    The engine was given no predictions, so two of its five factors
+    were constants: "Blocker probability: 0%" for every plan and
+    "Estimated: 8.0h" for every plan. The blocker clause was attached
+    to the wrong factor besides -- it predicts the probability that the
+    plan blocks OTHERS.
+    """
+
+    def test_it_names_the_plans_it_is_blocked_by(self) -> None:
+        facts = [_facts("blocked"), _facts("blocker", title="The Blocker")]
+        graph = {"blocked": ["blocker"], "blocker": []}
+        ranked = {r.plan_id: r for r in rank_plans(facts, graph, [])}
+        reason = ranked["blocked"].reason
+        assert "blocked by 1 pending plan" in reason
+        assert "The Blocker" in reason
+
+    def test_it_counts_the_blockers(self) -> None:
+        facts = [_facts("blocked"), _facts("b1"), _facts("b2")]
+        graph = {"blocked": ["b1", "b2"], "b1": [], "b2": []}
+        ranked = {r.plan_id: r for r in rank_plans(facts, graph, [])}
+        assert "blocked by 2 pending plans" in ranked["blocked"].reason
+
+    def test_an_unblocked_plan_says_so(self) -> None:
+        facts = [_facts("p1")]
+        assert "no pending blockers" in rank_plans(facts, {}, [])[0].reason
+
+    def test_it_never_claims_a_blocker_probability(self) -> None:
+        facts = [_facts(f"p{i}") for i in range(4)]
+        graph = {"p0": ["p1"], "p1": [], "p2": [], "p3": []}
+        for recommendation in rank_plans(facts, graph, []):
+            assert "Blocker probability" not in recommendation.reason
+
+    def test_it_never_claims_a_duration(self) -> None:
+        facts = [_facts(f"p{i}") for i in range(4)]
+        for recommendation in rank_plans(facts, {}, []):
+            assert "Estimated:" not in recommendation.reason
+
+    def test_it_still_says_why_the_plan_sits_where_it_does(self) -> None:
+        """The engine's own factors survive the pruning."""
+        facts = [_facts("p1")]
+        assert "Priority" in rank_plans(facts, {}, [])[0].reason
+
+    def test_it_stays_one_readable_line(self) -> None:
+        facts = [_facts("blocked"), _facts("b1"), _facts("b2")]
+        graph = {"blocked": ["b1", "b2"], "b1": [], "b2": []}
+        ranked = {r.plan_id: r for r in rank_plans(facts, graph, [])}
+        reason = ranked["blocked"].reason
+        assert "\n" not in reason
+        assert len(reason) < 400
 
 
 class TestSignals:

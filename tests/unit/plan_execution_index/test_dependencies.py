@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 from mahavishnu.plan_execution_index.dependencies import (
     BlockerState,
     BlockerTarget,
+    Corpus,
     blocking_plans,
     build_dependency_graph,
     corpus_from_records,
@@ -24,6 +25,8 @@ from mahavishnu.plan_execution_index.dependencies import (
 from mahavishnu.plan_execution_index.facts import PlanFacts
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from mahavishnu.plan_index.types import PlanRecordDict
 
 REPO = "mahavishnu"
@@ -227,6 +230,104 @@ class TestResolveBlocker:
             "crackerjack/docs/plans/b.md", repo="crackerjack", corpus=corpus
         )
         assert result.plan_id == "id-b"
+
+
+class TestTheDanglingReference:
+    """A target that names no document is judged against the disk.
+
+    A dangling reference and a superseded plan look identical in the
+    corpus, and they need opposite handling. A typo is a defect to
+    escalate -- the design says so -- and a superseded plan must not
+    demote its dependents. Reporting one as the other tells a reader a
+    deletion happened when a typo did.
+    """
+
+    def _corpus_with_root(
+        self,
+        tmp_path: Path,
+        *,
+        records: list[PlanRecordDict] | None = None,
+    ) -> Corpus:
+        """A corpus whose repo root is ``tmp_path``."""
+        (tmp_path / "docs" / "plans").mkdir(parents=True, exist_ok=True)
+        return corpus_from_records(
+            {REPO: records if records is not None else [_record("docs/plans/a.md")]},
+            roots={REPO: tmp_path},
+        )
+
+    def test_a_typo_in_a_plan_path_is_broken(self, tmp_path: Path) -> None:
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("docs/plans/typo.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.BROKEN
+        assert "dangling" in result.detail
+
+    def test_a_typo_in_a_spec_path_is_broken(self, tmp_path: Path) -> None:
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("docs/specs/typo.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.BROKEN
+
+    def test_an_archived_target_is_missing(self, tmp_path: Path) -> None:
+        """A superseded plan was MOVED, so the document is still there."""
+        archive = tmp_path / "docs" / "plans" / ".archive"
+        archive.mkdir(parents=True)
+        (archive / "old.md").write_text("x", encoding="utf-8")
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("docs/plans/old.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_target_that_exists_at_its_path_is_missing(self, tmp_path: Path) -> None:
+        """It exists; the index simply did not read it."""
+        corpus = self._corpus_with_root(tmp_path)
+        (tmp_path / "docs" / "plans" / "unread.md").write_text("x", encoding="utf-8")
+        result = resolve_blocker("docs/plans/unread.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_target_outside_the_plan_stores_is_missing(self, tmp_path: Path) -> None:
+        """An ADR is not a plan document, and its absence means nothing."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("docs/adr/013-boundary.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_target_in_another_repo_is_missing(self, tmp_path: Path) -> None:
+        """This module cannot see another repository's disk."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("akosha/docs/plans/typo.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_corpus_without_roots_cannot_judge_the_disk(self) -> None:
+        """No roots means no disk, and the safe reading is MISSING."""
+        corpus = corpus_from_records({REPO: [_record("docs/plans/a.md")]})
+        result = resolve_blocker("docs/plans/typo.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_repo_with_no_known_root_cannot_judge_the_disk(
+        self, tmp_path: Path
+    ) -> None:
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("docs/plans/typo.md", repo="akosha", corpus=corpus)
+        assert result.state is BlockerState.MISSING
+
+    def test_a_broken_target_creates_no_edge(self, tmp_path: Path) -> None:
+        """A defect is reported, not silently waited on."""
+        corpus = self._corpus_with_root(tmp_path)
+        facts = [_facts("p1", ("docs/plans/typo.md",)), _facts("id-a")]
+        resolutions = {
+            "p1": [
+                resolve_blocker("docs/plans/typo.md", repo=REPO, corpus=corpus),
+            ]
+        }
+        assert build_dependency_graph(facts, resolutions) == {"p1": [], "id-a": []}
+
+    def test_a_target_that_climbs_out_of_the_repository_is_broken(
+        self, tmp_path: Path
+    ) -> None:
+        """A document outside the repository is not this index's business."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker(
+            "docs/plans/../../etc/passwd", repo=REPO, corpus=corpus
+        )
+        assert result.state is BlockerState.BROKEN
+        assert "repo-relative" in result.detail
 
 
 class TestCorpusFromRecords:

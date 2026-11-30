@@ -18,6 +18,15 @@ thrown away when it was merely done.
 **The index is advisory.** Every recommendation carries
 ``do_not_auto_route=True``, and the confidence basis is ``RULE`` for
 every one of them. The index recommends a surface; it never routes.
+
+**The confidence is computed, not measured.** It is the probability
+that the recommendation is *actionable*, and it is assembled from two
+gates -- the surface gate and the blocker gate -- by
+:func:`~mahavishnu.plan_execution_index.ranking.confidence_for`. This
+module applies the surface gate, because it is the layer that resolves
+the surface; the ranker applies the blocker gate. A plan that waits on
+work which has not shipped, or a plan whose surface the index could not
+name, does not publish ``1.00``.
 """
 
 from __future__ import annotations
@@ -28,11 +37,12 @@ from typing import TYPE_CHECKING, Final
 
 from mahavishnu.plan_execution_index.bundles import detect_bundles
 from mahavishnu.plan_execution_index.dependencies import (
+    BlockerState,
     BlockerTarget,
     build_dependency_graph,
     resolve_blocker,
 )
-from mahavishnu.plan_execution_index.ranking import rank_plans
+from mahavishnu.plan_execution_index.ranking import confidence_for, rank_plans
 from mahavishnu.plan_execution_index.scope import normalize_status
 from mahavishnu.plan_execution_index.surfaces import recommend_surface
 
@@ -50,11 +60,9 @@ __all__ = [
 ]
 
 
-#: The confidence a recommendation falls to when its surface is not
-#: confident. The drop is recorded as a signal, never applied silently.
-_UNCONFIDENT_SURFACE_CONFIDENCE: Final[float] = 0.5
-
-#: The signal that records the drop.
+#: The signal that records a surface the index could not name. The
+#: confidence drop it causes is never silent: the signal names it, and
+#: the rendered Confidence cell says why in words.
 _UNCONFIDENT_SURFACE_SIGNAL: Final[str] = "surface_unconfident"
 
 
@@ -118,12 +126,21 @@ def build_index(
         )
         for plan_id, resolutions_for_plan in resolutions.items()
     }
+    pending_counts = {
+        plan_id: sum(
+            1
+            for resolution in resolutions_for_plan
+            if resolution.state is BlockerState.PENDING
+        )
+        for plan_id, resolutions_for_plan in resolutions.items()
+    }
     plans = tuple(
         _attach_surface(
             recommendation,
             by_id.get(recommendation.plan_id),
             catalog,
             blocker_signals.get(recommendation.plan_id, ()),
+            pending_counts.get(recommendation.plan_id, 0),
         )
         for recommendation in ranked
     )
@@ -157,6 +174,7 @@ def _attach_surface(
     fact: PlanFacts | None,
     catalog: SurfaceCatalog,
     blocker_signals: tuple[str, ...] = (),
+    pending_blockers: int = 0,
 ) -> PlanRecommendation:
     """Give the recommendation its surface, and record what that cost.
 
@@ -165,9 +183,20 @@ def _attach_surface(
     with the fact it came from. A recommendation whose fact is missing
     keeps no surface: there is nothing to recommend a surface *for*.
 
-    The surface's confidence can lower the recommendation's. The drop is
-    never silent: it is written into the signals, so a reader can see
-    that the surface was a guess.
+    The surface's **detail** and **reason** travel with the
+    recommendation, because they are the two halves of the answer: the
+    detail names the concrete pool type or skill, and the reason says
+    why that surface was chosen. A surface that names nothing still
+    has a reason, and that reason is the only thing the reader has --
+    so it is carried too, and the renderer shows it in place of the
+    missing detail.
+
+    The confidence is recomputed here, with both of its gates: the
+    blocker gate and the surface gate. The ranker applied the blocker
+    gate alone, because it has no surface; the index builder is the
+    layer that resolves the surface, so it is the layer that applies
+    the surface gate. The drop is never silent: it is written into the
+    signals, and the rendered Confidence cell says why in words.
 
     The blocker signals ride along for the same reason. A blocker that
     has shipped and a blocker that no longer exists both leave the plan
@@ -180,18 +209,20 @@ def _attach_surface(
 
     surface = recommend_surface(fact, catalog)
 
-    confidence = recommendation.confidence
     signals = list(recommendation.signals)
     signals.extend(blocker_signals)
-    if surface.confident:
-        confidence = min(confidence, 1.0)
-    else:
-        confidence = min(confidence, _UNCONFIDENT_SURFACE_CONFIDENCE)
+    if not surface.confident:
         signals.append(_UNCONFIDENT_SURFACE_SIGNAL)
 
     return replace(
         recommendation,
         execution_surface=surface.surface.value,
-        confidence=confidence,
+        surface_detail=surface.detail,
+        surface_reason=surface.reason,
+        confidence=confidence_for(
+            pending_blockers=pending_blockers,
+            surface_named=surface.confident,
+        ),
+        pending_blockers=pending_blockers,
         signals=tuple(sorted(signals)),
     )

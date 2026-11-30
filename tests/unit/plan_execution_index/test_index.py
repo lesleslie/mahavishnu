@@ -8,15 +8,20 @@ gives the same output.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from mahavishnu.plan_execution_index.dependencies import (
     BlockerTarget,
     corpus_from_records,
 )
 from mahavishnu.plan_execution_index.facts import facts_from_record
-from mahavishnu.plan_execution_index.index import build_index
+from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
 from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from mahavishnu.plan_index.types import PlanRecordDict
 
 
 def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
@@ -26,7 +31,10 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
         "title": f"Plan {plan_id}",
         "status": "active",
         "role": "implementation",
-        "topic": "t",
+        # The topic names a live catalog entry, so the surface resolves
+        # and the confidence is the rules' own. A topic that names
+        # nothing is a different case, and it has its own test.
+        "topic": "local",
         "date": "2026-11-23",
         "last_reviewed": "2026-11-23",
         "blocks_on": [],
@@ -216,6 +224,20 @@ class TestSurfaceConfidence:
         assert plan.confidence == 1.0
         assert "surface_unconfident" not in plan.signals
 
+    def test_a_topic_that_names_no_entry_is_not_confident(self) -> None:
+        """The topic is what names the surface.
+
+        A topic that names nothing in the catalogue cannot produce a
+        confident recommendation, and the index says so rather than
+        naming an arbitrary entry.
+        """
+        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
+        index = build_index(facts, catalog=_CATALOG)
+        plan = index.plans[0]
+        assert plan.confidence < 1.0
+        assert plan.surface_detail == ""
+        assert "surface_unconfident" in plan.signals
+
     def test_the_surface_is_the_surface_s_own_value(self) -> None:
         """A string, because the recommendation types it as one."""
         facts = [facts_from_record(_record("p1"), "")]
@@ -228,6 +250,94 @@ class TestSurfaceConfidence:
         ]
         index = build_index(facts, catalog=_CATALOG)
         assert index.plans[0].execution_surface == "skill"
+
+
+class TestTheSurfaceReachesTheReader:
+    """The surface's detail and reason travel with the recommendation.
+
+    Without them the document says "pool" and the reader has to
+    re-derive the recommendation by hand -- and when the surface names
+    nothing, the document says nothing at all about why.
+    """
+
+    def test_the_named_surface_travels_with_the_recommendation(self) -> None:
+        facts = [facts_from_record(_record("p1"), "")]
+        index = build_index(facts, catalog=_CATALOG)
+        plan = index.plans[0]
+        assert plan.surface_detail == "local"
+        assert plan.surface_reason
+
+    def test_the_reason_travels_even_when_no_entry_is_named(self) -> None:
+        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
+        index = build_index(facts, catalog=_CATALOG)
+        plan = index.plans[0]
+        assert plan.surface_detail == ""
+        assert "no live pool entry matches" in plan.surface_reason
+
+    def test_the_detail_is_the_concrete_entry_the_surface_named(self) -> None:
+        facts = [facts_from_record(_record("p1"), "")]
+        index = build_index(facts, catalog=_CATALOG)
+        assert index.plans[0].surface_detail == "local"
+
+
+class TestConfidenceIsActionability:
+    """Confidence is the probability that the recommendation is usable.
+
+    Not a quality score of the plan -- so a plan nobody can start does
+    not publish a full-confidence recommendation.
+    """
+
+    def _blocked_index(self) -> ExecutionIndex:
+        """An index whose plan waits on a plan that has not shipped."""
+        dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
+        blocker = _record("blocker")
+        facts = [
+            facts_from_record(dependent, ""),
+            facts_from_record(blocker, ""),
+        ]
+        corpus = corpus_from_records(
+            cast(
+                "Mapping[str, Sequence[PlanRecordDict]]",
+                {"mahavishnu": [dependent, blocker]},
+            )
+        )
+        return build_index(facts, catalog=_CATALOG, corpus=corpus)
+
+    def test_a_plan_with_a_pending_blocker_does_not_publish_one(self) -> None:
+        """The minimum: a blocked plan is not an actionable plan."""
+        index = self._blocked_index()
+        dependent = next(p for p in index.plans if p.plan_id == "dependent")
+        assert dependent.pending_blockers == 1
+        assert dependent.confidence < 1.0
+
+    def test_the_blocker_counts_towards_the_confidence(self) -> None:
+        index = self._blocked_index()
+        dependent = next(p for p in index.plans if p.plan_id == "dependent")
+        blocker = next(p for p in index.plans if p.plan_id == "blocker")
+        assert dependent.confidence < blocker.confidence
+
+    def test_the_reason_says_the_plan_is_blocked(self) -> None:
+        index = self._blocked_index()
+        dependent = next(p for p in index.plans if p.plan_id == "dependent")
+        assert "blocked by 1 pending plan" in dependent.reason
+        assert "Plan blocker" in dependent.reason
+
+    def test_the_reason_never_claims_a_blocker_probability(self) -> None:
+        """The constant was not a measurement, and it was the wrong factor.
+
+        The engine was given no predictions, so "Blocker probability:
+        0%" was a hard-coded zero -- and it described the probability
+        that the plan blocks OTHERS, not the plan's own blockers.
+        """
+        index = self._blocked_index()
+        for plan in index.plans:
+            assert "Blocker probability" not in plan.reason
+
+    def test_the_reason_never_claims_a_duration(self) -> None:
+        """The engine's duration default was a constant too."""
+        index = self._blocked_index()
+        for plan in index.plans:
+            assert "Estimated:" not in plan.reason
 
 
 class TestAdvisoryOnly:

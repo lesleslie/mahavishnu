@@ -18,6 +18,17 @@ scope for the ranking, but it is still in the corpus: "not ranked" is not
 would tell a reader the plan was thrown away when it was merely finished,
 and would un-block its dependents for the wrong reason.
 
+**A target that names no document is judged against the disk.** A
+target that names a plan or spec document of the referring repo, and
+that exists nowhere in that repo -- neither at its path nor as an
+archived copy -- is a DANGLING REFERENCE (BROKEN), which the design
+says to escalate as a defect. It is not MISSING: MISSING means
+"superseded", and a superseded plan is still a document, sitting in an
+archive directory. A target that names anything outside the plan and
+spec stores stays MISSING, because the index never claimed to cover
+those and their absence means nothing. The judgement needs the
+repository roots, so the roots travel with the corpus (:class:`Corpus`).
+
 **The graph is closed over the ranked set.** An edge is created only when
 the blocker is itself a ranked plan. A blocker outside the ranked set is
 still reported -- its resolution carries it -- so the index can say what a
@@ -38,6 +49,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Final
 
 from mahavishnu.plan_execution_index.scope import normalize_status
@@ -52,6 +64,7 @@ __all__ = [
     "BlockerResolution",
     "BlockerState",
     "BlockerTarget",
+    "Corpus",
     "blocking_plans",
     "build_dependency_graph",
     "corpus_from_records",
@@ -69,7 +82,9 @@ class BlockerState(StrEnum):
         we cannot prove it shipped, so it blocks.
     MISSING -- the target does not exist. Superseded, archived or never
         indexed; it blocks nothing.
-    BROKEN -- the target is unreadable or malformed. Escalate.
+    BROKEN -- the target is unreadable or malformed, or it names a plan
+        or spec document that exists NOWHERE -- a typo or a dangling
+        reference. Escalate.
     EXTERNAL -- ``ext:<id>``, or a path that is not a plan document.
         Normal; it blocks nothing.
     """
@@ -110,16 +125,51 @@ class BlockerResolution:
     plan_id: str | None = None
 
 
+class Corpus(dict[str, BlockerTarget]):
+    """The documents the index read, keyed by ``<repo>/<path>``.
+
+    A mapping, plus the repository ROOTS the documents were read from.
+    The roots are what let a target that names no document be judged: in
+    the mapping alone, a dangling reference and a superseded document
+    look exactly the same, and the index has to pick one reading.
+
+    A plain ``dict`` is a valid corpus too. It simply carries no roots,
+    and the module cannot see the disk without them -- see
+    :func:`resolve_blocker`.
+    """
+
+    __slots__ = ("roots",)
+
+    def __init__(
+        self,
+        entries: Mapping[str, BlockerTarget] | None = None,
+        *,
+        roots: Mapping[str, Path] | None = None,
+    ) -> None:
+        super().__init__(entries or {})
+        self.roots: dict[str, Path] = dict(roots or {})
+
+
 # The prefix that names a target outside the corpus entirely.
 _EXTERNAL_PREFIX: Final[str] = "ext:"
 
 # The statuses that mean the target has shipped and blocks nothing.
 _SHIPPED_STATUSES: Final[frozenset[str]] = frozenset({"shipped", "complete"})
 
+# The stores that hold plan and spec documents. A ``blocks_on`` target
+# under one of them names a document the index was in a position to
+# read, so its absence means something. A target anywhere else -- an
+# ADR, a decision, a document in another repository -- names a
+# document the index never claimed to cover, so its absence means
+# nothing and it stays MISSING.
+_PLAN_STORES: Final[tuple[str, ...]] = ("docs/plans/", "docs/specs/")
+
 
 def corpus_from_records(
     records_by_repo: Mapping[str, Sequence[PlanRecordDict]],
-) -> dict[str, BlockerTarget]:
+    *,
+    roots: Mapping[str, Path] | None = None,
+) -> Corpus:
     """Key every plan and spec document the index read by ``<repo>/<path>``.
 
     ``records_by_repo`` maps a repo NAME -- the ecosystem manifest's name,
@@ -135,6 +185,13 @@ def corpus_from_records(
     A record whose status cannot be resolved into the lifecycle
     vocabulary is carried with ``status=None``: the document exists, but
     nothing can prove it shipped, so it blocks.
+
+    ``roots`` maps each repo name to the directory its documents were
+    read from. It is what lets the resolver tell a dangling reference
+    from a superseded document: a target that names no document in the
+    corpus is judged against the disk. A caller that cannot supply the
+    roots gets a corpus that answers "not in the corpus" and nothing
+    more.
     """
     corpus: dict[str, BlockerTarget] = {}
     for repo, records in records_by_repo.items():
@@ -150,7 +207,7 @@ def corpus_from_records(
                 status=status,
                 plan_id=_as_optional_str(record.get("plan_id")),
             )
-    return corpus
+    return Corpus(corpus, roots=roots)
 
 
 def resolve_blocker(
@@ -170,6 +227,27 @@ def resolve_blocker(
     another repo resolves there. The lookup is local first, then qualified,
     so no ambiguity error is needed.
 
+    **A target that names no document is judged against the disk.** The
+    rule, in one sentence: a target that names a plan or spec document
+    of the referring repo, and that exists NOWHERE in that repo --
+    neither at its path nor as an archived copy -- is a DANGLING
+    REFERENCE (BROKEN), and a target that names anything else stays
+    MISSING.
+
+    The two readings need opposite handling. A superseded plan is still
+    a document: it was moved into an archive directory, so the file is on
+    disk under another path even though the path a dependent still names
+    is gone, and the index says "absent, archived, or not indexed". A
+    typo names nothing at all, and the design says to escalate it as a
+    defect. Reporting a typo as "superseded" tells the reader a deletion
+    happened when a typo did.
+
+    The judgement needs the disk, so it needs the repository roots, and
+    the roots travel with the corpus (see :class:`Corpus`). A corpus
+    without them cannot answer it, and the target stays MISSING -- the
+    safe direction: a missing blocker does not demote a dependent, and
+    the trace in the signals still records it.
+
     This is the ONE place a target path becomes a plan id. The result
     carries the id, so no consumer ever compares a path to an id.
     """
@@ -177,7 +255,7 @@ def resolve_blocker(
         return BlockerResolution(target, BlockerState.BROKEN, "empty target")
     if target.startswith(_EXTERNAL_PREFIX):
         return BlockerResolution(target, BlockerState.EXTERNAL, "external identifier")
-    if target.startswith("/") or _has_whitespace(target):
+    if target.startswith("/") or _has_whitespace(target) or _escapes_root(target):
         return BlockerResolution(
             target,
             BlockerState.BROKEN,
@@ -189,6 +267,13 @@ def resolve_blocker(
         # The target may already be qualified as "<repo>/<path>".
         entry = corpus.get(target)
     if entry is None:
+        if _is_dangling(target, repo, corpus):
+            return BlockerResolution(
+                target,
+                BlockerState.BROKEN,
+                "target names a plan or spec document that exists nowhere — "
+                "a dangling reference, not a superseded plan",
+            )
         return BlockerResolution(
             target,
             BlockerState.MISSING,
@@ -224,6 +309,72 @@ def resolve_blocker(
         f"target status is {entry.status!r}: not shipped, so it blocks",
         entry.plan_id,
     )
+
+
+def _is_dangling(
+    target: str,
+    repo: str,
+    corpus: Mapping[str, BlockerTarget],
+) -> bool:
+    """Whether the target is a reference to a document that is not there.
+
+    The target must name a plan or spec document of the referring repo,
+    and the referring repo's root must be known, and the document must
+    exist nowhere in that repo. Anything else is not judged here: a
+    repo-qualified target names a document in ANOTHER repository, whose
+    disk this module cannot see, and a target outside the plan and spec
+    stores names a document the index never claimed to cover.
+    """
+    if not _names_plan_document(target):
+        return False
+    roots = corpus.roots if isinstance(corpus, Corpus) else {}
+    root = roots.get(repo)
+    if root is None:
+        return False
+    return not _document_exists(root, target)
+
+
+def _names_plan_document(target: str) -> bool:
+    """Whether the target names a plan or spec document of its own repo.
+
+    The stores are matched as a PREFIX of the target, so a repo
+    qualified target -- ``akosha/docs/plans/x.md`` -- does not match:
+    it names a document in another repository.
+    """
+    return any(target.startswith(store) for store in _PLAN_STORES)
+
+
+def _document_exists(root: Path, path: str) -> bool:
+    """Whether the document exists in the repo -- at its path or archived.
+
+    A superseded plan was moved into an archive directory, so the path a
+    dependent still names is gone while the document is not. The archive
+    is searched by FILE NAME, because the name is what survives the
+    move.
+
+    The path is resolved and required to stay inside the root: a
+    repository path that reaches outside the repository is not this
+    index's business, and the lookup must not become a way to read one.
+    """
+    try:
+        base = root.resolve()
+        resolved = (base / path).resolve()
+        resolved.relative_to(base)
+    except OSError, ValueError:
+        # Outside the repository, or the path cannot be resolved.
+        return False
+    if resolved.is_file():
+        return True
+    name = PurePosixPath(path).name
+    if not name:
+        return False
+    for store in _PLAN_STORES:
+        store_root = root / store.rstrip("/")
+        if not store_root.is_dir():
+            continue
+        if any(candidate.is_file() for candidate in store_root.rglob(name)):
+            return True
+    return False
 
 
 def build_dependency_graph(
@@ -276,6 +427,15 @@ def blocking_plans(graph: Mapping[str, list[str]]) -> dict[str, list[str]]:
 def _has_whitespace(text: str) -> bool:
     """Whether the text holds whitespace -- a path is one token."""
     return any(character.isspace() for character in text)
+
+
+def _escapes_root(text: str) -> bool:
+    """Whether the path climbs out of the repository it names.
+
+    A path that reaches outside the repository is not repo-relative, and
+    a document outside the repository is not this index's business.
+    """
+    return ".." in PurePosixPath(text).parts
 
 
 def _as_optional_str(value: object) -> str | None:

@@ -15,7 +15,12 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
+
+if TYPE_CHECKING:
+    import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
@@ -35,9 +40,20 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 def _checkout_named(directory_name: str, parent: Path) -> Path:
     """A copy of the repository's corpus, under a chosen directory name.
 
-    Only the corpus and the package metadata are copied: the generator
-    reads the corpus from the repository root it is given, and takes the
+    The corpus and the package metadata are copied: the generator reads
+    the corpus from the repository root it is given, and takes the
     repository's name from its ``pyproject.toml``.
+
+    The repository's **skills** are copied too, because the index names
+    them: the surface catalogue is read from the repository's own
+    ``.claude/skills``, so a checkout without them renders a different
+    document -- and the difference would have nothing to do with the
+    checkout's name.
+
+    The copy is a **git repository with its files staged**, because the
+    corpus is what git tracks. An untracked file is not in the corpus,
+    so a checkout whose files were never added would rank nothing at
+    all.
 
     The copy carries the same **git remote**, because the plan ids are
     scoped by it: without one, the ids fall back to a local hash and
@@ -50,6 +66,9 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
     for corpus_dir in ("plans", "specs"):
         shutil.copytree(REPO_ROOT / "docs" / corpus_dir, checkout / "docs" / corpus_dir)
     shutil.copyfile(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
+    skills = REPO_ROOT / ".claude" / "skills"
+    if skills.is_dir():
+        shutil.copytree(skills, checkout / ".claude" / "skills")
     remote = subprocess.run(
         ["git", "remote", "get-url", "origin"],
         cwd=REPO_ROOT,
@@ -57,11 +76,12 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
         text=True,
         check=False,
     ).stdout.strip()
+    subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
     if remote:
-        subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
         subprocess.run(
             ["git", "remote", "add", "origin", remote], cwd=checkout, check=True
         )
+    subprocess.run(["git", "add", "-A"], cwd=checkout, check=True)
     return checkout
 
 
@@ -208,9 +228,35 @@ class TestTheFleetView:
         assert "EXECUTION_INDEX.md" in output
         assert "fleet" in output.lower()
 
+    def test_the_refusal_comes_before_the_manifest_is_read(self, tmp_path: Path) -> None:
+        """The refusal is the message the operator needs to read.
+
+        The manifest is gitignored, so a clean clone has none. Reading
+        it first would report "no repositories found" instead of the
+        refusal -- which names the path the operator should write to.
+        """
+        result = _run(
+            "--all-repos",
+            "--out",
+            str(TRACKED),
+            "--manifest",
+            str(tmp_path / "absent.yaml"),
+        )
+        assert result.returncode == 2
+        assert "fleet" in result.stderr.lower()
+        assert "no repositories found" not in result.stderr
+
     def test_the_fleet_view_writes_where_it_is_asked(self, tmp_path: Path) -> None:
+        """A named subset of the manifest, written where the operator asks.
+
+        The subset is named rather than "every repository" so that the
+        test does not depend on every sibling repository's corpus being
+        clean -- one unreadable document in one sibling fails the whole
+        fleet view, which is the strict behaviour, but it is not this
+        test's subject.
+        """
         out = tmp_path / "fleet.md"
-        result = _run("--all-repos", "--out", str(out))
+        result = _run("--repos", "mahavishnu", "--out", str(out))
         assert result.returncode == 0, result.stdout + result.stderr
         assert out.is_file()
         assert out.read_text(encoding="utf-8").startswith("---\n")
@@ -219,6 +265,212 @@ class TestTheFleetView:
         result = _run("--repos", "no-such-repository", "--out", "/tmp/never.md")
         assert result.returncode == 2
         assert "no-such-repository" in result.stdout + result.stderr
+
+    def test_a_repository_named_two_things_is_misconfigured(
+        self, tmp_path: Path
+    ) -> None:
+        """The corpus namespace has to be the same in both places.
+
+        The manifest's name is the namespace the fleet view keys the
+        corpus by, and the ``pyproject.toml`` name is the namespace the
+        single-repository view keys it by. If the two disagree then one
+        repository has two names, and a cross-repository target
+        resolves against one of them -- so the fleet view and the
+        tracked view would disagree about the same corpus. The
+        disagreement is loud rather than a coin toss.
+        """
+        repo = tmp_path / "fake-repo"
+        repo.mkdir()
+        (repo / "pyproject.toml").write_text(
+            '[project]\nname = "a-different-name"\n', encoding="utf-8"
+        )
+        manifest = tmp_path / "ecosystem.yaml"
+        manifest.write_text(
+            "repos:\n"
+            "- name: fake-repo\n"
+            f"  path: {repo}\n",
+            encoding="utf-8",
+        )
+        result = _run(
+            "--repos",
+            "fake-repo",
+            "--out",
+            str(tmp_path / "out.md"),
+            "--manifest",
+            str(manifest),
+        )
+        assert result.returncode == 2
+        assert "a-different-name" in result.stdout + result.stderr
+        assert "fake-repo" in result.stdout + result.stderr
+
+
+class TestTheCorpusIsStrict:
+    """A document the index cannot read is a loud failure.
+
+    The audit's finding was that a plan with no frontmatter, or with
+    the unfilled ``status: <built|wired|adopted>`` placeholder, was
+    dropped silently: the ranking was smaller and nothing said so. The
+    scope layer's ``scope_or_raise`` is the strict form, and the
+    generator has to honour it.
+    """
+
+    def _record(self, **overrides: Any) -> dict[str, Any]:
+        base: dict[str, Any] = {
+            "plan_id": "d" * 32,
+            "path": "docs/plans/broken.md",
+            "title": "Broken",
+            "status": "active",
+            "role": "implementation",
+            "kind": "plan",
+            "topic": "t",
+            "date": "2026-11-23",
+            "last_reviewed": "2026-11-23",
+            "blocks_on": [],
+            "sha": "0" * 40,
+            "repo": "mahavishnu",
+            "updated_at_ms": 0,
+            "requirements": [],
+            "related_plans": [],
+        }
+        base.update(overrides)
+        return base
+
+    def test_an_unmapped_status_makes_the_generator_exit_two(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Exit 2 -- the script's "misconfigured" code -- and it names the
+        document, so the operator knows what to fix.
+        """
+        monkeypatch.setattr(
+            generator,
+            "_records",
+            lambda root: [self._record(status="<built|wired|adopted>")],
+        )
+        out = tmp_path / "out.md"
+        assert generator.main(["--out", str(out)]) == 2
+        assert "broken.md" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_a_document_with_no_status_at_all_is_also_a_failure(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setattr(
+            generator,
+            "_records",
+            lambda root: [self._record(status="")],
+        )
+        out = tmp_path / "out.md"
+        assert generator.main(["--out", str(out)]) == 2
+        assert "broken.md" in capsys.readouterr().err
+
+
+class TestTheCorpusCarriesItsRoots:
+    """The resolver needs the disk to tell a typo from a superseded plan.
+
+    A dangling ``blocks_on`` that names a plan document of the same
+    repository -- and that exists nowhere, not even as an archived copy
+    -- is a BROKEN reference, a defect to escalate. Without the
+    repository roots the corpus cannot answer, and the reference reads
+    MISSING: "superseded", which un-blocks the dependent for the wrong
+    reason.
+    """
+
+    def test_a_dangling_reference_reads_broken_not_missing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        repo_root = tmp_path / "repo"
+        (repo_root / "docs" / "plans").mkdir(parents=True)
+        record = {
+            "plan_id": "d" * 32,
+            "path": "docs/plans/p1.md",
+            "title": "P1",
+            "status": "active",
+            "role": "implementation",
+            "kind": "plan",
+            "topic": "t",
+            "date": "2026-11-23",
+            "last_reviewed": "2026-11-23",
+            "blocks_on": ["docs/plans/typo.md"],
+            "sha": "0" * 40,
+            "repo": "mahavishnu",
+            "updated_at_ms": 0,
+            "requirements": [],
+            "related_plans": [],
+        }
+        monkeypatch.setattr(generator, "_records", lambda root: [record])
+        monkeypatch.setattr(
+            generator,
+            "build_surface_catalog",
+            lambda project_root=None: SurfaceCatalog(
+                pools=(),
+                engines=(),
+                skills=(),
+                agents=(),
+                tools=(),
+            ),
+        )
+        out = tmp_path / "out.md"
+        code = generator.main(
+            ["--out", str(out), "--repo-root", str(repo_root)],
+        )
+        assert code == 0
+        rendered = out.read_text(encoding="utf-8")
+        assert "blocker:broken:docs/plans/typo.md" in rendered
+        assert "blocker:missing:docs/plans/typo.md" not in rendered
+
+
+class TestTheCorpusIsWhatGitTracks:
+    """An untracked local draft must not enter the tracked document.
+
+    The document is tracked, so a document that depends on which drafts
+    happen to be sitting in someone's working tree is a document that
+    differs per machine -- and ``--check`` would report staleness that
+    no corpus change caused.
+    """
+
+    def test_an_untracked_draft_does_not_enter_the_document(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        repo_root = tmp_path / "repo"
+        (repo_root / "docs" / "plans").mkdir(parents=True)
+        _write_plan(repo_root / "docs" / "plans" / "tracked.md", "Tracked")
+        subprocess.run(["git", "init", "-q"], cwd=repo_root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=repo_root, check=True)
+        _write_plan(repo_root / "docs" / "plans" / "draft.md", "Draft")
+
+        out = tmp_path / "out.md"
+        result = _run("--out", str(out), "--repo-root", str(repo_root))
+        assert result.returncode == 0, result.stdout + result.stderr
+        rendered = out.read_text(encoding="utf-8")
+        assert "Tracked" in rendered
+        assert "Draft" not in rendered
+
+
+def _write_plan(path: Path, title: str) -> None:
+    """A minimal, in-scope plan document."""
+    path.write_text(
+        "---\n"
+        "status: active\n"
+        "role: implementation\n"
+        "kind: plan\n"
+        "date: 2026-11-23\n"
+        "last_reviewed: 2026-11-23\n"
+        "topic: t\n"
+        f'title: "{title}"\n'
+        "---\n"
+        "\n"
+        f"# {title}\n",
+        encoding="utf-8",
+    )
 
 
 def _normalize_dates(text: str) -> str:

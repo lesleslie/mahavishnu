@@ -23,12 +23,21 @@ The signals, and their confidence contributions:
 A bundle's confidence is the **highest** contribution among its reasons,
 not their sum: three independent reasons do not make a bundle certain,
 they make it well-attested.
+
+**A bundle is identified by what it shares.** The bundle id is a hash
+of the shared signals -- the dependency, the repository, the related
+plan -- and not of the member set. A bundle's membership may
+legitimately change (a third plan waiting on the same dependency
+belongs in the same piece of work), and an id built from the members
+renamed the bundle when that happened, churning every row that
+carried it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import re
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from mahavishnu.plan_execution_index.facts import Provenance
@@ -42,6 +51,7 @@ __all__ = [
     "Bundle",
     "SharedReason",
     "detect_bundles",
+    "implementation_repos",
 ]
 
 
@@ -73,6 +83,25 @@ _SIGNAL_ORDER: Final[tuple[str, ...]] = (
     "shared_implementation_repo",
 )
 
+#: A repository slug: lowercase ASCII letters and digits joined by
+#: single hyphens -- the fleet's own naming convention
+#: (``mahavishnu``, ``mcp-common``, ``session-buddy``).
+#:
+#: A value that is not a slug is not a repository name. The corpus
+#: carries a few such values: ``NotRequired[str]`` copied out of a
+#: schema block, and the deliberate placeholder ``private-product``
+#: (see ``docs/plans/2026-11-23-private-product-doc-relocation.md``,
+#: which says in so many words that it is "not a repository name").
+#: Treating one as a repository puts a nonsense key into the bundle
+#: reasons -- "sharing a sibling implementation repo: NotRequired[str]"
+#: -- and makes the sibling rule compare against nonsense.
+#:
+#: The rule is SYNTACTIC on purpose. The fleet's roster lives in
+#: ``settings/ecosystem.yaml``, which is gitignored, and a roster check
+#: would make the tracked index depend on which clones the machine
+#: happens to have.
+_REPO_SLUG_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
 
 @dataclass(frozen=True, slots=True)
 class SharedReason:
@@ -92,9 +121,10 @@ class SharedReason:
 class Bundle:
     """A group of plans that should be implemented together.
 
-    ``plans`` holds plan ids, never paths. ``bundle_id`` is derived from
-    the members, so the same group of plans always carries the same id
-    across runs.
+    ``plans`` holds plan ids, never paths. ``bundle_id`` is derived
+    from what the members SHARE, not from the members themselves, so
+    the id survives a change of membership: a third plan that waits on
+    the same dependency joins the bundle and the bundle keeps its id.
     """
 
     bundle_id: str
@@ -111,11 +141,18 @@ class _Signal(NamedTuple):
     mapping a rendered phrase back to a key: that round-trip raises on a
     phrase nobody wrote, and it breaks the moment two signals are given
     the same wording.
+
+    ``shared`` names WHAT the members share -- the dependency they
+    both wait on, the repository they both implement into -- and it is
+    what the bundle's id is built from. A bundle is identified by the
+    thing its members share, not by its members: a bundle's membership
+    may legitimately change, and the identity has to survive that.
     """
 
     signal: str
     phrase: str
     confidence: float
+    shared: tuple[str, ...]
 
 
 def detect_bundles(
@@ -224,10 +261,18 @@ def _union_shared_implementation_repo(
     (``mahavishnu`` appears in five plans), so allowing it would merge
     unrelated work into one execution unit on the strength of the
     weakest signal there is.
+
+    The exclusion compares ONE repository name against the plan's own
+    repository, so it only works when ``implementation_repo`` names one
+    repository at a time. That is why the value is split on commas
+    first: a composite such as ``akosha, mahavishnu`` never equals
+    ``mahavishnu``, so before the split the plan's own repository rode
+    in inside the composite and was published as a "sibling" -- the
+    exact false claim the plan's own note D25 was written to close.
     """
     by_repo: dict[str, list[str]] = {}
     for fact in facts:
-        for repo in _implementation_repos(fact):
+        for repo in implementation_repos(fact):
             if repo == fact.repo:
                 # Not a sibling of this plan -- it is this plan's own
                 # repository.
@@ -278,6 +323,7 @@ def _signals_for(
                 "related_plans",
                 f"{_describe('related_plans')}: {', '.join(sorted(related))}",
                 _CONFIDENCE_BY_SIGNAL["related_plans"],
+                tuple(sorted(related)),
             )
         )
 
@@ -292,12 +338,13 @@ def _signals_for(
         if len(holders) >= 2:
             shared_blockers.add(blocker)
     if shared_targets or shared_blockers:
-        detail = ", ".join(sorted(shared_targets | shared_blockers))
+        shared = shared_targets | shared_blockers
         signals.append(
             _Signal(
                 "shared_blocks_on",
-                f"{_describe('shared_blocks_on')}: {detail}",
+                f"{_describe('shared_blocks_on')}: {', '.join(sorted(shared))}",
                 _CONFIDENCE_BY_SIGNAL["shared_blocks_on"],
+                tuple(sorted(shared)),
             )
         )
 
@@ -315,6 +362,7 @@ def _signals_for(
                     f"{', '.join(sorted(shared_repos))}"
                 ),
                 _CONFIDENCE_BY_SIGNAL["shared_implementation_repo"],
+                tuple(sorted(shared_repos)),
             )
         )
 
@@ -324,13 +372,14 @@ def _signals_for(
 def _build_bundle(members: Sequence[str], signals: list[_Signal]) -> Bundle:
     """Assemble one bundle from its members and the signals behind it."""
     plans = tuple(sorted(members))
+    unique = _dedupe_signals(signals)
     reasons = tuple(
         SharedReason(reason=signal.phrase, provenance=Provenance.VERIFIED)
-        for signal in _dedupe_signals(signals)
+        for signal in unique
     )
     confidence = max(signal.confidence for signal in signals)
     return Bundle(
-        bundle_id=_bundle_id(plans),
+        bundle_id=_bundle_id(unique),
         purpose=_describe_purpose(plans, reasons),
         plans=plans,
         shared_reasons=reasons,
@@ -351,13 +400,30 @@ def _dedupe_signals(signals: list[_Signal]) -> list[_Signal]:
     return unique
 
 
-def _bundle_id(plans: Sequence[str]) -> str:
-    """The bundle's id: a function of the sorted member set alone.
+def _bundle_id(signals: Sequence[_Signal]) -> str:
+    """The bundle's id: a function of what the bundle SHARES.
 
-    The same group gets the same id whatever order the signals were
-    discovered in, so a reader can compare two runs.
+    The id is a hash of the bundle's shared signals -- the dependency
+    two plans wait on, the repository they both implement into, the
+    plans they declare as related -- and NOT of its members.
+
+    A bundle's membership may legitimately change: a third plan that
+    waits on the same dependency belongs in the same piece of work.
+    The old membership hash renamed the bundle when that happened, and
+    every row carrying the id churned with it. The shared signals do
+    not change when a member joins through the same thing, so the id
+    survives it.
+
+    The shared signals are also what keeps the id UNIQUE: two
+    unrelated bundles may share the same KIND of signal, but they never
+    share the same target, the same repository or the same related
+    plan -- if they did, the union-find would have merged them into one
+    bundle.
     """
-    digest = hashlib.sha256("|".join(sorted(plans)).encode()).hexdigest()
+    keys = sorted(
+        f"{signal.signal}:{shared}" for signal in signals for shared in signal.shared
+    )
+    digest = hashlib.sha256("|".join(keys).encode()).hexdigest()
     return f"bundle-{digest[:12]}"
 
 
@@ -422,13 +488,39 @@ def _resolve_related(
     return qualified.get(f"{repo}/{target}")
 
 
-def _implementation_repos(fact: PlanFacts) -> tuple[str, ...]:
-    """The distinct repositories the plan's requirements name."""
+def implementation_repos(fact: PlanFacts) -> tuple[str, ...]:
+    """The distinct repositories the plan's requirements name.
+
+    ``implementation_repo`` may name SEVERAL repositories, comma
+    separated: a requirement implemented across the fleet is not owned
+    by any one of them. The corpus spells it that way -- nine
+    requirements carry ``oneiric, akosha, crackerjack, mcp-common,
+    mahavishnu, session-buddy`` and one carries ``crackerjack,
+    mahavishnu`` -- so the value is split on commas, each part is
+    stripped, empty parts are dropped, and the result is de-duplicated.
+
+    A part that is not a repository slug names NO repository; see
+    ``_REPO_SLUG_RE`` for the rule and for why it is syntactic.
+
+    This is the ONE implementation of the rule. It used to be
+    duplicated -- once here and once in ``surfaces.py`` -- and the two
+    copies had drifted into different behaviour, which is how a
+    70-character composite came to be counted as one repository and a
+    plan's own repository came to be published as a "sibling".
+
+    The result is sorted, so the same plan always yields the same
+    tuple.
+    """
     repos: set[str] = set()
     for requirement in fact.requirements:
-        repo = requirement.get("implementation_repo")
-        if isinstance(repo, str) and repo.strip():
-            repos.add(repo.strip())
+        raw = requirement.get("implementation_repo")
+        if not isinstance(raw, str):
+            continue
+        for part in raw.split(","):
+            slug = part.strip()
+            if not slug or not _REPO_SLUG_RE.fullmatch(slug):
+                continue
+            repos.add(slug)
     return tuple(sorted(repos))
 
 
@@ -458,7 +550,7 @@ def _by_implementation_repo(facts: list[PlanFacts]) -> dict[str, list[str]]:
     """
     out: dict[str, list[str]] = {}
     for fact in facts:
-        for repo in _implementation_repos(fact):
+        for repo in implementation_repos(fact):
             if repo == fact.repo:
                 continue
             out.setdefault(repo, []).append(fact.plan_id)

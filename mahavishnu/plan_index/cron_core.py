@@ -29,7 +29,7 @@ import re
 import socket
 import subprocess
 import time
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 import uuid
 
 import yaml
@@ -41,14 +41,16 @@ from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
 from mahavishnu.plan_index.record import PlanRecord
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
 
     from mahavishnu.plan_index.store import PlanIndexStore
     from mahavishnu.plan_index.types import RequirementDict
 
 __all__ = [
+    "PROJECT_ROOT_ENV_VAR",
     "RebuildOutcome",
     "discover_records",
+    "resolve_project_root",
     "run_rebuild_cycle",
 ]
 
@@ -109,6 +111,14 @@ _EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
 _EXCLUDED_FILE_NAMES: frozenset[str] = frozenset(
     {"PLAN_INDEX.md", "EXECUTION_INDEX.md"}
 )
+
+# The two directories the plan corpus is drawn from, as git pathspecs.
+# The walk reads the same two directories; see _iter_plan_documents.
+_CORPUS_PATHSPECS: Final[tuple[str, ...]] = ("docs/plans", "docs/specs")
+
+# The environment variable that overrides the repository root. It is the
+# convention the rest of the codebase uses for the same question.
+PROJECT_ROOT_ENV_VAR: Final[str] = "MAHAVISHNU_PROJECT_ROOT"
 
 _logger = logging.getLogger(__name__)
 
@@ -514,6 +524,89 @@ def _git_remote_url(repo_root: Path) -> str:
     return result.stdout.strip()
 
 
+def _git_tracked_paths(
+    repo_root: Path,
+    pathspecs: Sequence[str] = _CORPUS_PATHSPECS,
+) -> frozenset[str] | None:
+    """The repository-relative paths git tracks under ``pathspecs``.
+
+    ONE fork for the whole set, and the same answer for every document:
+    ``git ls-files`` reads the repository's **index**, so it lists a
+    file that is staged but not yet committed, and it does not list a
+    file that was never added. That is git's own definition of
+    "tracked", and it is the definition the rest of this codebase
+    already uses (``mahavishnu/core/merge_to_main.py``'s
+    ``_path_is_tracked``).
+
+    ``None`` means git could not answer -- the directory is not inside a
+    repository, or git is missing. It is deliberately distinct from an
+    empty set, which is git's answer for "nothing is tracked here".
+
+    **Why the index and not HEAD.** A plan that has been ``git add``ed is
+    tracked, and the corpus is walked in exactly the window where a plan
+    is staged and about to be committed. Reading HEAD instead would
+    leave the corpus one commit behind the documents it describes, and
+    the staleness check would go red on a clean clone with no corpus
+    change to explain it. The index can only *over*-report -- a document
+    naming a plan that is staged but not yet committed -- and
+    over-reporting is the safer error: the reader is told about a plan
+    that is about to exist, rather than not told about one that does.
+
+    The paths come back relative to ``repo_root`` (git prints them
+    relative to the directory it was run in), which is what
+    ``Path.relative_to`` produces on the walk side.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "-z", "--", *pathspecs],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    if result.returncode != 0:
+        return None
+    return frozenset(name for name in result.stdout.split("\0") if name)
+
+
+def resolve_project_root(start: Path | None = None) -> Path | None:
+    """The repository root that owns the plan corpus.
+
+    Resolution order:
+
+    1. ``MAHAVISHNU_PROJECT_ROOT`` -- the explicit override the rest of
+       the codebase uses for this question.
+    2. The nearest ancestor of *start* that holds a ``.git`` entry. A
+       worktree's ``.git`` is a file, so the test is "exists", not
+       "is a directory".
+    3. ``None``.
+
+    *start* defaults to the current working directory.
+
+    Deliberately NOT derived from this module's own location: an
+    installed package lives in ``site-packages``, so "two directories
+    above this file" is not the repository. A catalogue resolved from
+    there finds no repository skills and renders a different document on
+    a machine with the package installed than on a machine with the
+    checkout on the path -- and a tracked document that differs per
+    machine is not a document.
+    """
+    override = os.environ.get(PROJECT_ROOT_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    try:
+        anchor = Path(start) if start is not None else Path.cwd()
+    except OSError:
+        return None
+    for candidate in (anchor, *anchor.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
 _IDENTITY = PlanIndexRebuilder()
 
 
@@ -568,12 +661,21 @@ def _is_store_directory(directory: Path) -> bool:
     return False
 
 
-def _iter_plan_documents(repo_root: Path) -> Iterator[Path]:
+def _iter_plan_documents(
+    repo_root: Path,
+    *,
+    tracked: frozenset[str] | None = None,
+) -> Iterator[Path]:
     """Yield every candidate plan/spec document under ``repo_root``.
 
     Only ``docs/plans/`` and ``docs/specs/`` are walked -- the actual
     plan_index scope. System directories and excluded file names are
     skipped.
+
+    ``tracked`` narrows the walk to the documents git tracks. ``None``
+    means "no filter", which is the default: the other plan index
+    deliberately matches the *filesystem*, untracked files included, and
+    narrowing it here would break that index.
     """
     for name in ("plans", "specs"):
         plan_dir = repo_root / "docs" / name
@@ -586,6 +688,9 @@ def _iter_plan_documents(repo_root: Path) -> Iterator[Path]:
                 part in _EXCLUDED_DIR_NAMES for part in md.relative_to(plan_dir).parts
             ):
                 continue
+            if tracked is not None:
+                if md.relative_to(repo_root).as_posix() not in tracked:
+                    continue
             yield md
 
 
@@ -691,13 +796,19 @@ def _build_record(
     blob_shas: dict[str, str],
     accepted_statuses: frozenset[str],
     default_repo: Callable[[], str],
+    *,
+    keep_unmapped_status: bool = False,
 ) -> PlanRecord | None:
     """Build the ``PlanRecord`` for one candidate document.
 
     Returns ``None`` when the document is skipped: unreadable, outside the
-    repository, or carrying frontmatter whose ``status``/``title`` are
-    missing or outside the accepted vocabulary. The frozen dataclass's
-    ``__post_init__`` would otherwise raise ``ValueError``.
+    repository, or carrying frontmatter whose ``status`` is missing or
+    outside the accepted vocabulary.
+
+    ``keep_unmapped_status`` carries a document whose status is outside
+    the accepted vocabulary instead of skipping it, so that the layer
+    which owns the vocabulary -- the scope table -- gets to decide. The
+    corpus feed does not own it: it reports what it read.
     """
     try:
         rel = md.relative_to(repo_root).as_posix()
@@ -717,7 +828,8 @@ def _build_record(
     title = _coerce_str(fm.get("title")) or _derive_title(
         text, fallback=md.stem.replace("-", " ").replace("_", " ")
     )
-    if not status or status not in accepted_statuses:
+    unmapped = not status or status not in accepted_statuses
+    if unmapped and not keep_unmapped_status:
         return None
 
     role = _coerce_str(fm.get("role")) or "implementation"
@@ -728,12 +840,15 @@ def _build_record(
     repo = _normalize_repo_url(_coerce_str(fm.get("repo"))) or default_repo()
     plan_id = _derive_plan_id(repo, rel)
 
+    # The status goes to the constructor verbatim: the record type carries a
+    # plain ``str`` because the vocabulary belongs to the scope table, and
+    # the scope table has to be the thing that decides what a status means.
     return PlanRecord(
         plan_id=plan_id,
         path=rel,
         title=title,
-        status=status,  # ty: ignore[invalid-argument-type]
-        role=role,  # ty: ignore[invalid-argument-type]
+        status=status,
+        role=role,
         topic=topic,
         date=date,
         last_reviewed=last_reviewed,
@@ -749,7 +864,12 @@ def _build_record(
     )
 
 
-def discover_records(repo_root: Path) -> list[PlanRecord]:
+def discover_records(
+    repo_root: Path,
+    *,
+    tracked_only: bool = False,
+    keep_unmapped_status: bool = False,
+) -> list[PlanRecord]:
     """Walk ``docs/plans/`` and ``docs/specs/`` under ``repo_root``,
     parse frontmatter, return records.
 
@@ -766,6 +886,50 @@ def discover_records(repo_root: Path) -> list[PlanRecord]:
     values outside the plan_index allowlist. Scoping to the two real
     plan/spec directories closes that footgun.
 
+    **``tracked_only``** narrows the corpus to the documents git
+    tracks, and is off by default. It is off by default because the
+    *other* plan index deliberately matches the **filesystem**:
+    ``scripts/audit_plan_index.py`` reports every path consistent
+    across PLAN_INDEX.md and the filesystem, untracked files included.
+    Turning the filter on globally would break that index and its
+    audit.
+
+    Turn it on for a document that is **tracked**: an index rendered
+    from a corpus that includes the developer's untracked local draft
+    is a document that depends on the machine it was generated on. The
+    filter costs ONE fork (``git ls-files`` over the two directories)
+    and its semantics are git's own: a file in the index is tracked,
+    including one that is staged but not yet committed; a file that was
+    never added is not. See ``_git_tracked_paths`` for why the index
+    and not HEAD.
+
+    **``keep_unmapped_status``** carries a document whose ``status`` is
+    outside the accepted vocabulary instead of skipping it: the
+    unfilled template placeholder (``<built|wired|adopted>``), the
+    feature-tracking vocabulary (``built``/``wired``/``adopted``/
+    ``deferred``), a status nobody recognises, or no status at all.
+
+    It is off by default for the same reason the filter is: the corpus
+    feed's contract is that it reports documents the *store* can hold,
+    and the store has its own vocabulary. The **scope table** owns the
+    lifecycle vocabulary, not the corpus feed -- it maps the
+    feature-tracking axis onto the lifecycle axis and knows that the
+    placeholder needs human evidence. A corpus that drops a document
+    before the scope table sees it reports a smaller ranking and says
+    nothing about why.
+
+    Turn it on for a caller that decides membership itself. The
+    document's raw status then reaches the scope table verbatim -- the
+    record type carries it as a plain string, exactly as ``kind`` does
+    -- so an unmappable status becomes a loud failure there instead of a
+    silently smaller ranking here.
+
+    When git cannot answer -- the directory is not inside a repository,
+    or git is missing -- the corpus is empty and the reason is logged.
+    It is not silently the unfiltered walk: a corpus that quietly
+    reverted to "everything on disk" would reintroduce the very
+    machine-dependence the filter exists to remove.
+
     Defaults for fields missing from frontmatter:
       - role: "implementation" (most plans are implementation specs)
       - topic: "" (no vocabulary)
@@ -777,8 +941,10 @@ def discover_records(repo_root: Path) -> list[PlanRecord]:
       - lifecycle_state: None (no frontmatter source; status is the surface)
       - updated_at_ms: int(datetime.now(tz=UTC).timestamp() * 1000)
 
-    A file whose status is not in PlanRecord's accepted vocabulary is skipped
-    (the frozen dataclass's __post_init__ would otherwise raise ValueError).
+    A file whose status is not in the accepted vocabulary is skipped unless
+    ``keep_unmapped_status`` is on. The record type carries the status as a
+    plain string, so the decision to skip is this feed's own and not a
+    constructor's ``ValueError``.
     """
     repo_root = Path(repo_root).resolve()
     if not repo_root.is_dir():
@@ -791,14 +957,28 @@ def discover_records(repo_root: Path) -> list[PlanRecord]:
     blob_shas = _git_blob_shas(repo_root)
     default_repo = _DefaultRepoResolver(repo_root)
 
+    tracked: frozenset[str] | None = None
+    if tracked_only:
+        tracked_paths = _git_tracked_paths(repo_root, _CORPUS_PATHSPECS)
+        if tracked_paths is None:
+            _logger.error(
+                "git could not list the tracked corpus files under %s; "
+                "the tracked-only corpus is empty",
+                repo_root,
+            )
+            tracked = frozenset()
+        else:
+            tracked = tracked_paths
+
     records: list[PlanRecord] = []
-    for md in _iter_plan_documents(repo_root):
+    for md in _iter_plan_documents(repo_root, tracked=tracked):
         record = _build_record(
             md,
             repo_root,
             blob_shas,
             accepted_statuses,
             default_repo,
+            keep_unmapped_status=keep_unmapped_status,
         )
         if record is not None:
             records.append(record)

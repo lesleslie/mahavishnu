@@ -1,13 +1,23 @@
 """PlanRecord — frozen dataclass for plan-index entries.
 
 17 fields per spec §Data Model. kw_only=True prevents positional mistakes.
-status/role/lifecycle_state use Literal; invalid values raise ValueError
-at construction (mypy checks at static time, runtime check is defensive).
+``lifecycle_state`` uses a Literal; an invalid value raises ValueError
+at construction (the type checker catches it statically, the runtime
+check is defensive).
 
-``kind`` is deliberately a plain ``str``, not a Literal: its vocabulary is
-extensible by design. A Literal plus a ``__post_init__`` check would turn
-a new kind into a scan-wide ValueError, because the corpus feed does not
-pre-check it (the same hazard already exists for ``role``).
+``kind``, ``status`` and ``role`` are deliberately plain ``str``, not
+Literals: their vocabularies are extensible by design. A Literal plus a
+``__post_init__`` check would turn a new kind into a scan-wide
+ValueError, because the corpus feed does not pre-check it — and one
+document outside the vocabulary would cost the whole corpus, not just
+that document.
+
+The status and role vocabularies belong to the layer that owns them —
+``mahavishnu/plan_execution_index/scope.py``, whose scope table decides
+whether a document is open work and names the reason when it is not. The
+corpus feed reports what it read; it does not decide what a status or a
+role may say, and it must not drop a document whose status or role it
+cannot read before the layer that can judge it has seen it.
 """
 
 from __future__ import annotations
@@ -21,20 +31,6 @@ if TYPE_CHECKING:
 
 __all__ = ["PlanRecord"]
 
-_STATUS_VALUES: tuple[str, ...] = (
-    "draft",
-    "active",
-    "partial",
-    "shipped",
-    "complete",
-)
-_ROLE_VALUES: tuple[str, ...] = (
-    "canonical",
-    "implementation",
-    "umbrella",
-    "historical",
-    "superseded",
-)
 _LIFECYCLE_VALUES: tuple[str, ...] = ("built", "wired", "adopted")
 
 
@@ -43,8 +39,8 @@ class PlanRecord:
     plan_id: PlanId
     path: str
     title: str
-    status: Literal["draft", "active", "partial", "shipped", "complete"]
-    role: Literal["canonical", "implementation", "umbrella", "historical", "superseded"]
+    status: str
+    role: str
     topic: str
     date: str
     last_reviewed: str
@@ -59,12 +55,6 @@ class PlanRecord:
     updated_at_ms: int
 
     def __post_init__(self) -> None:
-        if self.status not in _STATUS_VALUES:
-            raise ValueError(
-                f"status must be one of {_STATUS_VALUES}, got {self.status!r}"
-            )
-        if self.role not in _ROLE_VALUES:
-            raise ValueError(f"role must be one of {_ROLE_VALUES}, got {self.role!r}")
         if (
             self.lifecycle_state is not None
             and self.lifecycle_state not in _LIFECYCLE_VALUES

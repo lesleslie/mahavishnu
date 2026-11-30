@@ -44,13 +44,37 @@ class TestPlanRecordShape:
         with pytest.raises(TypeError):
             PlanRecord("id", "path", "title")
 
-    def test_status_literal_rejected_at_runtime(self) -> None:
-        with pytest.raises(ValueError):
-            _sample(status="in-review")
+    def test_status_is_a_plain_str_and_accepts_an_unseen_vocabulary(self) -> None:
+        """A new status must not raise: the vocabulary belongs to the scope table."""
+        record = _sample(status="in-review")
+        assert record.status == "in-review"
 
-    def test_role_literal_rejected_at_runtime(self) -> None:
-        with pytest.raises(ValueError):
-            _sample(role="spec")
+    def test_role_is_a_plain_str_and_accepts_an_unseen_vocabulary(self) -> None:
+        """A new role must not raise: the vocabulary belongs to the scope table."""
+        record = _sample(role="runbook")
+        assert record.role == "runbook"
+
+    def test_an_unmapped_role_is_excluded_by_the_scope_table(self) -> None:
+        """The record reports the role; the scope table is what judges it.
+
+        The corpus feed must not raise on a role it does not know: one
+        document outside the vocabulary used to take the whole scan down
+        with it. The scope table excludes it instead, and says why.
+        """
+        from mahavishnu.plan_execution_index.scope import (
+            ScopeDecision,
+            ScopeReason,
+            scope_outcome,
+        )
+
+        record = _sample(role="runbook", status="draft")
+        outcome = scope_outcome(
+            {"status": record.status, "role": record.role, "kind": record.kind}
+        )
+
+        assert outcome.decision is ScopeDecision.EXCLUDE
+        assert outcome.reason is ScopeReason.ROLE_OUT_OF_SCOPE
+        assert outcome.detail == "runbook"
 
     def test_lifecycle_state_default_is_none(self) -> None:
         rec = _sample()

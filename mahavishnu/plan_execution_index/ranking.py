@@ -28,13 +28,58 @@ The adapter's job is narrow and it is worth being precise about it:
 recommendation, and ``confidence_basis`` is ``RULE`` for every one of
 them: there is no model arbitration layer yet, because the Oneiric
 ``decision`` adapter does not exist.
+
+What Confidence means
+----------------------
+
+The design defines confidence as *"the probability that the
+recommendation is actionable, not a quality score of the plan"*
+(``docs/specs/2026-11-23-execution-index-design.md``). So it is computed
+as a base confidence multiplied by one penalty for each precondition the
+recommendation does **not** meet:
+
+- **the surface is named** -- the index can point at a concrete pool
+  type or skill, so the reader knows where the work should run;
+- **the plan has no pending blocker** -- a plan that waits on work which
+  has not shipped cannot be started, so the recommendation is not
+  actionable *now*.
+
+Each unmet precondition halves the confidence. The two are independent
+reasons a recommendation may not be actionable, and multiplying
+independent halvings is the ordinary way to combine them. The result is
+a number in ``(0, 1]`` with a single meaning -- *how likely is this
+recommendation to be actionable* -- and every input to it is either a
+rule or a fact the corpus states. There is no measurement and no model
+in it, which is why the basis is ``RULE`` for every recommendation.
+
+The consequence worth stating plainly: a plan that is blocked does not
+publish ``1.00``. A recommendation for work nobody can start is not an
+actionable recommendation, and a confidence column that cannot say so
+is a column that reads as a quality score -- which is exactly what the
+design forbids.
+
+What the Reason says
+--------------------
+
+The engine's own ``reasoning`` string is not used verbatim. The engine
+was given no ``predictions``, so two of its five factors are
+**constants**: ``blocker_risk`` reads "Blocker probability: 0%" for
+every plan, and ``duration`` reads "Estimated: 8.0h" for every plan.
+Publishing a constant as though it were measured is worse than
+publishing nothing, and the blocker-probability clause is attached to
+the wrong factor besides -- it predicts the probability that the plan
+blocks *others*, not the plan's own blockers.
+
+So the reason is composed here, from the engine's surviving factors
+plus one plan-specific clause that says what the plan is waiting on and
+names the plans it waits on.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from mahavishnu.core.task_ordering import OrderingStrategy, Priority, TaskOrderer
 from mahavishnu.plan_execution_index.dependencies import blocking_plans
@@ -48,6 +93,7 @@ if TYPE_CHECKING:
 __all__ = [
     "PlanRecommendation",
     "RankBasis",
+    "confidence_for",
     "derive_priority",
     "rank_plans",
 ]
@@ -56,8 +102,9 @@ __all__ = [
 class RankBasis(StrEnum):
     """What the recommendation's confidence rests on.
 
-    RULE -- it rests on the rules in this module and the engine it
-    drives. Every recommendation in v1 is RULE.
+    RULE -- it rests on the rules in this module, the engine they
+    drive, and the corpus facts those rules read. Every recommendation
+    in v1 is RULE: the number is computed, not measured.
     MODEL -- it rests on a model arbitration layer. None exists yet.
     MIXED -- it rests on both.
     """
@@ -73,7 +120,14 @@ class PlanRecommendation:
 
     ``execution_surface`` is filled in by the index builder, which is the
     layer that reads the live registries; it is ``None`` here because the
-    ranker has no opinion about it.
+    ranker has no opinion about it. The same goes for ``surface_detail``
+    (the concrete pool type or skill the surface names) and
+    ``surface_reason`` (why that surface was chosen) -- both come from
+    the surface rules, which live above this module.
+
+    ``pending_blockers`` is the number of PENDING blockers the plan
+    waits on. It is the reason the confidence is not ``1.00``, and the
+    reason names them.
     """
 
     plan_id: str
@@ -83,18 +137,58 @@ class PlanRecommendation:
     recommended_order: int
     bundle_id: str | None
     execution_surface: str | None
+    surface_detail: str
+    surface_reason: str
     score: float
     confidence: float
     confidence_basis: RankBasis
     reason: str
     signals: tuple[str, ...]
+    pending_blockers: int
     do_not_auto_route: bool
 
 
-#: The confidence every recommendation carries in v1. The rules are
-#: deterministic, so a rule-based recommendation is as confident as the
-#: rules it applied -- and nothing more.
+#: The confidence a recommendation starts from: the rules applied
+#: cleanly, and every precondition they check is met.
 _RULE_CONFIDENCE: Final[float] = 1.0
+
+#: What one unmet precondition costs. The recommendation is half as
+#: likely to be actionable for each reason it might not be.
+_UNMET_PRECONDITION_PENALTY: Final[float] = 0.5
+
+#: The engine's factors whose reason is a constant when the engine is
+#: given no predictions: ``blocker_risk`` reads "Blocker probability:
+#: 0%" and ``duration`` reads "Estimated: 8.0h" for every plan. Neither
+#: is a measurement, so neither is published.
+_CONSTANT_FACTORS: Final[frozenset[str]] = frozenset({"blocker_risk", "duration"})
+
+#: The engine's factor that counts blockers. The plan-specific clause
+#: below says the same thing and names the plans, so this one is
+#: dropped rather than repeated.
+_BLOCKER_FACTOR: Final[str] = "dependencies"
+
+
+def confidence_for(*, pending_blockers: int, surface_named: bool) -> float:
+    """The probability that the recommendation is actionable.
+
+    Not a quality score of the plan -- see the module docstring. The
+    base confidence is ``1.00`` and each unmet precondition halves it:
+
+    - ``pending_blockers`` -- each PENDING blocker the plan waits on is
+      a reason it cannot be started today;
+    - ``surface_named`` -- when the index could not name a concrete
+      surface, the recommendation does not say where the work should
+      run, so it is half as actionable.
+
+    The two are independent, so their penalties multiply. The result is
+    always in ``(0, 1]``.
+    """
+    confidence = _RULE_CONFIDENCE
+    if pending_blockers > 0:
+        confidence *= _UNMET_PRECONDITION_PENALTY**pending_blockers
+    if not surface_named:
+        confidence *= _UNMET_PRECONDITION_PENALTY
+    return confidence
 
 
 def derive_priority(facts: PlanFacts, *, blocks_count: int) -> Priority:
@@ -128,6 +222,11 @@ def rank_plans(
     The orderer consumes plain dicts, so plan records are adapted to
     its shape rather than the ranker being rewritten. ``confidence_basis``
     is always ``RULE`` in v1.
+
+    The confidence here is the rules' own -- the blocker gate applied,
+    the surface gate not, because the ranker has no surface. The index
+    builder recomputes it with both gates once it has resolved the
+    surface; the two agree because both call :func:`confidence_for`.
     """
     if not facts:
         return []
@@ -135,6 +234,7 @@ def rank_plans(
     ordered = sorted(facts, key=lambda fact: (fact.repo, fact.path))
     blocking = blocking_plans(graph)
     bundle_of = _bundle_of(bundles)
+    titles = {fact.plan_id: fact.title for fact in ordered}
 
     tasks: list[dict[str, object]] = []
     for fact in ordered:
@@ -160,9 +260,10 @@ def rank_plans(
         if fact is None:
             continue
         bundle_id = bundle_of.get(fact.plan_id)
+        blockers = tuple(graph.get(fact.plan_id, ()))
         signals = _signals(
             fact,
-            blockers=graph.get(fact.plan_id, ()),
+            blockers=blockers,
             blocks=blocking.get(fact.plan_id, ()),
             priority=derive_priority(
                 fact, blocks_count=len(blocking.get(fact.plan_id, ()))
@@ -178,15 +279,98 @@ def rank_plans(
                 recommended_order=recommendation.recommended_position + 1,
                 bundle_id=bundle_id,
                 execution_surface=None,
+                surface_detail="",
+                surface_reason="",
                 score=recommendation.score,
-                confidence=_RULE_CONFIDENCE,
+                confidence=confidence_for(
+                    pending_blockers=len(blockers),
+                    surface_named=True,
+                ),
                 confidence_basis=RankBasis.RULE,
-                reason=recommendation.reasoning,
+                reason=_compose_reason(
+                    recommendation,
+                    blockers=blockers,
+                    titles=titles,
+                ),
                 signals=signals,
+                pending_blockers=len(blockers),
                 do_not_auto_route=True,
             )
         )
     return recommendations
+
+
+def _compose_reason(
+    recommendation: Any,
+    *,
+    blockers: Sequence[str],
+    titles: Mapping[str, str],
+) -> str:
+    """The one line that explains the plan's place in the order.
+
+    Two parts, in this order:
+
+    - the plan-specific clause -- what the plan is waiting on, naming
+      the plans it waits on, so a reader knows *why* it sits where it
+      does rather than being told a constant;
+    - the engine's surviving factors, which are the ones that are not
+      constants (see ``_CONSTANT_FACTORS``) and are not the blocker
+      count, which the plan-specific clause already says.
+
+    The engine's own strategy label is kept as a prefix: it names the
+    strategy that produced the order, which is worth a reader knowing.
+    """
+    clauses = [_blocked_clause(blockers, titles)]
+    clauses.extend(_engine_clauses(recommendation))
+    return f"{_strategy_prefix(recommendation)}{'; '.join(clauses)}"
+
+
+def _blocked_clause(
+    blockers: Sequence[str],
+    titles: Mapping[str, str],
+) -> str:
+    """What the plan is waiting on, and on whom.
+
+    The names are the blockers' own titles, so a reader can find them
+    without decoding a plan id. A blocker with no title -- it is not a
+    ranked plan -- falls back to its id, which is opaque but honest.
+    """
+    if not blockers:
+        return "no pending blockers"
+    names = ", ".join(titles.get(blocker, blocker) for blocker in blockers)
+    plural = "s" if len(blockers) != 1 else ""
+    return (
+        f"blocked by {len(blockers)} pending plan{plural}: {names} "
+        "— it cannot start until they ship"
+    )
+
+
+def _engine_clauses(recommendation: Any) -> list[str]:
+    """The engine's factor reasons that are not constants.
+
+    The engine sorts its factors by score and keeps the top three
+    above a threshold. That filtering is not applied here: the factors
+    are read in the engine's own order and the two constant ones are
+    dropped, which is what leaves a reason a reader can act on.
+    """
+    clauses: list[str] = []
+    for factor in recommendation.factors:
+        name = str(factor.get("name", ""))
+        if name in _CONSTANT_FACTORS or name == _BLOCKER_FACTOR:
+            continue
+        reason = factor.get("reason")
+        if isinstance(reason, str) and reason:
+            clauses.append(reason)
+    return clauses
+
+
+def _strategy_prefix(recommendation: Any) -> str:
+    """The engine's strategy label, e.g. ``[dependency-respecting]``."""
+    reasoning = str(getattr(recommendation, "reasoning", ""))
+    head, separator, _ = reasoning.partition("] ")
+    if not separator or not head.startswith("["):
+        return ""
+    return f"{head}] "
 
 
 def _bundle_of(bundles: Sequence[Bundle]) -> dict[str, str]:

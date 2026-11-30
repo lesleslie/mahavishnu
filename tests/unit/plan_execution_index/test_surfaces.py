@@ -52,7 +52,7 @@ def _record(**overrides: Any) -> dict[str, Any]:
 
 class TestRecommendSurface:
     def test_umbrella_gets_an_engine(self) -> None:
-        facts = facts_from_record(_record(role="umbrella"), "")
+        facts = facts_from_record(_record(role="umbrella", topic="prefect"), "")
         recommendation = recommend_surface(facts, _CATALOG)
         assert recommendation.surface is ExecutionSurface.ENGINE
         assert recommendation.detail in _CATALOG.engines
@@ -99,11 +99,93 @@ class TestRecommendSurface:
         assert recommend_surface(facts, _CATALOG).reason
 
 
+class TestNoArbitraryEntry:
+    """A topic that names no entry names no entry.
+
+    The catalog is sorted, so "the first entry" is always the same
+    entry -- and the pool registry's first entry is "eval", which
+    ``settings/mahavishnu.yaml`` disables. Publishing it as the answer
+    sent a reader to a pool that raises ``EvalEngineError`` on spawn.
+    """
+
+    def test_a_topic_that_names_nothing_names_no_entry(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("alpha", "beta"),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
+        )
+        assert recommend_surface(facts, catalog).detail == ""
+
+    def test_a_topic_that_names_nothing_is_not_confident(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("alpha", "beta"),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
+        )
+        assert recommend_surface(facts, catalog).confident is False
+
+    def test_the_rules_surface_survives_a_topic_that_names_nothing(self) -> None:
+        """The rule still fired; only the entry is missing."""
+        catalog = SurfaceCatalog(
+            pools=("alpha", "beta"),
+            engines=(),
+            skills=("jot-read",),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="nothing-matches-this", requirements=[]), ""
+        )
+        recommendation = recommend_surface(facts, catalog)
+        assert recommendation.surface is ExecutionSurface.SKILL
+        assert recommendation.detail == ""
+
+    def test_the_rules_reason_survives_a_topic_that_names_nothing(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("alpha", "beta"),
+            engines=(),
+            skills=("jot-read",),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="nothing-matches-this", requirements=[]), ""
+        )
+        reason = recommend_surface(facts, catalog).reason
+        assert "no declared requirements" in reason
+        assert "no live skill entry matches" in reason
+
+    def test_an_empty_topic_names_no_entry(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("alpha", "beta"),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="", requirements=[{"id": "REQ-A-1"}]), ""
+        )
+        recommendation = recommend_surface(facts, catalog)
+        assert recommendation.detail == ""
+        assert recommendation.confident is False
+
+
 class TestDecisionTable:
     """One test per branch of the table the task pins."""
 
     def test_umbrella_names_an_engine_and_says_why(self) -> None:
-        facts = facts_from_record(_record(role="umbrella"), "")
+        facts = facts_from_record(_record(role="umbrella", topic="prefect"), "")
         recommendation = recommend_surface(facts, _CATALOG)
         assert recommendation.surface is ExecutionSurface.ENGINE
         assert recommendation.reason == ("aggregates child plans — a durable workflow")
@@ -120,7 +202,10 @@ class TestDecisionTable:
 
     def test_one_repo_is_a_single_repo_implementation(self) -> None:
         facts = facts_from_record(
-            _record(requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}]),
+            _record(
+                topic="local",
+                requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
+            ),
             "",
         )
         recommendation = recommend_surface(facts, _CATALOG)
@@ -143,10 +228,11 @@ class TestDecisionTable:
     def test_the_same_repo_twice_is_one_repository(self) -> None:
         facts = facts_from_record(
             _record(
+                topic="local",
                 requirements=[
                     {"id": "REQ-A-1", "implementation_repo": "akosha"},
                     {"id": "REQ-B-1", "implementation_repo": "akosha"},
-                ]
+                ],
             ),
             "",
         )
@@ -155,7 +241,11 @@ class TestDecisionTable:
 
     def test_a_requirement_without_a_repo_is_not_a_repository(self) -> None:
         facts = facts_from_record(
-            _record(requirements=[{"id": "REQ-A-1"}, {"id": "REQ-B-1"}]), ""
+            _record(
+                topic="local",
+                requirements=[{"id": "REQ-A-1"}, {"id": "REQ-B-1"}],
+            ),
+            "",
         )
         recommendation = recommend_surface(facts, _CATALOG)
         assert recommendation.reason == "single-repo implementation"
@@ -262,7 +352,7 @@ class TestTopicMatching:
         )
         assert recommend_surface(facts, catalog).detail == "jot-read-notes"
 
-    def test_a_topic_naming_nothing_falls_back_to_the_first_entry(self) -> None:
+    def test_a_topic_naming_nothing_names_no_entry(self) -> None:
         catalog = SurfaceCatalog(
             pools=("alpha", "beta"),
             engines=(),
@@ -273,7 +363,7 @@ class TestTopicMatching:
         facts = facts_from_record(
             _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
         )
-        assert recommend_surface(facts, catalog).detail == "alpha"
+        assert recommend_surface(facts, catalog).detail == ""
 
     def test_a_short_entry_does_not_match_inside_an_unrelated_topic(self) -> None:
         """ "pi" is a pool type; "public-api" is not about it."""
@@ -287,20 +377,157 @@ class TestTopicMatching:
         facts = facts_from_record(
             _record(topic="public-api", requirements=[{"id": "REQ-A-1"}]), ""
         )
-        assert recommend_surface(facts, catalog).detail == "alpha"
+        assert recommend_surface(facts, catalog).detail == ""
 
-    def test_an_empty_topic_falls_back_to_the_first_entry(self) -> None:
+
+class TestTheTokenBoundaryRule:
+    """A substring match must start at a token boundary.
+
+    "eval" is a live pool type, and "fleet-memory-retrieval" contains
+    the letters "eval" -- inside "trieval". A plain substring rule
+    published that plan against the eval pool, which
+    ``settings/mahavishnu.yaml`` disables.
+    """
+
+    def test_eval_does_not_match_inside_retrieval(self) -> None:
         catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
+            pools=("eval", "mahavishnu"),
             engines=(),
             skills=(),
             agents=(),
             tools=(),
         )
         facts = facts_from_record(
-            _record(topic="", requirements=[{"id": "REQ-A-1"}]), ""
+            _record(topic="fleet-memory-retrieval", requirements=[{"id": "REQ-A-1"}]),
+            "",
         )
-        assert recommend_surface(facts, catalog).detail == "alpha"
+        recommendation = recommend_surface(facts, catalog)
+        assert recommendation.detail == ""
+        assert recommendation.confident is False
+
+    def test_a_hyphenated_entry_still_matches_inside_a_longer_topic(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("eval", "mahavishnu"),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(
+                topic="fleet-memory-eval-quality", requirements=[{"id": "REQ-A-1"}]
+            ),
+            "",
+        )
+        assert recommend_surface(facts, catalog).detail == "eval"
+
+    def test_a_match_inside_a_word_is_refused(self) -> None:
+        catalog = SurfaceCatalog(
+            pools=("eval",),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="retrieval", requirements=[{"id": "REQ-A-1"}]), ""
+        )
+        assert recommend_surface(facts, catalog).detail == ""
+
+    def test_a_later_boundary_aligned_match_still_counts(self) -> None:
+        """Every occurrence is considered, not only the first."""
+        catalog = SurfaceCatalog(
+            pools=("eval",),
+            engines=(),
+            skills=(),
+            agents=(),
+            tools=(),
+        )
+        facts = facts_from_record(
+            _record(topic="xeval eval", requirements=[{"id": "REQ-A-1"}]), ""
+        )
+        assert recommend_surface(facts, catalog).detail == "eval"
+
+
+class TestTheRepositoryCount:
+    """``implementation_repo`` may name SEVERAL repositories.
+
+    The corpus spells the field as a comma list in nine requirements --
+    ``oneiric, akosha, crackerjack, mcp-common, mahavishnu,
+    session-buddy`` -- so a value that is not split becomes one
+    70-character "repository", and the same work gets a different
+    surface depending on how the frontmatter was spelled.
+    """
+
+    def test_a_comma_list_counts_as_several_repositories(self) -> None:
+        facts = facts_from_record(
+            _record(
+                requirements=[
+                    {
+                        "id": "REQ-A-1",
+                        "implementation_repo": (
+                            "oneiric, akosha, crackerjack, mcp-common, "
+                            "mahavishnu, session-buddy"
+                        ),
+                    }
+                ]
+            ),
+            "",
+        )
+        recommendation = recommend_surface(facts, _CATALOG)
+        assert "6 repositories" in recommendation.reason
+
+    def test_a_composite_spans_two_repositories_and_says_so(self) -> None:
+        facts = facts_from_record(
+            _record(
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "crackerjack, mahavishnu"}
+                ]
+            ),
+            "",
+        )
+        recommendation = recommend_surface(facts, _CATALOG)
+        assert "2 repositories" in recommendation.reason
+
+    def test_a_value_that_is_not_a_slug_names_no_repository(self) -> None:
+        """``NotRequired[str]`` is a type annotation, not a repository."""
+        facts = facts_from_record(
+            _record(
+                topic="local",
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "NotRequired[str]"}
+                ],
+            ),
+            "",
+        )
+        recommendation = recommend_surface(facts, _CATALOG)
+        assert recommendation.reason == "single-repo implementation"
+
+    def test_a_non_slug_part_is_dropped_and_the_rest_count(self) -> None:
+        facts = facts_from_record(
+            _record(
+                topic="local",
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "akosha, NotRequired[str]"}
+                ],
+            ),
+            "",
+        )
+        recommendation = recommend_surface(facts, _CATALOG)
+        assert recommendation.reason == "single-repo implementation"
+
+    def test_the_same_repository_written_twice_is_one_repository(self) -> None:
+        facts = facts_from_record(
+            _record(
+                topic="local",
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "akosha, akosha"}
+                ],
+            ),
+            "",
+        )
+        recommendation = recommend_surface(facts, _CATALOG)
+        assert recommendation.reason == "single-repo implementation"
 
 
 class TestSurfaceRecommendation:

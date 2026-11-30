@@ -209,9 +209,9 @@ def _record_from_file(
     Returns None when the file lacks the minimum frontmatter required
     to form a record (``status`` + ``title``) so the bootstrap can
     continue without aborting on partially-tagged docs. The required
-    fields mirror ``mahavishnu.plan_index.record._STATUS_VALUES`` but
-    the bootstrap is intentionally permissive — the canonical store
-    enforces the lifecycle vocabulary.
+    fields mirror the plan lifecycle vocabulary but the bootstrap is
+    intentionally permissive — the canonical store enforces the
+    lifecycle vocabulary.
     """
     try:
         text = md_path.read_text(encoding="utf-8", errors="replace")

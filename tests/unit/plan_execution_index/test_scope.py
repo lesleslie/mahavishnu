@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from mahavishnu import plan_execution_index
 from mahavishnu.plan_execution_index.scope import (
     FEATURE_TRACKING_MAP,
     UNRESOLVED_STATUS_MARKERS,
     ScopeDecision,
+    UnmappedStatusError,
     is_in_scope,
     normalize_status,
+    scope_or_raise,
 )
 
 if TYPE_CHECKING:
@@ -173,5 +177,53 @@ class TestIsInScope:
         )
         assert (
             is_in_scope(_record(status="active", role="historical"))
+            is ScopeDecision.EXCLUDE
+        )
+
+
+class TestScopeOrRaise:
+    """An unmapped status is a failure, not a silent omission.
+
+    A document the index cannot read is a hole in the ranking, and a
+    hole that is never named is invisible: the plan does not appear, the
+    count is smaller, and nothing says a document was left out. The
+    design says the unfilled placeholder "should fail until fixed".
+    """
+
+    def test_the_placeholder_raises(self) -> None:
+        with pytest.raises(UnmappedStatusError):
+            scope_or_raise(_record(status="<built|wired|adopted>"))
+
+    def test_an_unknown_status_raises(self) -> None:
+        with pytest.raises(UnmappedStatusError):
+            scope_or_raise(_record(status="in-progress"))
+
+    def test_an_absent_status_raises(self) -> None:
+        record = _record()
+        del record["status"]
+        with pytest.raises(UnmappedStatusError):
+            scope_or_raise(record)
+
+    def test_the_error_names_the_document(self) -> None:
+        with pytest.raises(UnmappedStatusError) as caught:
+            scope_or_raise(_record(status="<built|wired|adopted>"))
+        assert caught.value.path == "docs/plans/x.md"
+        assert "docs/plans/x.md" in str(caught.value)
+
+    def test_the_error_carries_the_status(self) -> None:
+        with pytest.raises(UnmappedStatusError) as caught:
+            scope_or_raise(_record(status="<built|wired|adopted>"))
+        assert caught.value.status == "<built|wired|adopted>"
+
+    def test_an_open_plan_is_returned(self) -> None:
+        assert scope_or_raise(_record(status="active")) is ScopeDecision.INCLUDE
+
+    def test_a_finished_plan_is_returned(self) -> None:
+        """EXCLUDE is a decision, not a failure."""
+        assert scope_or_raise(_record(status="shipped")) is ScopeDecision.EXCLUDE
+
+    def test_a_non_work_document_is_returned(self) -> None:
+        assert (
+            scope_or_raise(_record(status="active", kind="decision"))
             is ScopeDecision.EXCLUDE
         )
