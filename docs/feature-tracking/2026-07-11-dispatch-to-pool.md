@@ -1,8 +1,8 @@
 ---
 name: dispatch-to-pool
-status: complete
+status: deferred
 date: 2026-07-11
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 owner: mahavishnu core
 role: superseded
 superseded_by: docs/plans/2026-10-30-task-workflow-backlink.md
@@ -51,6 +51,18 @@ scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-t
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
 None of the three applies: the surface was removed, not left unwired.
+
+**Corrected 2026-11-29.** The frontmatter status was `complete` — a
+**plan-lifecycle** value, which is not one of this store's four
+(`built | wired | adopted | deferred` — see
+`docs/schemas/document-frontmatter-v1.md` § "The `docs/feature-tracking/`
+store"). This entry is not built and not wired (both answers below are
+`no`), so `built` and `wired` would be false, and `adopted` is
+excluded by the same paragraph. `deferred` is the only legal value the
+body supports: the code was deliberately not built, and the reason —
+replacement by the task→workflow dispatch edge — is recorded above and
+in `superseded_by`. The `role: superseded` key carries the *why*; the
+`status:` key carries the store's own axis.
 
 ## Wiring checklist
 

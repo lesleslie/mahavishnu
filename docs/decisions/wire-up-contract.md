@@ -49,7 +49,19 @@ to wiring evidence.
    summary to Session-Buddy via `mcp__session-buddy__session_buddy_store_reflection`
    with tags `["feature-tracking", "<slug>", "wire-up-state"]`.
 5. **Follow the `feature-delivery-lifecycle` workflow** which now
-   includes a Wiring phase between Design and Validate.
+   includes a Wiring phase between Design and Validate. The
+   phase-boundary review gate is
+   `workflows:monitoring:task-orchestration-review` — a separate
+   workflow invoked *at* a phase boundary, not a sub-step inside the
+   Wiring phase. At Wiring → Validate it runs the full reviewer
+   roster; at Design → Wiring it runs the security review.
+6. **The contract block's linkage line has one canonical form:**
+   `- **Fulfils**: REQ-...`, as `docs/plans/TEMPLATE.md` mandates it.
+   Any other spelling of the label — `**Fulfills:**`, `**REQ:**`, or a
+   requirement ID mentioned in prose — is label drift, and
+   `scripts/audit_contract_requirements.py` reports it as such. A phase
+   in a plan that declares no requirements says `n/a` with a rationale
+   instead.
 
 ## Integration contract — additional requirements (added 2026-09-14)
 

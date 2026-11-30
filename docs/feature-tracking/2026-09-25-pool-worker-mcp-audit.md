@@ -1,14 +1,14 @@
 ---
 name: pool-worker-mcp-audit
-status: complete
+status: wired
 date: 2026-09-25
-last_reviewed: 2026-09-25
+last_reviewed: 2026-11-29
 owner: mahavishnu
 role: audit
 plan: .claude/plans/nifty-gliding-stallman.md v3 §10 follow-ups #1 + #2 + #5
 triggered_by: User direction after Plan v3 ship — "wire up the remaining §10 follow-ups"
 related: memory/pool-dispatch-async-default.md; memory/mahavishnu-dispatch-prompt-mangling.md; docs/feature-tracking/2026-07-11-dispatch-to-pool.md; docs/decisions/2026-09-24-legacy-worker-deprecation.md
-progress: "3/3 audited. worker_* tools (18) LIVE — no removal. dispatch_to_pool REMOVED from live code — the 2026-09-25 KEEP verdict is withdrawn (see §Finding 1). mahavishnu_pool.py docstring fixed (commit dddceca9); substantive rewrite deferred — see §Open work."
+progress: "3/3 audited. worker_* tools (18) LIVE — no removal. dispatch_to_pool REMOVED from live code — the 2026-09-25 KEEP verdict is withdrawn (see §Finding 1). mahavishnu_pool.py docstring fixed (commit dddceca9); substantive rewrite deferred — see §Open work. Corrected 2026-11-29: the frontmatter status was the plan-lifecycle value 'complete'; this store's vocabulary is built/wired/adopted/deferred, and the body below says the 18 worker_* tools are built and reachable from a registered entry point — so the status is 'wired'."
 ---
 
 # Pool + Worker MCP Tool Audit (Plan v3 §10 follow-ups)
@@ -31,7 +31,7 @@ beyond the docstring ASCII diagram fix in
 `mahavishnu/pools/mahavishnu_pool.py` (commit `dddceca9`, replacing
 stale `AppleContainer/E2B microVM` references with `shepherd (OS syscall-jail)` per Phase 4.5b).
 
-## State — complete
+## State — wired
 
 - [x] `dispatch_to_pool` status confirmed
 - [x] worker\_\* tools audit completed

@@ -548,14 +548,16 @@ group still has three members.
    `mahavishnu/core/config.py`. This is operator-visible: a config that
    still says `adapter_preference` must not silently fall back to the
    default. The loader must log a warning naming the old key.
-5. **MCP tool names:** `mahavishnu_terminal_list_adapters` →
+5. **MCP tool names.** The server serves 180 tools; three of them
+   carry the word *adapter*, and this phase renames them. The **live
+   names** are `mahavishnu_terminal_list_adapters`,
+   `mahavishnu_terminal_switch_adapter` and
+   `mahavishnu_terminal_current_adapter`; the **rename targets** are
    `mahavishnu_terminal_list_backends`,
-   `mahavishnu_terminal_switch_adapter` →
-   `mahavishnu_terminal_switch_backend`,
-   `mahavishnu_terminal_current_adapter` →
-   `mahavishnu_terminal_current_backend`. These are live tool names on a
-   178-tool server; the rename must update `docs/mcp/MCP_TOOLS_SPECIFICATION.md`,
-   the tool-versions map, and the surface snapshot test.
+   `mahavishnu_terminal_switch_backend` and
+   `mahavishnu_terminal_current_backend`. The rename must update
+   `docs/mcp/MCP_TOOLS_SPECIFICATION.md`, the tool-versions map
+   (`mahavishnu/mcp/tool_versions.py`), and the surface snapshot test.
 6. `mahavishnu/workers/contract/tmux_adapter.py` →
    `mahavishnu/workers/contract/tmux.py`.
 7. Rename the terminal test modules:
@@ -576,17 +578,22 @@ naming it.
 #### Integration Contract
 
 - **Triggered from:** `mcp__mahavishnu__mahavishnu_terminal_list_backends`
-  and `mahavishnu_terminal_switch_backend`; `settings/mahavishnu.yaml`
-  `terminal.backend_preference`.
+  and `mahavishnu_terminal_switch_backend` — the names this phase
+  introduces; until the rename lands the server exposes
+  `mahavishnu_terminal_list_adapters` and
+  `mahavishnu_terminal_switch_adapter` instead;
+  `settings/mahavishnu.yaml` `terminal.backend_preference`.
 - **Returns to / updates:** the `TerminalManager`'s resolved backend
   class; `settings/mahavishnu.yaml` `terminal.backend_preference`.
-- **Demonstrable by:** `mahavishnu_terminal_list_backends` returns
-  `tmux`, `crow`, `mock`; `tests/unit/terminal/test_backend_registry.py`
-  passes; `python scripts/audit_adapter_naming.py --report-only` shows
-  no `mahavishnu/terminal/adapters` rows.
-- **Rollback signal:** `mahavishnu_terminal_list_backends` returns an
-  empty list, or a log line `terminal.backend_preference is unknown`
-  appears where the operator set a preference.
+- **Demonstrable by:** `mahavishnu_terminal_list_backends` — the
+  rename target — returns `tmux`, `crow`, `mock`;
+  `tests/unit/terminal/test_backend_registry.py` passes;
+  `python scripts/audit_adapter_naming.py --report-only` shows no
+  `mahavishnu/terminal/adapters` rows.
+- **Rollback signal:** `mahavishnu_terminal_list_backends` — the
+  rename target — returns an empty list, or a log line
+  `terminal.backend_preference is unknown` appears where the operator
+  set a preference.
 - **Observability added:** the settings loader emits
   `logger.warning("terminal.adapter_preference is deprecated; use terminal.backend_preference")`
   when the old key is present.
@@ -935,7 +942,7 @@ ______________________________________________________________________
 | 2 | The checker is inside the budget | `time python scripts/audit_adapter_naming.py --report-only` | under 60 s (measures 3.1 s) | timing |
 | 3 | The rule set is unit-tested | `pytest tests/unit/scripts/test_audit_adapter_naming.py -q` | passes | pytest |
 | 4 | The registered adapters resolve | `mcp__mahavishnu__mahavishnu_list_adapters` | lists `prefect`, `agno`, `worker` | MCP result |
-| 5 | The terminal rename is complete | `mcp__mahavishnu__mahavishnu_terminal_list_backends` | returns `tmux`, `crow`, `mock` | MCP result |
+| 5 | The terminal rename is complete | `mcp__mahavishnu__mahavishnu_terminal_list_backends` — the rename target; the live name today is `mahavishnu_terminal_list_adapters` | returns `tmux`, `crow`, `mock` | MCP result |
 | 6 | The old terminal setting is not silently ignored | set `terminal.adapter_preference` in a local config, start the server | a warning naming `terminal.backend_preference` | server log |
 | 7 | The shells still start | `python -c "from mahavishnu.shell.component import MahavishnuShell"` (and the other four) | imports cleanly | interpreter |
 | 8 | The substrate still resolves its llm providers | `mcp__oneiric__oneiric_get_adapter` for `openai-compatible`, `anthropic`, `fallback` | each resolves | MCP result |

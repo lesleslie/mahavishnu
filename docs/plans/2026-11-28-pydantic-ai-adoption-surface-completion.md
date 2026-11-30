@@ -1,7 +1,7 @@
 ---
 status: active
 role: implementation
-kind: audit
+kind: plan
 date: 2026-11-28
 last_reviewed: 2026-11-29
 superseded_by:
@@ -19,10 +19,12 @@ related:
 # Pydantic AI adoption across the fleet — the surfaces the first audit did not reach
 
 **Date:** 2026-11-28
-**Status:** active. This is a research record: every surface carries a verdict
-and the phases below are sequenced and ready, but **no phase is authorised for
-implementation yet**. The operator's outstanding decisions are consolidated
-in §6.3.
+**Status:** active. This is an **active plan, ready for execution**: every
+surface carries a verdict, and the phases below are sequenced, ready, and
+authorised to run. What that authorisation does **not** settle is the
+individual decisions §6.3 lists — a phase whose decision is unmade is
+`ready` but not yet executable — and those decisions are consolidated in
+§6.3.
 **Companion:** the first audit (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`)
 was **folded into this document** on 2026-11-29. It covered memory,
 compaction, code mode, Pax, ACP, durable execution, the engine adapters,
@@ -35,7 +37,8 @@ numbers this document is cited by now refer to it.
 ## 1. Outcome
 
 A recorded verdict on the adoption surfaces the first audit did not examine,
-with the evidence that produced each verdict.
+with the evidence that produced each verdict — and, for every surface whose
+verdict is to adopt, the sequenced phase that delivers it (§6).
 
 **The verdict vocabulary this document uses.** The prior audit's rule said
 *"replace, wrap, or reject"*; the body of both documents has long since used
@@ -118,6 +121,7 @@ split along the same seam:
    collapsed into one row.
 4. Name the pydantic-ai core and harness capabilities that map onto fleet
    surfaces the first audit never asked about.
+5. Deliver the surfaces whose verdict is to adopt, in the order §6.1 records.
 
 ## 3. Non-Goals
 
@@ -127,7 +131,8 @@ split along the same seam:
 - **Not an embeddings decision.** Settled in
   `docs/plans/2026-11-19-fleet-standardisation.md` §1.
 - **Not a harness decision.** Phase C of the first audit owns it.
-- **Not a spec.** Implementation, if authorised, gets its own spec.
+- **Not a spec.** The work below is planned and sequenced here; a design
+  specification is not a prerequisite for a phase to run.
 
 ## 4. Current Findings
 
@@ -806,7 +811,7 @@ Recorded so they are not re-litigated.
 One related negative finding: **`pydantic_ai_harness` is a dead dependency.**
 `pyproject.toml:159` declares `pydantic-ai-harness[ipython]>=0.71.0`, but the
 package is imported nowhere in `mahavishnu/` or `tests/`. That is consistent
-with Phase E being unauthorised — but it also means the
+with Phase E not having run — but it also means the
 harness capabilities in §4.5 would arrive with an already-installed
 dependency.
 
@@ -892,7 +897,7 @@ Two consequences, both relevant to Phase C:
 2. **The migration skills are untracked.** They are the natural starting point
    for any harness pilot, and the eight `migrating-*-to-pydantic-ai` skills are
    a direct answer to "how would we move our Claude Code / Agno / LangChain
-   estates". If Phase C is authorised, deciding whether `.agents/skills/` is
+   estates". With Phase C authorised, deciding whether `.agents/skills/` is
    committed or provisioned is a prerequisite, not an afterthought.
 
    **Resolved: committed** (`1d747abde`, 2026-11-28 — D8 below). The
@@ -3049,25 +3054,38 @@ Two consequences worth acting on separately:
 
 ## 5. Requirements
 
-None declared. This document is a research record and authorises no
-implementation; declaring requirement IDs here would make
-`scripts/audit_requirements.py` expect code markers for work that has not been
-authorised. Requirements belong with the spec that follows an authorisation.
+None declared — and the reason is a gap, not a decision. The plan is
+authorised and ready for execution, but the requirement ids that would trace
+its phases **do not exist yet**: no id in this document, in a companion
+document, or in the corpus's requirement registry names what a phase here
+delivers. The only `REQ-` ids this document cites, `REQ-COMP-02` and
+`REQ-COMP-06`, belong to
+`docs/plans/2026-11-02-worker-tool-output-compaction.md` and describe that
+plan's own compaction contract, and D4 records that the two plans must be
+reconciled rather than run in parallel, so adopting them here would be a
+decision, not a lookup.
 
-## 6. Candidate phases
+Minting them is the operator's call, and it is not bookkeeping:
+`scripts/audit_requirements.py` reads the frontmatter `requirements:` key and
+nothing else, so an id becomes traceable only once it is declared here and
+stamped in code — `# req: REQ-...`, `# implements: REQ-...`, or
+`@pytest.mark.req([...])`. An id written here with no phase behind it would
+assert a deliverable nobody has committed to. Until the ids exist, every
+contract block answers `n/a` with a rationale, and §6.3's outstanding
+decisions are what is missing.
 
-Not authorised as a body of work. Each phase below carries the Integration
-Contract it would need, so the shape is reviewable before anyone commits to
-it.
+## 6. Phases
 
-**Feature-tracking entries are created at authorisation time, not now.**
+The phases below are the body of work: sequenced, ready, and authorised to
+run. Each phase carries the Integration Contract it needs.
+
+**Feature-tracking entries are created when a phase starts, not now.**
 CLAUDE.md's Process Discipline requires a `{built, wired, adopted}` entry per
 feature using `docs/feature-tracking/TEMPLATE.md`, and the
 `feature-delivery-lifecycle` workflow's **Wiring** phase sits between Design
-and Validate. This document is a research record, so it creates no tracking
-entry and authorises no workflow run — but **a phase that is authorised must
-land with its tracking entry and its Wiring phase**, or the delivery is
-incomplete by the repo's own definition.
+and Validate. No entry exists yet because no phase has started — but **a
+phase that runs must land with its tracking entry and its Wiring phase**, or
+the delivery is incomplete by the repo's own definition.
 
 ### 6.1 Phase status and ordering
 
@@ -3205,6 +3223,7 @@ control* is.
   worktree.
 - **Observability added**: the existing Logfire spans for the agent, plus a
   `harness` dimension on the run records.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
 
 ### Phase D: Code mode for the tool surface
 
@@ -3230,6 +3249,7 @@ current `discover_tools` path.
   mode against the `discover_tools` baseline.
 - **Observability added**: a `code_mode` span attribute carrying the number
   of tools called inside the script.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
 
 ### Phase E: Consolidate the durable and state layer beneath the engines
 
@@ -3272,6 +3292,7 @@ assumes otherwise loses the conversation.
   `workflow.state` span count drops to zero.
 - **Observability added**: an OTel span per journaled model request and per
   wrapped tool call, so the durability layer is visible rather than inferred.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
 
 **Risks specific to this phase:** the durable engines are *capabilities*, so
 the durable container has to be written by the application; `agent.override( capabilities=...)` silently drops `PrefectDurability`; `durable=False` and
@@ -3327,6 +3348,7 @@ report-level evaluator producing a confusion matrix over the golden set.
 - **Observability added**: one span per evaluator per case (not one per case),
   carrying the assertion name and the reason — the fleet's current
   `eval.*` span carries only counts.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase G: Measure deferred tool loading against code mode
 
@@ -3354,6 +3376,7 @@ insufficient, proceed to Phase D.
   baseline.
 - **Observability added**: a `tool_availability` span attribute carrying
   when a tool's schema was loaded.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase H: Adopt the harness control-and-safety capabilities
 
@@ -3387,6 +3410,7 @@ contracts; adopt `redact_secrets` / `redact_personal_data` in the guardrails.
   after `RepairToolArguments` (silent repair masking a bad schema).
 - **Observability added**: a span attribute per guardrail verdict
   (block / replace / retry / approve) and the reason.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase I: Structured verdicts on the MiniMax path
 
@@ -3442,6 +3466,7 @@ needs, and it is the only one of the two that works on MiniMax's path. Task
   often than before — the fail-loud path working, but the structured path not.
 - **Observability added**: a span attribute carrying the verdict source
   (`tool_output` vs `text_fallback`).
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase J: Complete the pydantic-ai adapter — one file, one ordered task list
 
@@ -3538,6 +3563,7 @@ identity.**
   is the producer half for columns Akosha already parses
   (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
   receives.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D1 and D5
 
 ### Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset
 
@@ -3628,6 +3654,7 @@ oneiric, not a migration of it.
 - **Observability added**: the DLQ's intake becomes countable for the
   pydantic-ai path, and per-reason retry counts become derivable from the
   typed taxonomy rather than from a string match.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase L: Land the `gen_ai.*` spans in Akosha's existing columns
 
@@ -3673,6 +3700,7 @@ unobservable.
 - **Observability added**: the `gen_ai.*` semantic-convention attributes,
   plus `gen_ai.usage.cost` and `task.class`/`outcome` so the existing
   `akosha_spans_summary` aggregation can see agent runs.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 **The `SpanProcessor` needs an installation point, and the provider is
 owned by another repo.** A processor must be added to the provider's
@@ -3724,6 +3752,7 @@ analogue of `hatchet_adapter_impl.py:329-332`'s `client.event.push(...)`.
   resumed run does not observe the payload.
 - **Observability added**: a Temporal workflow span and a
   `resolve_external_event` call recorded against the paused run id.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase N: Pilot one Agno single-agent slice on pydantic-ai
 
@@ -3759,6 +3788,7 @@ Build the cutover ledger from upstream's
   fixture.
 - **Observability added**: the same `gen_ai.*` spans Phase L turns on, so the
   two engines' token use and latency are directly comparable.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D3
 
 ### Phase O: Add a harness-backed worker type without retiring the jail
 
@@ -3808,6 +3838,7 @@ has no reachable spawn path.**
 - **Observability added**: the new worker's spans carry the same
   `service.name`/`service.namespace` as the CLI path, so the two are
   comparable in Akosha.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D9
 
 ### Phase P: Repair the two live defects in the ACP server the fleet ships
 
@@ -3867,6 +3898,7 @@ dispatcher work itself is the discardable part.
 - **Observability added**: the existing ACP observability module
   (`mahavishnu/acp/observability.py`) unchanged, plus a `session_cancelled`
   span so a cancelled turn is distinguishable from an idle one.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D2
 
 ### Phase Q: Settle ACP with a pilot, then choose the wire
 
@@ -3935,6 +3967,7 @@ behind the pilot's verdict.
   or the fleet's MCP tools prove unusable behind the ACP session loop.
 - **Observability added**: the ACP pilot's own traces; the fleet's OTel
   session span carries over unchanged if the shell is replaced.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D2
 
 ### Phase R: Normalize the fleet's frontmatter — one spelling, one source, one validator
 
@@ -4023,6 +4056,7 @@ Phase R only makes answerable, by removing the folded-YAML blocker.
 - **Observability added**: the validator's report of unrestricted agents
   becomes a countable signal, so "how many agents can touch the fleet" is
   answerable from the repo rather than from memory.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D5, D6 and D7
 
 ### Phase S: Give Session-Buddy a real compactor, and a token-based trigger
 
@@ -4101,6 +4135,7 @@ cannot accept its data would be the wrong trade.
 - **Observability added**: compaction becomes countable — tokens before and
   after, and how often it fires — so "is the context actually under
   pressure" becomes answerable instead of guessed from file counts.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D10
 
 ### Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser
 
@@ -4184,6 +4219,7 @@ message list to feed them.
 - **Observability added**: trim events become countable (messages dropped,
   tokens saved), so "how much is compaction actually saving" is answerable
   from the fleet's own telemetry.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D4
 
 ### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces
 
@@ -4251,6 +4287,7 @@ on the fleet's two strongest skill properties (§4.17.8).
 - **Observability added**: installs become countable by outcome — verified,
   signature-failed, scanner-flagged, unsigned — so "how much of the skill
   estate is actually trusted" becomes answerable.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### Phase V: Two fleet-internal naming fixes
 
@@ -4313,6 +4350,7 @@ an upstream decision.
   attribute it was written with, or a migration drops historical rows.
 - **Observability added**: the two identifiers become separately countable,
   so "sessions" and "traces" stop sharing a metric.
+- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
 
 ### 6.2 Deliberately not phased
 
@@ -4324,7 +4362,7 @@ do not, with the reason each is not carried:
 | pydantic-graph consolidation (5 circuit breakers, 2 workflow DAGs, 2 dependency graphs, 19 status enums) | §4.3.4 | Real duplication, but pydantic-graph is the wrong tool for it. Route on its own merits — the duplication is larger than pydantic-graph would have solved |
 | Output validation WRAP (crackerjack `_extract_json_from_response`, session-buddy `entity_extractor.py`) | §4.4.9 | Cross-repo and needs each call site's own answer-type; a wrapper cannot infer it |
 | OpenHands PARTIALLY SUBSUMED, `Macroscope` for `run_quality_check` | §4.11 | Its replacement needs a chosen sandbox provider — which is Phase O's output, so it is sequenced behind O rather than carried here |
-| Stale harness reference refresh | §4.13 | A prerequisite for any sandbox decision, with no owner; it belongs with whoever authorises Phase O |
+| Stale harness reference refresh | §4.13 | A prerequisite for any sandbox decision, with no owner; it belongs with whoever owns Phase O |
 | `capture_run_conversation` / `direct.model_request_sync` | §4.4.5 | EVALUATE, small, and independent of any decision here |
 | `AskUser`, `SystemReminders` | §4.5 | EVALUATE; the human-in-the-loop approval surface is Phase M's subject, and these two are not in its path |
 | Prefect COMPOSE (compose `PrefectDurability` once an agent lives in a fleet `@flow`) | §4.8.1 | The composition point does not exist yet — it requires an agent inside a Prefect flow, which no phase creates |
@@ -4346,11 +4384,11 @@ do not, with the reason each is not carried:
 
 ### 6.3 Decisions the operator still owns
 
-The phases above are sequenced and their exits are measurable, but a phase
-cannot be *authorised* until the decision it depends on is made. Each of
-these currently lives inside a task list or a footnote, so an operator
-reading only §6.1's status table would not know the plan is waiting on
-them. This section consolidates them.
+**Status: 13 open, 1 closed (D8).** The plan is authorised and its phases
+are ready, but each phase still waits on the decision it depends on, and
+that decision is the operator's. Each of these currently lives inside a task
+list or a footnote, so an operator reading only §6.1's status table would
+not know the plan is waiting on them. This section consolidates them.
 
 | # | Decision | Where | Options | What each option costs | Blocks |
 |---|---|---|---|---|---|
@@ -4545,7 +4583,10 @@ no decision required at all.
 
 ## 7. Required Code Changes
 
-None yet. Section 6 describes candidate phases, not committed work.
+By phase, and stated with the phase that owns them: each phase in §6 names
+its own files and tasks — Phase J's adapter list, Phase R's 46 agent
+descriptions, and so on. This document is the sequence, not a merged
+changelist.
 
 One exception worth separating from the adoption question: the two adapter
 bugs in §4.4.8 — the `AttributeError` at `pydantic_ai_adapter.py:773` and
@@ -4627,15 +4668,17 @@ the non-sibling repos against their own trees.
 ## 10. Decision Rule
 
 This document is complete when every adoption surface named in §4 carries a
-recorded verdict, and every candidate phase carries a recorded status in
+recorded verdict, and every phase carries a recorded status in
 §6.1 -- `first`, `ready`, `conditional`, or `sequenced` -- with the
 condition named.
 
 A second, separate completeness condition applies to the *operator*, not
 to the document: every decision a phase depends on is listed in **§6.3**
 with its options and what each option costs. A phase whose decision is
-unmade is `ready` but not authorisable, and §6.3's "Blocks" column names
-which phases that is. §6.3 is the list to work through, in order.
+unmade is `ready` but not yet executable — the gate is that decision, not
+an authorisation, because the plan itself is authorised — and §6.3's
+"Blocks" column names which phases that is. §6.3 is the list to work
+through, in order.
 The surfaces are:
 
 - **availability and version drift** (§4.1 — the fleet's pin is four
@@ -4678,7 +4721,7 @@ The surfaces are:
 §4.7 (the plan index) is **not** an adoption surface and carries no verdict;
 it is repo hygiene, listed in §8's validation rows.
 
-The candidate phases are F (pydantic-evals), G (deferred tool loading),
+The phases are F (pydantic-evals), G (deferred tool loading),
 H (harness control-and-safety), I (structured verdicts on the MiniMax path),
 J (complete the pydantic-ai adapter — one ordered task list, absorbing the
 old K), K (the adapter's own runtime: typed retry, hooks, client-side

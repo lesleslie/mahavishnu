@@ -313,6 +313,37 @@ counters, and that a sweeper whose hygiene keeps failing reports
 **Exit criteria:** `XPENDING` reads 0; `XINFO CONSUMERS` reads a
 small constant; the live `/health` shows the counters moving.
 
+#### Integration Contract
+
+- **Triggered from**: the live hygiene pass —
+  `TaskOrphanSweeper.init()`
+  (`mahavishnu/mcp/sweepers/task_orphan_sweeper.py:212`) on start-up
+  and `TaskOrphanSweeper._run_once()` (`:495`) on every
+  `hygiene_interval_cycles` cycles, each running
+  `RedisStreamGroup.reclaim()` then `RedisStreamGroup.prune_consumers()`
+  against the `bodai-task-orphan-sweeper` group on the `bodai:events`
+  stream.
+- **Returns to / updates**: the group's PEL and consumer registry on
+  the `bodai:events` stream — `XPENDING` shrinks as zombie entries are
+  purged and reclaimed entries are acked, `XINFO CONSUMERS` shrinks as
+  stale consumers are pruned — and, through them, the
+  `checks.task_orphan_sweeper` counters in the live `/health` payload.
+- **Demonstrable by**: `XPENDING bodai:events bodai-task-orphan-sweeper`
+  reads 0 and `XINFO CONSUMERS bodai:events bodai-task-orphan-sweeper`
+  reads a small constant, with the before/after numbers recorded in
+  this plan; `curl -s http://127.0.0.1:8680/health | jq .checks.task_orphan_sweeper`
+  shows `reclaimed_total`, `purged_total` and `pruned_consumers_total`
+  moving.
+- **Rollback signal**: the group's pending count *rising* after a
+  hygiene pass, or `/health` flipping to `degraded` immediately after
+  one — the reclaim/prune pair would be re-queuing or destroying live
+  work instead of clearing garbage.
+- **Observability added**: none new — the five counters Phase 3 added
+  (`pending_total`, `consumers_total`, `reclaimed_total`,
+  `purged_total`, `pruned_consumers_total`) are this phase's record.
+- **Fulfils**: `REQ-SWEEPERHYGIENE-002`, `REQ-SWEEPERHYGIENE-003`,
+  `REQ-SWEEPERHYGIENE-004`.
+
 ## 6. Required Code Changes
 
 - [x] `mahavishnu/core/events/redis_stream_group.py` (new)

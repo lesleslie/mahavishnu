@@ -1,19 +1,19 @@
 ---
 name: cloud-worker-retirement-decision
-status: complete
+status: built
 date: 2026-09-25
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 owner: mahavishnu
 role: decision
 plan: .claude/plans/nifty-gliding-stallman.md v3 §10 follow-up #3
 triggered_by: User direction post §10 follow-up batch ship
 related: docs/decisions/2026-09-24-legacy-worker-deprecation.md; docs/feature-tracking/2026-09-06-orphan-sweep.md; docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md; commit 24ff5f2d (Phase 3b atomic migration)
-progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud_worker.py is already accurate (references core.model_routing, not the deleted task_router). Corrected 2026-11-28: the 'no internal callers in tests/' claim was wrong — two test modules import the class."
+progress: "Decision recorded: KEEP. No code changes required. Docstring in cloud_worker.py is already accurate (references core.model_routing, not the deleted task_router). Corrected 2026-11-28: the 'no internal callers in tests/' claim was wrong — two test modules import the class. Corrected 2026-11-29: the frontmatter status was the plan-lifecycle value 'complete'; this store's vocabulary is built/wired/adopted/deferred, and the body below says the class is built but has no production caller — so the status is 'built'."
 ---
 
 # CloudWorker Retirement Decision (Plan §10 #3)
 
-## State — complete
+## State — built
 
 - [x] Audit callers complete (**corrected 2026-11-28** — there *are*
   internal callers, in `tests/`; see §Callers below. The KEEP decision is

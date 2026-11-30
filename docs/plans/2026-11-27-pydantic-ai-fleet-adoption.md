@@ -472,14 +472,20 @@ TodoCreated/Completed). It already accepts
 Bodai bus. That is the seam to extend for Pax — not a port of every
 Claude-specific hook.
 
-**A real blocker to any Pax pilot: 23 of the 48 agent bodies point at dead
-`../../AGENTS.md#...` anchors.** The root `AGENTS.md` is deleted in the
-working tree, and the preserved stale-worktree copy does not contain the
-referenced headings either. Repair or remove those references before testing
-those agents, or they carry no body-backed expertise. The project's "bare
-routing language" rule lives only in Claude Code memory, with no repo-level
-guard — a harness migration must promote it into checked-in policy for it to
-survive.
+**Resolved (2026-11-30): the agent bodies' `../../AGENTS.md#...` anchors all
+resolve.** The root `AGENTS.md` exists and now carries the seven sections those
+links named — Databases & Storage, Observability & Operations, DevOps &
+Infrastructure, Backend & API, Testing & Quality, Security & Compliance and
+Programming Languages — plus the eighteen sub-headings the compound
+`#section#sub` form needs, since a browser reads everything after the first
+`#` as a single fragment. All 23 agent files that carry an anchor reference
+now resolve; the check reports **0 dangling fragment components** against 36
+before the repair. Sections describing a technology this repository does not
+use (Helm, Terraform, container images, a Rust tree, a gRPC server) say so
+with the verification method rather than inventing content. The project's
+"bare routing language" rule still lives only in Claude Code memory, with no
+repo-level guard — a harness migration must promote it into checked-in policy
+for it to survive.
 
 **Two more things a pilot would trip over.** Three stale worktrees sit
 *inside* `.claude/`, each carrying a full 48-agent copy, so any harness that

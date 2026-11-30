@@ -124,7 +124,7 @@ feature is *built* and whether it is *reachable*:
 | `built` | The code exists and is registered, but nothing reaches it from an entry point. |
 | `wired` | The code exists and is reachable from a real entry point. |
 | `adopted` | The code exists, is reachable, and is in use in production. |
-| `deferred` | Deliberately not built yet, with the reason recorded. |
+| `deferred` | Deliberately not built yet, with the reason recorded. Also the value for a surface that was deliberately removed or replaced: the code is absent on purpose, the reason is recorded, and the five-value vocabulary above has no cell for "it was replaced". |
 
 This is a genuine second vocabulary, not a legacy spelling — `built` and
 `wired` are *not* the same axis as `partial` and `complete`, because they
@@ -141,9 +141,21 @@ loose and deliberately so:
 **Why this matters for the index.** The PLAN_INDEX generator renders the
 Lifecycle × Role distribution from the five-value vocabulary, so these
 documents are counted in the "By Kind" and store tables but do **not**
-appear in that distribution. Fourteen entries carry a value from this
-vocabulary, and eight more carry no frontmatter at all — so the
-distribution the index publishes does not describe the corpus it indexes.
+appear in that distribution. That is not a gap in the count — it is a
+different axis. The matrix has one column per lifecycle value
+(`draft | active | partial | shipped | complete`), and a
+feature-tracking entry has no cell in it by construction; it is counted
+in the store's own table instead.
+
+**Census (measured 2026-11-29).** The store holds **23 entries** plus
+`TEMPLATE.md`. Every entry carries a `status:` key, and every entry now
+carries a value from this vocabulary: **3 `built`, 14 `wired`, 3
+`adopted`, 3 `deferred`**. Six entries used to carry a plan-lifecycle
+value instead — 5 × `complete` and 1 × `partial` — and were corrected
+on 2026-11-29 by mapping each onto the value its own body asserts.
+Before that correction the store stood at 17 legal / 6 illegal, with
+none missing frontmatter.
+
 Two rules follow, and both are enforced by review rather than by script
 today:
 

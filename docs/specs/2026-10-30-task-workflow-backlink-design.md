@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: spec
 date: 2026-10-30
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 superseded_by:
 topic: task-workflow-backlink
 title: Task → Workflow Back-Link Contract (design)
@@ -59,9 +59,25 @@ And one gap sits *upstream* of all of it:
   `mahavishnu/mcp/tools/_workflow_id_guard.py`, and by comments, but there is no
   `async def dispatch_to_pool` in the source.
 
+And one gap sits *downstream* of all of it — the one this contract was
+originally silent about:
+
+- **B6 — the outcome never comes back.** Everything below fixes the link
+  in ONE direction: task → workflow → back-link. The back-link records
+  which workflow a task runs under; it says nothing about how that
+  workflow ended, and nothing else in the fleet observes a task's
+  workflow. There is no `tasks_update` / `tasks_complete` caller anywhere
+  in mahavishnu's MCP layer;
+  `mahavishnu/mcp/tools/workflow_tools.py` reads
+  `workflow-results/{id}/` and returns, and never writes to a task. A
+  handed-off task stays `status: open` with a `workflow_id` and no
+  result, and no document flagged it. (This break is closed as of
+  2026-11-29; see C11 and §7.11.)
+
 The contract below fixes the field channel, the authorization, the dispatch target, and
 the wiring — because fixing only the field channel would leave a contract that is
-correct and unreachable.
+correct and unreachable. C11 adds the outcome write-back, because a contract that
+records the link but never the result is correct and still misleading.
 
 ______________________________________________________________________
 
@@ -232,6 +248,63 @@ passes the two bindings it was designed to accept.
 C9 is what makes this matrix real rather than theoretical: before it landed, the
 sweeper that was supposed to consume the step-3 orphan had no client.
 
+### C11 — The workflow's OUTCOME is written back to the task
+
+C1–C10 describe the channel in ONE direction: task → workflow → back-link. The
+back-link records WHICH workflow a task runs under. It says nothing about how that
+workflow ended, and nothing else in the fleet observes a task's workflow — so a
+handed-off task stayed `status: open` with a `workflow_id` and no result, forever,
+and no document said so.
+
+**The contract: the outcome is WRITTEN BACK, not polled.** When a workflow
+dispatched through `tasks_handoff_to_workflow` reaches a terminal status, the
+originating task is updated with that outcome.
+
+| Workflow terminal status | Task mutation | Session-buddy tool |
+|---|---|---|
+| `completed` | `status: done`, `result_notes` = the outcome summary | `session_buddy_tasks_complete` |
+| `partial` | `status: blocked`, `result_notes` = the outcome summary | `session_buddy_tasks_update` |
+| `failed` | `status: blocked`, `result_notes` = the outcome summary | `session_buddy_tasks_update` |
+
+A failed workflow must NOT close the task: marking a task `done` when its workflow
+failed reports work as finished that did not happen. `blocked` leaves it
+actionable.
+
+**Three properties the write-back must hold.**
+
+1. **It never touches `workflow_id`.** The field is server-set by
+   `tasks_link_workflow` alone. The write-back's payloads carry no `workflow_id`
+   at all — the property C1 establishes is preserved by construction, not by
+   convention.
+2. **It never writes the `metadata` bag.** `tasks_update` REPLACES that bag, so
+   writing the outcome into it would erase the task's own metadata — including
+   the `repo` scope the dispatch depends on. The outcome goes in `result_notes`,
+   which is a bounded field (`max_length=4096`) written for exactly this.
+3. **It reuses the ONE session-buddy connection the dispatch already holds.** The
+   client travels with the dispatch record; a second connection would be a second
+   MCP session to the same server.
+
+**The seam.** The trigger is the workflow's own terminal status, not a poll loop
+and not a scheduler. `mahavishnu/core/workflow_execution.py` owns a registry of
+workflow-completion hooks; `finalize_workflow_execution` (the `completed` /
+`partial` path) and `handle_workflow_execution_error` (the `failed` path) notify
+every registered hook with `(workflow_id, status, outcome)`. The hook lives in the
+MCP layer (`mahavishnu/mcp/tools/tasks_handoff.py`) because the session-buddy
+client is an MCP-layer concern — core must not import from `mcp`.
+
+**Idempotency.** A workflow may be observed complete more than once (the sweeper
+re-links tasks; a retry re-observes). The write-back is idempotent by
+construction: the dispatch record is dropped the moment the write succeeds, so a
+second observation of the same workflow finds nothing to write and writes
+nothing. A write that FAILS keeps its record, so a later observation can retry
+it, and the failure is logged loudly — a task that silently never learns how its
+workflow ended is exactly the gap this closes.
+
+**Timing.** The dispatch record is made as soon as the dispatch produces a
+workflow id — BEFORE the back-link is attempted. A workflow whose link failed
+still gets its outcome written back: the sweeper recovers the link, and the
+outcome is a separate record that must not wait on it.
+
 ______________________________________________________________________
 
 ## 3. Non-goals
@@ -241,12 +314,19 @@ ______________________________________________________________________
 - **Not** changing `UpdateTaskRequest.metadata` semantics. `tasks_update(metadata=...)`
   currently *replaces* the whole metadata bag rather than merging into it. That is a
   real wart, but it is orthogonal to this contract and fixing it here would widen the
-  blast radius.
+  blast radius. (C11 depends on this: the write-back therefore writes `result_notes`
+  and never the metadata bag.)
 - **Not** adding a `dispatch_to_pool` tool to mahavishnu, even though agent
   descriptions and CLAUDE.md reference it. The reference is stale; the durable-workflow
   path (C6) already covers the need.
 - **Not** changing the pool router's contract or `pool_route_execute`.
 - **Not** touching the `task.handoff_orphan` event envelope.
+- **Not** polling the outcome on the caller's behalf. C11 is a write-back, driven
+  by the workflow's terminal status. A reader who wants the outcome before the
+  workflow finishes reads mahavishnu's workflow state.
+- **Not** copying the workflow's full per-repo results into the task. The task
+  carries a bounded summary in `result_notes`; the results stay in mahavishnu's
+  workflow state.
 
 ## 4. Follow-ups this design explicitly leaves open
 
@@ -260,6 +340,11 @@ ______________________________________________________________________
    this contract; still open from earlier work.
 4. **The stale `dispatch_to_pool` references** in mahavishnu's CLAUDE.md and agent
    descriptions.
+5. **The narrow adapter's wire names** (`mahavishnu/mcp/tools/tasks_session_buddy_client.py`).
+   It calls the bare `tasks_get` / `tasks_link_workflow`; the live session-buddy
+   serves `session_buddy_tasks_get` / `session_buddy_tasks_link_workflow`. It also
+   exposes no `tasks_complete` / `tasks_update`, so C11's write-back reaches them
+   through the adapter's generic call path. Reported, not fixed here — see §7.11.
 
 ## 5. Operator-owned steps (not automated here)
 
@@ -282,6 +367,9 @@ ______________________________________________________________________
 5. A live task is created, handed off, and comes back with a populated `workflow_id`;
    the task survives a session-buddy restart with the link intact.
 6. The sweeper skips an already-linked orphan and re-links an unlinked one exactly once.
+7. A dispatched workflow's outcome reaches that task exactly once, carrying a
+   non-empty summary, without touching `workflow_id` and without writing the
+   metadata bag (C11).
 
 ______________________________________________________________________
 
@@ -451,3 +539,64 @@ The C9 wiring is no longer a design proposal. Verified against the tree:
 So the §1 break "the sweeper discards its input" is closed, and the v1.1
 error-handling matrix — orphan event → sweeper re-link — now has a live
 consumer.
+
+### 7.11 C11 — the outcome comes back (2026-11-29)
+
+The contract was silent about the outcome, and the implementation had
+none. Recorded here rather than folded into C1–C10 silently, because it
+changes what the channel promises.
+
+**What was missing.** C1–C10 describe the channel in one direction. The
+back-link is written at DISPATCH and says which workflow a task runs
+under; nothing observed the workflow's TERMINAL status on the task's
+behalf. `mahavishnu/mcp/tools/workflow_tools.py` reads
+`workflow-results/{id}/` and returns — it never writes to a task. There
+was no `tasks_update` / `tasks_complete` caller anywhere in mahavishnu's
+MCP layer, so a handed-off task stayed `status: open` with a
+`workflow_id` and no result. The plan and this spec never promised a
+write-back, so nothing flagged the gap.
+
+**What now happens.** C11 is the contract; the implementation is:
+
+- `mahavishnu/core/workflow_execution.py` — a registry of
+  workflow-completion hooks, notified from `finalize_workflow_execution`
+  (`completed` / `partial`) and `handle_workflow_execution_error`
+  (`failed`). A hook that raises is logged with a traceback and does not
+  fail the workflow.
+- `mahavishnu/mcp/tools/tasks_handoff.py` — `write_back_workflow_outcome`
+  is registered as that hook when the handoff tool is registered, so the
+  observer exists exactly when the edge does. The handoff records
+  `workflow_id → (task_id, client)` as soon as the dispatch produces a
+  workflow id, before the back-link is attempted.
+- The write-back reuses the SAME session-buddy client the dispatch used:
+  `session_buddy_tasks_complete` for a completed workflow,
+  `session_buddy_tasks_update` (`status: blocked`) for a failed or
+  partial one. The summary lands in `result_notes`, bounded to 4096
+  characters.
+
+**Why the seam is where it is.** The workflow's terminal status is
+observed in exactly two places — `finalize_workflow_execution` and
+`handle_workflow_execution_error` — and both are in
+`mahavishnu/core/workflow_execution.py`. The sweeper was considered and
+rejected: it consumes `task.handoff_orphan` events, so it only ever sees
+workflows whose LINK failed; it is not where a successful workflow's
+completion is observed. `workflow_get_outcome` was rejected for the same
+reason it is a reader: a read tool must not mutate a task.
+
+The hook lives in the MCP layer and core only knows the registry, because
+the session-buddy client is an MCP-layer concern and the dependency
+already runs core ← mcp.
+
+**Two live-state facts, recorded because they are conditions and not
+defects in this design:**
+
+1. The only task in the live store carrying a `workflow_id` is
+   `t-01a18c72210770c68880dfb24a13975b`, and it points at
+   `wf_verify1a2b3c4d_ai_task` — a Phase-4 verification probe that the
+   workflow store does not hold (`mahavishnu_get_workflow_status` returns
+   `{"status": "not_found"}`). It is the shape C11's write-back produces,
+   not the shape C11's write-back reads.
+2. The live workflow store holds 20 workflows, all test artifacts, none
+   reachable from any task. A reader of the task store will hit a
+   `workflow_id` that resolves to nothing. That is a DATA condition: the
+   probe task is real, the workflow it names is not.

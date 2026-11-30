@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-30
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-29
 superseded_by:
 topic: task-workflow-backlink
 title: "Task → Workflow Back-Link — typed channel, durable dispatch, and wiring"
@@ -42,13 +42,19 @@ requirements:
   - id: REQ-TASKLINK-009
     title: The orphan sweeper converges
     description: It skips an already-linked orphan and links an unlinked one exactly once.
+  - id: REQ-TASKLINK-010
+    title: The workflow's outcome is written back to the task
+    description: When a dispatched workflow reaches a terminal status, the originating task is closed with the outcome summary (or marked blocked, for a failure) — so a handed-off task never stays open with a workflow id and no result.
 ---
 
 # Task → Workflow Back-Link — typed channel, durable dispatch, and wiring
 
-> **Status: partial** (verified 2026-11-08). The typed channel is landed
-> and registered — `tasks_link_workflow` in session-buddy, the shape-parity
-> gate, the sweeper's convergence, and the `session-buddy>=0.38.1` floor.
+> **Status: partial** (verified 2026-11-08; Phase 5 landed 2026-11-29). The
+> typed channel is landed and registered — `tasks_link_workflow` in
+> session-buddy, the shape-parity gate, the sweeper's convergence, and the
+> `session-buddy>=0.38.1` floor. Phase 5 added the other half of the
+> channel: a dispatched workflow's OUTCOME is written back to the task when
+> the workflow finishes (see §5, Phase 5).
 > §9's first condition is not met: no live end-to-end transcript is
 > recorded (task → handoff → `tasks_get` with a populated `workflow_id`,
 > surviving a session-buddy restart).
@@ -83,11 +89,21 @@ A session-buddy task that has been handed off comes back from `tasks_get` with a
 populated `workflow_id` and its provenance (`workflow_linked_at`, `workflow_linked_by`),
 and keeps them across a session-buddy restart.
 
+**The outcome comes back too.** The back-link records WHICH workflow a task
+runs under; it says nothing about how that workflow went. When the workflow
+reaches a terminal status, its outcome is written back to the task: the task is
+closed (`status: done`) with a bounded outcome summary in `result_notes`, or —
+for a failed or partial workflow — marked `blocked` and left actionable. A task
+that has been handed off therefore never stays `open` with a workflow id and no
+result.
+
 **Success signal:** a live task is created, handed off through
-`mcp__mahavishnu__tasks_handoff_to_workflow`, and `tasks_get` returns
+`mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow`, and `tasks_get` returns
 `workflow_id == "<the durable workflow id>"` with `workflow_linked_at` and
 `workflow_linked_by` populated — then returns the same values after a
-`launchctl kickstart -k` restart of session-buddy.
+`launchctl kickstart -k` restart of session-buddy. When that workflow
+finishes, the same `tasks_get` shows the outcome in `result_notes` and the
+task's status closed (or `blocked`).
 
 ## 2. Goals
 
@@ -98,6 +114,9 @@ and keeps them across a session-buddy restart.
 4. The orphan sweeper converges: it skips a linked orphan and re-links an unlinked one
    exactly once.
 5. Both repos' specs and skill catalogs describe the contract that actually exists.
+6. The dispatched workflow's OUTCOME reaches the task that dispatched it, exactly
+   once, without a second session-buddy connection and without ever touching
+   the server-set `workflow_id` field.
 
 ## 3. Non-Goals
 
@@ -109,6 +128,12 @@ and keeps them across a session-buddy restart.
    CLAUDE.md and agent descriptions.
 4. Changing the pool router's contract or `pool_route_execute`.
 5. Changing the `task.handoff_orphan` event envelope.
+6. Writing the workflow's full per-repo results into the task. The task carries a
+   bounded summary in `result_notes`; the results stay in mahavishnu's workflow
+   state, which is where they are already readable through
+   `mahavishnu_workflow_get_outcome_tool`.
+7. Polling the outcome on the caller's behalf. The outcome is pushed back when
+   the workflow finishes; nothing in this plan adds a poll loop.
 
 ## 4. Current Findings
 
@@ -205,7 +230,7 @@ envelope; a new unit suite covers the client adapter.
 #### Integration Contract — handoff step 2 + step 3
 
 - **Triggered from:** MCP client call
-  `mcp__mahavishnu__tasks_handoff_to_workflow(task_id=...)` on mahavishnu (port 8680).
+  `mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow(task_id=...)` on mahavishnu (port 8680).
 - **Returns to / updates:** mahavishnu's durable workflow state
   (`workflow_state_manager`, keyed by `workflow_id`); then session-buddy's task sidecar
   via `tasks_link_workflow`; plus `task.handoff_started` / `task.handoff_completed`
@@ -290,7 +315,7 @@ session-buddy restart; the sweeper converges.
 #### Integration Contract — live verification
 
 - **Triggered from:** an operator-facing MCP session: `tasks_create` on session-buddy,
-  then `mcp__mahavishnu__tasks_handoff_to_workflow`, then `tasks_get`.
+  then `mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow`, then `tasks_get`.
 - **Returns to / updates:** the live task's sidecar row and its `workflow_id` field.
 - **Demonstrable by:** `tasks_get` returns a non-null `workflow_id` equal to the id
   returned by the handoff, `workflow_linked_at` and `workflow_linked_by` populated, and
@@ -298,6 +323,102 @@ session-buddy restart; the sweeper converges.
 - **Rollback signal:** the handoff returning MHV-101/MHV-102, or `tasks_get` returning
   `workflow_id: null` after a successful handoff.
 - **Observability added:** none new — this phase verifies the signal added in Phases 1–3.
+
+### Phase 5: the outcome comes back
+
+**Goal:** a handed-off task learns how its workflow ended.
+
+Phases 1–3 built the channel in ONE direction: task → workflow → back-link.
+The other direction was never built, and the plan never said so. A task
+handed off stayed `status: open` with a `workflow_id` and no result, and
+nothing in the fleet observed a task's workflow — so the gap was invisible
+rather than reported.
+
+**What the implementation does (2026-11-29):**
+
+1. `mahavishnu/core/workflow_execution.py` grows a workflow-completion hook
+   registry. `finalize_workflow_execution` (the `completed` / `partial` path)
+   and `handle_workflow_execution_error` (the `failed` path) notify every
+   registered hook with `(workflow_id, status, outcome)`. A hook that raises
+   is logged with a traceback and does not fail the workflow.
+2. `mahavishnu/mcp/tools/tasks_handoff.py` registers
+   `write_back_workflow_outcome` as that hook when the handoff tool is
+   registered — so the observer exists exactly when the edge does.
+3. The handoff records `workflow_id → (task_id, client)` as soon as the
+   dispatch produces a workflow id, BEFORE the back-link is attempted: a
+   workflow whose link failed still gets its outcome written back. The
+   sweeper recovers the link; the outcome is a separate record and does not
+   wait on it.
+4. When the workflow finishes, the outcome is written back through
+   session-buddy's task tools on the SAME client the dispatch used:
+   `session_buddy_tasks_complete` for a completed workflow,
+   `session_buddy_tasks_update` (`status: blocked`) for a failed or partial
+   one. The summary lands in `result_notes`, bounded to 4096 characters.
+
+**What it deliberately does NOT do:**
+
+- It never writes `workflow_id`. The field is server-set by
+  `tasks_link_workflow` alone, and the write-back's payloads carry no
+  `workflow_id` at all (REQ-TASKLINK-005 stays pinned).
+- It never writes the `metadata` bag. `tasks_update` REPLACES that bag, so
+  writing the outcome into it would erase the task's own metadata —
+  including the `repo` scope the dispatch depends on.
+- It never opens a second session-buddy connection. The client that made the
+  dispatch travels with the dispatch record.
+
+**Idempotency:** the dispatch record is dropped the moment the write
+succeeds, so a workflow observed complete twice writes once. A write that
+FAILS keeps its record, so a later observation can retry it, and the failure
+is logged loudly rather than swallowed.
+
+**Tasks:**
+
+- [x] `mahavishnu/core/workflow_execution.py` — the completion-hook registry and the
+  two notification sites.
+- [x] `mahavishnu/mcp/tools/tasks_handoff.py` — the dispatch record, the outcome
+  summary, the write-back, and the hook registration.
+- [x] `tests/integration/test_tasks_handoff_e2e.py` — the e2e test now asserts a real
+  dispatch, a real workflow id, a real outcome written back, the repeat case, and
+  the failure path; it no longer passes on a tool-name count.
+- [ ] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` — **NOT DONE, see the
+  report.** The adapter calls the bare tool names `tasks_get` and
+  `tasks_link_workflow`; the live server serves `session_buddy_tasks_get` and
+  `session_buddy_tasks_link_workflow`. The adapter also has no
+  `tasks_complete` / `tasks_update` methods, so the write-back reaches them
+  through the adapter's generic `_call` path. Both are one-line fixes in a
+  file this phase does not own.
+
+**Exit criteria:** `tests/integration/test_tasks_handoff_e2e.py` passes with
+non-empty assertions; a workflow observed complete twice produces one write;
+a failed workflow marks the task `blocked` rather than `done`.
+
+#### Integration Contract — outcome write-back
+
+- **Triggered from:** a workflow that reaches a terminal status inside
+  `mahavishnu/core/workflow_execution.py` — `finalize_workflow_execution`
+  (`completed` / `partial`) or `handle_workflow_execution_error` (`failed`).
+  The notification is the trigger; there is no poll loop and no scheduler.
+- **Returns to / updates:** the session-buddy task record — `status` and
+  `result_notes` on the task's sidecar row, written through
+  `session_buddy_tasks_complete` (completed) or `session_buddy_tasks_update`
+  (`status: blocked`, failed/partial). The `workflow_id` field is NOT touched.
+- **Demonstrable by:**
+  `tests/integration/test_tasks_handoff_e2e.py::test_a_finished_workflow_writes_its_outcome_back_to_the_task`
+  (the outcome reaches the task with a non-empty summary),
+  `::test_repeated_completion_writes_the_outcome_back_once` (the repeat case),
+  `::test_a_failed_workflow_blocks_the_task_rather_than_closing_it` (the failure
+  path), and
+  `::test_the_production_completion_path_writes_back_after_a_dispatch` (the seam
+  is the real finalisation path, not just the helper).
+- **Rollback signal:** the log line
+  `tasks_handoff: outcome write-back FAILED for workflow <id> (task <id>)` —
+  emitted with a traceback on every failed write. A rising count means
+  session-buddy is unreachable from mahavishnu, or the task is not visible to
+  mahavishnu's caller identity (`tasks_complete` is owner-scoped).
+- **Observability added:** the `tasks_handoff: wrote workflow <id> outcome (<status>) back to task <id>` log line on every successful write, and the
+  `task.updated` / `task.completed` events session-buddy already emits for
+  the mutation.
+- **Fulfils**: REQ-TASKLINK-010
 
 ______________________________________________________________________
 
@@ -317,9 +438,13 @@ ______________________________________________________________________
 
 ### mahavishnu
 
-- [ ] `mahavishnu/mcp/tools/tasks_handoff.py` — envelope, dispatch seam, step 3.
+- [ ] `mahavishnu/mcp/tools/tasks_handoff.py` — envelope, dispatch seam, step 3; **plus
+  the outcome write-back** (Phase 5).
+- [ ] `mahavishnu/core/workflow_execution.py` — the workflow-completion hook registry
+  and its two notification sites (Phase 5).
 - [ ] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` (new) — `BodaiComponentClient`
-  adapter.
+  adapter. **Needs two fixes**: the wire tool names, and `tasks_complete` /
+  `tasks_update` methods.
 - [ ] `mahavishnu/mcp/server_core.py` — bind both seams.
 - [ ] `mahavishnu/mcp/lifecycle.py` — real sweeper client.
 - [ ] `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` — link through the typed channel.
@@ -327,11 +452,15 @@ ______________________________________________________________________
 - [ ] `tests/unit/test_tasks_handoff.py` — update for the new envelope and step 3.
 - [ ] `tests/unit/test_tasks_session_buddy_client.py` (new).
 - [ ] `tests/unit/test_task_orphan_sweeper.py` — update for convergence.
+- [x] `tests/integration/test_tasks_handoff_e2e.py` — the e2e test now asserts a real
+  dispatch, a real workflow id, a real outcome written back, the repeat case, and the
+  failure path (Phase 5).
 
 ### docs
 
 - [ ] `docs/specs/2026-10-02-bodai-task-system-v1.1.md` — amend.
-- [ ] `docs/specs/2026-10-30-task-workflow-backlink-design.md` — done.
+- [ ] `docs/specs/2026-10-30-task-workflow-backlink-design.md` — done (amended
+  2026-11-29 with C11, the outcome write-back).
 - [ ] `docs/plans/2026-10-30-task-workflow-backlink.md` — this file.
 
 ## 7. Validation Matrix
@@ -340,10 +469,12 @@ ______________________________________________________________________
 |---|---|---|
 | `session-buddy/.venv/bin/pytest tests/unit/test_tasks_link_workflow.py tests/unit/test_tasks_persistence.py` | all pass | test output |
 | `mahavishnu/.venv/bin/pytest tests/unit/test_tasks_handoff.py tests/unit/test_tasks_session_buddy_client.py tests/unit/test_task_orphan_sweeper.py` | all pass | test output |
+| `mahavishnu/.venv/bin/pytest tests/integration/test_tasks_handoff_e2e.py` | all pass — a real dispatch, a real workflow id, a non-empty outcome written back | test output |
 | `python scripts/audit_requirements.py` | exit 0 — no orphans, no phantoms | script output |
 | `python scripts/audit_orphans.py` | no new orphan symbols | script output |
 | live `tasks_create` → `tasks_handoff_to_workflow` → `tasks_get` | `workflow_id` populated | MCP transcript |
 | live session-buddy restart → `tasks_get` | `workflow_id` still populated | MCP transcript |
+| live workflow completion → `tasks_get` | `result_notes` carries the outcome; the task is `done` (or `blocked`) | MCP transcript |
 | live orphan sweep | linked orphan skipped; unlinked orphan linked once | sweeper log / stream |
 | cross-component projection evidence | source/owner identity and replay-safe delivery result are present | acceptance packet |
 | projection profile mapping | EventEnvelope ids, versions, timestamps, correlation/causation, and typed memory fields round-trip | Gate A test output |
@@ -358,17 +489,27 @@ ______________________________________________________________________
 | session-buddy and mahavishnu versions drift, so mahavishnu calls a `tasks_link_workflow` that the installed session-buddy does not have | medium | The gate's shape-parity check fails loudly at registration rather than at first call |
 | Turning the durable path on makes the handoff much slower than a pool dispatch | medium | Documented in the design; the durable path is what produces a pollable `workflow_id` |
 | A live handoff actually dispatches real work (costs money / burns a pool) | medium | Live verification uses a trivial probe task; the user is told before the live step |
+| The outcome write-back awaits a session-buddy round-trip on the workflow's finalisation path, so an unreachable session-buddy delays it by up to the client's timeout | medium | The write-back is isolated: a failure is logged with a traceback and the workflow's own result is unaffected. The dispatch record is kept, so a later observation retries it |
+| `tasks_complete` is owner-scoped, so the write-back fails for a task mahavishnu's caller identity does not own | low | The failure is logged loudly with the task id; the operator sees exactly which task was not closed |
 
 ## 9. Decision Rule
 
 The plan is done when a live task comes back from `tasks_get` with a populated
 `workflow_id` and provenance, the link survives a session-buddy restart, the sweeper
-converges, both repos' unit suites are green, and both audit scripts exit 0.
+converges, the dispatched workflow's outcome reaches that task exactly once, both
+repos' unit suites are green, and both audit scripts exit 0.
 
 If scope pressure forces a cut, **cut in this order**: (3) the sweeper's convergence
 work, then (2) the shape-parity gate, then the provenance fields — but **never** cut
 Phase 1 or Phase 2's core, because a link that no dispatch can produce is the status
 quo this plan exists to end.
+
+The outcome write-back (Phase 5) is **not** cuttable below the level of
+"the outcome reaches the task". A back-link that never learns how the workflow
+ended is the same defect in a new place: the reader sees a task bound to a
+workflow and has to guess what happened. If the write-back cannot be finished,
+the honest fallback is to amend this plan and the spec to say the outcome is
+POLLED rather than written back — not to leave the contract silent.
 
 ______________________________________________________________________
 
@@ -507,9 +648,54 @@ front of the gate; expect `tasks_handoff_to_workflow` to *disappear*
 from the tool list until session-buddy is published, which is the
 designed fail-safe (no half-working edge), not a regression.
 
+### Phase 5 — the outcome comes back — **DONE (2026-11-29)**
+
+- `mahavishnu/core/workflow_execution.py` grew a workflow-completion hook
+  registry. `finalize_workflow_execution` (`completed` / `partial`) and
+  `handle_workflow_execution_error` (`failed`) notify every registered hook
+  with `(workflow_id, status, outcome)`. A hook that raises is logged with a
+  traceback and does not fail the workflow.
+- `mahavishnu/mcp/tools/tasks_handoff.py` registers
+  `write_back_workflow_outcome` as that hook when the handoff tool is
+  registered, so the observer exists exactly when the edge does.
+- The handoff records `workflow_id → (task_id, client)` as soon as the
+  dispatch produces a workflow id — BEFORE the back-link is attempted, so a
+  workflow whose link failed still gets its outcome written back.
+- The write-back reuses the SAME session-buddy client the dispatch used (the
+  client travels with the dispatch record): `session_buddy_tasks_complete`
+  for a completed workflow, `session_buddy_tasks_update` with
+  `status: blocked` for a failed or partial one. The summary lands in
+  `result_notes`, bounded to 4096 characters.
+- It never writes `workflow_id` and never writes the `metadata` bag
+  (`tasks_update` REPLACES that bag, so writing into it would erase the
+  task's own metadata — including the `repo` scope the dispatch needs).
+- **Idempotent:** the dispatch record is dropped on a successful write, so a
+  workflow observed complete twice writes once. A failed write keeps the
+  record, so a later observation can retry it, and the failure is logged
+  loudly.
+- **The e2e test now asserts results, not names.** It used to count tool
+  names and skip when the gate was closed; it now drives a real dispatch to
+  a real `workflow_id`, asserts the back-link, asserts a non-empty outcome
+  reaches the task, exercises the repeat case, exercises the failure path,
+  and drives the real `finalize_workflow_execution` seam.
+- **Known gap, NOT fixed here:** `mahavishnu/mcp/tools/tasks_session_buddy_client.py`
+  calls the bare tool names `tasks_get` and `tasks_link_workflow`; the live
+  session-buddy server serves `session_buddy_tasks_get` and
+  `session_buddy_tasks_link_workflow` (verified live: 226 tools, 8 task
+  tools, none under the bare spelling). The adapter also exposes no
+  `tasks_complete` / `tasks_update`, so the write-back reaches them through
+  the adapter's generic `_call` path with the correct wire names. Both are
+  one-line fixes in a file this phase does not own — see the report.
+
 ### What was NOT done
 
 - The auth gate was not turned on and no new `mcp_common` scope was
   added — the non-owner link path is closed by default instead.
 - `metadata`'s replace-not-merge semantics are unchanged.
 - The `uuid_alias` display-id gap is unchanged.
+- The write-back does not carry the workflow's full per-repo results — the
+  task carries a bounded summary; the results stay in mahavishnu's workflow
+  state.
+- Nothing polls the outcome on the caller's behalf. The outcome is pushed
+  back when the workflow finishes.
+- The adapter's wire-name defect was reported, not fixed (file ownership).

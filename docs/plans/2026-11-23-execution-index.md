@@ -54,11 +54,33 @@ title: "Execution Index Implementation Plan"
 ## Implementation status
 
 **All twelve tasks shipped on 2026-11-23.** The tracked index is live at
-`docs/plans/EXECUTION_INDEX.md` (36 ranked plans, 5 bundles), the
-generator is `scripts/regenerate_execution_index.py`, the CI gate is in
-`tests/integration/test_ci_gates.py::test_execution_index_is_current`,
-and the plan-scoped requirement count reports **13/13 referenced, no
-orphans**.
+`docs/plans/EXECUTION_INDEX.md`, the generator is
+`scripts/regenerate_execution_index.py`, and the plan-scoped
+requirement count reports **13/13 referenced, no orphans**.
+
+**Current corpus (measured 2026-11-30).** `python scripts/regenerate_execution_index.py`
+renders **33 ranked plans, 3 bundles**. Those figures move with the corpus,
+so read them off `docs/plans/EXECUTION_INDEX.md`, not off this plan.
+
+**The drift check has two enforcement points, and only one of them is on
+the merge path.** The check itself is
+`scripts/regenerate_execution_index.py --check`, run two ways:
+
+- **The merge gate — the enforcement that matters.**
+  `mahavishnu/core/merge_to_main.py::check_execution_index_current()`
+  runs it against **the tree being merged**, before the crackerjack
+  gate, and the stage is not bypassed by `--no-crackerjack`. A branch
+  that leaves the index stale cannot land. This is deliberate: the
+  merge invocation (`CRACKERJACK_INVOCATION = "crackerjack run -v -f "`)
+  carries no `-t`, so Crackerjack's opt-in test phase does not run on
+  the merge path at all. The index check is one subprocess standing in
+  for the suite, not the suite — see
+  `docs/decisions/2026-11-29-execution-index-gate-enforcement.md`.
+- **The pytest gate.**
+  `tests/integration/test_ci_gates.py::TestCIGates::test_execution_index_is_current`
+  runs the same generator with `--check` and asserts exit 0. It is a
+  test, so it runs where the suite runs; on its own it is not a
+  merge-path gate.
 
 **The plan and its spec are `complete`, so neither is in the index.**
 That is the scope table working, not a gap: a finished plan is not open
@@ -105,6 +127,13 @@ discover by diffing.
 > 38 in-scope plans, 6 bundles, largest 7 — measured before this plan and
 > its spec were marked complete, which took the corpus to 36 plans and 5
 > bundles.
+>
+> **The corpus has moved since that measurement.** The figures above
+> are a historical measurement, not the current ones: the same generator
+> renders **32 ranked plans, 3 bundles** today (measured 2026-11-29),
+> the largest bundle holding 12 plans. A reader who wants the current
+> numbers reads `docs/plans/EXECUTION_INDEX.md`; the note records what
+> the rule was measured against, not what the corpus is.
 
 > **NOTE (D26) — `PlanFacts.repo` carries the MANIFEST name.**
 > The Interfaces blocks say the corpus key and `PlanFacts.repo` are
@@ -396,13 +425,13 @@ Expected: ≥2 distinct repo names. Skipped, not failed, on a machine where the 
 | A prose-scraped path creates a wrong bundle | medium | Task 4 admits only `Provenance.VERIFIED` signals; `test_bundles.py::test_advisory_signal_does_not_bundle` pins it |
 | The ranker's factor model does not fit plans (no deadlines, no durations) | high | The adapter supplies only the factors plans can honestly carry; deadline is absent (the factor is skipped) and duration is uniform, so neither distorts the order. `test_ranking.py::test_order_is_not_distorted_by_uniform_duration` pins it |
 | The inclusion table excludes work that matters | medium | `test_corpus.py::test_inclusion_table_covers_corpus` asserts every `status × role × kind` combination in the corpus has an explicit decision; the fleet's largest open plans are asserted IN |
-| The index goes stale and nobody notices | medium | Task 8's CI gate, plus `--check` in the validation matrix |
+| The index goes stale and nobody notices | medium | The merge gate's `check_execution_index_current()` (runs `scripts/regenerate_execution_index.py --check` against the tree being merged), plus `--check` in the validation matrix |
 | Task 10 edits a plan a concurrent session owns | medium | Task 10 checks `git status` for that path first and stops if it is dirty |
 | The `decision` category is mistaken for a dependency | low | v1 has no model code at all; the spec and this plan both state it, and `confidence_basis` is pinned to `"rule"` |
 
 ## 9. Decision Rule
 
-> **Gate surface.** This repo has no CI (`AGENTS.md:56`); Crackerjack is the gate. "CI gate" below means *a gate test in `tests/integration/test_ci_gates.py`, run by Crackerjack*. Two of the audits this plan leans on exceed the repo's own 60 s budget for `scripts/audit_*.py` (`docs/decisions/wire-up-contract.md:94-98`): `audit_requirements.py` measured **3m25s**, `audit_orphans.py` measured **4m16s**. Neither is used here as a fast completion gate; the plan-scoped counts below replace them, and any surviving audit invocation is marked `@pytest.mark.slow` with a timeout above 300 s.
+> **Gate surface.** This repo has no CI (`AGENTS.md:56`); Crackerjack is the gate. "CI gate" below means *a gate test in `tests/integration/test_ci_gates.py`* — note that Crackerjack's test phase is opt-in (`-t`), and the merge invocation `crackerjack run -v -f ` does not carry it, so that test runs where the suite runs, not on the merge path. The merge path's own enforcement for this plan's artefact is `mahavishnu/core/merge_to_main.py::check_execution_index_current()`, which runs `scripts/regenerate_execution_index.py --check` against the tree being merged. Two of the audits this plan leans on exceed the repo's own 60 s budget for `scripts/audit_*.py` (`docs/decisions/wire-up-contract.md:94-98`): `audit_requirements.py` measured **3m25s**, `audit_orphans.py` measured **4m16s**. Neither is used here as a fast completion gate; the plan-scoped counts below replace them, and any surviving audit invocation is marked `@pytest.mark.slow` with a timeout above 300 s.
 
 The plan is done when **all** of these hold. Each clause states the command, what that command prints **on the unimplemented tree** (the proof it is a real gate), and what it prints after.
 

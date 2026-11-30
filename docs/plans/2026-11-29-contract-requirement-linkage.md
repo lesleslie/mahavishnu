@@ -14,7 +14,7 @@ related_plans:
 requirements:
   - id: REQ-CONTRACT-001
     title: "Every Integration Contract block in a live plan names the requirement ids it delivers"
-    description: "A phase deliverable that fulfils no declared requirement is traceable to nothing, and a reader cannot tell which requirement a phase claims. The block names them in a `**Fulfils**:` bullet, and an audit fails a new gap."
+    description: "A phase deliverable that fulfils no declared requirement is traceable to nothing, and a reader cannot tell which requirement a phase claims. The block names them in a `- **Fulfils**: REQ-...` bullet, and an audit fails a new gap."
     implementation_repo: mahavishnu
 ---
 
@@ -26,18 +26,23 @@ Every Integration Contract block in a live plan names the requirement
 IDs it delivers, and the audit that says so is a gate rather than a
 report.
 
-**Success signal:** `python scripts/audit_contract_requirements.py
---baseline docs/audit-inventory/contract-requirements-baseline.json`
-reports zero findings, and the baseline file is gone because there is
-nothing left to baseline.
+**Success signal:** the baseline file
+`docs/audit-inventory/contract-requirements-baseline.json` is gone,
+**and** `python scripts/audit_contract_requirements.py` reports zero
+findings *of any kind* — not merely zero linkage findings. The census
+holds 128 findings across four kinds today; deleting the baseline while
+any kind is still non-zero would leave a green gate over a red corpus.
 
 ## 2. Goals
 
-1. Every phase's contract block carries a `**Fulfils**:` bullet naming
-   the requirements it delivers.
+1. Every phase's contract block carries the canonical linkage bullet —
+   `- **Fulfils**: REQ-...` — naming the requirements it delivers.
 2. A block in a plan that declares no requirements says so explicitly,
    with a rationale — `n/a` is a valid answer when it carries one.
-3. A *new* unlinked block fails the build.
+3. A *new* block of any kind fails the build: an unlinked block, a
+   linkage label that has drifted off the canonical form, a block
+   missing one of the five fields, or a block in a plan with no
+   requirements that has not said `n/a`.
 
 ## 3. Non-Goals
 
@@ -62,20 +67,53 @@ template could not comply. The sixth bullet is the fix.
 
 ### 4.2 Measured on 2026-11-29
 
-Live plans (status `active`, `draft` or `partial`) carry **118**
-Integration Contract blocks that have all five required fields:
+Live plans (status `active`, `draft` or `partial`) carry **163**
+Integration Contract blocks, all of which have all five required
+fields:
 
-| Bucket | Count | Meaning |
-|---|---|---|
-| linked | 43 | the block names at least one requirement ID |
-| unlinked | 58 | the plan declares requirements; the block cites none of them |
-| exempt | 11 | the plan declares no requirements at all |
+| Bucket | Blocks | Plans | Meaning |
+|---|---|---|---|
+| contract blocks found | 163 | 29 | every Integration Contract block in a live plan |
+| linked | 35 | 7 | a canonical `- **Fulfils**: REQ-...` line |
+| label-drift | 20 | 5 | requirement IDs are present, but not on a canonical line |
+| unlinked | 63 | 16 | the plan declares requirements; the block cites none of them |
+| exempt | 45 | 4 | the plan declares no requirements at all |
+| missing-field | 0 | 0 | no block is missing one of the five fields |
+| **total findings** | **128** | **23** | |
 
-The two buckets that matter are not the same finding. An *unlinked*
-block is a real gap: the IDs are right there in the frontmatter and
-the block does not cite them. An *exempt* block is a plan that has not
-been decomposed into claims; it should say `n/a` with a rationale
-rather than fall silent.
+`linked` counts only the canonical form — a `- **Fulfils**: REQ-...`
+bullet. A block that names a requirement ID in prose, or under a
+private label such as `**REQ:**`, is **label-drift**, not linked: the
+IDs may well be right, but the linkage is not in the form a reader (or
+the audit) looks for.
+
+The findings fall into two **families** and four **kinds**. The
+*linkage* family is `unlinked`, `exempt` and `label-drift` — the block
+carries no canonical linkage line, for three different reasons. The
+*structure* family is `missing-field` — the block is malformed, so a
+linkage audit that inspected only well-formed blocks could not see it
+at all. A block can carry both kinds, and then yields two findings.
+
+The three linkage kinds are not the same finding. An *unlinked* block
+is a real gap: the IDs are right there in the frontmatter and the
+block does not cite them. A *label-drift* block cites them, but under
+the wrong label — a mechanical rename, not a judgement call. An
+*exempt* block is a plan that has not been decomposed into claims; it
+should say `n/a` with a rationale rather than fall silent.
+
+The 20 label-drift blocks break down as `**Fulfills:**` (one `l` too
+many) ×8 in `2026-11-01-control-plane-consolidation.md`; `**REQ:**` ×8
+in `2026-11-23-oneiric-adapter-naming-convention.md`; and a
+requirement ID mentioned outside a linkage line ×4 across
+`2026-10-12-mcp-common-test-backfill.md` (1),
+`2026-11-22-cross-repo-requirement-stamping.md` (2) and
+`2026-11-22-fleet-green-baseline-repair.md` (1).
+
+The checked-in baseline holds **127** of the 128 findings. The one gap
+is `2026-10-30-task-workflow-backlink.md` Phase 5 — a contract block
+added after the baseline was written, carrying no linkage line yet —
+so the gate reports it as its single new finding. Linking it takes
+*unlinked* to 62 and the total to 127.
 
 The original sweep reported "113 of 148" — a different scope (every
 contract block repo-wide, not only five-field blocks in live plans).
@@ -105,67 +143,118 @@ gap.
 **Tasks:**
 
 1. Add `scripts/audit_contract_requirements.py`. It scans the live
-   plans for Integration Contract blocks carrying all five fields and
-   reports the ones that name no requirement ID, split into the two
-   buckets. The baseline key is `(document, phase, ordinal)` — the
-   line number is deliberately excluded, so editing a plan does not
-   invalidate its entries.
+   plans for Integration Contract blocks and reports four kinds of
+   defect, in two families: the *linkage* family (`unlinked`,
+   `exempt`, `label-drift`) and the *structure* family
+   (`missing-field`). The baseline key is
+   `(document, phase, ordinal, kind)` — the line number is
+   deliberately excluded, so editing a plan does not invalidate its
+   entries, and the kind is included so that repairing a block's
+   structure does not silently retire its linkage debt.
 2. Write the baseline
-   (`docs/audit-inventory/contract-requirements-baseline.json`, 69
-   entries) so the gate form is green today and fails on a *new*
-   gap. This is the same shape as
+   (`docs/audit-inventory/contract-requirements-baseline.json`, 127
+   entries) so the gate form is green for every recorded finding and
+   fails on a *new* one. This is the same shape as
    `docs/audit-inventory/plan-citation-baseline.json`.
 3. Add `docs/plans/TEMPLATE.md`'s sixth bullet, so a writer following
    the template can comply.
 
 #### Integration Contract
 
-- **Triggered from**: `python scripts/audit_contract_requirements.py
-  --baseline docs/audit-inventory/contract-requirements-baseline.json`,
+- **Triggered from**: `python scripts/audit_contract_requirements.py --baseline docs/audit-inventory/contract-requirements-baseline.json`,
   the gate form; the bare form reports everything.
 - **Returns to / updates**: a non-zero exit and a per-block report on
   stdout; the baseline file.
 - **Demonstrable by**: `python scripts/audit_contract_requirements.py`
-  reports 69 findings and exits 1; the `--baseline` form exits 0
-  against the checked-in baseline.
-- **Rollback signal**: a *new* unlinked block appears in the gate
-  form's report — a phase was added without saying what it delivers.
+  reports the census — 128 findings on 2026-11-29 — and exits 1; the
+  `--baseline` form exits 0 while every finding is recorded in the
+  baseline, and exits 1 on a new one.
+- **Rollback signal**: a *new* finding of any kind appears in the
+  gate form's report — a phase was added without saying what it
+  delivers, or in a form the audit cannot read.
 - **Observability added**: the audit's own report is the observable; it
   names the document, the phase and the bucket for every finding.
 - **Fulfils**: `REQ-CONTRACT-001`.
 
-### Phase 2: Link the 58 unlinked blocks
+### Phase 2: Link the 63 unlinked blocks and repair the 20 label-drifted ones
 
 **Goal:** every block in a plan that declares requirements names the
-requirements it delivers.
+requirements it delivers, on the canonical line.
+
+**Scope decision — Phase 2 covers `label-drift` as well as
+`unlinked`.** The two are the same defect in different clothes: a
+block that has no linkage line, and a block whose linkage line is
+spelled wrong. Excluding drift would leave the audit reporting 20
+findings of a kind this plan has decided not to fix, and the plan's
+own exit criterion — zero findings of any kind — would be unreachable
+by construction.
+
+The drift cases are cheap. Sixteen of the twenty are a rename of one
+label: `**Fulfills:**` (one `l` too many) ×8 in
+`2026-11-01-control-plane-consolidation.md`, and `**REQ:**` ×8 in
+`2026-11-23-oneiric-adapter-naming-convention.md`. The other four
+name a requirement ID in prose rather than on a linkage line; those
+need the same read-the-phase judgement as an unlinked block, and they
+are already inside this phase's scope.
+
+**Phase 2 is therefore 83 blocks across 19 plans** — 63 unlinked
+across 16 plans, plus 20 label-drifted across 5, with
+`2026-11-01-control-plane-consolidation.md`,
+`2026-11-23-oneiric-adapter-naming-convention.md` and
+`2026-10-12-mcp-common-test-backfill.md` joining the 16.
 
 **Tasks:** work plan by plan, starting with the largest concentrations:
 `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` (6),
+`2026-10-30-task-workflow-backlink.md` (5),
 `2026-11-05-config-that-nobody-reads.md` (5),
 `2026-11-05-external-skill-pattern-port.md` (5),
 `2026-11-20-fleet-memory-retrieval-quality.md` (5),
 `2026-11-22-worker-capability-phase4-closure.md` (5).
 
 For each phase: read what the phase delivers, name the requirement IDs
-that claim it, and add the `**Fulfils**:` bullet. Where a phase
-delivers no requirement, say `n/a` and say why — that is a legitimate
-answer and it is better than a silence.
+that claim it, and add the `- **Fulfils**: REQ-...` bullet. Where the
+block already names the IDs under another label, rename the label
+rather than adding a second line. Where a phase delivers no
+requirement, say `n/a` and say why — that is a legitimate answer and
+it is better than a silence.
 
 ### Phase 3: Retire the baseline
 
 **Goal:** the gate has nothing to baseline.
 
+**Scope decision — Phase 3 covers all 45 exempt blocks.** The plan's
+goal #2 already says what an exempt block should do: say `n/a` with a
+rationale. Leaving them out would mean the exempt bucket never
+resolves, and the exit criterion — zero findings of any kind — would
+again be unreachable by construction.
+
+The 45 blocks sit in four plans, none of which declares a requirement:
+`2026-11-28-pydantic-ai-adoption-surface-completion.md` (20),
+`2026-08-31-zsh-modernization.md` (14),
+`2026-10-12-ruff-cleanup-post-regrowth.md` (9) and
+`2026-11-22-pytest-otel-integration.md` (2).
+
+`n/a` is a *recorded decision not to decompose*, not a claim that the
+phase delivers nothing — the rationale is what says which. Declaring
+requirements for these four plans is a different piece of work, and
+§3 keeps it out of scope; the rationale line is where that judgement
+belongs for now.
+
 **Tasks:**
 
-1. Make the 11 exempt blocks say `n/a` with a rationale.
+1. Make the 45 exempt blocks say `n/a` with a rationale.
 2. Delete `docs/audit-inventory/contract-requirements-baseline.json`
    and the `--baseline` flag's default, so the bare form becomes the
    gate.
 
 ## 7. Required Code Changes
 
-- [ ] `docs/plans/<plan>.md` — one `**Fulfils**:` bullet per unlinked
-  contract block, 58 blocks across 16 plans
+- [ ] `docs/plans/<plan>.md` — one canonical `- **Fulfils**: REQ-...`
+  bullet per unlinked contract block, and a rename to that form per
+  label-drifted one: 83 blocks across 19 plans (Phase 2)
+- [ ] `docs/plans/<plan>.md` — one `- **Fulfils**: n/a` bullet with a
+  rationale per exempt contract block: 45 blocks across 4 plans
+  (Phase 3)
 - [ ] `docs/audit-inventory/contract-requirements-baseline.json` —
   shrink to empty, then delete (Phase 3)
 
@@ -173,8 +262,8 @@ answer and it is better than a silence.
 
 | Command | Expected | Evidence |
 |---|---|---|
-| `python scripts/audit_contract_requirements.py` | 69 findings today; 0 when the work lands | stdout |
-| `python scripts/audit_contract_requirements.py --baseline <file>` | exit 0 today; exit 1 on a new gap | exit code |
+| `python scripts/audit_contract_requirements.py` | 128 findings today (63 unlinked, 45 exempt, 20 label-drift, 0 missing-field); 0 of any kind when the work lands | stdout |
+| `python scripts/audit_contract_requirements.py --baseline <file>` | exit 0 while every finding is recorded; exit 1 on a new gap | exit code |
 | `pytest tests/unit/test_audit_contract_requirements.py -q` | passes | test output |
 
 ## 9. Risks
@@ -182,13 +271,15 @@ answer and it is better than a silence.
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | A `**Fulfils**:` line names the wrong requirement | Medium | the mapping is a judgement; a wrong line asserts a traceability that does not hold, so each one is read against the phase's own text before it lands |
+| A label rename loses the requirement ID it carried | Low | the rename keeps the IDs and changes only the label; the audit re-reads the block and re-classifies it, so a lost ID surfaces as a new `unlinked` finding |
 | The baseline becomes permanent and the gate stops biting | Medium | the baseline file's deletion is Phase 3's exit criterion, and its shrinking is visible in the diff |
 | A plan that declares no requirements reads as exempt forever | Low | the exempt bucket is reported separately, and Phase 3 makes it say so in the block |
 
 ## 10. Decision Rule
 
-This plan is done when the audit reports zero findings and the baseline
-file is gone.
+This plan is done when the audit reports zero findings **of any kind** —
+`unlinked`, `exempt`, `label-drift` and `missing-field` alike — and the
+baseline file is gone.
 
 **If scope pressure forces a cut**, cut Phase 2's tail first: the
 blocks in the plans with the fewest phases are the least load-bearing.

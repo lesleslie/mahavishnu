@@ -241,16 +241,24 @@ ______________________________________________________________________
 **Exit criteria:** the 2026-10-09 decision carries an audit correction; `PLAN_INDEX.md` is regenerated and no longer lists the playbooks (see below); the tool version registry, the surface snapshot, the profile fixtures and the documented tool/group counts all reflect the two new tools.
 
 **On the playbooks leaving the plan index.** The index is a *plan*
-catalogue, and `scripts/regenerate_plan_index.py::discover_stores` only
-treats a directory as a store when it holds ≥2 `.md` files **directly**.
-Under the skill layout each playbook sits alone in `<slug>/SKILL.md`, so
-`.claude/skills/` is not a store and the playbooks leave the index. That
-is the correct outcome: they were never plans — the index rendered them
-with `role: unknown` because they carry `status:` but no `role:`. Their
+catalogue, and `scripts/regenerate_plan_index.py::discover_stores` treats a
+directory as a store only when it holds **tracked** `.md` files that are
+**plan-shaped** — frontmatter carrying both a `status:` and a `role:`.
+Under the skill layout each playbook sits alone in `<slug>/SKILL.md` with
+no `role:`, and `.claude/skills/` is a hidden directory, so it is not a
+store on either count and the playbooks leave the index. That is the
+correct outcome: they were never plans — the index rendered them with
+`role: unknown` because they carry `status:` but no `role:`. Their
 presence there was an artifact of living next to the plans, not a
-catalogue of intent. `audit_plan_index.py` passes ("305 paths consistent
-across PLAN_INDEX.md and filesystem") and nothing links to the removed
-rows.
+catalogue of intent. `audit_plan_index.py` passes and nothing links to the
+removed rows.
+
+*(The rule was a file-count threshold when this section was written —
+"≥2 `.md` files directly" — and the corpus was the filesystem. Both
+changed on 2026-11-30: the corpus is now what git tracks
+(`REQ-DOCDRIFT-012`), and the threshold was replaced by the two
+predicates above. The audit's line reads "consistent across PLAN_INDEX.md
+and the tracked corpus" now.)*
 
 #### Integration Contract
 

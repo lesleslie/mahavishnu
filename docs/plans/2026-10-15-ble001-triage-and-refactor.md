@@ -328,7 +328,7 @@ Each PR:
 
 1. **Triggers** a `crackerjack run -v` before push (per
    `feedback-crackerjack-run-vf-not-f.md`: `-v` not `-f`).
-2. **Returns to** the local `main` branch via squash-merge
+2. **Returns to / updates** the local `main` branch via squash-merge
    (per `bodai-pre-1.0-merge-policy.md`).
 3. **Demonstrable by**:
    - `git diff main~1 main -- mahavishnu/ | grep '^-.*noqa: BLE001' | wc -l` is negative (line count decreases) OR the added
@@ -344,7 +344,7 @@ Each PR:
 **Integration Contract**:
 
 - **Triggered from**: Phase 1 triage deliverable.
-- **Returns to**: the local `main` branch (one PR per cluster).
+- **Returns to / updates**: the local `main` branch (one PR per cluster).
 - **Demonstrable by**: `grep -rn '# noqa: BLE001' --include='*.py' mahavishnu/ | wc -l` ≤ 60 at the end of Phase 2.
 - **Rollback signal**: if any post-merge PR causes the gate to
   fail, revert that PR (squash-revert). Do not re-merge without
@@ -384,7 +384,7 @@ Implementation in `crackerjack/hooks/check_ble001_justification.py`:
 **Integration Contract**:
 
 - **Triggered from**: `crackerjack run` on the mahavishnu project.
-- **Returns to**: a new fast_hooks entry in
+- **Returns to / updates**: a new fast_hooks entry in
   `crackerjack/configs/fast_hooks.yaml` (in the crackerjack repo,
   tracked separately as `crackerjack` task `REQ-CJ-BLE-001`).
 - **Demonstrable by**: adding a new `except Exception:` in any
@@ -419,7 +419,7 @@ Implementation in `crackerjack/hooks/check_ble001_justification.py`:
 
 - **Triggered from**: Manual — the user said "we'll re-run cj
   ourselves and fix the issues in another session" on 2026-10-15.
-- **Returns to**: a single commit on local `main`.
+- **Returns to / updates**: a single commit on local `main`.
 - **Demonstrable by**: `crackerjack run -v` exits 0; specifically,
   the `tc-refs` check reports 0 violations.
 - **Rollback signal**: if the path rewrites break in-page

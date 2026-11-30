@@ -103,15 +103,19 @@ ______________________________________________________________________
 
 ### Security Test Suite (`tests/security/`)
 
-- [x] SQL injection tests (`test_sql_injection.py`) - 29 tests
-- [x] Path traversal tests (`test_path_traversal.py`) - 29 tests
-- [x] XSS prevention tests (`test_xss_prevention.py`) - 29 tests
-- [x] Authorization bypass tests (`test_auth_bypass.py`) - 23 tests
-- [x] Webhook security tests (`test_webhooks.py`) - 24 tests
+Counts measured 2026-11-30 by
+`python -m pytest tests/security/ --collect-only -q` — re-derive them the same
+way rather than editing them by hand.
+
+- [x] SQL injection tests (`test_sql_injection.py`) - 43 tests
+- [x] Path traversal tests (`test_path_traversal.py`) - 34 tests
+- [x] XSS prevention tests (`test_xss_prevention.py`) - 27 tests
+- [x] Authorization bypass tests (`test_auth_bypass.py`) - 24 tests
+- [x] Webhook security tests (`test_webhooks.py`) - 13 tests
 - [x] Input validation tests (`test_validation.py`) - 25 tests
 - [x] Audit logging tests (`test_task_audit.py`) - 25 tests
 
-**Total:** 193 security tests
+**Total:** 191 security tests
 
 ### Security Documentation
 

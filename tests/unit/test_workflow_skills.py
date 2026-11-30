@@ -1,7 +1,7 @@
 """Guard the workflow playbooks' skill names and descriptions.
 
-The eighteen workflow playbooks moved from ``.claude/commands/workflows/``
-to ``.claude/skills/``. A move that renames an invocation breaks every
+The workflow playbooks moved from ``.claude/commands/workflows/`` to
+``.claude/skills/``. A move that renames an invocation breaks every
 reference to it across the fleet, so each playbook's ``name:`` frontmatter
 key is pinned here against the exact pre-move list.
 
@@ -21,11 +21,19 @@ Three things are pinned, because each one silently loses the playbooks:
   catalogue. Verified against Claude Code 2.1.332 — a skill two levels
   under ``.claude/skills/`` does not appear in the listing, while one level
   does.
+
+The catalog's routing table is pinned too. The catalog used to name 8 of
+its 17 siblings and gesture at the four deployment workflows with a phrase
+("the deployment workflow in the same category") that resolved to nothing:
+the catalog's own ``category:`` is ``workflow`` and those four carry
+``category: deployment``. A sibling the catalog cannot name is a sibling no
+reader can reach.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Any
 
 import pytest
@@ -34,6 +42,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
 OLD_WORKFLOWS_DIR = REPO_ROOT / ".claude" / "commands" / "workflows"
+CATALOG_DIR = "WORKFLOW-CATALOG"
 
 # The invocation names the playbooks carried before the move. A skill's
 # name comes from its directory unless frontmatter pins it, so this list is
@@ -55,6 +64,7 @@ WORKFLOW_SKILL_NAMES = {
     "workflows:maintenance:security-hardening",
     "workflows:maintenance:stability-lifecycle",
     "workflows:monitoring:adoption-analytics",
+    "workflows:monitoring:task-orchestration-review",
     "workflows:multi-stage-code-review",
     "workflows:plan-then-execute",
 }
@@ -97,7 +107,7 @@ def _workflow_skill_files() -> list[Path]:
 
 
 def test_workflow_skills_are_present() -> None:
-    """All eighteen playbooks live under ``.claude/skills`` now."""
+    """All nineteen playbooks live under ``.claude/skills`` now."""
     files = _workflow_skill_files()
     assert len(files) == len(WORKFLOW_SKILL_NAMES), (
         f"expected {len(WORKFLOW_SKILL_NAMES)} workflow skills, "
@@ -187,3 +197,66 @@ def test_no_workflow_playbooks_remain_under_commands() -> None:
     assert not OLD_WORKFLOWS_DIR.exists(), (
         f"stale workflow commands remain at {OLD_WORKFLOWS_DIR}"
     )
+
+
+def _catalog_risk_rows() -> dict[str, str]:
+    """Map each workflow slug to the risk the catalog prints for it.
+
+    The catalog's risk table carries the sibling's path in the third
+    column and the risk in the first, so a row is found by its path cell
+    and the risk is read from the same row — never from a separate
+    table that could drift.
+    """
+    catalog = SKILLS_DIR / CATALOG_DIR / "SKILL.md"
+    rows: dict[str, str] = {}
+    for line in catalog.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip().strip("`") for cell in stripped.strip("|").split("|")]
+        if len(cells) < 5:
+            continue
+        match = re.fullmatch(r"\.\./([A-Za-z0-9._-]+)/SKILL\.md", cells[2])
+        if match:
+            rows[match.group(1)] = cells[0]
+    return rows
+
+
+def test_the_catalog_routes_to_every_workflow_skill() -> None:
+    """Every sibling workflow is reachable from the catalog.
+
+    The catalog named 8 of its 17 siblings and covered four more with a
+    phrase that resolved to nothing ("the deployment workflow in the same
+    category" — the catalog's own ``category:`` is ``workflow``, and those
+    four carry ``category: deployment``). A sibling the catalog does not
+    name is a sibling no reader can reach.
+    """
+    rows = _catalog_risk_rows()
+    missing = sorted(
+        path.parent.name
+        for path in _workflow_skill_files()
+        if path.parent.name != CATALOG_DIR and path.parent.name not in rows
+    )
+    assert not missing, f"workflow skills the catalog does not route to: {missing}"
+
+
+def test_the_catalog_prints_each_workflow_s_own_risk() -> None:
+    """The catalog's risk column is the workflow's own frontmatter value.
+
+    The catalog tells the reader to "choose the workflow that matches the
+    largest risk". That instruction is only actionable if the risk it
+    prints is the risk the workflow declares, so the two are compared
+    here rather than assumed.
+    """
+    rows = _catalog_risk_rows()
+    mismatched: list[str] = []
+    for path in _workflow_skill_files():
+        slug = path.parent.name
+        if slug not in rows:
+            continue
+        declared = str(_frontmatter(path).get("risk", ""))
+        if rows[slug] != declared:
+            mismatched.append(
+                f"{slug}: catalog says {rows[slug]!r}, frontmatter says {declared!r}"
+            )
+    assert not mismatched, "catalog risk values drifted: " + "; ".join(mismatched)

@@ -1,12 +1,12 @@
 ---
 name: e2b-sandbox-worker
-status: complete
+status: wired
 date: 2026-07-27
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 owner: mahavishnu
 role: historical
 superseded_by: docs/decisions/2026-09-24-legacy-worker-deprecation.md
-scope: "Historical record of the retired e2b-sandbox isolated-worker backend. The module was deleted 2026-09-25 per Plan v3 Phase 4.5b; shepherd_backend is the only live isolated-worker backend."
+scope: "Historical record of the retired e2b-sandbox isolated-worker backend. The module was deleted 2026-09-25 per Plan v3 Phase 4.5b; shepherd_backend is the only live isolated-worker backend. The status records the state the backend reached before it was retired: built and wired (it was the fallback tier in WorkerManager._create_isolated_worker from 2026-07-27), never fully adopted."
 ---
 
 # E2B Sandbox Worker (tier-2 cloud microVM isolation) — **RETIRED 2026-09-25**

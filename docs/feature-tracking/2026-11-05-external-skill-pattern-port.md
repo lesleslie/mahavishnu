@@ -1,8 +1,8 @@
 ---
 name: external-skill-pattern-port
-status: partial
+status: wired
 date: 2026-11-05
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 owner: maintainer
 role: canonical
 plan: docs/plans/2026-11-05-external-skill-pattern-port.md
@@ -22,17 +22,25 @@ scope: "Phases 1-2 only — the doc-drift gate and the security-finding gate. Ph
 - [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
-**Corrected 2026-11-28 — the frontmatter now matches the plan.** This
-entry's frontmatter read `status: wired` while its plan
-(`docs/plans/2026-11-05-external-skill-pattern-port.md`) is
-`status: partial`, and the two generated indexes disagreed: the
-feature-tracking row in `docs/plans/PLAN_INDEX.md` rendered `wired`
-while the plan row in `docs/plans/EXECUTION_INDEX.md` rendered
-`partial` (ranked #8 open work, priority high). The frontmatter now
-carries the **plan's** lifecycle state (`partial`), because Phases 3-5
-are still unimplemented and queued as open work. The State block above
-records the feature-tracking state of the scope this entry covers
-(Phases 1-2: shipped and wired).
+**Corrected 2026-11-29 — the frontmatter carries this store's own
+vocabulary.** On 2026-11-28 this entry's frontmatter was changed from
+`status: wired` to `status: partial` because two generated indexes
+disagreed: the feature-tracking row in `docs/plans/PLAN_INDEX.md`
+rendered `wired` while the plan row in `docs/plans/EXECUTION_INDEX.md`
+rendered the plan's own `status: partial` (ranked #8 open work,
+priority high). That was the wrong fix. `partial` is a **plan-lifecycle**
+value, not one of this store's four (`built | wired | adopted | deferred` — see `docs/schemas/document-frontmatter-v1.md` § "The
+`docs/feature-tracking/` store"), so the change made the entry illegal
+and put the frontmatter at odds with the State block above, which ticks
+`**wired**`.
+
+The two indexes never disagreed about a fact — they answered two
+different questions with two different vocabularies. The plan's
+`partial` says *the plan is not finished*; this entry's `wired` says
+*the scope this entry covers is reachable*. Both are true. The entry's
+`scope:` key already names the slice it covers (Phases 1-2 only);
+Phases 3-5 remain open work in the plan and are tracked there, not
+here.
 
 ## Wiring checklist
 
@@ -119,7 +127,7 @@ from the fields above):
 ```python
 mcp__session - buddy__store_reflection(
     content=(
-        "Feature external-skill-pattern-port: state=partial, "
+        "Feature external-skill-pattern-port: state=wired, "
         "built=yes, wired=yes, "
         "blocker=none for Phases 1-2; Phases 3-5 not started and 57 "
         "pre-existing drift findings are baselined rather than fixed, "
