@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-10-03
-last_reviewed: 2026-10-03
+last_reviewed: 2026-11-30
 superseded_by:
 topic: mainautopush
 ---
@@ -27,6 +27,12 @@ the Python module invoked from the SessionEnd hook or the CLI
 stages 1–4 (worktree → branch → ensemble review → `crackerjack run -v -f`
 → squash-merge) complete successfully.
 
+**Amended 2026-11-30:** the SessionEnd hook no longer pushes. It passes
+`--no-push`, so the unattended path merges onto the local `main` and stops
+there; the push stays on the operator-invoked CLI. The reasoning is in rule
+1a below. The MCP tool already refused to push, so after this change the
+SessionEnd hook was the last unattended push path, and it is gone.
+
 This decision doc is the source of truth for that exception. It amends (does
 not delete) `feedback-bodai-push-is-user-controlled` via **cross-link**, not
 inline amendment — the memory stays the canonical default; this doc is the
@@ -38,13 +44,31 @@ canonical exception. Spec §4.6 is a summary of this doc.
    `main` branch, only after stages 1–4 of the workflow defined in
    `docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`
    complete successfully, only by the Python module invoked from one of:
-   - `.claude/hooks/agent-merge-on-end.py` (SessionEnd hook)
+   - `mahavishnu/core/merge_to_main.py::run_pipeline()` when called
+     directly by the operator from a terminal
+     (`python -m mahavishnu.core.merge_to_main`, which pushes by default).
    - `.claude/commands/merge-to-main.md` (slash command body) — **retired
      2026-11-28**; the entry point is now the `mahavishnu_merge_to_main` MCP
-     tool (`mahavishnu/mcp/tools/merge_tools.py`).
-   - `mahavishnu/core/merge_to_main.py::run_pipeline()` when called directly
-     from the test harness or operator tooling (rare; documented for
-     completeness).
+     tool (`mahavishnu/mcp/tools/merge_tools.py`), which does not push.
+1a. **The SessionEnd hook does not push** (amended 2026-11-30). The hook
+    invokes the pipeline with `--no-push`, so an unattended session end
+    merges onto the local `main` and stops. The reasoning: the hook fires
+    on every way a session ends, with nobody watching, and a push to
+    `origin` is outward-facing and hard to reverse — the failure modes
+    the workflow was built to avoid are still failure modes. The merge
+    itself stays automated because it is reversible: it lands on a local
+    branch, behind the ensemble review and the quality gate, and the
+    operator can `git reset --hard origin/main` before anything leaves
+    the machine. The push stays the operator's step, which is what
+    `feedback-bodai-push-is-user-controlled` says in the first place.
+    The hook's copy of the flag lives in
+    `.claude/hooks/agent-merge-on-end.py::_build_invoke_argv`.
+    The pre-push consolidation gate (rule 8) still runs on the hook's
+    path — it is a check, not a push, and Les authorised dropping the
+    push, not the gate. Its hold-back therefore now defers only the
+    cleanup: a co-located worktree with unmerged WIP leaves the sticky
+    marker and the worktree in place, for an operator-run pipeline to
+    clear.
 2. **What is NOT auto-pushed:**
    - Ephemeral branches (e.g. `fix-ty-errors`, `agent-<short>`, worktree
      branches created by `git worktree add`).
@@ -72,6 +96,10 @@ canonical exception. Spec §4.6 is a summary of this doc.
    `python -m mahavishnu.core.merge_to_main` invocation) but bypasses the
    env-var gate. The `/merge-to-main` slash command was retired
    2026-11-28.
+   Since 2026-11-30 the env var gates the *merge* only — the hook never
+   pushed in the first place (rule 1a), so `MAHAVISHNU_AUTO_MERGE=1` no
+   longer carries a push with it. Turning it on merges; the push is a
+   separate, operator-issued command.
 7. **All other push types** (tags, force-push, non-origin remotes,
    non-`main` branches) remain user-controlled per
    `feedback-bodai-push-is-user-controlled` and are NOT covered by this
@@ -118,6 +146,7 @@ canonical exception. Spec §4.6 is a summary of this doc.
 - **Implementation:**
   - `mahavishnu/core/merge_to_main.py::run_pipeline()` — stage 5 push.
   - `.claude/hooks/agent-merge-on-end.py` — SessionEnd hook entry point.
+    **Merges only** since 2026-11-30 (rule 1a); it passes `--no-push`.
   - `.claude/commands/merge-to-main.md` — slash command body. **Retired
     2026-11-28**; superseded by the `mahavishnu_merge_to_main` MCP tool
     (`mahavishnu/mcp/tools/merge_tools.py`), which has **no push parameter
@@ -126,10 +155,10 @@ canonical exception. Spec §4.6 is a summary of this doc.
 - **Audit trail:**
   `mahavishnu/core/dev_log.py::write_entry()` writes each push outcome with
   `push.result: ok | diverged | error:<message> | no_remote | skipped`.
-  `skipped` covers an operator-deferred push (`--no-push`), where the
-  pipeline deliberately did not attempt a push — it is not a failure and
-  not a missing remote. Akosha picks up via the existing
-  `dev_log.entry_written` event.
+  `skipped` covers a deferred push (`--no-push`), where the pipeline
+  deliberately did not attempt a push — it is not a failure and not a
+  missing remote. Since 2026-11-30 that is what every SessionEnd run
+  records. Akosha picks up via the existing `dev_log.entry_written` event.
 - **Sibling decision (workflow doc):**
   `docs/decisions/2026-10-03-trunk-based-agent-review.md` (REQ-008) —
   the workflow that owns this push rule.

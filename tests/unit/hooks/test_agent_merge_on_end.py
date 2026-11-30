@@ -15,6 +15,10 @@ tests cover that branch:
 - ``test_is_sticky_failed_false_when_marker_absent_or_clean`` — same
   fixture with the field absent (clean state) and asserts False.
 
+Two more pin the push policy (2026-11-30): the hook's argv carries
+``--no-push``, so an unattended session end merges onto the local
+``main`` and stops, and no force-push flag may ever appear in it.
+
 Both tests exercise the helper directly rather than the end-to-end
 ``run_hook`` lifecycle (per the multi-agent review of 2026-07-20 on
 the sister hook's test suite — helpers, not lifecycle paths).
@@ -121,3 +125,34 @@ def test_is_sticky_failed_false_when_marker_absent_or_clean(
     # Marker file exists but stage_failed is None.
     _write_review_state(tmp_path, stage_failed=None)
     assert hook_module.is_sticky_failed(str(tmp_path)) is False
+
+
+# ── the hook merges but does not push ─────────────────────────────────
+
+
+def test_invoke_argv_passes_no_push(hook_module: object) -> None:
+    """The hook's argv carries ``--no-push``.
+
+    The SessionEnd hook fires unattended, on every way a session ends,
+    so it must not push to ``origin`` — that step is the operator's.
+    Dropping the flag puts the push back on the unattended path, so
+    this test fails if it is removed.
+    """
+    argv = hook_module._build_invoke_argv("/tmp/does-not-matter")
+
+    assert "--no-push" in argv
+    assert "mahavishnu.core.merge_to_main" in argv
+
+
+def test_invoke_argv_carries_no_force_flags(hook_module: object) -> None:
+    """No force-push flag may ever appear in the hook's argv.
+
+    Belt-and-braces beside the decision doc's rule 2: the push command
+    is a hard-coded string with no flags, and any flag in it would fail
+    the multi-agent review.
+    """
+    argv = hook_module._build_invoke_argv("/tmp/does-not-matter")
+
+    assert "--force" not in argv
+    assert "--force-with-lease" not in argv
+    assert "-f" not in argv

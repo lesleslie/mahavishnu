@@ -1444,8 +1444,9 @@ capability rather than authorising it, and a parameter any caller could
 flip would not be a mitigation. The push stage is unreachable from this
 tool and reports itself as `skipped` on every path; the review, the
 quality gate and the consolidation gate always run. Pushing stays on the
-operator-authorised paths — the SessionEnd hook under
-`MAHAVISHNU_AUTO_MERGE=1`, and the CLI
-(`python -m mahavishnu.core.merge_to_main`).
+operator-authorised path — the CLI
+(`python -m mahavishnu.core.merge_to_main`), which the operator runs
+from a terminal. The SessionEnd hook stopped pushing on 2026-11-30: it
+merges onto the local `main` and stops.
 
 ______________________________________________________________________

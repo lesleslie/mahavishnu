@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """SessionEnd hook for the trunk-based agent-review merge workflow.
 
-Fires ``python -m mahavishnu.core.merge_to_main`` at the end of a session
-when ALL skip conditions are clear (per spec §4.2). The hook is the
-primary in-session surface for the merge cycle; the
+Fires ``python -m mahavishnu.core.merge_to_main --no-push`` at the end
+of a session when ALL skip conditions are clear (per spec §4.2). The hook
+is the primary in-session surface for the merge cycle; the
 ``mahavishnu_merge_to_main`` MCP tool and the
 ``python -m mahavishnu.core.merge_to_main`` CLI invoke the same Python
 module.
+
+**This hook merges; it does not push.** The merge lands on the local
+``main`` and the pipeline stops there. ``--no-push`` is what makes that
+so, and it is deliberate: the hook fires unattended, on every way a
+session ends, and pushing to ``origin`` is outward-facing and hard to
+reverse. The push stays the operator's step -- they run
+``python -m mahavishnu.core.merge_to_main`` (which pushes by default) or
+``git push origin main``. See
+``docs/decisions/2026-10-03-mainautopush.md``.
 
 **Skip conditions** (evaluated in order, all short-circuit before any
 subprocess call):
@@ -185,8 +194,13 @@ def _build_invoke_argv(worktree_path: str) -> list[str]:
     (the only positional after the module name is no-arg invocation),
     but we keep the explicit argv structure for symmetry with
     ``worktree-session-isolation._git_worktree_add_argv``.
+
+    ``--no-push`` skips stage 5. The hook merges the worktree onto the
+    local ``main`` and stops; the operator pushes. The pipeline's own
+    ``--no-push`` flag is the mechanism the CLI already exposes, so
+    nothing new is invented here.
     """
-    return [sys.executable, "-m", "mahavishnu.core.merge_to_main"]
+    return [sys.executable, "-m", "mahavishnu.core.merge_to_main", "--no-push"]
 
 
 def run_hook(

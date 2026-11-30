@@ -1104,9 +1104,15 @@ The MCP tool has **no push parameter at all**: the `user_id` the
 `@require_mcp_auth` gate reads is caller-supplied, so the permission
 documents the capability rather than authorising it — and a parameter any
 caller could flip would not be a mitigation. Pushing lives only on the
-operator-authorised paths — the SessionEnd hook under
-`MAHAVISHNU_AUTO_MERGE=1`, and the CLI
-(`python -m mahavishnu.core.merge_to_main`).
+operator-authorised path — the CLI
+(`python -m mahavishnu.core.merge_to_main`), which the operator runs
+from a terminal.
+
+The SessionEnd hook **merges but does not push** (2026-11-30): it
+invokes the pipeline with `--no-push`, so an unattended session end
+lands on the local `main` and stops there. The push is a separate,
+operator-issued command. See
+`docs/decisions/2026-10-03-mainautopush.md` rule 1a.
 
 See `docs/decisions/2026-10-03-mainautopush.md` — the canonical source of
 truth for this workflow and for the quality-gate command `crackerjack run -v -f`

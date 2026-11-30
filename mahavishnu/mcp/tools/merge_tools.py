@@ -24,10 +24,14 @@ tool requires (``Permission.EXECUTE_MERGE_PIPELINE``) documents the
 capability; it does not authorise it.
 
 Pushing to ``origin/main`` is outward-facing and hard to reverse, so it
-stays on the human-authorised paths: the SessionEnd hook under
-``MAHAVISHNU_AUTO_MERGE=1``, and the CLI (``python -m
-mahavishnu.core.merge_to_main``). A parameter that let an MCP client opt
-into the push would have turned "the caller says so" into authorisation.
+stays on the human-authorised path: the CLI (``python -m
+mahavishnu.core.merge_to_main``), which the operator runs from a
+terminal. The SessionEnd hook used to be the second one; it stopped
+pushing on 2026-11-30 (it passes ``--no-push`` — see
+``docs/decisions/2026-10-03-mainautopush.md``), so this tool and the
+hook are the two paths that merge without publishing. A parameter that
+let an MCP client opt into the push would have turned "the caller says
+so" into authorisation.
 
 What the tool does instead is the whole cycle up to the push: the
 ensemble review, the quality gate, the squash-merge onto the local base
@@ -43,7 +47,8 @@ tool has no ``review_mode``, no ``no_crackerjack`` and no
 forgeable cannot ask for the ensemble review, the quality gate or the
 consolidation gate to be skipped, and then land a squash on the shared
 local ``main`` without them. They are the operator's to skip, on the
-operator's own surfaces — the CLI and the SessionEnd hook.
+operator's own surface — the CLI. The SessionEnd hook runs every check
+too; it only declines the push.
 
 ``no_cleanup`` is the one bypass that survives, and it is the harmless
 kind: skipping the cleanup leaves the merged worktree and its branch in
@@ -390,13 +395,14 @@ def register_merge_tools(
         prunes the merged worktree.
 
         **This tool never pushes to ``origin/main``, and it never skips a
-        check.** The push stays on the human-authorised paths — the
-        SessionEnd hook under ``MAHAVISHNU_AUTO_MERGE=1``, and the CLI
-        (``python -m mahavishnu.core.merge_to_main``). The review, the
-        quality gate and the consolidation gate are not parameters here
-        either: the identity the auth gate reads is caller-supplied, so
-        it documents the capability rather than authorising it, and a
-        parameter any caller could flip would not be a mitigation.
+        check.** The push stays on the human-authorised path — the CLI
+        (``python -m mahavishnu.core.merge_to_main``), run by the
+        operator from a terminal. The SessionEnd hook stopped pushing on
+        2026-11-30; it merges and stops. The review, the quality gate
+        and the consolidation gate are not parameters here either: the
+        identity the auth gate reads is caller-supplied, so it documents
+        the capability rather than authorising it, and a parameter any
+        caller could flip would not be a mitigation.
 
         Args:
             worktree_root: Absolute path to the worktree holding the branch

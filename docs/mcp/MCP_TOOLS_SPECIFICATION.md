@@ -1498,8 +1498,10 @@ consolidation gate, and stage 6 prunes the merged worktree.
   remote exists, else `main`.
 
 **This tool never pushes to `origin/main`, and it never skips a check.**
-The push stays on the human-authorised paths — the SessionEnd hook under
-`MAHAVISHNU_AUTO_MERGE=1`, and the CLI (`python -m mahavishnu.core.merge_to_main`).
+The push stays on the human-authorised path — the CLI
+(`python -m mahavishnu.core.merge_to_main`), which the operator runs
+from a terminal. The SessionEnd hook stopped pushing on 2026-11-30: it
+merges onto the local `main` and stops.
 The review, the quality gate and the consolidation gate have no argument
 here either: the identity the auth gate reads is caller-supplied, so it
 documents the capability rather than authorising it, and a parameter any
