@@ -13,6 +13,13 @@ re-raising:
     2. mahavishnu_pool_route_execute(prompt=task.content)  # dispatch
     3. session-buddy.tasks_update(workflow_id)  # back-link
 
+The back-link records WHICH workflow a task runs under. The OUTCOME --
+how that workflow went -- is written back separately, when the workflow
+reaches a terminal status: :func:`write_back_workflow_outcome` is
+registered as a workflow-completion hook and closes the task with
+session-buddy's ``tasks_complete`` / ``tasks_update``. Without it a
+handed-off task stays ``open`` with a workflow id and no result.
+
 Mahavishnu owns its own copies of :class:`HandoffParams` and
 :class:`HandoffResult` (per spec — to avoid runtime cross-repo imports).
 T1's ``session_buddy.mcp.tools.tasks_models`` is the source-of-truth;
@@ -31,13 +38,15 @@ from datetime import UTC, datetime
 import logging
 import re
 import time
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from mahavishnu.core.workflow_execution import register_workflow_completion_hook
 from mahavishnu.mcp.tools.tasks_handoff_gate import (
     tasks_handoff_to_workflow_available,
 )
+from mahavishnu.mcp.tools.tasks_session_buddy_client import SessionBuddyToolError
 
 if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
@@ -452,6 +461,241 @@ async def _dispatch_workflow(
 
 
 # ---------------------------------------------------------------------------
+# Outcome write-back — the other half of the channel
+# ---------------------------------------------------------------------------
+#
+# The back-link is written at DISPATCH. The OUTCOME is written when the
+# workflow finishes. Two different moments, two different facts:
+#
+#   * the back-link says "this task runs under that workflow";
+#   * the outcome says "that workflow finished, and here is how".
+#
+# Without the second, a task handed off stays ``status: open`` with a
+# ``workflow_id`` and no result — forever, because nothing else in the
+# fleet observes a task's workflow.
+#
+# The seam is the workflow-completion hook in
+# ``mahavishnu.core.workflow_execution``: a workflow that reaches a
+# terminal status notifies every registered hook. This module registers
+# :func:`write_back_workflow_outcome` when the handoff tool is
+# registered, so the observer exists exactly when the edge does.
+
+#: The wire names of the session-buddy task tools the write-back uses.
+#: The live server registers its task tools under these names (the
+#: session-buddy functions are ``session_buddy_tasks_complete`` and
+#: ``session_buddy_tasks_update``); the bare ``tasks_*`` spellings are
+#: not served.
+_TASK_TOOL_COMPLETE = "session_buddy_tasks_complete"
+_TASK_TOOL_UPDATE = "session_buddy_tasks_update"
+
+#: The public adapter method that fronts each wire tool, when the bound
+#: client exposes one. Preferred over the generic call path so the
+#: write-back keeps working if the adapter's internals move.
+_TASK_TOOL_METHOD = {
+    _TASK_TOOL_COMPLETE: "tasks_complete",
+    _TASK_TOOL_UPDATE: "tasks_update",
+}
+
+#: session-buddy caps ``result_notes`` at 4096 characters. The summary
+#: is truncated to fit rather than rejected.
+_MAX_RESULT_NOTES = 4000
+
+
+class _TaskDispatch(NamedTuple):
+    """The task a workflow was dispatched for, and the client that did it.
+
+    The client travels with the record because the write-back must use
+    the SAME session-buddy connection the dispatch used — a second
+    connection would be a second MCP session to the same server.
+    """
+
+    task_id: str
+    client: Any
+
+
+#: The session-buddy task a workflow was dispatched for, keyed by
+#: workflow id. Process-local by construction: the workflow completes in
+#: the process that dispatched it.
+#:
+#: The entry is dropped the moment the outcome is written back. That is
+#: what makes the write-back idempotent — a workflow observed complete
+#: twice writes once — and it also keeps this map from growing without
+#: bound. A write that FAILS keeps its entry, so a later observation
+#: can retry it.
+_TASK_DISPATCHES: dict[str, _TaskDispatch] = {}
+
+
+def remember_task_dispatch(workflow_id: str, task_id: str, client: Any) -> None:
+    """Record the task a workflow was dispatched for.
+
+    Called as soon as the dispatch produces a workflow id — BEFORE the
+    back-link is attempted — so a workflow whose link failed still gets
+    its outcome written back. The sweeper recovers the link; the outcome
+    is a separate record and must not wait on it.
+    """
+    _TASK_DISPATCHES[workflow_id] = _TaskDispatch(task_id=task_id, client=client)
+
+
+def _summarize_workflow_outcome(
+    workflow_id: str,
+    status: str,
+    outcome: dict[str, Any],
+) -> str:
+    """Render a workflow outcome as one bounded, human-readable note.
+
+    The note lands in the task's ``result_notes``. It is a summary, not
+    a dump: the per-repo results stay in mahavishnu's workflow state,
+    and the task carries the headline plus enough detail to act on.
+    """
+    parts = [f"workflow {workflow_id} {status}"]
+    adapter = outcome.get("adapter")
+    if adapter:
+        parts.append(f"adapter={adapter}")
+    repos = outcome.get("repos_processed")
+    if isinstance(repos, int):
+        failed = outcome.get("failed_repos")
+        detail = f"{repos} repo(s) processed"
+        if isinstance(failed, int):
+            detail += f", {failed} failed"
+        parts.append(detail)
+    seconds = outcome.get("execution_time_seconds")
+    if isinstance(seconds, int | float):
+        parts.append(f"{seconds:.2f}s")
+    error = outcome.get("error")
+    if error:
+        parts.append(f"error: {error}")
+    errors = outcome.get("errors")
+    if isinstance(errors, list) and errors:
+        rendered = "; ".join(
+            str(entry.get("error", entry)) if isinstance(entry, dict) else str(entry)
+            for entry in errors
+        )
+        parts.append(f"repo errors: {rendered}")
+    return " | ".join(parts)[:_MAX_RESULT_NOTES]
+
+
+async def _call_session_buddy_task_tool(
+    client: Any,
+    tool: str,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    """Call one session-buddy task tool through the bound client.
+
+    The bound client is the SAME session-buddy connection the handoff
+    edge already holds; the write-back must not open a second one.
+
+    A public adapter method (``tasks_complete`` / ``tasks_update``) is
+    preferred when the client exposes one. Otherwise the adapter's
+    generic ``_call`` path is used — the same path ``tasks_get`` and
+    ``tasks_link_workflow`` take.
+    """
+    method_name = _TASK_TOOL_METHOD.get(tool)
+    method = getattr(client, method_name, None) if method_name else None
+    if callable(method):
+        return await method(**arguments)
+    generic = getattr(client, "_call", None)
+    if not callable(generic):
+        raise TypeError(
+            f"tasks_handoff: the bound session-buddy client cannot call "
+            f"{tool!r} — it exposes neither a public task method nor the "
+            "generic _call path"
+        )
+    return await generic(tool, arguments)
+
+
+async def _write_outcome_to_task(
+    dispatch: _TaskDispatch,
+    status: str,
+    summary: str,
+) -> None:
+    """Apply a workflow outcome to its task through session-buddy.
+
+    A completed workflow closes the task (``tasks_complete``). A failed
+    or partial one leaves it actionable (``tasks_update`` with
+    ``status='blocked'``) rather than marking work done that did not
+    happen.
+
+    Neither path carries a ``workflow_id``: the field is server-set by
+    ``tasks_link_workflow`` alone, and a caller-supplied value could
+    never reach it anyway (REQ-TASKLINK-005). The ``metadata`` bag is
+    not used either — ``tasks_update`` REPLACES that bag, so writing
+    the outcome into it would erase the task's own metadata.
+
+    Each outcome calls the client's PUBLIC method directly. The narrow
+    adapter grew ``tasks_complete`` / ``tasks_update`` for this
+    write-back, so a real client always exposes them, and a direct
+    attribute call is what makes the wiring legible: a name resolved
+    through a dispatch table is invisible to a reader and to a static
+    analyser alike, so the method reads as unwired even though the
+    call site is right there. A client that exposes only the generic
+    ``_call`` path still works — it falls back to the same wire name
+    the public method sends.
+    """
+    client = dispatch.client
+    task_id = dispatch.task_id
+    if status == "completed":
+        if callable(getattr(client, "tasks_complete", None)):
+            await client.tasks_complete(task_id=task_id, result_notes=summary)
+            return
+        await _call_session_buddy_task_tool(
+            client,
+            _TASK_TOOL_COMPLETE,
+            {"task_id": task_id, "result_notes": summary},
+        )
+        return
+    request = {"status": "blocked", "result_notes": summary}
+    if callable(getattr(client, "tasks_update", None)):
+        await client.tasks_update(task_id=task_id, request=request)
+        return
+    await _call_session_buddy_task_tool(
+        client,
+        _TASK_TOOL_UPDATE,
+        {"task_id": task_id, "request": request},
+    )
+
+
+async def write_back_workflow_outcome(  # req: REQ-TASKLINK-010
+    workflow_id: str,
+    status: str,
+    outcome: dict[str, Any],
+) -> None:
+    """Write a finished workflow's outcome back to the task that dispatched it.
+
+    Idempotent: the dispatch record is dropped as soon as the write
+    succeeds, so a workflow observed complete twice writes once. A write
+    that FAILS keeps its record so a later observation can retry it,
+    and the failure is logged loudly — a task that silently never learns
+    how its workflow ended is exactly the gap this closes.
+
+    Implements: REQ-TASKLINK-010
+    """
+    dispatch = _TASK_DISPATCHES.get(workflow_id)
+    if dispatch is None:
+        # Either this workflow was not dispatched through the task edge,
+        # or its outcome was already written back.
+        return
+    summary = _summarize_workflow_outcome(workflow_id, status, outcome)
+    try:
+        await _write_outcome_to_task(dispatch, status, summary)
+    except Exception:  # outcome write-back — broad catch keeps a session-buddy outage from failing the workflow  # noqa: BLE001, RUF100
+        logger.exception(
+            "tasks_handoff: outcome write-back FAILED for workflow %s "
+            "(task %s) — the task keeps its previous state and no outcome "
+            "was recorded",
+            workflow_id,
+            dispatch.task_id,
+        )
+        return
+    _TASK_DISPATCHES.pop(workflow_id, None)
+    logger.info(
+        "tasks_handoff: wrote workflow %s outcome (%s) back to task %s",
+        workflow_id,
+        status,
+        dispatch.task_id,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Handoff step helpers
 # ---------------------------------------------------------------------------
 #
@@ -465,12 +709,16 @@ async def _dispatch_workflow(
 def _resolve_handoff_dependencies(
     session_buddy_client: Any | None,
     workflow_dispatch_fn: Any | None,
-) -> tuple[Any, Any, Any]:
+) -> tuple[Any, Any, Any, Any]:
     """Bind the injected dependencies (if any) at call time.
 
     A registration-time miss must not blow up test discovery, so the
     unbound case falls back to the module-level stubs that raise a clear
     ``NotImplementedError``.
+
+    The client itself is returned alongside its methods: the outcome
+    write-back travels with the dispatch record so it reuses the SAME
+    session-buddy connection this edge already holds.
     """
     get_task = (
         session_buddy_client.tasks_get
@@ -485,7 +733,7 @@ def _resolve_handoff_dependencies(
     dispatch = (
         workflow_dispatch_fn if workflow_dispatch_fn is not None else _dispatch_workflow
     )
-    return get_task, link_workflow, dispatch
+    return get_task, link_workflow, dispatch, session_buddy_client
 
 
 def _normalize_repo_scope(value: Any) -> str | None:
@@ -638,7 +886,7 @@ async def _execute_handoff(
     live in one try/except so a disconnect between them emits
     ``task.handoff_orphan`` before re-raising.
     """
-    get_task, link_workflow, dispatch = _resolve_handoff_dependencies(
+    get_task, link_workflow, dispatch, task_client = _resolve_handoff_dependencies(
         session_buddy_client,
         workflow_dispatch_fn,
     )
@@ -646,6 +894,12 @@ async def _execute_handoff(
     # ---- Step 1: lookup ----
     try:
         task = await get_task(task_id=task_id)
+    except SessionBuddyToolError:
+        # A REFUSED CALL is not a MISSING TASK. The adapter raises this
+        # when the wire name is wrong or the server rejected the
+        # request; reporting that as "task not found" would send the
+        # operator hunting for a task that is sitting right there.
+        raise
     except Exception as exc:  # session-buddy lookup — broad catch re-raises typed TaskNotFoundError regardless of underlying session-buddy exception
         raise TaskNotFoundError(task_id, details={"cause": type(exc).__name__}) from exc
 
@@ -689,6 +943,11 @@ async def _execute_handoff(
         repos_processed = int(dispatch_result.get("repos_processed", 0) or 0)
 
         _raise_if_workflow_id_missing(task_id, workflow_id, dispatch_result)
+
+        # Remember the dispatch BEFORE the back-link: the outcome
+        # write-back must also happen for a workflow whose link failed
+        # (the sweeper recovers the link; the outcome is separate).
+        remember_task_dispatch(workflow_id, task_id, task_client)
 
         # ---- Step 3: bind the workflow to the task ----
         # req: REQ-TASKLINK-006, REQ-TASKLINK-001
@@ -751,6 +1010,8 @@ def register_tasks_handoff_tools(
             typically the session-buddy MCP client wired through
             MahavishnuSettings). When ``None``, the tool body raises a
             clear ``NotImplementedError`` rather than crashing on import.
+            The same client is used for the outcome write-back, so the
+            edge never opens a second session-buddy connection.
         workflow_dispatch_fn: Optional callable that starts a durable
             workflow and returns its dispatch envelope. When ``None``,
             the tool body raises a clear ``NotImplementedError``.
@@ -759,6 +1020,9 @@ def register_tasks_handoff_tools(
     imported by test suites that exercise just the validation /
     rate-limit / event-publish branches without binding the upstream
     clients.
+
+    Registration also installs the workflow-completion hook that writes
+    a finished workflow's outcome back to the task that dispatched it.
 
     Returns:
         ``True`` when the tool was registered, ``False`` when the
@@ -781,6 +1045,12 @@ def register_tasks_handoff_tools(
         )
         return False
 
+    # The observer for the workflow's OUTCOME. Registered here, not at
+    # import time, so it exists exactly when the edge does: a server
+    # whose contract gate is closed has no handoff, and therefore no
+    # dispatch to write an outcome back for.
+    register_workflow_completion_hook(write_back_workflow_outcome)
+
     # req: REQ-CX2-001
     @mcp.tool()
     async def mahavishnu_tasks_handoff_to_workflow(  # req: REQ-TASKLINK-007
@@ -797,6 +1067,12 @@ def register_tasks_handoff_tools(
         runs FIRE-AND-FORGET, so the task is bound to a workflow that is
         still running; a failure between steps 2 and 3 emits
         ``task.handoff_orphan`` so the sweeper can re-link later.
+
+        The tool returns at DISPATCH. The workflow's OUTCOME is written
+        back to the task separately, when the workflow reaches a
+        terminal status: the task is closed with the outcome summary
+        (or marked blocked, for a failure), so a handed-off task never
+        stays ``open`` with a workflow id and no result.
 
         The dispatch is scoped to ONE repository. Without an explicit
         scope the durable path fans out over the whole repository

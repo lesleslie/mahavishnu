@@ -28,6 +28,8 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "mcp__crackerjack__crackerjack_search_code",
         "mcp__crackerjack__crackerjack_get_comprehensive_status",
         "mcp__crackerjack__crackerjack_get_stage_status",
+        "mcp__crackerjack__crackerjack_run_stage",
+        "mcp__crackerjack__crackerjack_analyze_errors",
         # akosha (port 8682)
         "mcp__akosha__akosha_search_all_systems",
         "mcp__akosha__akosha_search_code_patterns",
@@ -39,6 +41,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "mcp__akosha__akosha_store_memory",
         "mcp__akosha__akosha_query_knowledge_graph",
         "mcp__akosha__akosha_get_graph_statistics",
+        "mcp__akosha__akosha_run_fitness_analysis",
         # session-buddy (port 8678)
         "mcp__session-buddy__session_buddy_checkpoint",
         "mcp__session-buddy__session_buddy_search_conversations",

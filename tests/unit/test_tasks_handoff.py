@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -36,6 +36,7 @@ from mahavishnu.mcp.tools.tasks_handoff import (
     WorkflowNotReturnedError,
     register_tasks_handoff_tools,
 )
+from mahavishnu.mcp.tools.tasks_session_buddy_client import SessionBuddyToolError
 from scripts.bodai_paths import resolve_projects_root
 
 #: The projects root -- the directory that holds the fleet checkouts.
@@ -771,3 +772,166 @@ class TestUnknownWorkflowId:
             await tool(task_id=_VALID_TASK_ID, adapter="prefect")
 
         fake_sb_client.tasks_link_workflow.assert_not_called()
+
+
+# =============================================================================
+# The write-back's route to session-buddy
+# =============================================================================
+
+
+class _GenericOnlyClient:
+    """A client that exposes only the generic call path.
+
+    The narrow adapter used to expose ``tasks_get`` and
+    ``tasks_link_workflow`` only, so the write-back had to reach
+    ``tasks_complete`` / ``tasks_update`` through ``_call``. That path
+    is the belt-and-braces fallback and must keep working.
+    """
+
+    def __init__(self) -> None:
+        self.generic_calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        self.generic_calls.append((tool, arguments))
+        return {"id": _VALID_TASK_ID}
+
+
+class TestTheWriteBackRoute:
+    """The write-back prefers a first-class method over the generic path.
+
+    ``SessionBuddyTaskClient`` exposes ``tasks_complete`` and
+    ``tasks_update``, so the generic ``_call`` path is a fallback, not
+    the primary route.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _clear_dispatch_records(self) -> Any:
+        """The dispatch map is module-global; keep it out of other tests."""
+        th._TASK_DISPATCHES.clear()
+        yield
+        th._TASK_DISPATCHES.clear()
+
+    @pytest.mark.asyncio
+    async def test_the_public_method_is_preferred(self) -> None:
+        client = MagicMock(name="session_buddy_client")
+        client.tasks_complete = AsyncMock(return_value={"id": _VALID_TASK_ID})
+        client.tasks_update = AsyncMock(return_value={"id": _VALID_TASK_ID})
+        client._call = AsyncMock(return_value={"id": _VALID_TASK_ID})
+
+        th.remember_task_dispatch("wf-1", _VALID_TASK_ID, client)
+        await th.write_back_workflow_outcome(
+            workflow_id="wf-1",
+            status="completed",
+            outcome={"status": "completed", "repos_processed": 1},
+        )
+
+        client.tasks_complete.assert_awaited_once()
+        client._call.assert_not_called()
+        call = client.tasks_complete.await_args
+        assert call is not None
+        note = call.kwargs["result_notes"]
+        assert note, "the outcome note must not be empty"
+
+    @pytest.mark.asyncio
+    async def test_the_generic_path_still_carries_the_write_back(self) -> None:
+        """A client WITHOUT the public methods still writes back."""
+        client = _GenericOnlyClient()
+
+        th.remember_task_dispatch("wf-1", _VALID_TASK_ID, client)
+        await th.write_back_workflow_outcome(
+            workflow_id="wf-1",
+            status="completed",
+            outcome={"status": "completed", "repos_processed": 1},
+        )
+
+        tool_names = [name for name, _ in client.generic_calls]
+        assert tool_names == [th._TASK_TOOL_COMPLETE]
+        arguments = client.generic_calls[0][1]
+        assert arguments["task_id"] == _VALID_TASK_ID
+        assert arguments["result_notes"]
+
+
+class TestARefusedCallIsNotAMissingTask:
+    """A refused session-buddy call must not read as "task not found".
+
+    The adapter raises ``SessionBuddyToolError`` when the wire name is
+    wrong or the server refuses the request. Reporting that as MHV-101
+    would send the operator hunting for a task that is sitting right
+    there.
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_refused_lookup_is_not_reported_as_task_not_found(
+        self,
+        stub_mcp: _StubMCP,
+        fake_workflow_dispatch: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _reset_rate_limiter()
+        _capture_orphan_events(monkeypatch)
+        monkeypatch.setattr(th, "tasks_handoff_to_workflow_available", lambda: True)
+
+        sb = MagicMock()
+        sb.tasks_get = AsyncMock(
+            side_effect=SessionBuddyToolError(
+                "session-buddy does not serve the tool 'tasks_get'"
+            )
+        )
+        sb.tasks_link_workflow = AsyncMock()
+
+        register_tasks_handoff_tools(
+            stub_mcp,
+            session_buddy_client=sb,
+            workflow_dispatch_fn=fake_workflow_dispatch,
+        )
+        tool = stub_mcp.tools["mahavishnu_tasks_handoff_to_workflow"]
+
+        with pytest.raises(SessionBuddyToolError):
+            await tool(task_id=_VALID_TASK_ID, adapter="prefect")
+
+        # Not a TaskNotFoundError: the task was never shown to be absent.
+        fake_workflow_dispatch.assert_not_called()
+
+
+class TestTheRealClientTakesThePublicPath:
+    """The REAL adapter + the write-back: the public method is used.
+
+    The write-back prefers a first-class method over the generic
+    ``_call`` path. With the real ``SessionBuddyTaskClient`` in hand
+    that means the wire name it puts on the wire is
+    ``session_buddy_tasks_complete`` — the name the live server
+    serves, and the name the bare-spelling defect used to miss.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _clear_dispatch_records(self) -> Any:
+        """The dispatch map is module-global; keep it out of other tests."""
+        th._TASK_DISPATCHES.clear()
+        yield
+        th._TASK_DISPATCHES.clear()
+
+    @pytest.mark.asyncio
+    async def test_the_real_client_sends_the_served_wire_name(self) -> None:
+        from mahavishnu.mcp.tools.tasks_session_buddy_client import (
+            SessionBuddyTaskClient,
+        )
+
+        client = SessionBuddyTaskClient("http://127.0.0.1:8678/mcp")
+        sent: list[tuple[str, dict[str, Any]]] = []
+
+        async def _fake_call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            sent.append((name, arguments))
+            return {"id": _VALID_TASK_ID}
+
+        with patch.object(client._client, "call_tool", new=_fake_call_tool):
+            th.remember_task_dispatch("wf-1", _VALID_TASK_ID, client)
+            await th.write_back_workflow_outcome(
+                workflow_id="wf-1",
+                status="completed",
+                outcome={"status": "completed", "repos_processed": 1},
+            )
+
+        assert [name for name, _ in sent] == ["session_buddy_tasks_complete"]
+        arguments = sent[0][1]
+        assert arguments["task_id"] == _VALID_TASK_ID
+        assert arguments["result_notes"], "the outcome note must not be empty"

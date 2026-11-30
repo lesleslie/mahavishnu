@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from asyncio import Semaphore
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 import logging
 import time
@@ -32,6 +33,65 @@ from .workflow.outcome_writer import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Workflow-completion hooks
+# ---------------------------------------------------------------------------
+#
+# A workflow that reaches a terminal status notifies every registered
+# hook. The task->workflow edge installs one so a finished workflow's
+# OUTCOME is written back to the session-buddy task that dispatched it
+# -- the back-link records WHICH workflow a task runs under; the
+# write-back records HOW IT WENT. Without the second half a task stays
+# ``open`` with a workflow id and no result.
+#
+# The hook lives in core and the implementation in the MCP layer
+# (``mahavishnu/mcp/tools/tasks_handoff.py``) because the session-buddy
+# client is an MCP-layer concern: core must not import from ``mcp``.
+
+#: A completion hook: ``(workflow_id, status, outcome) -> awaitable``.
+WorkflowCompletionHook = Callable[[str, str, dict[str, Any]], Awaitable[None]]
+
+#: How many per-repo errors a completion outcome carries. The summary
+#: written back to a task is bounded, so the list is bounded here too.
+_MAX_REPORTED_ERRORS = 5
+
+#: The registered hooks. A list, not a single slot: more than one
+#: consumer may want to observe a workflow's terminal status.
+_WORKFLOW_COMPLETION_HOOKS: list[WorkflowCompletionHook] = []
+
+
+def register_workflow_completion_hook(hook: WorkflowCompletionHook) -> None:
+    """Register a hook to run when a workflow reaches a terminal status.
+
+    Idempotent: registering the same hook twice registers it once, so a
+    server that re-registers its tools does not double-notify.
+    """
+    if hook not in _WORKFLOW_COMPLETION_HOOKS:
+        _WORKFLOW_COMPLETION_HOOKS.append(hook)
+
+
+async def notify_workflow_completion(
+    workflow_id: str,
+    status: str,
+    outcome: dict[str, Any],
+) -> None:
+    """Notify every registered completion hook.
+
+    Each hook is isolated: one that raises is logged with a traceback
+    and the remaining hooks still run. A workflow that has already
+    finished must not be reported as failed because an observer failed.
+
+    Implements: REQ-TASKLINK-010
+    """
+    for hook in _WORKFLOW_COMPLETION_HOOKS[:]:
+        try:
+            await hook(workflow_id, status, outcome)
+        except Exception:  # workflow completion hook — broad catch isolates one observer's failure from the rest  # noqa: BLE001, RUF100
+            logger.exception(
+                "workflow completion hook failed for workflow %s", workflow_id
+            )
 
 
 async def initialize_workflow_state(
@@ -468,6 +528,24 @@ async def finalize_workflow_execution(
                 },
             )
 
+    # The terminal status is now durable, so the observers can be told.
+    # A hook that fails is isolated by notify_workflow_completion: the
+    # workflow's own result must not depend on an observer.
+    await notify_workflow_completion(
+        workflow_id=workflow_id,
+        status=final_status,
+        outcome={
+            "status": final_status,
+            "adapter": adapter_name,
+            "task_type": task_type,
+            "repos_processed": len(validated_repos),
+            "successful_repos": len(successful_results),
+            "failed_repos": len(errors),
+            "execution_time_seconds": execution_time,
+            "errors": errors[:_MAX_REPORTED_ERRORS],
+        },
+    )
+
     return {
         "workflow_id": workflow_id,
         "status": final_status,
@@ -517,6 +595,21 @@ async def handle_workflow_execution_error(
     ).inc()
     app.active_workflows.discard(workflow_id)
     app._update_workflow_runtime_gauges()
+
+    # The failure is the workflow's terminal status, so the observers are
+    # told here too — a task dispatched into a failed workflow must learn
+    # that, exactly as one dispatched into a completed workflow does.
+    await notify_workflow_completion(
+        workflow_id=workflow_id,
+        status="failed",
+        outcome={
+            "status": "failed",
+            "adapter": adapter_name,
+            "task_type": bounded_routing_type(task).value,
+            "error": str(error),
+            "error_type": type(error).__name__,
+        },
+    )
 
     raise AdapterError(
         message=f"Adapter execution failed: {error}",
