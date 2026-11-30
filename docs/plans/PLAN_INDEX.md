@@ -56,7 +56,7 @@ and reproduced here for index readability.
 ## Review Entry Points
 
 This file is regenerated mechanically from the per-file YAML frontmatter
-across the 9 auto-discovered stores. The registry tables below
+across the 10 auto-discovered stores. The registry tables below
 are sorted by `date` DESC within each store and group entries by store.
 The lifecycle × role distribution at the bottom is a quick consistency
 check — it should match the counts of the registry rows modulo files in
@@ -120,6 +120,13 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/adr/013-mahavishnu-adapter-tool-boundary.md`](../../docs/adr/013-mahavishnu-adapter-tool-boundary.md) | 2026-07-16 | `complete` | `superseded` | `decision` | `adapter-tool-boundary` | ADR 013: Adapter Tool Boundary Between Mahavishnu and the Adapter Registry |
 | [`docs/adr/014-honcho-peer-model-routing-precedence.md`](../../docs/adr/014-honcho-peer-model-routing-precedence.md) | 2026-07-16 | `complete` | `canonical` | `decision` | `honcho-routing` | ADR 014: Honcho Peer-Model Routing Precedence |
 
+### Audit Inventory (`docs/audit-inventory/`)
+
+| Path | Date | Status | Role | Kind | Topic | Title |
+|---|---|---|---|---|---|---|
+| [`docs/audit-inventory/2026-11-29-execution-index-audit.md`](../../docs/audit-inventory/2026-11-29-execution-index-audit.md) | 2026-11-29 | `complete` | `canonical` | `audit` | `execution-index` | Execution Index audit — 2026-11-29 |
+| [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | `complete` | `canonical` | `audit` | `doc-contradiction-audit` | Documentation contradiction and drift audit — 2026-11-28 |
+
 ### Audits (`docs/audits/`)
 
 | Path | Date | Status | Role | Kind | Topic | Title |
@@ -131,6 +138,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-11-30-cross-harness-alias-scope.md`](../../docs/decisions/2026-11-30-cross-harness-alias-scope.md) | 2026-11-30 | `active` | `canonical` | `decision` | `cross-harness-alias-scope` | Cross-Harness Alias Scope |
 | [`docs/decisions/2026-11-29-execution-index-gate-enforcement.md`](../../docs/decisions/2026-11-29-execution-index-gate-enforcement.md) | 2026-11-29 | `active` | `canonical` | `decision` | `merge-gate` | Execution Index Gate Enforcement |
 | [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | `active` | `canonical` | `decision` | `discover-tools-contract` | The `discover_tools` Contract Divergence |
 | [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | `active` | `canonical` | `decision` | `mcp-run-tool-callability` | The MCP Run-Tools Cannot Run Anything |
@@ -470,21 +478,24 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 | [`docs/specs/event-envelope-spec.md`](../../docs/specs/event-envelope-spec.md) | 2026-04-06 | Event Envelope Specification |
 | [`docs/specs/prometheus-metrics-inventory.md`](../../docs/specs/prometheus-metrics-inventory.md) | 2026-04-06 | Prometheus Metrics Inventory |
 
-### `audit` (2 entries)
+### `audit` (4 entries)
 
 Reports on past work (e.g., plan-audit documents). The audit itself is not a work item.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/audit-inventory/2026-11-29-execution-index-audit.md`](../../docs/audit-inventory/2026-11-29-execution-index-audit.md) | 2026-11-29 | Execution Index audit — 2026-11-29 |
+| [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (84 entries)
+### `decision` (85 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-11-30-cross-harness-alias-scope.md`](../../docs/decisions/2026-11-30-cross-harness-alias-scope.md) | 2026-11-30 | Cross-Harness Alias Scope |
 | [`docs/decisions/2026-11-29-execution-index-gate-enforcement.md`](../../docs/decisions/2026-11-29-execution-index-gate-enforcement.md) | 2026-11-29 | Execution Index Gate Enforcement |
 | [`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`](../../docs/decisions/2026-11-28-discover-tools-contract-divergence.md) | 2026-11-28 | The `discover_tools` Contract Divergence |
 | [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | The MCP Run-Tools Cannot Run Anything |
@@ -578,14 +589,14 @@ Full per-store detail (with status, role, topic, date) is in the **Canonical and
 
 ## Lifecycle × Role Distribution
 
-Counts of entries per (lifecycle, role) cell across all 9 stores. Useful as a sanity check that the registry above is internally consistent.
+Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a sanity check that the registry above is internally consistent.
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 76 | 4 | 2 | 25 | **111** |
+| `canonical` | 4 | 77 | 4 | 2 | 27 | **114** |
 | `implementation` | 6 | 15 | 6 | 6 | 36 | **69** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **91** | **11** | **8** | **123** | **243** |
+| **Total** | **10** | **92** | **11** | **8** | **125** | **246** |
