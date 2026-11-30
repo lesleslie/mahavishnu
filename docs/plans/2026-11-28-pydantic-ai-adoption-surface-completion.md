@@ -6,6 +6,13 @@ date: 2026-11-28
 last_reviewed: 2026-11-30
 superseded_by:
 blocks_on: []
+requirements:
+  - id: REQ-PYAI-010
+    title: "A pydantic-ai run's gen_ai.* attributes land in Akosha's span columns"
+    implementation_repo: akosha, oneiric, mcp-common
+  - id: REQ-PYAI-020
+    title: "conversation_id and channel_sessions each carry one meaning fleet-wide"
+    implementation_repo: session-buddy, mahavishnu, akosha, oneiric
 topic: pydantic-ai-adoption
 title: "Pydantic AI adoption across the fleet — the surfaces the first audit did not reach"
 related:
@@ -3067,25 +3074,42 @@ Two consequences worth acting on separately:
 
 ## 5. Requirements
 
-None declared — and the reason is a gap, not a decision. The plan is
-authorised and ready for execution, but the requirement ids that would trace
-its phases **do not exist yet**: no id in this document, in a companion
-document, or in the corpus's requirement registry names what a phase here
-delivers. The only `REQ-` ids this document cites, `REQ-COMP-02` and
-`REQ-COMP-06`, belong to
-`docs/plans/2026-11-02-worker-tool-output-compaction.md` and describe that
-plan's own compaction contract, and D4 records that the two plans must be
-reconciled rather than run in parallel, so adopting them here would be a
-decision, not a lookup.
+Two ids are declared; the other eighteen are reserved, not minted.
 
-Minting them is the operator's call, and it is not bookkeeping:
+`REQ-PYAI-010` and `REQ-PYAI-020` name the deliverables of Phase L and
+Phase V. They are the only two that can be declared today: each phase's
+deliverable is settled, and each lands in a repository other than this one,
+so the declaration names that repository in `implementation_repo` and the
+audit looks for the marker there.
+
+**The numbering is one id per phase, in document order**, so nothing
+renumbers: `REQ-PYAI-001` is Phase C, `REQ-PYAI-020` is Phase V, and a
+phase that starts takes the number it was reserved.
+
+**Why the other eighteen are not declared.** Two reasons, and they are
+different. Eleven phases wait on an open decision in §6.3 — Phases C, D and
+E on D13, J on D1 and D5, N on D3, O on D9, P and Q on D2, R on D5, D6 and
+D7, S on D10, T on D4 — and an id whose title states a deliverable the
+decision has not chosen describes a phase that does not exist yet. One
+phase, K, is sequenced behind J, so it inherits J's gate. The remaining six
+— F, G, H, I, M and U — land in this repository, and the audit files an id
+implemented here as an orphan the moment any id in this plan carries a
+marker, so those ids are minted with the marker that implements them, in
+the same change, when their phase starts.
+
+**Minting is the operator's call, and it is not bookkeeping.**
 `scripts/audit_requirements.py` reads the frontmatter `requirements:` key and
 nothing else, so an id becomes traceable only once it is declared here and
 stamped in code — `# req: REQ-...`, `# implements: REQ-...`, or
-`@pytest.mark.req([...])`. An id written here with no phase behind it would
-assert a deliverable nobody has committed to. Until the ids exist, every
-contract block answers `n/a` with a rationale, and §6.3's outstanding
-decisions are what is missing.
+`@pytest.mark.req([...])`. The two ids above carry `implementation_repo`,
+which is what lets the audit look for their markers in the sibling
+repositories that own them; until those markers land they are reported
+`unstamped`, which is the fleet's existing state for twenty-six other
+declared requirements rather than a new gap. The only `REQ-` ids this
+document *cites* belong to another plan — `REQ-COMP-02` and `REQ-COMP-06`,
+from `docs/plans/2026-11-02-worker-tool-output-compaction.md` — and D4
+records that the two plans must be reconciled rather than run in parallel,
+so adopting them here would be a decision, not a lookup.
 
 ## 6. Phases
 
@@ -3272,7 +3296,7 @@ control* is.
   worktree.
 - **Observability added**: the existing Logfire spans for the agent, plus a
   `harness` dimension on the run records.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D13
 
 ### Phase D: Code mode for the tool surface
 
@@ -3298,7 +3322,7 @@ current `discover_tools` path.
   mode against the `discover_tools` baseline.
 - **Observability added**: a `code_mode` span attribute carrying the number
   of tools called inside the script.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D13
 
 ### Phase E: Consolidate the durable and state layer beneath the engines
 
@@ -3341,7 +3365,7 @@ assumes otherwise loses the conversation.
   `workflow.state` span count drops to zero.
 - **Observability added**: an OTel span per journaled model request and per
   wrapped tool call, so the durability layer is visible rather than inferred.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D13
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D13
 
 **Risks specific to this phase:** the durable engines are *capabilities*, so
 the durable container has to be written by the application; `agent.override( capabilities=...)` silently drops `PrefectDurability`; `durable=False` and
@@ -3397,7 +3421,7 @@ report-level evaluator producing a confusion matrix over the golden set.
 - **Observability added**: one span per evaluator per case (not one per case),
   carrying the assertion name and the reason — the fleet's current
   `eval.*` span carries only counts.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase G: Measure deferred tool loading against code mode
 
@@ -3425,7 +3449,7 @@ insufficient, proceed to Phase D.
   baseline.
 - **Observability added**: a `tool_availability` span attribute carrying
   when a tool's schema was loaded.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase H: Adopt the harness control-and-safety capabilities
 
@@ -3459,7 +3483,7 @@ contracts; adopt `redact_secrets` / `redact_personal_data` in the guardrails.
   after `RepairToolArguments` (silent repair masking a bad schema).
 - **Observability added**: a span attribute per guardrail verdict
   (block / replace / retry / approve) and the reason.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase I: Structured verdicts on the MiniMax path
 
@@ -3515,7 +3539,7 @@ needs, and it is the only one of the two that works on MiniMax's path. Task
   often than before — the fail-loud path working, but the structured path not.
 - **Observability added**: a span attribute carrying the verdict source
   (`tool_output` vs `text_fallback`).
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase J: Complete the pydantic-ai adapter — one file, one ordered task list
 
@@ -3612,7 +3636,7 @@ identity.**
   is the producer half for columns Akosha already parses
   (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
   receives.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D1 and D5
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D1 and D5
 
 ### Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset
 
@@ -3703,7 +3727,7 @@ oneiric, not a migration of it.
 - **Observability added**: the DLQ's intake becomes countable for the
   pydantic-ai path, and per-reason retry counts become derivable from the
   typed taxonomy rather than from a string match.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase L: Land the `gen_ai.*` spans in Akosha's existing columns
 
@@ -3749,7 +3773,7 @@ unobservable.
 - **Observability added**: the `gen_ai.*` semantic-convention attributes,
   plus `gen_ai.usage.cost` and `task.class`/`outcome` so the existing
   `akosha_spans_summary` aggregation can see agent runs.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: `REQ-PYAI-010`.
 
 **The `SpanProcessor` needs an installation point, and the provider is
 owned by another repo.** A processor must be added to the provider's
@@ -3801,7 +3825,7 @@ analogue of `hatchet_adapter_impl.py:329-332`'s `client.event.push(...)`.
   resumed run does not observe the payload.
 - **Observability added**: a Temporal workflow span and a
   `resolve_external_event` call recorded against the paused run id.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase N: Pilot one Agno single-agent slice on pydantic-ai
 
@@ -3837,7 +3861,7 @@ Build the cutover ledger from upstream's
   fixture.
 - **Observability added**: the same `gen_ai.*` spans Phase L turns on, so the
   two engines' token use and latency are directly comparable.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D3
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D3
 
 ### Phase O: Add a harness-backed worker type without retiring the jail
 
@@ -3899,7 +3923,7 @@ criterion is unreachable until it is made.
 - **Observability added**: the new worker's spans carry the same
   `service.name`/`service.namespace` as the CLI path, so the two are
   comparable in Akosha.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D9
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D9
 
 ### Phase P: Repair the two live defects in the ACP server the fleet ships
 
@@ -3959,7 +3983,7 @@ dispatcher work itself is the discardable part.
 - **Observability added**: the existing ACP observability module
   (`mahavishnu/acp/observability.py`) unchanged, plus a `session_cancelled`
   span so a cancelled turn is distinguishable from an idle one.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D2
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D2
 
 ### Phase Q: Settle ACP with a pilot, then choose the wire
 
@@ -4028,7 +4052,7 @@ behind the pilot's verdict.
   or the fleet's MCP tools prove unusable behind the ACP session loop.
 - **Observability added**: the ACP pilot's own traces; the fleet's OTel
   session span carries over unchanged if the shell is replaced.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D2
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D2
 
 ### Phase R: Normalize the fleet's frontmatter — one spelling, one source, one validator
 
@@ -4117,7 +4141,7 @@ Phase R only makes answerable, by removing the folded-YAML blocker.
 - **Observability added**: the validator's report of unrestricted agents
   becomes a countable signal, so "how many agents can touch the fleet" is
   answerable from the repo rather than from memory.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D5, D6 and D7
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D5, D6 and D7
 
 ### Phase S: Give Session-Buddy a real compactor, and a token-based trigger
 
@@ -4196,7 +4220,7 @@ cannot accept its data would be the wrong trade.
 - **Observability added**: compaction becomes countable — tokens before and
   after, and how often it fires — so "is the context actually under
   pressure" becomes answerable instead of guessed from file counts.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D10
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D10
 
 ### Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser
 
@@ -4280,7 +4304,7 @@ message list to feed them.
 - **Observability added**: trim events become countable (messages dropped,
   tokens saved), so "how much is compaction actually saving" is answerable
   from the fleet's own telemetry.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted, and the phase waits on D4
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D4
 
 ### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces
 
@@ -4348,7 +4372,7 @@ on the fleet's two strongest skill properties (§4.17.8).
 - **Observability added**: installs become countable by outcome — verified,
   signature-failed, scanner-flagged, unsigned — so "how much of the skill
   estate is actually trusted" becomes answerable.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
 ### Phase V: Two fleet-internal naming fixes
 
@@ -4411,7 +4435,7 @@ an upstream decision.
   attribute it was written with, or a migration drops historical rows.
 - **Observability added**: the two identifiers become separately countable,
   so "sessions" and "traces" stop sharing a metric.
-- **Fulfils**: n/a — the plan declares no requirement ids yet (§5); this phase's id is still to be minted
+- **Fulfils**: `REQ-PYAI-020`.
 
 ### 6.2 Deliberately not phased
 
