@@ -1784,7 +1784,7 @@ real conversation against the current SDK.
      ⇒ On a fleet that has not enabled Hatchet, every WORKFLOW-type
      routing attempt tries Hatchet, `prepare_execution` raises
      `ValidationError("Adapter not found: hatchet")`
-     (`core/workflow_execution.py:103-111`), the fallback loop swallows it
+     (`core/workflow_execution.py:170-176`), the fallback loop swallows it
      (`:654-672`), and the workflow's `errors` list gains a **permanent
      phantom entry** that `trigger_workflow` returns verbatim. On **this**
      host — where `settings/local.yaml:71` already sets
@@ -1818,7 +1818,7 @@ unregistering it and without losing MCP tools.**
 - **Triggered from:** `TaskRouter.generate_fallback_chain`
   (`core/task_router.py:729`) and `mcp__mahavishnu__mahavishnu_trigger_workflow`.
 - **Returns to / updates:** `app.adapters` selection in
-  `prepare_execution` (`core/workflow_execution.py:103`) and the
+  `prepare_execution` (`core/workflow_execution.py:170`) and the
   `adapter_used` field of the fallback result.
 - **Demonstrable by:** `pytest tests/unit/core/test_adapter_reachability.py`
   — every registered `AdapterType` appears in ≥1 chain and is in

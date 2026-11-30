@@ -53,413 +53,406 @@
       "category": "symbol_missing",
       "description": "'build_post_start_lifespan' is not defined in mahavishnu/mcp/lifecycle.py",
       "document": "docs/plans/2026-10-30-task-workflow-backlink.md",
-      "line": 244,
+      "line": 269,
       "reference": "mahavishnu/mcp/lifecycle.py::build_post_start_lifespan"
     },
     {
       "category": "symbol_off_target",
       "description": "'WorkflowSpec' is defined in mahavishnu/distill/decorator.py but not within 2-5 lines of line 46",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 314,
+      "line": 326,
       "reference": "mahavishnu/distill/decorator.py:46"
     },
     {
       "category": "symbol_off_target",
       "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 324,
+      "line": 336,
       "reference": "mahavishnu/core/workflow_execution.py:182"
     },
     {
       "category": "symbol_off_target",
       "description": "'WORKER_REGISTRY' is defined in workers/registry.py but not within 2-5 lines of line 178",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 341,
+      "line": 353,
       "reference": "workers/registry.py:178"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 343,
+      "line": 355,
       "reference": "core/pools/manager.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 347,
+      "line": 359,
       "reference": "core/config.py:2000"
     },
     {
       "category": "symbol_off_target",
       "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 401,
+      "line": 413,
       "reference": "core/workflow_execution.py:635"
     },
     {
       "category": "symbol_off_target",
       "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 1554",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 401,
+      "line": 413,
       "reference": "mcp/server_core.py:1554"
     },
     {
       "category": "symbol_off_target",
       "description": "'enable_cost_tracking' is defined in core/app.py but not within 2-5 lines of line 1251",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 527,
+      "line": 539,
       "reference": "core/app.py:1251"
     },
     {
       "category": "symbol_off_target",
       "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 203",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 715,
+      "line": 727,
       "reference": "core/workflow_execution.py:203"
     },
     {
       "category": "symbol_off_target",
       "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 477",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 718,
+      "line": 730,
       "reference": "mcp/server_core.py:477"
     },
     {
       "category": "symbol_off_target",
       "description": "'_create_worker' is defined in workers/manager.py but not within 2-5 lines of line 483",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 726,
+      "line": 738,
       "reference": "workers/manager.py:483"
     },
     {
       "category": "symbol_off_target",
       "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 54",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 731,
+      "line": 743,
       "reference": "core/workflow_execution.py:54"
     },
     {
       "category": "symbol_off_target",
       "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 736,
+      "line": 748,
       "reference": "adapters/ai/pydantic_ai_adapter.py:975"
     },
     {
       "category": "symbol_off_target",
       "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 736,
+      "line": 748,
       "reference": "engines/hatchet_adapter_impl.py:232"
     },
     {
       "category": "symbol_off_target",
       "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 737,
+      "line": 749,
       "reference": "engines/agno_adapter_impl.py:2039"
     },
     {
       "category": "symbol_off_target",
       "description": "'PERMISSION_MODES' is defined in workers/registry.py but not within 2-5 lines of line 129",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 758,
+      "line": 770,
       "reference": "workers/registry.py:129"
     },
     {
       "category": "symbol_off_target",
       "description": "'dispatch_workflow_async' is defined in core/workflow_execution.py but not within 2-5 lines of line 574",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 927,
+      "line": 939,
       "reference": "core/workflow_execution.py:574"
     },
     {
       "category": "symbol_off_target",
       "description": "'deadline_seconds' is defined in mcp/server_core.py but not within 2-5 lines of line 416",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1152,
+      "line": 1164,
       "reference": "mcp/server_core.py:416"
     },
     {
       "category": "symbol_off_target",
       "description": "'id' is defined in mcp/server_core.py but not within 2-5 lines of line 477",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1192,
+      "line": 1204,
       "reference": "mcp/server_core.py:477"
     },
     {
       "category": "symbol_off_target",
       "description": "'target' is defined in engines/agno_adapter_impl.py but not within 2-5 lines of line 2039",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1239,
+      "line": 1251,
       "reference": "engines/agno_adapter_impl.py:2039"
     },
     {
       "category": "symbol_off_target",
       "description": "'preference_order' is defined in core/task_router.py but not within 2-5 lines of line 849",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1254,
+      "line": 1266,
       "reference": "core/task_router.py:849"
     },
     {
       "category": "symbol_off_target",
       "description": "'count' is defined in mcp/tools/worker_tools.py but not within 2-5 lines of line 67",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1277,
+      "line": 1289,
       "reference": "mcp/tools/worker_tools.py:67"
     },
     {
       "category": "symbol_off_target",
       "description": "'repos' is defined in core/workflow_execution.py but not within 2-5 lines of line 116",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1294,
+      "line": 1306,
       "reference": "core/workflow_execution.py:116"
     },
     {
       "category": "symbol_off_target",
       "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 415",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1338,
+      "line": 1350,
       "reference": "adapters/ai/pydantic_ai_adapter.py:415"
     },
     {
       "category": "symbol_off_target",
       "description": "'workflow_name' is defined in engines/hatchet_adapter_impl.py but not within 2-5 lines of line 232",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1347,
+      "line": 1359,
       "reference": "engines/hatchet_adapter_impl.py:232"
     },
     {
       "category": "symbol_off_target",
       "description": "'tools' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 975",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1348,
+      "line": 1360,
       "reference": "adapters/ai/pydantic_ai_adapter.py:975"
     },
     {
       "category": "symbol_off_target",
       "description": "'system_prompt' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 973",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1349,
+      "line": 1361,
       "reference": "adapters/ai/pydantic_ai_adapter.py:973"
     },
     {
       "category": "symbol_off_target",
       "description": "'output_type' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 974",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1350,
+      "line": 1362,
       "reference": "adapters/ai/pydantic_ai_adapter.py:974"
     },
     {
       "category": "symbol_off_target",
       "description": "'params' is defined in mcp/server_core.py but not within 2-5 lines of line 479",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1353,
+      "line": 1365,
       "reference": "mcp/server_core.py:479"
     },
     {
       "category": "symbol_off_target",
       "description": "'task_type' is defined in core/workflow_execution.py but not within 2-5 lines of line 470",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1466,
+      "line": 1478,
       "reference": "core/workflow_execution.py:470"
     },
     {
       "category": "symbol_off_target",
       "description": "'params' is defined in core/task_router.py but not within 2-5 lines of line 831",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1522,
+      "line": 1534,
       "reference": "core/task_router.py:831"
     },
     {
       "category": "symbol_off_target",
       "description": "'execute_workflow_with_fallback' is defined in core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1531,
+      "line": 1543,
       "reference": "core/workflow_execution.py:635"
     },
     {
       "category": "symbol_off_target",
       "description": "'_ENGINE_LOCATIONS' is defined in engines/__init__.py but not within 2-5 lines of line 109",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1643,
+      "line": 1655,
       "reference": "engines/__init__.py:109"
     },
     {
       "category": "symbol_off_target",
       "description": "'PydanticAISettings' is defined in adapters/ai/pydantic_ai_adapter.py but not within 2-5 lines of line 286",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1675,
+      "line": 1687,
       "reference": "adapters/ai/pydantic_ai_adapter.py:286"
     },
     {
       "category": "symbol_off_target",
       "description": "'generate_fallback_chain' is defined in core/routing.py but not within 2-5 lines of line 164",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1901,
+      "line": 1913,
       "reference": "core/routing.py:164"
     },
     {
       "category": "symbol_off_target",
       "description": "'load_settings' is defined in core/config.py but not within 2-5 lines of line 3437",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1960,
+      "line": 1972,
       "reference": "core/config.py:3437"
     },
     {
       "category": "symbol_off_target",
       "description": "'app' is defined in agents/mahavishnu_agent.py but not within 2-5 lines of line 190",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 1986,
+      "line": 1998,
       "reference": "agents/mahavishnu_agent.py:190"
     },
     {
       "category": "symbol_off_target",
       "description": "'WorkerEntry' is defined in core/config.py but not within 2-5 lines of line 1851",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2020,
+      "line": 2032,
       "reference": "core/config.py:1851"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2075,
+      "line": 2087,
       "reference": "core/workflow_state.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'limit' is defined in core/task_router.py but not within 2-5 lines of line 320",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2129,
+      "line": 2141,
       "reference": "core/task_router.py:320"
     },
     {
       "category": "symbol_off_target",
       "description": "'AdapterRegistryConfig' is defined in core/config.py but not within 2-5 lines of line 2000",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2221,
+      "line": 2233,
       "reference": "core/config.py:2000"
     },
     {
       "category": "symbol_off_target",
       "description": "'PoolManager' is defined in pools/manager.py but not within 2-5 lines of line 170",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2231,
+      "line": 2243,
       "reference": "pools/manager.py:170"
     },
     {
       "category": "symbol_off_target",
       "description": "'workers_running' is defined in core/app.py but not within 2-5 lines of line 913",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2241,
+      "line": 2253,
       "reference": "core/app.py:913"
     },
     {
       "category": "symbol_off_target",
       "description": "'process_single_repo' is defined in core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2456,
+      "line": 2468,
       "reference": "core/workflow_execution.py:182"
     },
     {
       "category": "symbol_off_target",
       "description": "'WorkflowOutcome' is defined in core/models/persistence.py but not within 2-5 lines of line 55",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2461,
+      "line": 2473,
       "reference": "core/models/persistence.py:55"
     },
     {
       "category": "symbol_off_target",
       "description": "'ttl' is defined in core/state_backends/mcp.py but not within 2-5 lines of line 212",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2552,
+      "line": 2564,
       "reference": "core/state_backends/mcp.py:212"
     },
     {
       "category": "symbol_off_target",
       "description": "'TOOL_VERSIONS' is defined in mcp/tool_versions.py but not within 2-5 lines of line 71",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2690,
+      "line": 2702,
       "reference": "mcp/tool_versions.py:71"
     },
     {
       "category": "symbol_off_target",
       "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 836",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2898,
+      "line": 2910,
       "reference": "pools/manager.py:836"
     },
     {
       "category": "symbol_off_target",
       "description": "'route_task' is defined in pools/manager.py but not within 2-5 lines of line 663",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 2950,
+      "line": 2962,
       "reference": "pools/manager.py:663"
     },
     {
       "category": "symbol_off_target",
       "description": "'execute_workflow_parallel' is defined in core/workflow_execution.py but not within 2-5 lines of line 182",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3138,
+      "line": 3150,
       "reference": "core/workflow_execution.py:182"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3154,
+      "line": 3166,
       "reference": "core/session/checkpoint.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3159,
+      "line": 3171,
       "reference": "core/session/checkpoint.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3168,
+      "line": 3180,
       "reference": "core/session/checkpoint.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3169,
+      "line": 3181,
       "reference": "core/session/checkpoint.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'task_type' is defined in mcp/server_core.py but not within 2-5 lines of line 410",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3352,
+      "line": 3364,
       "reference": "mcp/server_core.py:410"
     },
     {
       "category": "symbol_off_target",
       "description": "'demo_workflow_multi_pool_handoff' is defined in cli/demo_cli.py but not within 2-5 lines of line 3642",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 3857,
+      "line": 3869,
       "reference": "cli/demo_cli.py:3642"
-    },
-    {
-      "category": "symbol_off_target",
-      "description": "'initialize_workflow_state' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 182",
-      "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 4050,
-      "reference": "mahavishnu/core/workflow_execution.py:182"
     },
     {
       "category": "symbol_off_target",
       "description": "'process_single_repo' is defined in mahavishnu/core/workflow_execution.py but not within 2-5 lines of line 635",
       "document": "docs/plans/2026-11-01-control-plane-consolidation.md",
-      "line": 4051,
+      "line": 4063,
       "reference": "mahavishnu/core/workflow_execution.py:635"
     },
     {
@@ -564,15 +557,421 @@
       "category": "symbol_off_target",
       "description": "'pycharm_health' is defined in crackerjack/mcp/tools/pycharm_tools.py but not within 2-5 lines of line 345",
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 189,
+      "line": 211,
       "reference": "crackerjack/mcp/tools/pycharm_tools.py:345"
     },
     {
       "category": "symbol_off_target",
       "description": "'require_mcp_auth' is defined in mahavishnu/mcp/auth.py but not within 2-5 lines of line 183",
       "document": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
-      "line": 261,
+      "line": 283,
       "reference": "mahavishnu/mcp/auth.py:183"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 138,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 139,
+      "reference": "reflection/embeddings.py"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'EmbeddingService' is defined in oneiric/adapters/observability/embeddings.py but not within 2-5 lines of line 110",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 396,
+      "reference": "oneiric/adapters/observability/embeddings.py:110"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 422,
+      "reference": "adapters/embedding/openai.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 426,
+      "reference": "adapters/llm/config.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 427,
+      "reference": "adapters/llm/provider.py"
+    },
+    {
+      "category": "line_out_of_range",
+      "description": "akosha/main.py has 6 lines; cited line 118 is past the end",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 510,
+      "reference": "akosha/main.py:118"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 525,
+      "reference": "mahavishnu/mahavishnu/bodai_hook_bridge.py"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'tool_enrichment_enabled' is defined in mahavishnu/core/config.py but not within 2-5 lines of line 1580",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 591,
+      "reference": "mahavishnu/core/config.py:1580"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'ingester_running' is defined in mcp_common/health/feed.py but not within 2-5 lines of line 202",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 606,
+      "reference": "mcp_common/health/feed.py:202"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'errors_total' is defined in crackerjack/mcp/health.py but not within 2-5 lines of line 108",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 619,
+      "reference": "crackerjack/mcp/health.py:108"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 665,
+      "reference": "domains/base.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 671,
+      "reference": "adapters/embedding/openai.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 676,
+      "reference": "adapters/llm/config.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 677,
+      "reference": "adapters/llm/provider.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 693,
+      "reference": "adapters/observability/embedding_settings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 711,
+      "reference": "adapters/observability/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 712,
+      "reference": "adapters/observability/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 729,
+      "reference": "adapters/embedding/openai.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 795,
+      "reference": "observability/models.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 796,
+      "reference": "observability/queries.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 797,
+      "reference": "observability/migrations.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 798,
+      "reference": "observability/settings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 807,
+      "reference": "adapters/observability/settings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 809,
+      "reference": "models/semantic_models.py"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'ResilientEmbeddingClient' is defined in mahavishnu/core/resilient_embeddings.py but not within 2-5 lines of line 26",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 982,
+      "reference": "mahavishnu/core/resilient_embeddings.py:26"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'EmbeddingCreate' is defined in core/repositories/embeddings.py but not within 2-5 lines of line 78",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1006,
+      "reference": "core/repositories/embeddings.py:78"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1138,
+      "reference": "storage/warm_store.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1143,
+      "reference": "storage/aging.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1146,
+      "reference": "storage/__init__.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1146,
+      "reference": "storage/__init__.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1152,
+      "reference": "ingestion/worker.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1157,
+      "reference": "storage/aging.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1257,
+      "reference": "reflection/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1260,
+      "reference": "reflection/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1271,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1282,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1282,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1322,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1322,
+      "reference": "reflection/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1329,
+      "reference": "reflection/embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1356,
+      "reference": "adapters/reflection_adapter_oneiric.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1357,
+      "reference": "adapters/reflection_adapter_oneiric.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1370,
+      "reference": "storage/skills_embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1371,
+      "reference": "storage/skills_embeddings.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1387,
+      "reference": "storage/akosha_sync.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1400,
+      "reference": "storage/akosha_config.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1462,
+      "reference": "services/ai/embeddings.py"
+    },
+    {
+      "category": "symbol_off_target",
+      "description": "'embedding_dimension' is defined in crackerjack/models/semantic_models.py but not within 2-5 lines of line 171",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1496,
+      "reference": "crackerjack/models/semantic_models.py:171"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1503,
+      "reference": "services/vector_store.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1503,
+      "reference": "services/vector_store.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1504,
+      "reference": "mcp/tools/semantic_tools.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1504,
+      "reference": "mcp/tools/semantic_tools.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1541,
+      "reference": "services/vector_store.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1541,
+      "reference": "services/vector_store.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1658,
+      "reference": "observability/models.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1946,
+      "reference": "memory/embedding_dim.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-19-fleet-standardisation.md",
+      "line": 1946,
+      "reference": "reflection/embeddings.py"
     },
     {
       "category": "missing_path",
@@ -596,1124 +995,1124 @@
       "reference": "tests/unit/services/test_vector_store.py"
     },
     {
-      "category": "symbol_off_target",
-      "description": "'_TRANSITIONS' is defined in mahavishnu/settle/state_machine.py but not within 2-5 lines of line 29",
-      "document": "docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md",
-      "line": 1009,
-      "reference": "mahavishnu/settle/state_machine.py:29"
-    },
-    {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-native-llm-routing-service-implementation.md",
-      "line": 1541,
+      "line": 1725,
       "reference": "adapters/ai/unified.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-native-llm-routing-service-implementation.md",
-      "line": 1541,
+      "line": 1725,
       "reference": "config/settings.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-native-llm-routing-service-implementation.md",
-      "line": 1541,
+      "line": 1725,
       "reference": "config/settings.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-native-llm-routing-service-implementation.md",
-      "line": 1541,
+      "line": 1725,
       "reference": "services/improvement_overseer.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'fallback_chain' is defined in oneiric/adapters/llm/config.py but not within 2-5 lines of line 238",
       "document": "docs/plans/2026-11-28-native-llm-routing-service-implementation.md",
-      "line": 1606,
+      "line": 1790,
       "reference": "oneiric/adapters/llm/config.py:238"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 616,
+      "line": 624,
       "reference": "pydantic_ai/capabilities/instrumentation.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 617,
+      "line": 625,
       "reference": "pydantic_ai/capabilities/instrumentation.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 775,
-      "reference": "pydantic_ai/profiles/__init__.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 781,
-      "reference": "pydantic_ai/profiles/minimax.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 782,
-      "reference": "profiles/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
       "line": 783,
+      "reference": "pydantic_ai/profiles/__init__.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 789,
+      "reference": "pydantic_ai/profiles/minimax.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 790,
       "reference": "profiles/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 800,
+      "line": 791,
       "reference": "profiles/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 800,
+      "line": 808,
       "reference": "profiles/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 800,
+      "line": 808,
+      "reference": "profiles/__init__.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 808,
       "reference": "pydantic_ai/settings.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 800,
+      "line": 808,
       "reference": "pydantic_ai/settings.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 930,
+      "line": 939,
       "reference": "pydantic_ai/durable_exec/prefect/_durability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 930,
+      "line": 939,
       "reference": "pydantic_ai/durable_exec/prefect/_durability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 973,
+      "line": 982,
       "reference": "prefect/_types.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1019,
+      "line": 1028,
       "reference": "agno_teams/config.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1021,
+      "line": 1030,
       "reference": "agno_tools/code_tools.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1021,
+      "line": 1030,
       "reference": "agno_tools/file_tools.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1024,
+      "line": 1033,
       "reference": "agno_teams/config.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1024,
+      "line": 1033,
       "reference": "agno_teams/config.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1026,
+      "line": 1035,
       "reference": "agno_teams/manager.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1027,
+      "line": 1036,
       "reference": "agno_teams/manager.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1081,
+      "line": 1090,
       "reference": "temporal/_durability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1158,
+      "line": 1167,
       "reference": "shepherd/_claude_agent_runner.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1159,
+      "line": 1168,
       "reference": "shepherd/_claude_agent_runner.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1252,
-      "reference": "docker_sandbox/__init__.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1257,
-      "reference": "pydantic_ai/capabilities/local_workspace.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1260,
-      "reference": "pydantic_ai/messages.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
       "line": 1261,
+      "reference": "docker_sandbox/__init__.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 1266,
+      "reference": "pydantic_ai/capabilities/local_workspace.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 1269,
+      "reference": "pydantic_ai/messages.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 1270,
       "reference": "capabilities/abstract.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1271,
+      "line": 1280,
       "reference": "vcs_core/_seatbelt_containment.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1275,
+      "line": 1284,
       "reference": "vcs_core/_landlock_containment.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1285,
+      "line": 1294,
       "reference": "shepherd/_claude_agent_runner.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'workspace_root' is defined in mahavishnu/core/config.py but not within 2-5 lines of line 1819",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1316,
+      "line": 1325,
       "reference": "mahavishnu/core/config.py:1819"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1326,
+      "line": 1335,
       "reference": "ipython_code_mode/_capability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1411,
+      "line": 1420,
       "reference": "pydantic_ai/_instrumentation.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1411,
+      "line": 1420,
       "reference": "pydantic_ai/_instrumentation.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1444,
-      "reference": "providers/openai_compatible.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1451,
-      "reference": "models/instrumented.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
       "line": 1453,
-      "reference": "models/instrumented.py"
+      "reference": "providers/openai_compatible.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
       "line": 1460,
+      "reference": "models/instrumented.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 1462,
+      "reference": "models/instrumented.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 1469,
       "reference": "capabilities/instrumentation.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1461,
+      "line": 1470,
       "reference": "capabilities/instrumentation.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1463,
+      "line": 1472,
       "reference": "agent/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1464,
+      "line": 1473,
       "reference": "agent/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1466,
+      "line": 1475,
       "reference": "agent/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1468,
+      "line": 1477,
       "reference": "agent/__init__.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1562,
+      "line": 1571,
       "reference": "pydantic_ai/mcp.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1562,
+      "line": 1571,
       "reference": "pydantic_ai/mcp.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1564,
+      "line": 1573,
       "reference": "pydantic_ai/capabilities/process_history.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1565,
+      "line": 1574,
       "reference": "pydantic_ai/capabilities/process_history.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1584,
+      "line": 1593,
       "reference": "crow_mcp/editor/main.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1585,
+      "line": 1594,
       "reference": "crow_mcp/editor/main.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1587,
+      "line": 1596,
       "reference": "crow_mcp/terminal/backend.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1598,
+      "line": 1607,
       "reference": "file_system/_toolset.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1601,
+      "line": 1610,
       "reference": "shell/_toolset.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1601,
+      "line": 1610,
       "reference": "shell/_toolset.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1602,
+      "line": 1611,
       "reference": "capabilities/web_fetch.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1602,
+      "line": 1611,
       "reference": "capabilities/web_fetch.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1602,
+      "line": 1611,
       "reference": "common_tools/web_fetch.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1603,
+      "line": 1612,
       "reference": "capabilities/web_search.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1603,
+      "line": 1612,
       "reference": "capabilities/web_search.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1603,
+      "line": 1612,
       "reference": "common_tools/tavily.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1607,
+      "line": 1616,
       "reference": "conversation_search/_toolset.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1638,
+      "line": 1647,
       "reference": "crow_mcp/terminal/main.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1641,
+      "line": 1650,
       "reference": "terminal/backend.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1765,
+      "line": 1774,
       "reference": "experimental/_warn.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1766,
+      "line": 1775,
       "reference": "experimental/_warn.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1874,
+      "line": 1883,
       "reference": "bodai/admin/shell.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1925,
+      "line": 1934,
       "reference": "pydantic_ai_harness/compaction/README.md"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1926,
+      "line": 1935,
       "reference": "pydantic_ai_harness/compaction/README.md"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1932,
+      "line": 1941,
       "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1933,
+      "line": 1942,
       "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1964,
+      "line": 1973,
       "reference": "pydantic_ai/capabilities/retry_on_model_errors.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 1965,
+      "line": 1974,
       "reference": "pydantic_ai/capabilities/retry_on_model_errors.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2064,
+      "line": 2073,
       "reference": "pydantic_ai/conversation.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2109,
+      "line": 2118,
       "reference": "pydantic_ai/capabilities/thinking.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2109,
+      "line": 2118,
       "reference": "pydantic_ai/capabilities/thinking.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2110,
+      "line": 2119,
       "reference": "pydantic_ai/settings.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2128,
+      "line": 2137,
       "reference": "pydantic_ai/profiles/openai.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2130,
+      "line": 2139,
       "reference": "pydantic_ai/models/openai/_chat_model.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2131,
+      "line": 2140,
       "reference": "pydantic_ai/models/openai/_chat_model.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2159,
+      "line": 2168,
       "reference": "pydantic_ai/toolsets/__init__.py"
     },
     {
       "category": "symbol_off_target",
       "description": "'MAHAVISHNU_MANDATORY_GROUPS' is defined in mahavishnu/mcp/tools/profiles.py but not within 2-5 lines of line 330",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2180,
+      "line": 2189,
       "reference": "mahavishnu/mcp/tools/profiles.py:330"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2237,
+      "line": 2246,
       "reference": "pydantic_ai_harness/artifact_scanning/_scanner.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2238,
-      "reference": "pydantic_ai_harness/artifact_scanning/_scanner.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2242,
-      "reference": "skills/_capability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
       "line": 2247,
-      "reference": "skills/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2251,
-      "reference": "skills/_loader.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2254,
-      "reference": "skills/_loader.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2509,
-      "reference": "pydantic_ai/messages.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2509,
-      "reference": "pydantic_ai/messages.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2517,
-      "reference": "pydantic_ai/models/anthropic/_compaction.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2519,
-      "reference": "pydantic_ai/models/openai/_compaction.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2520,
-      "reference": "pydantic_ai/models/openai/_compaction.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2524,
-      "reference": "pydantic_ai/models/openai/_chat_model.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2593,
-      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2594,
-      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2641,
-      "reference": "pydantic_ai/profiles/decision.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2641,
-      "reference": "pydantic_ai/profiles/decision.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2649,
-      "reference": "models/openai_decisions.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2650,
-      "reference": "models/google_decisions.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2664,
-      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2664,
-      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2665,
-      "reference": "pydantic_ai/capabilities/reinject_system_prompt.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2665,
-      "reference": "pydantic_ai/capabilities/reinject_system_prompt.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2666,
-      "reference": "pydantic_ai/capabilities/native_or_local.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2666,
-      "reference": "pydantic_ai/capabilities/native_or_local.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2667,
-      "reference": "pydantic_ai/capabilities/thread_executor.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2667,
-      "reference": "pydantic_ai/capabilities/thread_executor.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2677,
-      "reference": "pydantic_ai_harness/tool_budgets/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2677,
-      "reference": "pydantic_ai_harness/tool_budgets/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2678,
-      "reference": "pydantic_ai_harness/detect_loops/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2678,
-      "reference": "pydantic_ai_harness/detect_loops/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2679,
-      "reference": "pydantic_ai_harness/refine_output/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2679,
-      "reference": "pydantic_ai_harness/refine_output/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2680,
-      "reference": "pydantic_ai_harness/advisor/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2680,
-      "reference": "pydantic_ai_harness/advisor/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2681,
-      "reference": "pydantic_ai_harness/pgtask/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2681,
-      "reference": "pydantic_ai_harness/pgtask/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2682,
-      "reference": "pydantic_ai/capabilities/content_filter.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2682,
-      "reference": "pydantic_ai/capabilities/content_filter.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2696,
-      "reference": "pydantic_ai_harness/guardrails/detectors.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2697,
-      "reference": "pydantic_ai_harness/guardrails/detectors.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2709,
-      "reference": "pydantic_ai_harness/capability_creation/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 2709,
-      "reference": "pydantic_ai_harness/capability_creation/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3019,
-      "reference": "pydantic_ai/profiles/decision.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3019,
-      "reference": "pydantic_ai/profiles/decision.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3025,
-      "reference": "models/openai_decisions.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3026,
-      "reference": "models/google_decisions.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3163,
-      "reference": "pydantic_ai/capabilities/retry_on_model_errors.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3178,
-      "reference": "pydantic_ai/toolsets/prefixed.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3179,
-      "reference": "pydantic_ai/toolsets/prefixed.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3185,
-      "reference": "pydantic_ai/capabilities/hooks.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3186,
-      "reference": "pydantic_ai/capabilities/hooks.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3196,
-      "reference": "pydantic_ai/capabilities/content_filter.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3197,
-      "reference": "pydantic_ai/capabilities/content_filter.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3201,
-      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3202,
-      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3205,
-      "reference": "capabilities/reinject_system_prompt.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3206,
-      "reference": "capabilities/reinject_system_prompt.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3209,
-      "reference": "capabilities/native_or_local.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3210,
-      "reference": "capabilities/native_or_local.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3212,
-      "reference": "capabilities/thread_executor.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3212,
-      "reference": "capabilities/thread_executor.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3346,
-      "reference": "agno_tools/file_tools.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3663,
-      "reference": "pydantic_ai_harness/compaction/_context_window.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3675,
-      "reference": "pydantic_ai_harness/compaction/_shared.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3725,
-      "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3726,
-      "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3747,
-      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3748,
-      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
-    },
-    {
-      "category": "missing_path",
-      "description": "cited path does not exist",
-      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3803,
       "reference": "pydantic_ai_harness/artifact_scanning/_scanner.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3804,
-      "reference": "pydantic_ai_harness/skills/_capability.py"
+      "line": 2251,
+      "reference": "skills/_capability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3874,
-      "reference": "pydantic_ai/conversation.py"
+      "line": 2256,
+      "reference": "skills/_capability.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 3998,
+      "line": 2260,
+      "reference": "skills/_loader.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2263,
+      "reference": "skills/_loader.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2518,
+      "reference": "pydantic_ai/messages.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2518,
+      "reference": "pydantic_ai/messages.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2526,
+      "reference": "pydantic_ai/models/anthropic/_compaction.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2528,
+      "reference": "pydantic_ai/models/openai/_compaction.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2529,
+      "reference": "pydantic_ai/models/openai/_compaction.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2533,
+      "reference": "pydantic_ai/models/openai/_chat_model.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2602,
+      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2603,
+      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2650,
+      "reference": "pydantic_ai/profiles/decision.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2650,
+      "reference": "pydantic_ai/profiles/decision.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2658,
+      "reference": "models/openai_decisions.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2659,
+      "reference": "models/google_decisions.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2673,
+      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2673,
+      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2674,
+      "reference": "pydantic_ai/capabilities/reinject_system_prompt.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2674,
+      "reference": "pydantic_ai/capabilities/reinject_system_prompt.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2675,
+      "reference": "pydantic_ai/capabilities/native_or_local.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2675,
+      "reference": "pydantic_ai/capabilities/native_or_local.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2676,
+      "reference": "pydantic_ai/capabilities/thread_executor.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2676,
+      "reference": "pydantic_ai/capabilities/thread_executor.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2686,
+      "reference": "pydantic_ai_harness/tool_budgets/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2686,
+      "reference": "pydantic_ai_harness/tool_budgets/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2687,
+      "reference": "pydantic_ai_harness/detect_loops/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2687,
+      "reference": "pydantic_ai_harness/detect_loops/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2688,
+      "reference": "pydantic_ai_harness/refine_output/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2688,
+      "reference": "pydantic_ai_harness/refine_output/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2689,
+      "reference": "pydantic_ai_harness/advisor/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2689,
+      "reference": "pydantic_ai_harness/advisor/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2690,
+      "reference": "pydantic_ai_harness/pgtask/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2690,
+      "reference": "pydantic_ai_harness/pgtask/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2691,
+      "reference": "pydantic_ai/capabilities/content_filter.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2691,
+      "reference": "pydantic_ai/capabilities/content_filter.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2705,
+      "reference": "pydantic_ai_harness/guardrails/detectors.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2706,
+      "reference": "pydantic_ai_harness/guardrails/detectors.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2718,
+      "reference": "pydantic_ai_harness/capability_creation/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 2718,
+      "reference": "pydantic_ai_harness/capability_creation/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3435,
+      "reference": "pydantic_ai/profiles/decision.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3435,
+      "reference": "pydantic_ai/profiles/decision.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3441,
+      "reference": "models/openai_decisions.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3442,
+      "reference": "models/google_decisions.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3581,
+      "reference": "pydantic_ai/capabilities/retry_on_model_errors.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3596,
+      "reference": "pydantic_ai/toolsets/prefixed.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3597,
+      "reference": "pydantic_ai/toolsets/prefixed.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3603,
+      "reference": "pydantic_ai/capabilities/hooks.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3604,
+      "reference": "pydantic_ai/capabilities/hooks.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3614,
+      "reference": "pydantic_ai/capabilities/content_filter.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3615,
+      "reference": "pydantic_ai/capabilities/content_filter.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3619,
+      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3620,
+      "reference": "pydantic_ai/capabilities/resolve_model_id.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3623,
+      "reference": "capabilities/reinject_system_prompt.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3624,
+      "reference": "capabilities/reinject_system_prompt.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3627,
+      "reference": "capabilities/native_or_local.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3628,
+      "reference": "capabilities/native_or_local.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3630,
+      "reference": "capabilities/thread_executor.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3630,
+      "reference": "capabilities/thread_executor.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 3767,
+      "reference": "agno_tools/file_tools.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4089,
+      "reference": "pydantic_ai_harness/compaction/_context_window.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4101,
       "reference": "pydantic_ai_harness/compaction/_shared.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 4000,
+      "line": 4152,
+      "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4153,
+      "reference": "pydantic_ai_harness/compaction/_sliding_window_compaction.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4174,
+      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4175,
+      "reference": "pydantic_ai_harness/tool_output_limits/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4231,
+      "reference": "pydantic_ai_harness/artifact_scanning/_scanner.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4232,
+      "reference": "pydantic_ai_harness/skills/_capability.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4303,
+      "reference": "pydantic_ai/conversation.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4428,
+      "reference": "pydantic_ai_harness/compaction/_shared.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "line": 4430,
       "reference": "pydantic_ai/messages.py"
     },
     {
       "category": "missing_path",
       "description": "cited path does not exist",
       "document": "docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "line": 4001,
+      "line": 4431,
       "reference": "pydantic_ai/messages.py"
+    },
+    {
+      "category": "missing_path",
+      "description": "cited path does not exist",
+      "document": "docs/specs/2026-11-20-fleet-session-start-status-banners-design.md",
+      "line": 197,
+      "reference": "tests/unit/test_memory_health.py"
     }
   ]
 }
