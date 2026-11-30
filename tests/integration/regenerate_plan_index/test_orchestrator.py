@@ -25,6 +25,21 @@ PROJECTS_ROOT = resolve_projects_root()
 REPO_ROOT = Path(PROJECTS_ROOT / "mahavishnu")
 
 
+def _init_repo(root: Path) -> None:
+    """Make ``root`` a git repository with everything on disk staged.
+
+    The generator's corpus is what git tracks, so a fixture that only
+    writes files hands it an empty corpus and every registry row
+    disappears.
+    """
+    subprocess.run(
+        ["git", "init", "-q"], cwd=root, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "add", "-A"], cwd=root, check=True, capture_output=True
+    )
+
+
 class TestParserWiring:
     """Verify the new orchestrator flags are present and defaulted correctly."""
 
@@ -218,6 +233,7 @@ class TestExclude:
             "---\nstatus: draft\nrole: implementation\ndate: 2026-09-10\n"
             "last_reviewed: 2026-09-10\ntitle: Bar\n---\n\n# Bar\n"
         )
+        _init_repo(tmp_path)
 
         # Auto-discovery requires >= 2 docs with frontmatter in the same
         # store; force the store explicitly via --stores so the small
@@ -262,6 +278,7 @@ class TestExcludeFrom:
 
         excludes = tmp_path / "excludes"
         excludes.write_text("# drop the skip doc\nskip.md\n")
+        _init_repo(tmp_path)
 
         result = subprocess.run(
             [

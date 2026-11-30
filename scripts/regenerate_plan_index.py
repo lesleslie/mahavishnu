@@ -10,12 +10,43 @@ distribution) but every registry entry is mechanically derived from
 `status:` / `role:` / `topic:` on the source files, so the index cannot
 drift from the corpus.
 
+The corpus
+----------
+
+The corpus is **what git tracks**, not what is on disk. The generator
+reads the tracked corpus through
+``mahavishnu.plan_index.cron_core._git_tracked_paths`` — the same
+``git ls-files`` machinery the execution index already uses — so an
+untracked local draft cannot enter the index and make the tracked
+artifact depend on the machine it was generated on.
+
+When git cannot answer — the directory is not inside a repository, or
+git is missing — the corpus is **empty** and the reason is logged. It is
+never silently the unfiltered filesystem walk: that fallback is the very
+machine-dependence the filter exists to remove.
+
 Store discovery
 ---------------
 
 Stores are **auto-discovered**: every directory under the repo root that
-contains at least two ``.md`` files with valid YAML frontmatter is treated
-as a store. The following system directories are skipped (anywhere in the
+contains at least two **tracked** ``.md`` files carrying *plan-shaped*
+frontmatter is treated as a store. Two rules decide that, and neither is
+a count that the next commit can flip:
+
+- **The frontmatter must be plan-shaped.** A file counts towards the
+  threshold only when its frontmatter is a YAML mapping carrying BOTH a
+  ``status:`` key and a ``role:`` key — the lifecycle and role
+  vocabulary of ``docs/schemas/document-frontmatter-v1.md``, and the two
+  columns this index renders. A directory whose files carry some *other*
+  frontmatter — agent definitions (``name:``/``description:``/``model:``),
+  skills, hook configuration — is a tooling directory, not a plan store,
+  and no amount of promotion turns it into one.
+- **Hidden directories are never stores.** A directory whose name starts
+  with ``.`` holds tooling or machine-local state (``.claude/``,
+  ``.github/``, ``.ruff_cache/``), not documents a reader navigates to, so
+  it is pruned from the walk outright.
+
+The following system directories are skipped (anywhere in the
 tree): ``.git``, ``.venv``, ``venv``, ``__pycache__``, ``node_modules``,
 ``htmlcov``, ``dist``, ``.pytest_cache``, ``.archive``, ``archive``,
 ``backups``, ``coverage_report``, ``assets``, ``worktree-snapshots``.
@@ -25,6 +56,11 @@ are also self-excluded. A small static override map (``STORE_LABELS``)
 gives descriptive headings to well-known stores (e.g. ``docs/adr/`` →
 "Architecture Decision Records"); other stores use a label derived from
 the directory name.
+
+The index this script writes is a **tracked-corpus** index: every
+document it links is one git tracks, so a clean clone renders the same
+document. What it must not do is depend on files that are not documents
+at all — which is why the two rules above exist.
 
 CLI overrides
 -------------
@@ -55,6 +91,7 @@ from __future__ import annotations
 import argparse
 import datetime
 from datetime import UTC
+import logging
 import re
 import sys
 import tempfile
@@ -63,6 +100,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mahavishnu.plan_index.cron_core import _git_tracked_paths
+
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants — mirrors `crackerjack docs validate --allow-nonstandard`
@@ -141,10 +186,27 @@ SYSTEM_DIR_PARTS: frozenset[str] = frozenset(
     }
 )
 
-# Minimum number of .md files (with valid frontmatter) required in a
-# directory before it is promoted to a "store". Two is conservative — a
+# Minimum number of .md files (with plan-shaped frontmatter) required in
+# a directory before it is promoted to a "store". Two is conservative — a
 # single README.md hanging at the repo root should not become a store.
 MIN_STORE_DOCS: int = 2
+
+# The two frontmatter keys that make a document a member of the plan
+# lifecycle, and therefore a member of a plan store. A file whose
+# frontmatter carries some OTHER vocabulary — an agent definition
+# (`name:`/`description:`/`model:`), a skill (`name:`/`description:`), a
+# hook configuration — describes something that is not a plan, and a
+# directory full of them is a tooling directory, not a documentation
+# store. See `docs/schemas/document-frontmatter-v1.md` for the canonical
+# vocabulary.
+PLAN_SHAPE_KEYS: frozenset[str] = frozenset({"status", "role"})
+
+# The git pathspec the tracked corpus is read from. It is the WHOLE
+# repository rather than ``docs/``: the stores are auto-discovered, so a
+# store may live outside ``docs/`` and the corpus has to cover wherever
+# a store turns up. The pattern matches at any depth, so one fork lists
+# every tracked Markdown document in the repository.
+TRACKED_PATHSPECS: tuple[str, ...] = ("*.md",)
 
 # Optional display-label overrides for well-known stores. Keys are POSIX
 # relative paths terminated with a trailing slash. Stores without an entry
@@ -171,6 +233,58 @@ BACKUP_SUFFIXES = (".backup", ".backup.json")
 # when the truncation cut off the real closer, the lazy quantifier
 # could match a body `---` line as the closer. The line-anchored
 # parser below avoids the regex entirely. See REQ-IDX-002.
+
+
+# ---------------------------------------------------------------------------
+# Date normalisation — the staleness comparison
+# ---------------------------------------------------------------------------
+
+#: The two frontmatter fields that carry a date. They are normalised
+#: before the staleness comparison so that a calendar rollover is not
+#: reported as drift.
+_DATE_FIELDS = ("date", "last_reviewed")
+
+#: Frontmatter date lines. Anchored at the start of a line, so a table
+#: row or a body sentence that happens to mention a date is untouched.
+_DATE_LINE_RE = re.compile(
+    r"^(?P<field>date|last_reviewed):.*$",
+    re.MULTILINE,
+)
+
+#: The header block's two date lines (`**Date:**` / `**Last
+#: regenerated:**`).
+_HEADER_DATE_RE = re.compile(
+    r"^\*\*(?P<field>Date|Last regenerated):\*\*.*$",
+    re.MULTILINE,
+)
+
+#: The Review Entry Points stamp (`Last regenerated: <date>.`).
+_REVIEW_DATE_RE = re.compile(
+    r"^Last regenerated:.*$",
+    re.MULTILINE,
+)
+
+
+def _normalize_dates(text: str) -> str:
+    """The document with its date stamps blanked.
+
+    Two renders of the same corpus are identical apart from the day
+    they were made. Comparing the normalised forms measures what the
+    document actually says, rather than what day it was said on.
+
+    Only the stamps the generator itself writes are blanked — the
+    frontmatter ``date:``/``last_reviewed:`` fields, the header's
+    ``**Date:**``/``**Last regenerated:**`` lines and the Review Entry
+    Points stamp. The per-document dates in the registry tables are
+    corpus content and are compared as they are.
+    """
+    text = _DATE_LINE_RE.sub(
+        lambda match: f"{match.group('field')}: <normalised>", text
+    )
+    text = _HEADER_DATE_RE.sub(
+        lambda match: f"**{match.group('field')}:** <normalised>", text
+    )
+    return _REVIEW_DATE_RE.sub("Last regenerated: <normalised>", text)
 
 
 # ---------------------------------------------------------------------------
@@ -281,6 +395,36 @@ def _title_from_text(text: str, fallback: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def tracked_corpus(repo_root: Path) -> frozenset[str]:
+    """The repo-relative POSIX paths of the Markdown documents git tracks.
+
+    The corpus is what git tracks, not what is on disk: an index
+    rendered from a corpus that includes the developer's untracked local
+    draft is a document that depends on the machine it was generated on.
+
+    The listing comes from
+    ``mahavishnu.plan_index.cron_core._git_tracked_paths`` — the same
+    ``git ls-files`` machinery the execution index uses — so there is ONE
+    definition of "tracked" in the codebase, and it is git's own: a file
+    in the index is tracked, including one that is staged but not yet
+    committed; a file that was never added is not.
+
+    When git cannot answer — the directory is not inside a repository, or
+    git is missing — the corpus is **empty** and the reason is logged.
+    It is never silently the unfiltered filesystem walk: that fallback is
+    the very machine-dependence this filter exists to remove.
+    """
+    tracked = _git_tracked_paths(Path(repo_root).resolve(), TRACKED_PATHSPECS)
+    if tracked is None:
+        _logger.error(
+            "git could not list the tracked corpus under %s; "
+            "the tracked corpus is empty",
+            repo_root,
+        )
+        return frozenset()
+    return tracked
+
+
 def _is_excluded(rel: str) -> bool:
     if rel == SELF_SKIP_REL:
         return True
@@ -289,6 +433,13 @@ def _is_excluded(rel: str) -> bool:
     parts = rel.split("/")
     for part in parts:
         if part in ARCHIVE_PARTS:
+            return True
+        # A hidden directory holds tooling or machine-local state, not a
+        # document a reader navigates to. The same rule prunes hidden
+        # directories from store discovery, so a file under one is never
+        # indexed — through a store of its own or through a parent store
+        # that recurses into it.
+        if part.startswith("."):
             return True
     for suffix in BACKUP_SUFFIXES:
         if rel.endswith(suffix):
@@ -301,9 +452,13 @@ def discover_files(
     store_rel: str,
     *,
     skip_deeper_stores: frozenset[str] = frozenset(),
+    tracked: frozenset[str],
 ) -> list[tuple[Path, str]]:
     """Return [(absolute_path, repo_relative_posix_path)] for every .md
     file under the given store, after applying exclusion rules.
+
+    Only the documents in ``tracked`` are returned: the corpus is what
+    git tracks, so an untracked file on disk never reaches the index.
 
     When ``skip_deeper_stores`` is provided, files that live inside any
     of the listed deeper store directories are omitted. This keeps a
@@ -311,12 +466,15 @@ def discover_files(
     matching "child" store (e.g. ``docs/schemas/``) will own. The
     keyword-only argument avoids duplicating the existing single-store
     call sites that don't care about overlap."""
+    repo_root = Path(repo_root).resolve()
     root = repo_root / store_rel.rstrip("/")
     if not root.is_dir():
         return []
     out: list[tuple[Path, str]] = []
     for path in sorted(root.rglob("*.md")):
         rel = path.relative_to(repo_root).as_posix()
+        if rel not in tracked:
+            continue
         if _is_excluded(rel):
             continue
         if any(
@@ -348,12 +506,49 @@ def _has_frontmatter(path: Path, yaml_module: Any) -> bool:
     return extract_frontmatter(text, yaml_module) is not None
 
 
-def discover_stores(repo_root: Path, yaml_module: Any) -> list[str]:
+def _is_plan_shaped(path: Path, yaml_module: Any) -> bool:
+    """Return True when `path` carries plan-shaped frontmatter.
+
+    Plan-shaped means: the file opens with a parseable YAML frontmatter
+    block that is a mapping AND carries both a ``status:`` key and a
+    ``role:`` key. Those two keys are the lifecycle and role vocabulary
+    of ``docs/schemas/document-frontmatter-v1.md``, and they are what
+    the index renders in its Status and Role columns.
+
+    This is the store-discovery gate. A file whose frontmatter carries
+    some other vocabulary — an agent definition (``name:``/``description:``/
+    ``model:``), a skill, a hook configuration — is not a plan
+    document, so a directory full of them is a tooling directory rather
+    than a documentation store. The test is on the shape of the
+    document, not on how many files happen to be present, so promoting
+    more agents cannot promote a tooling directory into the index.
+    """
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    front = extract_frontmatter(text, yaml_module)
+    if not isinstance(front, dict):
+        return False
+    return PLAN_SHAPE_KEYS.issubset(front.keys())
+
+
+def discover_stores(
+    repo_root: Path,
+    yaml_module: Any,
+    tracked: frozenset[str],
+) -> list[str]:
     """Walk `repo_root` and return POSIX-relative store paths, ordered
     deterministically. A directory is a "store" iff it is not a system
-    directory, is not the repo root itself, contains no system-segment in
-    any parent path, and contains at least ``MIN_STORE_DOCS`` .md files
-    with valid frontmatter.
+    directory, is not a hidden directory, is not the repo root itself,
+    contains no system-segment in any parent path, and contains at least
+    ``MIN_STORE_DOCS`` **tracked** .md files whose frontmatter is
+    plan-shaped.
+
+    The store set is derived from the same tracked corpus the index
+    renders, so a directory is a store because it holds tracked,
+    plan-shaped documents — not because it holds files that happen to be
+    on this machine.
 
     Returned paths are POSIX-style with a trailing slash, matching the
     conventions the rest of the module uses (e.g. ``"docs/adr/"``)."""
@@ -364,31 +559,40 @@ def discover_stores(repo_root: Path, yaml_module: Any) -> list[str]:
     # repos (skipping node_modules/.git/etc.).
     import os
 
-    repo_root_str = str(repo_root.resolve())
+    repo_root = Path(repo_root).resolve()
+    repo_root_str = str(repo_root)
     for dirpath, dirnames, filenames in os.walk(repo_root_str, followlinks=False):
         # Prune system directories in-place so the walker skips them.
-        dirnames[:] = [d for d in dirnames if d not in SYSTEM_DIR_PARTS]
+        # Hidden directories are pruned for the same reason and by a
+        # separate rule: they hold tooling and machine-local state, not
+        # documents, so a directory whose name starts with "." is never
+        # a store and never contributes files to one.
+        dirnames[:] = [
+            d for d in dirnames if d not in SYSTEM_DIR_PARTS and not d.startswith(".")
+        ]
         # Only consider directories that actually contain .md files.
         md_files = [f for f in filenames if f.endswith(".md")]
         if not md_files:
             continue
         # Map the absolute dirpath back to a POSIX relative path.
         abs_dir = Path(dirpath)
-        rel_dir = abs_dir.resolve().relative_to(repo_root.resolve()).as_posix()
+        rel_dir = abs_dir.resolve().relative_to(repo_root).as_posix()
         # The repo root itself is never a store — a flat README.md does
         # not constitute a documentation store.
         if rel_dir == ".":
             continue
         store_rel = rel_dir + "/"
-        # Count how many .md children actually have frontmatter.
-        frontmatter_count = 0
+        # Count how many tracked .md children are actually plan documents.
+        plan_shaped_count = 0
         for fname in md_files:
-            if _has_frontmatter(abs_dir / fname, yaml_module):
-                frontmatter_count += 1
-                if frontmatter_count >= MIN_STORE_DOCS:
+            if f"{rel_dir}/{fname}" not in tracked:
+                continue
+            if _is_plan_shaped(abs_dir / fname, yaml_module):
+                plan_shaped_count += 1
+                if plan_shaped_count >= MIN_STORE_DOCS:
                     break
-        if frontmatter_count >= MIN_STORE_DOCS:
-            seen[store_rel] = max(seen.get(store_rel, 0), frontmatter_count)
+        if plan_shaped_count >= MIN_STORE_DOCS:
+            seen[store_rel] = max(seen.get(store_rel, 0), plan_shaped_count)
 
     # Deterministic order: alphabetical by relative path. Putting docs/
     # directories before .claude/ etc. falls out of natural sort.
@@ -1267,6 +1471,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Diff rendered output against the current PLAN_INDEX.md; exit 1 if different. "
+            "The comparison ignores the date stamps, so a calendar rollover is not "
+            "reported as drift. "
             "NOT equivalent to --dry-run: --check exits non-zero on drift, --dry-run exits 0."
         ),
     )
@@ -1351,12 +1557,17 @@ def main(argv: list[str] | None = None) -> int:
         repo_root = Path.cwd().resolve()
     yaml_module = _load_yaml_module()
 
+    # The corpus is what git tracks. It is read ONCE and threaded through
+    # store discovery and the scan below, so the store set and the
+    # rendered rows come from one corpus.
+    tracked = tracked_corpus(repo_root)
+
     # Resolve the final list of stores. --stores replaces auto-discovery;
     # --extra-stores is additive on top of whatever the selected path produced.
     if args.stores:
         stores: list[str] = list(args.stores)
     else:
-        stores = discover_stores(repo_root, yaml_module)
+        stores = discover_stores(repo_root, yaml_module, tracked)
     if args.extra_stores:
         for extra in args.extra_stores:
             if extra not in stores:
@@ -1386,7 +1597,9 @@ def main(argv: list[str] | None = None) -> int:
         skip: frozenset[str] = frozenset(
             s for s in stores_set if s != store and s.startswith(store)
         )
-        files = discover_files(repo_root, store, skip_deeper_stores=skip)
+        files = discover_files(
+            repo_root, store, skip_deeper_stores=skip, tracked=tracked
+        )
         store_entries: list[Entry] = []
         for abs_path, rel in files:
             if is_excluded_by_user is not None and is_excluded_by_user(rel):
@@ -1424,7 +1637,16 @@ def main(argv: list[str] | None = None) -> int:
                 if TYPE_CHECKING:
                     from mahavishnu.plan_index.record import PlanRecord
 
-                records: list[PlanRecord] = discover_records(repo_root)
+                # The same corpus the index renders: tracked only, and
+                # unmapped statuses kept so nothing is silently dropped
+                # before the store sees it. The MCP leg of the audit
+                # compares its records against this index, so the two
+                # must agree about which documents exist.
+                records: list[PlanRecord] = discover_records(
+                    repo_root,
+                    tracked_only=True,
+                    keep_unmapped_status=True,
+                )
                 phase_b_success, phase_b_errors = _run_phase_b(
                     repo_root,
                     records,
@@ -1470,6 +1692,9 @@ def main(argv: list[str] | None = None) -> int:
         out_path = (repo_root / out_path).resolve()
 
     # --check: compare rendered output against current file; exit 1 on drift.
+    # The comparison is date-insensitive: a calendar rollover is not
+    # staleness, so the two date stamps are normalised away before the
+    # two texts are compared.
     if args.check:
         existing = ""
         if out_path.is_file():
@@ -1477,7 +1702,7 @@ def main(argv: list[str] | None = None) -> int:
                 existing = out_path.read_text(encoding="utf-8")
             except OSError as exc:
                 sys.stderr.write(f"--check: could not read {out_path}: {exc}\n")
-        if rendered != existing:
+        if _normalize_dates(rendered) != _normalize_dates(existing):
             sys.stderr.write(
                 f"--check: drift detected ({out_path}); rendered vs current differ.\n"
             )
@@ -1515,6 +1740,7 @@ def main(argv: list[str] | None = None) -> int:
 
         summary = {
             "generated_at": generated_at,
+            "tracked_corpus": len(tracked),
             "discovered": total_discovered,
             "excluded": total_excluded,
             "with_frontmatter": total_with_frontmatter,

@@ -1,8 +1,15 @@
-"""Tests for scripts/audit_plan_index.py — the three-way drift check."""
+"""Tests for scripts/audit_plan_index.py — the three-way drift check.
+
+The corpus is what git tracks, not what is on disk: the index is a
+tracked artifact, so an entry that points at an untracked document
+makes the index differ between a developer's checkout and a clean
+clone. The fixtures below are therefore real git repositories.
+"""
 
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -11,11 +18,11 @@ from scripts.audit_plan_index import (
     AuditReport,
     audit,
     collect_mcp_paths,
-    mcp_paths_from_records,
     extract_index_paths,
     format_report,
     main,
-    scan_disk_paths,
+    mcp_paths_from_records,
+    scan_tracked_paths,
 )
 
 if TYPE_CHECKING:
@@ -64,6 +71,14 @@ def _make_repo(tmp_path: Path, *, plans: dict[str, str], index_text: str) -> Pat
     for name, title in plans.items():
         (plans_dir / name).write_text(_plan_body(title))
     (plans_dir / "PLAN_INDEX.md").write_text(index_text)
+    # The corpus is what git tracks, so the fixture has to be a
+    # repository with its documents staged.
+    subprocess.run(
+        ["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "add", "-A"], cwd=tmp_path, check=True, capture_output=True
+    )
     return tmp_path
 
 
@@ -104,16 +119,16 @@ def test_audit_reports_ok_when_index_and_disk_agree() -> None:
     assert report.mcp_checked is False
 
 
-def test_audit_flags_index_entry_missing_from_disk() -> None:
+def test_audit_flags_index_entry_missing_from_the_corpus() -> None:
     report = audit({"a.md", "gone.md"}, {"a.md"})
     assert not report.ok
     assert report.in_index_only == frozenset({"gone.md"})
 
 
-def test_audit_flags_disk_file_missing_from_index() -> None:
+def test_audit_flags_corpus_document_missing_from_index() -> None:
     report = audit({"a.md"}, {"a.md", "new.md"})
     assert not report.ok
-    assert report.in_disk_only == frozenset({"new.md"})
+    assert report.in_corpus_only == frozenset({"new.md"})
 
 
 def test_audit_flags_mcp_record_missing_from_index() -> None:
@@ -197,22 +212,22 @@ async def test_collect_mcp_paths_uses_public_store_api() -> None:
 
 
 # --------------------------------------------------------------------------
-# scan_disk_paths + main (end-to-end over a temp repo)
+# scan_tracked_paths + main (end-to-end over a temp repo)
 # --------------------------------------------------------------------------
 
 
-def test_scan_disk_paths_finds_frontmattered_plans(tmp_path: Path) -> None:
+def test_scan_tracked_paths_finds_frontmattered_plans(tmp_path: Path) -> None:
     repo = _make_repo(
         tmp_path,
         plans={"alpha.md": "Alpha", "beta.md": "Beta", "gamma.md": "Gamma"},
         index_text=RENDERED_INDEX,
     )
-    found = scan_disk_paths(repo)
+    found = scan_tracked_paths(repo)
     assert "docs/plans/alpha.md" in found
     assert "docs/plans/gamma.md" in found
 
 
-def test_scan_disk_paths_includes_nested_store_files(tmp_path: Path) -> None:
+def test_scan_tracked_paths_includes_nested_store_files(tmp_path: Path) -> None:
     """A nested store owns its own files.
 
     Regression: skipping every *other* store (rather than only the ones
@@ -228,11 +243,33 @@ def test_scan_disk_paths_includes_nested_store_files(tmp_path: Path) -> None:
     nested.mkdir()
     (nested / "one.md").write_text(_plan_body("One"))
     (nested / "two.md").write_text(_plan_body("Two"))
+    subprocess.run(
+        ["git", "add", "-A"], cwd=repo, check=True, capture_output=True
+    )
 
-    found = scan_disk_paths(repo)
+    found = scan_tracked_paths(repo)
     assert "docs/plans/alpha.md" in found
     assert "docs/plans/initiatives/one.md" in found
     assert "docs/plans/initiatives/two.md" in found
+
+
+def test_scan_tracked_paths_ignores_an_untracked_document(tmp_path: Path) -> None:
+    """The corpus is what git tracks.
+
+    A document that is on disk but never added to the index is not part
+    of the corpus, so the audit does not demand it in PLAN_INDEX.md --
+    and the audit does not fail on it either.
+    """
+    repo = _make_repo(
+        tmp_path,
+        plans={"alpha.md": "Alpha", "beta.md": "Beta"},
+        index_text=RENDERED_INDEX,
+    )
+    (repo / "docs" / "plans" / "untracked.md").write_text(_plan_body("Untracked"))
+
+    found = scan_tracked_paths(repo)
+    assert "docs/plans/alpha.md" in found
+    assert "docs/plans/untracked.md" not in found
 
 
 def test_main_returns_zero_when_consistent(tmp_path: Path) -> None:
@@ -248,7 +285,9 @@ def test_main_returns_zero_when_consistent(tmp_path: Path) -> None:
     assert main(["--repo-root", str(repo)]) == 0
 
 
-def test_main_returns_one_when_disk_file_missing_from_index(tmp_path: Path) -> None:
+def test_main_returns_one_when_tracked_document_missing_from_index(
+    tmp_path: Path,
+) -> None:
     repo = _make_repo(
         tmp_path,
         plans={"alpha.md": "Alpha", "beta.md": "Beta", "gamma.md": "Gamma"},
