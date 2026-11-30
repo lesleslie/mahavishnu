@@ -207,3 +207,49 @@ class TestCIGates:
             f"Regenerate it with: python scripts/regenerate_execution_index.py\n"
             f"{result.stdout}{result.stderr}"
         )
+
+    def test_mcp_tool_e2e_audit_is_clean(self) -> None:
+        """Every registered MCP tool must have an e2e test, or be recorded.
+
+        This is the enforcement point for §4 of
+        ``docs/decisions/mcp-backend-wiring-discipline.md``: "For every MCP
+        tool registration, a corresponding integration test at
+        ``tests/integration/test_<tool>_e2e.py`` MUST exist and assert
+        non-empty results."
+
+        §4 says "CI fails". There is no CI in this repository, so the
+        rule had no enforcement point at all until now. The audit is
+        baselined -- the gaps that already exist are recorded in
+        ``docs/audit-inventory/mcp-tool-e2e-baseline.json`` and stay
+        visible without blocking, so a *new* tool registered without an
+        e2e test is what fails the gate.
+        """
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "audit_mcp_tool_e2e.py"),
+                "--baseline",
+                str(
+                    REPO_ROOT
+                    / "docs"
+                    / "audit-inventory"
+                    / "mcp-tool-e2e-baseline.json"
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f"audit_mcp_tool_e2e.py found new MCP tools without an e2e test "
+            f"(exit {result.returncode})\n"
+            f"stdout:\n{result.stdout}\n"
+            f"stderr:\n{result.stderr}\n"
+            f"Add the tool's tests/integration/test_<tool>_e2e.py, or record "
+            f"the gap in:\n"
+            f"  docs/audit-inventory/mcp-tool-e2e-baseline.json"
+        )
+        assert "mcp tool e2e:" in result.stdout, (
+            f"the audit did not print its summary line\n{result.stdout}"
+        )

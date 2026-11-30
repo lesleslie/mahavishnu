@@ -1,9 +1,15 @@
 """Tests for scripts.audit_contract_requirements.
 
 The audit finds Integration Contract blocks that do not name the
-requirements they deliver, and splits them into two buckets: *unlinked*
-(the plan declares requirements and the block cites none) and *exempt*
-(the plan declares none, so there is nothing to cite).
+requirements they deliver, and splits them into two families:
+
+*linkage* — the block carries no canonical ``- **Fulfils**: REQ-...``
+line. Three kinds: ``unlinked`` (the plan declares requirements and the
+block cites none), ``exempt`` (the plan declares none), and
+``label-drift`` (the block names requirement ids, but not on a
+canonical line).
+
+*structure* — the block is malformed: ``missing-field``.
 
 Each test builds a throwaway plans directory rather than reading the
 repository's own, so the assertions are about the rules and not about
@@ -29,6 +35,19 @@ CONTRACT_BLOCK = """\
 ### Phase 1: The first phase
 
 #### Integration Contract
+
+- **Triggered from**: the CLI command.
+- **Returns to / updates**: the state store.
+- **Demonstrable by**: `pytest tests/unit/test_x.py`.
+- **Rollback signal**: the error log line.
+- **Observability added**: the `x_total` metric.
+{fulfils}
+"""
+
+BOLD_CONTRACT_BLOCK = """\
+### Phase 1: The first phase
+
+**Integration Contract**
 
 - **Triggered from**: the CLI command.
 - **Returns to / updates**: the state store.
@@ -70,6 +89,7 @@ def _plan(
     status: str = "active",
     declares_requirements: bool = True,
     fulfils: str = "",
+    block: str = CONTRACT_BLOCK,
 ) -> str:
     """Build a plan body with one contract block.
 
@@ -80,7 +100,7 @@ def _plan(
     head = PLAN_WITH_REQUIREMENTS.replace("status: active", f"status: {status}")
     if not declares_requirements:
         head = head.split("requirements:")[0] + "\n"
-    return head + CONTRACT_BLOCK.format(fulfils=fulfils)
+    return head + block.format(fulfils=fulfils)
 
 
 class TestFindings:
@@ -98,7 +118,7 @@ class TestFindings:
         _write_plan(tmp_path, "unlinked.md", _plan())
         findings = _find_findings(tmp_path)
         assert len(findings) == 1
-        assert findings[0]["bucket"] == "unlinked"
+        assert findings[0]["kind"] == "unlinked"
         assert findings[0]["document"] == "unlinked.md"
 
     def test_an_unlinked_block_in_a_plan_with_no_requirements_is_exempt(
@@ -111,20 +131,10 @@ class TestFindings:
         )
         findings = _find_findings(tmp_path)
         assert len(findings) == 1
-        assert findings[0]["bucket"] == "exempt"
+        assert findings[0]["kind"] == "exempt"
 
     def test_a_completed_plan_is_not_scanned(self, tmp_path: Path) -> None:
         _write_plan(tmp_path, "done.md", _plan(status="complete"))
-        assert _find_findings(tmp_path) == []
-
-    def test_a_block_missing_a_field_is_not_a_contract_block(
-        self, tmp_path: Path
-    ) -> None:
-        body = _plan().replace(
-            "- **Rollback signal**: the error log line.\n",
-            "",
-        )
-        _write_plan(tmp_path, "partial.md", body)
         assert _find_findings(tmp_path) == []
 
     def test_the_finding_names_the_phase(self, tmp_path: Path) -> None:
@@ -142,6 +152,175 @@ class TestFindings:
         findings = _find_findings(tmp_path)
         assert len(findings) == 2
         assert _key(findings[0]) != _key(findings[1])
+
+
+class TestBoldFormBlocks:
+    """The bold label form is a contract block too."""
+
+    def test_a_bold_form_block_is_matched(self, tmp_path: Path) -> None:
+        _write_plan(
+            tmp_path,
+            "bold.md",
+            _plan(block=BOLD_CONTRACT_BLOCK),
+        )
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["kind"] == "unlinked"
+        assert findings[0]["document"] == "bold.md"
+
+    def test_a_bold_form_block_with_a_phase_qualifier_is_matched(
+        self, tmp_path: Path
+    ) -> None:
+        block = BOLD_CONTRACT_BLOCK.replace(
+            "**Integration Contract**",
+            "**Integration Contract — Phase 1:**",
+        )
+        _write_plan(tmp_path, "bold.md", _plan(block=block))
+        assert len(_find_findings(tmp_path)) == 1
+
+    def test_a_bold_form_block_with_a_parenthetical_is_matched(
+        self, tmp_path: Path
+    ) -> None:
+        block = BOLD_CONTRACT_BLOCK.replace(
+            "**Integration Contract**",
+            "**Integration Contract (proposed)**",
+        )
+        _write_plan(tmp_path, "bold.md", _plan(block=block))
+        assert len(_find_findings(tmp_path)) == 1
+
+    def test_a_bold_form_block_that_is_linked_is_not_a_finding(
+        self, tmp_path: Path
+    ) -> None:
+        _write_plan(
+            tmp_path,
+            "bold.md",
+            _plan(
+                block=BOLD_CONTRACT_BLOCK,
+                fulfils="- **Fulfils**: `REQ-EXAMPLE-001`.\n",
+            ),
+        )
+        assert _find_findings(tmp_path) == []
+
+    def test_a_bold_mention_in_prose_is_not_a_block(self, tmp_path: Path) -> None:
+        """``**Integration Contract discipline:** ...`` is a sentence."""
+        body = PLAN_WITH_REQUIREMENTS + (
+            "\n## Notes\n\n"
+            "**Integration Contract discipline:** Every phase has all five "
+            "required fields (Triggered from / Returns to / Demonstrable by / "
+            "Rollback signal / Observability added) per the wire-up contract.\n"
+        )
+        _write_plan(tmp_path, "prose.md", body)
+        assert _find_findings(tmp_path) == []
+
+
+class TestMissingFields:
+    """A malformed block is reported, not skipped."""
+
+    def test_a_block_missing_a_field_is_reported(self, tmp_path: Path) -> None:
+        body = _plan().replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        findings = _find_findings(tmp_path)
+        structure = [f for f in findings if f["kind"] == "missing-field"]
+        assert len(structure) == 1
+        assert structure[0]["missing"] == ["Rollback signal"]
+
+    def test_a_block_missing_a_field_and_unlinked_yields_both_findings(
+        self, tmp_path: Path
+    ) -> None:
+        body = _plan().replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        kinds = {f["kind"] for f in _find_findings(tmp_path)}
+        assert kinds == {"missing-field", "unlinked"}
+
+    def test_a_linked_block_missing_a_field_is_only_a_structure_finding(
+        self, tmp_path: Path
+    ) -> None:
+        body = _plan(fulfils="- **Fulfils**: `REQ-EXAMPLE-001`.\n").replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["kind"] == "missing-field"
+
+    def test_a_table_form_block_carries_all_five_fields(self, tmp_path: Path) -> None:
+        """A block may express the fields as columns, not bullets."""
+        table = """\
+### Phase 1: The first phase
+
+#### Integration Contract
+
+| Deliverable | Triggered from | Returns to / updates | Demonstrable by | Rollback signal | Observability added |
+|---|---|---|---|---|---|
+| A1 thing | the CLI | the store | the test | the log line | the metric |
+"""
+        _write_plan(tmp_path, "table.md", _plan(block=table))
+        findings = _find_findings(tmp_path)
+        assert [f["kind"] for f in findings] == ["unlinked"]
+
+
+class TestLinkageForm:
+    """Only the template's linkage line counts as linked."""
+
+    def test_a_stray_req_mention_is_not_linked(self, tmp_path: Path) -> None:
+        body = _plan().replace(
+            "- **Observability added**: the `x_total` metric.\n",
+            "- **Observability added**: the `x_total` metric, tagged "
+            "REQ-EXAMPLE-001.\n",
+        )
+        _write_plan(tmp_path, "stray.md", body)
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["kind"] == "label-drift"
+        assert findings[0]["detail"] == (
+            "requirement id mentioned outside a linkage line"
+        )
+
+    def test_an_alt_req_label_is_reported_as_drift(self, tmp_path: Path) -> None:
+        body = _plan().replace(
+            "- **Observability added**: the `x_total` metric.\n",
+            "- **Observability added**: the `x_total` metric.\n"
+            "\n**REQ:** REQ-EXAMPLE-001\n",
+        )
+        _write_plan(tmp_path, "alt.md", body)
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["kind"] == "label-drift"
+        assert findings[0]["detail"] == ("alternative linkage label `**REQ:**`")
+
+    def test_a_misspelled_fulfils_label_is_drift(self, tmp_path: Path) -> None:
+        body = _plan().replace(
+            "- **Observability added**: the `x_total` metric.\n",
+            "- **Observability added**: the `x_total` metric.\n"
+            "\n- **Fulfills:** REQ-EXAMPLE-001.\n",
+        )
+        _write_plan(tmp_path, "typo.md", body)
+        findings = _find_findings(tmp_path)
+        assert len(findings) == 1
+        assert findings[0]["kind"] == "label-drift"
+        assert findings[0]["detail"] == ("alternative linkage label `**Fulfills:**`")
+
+    def test_a_wrapped_linkage_line_is_linked(self, tmp_path: Path) -> None:
+        body = _plan(
+            fulfils="- **Fulfils**: `REQ-EXAMPLE-001`,\n  `REQ-EXAMPLE-002`.\n"
+        )
+        _write_plan(tmp_path, "wrapped.md", body)
+        assert _find_findings(tmp_path) == []
+
+    def test_an_na_linkage_line_answers_the_exempt_bucket(self, tmp_path: Path) -> None:
+        body = _plan(
+            declares_requirements=False,
+            fulfils="- **Fulfils**: n/a — this phase is documentation only.\n",
+        )
+        _write_plan(tmp_path, "na.md", body)
+        assert _find_findings(tmp_path) == []
 
 
 class TestBaseline:
@@ -171,6 +350,31 @@ class TestBaseline:
             )
             == 1
         )
+
+    def test_the_baseline_key_carries_the_kind(self, tmp_path: Path) -> None:
+        """Repairing a block's structure must not retire its linkage debt."""
+        body = _plan().replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        findings = _find_findings(tmp_path)
+        by_kind = {str(f["kind"]): _key(f) for f in findings}
+        assert by_kind["missing-field"] != by_kind["unlinked"]
+
+    def test_a_baseline_does_not_suppress_a_different_kind(
+        self, tmp_path: Path
+    ) -> None:
+        body = _plan().replace(
+            "- **Rollback signal**: the error log line.\n",
+            "",
+        )
+        _write_plan(tmp_path, "partial.md", body)
+        findings = _find_findings(tmp_path)
+        only_unlinked = [f for f in findings if f["kind"] == "unlinked"]
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(render_json(only_unlinked), encoding="utf-8")
+        assert main(["--plans-root", str(tmp_path), "--baseline", str(baseline)]) == 1
 
 
 class TestWriteBaseline:

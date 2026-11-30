@@ -1,487 +1,1147 @@
 {
   "findings": [
     {
-      "bucket": "exempt",
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 0 \u2014 Pre-flight (snapshot + baseline)#1::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 0 \u2014 Pre-flight (snapshot + baseline)"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 1 \u2014 Install Nerd Font#2::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 1 \u2014 Install Nerd Font"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 2 \u2014 Install Ghostty and configure it for Nerd Fonts#3::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 3,
+      "phase": "Phase 2 \u2014 Install Ghostty and configure it for Nerd Fonts"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 3 \u2014 Install iTerm2 Nerd Font profile (secondary terminal)#4::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 4,
+      "phase": "Phase 3 \u2014 Install iTerm2 Nerd Font profile (secondary terminal)"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 4 \u2014 Install shell toolchain via Homebrew#5::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 5,
+      "phase": "Phase 4 \u2014 Install shell toolchain via Homebrew"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 5 \u2014 Configure Sheldon#6::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 6,
+      "phase": "Phase 5 \u2014 Configure Sheldon"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 6 \u2014 Configure Starship#7::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 7,
+      "phase": "Phase 6 \u2014 Configure Starship"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 7 \u2014 Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration#8::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 8,
+      "phase": "Phase 7 \u2014 Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 8 \u2014 Write the new `.zshrc`#9::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 9,
+      "phase": "Phase 8 \u2014 Write the new `.zshrc`"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 9 \u2014 Validate in a real interactive shell (parallel mode)#10::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 10,
+      "phase": "Phase 9 \u2014 Validate in a real interactive shell (parallel mode)"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 10 \u2014 Uninstall oh-my-zsh#11::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 11,
+      "phase": "Phase 10 \u2014 Uninstall oh-my-zsh"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 11 \u2014 Dotfiles sync (reproducible on any machine)#12::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 12,
+      "phase": "Phase 11 \u2014 Dotfiles sync (reproducible on any machine)"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Phase 12 \u2014 Final verification + cleanup#13::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 13,
+      "phase": "Phase 12 \u2014 Final verification + cleanup"
+    },
+    {
+      "detail": "",
+      "document": "2026-08-31-zsh-modernization.md",
+      "key": "2026-08-31-zsh-modernization.md::Migration completed: 2026-08-31#14::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 14,
+      "phase": "Migration completed: 2026-08-31"
+    },
+    {
+      "detail": "requirement id mentioned outside a linkage line",
+      "document": "2026-10-12-mcp-common-test-backfill.md",
+      "key": "2026-10-12-mcp-common-test-backfill.md::Phase 1: Test backfill (single phase; one commit)#1::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 1: Test backfill (single phase; one commit)"
+    },
+    {
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 0 \u2014 Enable the 8 in-scope rules + RUF in `extend-select`#1",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 0 \u2014 Enable the 8 in-scope rules + RUF in `extend-select`#1::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 0 \u2014 Enable the 8 in-scope rules + RUF in `extend-select`"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 1 \u2014 BLE001: narrow bare `except Exception`#2",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 1 \u2014 BLE001: narrow bare `except Exception`#2::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 1 \u2014 BLE001: narrow bare `except Exception`"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 2 \u2014 RUF012 (17): mutable class attributes#3",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 2 \u2014 RUF012 (17): mutable class attributes#3::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 2 \u2014 RUF012 (17): mutable class attributes"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 3 \u2014 S110 (18): silent exception swallow#4",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 3 \u2014 S110 (18): silent exception swallow#4::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 3 \u2014 S110 (18): silent exception swallow"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 4 \u2014 DTZ001 (15): naive `datetime` in production#5",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 4 \u2014 DTZ001 (15): naive `datetime` in production#5::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 4 \u2014 DTZ001 (15): naive `datetime` in production"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 5 \u2014 PLW1510 (42): `subprocess.run(..., check=False)` pattern#6",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 5 \u2014 PLW1510 (42): `subprocess.run(..., check=False)` pattern#6::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 6,
       "phase": "Phase 5 \u2014 PLW1510 (42): `subprocess.run(..., check=False)` pattern"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 6 \u2014 ASYNC221 (69): sync calls inside async functions#7",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 6 \u2014 ASYNC221 (69): sync calls inside async functions#7::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 7,
       "phase": "Phase 6 \u2014 ASYNC221 (69): sync calls inside async functions"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 7 \u2014 ASYNC230 (6) + PYI036 (2): trivial fixes#8",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 7 \u2014 ASYNC230 (6) + PYI036 (2): trivial fixes#8::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 8,
       "phase": "Phase 7 \u2014 ASYNC230 (6) + PYI036 (2): trivial fixes"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 8 \u2014 DTZ005 (1): `datetime.now(tz=...)` correction#9",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 8 \u2014 DTZ005 (1): `datetime.now(tz=...)` correction#9::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 9,
       "phase": "Phase 8 \u2014 DTZ005 (1): `datetime.now(tz=...)` correction"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 1: session-buddy \u2014 the typed link channel#1",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 1: session-buddy \u2014 the typed link channel#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: session-buddy \u2014 the typed link channel"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 2: mahavishnu \u2014 the dispatch edge and its client#2",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 2: mahavishnu \u2014 the dispatch edge and its client#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: mahavishnu \u2014 the dispatch edge and its client"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 3: mahavishnu \u2014 the sweeper converges#3",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 3: mahavishnu \u2014 the sweeper converges#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: mahavishnu \u2014 the sweeper converges"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 4: contract amendments and live verification#4",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 4: contract amendments and live verification#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: contract amendments and live verification"
     },
     {
-      "bucket": "unlinked",
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 1: One task envelope#1::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 1: One task envelope"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 2: Reachability \u2014 every adapter selectable#2::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 2: Reachability \u2014 every adapter selectable"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 3: Collapse the duplications#3::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 3,
+      "phase": "Phase 3: Collapse the duplications"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 4: One execution envelope, owned spans#4::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 4,
+      "phase": "Phase 4: One execution envelope, owned spans"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 5: The pool lane joins the workflow lane#5::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 5,
+      "phase": "Phase 5: The pool lane joins the workflow lane"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 6: Composition \u2014 engine leg and worker leg#6::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 6,
+      "phase": "Phase 6: Composition \u2014 engine leg and worker leg"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 7: Dispatch trustworthiness#7::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 7,
+      "phase": "Phase 7: Dispatch trustworthiness"
+    },
+    {
+      "detail": "alternative linkage label `**Fulfills:**`",
+      "document": "2026-11-01-control-plane-consolidation.md",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 8: Demos and documentation#8::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 8,
+      "phase": "Phase 8: Demos and documentation"
+    },
+    {
+      "detail": "",
       "document": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md",
-      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 1: Three CLI harness demos#1",
+      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 1: Three CLI harness demos#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Three CLI harness demos"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md",
-      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 2: The pool owns the dispatch state machine#2",
+      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 2: The pool owns the dispatch state machine#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: The pool owns the dispatch state machine"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md",
-      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 3: The generated launcher and the readiness handshake#3",
+      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 3: The generated launcher and the readiness handshake#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: The generated launcher and the readiness handshake"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md",
-      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 4: Prompt integrity#4",
+      "key": "2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md::Phase 4: Prompt integrity#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Prompt integrity"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
+      "document": "2026-11-02-worker-tool-output-compaction.md",
+      "key": "2026-11-02-worker-tool-output-compaction.md::Phase 1: Measure the ceiling#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 1: Measure the ceiling"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-02-worker-tool-output-compaction.md",
+      "key": "2026-11-02-worker-tool-output-compaction.md::Phase 2: Spike the mechanism#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 2: Spike the mechanism"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-02-worker-tool-output-compaction.md",
+      "key": "2026-11-02-worker-tool-output-compaction.md::Phase 3: Implement behind a kill switch#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
+      "ordinal": 3,
+      "phase": "Phase 3: Implement behind a kill switch"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-02-worker-tool-output-compaction.md",
+      "key": "2026-11-02-worker-tool-output-compaction.md::Phase 4: Prove the saving, or withdraw the mechanism#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
+      "ordinal": 4,
+      "phase": "Phase 4: Prove the saving, or withdraw the mechanism"
+    },
+    {
+      "detail": "",
       "document": "2026-11-05-config-that-nobody-reads.md",
-      "key": "2026-11-05-config-that-nobody-reads.md::Phase 1: Make the loader loud about unknown keys (REQ-DEAD-001)#1",
+      "key": "2026-11-05-config-that-nobody-reads.md::Phase 1: Make the loader loud about unknown keys (REQ-DEAD-001)#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Make the loader loud about unknown keys (REQ-DEAD-001)"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-config-that-nobody-reads.md",
-      "key": "2026-11-05-config-that-nobody-reads.md::Phase 2: Delete or wire the two unread files (REQ-DEAD-003)#2",
+      "key": "2026-11-05-config-that-nobody-reads.md::Phase 2: Delete or wire the two unread files (REQ-DEAD-003)#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Delete or wire the two unread files (REQ-DEAD-003)"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-config-that-nobody-reads.md",
-      "key": "2026-11-05-config-that-nobody-reads.md::Phase 3: Reconcile the inert `mahavishnu.yaml` keys (REQ-DEAD-001)#3",
+      "key": "2026-11-05-config-that-nobody-reads.md::Phase 3: Reconcile the inert `mahavishnu.yaml` keys (REQ-DEAD-001)#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Reconcile the inert `mahavishnu.yaml` keys (REQ-DEAD-001)"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-config-that-nobody-reads.md",
-      "key": "2026-11-05-config-that-nobody-reads.md::Phase 4: Correct `docs/CONFIGURATION.md` (REQ-DEAD-001)#4",
+      "key": "2026-11-05-config-that-nobody-reads.md::Phase 4: Correct `docs/CONFIGURATION.md` (REQ-DEAD-001)#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Correct `docs/CONFIGURATION.md` (REQ-DEAD-001)"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-config-that-nobody-reads.md",
-      "key": "2026-11-05-config-that-nobody-reads.md::Phase 5: Sweep the sibling repos#5",
+      "key": "2026-11-05-config-that-nobody-reads.md::Phase 5: Sweep the sibling repos#5::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 5: Sweep the sibling repos"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-external-skill-pattern-port.md",
-      "key": "2026-11-05-external-skill-pattern-port.md::Phase 1: Deterministic doc-drift detector#1",
+      "key": "2026-11-05-external-skill-pattern-port.md::Phase 1: Deterministic doc-drift detector#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Deterministic doc-drift detector"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-external-skill-pattern-port.md",
-      "key": "2026-11-05-external-skill-pattern-port.md::Phase 2: Security finding gate#2",
+      "key": "2026-11-05-external-skill-pattern-port.md::Phase 2: Security finding gate#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Security finding gate"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-external-skill-pattern-port.md",
-      "key": "2026-11-05-external-skill-pattern-port.md::Phase 3: Two-axis code review#3",
+      "key": "2026-11-05-external-skill-pattern-port.md::Phase 3: Two-axis code review#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Two-axis code review"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-external-skill-pattern-port.md",
-      "key": "2026-11-05-external-skill-pattern-port.md::Phase 4: Fresh-reader bar and design rules#4",
+      "key": "2026-11-05-external-skill-pattern-port.md::Phase 4: Fresh-reader bar and design rules#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Fresh-reader bar and design rules"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-05-external-skill-pattern-port.md",
-      "key": "2026-11-05-external-skill-pattern-port.md::Phase 5: Remaining absorbed patterns#5",
+      "key": "2026-11-05-external-skill-pattern-port.md::Phase 5: Remaining absorbed patterns#5::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 5: Remaining absorbed patterns"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 1: Registry + profile definitions#1",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 1: Registry + profile definitions#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Registry + profile definitions"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 2: `mahavishnu mcp` CLI \u2014 read-only surface#2",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 2: `mahavishnu mcp` CLI \u2014 read-only surface#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: `mahavishnu mcp` CLI \u2014 read-only surface"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 3: Profile activation across harnesses#3",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 3: Profile activation across harnesses#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Profile activation across harnesses"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 4: Tool-profile gating + registration-drift consolidation#4",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 4: Tool-profile gating + registration-drift consolidation#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Tool-profile gating + registration-drift consolidation"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 5: Shared LLM egress \u2014 the fleet shares Bifrost's semantic cache#5",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 5: Shared LLM egress \u2014 the fleet shares Bifrost's semantic cache#5::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 5: Shared LLM egress \u2014 the fleet shares Bifrost's semantic cache"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 6: Retire the aggregation path#6",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 6: Retire the aggregation path#6::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 6,
       "phase": "Phase 6: Retire the aggregation path"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 1: The recall benchmark harness#1",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 1: The recall benchmark harness#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: The recall benchmark harness"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 2: Rank fusion in the semantic owner, and previewable projection writes#2",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 2: Rank fusion in the semantic owner, and previewable projection writes#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Rank fusion in the semantic owner, and previewable projection writes"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 3: Per-category relevance half-life#3",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 3: Per-category relevance half-life#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Per-category relevance half-life"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 4: MCP tool behaviour annotations#4",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 4: MCP tool behaviour annotations#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: MCP tool behaviour annotations"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 5: Multi-harness capture \u2014 Codex CLI and Cursor#5",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 5: Multi-harness capture \u2014 Codex CLI and Cursor#5::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 5: Multi-harness capture \u2014 Codex CLI and Cursor"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-fleet-session-start-status-banners.md",
-      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 1: Session-Buddy prerequisite fixes#1",
+      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 1: Session-Buddy prerequisite fixes#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Session-Buddy prerequisite fixes"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-fleet-session-start-status-banners.md",
-      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 2: Fleet health data#2",
+      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 2: Fleet health data#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Fleet health data"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-fleet-session-start-status-banners.md",
-      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 3: Session-start banners#3",
+      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 3: Session-start banners#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Session-start banners"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-fleet-session-start-status-banners.md",
-      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 4: Registry and drift test#4",
+      "key": "2026-11-21-fleet-session-start-status-banners.md::Phase 4: Registry and drift test#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Registry and drift test"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-merge-review-convergence.md",
-      "key": "2026-11-21-merge-review-convergence.md::Phase 1: A failed dispatch is a retry, not a verdict#1",
+      "key": "2026-11-21-merge-review-convergence.md::Phase 1: A failed dispatch is a retry, not a verdict#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: A failed dispatch is a retry, not a verdict"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-merge-review-convergence.md",
-      "key": "2026-11-21-merge-review-convergence.md::Phase 2: The review is bound to the tree it judged#2",
+      "key": "2026-11-21-merge-review-convergence.md::Phase 2: The review is bound to the tree it judged#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: The review is bound to the tree it judged"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-merge-review-convergence.md",
-      "key": "2026-11-21-merge-review-convergence.md::Phase 3: A re-review answers the findings it is answering#3",
+      "key": "2026-11-21-merge-review-convergence.md::Phase 3: A re-review answers the findings it is answering#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: A re-review answers the findings it is answering"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-merge-review-convergence.md",
-      "key": "2026-11-21-merge-review-convergence.md::Phase 4: The reviewer can be steered before the ceiling#4",
+      "key": "2026-11-21-merge-review-convergence.md::Phase 4: The reviewer can be steered before the ceiling#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: The reviewer can be steered before the ceiling"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-task-orphan-sweeper-group-hygiene.md",
-      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 1: The group handle#1",
+      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 1: The group handle#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: The group handle"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-task-orphan-sweeper-group-hygiene.md",
-      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 2: The sweeper maintains its group#2",
+      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 2: The sweeper maintains its group#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: The sweeper maintains its group"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-21-task-orphan-sweeper-group-hygiene.md",
-      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 3: Honest health#3",
+      "key": "2026-11-21-task-orphan-sweeper-group-hygiene.md::Phase 3: Honest health#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Honest health"
     },
     {
-      "bucket": "unlinked",
+      "detail": "requirement id mentioned outside a linkage line",
       "document": "2026-11-22-cross-repo-requirement-stamping.md",
-      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 3: Make the gap a gate#3",
+      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 1: Stamp the ten code-shaped requirements#1::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 1: Stamp the ten code-shaped requirements"
+    },
+    {
+      "detail": "requirement id mentioned outside a linkage line",
+      "document": "2026-11-22-cross-repo-requirement-stamping.md",
+      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 2: Give the process-shaped requirement a real anchor#2::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 2: Give the process-shaped requirement a real anchor"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-22-cross-repo-requirement-stamping.md",
+      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 3: Make the gap a gate#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Make the gap a gate"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-cross-repo-requirement-stamping.md",
-      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 4: Write the convention down#4",
+      "key": "2026-11-22-cross-repo-requirement-stamping.md::Phase 4: Write the convention down#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Write the convention down"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-fleet-green-baseline-repair.md",
-      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 1: Inventory and root-cause triage#1",
+      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 1: Inventory and root-cause triage#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Inventory and root-cause triage"
     },
     {
-      "bucket": "unlinked",
+      "detail": "requirement id mentioned outside a linkage line",
       "document": "2026-11-22-fleet-green-baseline-repair.md",
-      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 3: Warning-class elimination#3",
+      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 2: Failure repair#2::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 2: Failure repair"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-22-fleet-green-baseline-repair.md",
+      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 3: Warning-class elimination#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Warning-class elimination"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-fleet-green-baseline-repair.md",
-      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 4: Sequential green-baseline verification#4",
+      "key": "2026-11-22-fleet-green-baseline-repair.md::Phase 4: Sequential green-baseline verification#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Sequential green-baseline verification"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-heal-loop-consolidation.md",
-      "key": "2026-11-22-heal-loop-consolidation.md::Phase 1: One healing implementation#1",
+      "key": "2026-11-22-heal-loop-consolidation.md::Phase 1: One healing implementation#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: One healing implementation"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-heal-loop-consolidation.md",
-      "key": "2026-11-22-heal-loop-consolidation.md::Phase 2: Wire the protocol in, or take it out#2",
+      "key": "2026-11-22-heal-loop-consolidation.md::Phase 2: Wire the protocol in, or take it out#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Wire the protocol in, or take it out"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-heal-loop-consolidation.md",
-      "key": "2026-11-22-heal-loop-consolidation.md::Phase 3: Make the record durable#3",
+      "key": "2026-11-22-heal-loop-consolidation.md::Phase 3: Make the record durable#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Make the record durable"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-heal-loop-consolidation.md",
-      "key": "2026-11-22-heal-loop-consolidation.md::Phase 4: Settle the cross-repo duplicate#4",
+      "key": "2026-11-22-heal-loop-consolidation.md::Phase 4: Settle the cross-repo duplicate#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Settle the cross-repo duplicate"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-pool-health-aggregate-parity.md",
-      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 1: Give the pool manager a feed-state view of each pool#1",
+      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 1: Give the pool manager a feed-state view of each pool#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Give the pool manager a feed-state view of each pool"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-pool-health-aggregate-parity.md",
-      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 2: Serve the canonical aggregate from the pool surface#2",
+      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 2: Serve the canonical aggregate from the pool surface#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: Serve the canonical aggregate from the pool surface"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-pool-health-aggregate-parity.md",
-      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 3: Enforce the parity#3",
+      "key": "2026-11-22-pool-health-aggregate-parity.md::Phase 3: Enforce the parity#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Enforce the parity"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-11-22-pytest-otel-integration.md",
-      "key": "2026-11-22-pytest-otel-integration.md::Phase 1 \u2014 fixtures only (no export)#1",
+      "key": "2026-11-22-pytest-otel-integration.md::Phase 1 \u2014 fixtures only (no export)#1::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1 \u2014 fixtures only (no export)"
     },
     {
-      "bucket": "exempt",
+      "detail": "",
       "document": "2026-11-22-pytest-otel-integration.md",
-      "key": "2026-11-22-pytest-otel-integration.md::Phase 2 \u2014 test-run span export#2",
+      "key": "2026-11-22-pytest-otel-integration.md::Phase 2 \u2014 test-run span export#2::exempt",
+      "kind": "exempt",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2 \u2014 test-run span export"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 1: Every adapter type can run a node#1",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 1: Every adapter type can run a node#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "Phase 1: Every adapter type can run a node"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 2: The capability state vocabulary matches reality#2",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 2: The capability state vocabulary matches reality#2::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 2,
       "phase": "Phase 2: The capability state vocabulary matches reality"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 3: Authenticate the capability surface#3",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 3: Authenticate the capability surface#3::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 3,
       "phase": "Phase 3: Authenticate the capability surface"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 4: Capabilities expire#4",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 4: Capabilities expire#4::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 4,
       "phase": "Phase 4: Capabilities expire"
     },
     {
-      "bucket": "unlinked",
+      "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 5: Explain the fallback#5",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 5: Explain the fallback#5::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 5,
       "phase": "Phase 5: Explain the fallback"
     },
     {
-      "bucket": "unlinked",
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 1: The rule and the checker#1::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase 1: The rule and the checker"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 2: Move the three registered fleet adapters#2::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase 2: Move the three registered fleet adapters"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 3: The terminal family becomes backends#3::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 3,
+      "phase": "Phase 3: The terminal family becomes backends"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 4: The component shells become components#4::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 4,
+      "phase": "Phase 4: The component shells become components"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 5: The residue renames#5::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 5,
+      "phase": "Phase 5: The residue renames"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 6: The unclaimed adapter directories#6::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 6,
+      "phase": "Phase 6: The unclaimed adapter directories"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 7: The four Oneiric class names#7::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 7,
+      "phase": "Phase 7: The four Oneiric class names"
+    },
+    {
+      "detail": "alternative linkage label `**REQ:**`",
+      "document": "2026-11-23-oneiric-adapter-naming-convention.md",
+      "key": "2026-11-23-oneiric-adapter-naming-convention.md::Phase 8: The gate#8::label-drift",
+      "kind": "label-drift",
+      "missing": [],
+      "ordinal": 8,
+      "phase": "Phase 8: The gate"
+    },
+    {
+      "detail": "",
       "document": "2026-11-23-private-product-doc-relocation.md",
-      "key": "2026-11-23-private-product-doc-relocation.md::7.5 Phase E \u2014 the indexes and the guard (mahavishnu)#1",
+      "key": "2026-11-23-private-product-doc-relocation.md::7.5 Phase E \u2014 the indexes and the guard (mahavishnu)#1::unlinked",
+      "kind": "unlinked",
+      "missing": [],
       "ordinal": 1,
       "phase": "7.5 Phase E \u2014 the indexes and the guard (mahavishnu)"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase C: Harness decision#1::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 1,
+      "phase": "Phase C: Harness decision"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase D: Code mode for the tool surface#2::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 2,
+      "phase": "Phase D: Code mode for the tool surface"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase E: Consolidate the durable and state layer beneath the engines#3::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 3,
+      "phase": "Phase E: Consolidate the durable and state layer beneath the engines"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase F: Adopt pydantic-evals for the evaluation surface#4::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 4,
+      "phase": "Phase F: Adopt pydantic-evals for the evaluation surface"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase G: Measure deferred tool loading against code mode#5::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 5,
+      "phase": "Phase G: Measure deferred tool loading against code mode"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase H: Adopt the harness control-and-safety capabilities#6::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 6,
+      "phase": "Phase H: Adopt the harness control-and-safety capabilities"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase I: Structured verdicts on the MiniMax path#7::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 7,
+      "phase": "Phase I: Structured verdicts on the MiniMax path"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase J: Complete the pydantic-ai adapter \u2014 one file, one ordered task list#8::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 8,
+      "phase": "Phase J: Complete the pydantic-ai adapter \u2014 one file, one ordered task list"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase K: The adapter's own runtime \u2014 typed retry, hooks, and the client-side toolset#9::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 9,
+      "phase": "Phase K: The adapter's own runtime \u2014 typed retry, hooks, and the client-side toolset"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase L: Land the `gen_ai.*` spans in Akosha's existing columns#10::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 10,
+      "phase": "Phase L: Land the `gen_ai.*` spans in Akosha's existing columns"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase M: Settle the durable-approval question with a Temporal pilot#11::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 11,
+      "phase": "Phase M: Settle the durable-approval question with a Temporal pilot"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase N: Pilot one Agno single-agent slice on pydantic-ai#12::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 12,
+      "phase": "Phase N: Pilot one Agno single-agent slice on pydantic-ai"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase O: Add a harness-backed worker type without retiring the jail#13::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 13,
+      "phase": "Phase O: Add a harness-backed worker type without retiring the jail"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase P: Repair the two live defects in the ACP server the fleet ships#14::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 14,
+      "phase": "Phase P: Repair the two live defects in the ACP server the fleet ships"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase Q: Settle ACP with a pilot, then choose the wire#15::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 15,
+      "phase": "Phase Q: Settle ACP with a pilot, then choose the wire"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase R: Normalize the fleet's frontmatter \u2014 one spelling, one source, one validator#16::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 16,
+      "phase": "Phase R: Normalize the fleet's frontmatter \u2014 one spelling, one source, one validator"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase S: Give Session-Buddy a real compactor, and a token-based trigger#17::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 17,
+      "phase": "Phase S: Give Session-Buddy a real compactor, and a token-based trigger"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser#18::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 18,
+      "phase": "Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase U: Scan skill bodies before install, and enforce the signature the signer already produces#19::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 19,
+      "phase": "Phase U: Scan skill bodies before install, and enforce the signature the signer already produces"
+    },
+    {
+      "detail": "",
+      "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase V: Two fleet-internal naming fixes#20::exempt",
+      "kind": "exempt",
+      "missing": [],
+      "ordinal": 20,
+      "phase": "Phase V: Two fleet-internal naming fixes"
     }
   ]
 }
