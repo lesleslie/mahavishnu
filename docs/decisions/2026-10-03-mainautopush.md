@@ -63,6 +63,10 @@ canonical exception. Spec §4.6 is a summary of this doc.
     `feedback-bodai-push-is-user-controlled` says in the first place.
     The hook's copy of the flag lives in
     `.claude/hooks/agent-merge-on-end.py::_build_invoke_argv`.
+    The change is fleet-wide: the four repos that carry the hook —
+    mahavishnu, session-buddy, akosha and crackerjack — all pass
+    `--no-push`, and each has a guard test that fails if the flag is
+    removed.
     The pre-push consolidation gate (rule 8) still runs on the hook's
     path — it is a check, not a push, and Les authorised dropping the
     push, not the gate. Its hold-back therefore now defers only the
