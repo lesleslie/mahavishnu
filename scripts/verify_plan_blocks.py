@@ -9,11 +9,24 @@ Three tiers, cheapest-signal-first:
 Exit 0 = clean. Exit 1 = findings (for CI-style gating).
 
 ``--fleet`` adds a fleet-wide check of the ``blocks_on`` dependency graph:
-every target declared in a schema-governed doc store must resolve to a
-file that exists under one of the fleet's repo roots. A target that does
-not resolve is a broken link, and it is named rather than skipped -- the
-deferral it encodes stays invisible to the machine-readable layer until
-somebody reports it.
+every target declared in a schema-governed doc store is resolved, and the
+resolution has two classes.
+
+  BROKEN  the target names a plan or spec document of the REFERRING
+          repository and that document exists nowhere in it -- neither at
+          its path nor as an archived copy. A typo, not a deletion. A
+          finding: the check fails.
+  MISSING everything else: a target outside the plan and spec stores (an
+          ADR, a decision), a target in another repository, a plan that
+          was superseded into an archive. Not a defect -- it is what a
+          moved document looks like -- so it is disclosed and it does NOT
+          fail the check.
+
+The two classes are the corpus module's own, not a second opinion of it:
+``mahavishnu.plan_execution_index.dependencies.resolve_blocker`` reads
+the same roots this script reads and returns the verdict the execution
+index reads, so the checker and the index cannot disagree about what a
+dangling reference is.
 
 The two modes are additive: passing a plan still runs the three tiers
 exactly as before, and ``--fleet`` adds the link check on top.
@@ -27,7 +40,8 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, cast
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
@@ -41,6 +55,16 @@ from scripts.bodai_paths import resolve_projects_root
 PROJECTS_ROOT = resolve_projects_root()
 
 import yaml
+
+from mahavishnu.plan_execution_index.dependencies import (
+    BlockerState,
+    corpus_from_records,
+    resolve_blocker,
+)
+
+if TYPE_CHECKING:
+    from mahavishnu.plan_execution_index.dependencies import Corpus
+    from mahavishnu.plan_index.types import PlanRecordDict
 
 
 FENCE = re.compile(
@@ -82,6 +106,14 @@ SCHEMA_STORES: tuple[str, ...] = (
     "docs/initiatives/",
 )
 
+#: The stores that hold plan and spec documents -- the two the corpus
+#: module reads (its own corpus feed walks exactly these). A
+#: ``blocks_on`` target under one of them names a document the corpus
+#: was in a position to read, so its absence means something. A target
+#: anywhere else names a document the corpus never claimed to cover, so
+#: its absence means nothing and it is not a defect.
+PLAN_STORES: tuple[str, ...] = ("docs/plans/", "docs/specs/")
+
 #: Directory names that hold superseded history. A document under one of
 #: them still records the links it recorded while it was live; those links
 #: are not current obligations.
@@ -104,12 +136,20 @@ _EXTERNAL_PREFIX = "ext:"
 
 @dataclass(frozen=True)
 class FleetReport:
-    """The outcome of one fleet-wide ``blocks_on`` scan."""
+    """The outcome of one fleet-wide ``blocks_on`` scan.
+
+    ``findings`` are the defects: a BROKEN target, or a document whose
+    frontmatter cannot be read. They fail the check. ``missing`` are
+    the targets that resolve to nothing the corpus covers -- a
+    superseded plan, an ADR, a cross-repo reference. They are disclosed
+    and they fail nothing.
+    """
 
     documents: int
     entries: int
     external: int
     findings: tuple[str, ...]
+    missing: tuple[str, ...]
 
 
 def line_of(text: str, idx: int) -> int:
@@ -383,11 +423,8 @@ def _store_documents(root: Path, store: str) -> list[Path]:
     return out
 
 
-def _resolves(target: str, repo_roots: list[Path]) -> bool:
-    """True when *target* names a file inside one of the repo roots.
-
-    Every root is a candidate: a plan in one repo may block on a document
-    that lives in another.
+def _stays_inside(root: Path, target: str) -> bool:
+    """True when *target* names a path inside the referring repository.
 
     A target is repo-relative by the schema's rule, so an absolute path
     is never a valid target -- it would let a document name any file on
@@ -396,38 +433,131 @@ def _resolves(target: str, repo_roots: list[Path]) -> bool:
     relative target that escapes its root through ``..`` or a symlink, so
     each candidate is resolved canonically and required to stay inside
     the root it was found under.
+
+    The root is the REFERRING one -- the repository the document was
+    read from. A target that resolves in a sibling repository is a
+    cross-repo reference, and this check is about what this repository
+    claims about itself.
+
+    A target that names nothing resolves to itself, which is inside the
+    root: whether the document is there is the resolver's question, not
+    this one's.
     """
     candidate = Path(target)
     if candidate.is_absolute():
         return False
-    for root in repo_roots:
-        try:
-            base = root.resolve()
-            resolved = (base / candidate).resolve()
-            resolved.relative_to(base)
-        except OSError, ValueError:
-            # Not contained by this root, or the path cannot be resolved.
-            continue
-        if resolved.is_file():
-            return True
-    return False
+    try:
+        base = root.resolve()
+        resolved = (base / candidate).resolve()
+        resolved.relative_to(base)
+    except (OSError, ValueError):
+        # Not contained by this root, or the path cannot be resolved.
+        return False
+    return True
+
+
+def _record(path: str, *, repo: str) -> PlanRecordDict:
+    """One store record, as the corpus builder reads it.
+
+    The checker reads a document's path and nothing else: it is a link
+    checker, not an index, so it carries no status, no provenance and no
+    lifecycle. The cast records that the runtime record is narrower
+    than the declared shape -- the same shape the corpus module's own
+    tests build.
+    """
+    record: dict[str, object] = {
+        "plan_id": PurePosixPath(path).stem,
+        "path": path,
+        "title": path,
+        "status": None,
+        "role": "implementation",
+        "topic": "",
+        "date": "",
+        "last_reviewed": "",
+        "blocks_on": [],
+        "sha": "",
+        "repo": repo,
+        "updated_at_ms": 0,
+    }
+    return cast("PlanRecordDict", record)
+
+
+def _corpus_for(root: Path, plan_documents: list[Path]) -> Corpus:
+    """The corpus of one repository: the plan and spec documents it holds.
+
+    The corpus is what the resolver reads FIRST: a target that names a
+    document the corpus holds is resolved, and a target that names none
+    is judged against the disk.
+
+    Only the plan and spec stores are in it -- the two the corpus
+    module reads -- because a target outside them names a document the
+    corpus never claimed to cover, and its absence means nothing.
+
+    The roots travel with the corpus, because the resolver cannot tell a
+    dangling reference from a superseded document without the disk. One
+    corpus per repository, so the disk it reads is the referring
+    repository's: a target that names a sibling repository's document is
+    a cross-repo reference, not a link this repository got wrong.
+    """
+    name = root.name
+    records = [
+        _record(path.relative_to(root).as_posix(), repo=name)
+        for path in plan_documents
+    ]
+    return corpus_from_records({name: records}, roots={name: root})
+
+
+def _broken_detail(target: str) -> str:
+    """Why a target is broken, in the operator's words.
+
+    A target that names a plan or spec document is broken because the
+    document is not there -- not at its path, and not as an archived
+    copy of itself. Anything else is broken because it is not a path
+    this repository owns.
+    """
+    if target.startswith(PLAN_STORES):
+        return "a plan or spec document that exists nowhere in this repository"
+    return "not a repo-relative path inside this repository"
+
+
+def _broken_finding(rel: str, target: str) -> str:
+    """The finding for one BROKEN target.
+
+    The class is named, so a reader can tell a broken link from a
+    target that resolves to nothing -- the two need opposite handling.
+    """
+    return f"{rel}: BROKEN blocks_on target — {_broken_detail(target)}: {target}"
 
 
 def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
     """Scan every governed store under every root for broken ``blocks_on``.
 
     A finding names the referring document, the target path, and the
-    resolution state -- the three things a reader needs to fix it.
+    resolution state -- the three things a reader needs to fix it. A
+    target that resolves to nothing the corpus covers is a MISSING
+    notice, not a finding: a superseded plan is still a document, and
+    its absence is not a defect.
     """
     findings: list[str] = []
+    notices: list[str] = []
     documents = 0
     entries = 0
     external = 0
     for root in repo_roots:
         if not root.is_dir():
             continue
+        # One walk per store, and the corpus is built from the same
+        # walk the scan reads: a document the corpus does not hold is a
+        # document the scan did not read either.
+        documents_by_store = {
+            store: _store_documents(root, store) for store in SCHEMA_STORES
+        }
+        corpus = _corpus_for(
+            root,
+            [path for store in PLAN_STORES for path in documents_by_store[store]],
+        )
         for store in SCHEMA_STORES:
-            for path in _store_documents(root, store):
+            for path in documents_by_store[store]:
                 rel = path.relative_to(root).as_posix()
                 text = path.read_text(encoding="utf-8", errors="replace")
                 if _frontmatter_unreadable(text):
@@ -445,18 +575,32 @@ def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
                         external += 1
                         continue
                     entries += 1
-                    if not _resolves(target, repo_roots):
-                        findings.append(f"{rel}: blocks_on target not found: {target}")
+                    if not _stays_inside(root, target):
+                        findings.append(_broken_finding(rel, target))
+                        continue
+                    resolution = resolve_blocker(target, repo=root.name, corpus=corpus)
+                    if resolution.state is BlockerState.BROKEN:
+                        findings.append(_broken_finding(rel, target))
+                    elif resolution.state is BlockerState.MISSING:
+                        notices.append(
+                            f"{rel}: MISSING blocks_on target — superseded, "
+                            f"archived, or not indexed: {target}"
+                        )
     return FleetReport(
         documents=documents,
         entries=entries,
         external=external,
         findings=tuple(findings),
+        missing=tuple(notices),
     )
 
 
 def check_fleet_links(repo_roots: list[Path]) -> list[str]:
-    """Return one finding per ``blocks_on`` target that does not resolve."""
+    """Return one finding per BROKEN ``blocks_on`` target.
+
+    A target that resolves to nothing the corpus covers is not a
+    finding: it is disclosed by the report, and it fails nothing.
+    """
     return list(scan_fleet_links(repo_roots).findings)
 
 
@@ -472,6 +616,13 @@ def _report_fleet(repo_roots: list[Path]) -> int:
         print(f"  ({report.external} external 'ext:' targets skipped)")
     for finding in report.findings:
         print(f"  {finding}")
+    if report.missing:
+        print(
+            f"\nMISSING blocks_on targets ({len(report.missing)}) — "
+            "superseded, archived, or not indexed; disclosed, not findings:"
+        )
+        for notice in report.missing:
+            print(f"  {notice}")
     print(f"\nFLEET FINDINGS: {len(report.findings)}")
     return len(report.findings)
 

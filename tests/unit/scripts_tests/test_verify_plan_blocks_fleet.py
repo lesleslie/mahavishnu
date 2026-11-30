@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from scripts.audit_doc_frontmatter import SCHEMA_STORES as AUDIT_SCHEMA_STORES
+from scripts.verify_plan_blocks import PLAN_STORES as FLEET_PLAN_STORES
 from scripts.verify_plan_blocks import SCHEMA_STORES as FLEET_SCHEMA_STORES
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -97,7 +98,7 @@ class TestFleetCheck:
         assert result.returncode == 0, (
             "the live corpus has a broken blocks_on target: " + output
         )
-        assert "blocks_on target not found" not in output, output
+        assert "BROKEN blocks_on target" not in output, output
         assert DANGLING_TARGET not in output, output
         assert DANGLING_REFERRER not in output, output
 
@@ -154,8 +155,16 @@ class TestFleetCheckOnASyntheticCorpus:
         assert result.returncode == 0, output
         assert "SOME-EXTERNAL-ID" not in output, output
 
-    def test_a_target_in_a_sibling_repo_resolves(self, tmp_path: Path) -> None:
-        """A plan in one repo may block on a document in another."""
+    def test_a_bare_target_that_names_only_a_sibling_repo_is_broken(
+        self, tmp_path: Path
+    ) -> None:
+        """A target is repo-relative, so it names a document of THIS repo.
+
+        The document exists — in the sibling repository, not in the
+        referring one. A checker that searched every root would call the
+        link sound, and the referring repository's dependency would read
+        as satisfied by a document it does not have.
+        """
         first = tmp_path / "first"
         second = tmp_path / "second"
         _write(
@@ -165,7 +174,149 @@ class TestFleetCheckOnASyntheticCorpus:
         _write(second / "docs" / "plans" / "2026-01-01-ancestor.md", " []")
         result = _run("--fleet", "--repo-root", str(first), "--repo-root", str(second))
         output = result.stdout + result.stderr
+        assert result.returncode == 1, output
+        assert "BROKEN blocks_on target" in output, output
+        assert "docs/plans/2026-01-01-ancestor.md" in output, output
+
+
+class TestBrokenVersusMissing:
+    """A ``blocks_on`` target has two classes, and only one is a defect.
+
+    BROKEN -- the target names a plan or spec document of the referring
+    repository and that document exists nowhere in it, neither at its
+    path nor as an archived copy. A typo, not a deletion. It fails the
+    check.
+
+    MISSING -- everything else: a target outside the plan and spec
+    stores (an ADR, a decision), a target in another repository, a plan
+    that was superseded into an archive. A superseded plan is still a
+    document, and its absence is not a defect. It is disclosed and it
+    fails nothing.
+
+    The checker does not derive this distinction; it asks the corpus
+    module's resolver, so the checker and the execution index cannot
+    disagree about what a dangling reference is.
+    """
+
+    def test_a_typo_in_a_plan_path_is_broken_and_fails(self, tmp_path: Path) -> None:
+        """The typo case: the document is nowhere in the referring repo."""
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/plans/2026-01-01-typo.md",
+        )
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 1, output
+        assert "BROKEN blocks_on target" in output, output
+        assert "docs/plans/2026-01-01-typo.md" in output, output
+        assert "docs/plans/2026-01-02-dependent.md" in output, output
+
+    def test_a_typo_in_a_spec_path_is_broken_and_fails(self, tmp_path: Path) -> None:
+        """The spec stores are plan documents too."""
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/specs/2026-01-01-typo.md",
+        )
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 1, output
+        assert "BROKEN blocks_on target" in output, output
+
+    def test_an_archived_copy_is_missing_and_does_not_fail(self, tmp_path: Path) -> None:
+        """A superseded plan was MOVED, so the document is still there.
+
+        The archive is searched by file name, because the name is what
+        survives the move. A target naming the pre-move path resolves
+        to a document the repository still has.
+        """
+        root = tmp_path / "repo"
+        archive = root / "docs" / "plans" / ".archive"
+        archive.mkdir(parents=True)
+        (archive / "2026-01-01-old.md").write_text("# Old\n", encoding="utf-8")
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/plans/2026-01-01-old.md",
+        )
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
         assert result.returncode == 0, output
+        assert "FLEET FINDINGS: 0" in output, output
+        assert "BROKEN blocks_on target" not in output, output
+        assert "MISSING blocks_on target" in output, output
+
+    def test_a_cross_repo_target_is_missing_and_does_not_fail(self, tmp_path: Path) -> None:
+        """A repo-qualified target names another repository's document.
+
+        This module cannot see that repository's disk, so the target's
+        absence means nothing: it is a cross-repo reference, not a
+        defect in this repository.
+        """
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        _write(
+            first / "docs" / "plans" / "2026-01-01-dependent.md",
+            "\n  - second/docs/plans/2026-01-01-ancestor.md",
+        )
+        _write(second / "docs" / "plans" / "2026-01-01-ancestor.md", " []")
+        result = _run("--fleet", "--repo-root", str(first), "--repo-root", str(second))
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "FLEET FINDINGS: 0" in output, output
+        assert "BROKEN blocks_on target" not in output, output
+        assert "MISSING blocks_on target" in output, output
+
+    def test_a_target_outside_the_plan_stores_is_missing(
+        self, tmp_path: Path
+    ) -> None:
+        """An ADR is not a plan document, and its absence means nothing."""
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/adr/013-boundary.md",
+        )
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "FLEET FINDINGS: 0" in output, output
+        assert "BROKEN blocks_on target" not in output, output
+        assert "MISSING blocks_on target" in output, output
+
+    def test_the_missing_class_is_named_and_does_not_fail(self, tmp_path: Path) -> None:
+        """MISSING is disclosed, and disclosing it changes nothing.
+
+        The repo's pattern is to disclose rather than hide: a reader who
+        can see which targets resolve to nothing can act on it, and a
+        reader who cannot sees a corpus that looks complete.
+        """
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/adr/013-boundary.md",
+        )
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "MISSING blocks_on target" in output, output
+        assert "docs/adr/013-boundary.md" in output, output
+        assert "FLEET FINDINGS: 0" in output, output
+
+    def test_a_resolved_target_is_neither_broken_nor_missing(
+        self, tmp_path: Path
+    ) -> None:
+        """A link that resolves is not reported at all."""
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/plans/2026-01-01-ancestor.md",
+        )
+        _write(root / "docs" / "plans" / "2026-01-01-ancestor.md", " []")
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "BROKEN blocks_on target" not in output, output
+        assert "MISSING blocks_on target" not in output, output
 
 
 class TestTargetsStayInsideTheRepo:
@@ -298,3 +449,14 @@ class TestStoreListParity:
     def test_the_store_list_matches_the_frontmatter_audit(self) -> None:
         """The scan must cover exactly the stores the frontmatter schema governs."""
         assert set(FLEET_SCHEMA_STORES) == set(AUDIT_SCHEMA_STORES)
+
+    def test_the_plan_store_list_is_the_plan_and_spec_stores(self) -> None:
+        """Only the plan and spec stores can carry a BROKEN target.
+
+        A target outside them names a document the corpus never claimed
+        to cover, so its absence means nothing -- and the check that
+        would say otherwise would report every ADR reference as a
+        defect.
+        """
+        assert set(FLEET_PLAN_STORES) == {"docs/plans/", "docs/specs/"}
+        assert set(FLEET_PLAN_STORES) <= set(FLEET_SCHEMA_STORES)
