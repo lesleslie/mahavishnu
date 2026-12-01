@@ -1257,11 +1257,17 @@ landing note names the operator's step.
 **The branch was rebased onto `main` after `main` moved** (two commits:
 a size-aware pool selector and the gate's formatting churn). Both added
 a plan to the corpus, so the tracked index was regenerated again on top
-of them — the ranking carries **40 rows over 123 corpus documents**.
-The rebase's only conflicts were in *generated* files, and each was
-resolved by regenerating rather than by merging.
+of them. The rebase's only conflicts were in *generated* files, and each
+was resolved by regenerating rather than by merging.
 
-### The operator's landing step
+**`main` then moved three more times** while the branch was in review —
+a feature-tracking commit, an ingest-quality commit, and a new plan —
+each adding to the corpus. The landing was therefore prepared against
+`main`'s final tip rather than by rebasing the branch again, and the
+tracked index was regenerated in the merged tree. The ranking now carries
+**45 rows over 132 corpus documents**.
+
+### The landing
 
 **This branch changes the generator's inputs, so the merge pipeline will
 refuse it.** That refusal is by design:
@@ -1271,15 +1277,30 @@ candidate tree's byte-wise, so the trusted generator and the candidate's
 generator would not be the same program. §1b names the remedy: *"land the
 generator change on the target branch first, then rebase."*
 
-So the operator lands it on `main` by a path that does not run the
-pipeline's stage 3. `main` is self-consistent afterwards, because the
-branch carries the index regenerated under the new rules. There is no
-separate artifact-only stage: subsequent branches merge normally, because
-the trusted tree's generator then equals the candidate's.
+**Landed on 2026-12-01** as `644a04f61` — one commit on `main`, parent
+`589f3bec8`. It was prepared in a worktree: the branch was squash-merged
+onto `main`'s tip there, the two conflicted *generated* files were
+regenerated rather than merged, and the result was fast-forwarded onto
+`main`. That path rewrites no history and touches no file another
+session had staged.
+
+`main` is self-consistent afterwards, because the branch carries the
+index regenerated under the new rules. There is no separate
+artifact-only stage: subsequent branches merge normally, because the
+trusted tree's generator then equals the candidate's.
 
 **"Landed" looks like this**: on `main`,
 `python scripts/regenerate_execution_index.py --check` exits 0, and
-`mcp__mahavishnu__mahavishnu_plan_execution` is served.
+`mahavishnu_plan_execution` is mounted by the server bootstrap.
+
+**Verified on `main` after the landing**: both index `--check` gates exit
+0; the eight gates of the validation matrix pass; the CLI answers
+`Ranked plans: 3 (of 45 in the corpus)`; and the tool payload carries
+`surface`, `needs` and `confidence: 1.0`.
+
+**Not yet true: the running MCP server serves the tool.** The live
+process was started on 2026-11-29, before this change, so it needs a
+restart before `mcp__mahavishnu__mahavishnu_plan_execution` answers.
 
 ### Deviations from this plan
 

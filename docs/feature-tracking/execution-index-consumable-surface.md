@@ -75,15 +75,19 @@ Adoption is the operator's call, not the implementer's. The branch
 changes the tracked document's generator, so the merge pipeline refuses
 to referee it by design
 (`docs/decisions/2026-11-29-execution-index-gate-enforcement.md` §1b) and
-the operator lands it on `main` directly. Until that lands, neither
-entry point is reachable from the running fleet.
+the operator lands it on `main` directly.
+
+**Landed on 2026-12-01** as `644a04f61` on `main`. Both entry points
+answer: `mahavishnu plan execution` from the CLI, and
+`mahavishnu_plan_execution` from the server bootstrap. The live MCP
+server predates the change and needs a restart before it serves the
+tool.
 
 ## Next action
 
-Operator: land the branch on `main` by a path that does not run the
-pipeline's stage 3, then confirm `python scripts/regenerate_execution_index.py --check`
-exits 0 on `main`. After that, decide whether the fleet should read the
-ranking through the MCP tool or the tracked document.
+Operator: restart the MCP server so the running fleet serves
+`mahavishnu_plan_execution`, then decide whether the fleet should read
+the ranking through the MCP tool or the tracked document, and adopt it.
 
 ## Related
 
