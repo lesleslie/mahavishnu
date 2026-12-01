@@ -450,7 +450,7 @@ def _stays_inside(root: Path, target: str) -> bool:
         base = root.resolve()
         resolved = (base / candidate).resolve()
         resolved.relative_to(base)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         # Not contained by this root, or the path cannot be resolved.
         return False
     return True
@@ -501,8 +501,7 @@ def _corpus_for(root: Path, plan_documents: list[Path]) -> Corpus:
     """
     name = root.name
     records = [
-        _record(path.relative_to(root).as_posix(), repo=name)
-        for path in plan_documents
+        _record(path.relative_to(root).as_posix(), repo=name) for path in plan_documents
     ]
     return corpus_from_records({name: records}, roots={name: root})
 

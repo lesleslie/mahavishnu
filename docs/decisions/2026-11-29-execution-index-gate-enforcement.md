@@ -27,8 +27,7 @@ skipped and carries no `slow` marker.
 (`docs/audit-inventory/2026-11-29-execution-index-audit.md` §1) traced
 why:
 
-- The merge gate is the constant `CRACKERJACK_INVOCATION =
-  "crackerjack run -v -f "` (`mahavishnu/core/merge_to_main.py`). There
+- The merge gate is the constant `CRACKERJACK_INVOCATION = "crackerjack run -v -f "` (`mahavishnu/core/merge_to_main.py`). There
   is no `-t`.
 - `grep -n "pytest" mahavishnu/core/merge_to_main.py` returns no match.
   The merge pipeline never invokes the test suite.

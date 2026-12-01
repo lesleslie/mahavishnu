@@ -50,29 +50,29 @@ canonical exception. Spec §4.6 is a summary of this doc.
    - `.claude/commands/merge-to-main.md` (slash command body) — **retired
      2026-11-28**; the entry point is now the `mahavishnu_merge_to_main` MCP
      tool (`mahavishnu/mcp/tools/merge_tools.py`), which does not push.
-1a. **The SessionEnd hook does not push** (amended 2026-11-30). The hook
-    invokes the pipeline with `--no-push`, so an unattended session end
-    merges onto the local `main` and stops. The reasoning: the hook fires
-    on every way a session ends, with nobody watching, and a push to
-    `origin` is outward-facing and hard to reverse — the failure modes
-    the workflow was built to avoid are still failure modes. The merge
-    itself stays automated because it is reversible: it lands on a local
-    branch, behind the ensemble review and the quality gate, and the
-    operator can `git reset --hard origin/main` before anything leaves
-    the machine. The push stays the operator's step, which is what
-    `feedback-bodai-push-is-user-controlled` says in the first place.
-    The hook's copy of the flag lives in
-    `.claude/hooks/agent-merge-on-end.py::_build_invoke_argv`.
-    The change is fleet-wide: the four repos that carry the hook —
-    mahavishnu, session-buddy, akosha and crackerjack — all pass
-    `--no-push`, and each has a guard test that fails if the flag is
-    removed.
-    The pre-push consolidation gate (rule 8) still runs on the hook's
-    path — it is a check, not a push, and Les authorised dropping the
-    push, not the gate. Its hold-back therefore now defers only the
-    cleanup: a co-located worktree with unmerged WIP leaves the sticky
-    marker and the worktree in place, for an operator-run pipeline to
-    clear.
+     1a. **The SessionEnd hook does not push** (amended 2026-11-30). The hook
+     invokes the pipeline with `--no-push`, so an unattended session end
+     merges onto the local `main` and stops. The reasoning: the hook fires
+     on every way a session ends, with nobody watching, and a push to
+     `origin` is outward-facing and hard to reverse — the failure modes
+     the workflow was built to avoid are still failure modes. The merge
+     itself stays automated because it is reversible: it lands on a local
+     branch, behind the ensemble review and the quality gate, and the
+     operator can `git reset --hard origin/main` before anything leaves
+     the machine. The push stays the operator's step, which is what
+     `feedback-bodai-push-is-user-controlled` says in the first place.
+     The hook's copy of the flag lives in
+     `.claude/hooks/agent-merge-on-end.py::_build_invoke_argv`.
+     The change is fleet-wide: the four repos that carry the hook —
+     mahavishnu, session-buddy, akosha and crackerjack — all pass
+     `--no-push`, and each has a guard test that fails if the flag is
+     removed.
+     The pre-push consolidation gate (rule 8) still runs on the hook's
+     path — it is a check, not a push, and Les authorised dropping the
+     push, not the gate. Its hold-back therefore now defers only the
+     cleanup: a co-located worktree with unmerged WIP leaves the sticky
+     marker and the worktree in place, for an operator-run pipeline to
+     clear.
 2. **What is NOT auto-pushed:**
    - Ephemeral branches (e.g. `fix-ty-errors`, `agent-<short>`, worktree
      branches created by `git worktree add`).

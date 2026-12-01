@@ -575,8 +575,7 @@ def render_report(
             for ref in agent.relative_refs:
                 lines.append(f"      {ref}")
         lines.append(
-            "  These links only resolve from inside this repository's"
-            " .claude/agents/."
+            "  These links only resolve from inside this repository's .claude/agents/."
         )
         lines.append(
             "  Published to the user scope they point at the wrong file."
@@ -633,7 +632,9 @@ def render_report(
         lines.append("     a publish produces a reviewable diff; this script")
         lines.append("     never commits and never pushes.")
     lines.append("")
-    lines.append("nothing at the target is deleted by this script (no prune, no cleanup).")
+    lines.append(
+        "nothing at the target is deleted by this script (no prune, no cleanup)."
+    )
 
     if mode == MODE_CHECK:
         lines.append("")
@@ -643,9 +644,7 @@ def render_report(
             lines.append("RESULT: the target matches the repo.")
     elif mode == MODE_DRY_RUN:
         lines.append("")
-        lines.append(
-            f"RESULT: nothing written; {len(to_write)} file(s) would change."
-        )
+        lines.append(f"RESULT: nothing written; {len(to_write)} file(s) would change.")
     else:
         lines.append("")
         lines.append(
@@ -751,7 +750,9 @@ def main(argv: list[str] | None = None) -> int:
     target_dir = (args.target_dir or default_target_dir()).expanduser().resolve()
 
     if not source_dir.is_dir():
-        print(f"error: source agents directory not found: {source_dir}", file=sys.stderr)
+        print(
+            f"error: source agents directory not found: {source_dir}", file=sys.stderr
+        )
         return 2
 
     plan = build_plan(source_dir, target_dir)
