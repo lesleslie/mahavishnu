@@ -203,8 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     # confusing them destroys a tracked file.
     if not available:
         sys.stderr.write(
-            f"the corpus could not be read: {reason}. "
-            f"{args.out} was NOT written.\n"
+            f"the corpus could not be read: {reason}. {args.out} was NOT written.\n"
         )
         return 2
 
