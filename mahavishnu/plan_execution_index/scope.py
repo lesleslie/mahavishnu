@@ -50,10 +50,10 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
 __all__ = [
-    "CORPUS_DIRECTORIES",
+    "CORPUS_DIR_NAMES",
     "DEFAULT_KIND",
     "FEATURE_TRACKING_MAP",
     "IN_SCOPE_KINDS",
@@ -67,6 +67,7 @@ __all__ = [
     "ScopeReason",
     "ScopeSummary",
     "UnmappedStatusError",
+    "corpus_directory_labels",
     "is_in_scope",
     "normalize_status",
     "scope_or_raise",
@@ -144,11 +145,23 @@ REASON_LABELS: Final[dict[ScopeReason, str]] = {
 
 #: The directories the corpus is drawn from. The walk owns which files it
 #: reads; this module owns the *statement* of the corpus, so that a
-#: reader of the document learns which directories were searched. The
-#: feature-tracking store is deliberately **not** one of them: it is a
-#: different store with a different status axis, and admitting it is a
-#: scope decision, not a technicality.
-CORPUS_DIRECTORIES: Final[tuple[str, ...]] = ("docs/plans/", "docs/specs/")
+#: reader of the document learns which directories were searched.
+#:
+#: The names are the **bare** directory names under ``docs/``. That is
+#: the form the walker wants (``repo_root / "docs" / name``) and the
+#: form the git pathspec is derived from (``docs/<name>``); the
+#: disclosure spelling (``docs/<name>/``) is produced by
+#: :func:`corpus_directory_labels`, so the corpus is declared once and
+#: spelled two ways by derivation.
+#:
+#: The feature-tracking store **is** one of them. It was excluded while
+#: the index named surfaces: a feature record carries no ``topic:`` and
+#: no ``requirements:``, so the surface rules described it wrongly. The
+#: requirement rule reads the store's own lifecycle axis instead, and
+#: the plan index's registry lists the store as live -- two indexes over
+#: one corpus must agree about what is live work.
+# Implements: REQ-EXECIDX-006, REQ-EXECIDX-008
+CORPUS_DIR_NAMES: Final[tuple[str, ...]] = ("plans", "specs", "feature-tracking")
 
 # The feature-tracking store's own status axis, mapped onto the plan
 # lifecycle the way the schema specifies. ``deferred`` stays open: it is
@@ -360,7 +373,24 @@ def summarize_scope(records: Iterable[Mapping[str, object]]) -> ScopeSummary:
     )
 
 
-def scope_summary_lines(summary: ScopeSummary) -> tuple[str, ...]:
+def corpus_directory_labels(
+    corpus_dirs: Sequence[str] = CORPUS_DIR_NAMES,
+) -> tuple[str, ...]:
+    """The disclosure spelling of the corpus directories.
+
+    ``("docs/plans/", "docs/specs/", "docs/feature-tracking/")`` -- the
+    form a reader sees. It is derived from the bare names so the corpus
+    is declared once: a scope statement that can drift from the walk is
+    a scope statement that lies.
+    """
+    return tuple(f"docs/{name}/" for name in corpus_dirs)
+
+
+def scope_summary_lines(
+    summary: ScopeSummary,
+    *,
+    corpus_dirs: Sequence[str] = CORPUS_DIR_NAMES,
+) -> tuple[str, ...]:
     """The markdown lines that disclose the corpus and its exclusions.
 
     The renderer decides where these go; this decides what they say. The
@@ -369,7 +399,7 @@ def scope_summary_lines(summary: ScopeSummary) -> tuple[str, ...]:
     """
     lines = [
         "- Scope: {directories}; kind {kinds}; role {roles}; status {statuses}".format(
-            directories=" and ".join(CORPUS_DIRECTORIES),
+            directories=" and ".join(corpus_directory_labels(corpus_dirs)),
             kinds=" or ".join(sorted(IN_SCOPE_KINDS)),
             roles=", ".join(sorted(IN_SCOPE_ROLES)),
             statuses=", ".join(sorted(OPEN_STATUSES)),

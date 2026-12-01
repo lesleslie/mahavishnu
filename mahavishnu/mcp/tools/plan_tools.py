@@ -10,6 +10,11 @@ The store is injected via ``store_provider`` so tests can supply a
 ``MahavishnuApp`` startup (Task 12); there is deliberately no production
 default here.
 
+The *corpus root* is injected the same way, through
+``corpus_root_provider``, so the execution-index tool walks a known
+checkout rather than whatever directory the server happens to be
+running in.
+
 Each tool accepts a trailing ``user_id`` parameter because
 :func:`mahavishnu.mcp.auth.require_mcp_auth` reads ``user_id`` from the call
 kwargs and then forwards **all** kwargs to the wrapped function. Without the
@@ -19,27 +24,56 @@ established shape in :mod:`mahavishnu.mcp.tools.webhook_tools`.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from oneiric.core.logging import get_logger
 
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.auth import require_mcp_auth
+from mahavishnu.plan_execution_index.api import (
+    ExecutionIndexResult,
+    build_execution_index,
+    execution_payload,
+    unavailable_result,
+)
+from mahavishnu.plan_index.cron_core import resolve_project_root
 from mahavishnu.plan_index.errors import PlanNotFoundError
 from mahavishnu.plan_index.store import PlanIndexStore
 from mahavishnu.plan_index.testing import FakeMCP
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from mcp_common.fastmcp import FastMCP
 
     from mahavishnu.plan_index import PlanId
 
-    #: Zero-arg factory returning the store a tool invocation should read from.
-    StoreProvider = Callable[[], PlanIndexStore]
+#: Zero-arg factory returning the store a tool invocation should read from.
+StoreProvider = Callable[[], PlanIndexStore]
 
-__all__ = ["plan_tools_default_store_provider", "register_plan_tools"]
+#: Zero-arg factory returning the repository root to walk, or ``None``
+#: when there is none. ``None`` is a real answer, not a missing one: it
+#: is the difference between "there is no corpus here" and "the corpus
+#: is empty".
+CorpusRootProvider = Callable[[], Path | None]
+
+#: How long the corpus walk may take before the answer becomes "the
+#: corpus could not be read". The walk forks git and reads files
+#: synchronously, so an unbounded wait would hang the MCP server's
+#: event loop. Sixty seconds is the budget the wire-up contract sets for
+#: an audit script.
+CORPUS_WALK_TIMEOUT_SECONDS = 60.0
+
+__all__ = [
+    "CORPUS_WALK_TIMEOUT_SECONDS",
+    "CorpusRootProvider",
+    "StoreProvider",
+    "plan_tools_default_store_provider",
+    "register_plan_tools",
+]
 
 logger = get_logger(__name__)
 
@@ -54,13 +88,88 @@ def plan_tools_default_store_provider() -> PlanIndexStore:
     return PlanIndexStore(FakeMCP())
 
 
+def _default_corpus_root_provider() -> Path | None:
+    """The repository root to walk when no provider was injected.
+
+    ``resolve_project_root`` honours ``MAHAVISHNU_PROJECT_ROOT`` and
+    otherwise walks up from the working directory looking for a ``.git``
+    entry. It may answer ``None``, and that is a real answer: there is
+    no corpus here.
+    """
+    return resolve_project_root()
+
+
+async def _rank_off_loop(
+    root: Path | None,
+    *,
+    limit: int | None,
+    bundle: str | None,
+    needs: str | None,
+    status: str | None,
+) -> ExecutionIndexResult:
+    """Rank the corpus off the event loop, and bound how long that takes.
+
+    The walk forks git and reads every document's frontmatter and body.
+    That is blocking I/O, and the repo's rule is that I/O in the
+    orchestration layer is async -- so it runs in an executor rather
+    than on the loop.
+
+    The bound matters as much as the offload: an unbounded wait would
+    hang the MCP server for as long as git hung. On expiry the answer is
+    the same state a failed walk gives, so a hung git and an empty
+    corpus do not look alike.
+
+    **The executor is this tool's own.** The default executor is shared
+    process-wide with every other offload in the server, and a timed-out
+    walk keeps its thread until the walk finishes -- so twelve
+    concurrent timeouts would exhaust the shared pool and block every
+    other offload in the server. A private pool means a stuck walk
+    costs this tool one thread.
+
+    The executor thread cannot be cancelled -- it is already inside git
+    -- so it finishes on its own and its answer is discarded. The walk
+    is read-only, so a discarded answer cannot corrupt anything.
+    """
+    loop = asyncio.get_running_loop()
+    walk = partial(
+        build_execution_index,
+        root,
+        limit=limit,
+        bundle=bundle,
+        needs=needs,
+        status=status,
+    )
+    executor = ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="plan-execution-walk"
+    )
+    try:
+        return await asyncio.wait_for(
+            loop.run_in_executor(executor, walk),
+            timeout=CORPUS_WALK_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(
+            "plan_execution: corpus walk exceeded %ss; reporting an unreadable corpus",
+            CORPUS_WALK_TIMEOUT_SECONDS,
+        )
+        return unavailable_result(
+            str(root) if root is not None else "",
+            "git could not list the tracked corpus",
+        )
+    finally:
+        # The walk has finished, or it has been abandoned and will
+        # finish on its own. Either way this pool is not reused.
+        executor.shutdown(wait=False)
+
+
 def register_plan_tools(
     mcp: FastMCP,
     *,
     store_provider: StoreProvider,
     rbac_manager: Any | None = None,
+    corpus_root_provider: CorpusRootProvider | None = None,
 ) -> None:
-    """Register the five ``plan_*`` tools with the FastMCP server.
+    """Register the ``plan_*`` tools with the FastMCP server.
 
     ``store_provider`` is keyword-only and required: ``MahavishnuApp`` injects
     the real MCP-backed store at startup. Tests pass
@@ -73,6 +182,11 @@ def register_plan_tools(
     Tests may omit it; the decorator will deny with
     ``error_code == "AUTH_NOT_CONFIGURED"`` rather than silently allow.
 
+    ``corpus_root_provider`` is keyword-only and defaults to ``None``, which
+    falls back to :func:`~mahavishnu.plan_index.cron_core.resolve_project_root`.
+    Production wiring injects the same resolver explicitly, so the tool
+    never depends on the server's working directory.
+
     Structural note: FastMCP's ``@mcp.tool()`` decorator introspects each
     function's name and signature to build the MCP tool schema, so the tool
     bodies must be defined inline. The per-tool logic delegates straight to
@@ -80,6 +194,7 @@ def register_plan_tools(
     in isolation.
     """
     provider = store_provider
+    root_provider = corpus_root_provider or _default_corpus_root_provider
 
     @mcp.tool(name="mahavishnu_plan_list")
     @require_mcp_auth(
@@ -162,4 +277,35 @@ def register_plan_tools(
         store = provider()
         return cast("dict[str, Any]", await store.rebuild_status())
 
-    logger.debug("plan_index: registered 5 plan_* MCP tools")
+    @mcp.tool(name="mahavishnu_plan_execution")
+    @require_mcp_auth(
+        rbac_manager=rbac_manager, required_permission=Permission.READ_PLAN_INDEX
+    )
+    # Implements: REQ-EXECIDX-011
+    async def mahavishnu_plan_execution(
+        limit: int = 10,
+        bundle: str | None = None,
+        needs: str | None = None,
+        status: str | None = None,
+        user_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Rank the open plans: what to do next, what blocks it, what it needs.
+
+        The ranking is advisory. This tool dispatches nothing; it answers
+        "what should come next, and what does it need" for the plan corpus.
+
+        ``limit`` caps the rows. ``bundle``, ``needs`` and ``status`` filter
+        them. The corpus state says whether there was a corpus to rank: an
+        empty ranking and "no corpus here" are different answers, and the
+        payload keeps them apart.
+        """
+        result = await _rank_off_loop(
+            root_provider(),
+            limit=limit,
+            bundle=bundle,
+            needs=needs,
+            status=status,
+        )
+        return execution_payload(result)
+
+    logger.debug("plan_index: registered 6 plan_* MCP tools")

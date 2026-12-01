@@ -30,6 +30,13 @@ runs its ``@mcp.tool(name=...)`` decorator on the real ``FastMCP``
 instance, the ``require_mcp_auth`` decorator wraps each tool body, and
 the JSON-RPC layer presents them at ``/mcp``. That is the §4 gate the
 brief is after.
+
+The harness itself -- the permissive RBAC fake and the envelope-unwrapping
+call helper -- lives in ``tests/integration/mcp_tool_harness.py``, because
+the execution-index e2e test has to sit at the ``tests/integration/`` root
+(the ``audit_mcp_tool_e2e.py`` scan does not recurse) and could not reach a
+helper defined one directory deeper. One implementation of "build a server,
+call a tool, unwrap the envelope", shared by both suites.
 """
 
 from __future__ import annotations
@@ -37,37 +44,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
 import pytest
 
-from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.tools.plan_tools import register_plan_tools
 from mahavishnu.plan_index.store import PlanIndexStore
 from mahavishnu.plan_index.testing import FakeMCP
-
-
-class _FakeRBAC:
-    """Permissive fake RBAC manager used by the plan_index e2e suite.
-
-    Default-deny with a wildcard grant for callers the suite treats
-    as trusted (the ``test-user`` default and a few named accounts
-    used by negative tests). Tests that want to exercise the
-    PERMISSION_DENIED path pass a user_id NOT in the grant map.
-    """
-
-    def __init__(self) -> None:
-        # (user_id, repo, permission) -> allowed
-        self.grants: dict[tuple[str, str, str], bool] = {
-            ("test-user", "*", Permission.READ_PLAN_INDEX.value): True,
-            ("alice", "*", Permission.READ_PLAN_INDEX.value): True,
-        }
-        self.calls: list[tuple[str, str, Permission]] = []
-
-    async def check_permission(
-        self, user_id: str, repo: str, permission: Permission
-    ) -> bool:
-        self.calls.append((user_id, repo, permission))
-        return bool(self.grants.get((user_id, repo, permission.value)))
+from tests.integration import mcp_tool_harness
+from tests.integration.mcp_tool_harness import FakeRBAC
 
 
 @pytest.fixture
@@ -83,18 +66,18 @@ def store() -> PlanIndexStore:
 
 
 @pytest.fixture
-def rbac() -> _FakeRBAC:
+def rbac() -> FakeRBAC:
     """A fresh permissive fake RBAC manager for each test."""
-    return _FakeRBAC()
+    return FakeRBAC()
 
 
 @pytest.fixture
-def mcp(store: PlanIndexStore, rbac: _FakeRBAC) -> FastMCP:
-    """A real FastMCP server with the five ``plan_*`` tools registered.
+def mcp(store: PlanIndexStore, rbac: FakeRBAC) -> FastMCP:
+    """A real FastMCP server with the ``plan_*`` tools registered.
 
     ``register_plan_tools`` requires a keyword-only ``store_provider`` —
     we pass the per-test ``store`` fixture so any tools written by one
-    test are visible to that same test only. A :class:`_FakeRBAC`
+    test are visible to that same test only. A :class:`FakeRBAC`
     manager is wired by default so the auth gate fires
     ``check_permission`` (Task 11.7). Tests that want to exercise the
     missing-rbac-manager path build their own server inline.
@@ -106,79 +89,6 @@ def mcp(store: PlanIndexStore, rbac: _FakeRBAC) -> FastMCP:
 
     register_plan_tools(server, store_provider=provider, rbac_manager=rbac)
     return server
-
-
-async def _call_tool(
-    mcp: FastMCP,
-    tool_name: str,
-    arguments: dict[str, Any] | None = None,
-    *,
-    user_id: str = "test-user",
-) -> Any:
-    """Invoke a tool by name and unwrap the MCP ``ToolResult`` envelope.
-
-    Tool functions registered by ``plan_tools`` return either:
-      * a ``dict`` (the four read tools), or
-      * a ``list[dict]`` (``plan_search``), or
-      * a ``dict`` ``{"status": "error", "error_code": "AUTH_REQUIRED", ...}``
-        when ``require_mcp_auth`` denies a missing-``user_id`` call.
-
-    When the tool body raises (``PlanNotFoundError``, ``ValueError``,
-    etc.), FastMCP re-raises as ``fastmcp.exceptions.ToolError`` with the
-    original message in the exception text. The helper catches that
-    and converts it into a synthetic envelope dict whose ``"error"``
-    field carries the original exception text — tests that drive the
-    error path can assert on the class-name substring.
-
-    FastMCP's ``call_tool`` returns a ``ToolResult`` whose
-    ``structured_content`` is wrapped under the bare key ``"result"`` for
-    schema-less tools (our case — none of the five tools declare an
-    ``output_schema``). Tests that want the raw return value therefore
-    need to unwrap ``structured_content["result"]`` for happy paths, or
-    return the whole envelope when the error path is in play.
-
-    ``user_id`` is forwarded by default — the ``require_mcp_auth``
-    decorator returns the ``AUTH_REQUIRED`` envelope when omitted
-    (REQ-PLAN-010; verified by ``tests/unit/mcp/test_plan_tools_auth_gate.py``).
-    Tests that intentionally exercise the missing-user-id path call
-    ``_call_tool(..., user_id=None)`` to inspect the envelope shape.
-    """
-    args: dict[str, Any] = dict(arguments or {})
-    if user_id is not None:
-        args["user_id"] = user_id
-
-    try:
-        result = await mcp.call_tool(tool_name, args)
-    except ToolError as exc:
-        # FastMCP wraps the original exception as ToolError("Error calling
-        # tool {name!r}: {exc}"). Preserve the textual message so tests
-        # can grep for the original exception class name.
-        return {"status": "error", "error": str(exc), "error_code": "TOOL_ERROR"}
-
-    structured = getattr(result, "structured_content", None)
-    if structured is None:
-        # Fall back to parsing the text content payload.
-        if getattr(result, "content", None):
-            import json
-
-            text = result.content[0].text
-            try:
-                return json.loads(text)
-            except ValueError, TypeError:
-                return text
-        return result
-
-    # Auth-gate envelopes are returned as-is (no "result" wrapper).
-    if isinstance(structured, dict) and set(structured).issuperset(
-        {"status", "error_code"}
-    ):
-        return structured
-
-    # Tools without an output_schema get wrapped as ``{"result": <value>}``.
-    if isinstance(structured, dict) and "result" in structured and len(structured) == 1:
-        return structured["result"]
-
-    return structured
 
 
 @pytest.fixture
@@ -196,6 +106,11 @@ def call_tool(mcp: FastMCP) -> Any:
         *,
         user_id: str | None = "test-user",
     ) -> Any:
-        return await _call_tool(mcp, tool_name, arguments, user_id=user_id)
+        # Through the module, not the bare name: this fixture is called
+        # ``call_tool`` too, and the bare name inside this body would
+        # resolve to the fixture rather than to the harness helper.
+        return await mcp_tool_harness.call_tool(
+            mcp, tool_name, arguments, user_id=user_id
+        )
 
     return _bound

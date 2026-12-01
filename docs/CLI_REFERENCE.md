@@ -353,6 +353,32 @@ mahavishnu coord ecosystem-status
 mahavishnu coord roadmap [--status <s>]
 ```
 
+## Plan Index
+
+The plan index reads the tracked plan corpus. `execution` reads the
+**advisory ranking** — the same ranking the tracked
+`docs/plans/EXECUTION_INDEX.md` carries and the same ranking the
+`mahavishnu_plan_execution` MCP tool returns.
+
+```bash
+# The store-backed index
+mahavishnu plan list [--status <s>] [--topic <t>] [--limit <n>]
+mahavishnu plan show <plan_id>
+mahavishnu plan search <query> [--limit <n>]
+mahavishnu plan vitals
+
+# The advisory ranking
+mahavishnu plan execution [--limit <n>] [--bundle <id>] [--needs <text>] \
+    [--status <s>] [--json | --markdown]
+```
+
+`plan execution` is advisory: it dispatches nothing. It says what to do
+next, what blocks it, and what capability the work needs. `--json` emits
+the same payload the MCP tool returns. The corpus root is resolved with
+`MAHAVISHNU_PROJECT_ROOT` when set, and otherwise from the working
+directory — the same resolution the MCP tool uses, so the terminal and
+the agent read the same corpus.
+
 ## Repositories (data layer)
 
 ```bash

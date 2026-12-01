@@ -94,6 +94,7 @@ class PlanFacts:
     blocks_on: tuple[str, ...] = ()
     named_files: tuple[str, ...] = ()
     named_symbols: tuple[str, ...] = ()
+    store: str = ""
 
 
 # The file suffixes a repo-relative path may end with.
@@ -207,7 +208,32 @@ def facts_from_record(
         blocks_on=_as_str_tuple(record.get("blocks_on")),
         named_files=advisory_paths(body),
         named_symbols=advisory_symbols(body),
+        store=_store_of(_as_str(record.get("path"))),
     )
+
+
+#: The stores the corpus is drawn from, and the directory each lives in.
+#: The path decides the store, because the path is what the corpus
+#: walked: a document under ``docs/feature-tracking/`` is a feature
+#: record however it is typed.
+_STORE_DIRECTORIES: Final[tuple[tuple[str, str], ...]] = (
+    ("docs/feature-tracking/", "feature-tracking"),
+    ("docs/plans/", "plans"),
+    ("docs/specs/", "specs"),
+)
+
+
+def _store_of(path: str) -> str:
+    """The store a document's path names, or ``""`` when it names none.
+
+    The feature-tracking store is singled out because its status axis is
+    the feature lifecycle, not the plan lifecycle; the scope table maps
+    one onto the other, and the requirement rule reads the mapped value.
+    """
+    for prefix, store in _STORE_DIRECTORIES:
+        if path.startswith(prefix):
+            return store
+    return ""
 
 
 def _is_repo_relative_path(text: str) -> bool:

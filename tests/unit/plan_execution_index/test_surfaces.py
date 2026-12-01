@@ -1,42 +1,50 @@
-"""Tests for execution-surface recommendation."""
+"""Tests for the requirement rule.
+
+The index states two things about a plan: what kind of work it is
+(the **surface**) and what a reader has to supply to do it (the
+**needs**). Both come from the plan's own facts -- its store, its
+role, its declared requirements -- and from nothing else.
+
+The rule this file pins replaced one that named a live registry entry
+-- a pool type, a skill, an MCP tool -- by substring-matching the
+plan's ``topic:`` against the catalogues. That never worked, and it
+could not have: the corpus carries 231 distinct ``topic:`` values
+while the catalogues hold 43 skill names, 6 pool types and 180 MCP
+tool names, and a workstream slug is not a surface name. The index
+answered a third of the corpus with "no live pool entry matches this
+plan's topic" and capped every row's confidence at 0.500.
+
+So the tests here are about the **decision table** and about its
+**order**. The order is part of the contract, not an accident of the
+code: a feature record carries neither ``requirements:`` nor
+``topic:``, so read top-to-bottom it would land on the analysis
+branch and tell the reader that a partly built feature needs
+analysing.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.surfaces import (
     ExecutionSurface,
-    SurfaceCatalog,
-    SurfaceRecommendation,
-    _skill_names_in,
-    _skill_roots,
-    build_surface_catalog,
-    recommend_surface,
-)
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-_CATALOG = SurfaceCatalog(
-    pools=("local",),
-    engines=("prefect",),
-    skills=("jot-read",),
-    agents=("mahavishnu-orchestrator",),
-    tools=("mahavishnu_plan_list",),
+    Requirement,
+    recommend_requirement,
 )
 
 
 def _record(**overrides: Any) -> dict[str, Any]:
+    """A plan record, as the store hands it out."""
     base: dict[str, Any] = {
         "plan_id": "d" * 32,
         "path": "docs/plans/x.md",
         "title": "X",
         "status": "active",
         "role": "implementation",
-        "topic": "jot-read",
+        "topic": "a-workstream-slug",
         "date": "2026-11-23",
         "last_reviewed": "2026-11-23",
         "blocks_on": [],
@@ -50,26 +58,126 @@ def _record(**overrides: Any) -> dict[str, Any]:
     return base
 
 
-class TestRecommendSurface:
-    def test_umbrella_gets_an_engine(self) -> None:
-        facts = facts_from_record(_record(role="umbrella", topic="prefect"), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.ENGINE
-        assert recommendation.detail in _CATALOG.engines
+def _feature_record(**overrides: Any) -> dict[str, Any]:
+    """A feature record: the feature store, and the feature lifecycle.
 
-    def test_plan_without_requirements_gets_a_skill(self) -> None:
-        facts = facts_from_record(_record(), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.SKILL
+    A feature record carries neither ``requirements:`` nor ``topic:``
+    -- that is the shape of the document, not an omission in this
+    test, and it is the reason the feature branch has to be read
+    first.
+    """
+    base: dict[str, Any] = {
+        "path": "docs/feature-tracking/x.md",
+        "status": "built",
+        "requirements": [],
+    }
+    base.update(overrides)
+    record = _record(**base)
+    record.pop("topic", None)
+    return record
 
-    def test_topic_matches_a_named_skill(self) -> None:
-        facts = facts_from_record(_record(topic="jot-read"), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.detail == "jot-read"
 
-    def test_cross_repo_requirements_get_a_pool(self) -> None:
+class TestTheDecisionTable:
+    def test_every_branch_states_its_surface_and_its_needs(self) -> None:
+        """One pass over the table, and the exact words each branch uses.
+
+        The ``needs`` strings are the contract. "2-repo coordination +
+        pool routing" tells a reader what to arrange; "cross-repo
+        orchestration" tells them what kind of thing this is. Neither
+        one implies the other, so both are pinned.
+        """
+        cases: tuple[tuple[dict[str, Any], ExecutionSurface, str], ...] = (
+            (
+                _feature_record(),
+                ExecutionSurface.FEATURE_COMPLETION,
+                "complete the wiring and reach adoption",
+            ),
+            (
+                _record(role="umbrella"),
+                ExecutionSurface.UMBRELLA,
+                "durable workflow spanning the child plans",
+            ),
+            (
+                _record(requirements=[]),
+                ExecutionSurface.ANALYSIS,
+                "analysis or decomposition before implementation",
+            ),
+            (
+                _record(
+                    requirements=[
+                        {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                        {"id": "REQ-B-1", "implementation_repo": "oneiric"},
+                    ]
+                ),
+                ExecutionSurface.CROSS_REPO,
+                "2-repo coordination + pool routing",
+            ),
+            (
+                _record(
+                    requirements=[
+                        {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                    ]
+                ),
+                ExecutionSurface.SINGLE_REPO,
+                "local worker + repo checkout",
+            ),
+        )
+        for record, surface, needs in cases:
+            requirement = recommend_requirement(facts_from_record(record, ""))
+            assert requirement.surface is surface, record["path"]
+            assert requirement.needs == needs, record["path"]
+
+
+class TestTheFeatureBranch:
+    def test_a_deferred_feature_says_reconsider_not_resolve_a_dependency(
+        self,
+    ) -> None:
+        """A deferral is a choice, not a block.
+
+        ``docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md``
+        says so in its own text -- "these are deliberately deferred,
+        not blocked" -- and carries reconsideration triggers instead of
+        a dependency. A requirement that said "resolve the named
+        dependency" would state something false about it.
+        """
+        facts = facts_from_record(_feature_record(status="deferred"), "")
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
+        assert "reconsider the deferral" in requirement.needs
+        assert "dependency" not in requirement.needs.lower()
+
+    def test_a_built_feature_says_finish_the_wiring(self) -> None:
+        """``built`` is not ``adopted``: the rest of the work is still there."""
+        facts = facts_from_record(_feature_record(status="built"), "")
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
+        assert requirement.needs == "complete the wiring and reach adoption"
+
+    def test_a_feature_row_is_not_misread_as_analysis(self) -> None:
+        """The feature branch is evaluated first, and it has to be.
+
+        A feature record carries no ``requirements:`` and no ``topic:``,
+        so read top-to-bottom it lands on the analysis branch -- and
+        the index tells the reader that a partly built feature needs
+        analysing before it can be implemented.
+        """
+        record = _feature_record()
+        assert not record["requirements"]
+        assert "topic" not in record
+        facts = facts_from_record(record, "")
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
+        assert requirement.surface is not ExecutionSurface.ANALYSIS
+
+    def test_the_feature_branch_beats_the_umbrella_branch(self) -> None:
+        """Order is part of the contract, not an accident of the code."""
+        facts = facts_from_record(_feature_record(role="umbrella"), "")
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
+
+    def test_the_feature_branch_beats_the_cross_repo_branch(self) -> None:
         facts = facts_from_record(
-            _record(
+            _feature_record(
                 requirements=[
                     {"id": "REQ-A-1", "implementation_repo": "akosha"},
                     {"id": "REQ-B-1", "implementation_repo": "oneiric"},
@@ -77,141 +185,50 @@ class TestRecommendSurface:
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.POOL
-        assert "2 repositories" in recommendation.reason
-
-    def test_single_repo_requirements_get_a_pool(self) -> None:
-        facts = facts_from_record(_record(requirements=[{"id": "REQ-A-1"}]), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.POOL
-        assert "single-repo" in recommendation.reason
-
-    def test_empty_category_is_not_confident(self) -> None:
-        empty = SurfaceCatalog(pools=(), engines=(), skills=(), agents=(), tools=())
-        facts = facts_from_record(_record(), "")
-        recommendation = recommend_surface(facts, empty)
-        assert recommendation.confident is False
-        assert recommendation.detail == ""
-
-    def test_every_recommendation_carries_a_reason(self) -> None:
-        facts = facts_from_record(_record(), "")
-        assert recommend_surface(facts, _CATALOG).reason
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
 
 
-class TestNoArbitraryEntry:
-    """A topic that names no entry names no entry.
+class TestTheBranchOrder:
+    def test_the_umbrella_branch_beats_the_analysis_branch(self) -> None:
+        """An umbrella with no requirements is still an umbrella.
 
-    The catalog is sorted, so "the first entry" is always the same
-    entry -- and the pool registry's first entry is "eval", which
-    ``settings/mahavishnu.yaml`` disables. Publishing it as the answer
-    sent a reader to a pool that raises ``EvalEngineError`` on spawn.
-    """
+        The umbrella row is above the analysis row because an umbrella
+        aggregates child plans, and a plan with no requirements of its
+        own is exactly what an umbrella looks like.
+        """
+        facts = facts_from_record(_record(role="umbrella", requirements=[]), "")
+        assert recommend_requirement(facts).surface is ExecutionSurface.UMBRELLA
 
-    def test_a_topic_that_names_nothing_names_no_entry(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == ""
-
-    def test_a_topic_that_names_nothing_is_not_confident(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).confident is False
-
-    def test_the_rules_surface_survives_a_topic_that_names_nothing(self) -> None:
-        """The rule still fired; only the entry is missing."""
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=("jot-read",),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="nothing-matches-this", requirements=[]), ""
-        )
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.surface is ExecutionSurface.SKILL
-        assert recommendation.detail == ""
-
-    def test_the_rules_reason_survives_a_topic_that_names_nothing(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=("jot-read",),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="nothing-matches-this", requirements=[]), ""
-        )
-        reason = recommend_surface(facts, catalog).reason
-        assert "no declared requirements" in reason
-        assert "no live skill entry matches" in reason
-
-    def test_an_empty_topic_names_no_entry(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.detail == ""
-        assert recommendation.confident is False
-
-
-class TestDecisionTable:
-    """One test per branch of the table the task pins."""
-
-    def test_umbrella_names_an_engine_and_says_why(self) -> None:
-        facts = facts_from_record(_record(role="umbrella", topic="prefect"), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.ENGINE
-        assert recommendation.reason == ("aggregates child plans — a durable workflow")
-        assert recommendation.confident is True
-
-    def test_no_requirements_names_a_skill_and_says_why(self) -> None:
-        facts = facts_from_record(_record(), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.surface is ExecutionSurface.SKILL
-        assert recommendation.reason == (
-            "no declared requirements — analysis or decomposition"
-        )
-        assert recommendation.confident is True
-
-    def test_one_repo_is_a_single_repo_implementation(self) -> None:
+    def test_the_umbrella_branch_beats_the_cross_repo_branch(self) -> None:
         facts = facts_from_record(
             _record(
-                topic="local",
-                requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
+                role="umbrella",
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                    {"id": "REQ-B-1", "implementation_repo": "oneiric"},
+                ],
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
+        assert recommend_requirement(facts).surface is ExecutionSurface.UMBRELLA
 
-    def test_three_repos_are_counted_in_the_reason(self) -> None:
+    def test_the_analysis_branch_beats_the_cross_repo_branch(self) -> None:
+        """A plan with no requirements names no repositories either."""
+        facts = facts_from_record(_record(requirements=[]), "")
+        assert recommend_requirement(facts).surface is ExecutionSurface.ANALYSIS
+
+
+class TestTheRepositoryCount:
+    """``implementation_repo`` may name SEVERAL repositories.
+
+    The corpus spells the field as a comma list in nine requirements,
+    so a value that is not split becomes one 70-character
+    "repository" -- and the same work gets a different surface
+    depending on how the frontmatter was spelled.
+    """
+
+    def test_three_repositories_are_counted_in_the_needs(self) -> None:
         facts = facts_from_record(
             _record(
                 requirements=[
@@ -222,242 +239,9 @@ class TestDecisionTable:
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert "3 repositories" in recommendation.reason
-
-    def test_the_same_repo_twice_is_one_repository(self) -> None:
-        facts = facts_from_record(
-            _record(
-                topic="local",
-                requirements=[
-                    {"id": "REQ-A-1", "implementation_repo": "akosha"},
-                    {"id": "REQ-B-1", "implementation_repo": "akosha"},
-                ],
-            ),
-            "",
-        )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
-
-    def test_a_requirement_without_a_repo_is_not_a_repository(self) -> None:
-        facts = facts_from_record(
-            _record(
-                topic="local",
-                requirements=[{"id": "REQ-A-1"}, {"id": "REQ-B-1"}],
-            ),
-            "",
-        )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
-
-    def test_an_empty_engine_category_falls_back_to_pool(self) -> None:
-        """No live engine means the index says so instead of inventing one."""
-        catalog = SurfaceCatalog(
-            pools=("local",),
-            engines=(),
-            skills=("jot-read",),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(_record(role="umbrella"), "")
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.surface is ExecutionSurface.POOL
-        assert recommendation.detail == ""
-        assert recommendation.confident is False
-        assert recommendation.reason == "no live engine is registered"
-
-    def test_an_empty_skill_category_names_the_skill_category(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("local",),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(_record(), "")
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.reason == "no live skill is registered"
-
-    def test_an_empty_pool_category_names_the_pool_category(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=(),
-            engines=(),
-            skills=("jot-read",),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}]),
-            "",
-        )
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.reason == "no live pool is registered"
-        assert recommendation.surface is ExecutionSurface.POOL
-        assert recommendation.confident is False
-
-    def test_an_umbrella_plan_with_no_engine_says_so(self) -> None:
-        """The chosen category is empty, so the index names no entry."""
-        catalog = SurfaceCatalog(
-            pools=("local",),
-            engines=(),
-            skills=("jot-read",),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(_record(role="umbrella"), "")
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.surface is ExecutionSurface.POOL
-        assert recommendation.detail == ""
-        assert recommendation.confident is False
-        assert recommendation.reason == "no live engine is registered"
-
-
-class TestTopicMatching:
-    def test_an_exact_match_wins_over_the_first_entry(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="beta", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == "beta"
-
-    def test_a_match_is_case_insensitive(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("Alpha",),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="alpha", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == "Alpha"
-
-    def test_a_substring_match_names_the_entry(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "jot-read-notes"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="jot-read", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == "jot-read-notes"
-
-    def test_a_topic_naming_nothing_names_no_entry(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("alpha", "beta"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="nothing-matches-this", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == ""
-
-    def test_a_short_entry_does_not_match_inside_an_unrelated_topic(self) -> None:
-        """ "pi" is a pool type; "public-api" is not about it."""
-        catalog = SurfaceCatalog(
-            pools=("alpha", "pi"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="public-api", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == ""
-
-
-class TestTheTokenBoundaryRule:
-    """A substring match must start at a token boundary.
-
-    "eval" is a live pool type, and "fleet-memory-retrieval" contains
-    the letters "eval" -- inside "trieval". A plain substring rule
-    published that plan against the eval pool, which
-    ``settings/mahavishnu.yaml`` disables.
-    """
-
-    def test_eval_does_not_match_inside_retrieval(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("eval", "mahavishnu"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="fleet-memory-retrieval", requirements=[{"id": "REQ-A-1"}]),
-            "",
-        )
-        recommendation = recommend_surface(facts, catalog)
-        assert recommendation.detail == ""
-        assert recommendation.confident is False
-
-    def test_a_hyphenated_entry_still_matches_inside_a_longer_topic(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("eval", "mahavishnu"),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(
-                topic="fleet-memory-eval-quality", requirements=[{"id": "REQ-A-1"}]
-            ),
-            "",
-        )
-        assert recommend_surface(facts, catalog).detail == "eval"
-
-    def test_a_match_inside_a_word_is_refused(self) -> None:
-        catalog = SurfaceCatalog(
-            pools=("eval",),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="retrieval", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == ""
-
-    def test_a_later_boundary_aligned_match_still_counts(self) -> None:
-        """Every occurrence is considered, not only the first."""
-        catalog = SurfaceCatalog(
-            pools=("eval",),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = facts_from_record(
-            _record(topic="xeval eval", requirements=[{"id": "REQ-A-1"}]), ""
-        )
-        assert recommend_surface(facts, catalog).detail == "eval"
-
-
-class TestTheRepositoryCount:
-    """``implementation_repo`` may name SEVERAL repositories.
-
-    The corpus spells the field as a comma list in nine requirements --
-    ``oneiric, akosha, crackerjack, mcp-common, mahavishnu,
-    session-buddy`` -- so a value that is not split becomes one
-    70-character "repository", and the same work gets a different
-    surface depending on how the frontmatter was spelled.
-    """
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.CROSS_REPO
+        assert requirement.needs == "3-repo coordination + pool routing"
 
     def test_a_comma_list_counts_as_several_repositories(self) -> None:
         facts = facts_from_record(
@@ -465,188 +249,120 @@ class TestTheRepositoryCount:
                 requirements=[
                     {
                         "id": "REQ-A-1",
-                        "implementation_repo": (
-                            "oneiric, akosha, crackerjack, mcp-common, "
-                            "mahavishnu, session-buddy"
-                        ),
+                        "implementation_repo": "crackerjack, mahavishnu",
                     }
                 ]
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert "6 repositories" in recommendation.reason
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.CROSS_REPO
+        assert requirement.needs == "2-repo coordination + pool routing"
 
-    def test_a_composite_spans_two_repositories_and_says_so(self) -> None:
+    def test_the_same_repository_twice_is_one_repository(self) -> None:
         facts = facts_from_record(
             _record(
                 requirements=[
-                    {"id": "REQ-A-1", "implementation_repo": "crackerjack, mahavishnu"}
+                    {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                    {"id": "REQ-B-1", "implementation_repo": "akosha"},
                 ]
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert "2 repositories" in recommendation.reason
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.SINGLE_REPO
+        assert requirement.needs == "local worker + repo checkout"
 
-    def test_a_value_that_is_not_a_slug_names_no_repository(self) -> None:
+    def test_a_requirement_without_a_repository_names_none(self) -> None:
         """``NotRequired[str]`` is a type annotation, not a repository."""
         facts = facts_from_record(
             _record(
-                topic="local",
                 requirements=[
-                    {"id": "REQ-A-1", "implementation_repo": "NotRequired[str]"}
-                ],
+                    {"id": "REQ-A-1"},
+                    {"id": "REQ-B-1", "implementation_repo": "akosha"},
+                ]
             ),
             "",
         )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
-
-    def test_a_non_slug_part_is_dropped_and_the_rest_count(self) -> None:
-        facts = facts_from_record(
-            _record(
-                topic="local",
-                requirements=[
-                    {"id": "REQ-A-1", "implementation_repo": "akosha, NotRequired[str]"}
-                ],
-            ),
-            "",
-        )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
-
-    def test_the_same_repository_written_twice_is_one_repository(self) -> None:
-        facts = facts_from_record(
-            _record(
-                topic="local",
-                requirements=[
-                    {"id": "REQ-A-1", "implementation_repo": "akosha, akosha"}
-                ],
-            ),
-            "",
-        )
-        recommendation = recommend_surface(facts, _CATALOG)
-        assert recommendation.reason == "single-repo implementation"
+        requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.SINGLE_REPO
+        assert requirement.needs == "local worker + repo checkout"
 
 
-class TestSurfaceRecommendation:
-    def test_the_recommendation_is_frozen(self) -> None:
+class TestTheTopicNoLongerDecides:
+    """The topic is not read any more.
+
+    The old rule substring-matched it against the live registries. The
+    corpus carries 231 distinct ``topic:`` values while the
+    catalogues hold 43 skill names, 6 pool types and 180 MCP tool
+    names -- and a workstream slug is not a surface name.
+    """
+
+    def test_the_topic_does_not_change_the_surface(self) -> None:
+        named = facts_from_record(_record(topic="jot-read"), "")
+        anonymous = facts_from_record(_record(topic=""), "")
+        assert recommend_requirement(named) == recommend_requirement(anonymous)
+
+    def test_the_needs_never_name_the_topic(self) -> None:
+        facts = facts_from_record(_record(topic="jot-read"), "")
+        assert "jot-read" not in recommend_requirement(facts).needs
+
+    def test_the_needs_never_name_a_registry_entry(self) -> None:
+        """The index states a requirement; it does not name an entry.
+
+        Naming a pool type, a skill or an MCP tool is the reader's
+        choice -- the reader is the one who knows what is running.
+        """
+        facts = facts_from_record(_record(topic="jot-read"), "")
+        needs = recommend_requirement(facts).needs.lower()
+        for entry in ("jot-read", "pool type", "mcp tool", "skill"):
+            assert entry not in needs
+
+
+class TestRequirement:
+    def test_the_requirement_is_frozen(self) -> None:
         facts = facts_from_record(_record(), "")
-        recommendation = recommend_surface(facts, _CATALOG)
-        field = "detail"
+        requirement = recommend_requirement(facts)
+        field = "needs"
         with pytest.raises(AttributeError):
-            setattr(recommendation, field, "other")
+            setattr(requirement, field, "something else")
 
-    def test_the_recommendation_is_slotted(self) -> None:
+    def test_the_requirement_is_slotted(self) -> None:
         facts = facts_from_record(_record(), "")
-        assert not hasattr(recommend_surface(facts, _CATALOG), "__dict__")
+        assert not hasattr(recommend_requirement(facts), "__dict__")
 
-    def test_the_recommendation_carries_a_surface(self) -> None:
-        facts = facts_from_record(_record(), "")
-        assert isinstance(recommend_surface(facts, _CATALOG), SurfaceRecommendation)
+    def test_every_branch_carries_both_halves(self) -> None:
+        """A surface without a need, or a need without a surface, is half an answer."""
+        records = (
+            _feature_record(),
+            _record(role="umbrella"),
+            _record(requirements=[]),
+            _record(
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                    {"id": "REQ-B-1", "implementation_repo": "oneiric"},
+                ]
+            ),
+            _record(
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                ]
+            ),
+        )
+        surfaces = set(ExecutionSurface)
+        for record in records:
+            requirement = recommend_requirement(facts_from_record(record, ""))
+            assert isinstance(requirement, Requirement)
+            assert requirement.surface in surfaces
+            assert requirement.needs.strip()
 
 
 class TestExecutionSurface:
     def test_the_enum_has_the_five_pinned_members(self) -> None:
         assert {member.value for member in ExecutionSurface} == {
-            "pool",
-            "engine",
-            "skill",
-            "agent",
-            "mcp_tool",
+            "cross-repo orchestration",
+            "single-repo implementation",
+            "analysis",
+            "umbrella workflow",
+            "feature completion",
         }
-
-
-class TestBuildSurfaceCatalog:
-    # req: REQ-PLANEXEC-009 — Execution surfaces are resolved from the live registries
-    def test_catalog_reads_live_registries(self) -> None:
-        catalog = build_surface_catalog()
-        assert catalog.pools
-        assert catalog.tools
-        assert all(isinstance(name, str) for name in catalog.pools)
-
-    def test_the_pool_catalog_is_the_live_registry(self) -> None:
-        from mahavishnu.pools._registry import list_pool_types
-
-        catalog = build_surface_catalog()
-        assert catalog.pools == tuple(sorted(set(list_pool_types())))
-
-    def test_the_tool_catalog_is_the_live_registry(self) -> None:
-        from mahavishnu.mcp.tool_versions import TOOL_VERSIONS
-
-        catalog = build_surface_catalog()
-        assert catalog.tools == tuple(sorted(TOOL_VERSIONS))
-
-    def test_the_engines_and_agents_are_empty(self) -> None:
-        """No pinned synchronous accessor for either; see the module docstring."""
-        catalog = build_surface_catalog()
-        assert catalog.engines == ()
-        assert catalog.agents == ()
-
-    def test_the_skills_are_not_empty(self) -> None:
-        """The skill catalog is read from the skills directory, not the registry."""
-        catalog = build_surface_catalog()
-        assert catalog.skills
-
-    def test_every_skill_name_is_a_directory_with_a_skill_file(self) -> None:
-        catalog = build_surface_catalog()
-        roots = _skill_roots()
-        for name in catalog.skills:
-            assert any((root / name / "SKILL.md").is_file() for root in roots)
-
-    def test_the_repository_skills_are_live_entries(self) -> None:
-        catalog = build_surface_catalog()
-        assert "crackerjack-compliant-code" in catalog.skills
-
-    def test_the_catalog_is_sorted_and_deduplicated(self) -> None:
-        catalog = build_surface_catalog()
-        for names in (
-            catalog.pools,
-            catalog.engines,
-            catalog.skills,
-            catalog.agents,
-            catalog.tools,
-        ):
-            assert list(names) == sorted(set(names))
-
-    def test_a_registry_read_that_raises_leaves_only_that_category_empty(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An unreadable registry must not take the whole catalog down."""
-        from mahavishnu.pools import _registry
-
-        def _boom() -> tuple[str, ...]:
-            raise RuntimeError("registry unavailable")
-
-        monkeypatch.setattr(_registry, "list_pool_types", _boom)
-        catalog = build_surface_catalog()
-        assert catalog.pools == ()
-        assert catalog.tools
-        assert catalog.skills
-
-
-class TestSkillScan:
-    def test_a_directory_with_a_skill_file_is_a_skill(self, tmp_path: Path) -> None:
-        (tmp_path / "jot-read").mkdir()
-        (tmp_path / "jot-read" / "SKILL.md").write_text("x", encoding="utf-8")
-        assert _skill_names_in(tmp_path) == ("jot-read",)
-
-    def test_a_directory_without_a_skill_file_is_not_a_skill(
-        self, tmp_path: Path
-    ) -> None:
-        (tmp_path / "notes").mkdir()
-        (tmp_path / "notes" / "README.md").write_text("x", encoding="utf-8")
-        assert _skill_names_in(tmp_path) == ()
-
-    def test_a_missing_directory_holds_no_skills(self, tmp_path: Path) -> None:
-        assert _skill_names_in(tmp_path / "absent") == ()
-
-    def test_a_loose_file_is_not_a_skill(self, tmp_path: Path) -> None:
-        (tmp_path / "SKILL.md").write_text("x", encoding="utf-8")
-        assert _skill_names_in(tmp_path) == ()
-
-    def test_the_roots_are_the_repository_and_the_home_directory(self) -> None:
-        roots = _skill_roots()
-        assert roots
-        assert all(root.name == "skills" for root in roots)

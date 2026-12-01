@@ -41,39 +41,22 @@ else in the package.
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 from pathlib import Path
 import re
 import sys
-import tomllib
-from typing import TYPE_CHECKING, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from mahavishnu.plan_execution_index.dependencies import (
-    Corpus,
-    corpus_from_records,
-)
-from mahavishnu.plan_execution_index.facts import facts_from_record
-from mahavishnu.plan_execution_index.index import build_index
+from mahavishnu.plan_execution_index.api import build_fleet_execution_index
 from mahavishnu.plan_execution_index.render import render_markdown
-from mahavishnu.plan_execution_index.repos import discover_repo_roots
-from mahavishnu.plan_execution_index.scope import (
-    ScopeDecision,
-    UnmappedStatusError,
-    scope_or_raise,
-    summarize_scope,
+from mahavishnu.plan_execution_index.repos import (
+    canonical_repo_name,
+    discover_repo_roots,
+    package_name,
 )
-from mahavishnu.plan_execution_index.surfaces import (
-    build_surface_catalog,
-)
-from mahavishnu.plan_index.cron_core import discover_records
-
-if TYPE_CHECKING:
-    from mahavishnu.plan_execution_index.facts import PlanFacts
-    from mahavishnu.plan_index.types import PlanRecordDict
+from mahavishnu.plan_execution_index.scope import UnmappedStatusError
 
 #: Where the tracked document lives.
 DEFAULT_OUT = REPO_ROOT / "docs" / "plans" / "EXECUTION_INDEX.md"
@@ -104,144 +87,36 @@ def _normalize_dates(text: str) -> str:
     )
 
 
-def _records(repo_root: Path) -> list[PlanRecordDict]:
-    """The corpus records of one repository.
-
-    Two filters, both deliberate:
-
-    - **tracked only** -- the corpus is what git tracks, so an
-      untracked local draft cannot make the tracked document depend on
-      the machine it was generated on;
-    - **unmapped statuses kept** -- a document whose status the scope
-      table cannot read has to REACH the scope table, because the scope
-      table is what turns it into a loud failure. A corpus that dropped
-      it first would report a smaller ranking and say nothing about
-      why.
-    """
-    return [
-        cast("PlanRecordDict", asdict(record))
-        for record in discover_records(
-            repo_root,
-            tracked_only=True,
-            keep_unmapped_status=True,
-        )
-    ]
-
-
-def collect_facts(
-    repo_root: Path,
-    *,
-    repo_name: str | None = None,
-    records: list[PlanRecordDict] | None = None,
-) -> list[PlanFacts]:
-    """The in-scope plans of one repository.
-
-    ``repo_name`` is the ecosystem manifest's name for the repository --
-    the corpus's namespace, and the way a ``blocks_on`` or
-    ``related_plans`` target spells a sibling repo's plan. It defaults
-    to the directory's own name.
-
-    ``records`` may be supplied when the caller has already walked the
-    repository, so the corpus and the facts come from one walk rather
-    than two.
-
-    **Every record is scope-checked, not only the in-scope ones.**
-    :func:`scope_or_raise` refuses to guess: a document whose status
-    maps to no lifecycle value raises, and the caller turns that into a
-    loud failure. Excluding a record before the check would be exactly
-    the silent omission the check exists to prevent.
-    """
-    name = repo_name or repo_root.name
-    if records is None:
-        records = _records(repo_root)
-    facts: list[PlanFacts] = []
-    for payload in records:
-        if scope_or_raise(payload) is not ScopeDecision.INCLUDE:
-            continue
-        body = _read_body(repo_root, str(payload.get("path", "")))
-        facts.append(facts_from_record(payload, body, repo=name))
-    return facts
-
-
-def collect_corpus(
-    records_by_repo: dict[str, list[PlanRecordDict]],
-    *,
-    roots: dict[str, Path] | None = None,
-) -> Corpus:
-    """Every document the index read, in scope or not.
-
-    The corpus covers the documents that are *not* ranked too: a shipped
-    plan is out of scope for the ranking but still in the corpus, so a
-    blocker that has shipped resolves RESOLVED rather than MISSING.
-
-    ``roots`` maps each repository name to the directory its documents
-    were read from. The resolver needs the disk to tell a dangling
-    reference from a superseded plan -- in the mapping alone the two
-    look exactly the same -- so the roots travel with the corpus.
-    """
-    return corpus_from_records(records_by_repo, roots=roots)
-
-
-def _read_body(repo_root: Path, relative_path: str) -> str:
-    """The document's body, for the advisory facts scraped from it."""
-    path = repo_root / relative_path
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
-def _records_by_repo(
-    repo_roots: list[tuple[str, Path]],
-) -> dict[str, list[PlanRecordDict]]:
-    """The records of each named repository, keyed by the manifest name."""
-    out: dict[str, list[PlanRecordDict]] = {}
-    for name, root in repo_roots:
-        out[name] = _records(root)
-    return out
-
-
 def _render(
     repo_roots: list[tuple[str, Path]],
-    *,
-    project_root: Path,
-) -> tuple[str, int, int]:
+) -> tuple[str, int, int, bool, str]:
     """Render the index for the given repositories.
 
-    Returns the document, the plan count and the bundle count.
+    Returns the document, the plan count, the bundle count, whether the
+    corpus was readable, and -- when it was not -- why.
 
-    ``project_root`` is the repository whose skills the surface
-    catalogue may name. The caller knows it -- it is the corpus root --
-    so the catalogue does not have to guess where the repository is.
+    The generator does not build the ranking: it asks the API for it
+    and renders the answer. That is what keeps the tracked document and
+    the callable result the same document.
     """
-    by_repo = _records_by_repo(repo_roots)
-    corpus = collect_corpus(by_repo, roots=dict(repo_roots))
+    # An UnmappedStatusError propagates unchanged: it already carries
+    # the corpus namespace -- "<repo>/<path>" -- so it names the
+    # document the same way in a fleet view as in a single-repository
+    # one.
+    result = build_fleet_execution_index(repo_roots)
 
-    facts: list[PlanFacts] = []
-    for name, root in repo_roots:
-        try:
-            facts.extend(collect_facts(root, repo_name=name, records=by_repo[name]))
-        except UnmappedStatusError as error:
-            # The path is relative to the repository, so in a fleet view
-            # it does not say WHICH repository. The corpus namespace
-            # does -- it is "<repo>/<path>" everywhere else -- so the
-            # error names the document the same way.
-            raise UnmappedStatusError(
-                path=f"{name}/{error.path}",
-                status=error.status,
-            ) from error
-
-    scope = summarize_scope(
-        record for records in by_repo.values() for record in records
+    document = render_markdown(
+        result.index,
+        scope_summary=result.summary,
+        corpus_dirs=result.corpus_dirs,
     )
-
-    index = build_index(
-        facts,
-        catalog=build_surface_catalog(project_root=project_root),
-        corpus=corpus,
+    return (
+        document,
+        len(result.index.plans),
+        len(result.index.bundles),
+        result.corpus.available,
+        result.corpus.reason,
     )
-    document = render_markdown(index, scope_summary=scope)
-    return document, len(index.plans), len(index.bundles)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -314,12 +189,23 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        document, plans, bundles = _render(
-            repo_roots,
-            project_root=args.repo_root.resolve(),
-        )
+        document, plans, bundles, available, reason = _render(repo_roots)
     except UnmappedStatusError as error:
         sys.stderr.write(f"{error}\n")
+        return 2
+
+    # An unreadable corpus is a FAILURE, not an empty index. The
+    # generator is the one thing that writes the tracked document, so
+    # writing "Corpus documents: 0" over a document that describes 121
+    # documents would destroy the artifact -- and exit 0 would say it
+    # had succeeded. "There is no corpus here" and "every plan has
+    # shipped" must not look alike, and this is the one place where
+    # confusing them destroys a tracked file.
+    if not available:
+        sys.stderr.write(
+            f"the corpus could not be read: {reason}. "
+            f"{args.out} was NOT written.\n"
+        )
         return 2
 
     if args.check:
@@ -358,35 +244,7 @@ def _pyproject_name(repo_root: Path) -> str | None:
     no ``[project] name`` -- which is different from a repository whose
     name disagrees with the manifest's.
     """
-    try:
-        data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    except OSError, tomllib.TOMLDecodeError:
-        return None
-    project = data.get("project")
-    if not isinstance(project, dict):
-        return None
-    name = project.get("name")
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-    return None
-
-
-def _canonical_repo_name(repo_root: Path) -> str:
-    """The repository's canonical name, independent of the checkout's directory.
-
-    The bundle ids, the blocker resolution and the rendered reasons are
-    all keyed by repository name, and the name is written into the
-    document. So a name taken from the *directory* would make the
-    tracked index depend on where it was generated: a worktree, or a
-    clone under any other name, would render a different document, and
-    ``--check`` would report staleness that no corpus change caused.
-
-    ``pyproject.toml`` carries the name in tracked metadata, and it
-    matches the ecosystem manifest's name for every repository in the
-    fleet. The directory name is the fallback for a checkout with no
-    ``pyproject.toml``.
-    """
-    return _pyproject_name(repo_root) or repo_root.name
+    return package_name(repo_root)
 
 
 def _select_repositories(
@@ -398,7 +256,7 @@ def _select_repositories(
     name disagrees with the manifest's.
     """
     if not args.all_repos and not args.repos:
-        return [(_canonical_repo_name(args.repo_root), args.repo_root)]
+        return [(canonical_repo_name(args.repo_root), args.repo_root)]
 
     manifest = args.manifest
     if not manifest.is_absolute():

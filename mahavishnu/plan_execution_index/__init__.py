@@ -53,10 +53,8 @@ from mahavishnu.plan_execution_index.scope import (
 )
 from mahavishnu.plan_execution_index.surfaces import (
     ExecutionSurface,
-    SurfaceCatalog,
-    SurfaceRecommendation,
-    build_surface_catalog,
-    recommend_surface,
+    Requirement,
+    recommend_requirement,
 )
 
 __all__ = [
@@ -72,19 +70,17 @@ __all__ = [
     "Provenance",
     "RankBasis",
     "RepoRoot",
+    "Requirement",
     "ScopeDecision",
     "ScopeReason",
     "ScopeSummary",
     "SharedReason",
-    "SurfaceCatalog",
-    "SurfaceRecommendation",
     "UnmappedStatusError",
     "advisory_paths",
     "advisory_symbols",
     "blocking_plans",
     "build_dependency_graph",
     "build_index",
-    "build_surface_catalog",
     "confidence_for",
     "corpus_from_records",
     "derive_priority",
@@ -95,7 +91,7 @@ __all__ = [
     "is_in_scope",
     "normalize_status",
     "rank_plans",
-    "recommend_surface",
+    "recommend_requirement",
     "render_markdown",
     "resolve_blocker",
     "scope_or_raise",

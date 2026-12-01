@@ -365,6 +365,33 @@ class TestHealthEndpointHandlers:
 # =============================================================================
 
 
+class TestPlanToolsBlock:
+    """The plan block wires the corpus root the execution tool walks.
+
+    The execution-index tool reads the *corpus*, not the store, so it
+    needs a repository root. Which checkout must not depend on the
+    server's working directory, so the root is injected — and injected
+    with the same resolver the CLI uses, so the terminal and the agent
+    rank the same corpus.
+    """
+
+    def test_the_corpus_root_is_injected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from mahavishnu.mcp.tools import plan_tools
+
+        register = MagicMock()
+        monkeypatch.setattr(plan_tools, "register_plan_tools", register)
+        server = _stub_server(config=SimpleNamespace())
+
+        bootstrap._register_plan_tools(server)  # ty: ignore[invalid-argument-type]
+
+        register.assert_called_once()
+        provider = register.call_args.kwargs["corpus_root_provider"]
+        assert callable(provider)
+        from mahavishnu.plan_index.cron_core import resolve_project_root
+
+        assert provider() == resolve_project_root()
+
+
 class TestWorkerAndPoolBlocks:
     """Both blocks gate on an ``*_enabled`` flag and on manager presence."""
 

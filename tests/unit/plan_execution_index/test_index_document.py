@@ -142,17 +142,16 @@ class TestEveryRowIsComplete:
             assert row[8], f"row has no reason: {row}"
             assert row[7], f"row has no confidence: {row}"
 
-    def test_every_row_has_a_detail_or_says_why_it_has_none(self) -> None:
-        """The Detail cell is never blank.
+    def test_every_row_states_what_it_needs(self) -> None:
+        """The Needs cell is never blank.
 
-        Either it names a concrete pool type or skill, or it says why
-        the index could not name one. A blank cell would leave the
-        reader unable to tell "the index named nothing" from "the index
-        forgot".
+        Every row states the capability a reader has to supply to do
+        the work. A blank cell would leave the reader unable to act on
+        the row at all -- which is the only thing the row is for.
         """
         document = DOCUMENT.read_text(encoding="utf-8")
         for row in _plan_rows(document):
-            assert row[4], f"row has no detail cell: {row}"
+            assert row[4], f"row has no needs cell: {row}"
 
     def test_every_row_has_a_bundle_or_says_it_has_none(self) -> None:
         document = DOCUMENT.read_text(encoding="utf-8")

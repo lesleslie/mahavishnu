@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from mahavishnu.plan_execution_index.dependencies import corpus_from_records
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import build_index
 from mahavishnu.plan_execution_index.render import render_markdown
 from mahavishnu.plan_execution_index.scope import ScopeReason, ScopeSummary
-from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
+
+    from mahavishnu.plan_index.types import PlanRecordDict
 
 
 def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
@@ -39,20 +42,11 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
     return base
 
 
-_CATALOG = SurfaceCatalog(
-    pools=("local",),
-    engines=("prefect",),
-    skills=("jot-read",),
-    agents=(),
-    tools=("mahavishnu_plan_list",),
-)
-
-
 def _render(*plan_ids: str, **overrides: Any) -> str:
     facts = [
         facts_from_record(_record(plan_id, **overrides), "") for plan_id in plan_ids
     ]
-    return render_markdown(build_index(facts, catalog=_CATALOG))
+    return render_markdown(build_index(facts))
 
 
 class TestRenderMarkdown:
@@ -72,9 +66,10 @@ class TestRenderMarkdown:
         second = _render("p1")
         assert first == second
 
-    def test_render_shows_the_surface_and_the_reason(self) -> None:
+    def test_render_shows_the_surface_and_the_need(self) -> None:
         markdown = _render("p1")
-        assert "pool" in markdown
+        assert "single-repo implementation" in markdown
+        assert "local worker + repo checkout" in markdown
 
 
 class TestTheFrontmatter:
@@ -171,31 +166,39 @@ class TestTheTable:
         assert len(widths) == 1, f"ragged table: {widths}"
 
 
-class TestTheDetailColumn:
-    """The Detail column carries the surface's answer.
+class TestTheNeedsColumn:
+    """The Needs column carries what a reader has to supply.
 
-    The surface's ``detail`` names a concrete pool type or skill; its
-    ``reason`` says why that surface was chosen. Without the Detail
-    column the reader is told "pool" and has to re-derive the
-    recommendation by hand.
+    The Surface column says what kind of work a plan is; the Needs
+    column says what to arrange to do it. The index deliberately does
+    **not** name the pool, the worker or the skill -- that is the
+    reader's choice, because the reader is the one who knows what is
+    running.
     """
 
     def test_the_column_exists(self) -> None:
         markdown = _render("p1")
-        assert "| Order | Plan | Status | Surface | Detail |" in markdown
+        assert "| Order | Plan | Status | Surface | Needs |" in markdown
 
-    def test_it_names_the_concrete_entry_the_surface_found(self) -> None:
-        markdown = _render("p1", topic="local")
-        assert "local" in markdown
+    def test_the_detail_column_is_gone(self) -> None:
+        """It named a registry entry; the index does not name one."""
+        markdown = _render("p1")
+        assert "| Surface | Detail |" not in markdown
 
-    def test_it_shows_the_reason_when_there_is_no_entry(self) -> None:
-        """A blank cell would leave the reader unable to act.
+    def test_it_names_the_capability_the_plan_needs(self) -> None:
+        markdown = _render("p1")
+        assert "local worker + repo checkout" in markdown
 
-        With no entry to name, the reason is the only thing there is --
-        so it is shown in the entry's place.
-        """
-        markdown = _render("p1", topic="no-such-surface")
-        assert "no live pool entry matches this plan's topic" in markdown
+    def test_it_says_something_different_for_a_different_plan(self) -> None:
+        """The column is not a constant -- it is derived per plan."""
+        markdown = _render("p1", requirements=[])
+        assert "analysis or decomposition before implementation" in markdown
+
+    def test_the_document_does_not_name_a_pool_or_a_skill(self) -> None:
+        """The index states a requirement; the reader picks the entry."""
+        markdown = _render("p1")
+        assert "pool type" not in markdown
+        assert "mcp tool" not in markdown
 
 
 class TestTheLegend:
@@ -204,8 +207,25 @@ class TestTheLegend:
     def test_the_document_explains_its_columns(self) -> None:
         markdown = _render("p1")
         assert "## How to read this index" in markdown
-        for column in ("Order", "Surface", "Detail", "Bundle", "Score"):
+        for column in ("Order", "Surface", "Needs", "Bundle", "Score"):
             assert f"**{column}**" in markdown
+
+    def test_it_says_the_index_does_not_name_the_entry(self) -> None:
+        """A reader has to know who chooses the pool, the worker, the skill."""
+        markdown = _render("p1")
+        assert "does not name the pool" in markdown
+
+    def test_it_lists_the_five_surfaces(self) -> None:
+        """Every surface the rule can produce is documented."""
+        markdown = _render("p1")
+        for surface in (
+            "cross-repo orchestration",
+            "single-repo implementation",
+            "analysis",
+            "umbrella workflow",
+            "feature completion",
+        ):
+            assert surface in markdown
 
     def test_it_says_the_score_is_not_a_measurement(self) -> None:
         markdown = _render("p1")
@@ -233,15 +253,43 @@ class TestTheConfidenceCell:
     """The number says which precondition failed."""
 
     def test_a_full_confidence_reads_as_one(self) -> None:
-        markdown = _render("p1", topic="local")
+        markdown = _render("p1")
         assert "1.000 (rule)" in markdown
 
-    def test_an_unnamed_surface_is_said_out_loud(self) -> None:
+    def test_a_plan_naming_no_entry_still_reads_as_one(self) -> None:
+        """The surface gate is gone, and the cell says nothing about it.
+
+        The old rule halved the confidence of every row whose surface it
+        could not name, and the cell said "surface not named". The index
+        states a requirement every time, so there is no such gate.
+        """
         markdown = _render("p1", topic="no-such-surface")
-        assert "surface not named" in markdown
+        assert "1.000 (rule)" in markdown
+        assert "surface not named" not in markdown
+
+    def test_a_blocked_plan_says_how_many_blockers_it_waits_on(self) -> None:
+        """The one precondition that is left is the blocker count.
+
+        The cell names it in words, so a reader does not have to know
+        the signal vocabulary to read the number.
+        """
+        dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
+        blocker = _record("blocker")
+        facts = [
+            facts_from_record(dependent, ""),
+            facts_from_record(blocker, ""),
+        ]
+        corpus = corpus_from_records(
+            cast(
+                "Mapping[str, Sequence[PlanRecordDict]]",
+                {"mahavishnu": [dependent, blocker]},
+            )
+        )
+        markdown = render_markdown(build_index(facts, corpus=corpus))
+        assert "0.500 (rule — 1 pending blocker)" in markdown
 
     def test_the_signal_is_readable_rather_than_a_token(self) -> None:
-        markdown = _render("p1", topic="no-such-surface")
+        markdown = _render("p1")
         assert "surface_unconfident" not in markdown
 
 
@@ -300,7 +348,7 @@ class TestTheScopeDisclosure:
     def test_the_summary_carries_the_corpus_disclosure(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
         markdown = render_markdown(
-            build_index(facts, catalog=_CATALOG),
+            build_index(facts),
             scope_summary=self._summary(),
         )
         assert "Corpus documents: 10" in markdown
@@ -310,7 +358,7 @@ class TestTheScopeDisclosure:
     def test_the_disclosure_names_the_scope_it_ran_with(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
         markdown = render_markdown(
-            build_index(facts, catalog=_CATALOG),
+            build_index(facts),
             scope_summary=self._summary(),
         )
         assert "Scope: docs/plans/" in markdown
@@ -319,14 +367,21 @@ class TestTheScopeDisclosure:
         """A reader who does not know the filter cannot read the counts."""
         facts = [facts_from_record(_record("p1"), "")]
         markdown = render_markdown(
-            build_index(facts, catalog=_CATALOG),
+            build_index(facts),
             scope_summary=self._summary(),
         )
         assert markdown.index("Corpus documents:") < markdown.index("Ranked plans:")
 
     def test_the_counts_are_still_there_without_a_summary(self) -> None:
         """The disclosure is optional; the counts never are."""
-        facts = [facts_from_record(_record("p1", ), "")]
-        markdown = render_markdown(build_index(facts, catalog=_CATALOG))
+        facts = [
+            facts_from_record(
+                _record(
+                    "p1",
+                ),
+                "",
+            )
+        ]
+        markdown = render_markdown(build_index(facts))
         assert "Ranked plans: 1" in markdown
         assert "Corpus documents:" not in markdown

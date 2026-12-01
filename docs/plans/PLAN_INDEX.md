@@ -228,6 +228,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md`](../../docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `adopted` | `canonical` |  | `—` | Feature: least-loaded-inflight-selector |
 | [`docs/feature-tracking/2026-12-01-relevance-copular-density.md`](../../docs/feature-tracking/2026-12-01-relevance-copular-density.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: relevance-copular-density |
 | [`docs/feature-tracking/2026-12-01-technical-precision-metric.md`](../../docs/feature-tracking/2026-12-01-technical-precision-metric.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: technical-precision-metric |
+| [`docs/feature-tracking/execution-index-consumable-surface.md`](../../docs/feature-tracking/execution-index-consumable-surface.md) | 2026-11-30 | `wired` | `canonical` |  | `—` | Feature: execution-index-consumable-surface |
 | [`docs/feature-tracking/2026-11-05-external-skill-pattern-port.md`](../../docs/feature-tracking/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: external-skill-pattern-port |
 | [`docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md`](../../docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: yaml-backed-model-routing |
 | [`docs/feature-tracking/2026-09-25-cloud-worker-decision.md`](../../docs/feature-tracking/2026-09-25-cloud-worker-decision.md) | 2026-09-25 | `built` | `decision` |  | `—` | CloudWorker Retirement Decision (Plan §10 #3) |
@@ -251,7 +252,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/feature-tracking/2026-07-11-loop-until-dry.md`](../../docs/feature-tracking/2026-07-11-loop-until-dry.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: loop-until-dry |
 | [`docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md`](../../docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | 2026-07-11 | `deferred` | `canonical` |  | `—` | Tier 2 Parking Lot — Deferred ultracode Integration Ideas |
 | [`docs/feature-tracking/2026-07-11-verification-gate.md`](../../docs/feature-tracking/2026-07-11-verification-gate.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: verification-gate |
-| [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | `<built|wired|adopted>` | `canonical` |  | `—` | Feature: <feature-slug> |
+| [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | `active` | `canonical` | `template` | `—` | Feature: <feature-slug> |
 
 ### Follow-up Notes (`docs/followups/`)
 
@@ -467,7 +468,7 @@ Documents grouped by their `kind:` value. Templates, references, and audits appe
 | [`docs/followups/2026-09-10-tier2-phase-d-cross-repo.md`](../../docs/followups/2026-09-10-tier2-phase-d-cross-repo.md) | 2026-09-10 | Tier 2 Follow-up: Phase D Cross-Repo Akosha Detector Wiring |
 | [`docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md`](../../docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md) | 2026-08-29 | Fix: `dispatch_to_pool(async_callback=True)` → `workflow_result(not_found)` |
 
-### `template` (3 entries)
+### `template` (4 entries)
 
 Scaffolding docs (TEMPLATE.md files). Permanent fixtures; never a work item.
 
@@ -476,6 +477,7 @@ Scaffolding docs (TEMPLATE.md files). Permanent fixtures; never a work item.
 | [`docs/decisions/workflows/TEMPLATE.md`](../../docs/decisions/workflows/TEMPLATE.md) | 2026-07-21 | YYYY-MM-DD-<name> — workflow decision |
 | [`docs/followups/TEMPLATE.md`](../../docs/followups/TEMPLATE.md) | 2026-07-21 | YYYY-MM-DD-<name> — followup |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | Plan Template — Integration-Contract Required |
+| [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | Feature: <feature-slug> |
 
 ### `reference` (8 entries)
 
@@ -607,10 +609,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 78 | 4 | 2 | 27 | **115** |
+| `canonical` | 4 | 79 | 4 | 2 | 27 | **116** |
 | `implementation` | 6 | 22 | 6 | 6 | 37 | **77** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **100** | **11** | **8** | **126** | **255** |
+| **Total** | **10** | **101** | **11** | **8** | **126** | **256** |

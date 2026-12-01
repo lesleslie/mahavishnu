@@ -17,23 +17,21 @@ thrown away when it was merely done.
 
 **The index is advisory.** Every recommendation carries
 ``do_not_auto_route=True``, and the confidence basis is ``RULE`` for
-every one of them. The index recommends a surface; it never routes.
+every one of them. The index states what kind of work a plan is and
+what it needs; it never routes.
 
 **The confidence is computed, not measured.** It is the probability
-that the recommendation is *actionable*, and it is assembled from two
-gates -- the surface gate and the blocker gate -- by
-:func:`~mahavishnu.plan_execution_index.ranking.confidence_for`. This
-module applies the surface gate, because it is the layer that resolves
-the surface; the ranker applies the blocker gate. A plan that waits on
-work which has not shipped, or a plan whose surface the index could not
-name, does not publish ``1.00``.
+that the recommendation is *actionable*, and it is assembled from one
+gate -- the blocker gate -- by
+:func:`~mahavishnu.plan_execution_index.ranking.confidence_for`. A plan
+that waits on work which has not shipped does not publish ``1.00``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 from mahavishnu.plan_execution_index.bundles import detect_bundles
 from mahavishnu.plan_execution_index.dependencies import (
@@ -44,7 +42,7 @@ from mahavishnu.plan_execution_index.dependencies import (
 )
 from mahavishnu.plan_execution_index.ranking import confidence_for, rank_plans
 from mahavishnu.plan_execution_index.scope import normalize_status
-from mahavishnu.plan_execution_index.surfaces import recommend_surface
+from mahavishnu.plan_execution_index.surfaces import recommend_requirement
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -52,7 +50,6 @@ if TYPE_CHECKING:
     from mahavishnu.plan_execution_index.bundles import Bundle
     from mahavishnu.plan_execution_index.facts import PlanFacts
     from mahavishnu.plan_execution_index.ranking import PlanRecommendation
-    from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
 
 __all__ = [
     "ExecutionIndex",
@@ -60,16 +57,9 @@ __all__ = [
 ]
 
 
-#: The signal that records a surface the index could not name. The
-#: confidence drop it causes is never silent: the signal names it, and
-#: the rendered Confidence cell says why in words.
-_UNCONFIDENT_SURFACE_SIGNAL: Final[str] = "surface_unconfident"
-
-
 @dataclass(frozen=True, slots=True)
 class ExecutionIndex:
-    """The assembled index: the plans, the bundles, and the catalog they
-    were resolved against.
+    """The assembled index: the plans and the bundles.
 
     ``generated_at`` is a date (``YYYY-MM-DD``), not a timestamp. It is
     the document's date stamp, not part of any recommendation.
@@ -78,21 +68,19 @@ class ExecutionIndex:
     generated_at: str
     plans: tuple[PlanRecommendation, ...]
     bundles: tuple[Bundle, ...]
-    catalog: SurfaceCatalog
 
 
 def build_index(
     facts: list[PlanFacts],
     *,
-    catalog: SurfaceCatalog,
     corpus: Mapping[str, BlockerTarget] | None = None,
     generated_at: str | None = None,
 ) -> ExecutionIndex:
     """Assemble the advisory index.
 
-    Pure in everything but the date stamp: the same facts, catalog and
-    corpus give the same plans, bundles and reasons. Pass
-    ``generated_at`` to make the whole value deterministic.
+    Pure in everything but the date stamp: the same facts and corpus give
+    the same plans, bundles and reasons. Pass ``generated_at`` to make
+    the whole value deterministic.
 
     ``corpus`` is the map every document the index read is keyed by --
     ``<manifest-repo-name>/<path>`` -> what the corpus knows about it.
@@ -114,7 +102,7 @@ def build_index(
     graph = build_dependency_graph(facts, resolutions)
 
     bundles = detect_bundles(facts, graph)
-    ranked = rank_plans(facts, graph, bundles)
+    ranked = rank_plans(facts, graph, bundles, resolutions)
 
     by_id = {fact.plan_id: fact for fact in facts}
     blocker_signals = {
@@ -135,10 +123,9 @@ def build_index(
         for plan_id, resolutions_for_plan in resolutions.items()
     }
     plans = tuple(
-        _attach_surface(
+        _attach_requirement(
             recommendation,
             by_id.get(recommendation.plan_id),
-            catalog,
             blocker_signals.get(recommendation.plan_id, ()),
             pending_counts.get(recommendation.plan_id, 0),
         )
@@ -149,7 +136,6 @@ def build_index(
         generated_at=generated_at or datetime.now(tz=UTC).date().isoformat(),
         plans=plans,
         bundles=tuple(bundles),
-        catalog=catalog,
     )
 
 
@@ -169,34 +155,33 @@ def _corpus_from_facts(facts: list[PlanFacts]) -> dict[str, BlockerTarget]:
     return corpus
 
 
-def _attach_surface(
+# Implements: REQ-EXECIDX-002
+def _attach_requirement(
     recommendation: PlanRecommendation,
     fact: PlanFacts | None,
-    catalog: SurfaceCatalog,
     blocker_signals: tuple[str, ...] = (),
     pending_blockers: int = 0,
 ) -> PlanRecommendation:
-    """Give the recommendation its surface, and record what that cost.
+    """Give the recommendation its requirement, and record what that cost.
 
-    The surface rules read the plan's own facts -- its role, its
-    requirements, its topic -- so the recommendation is paired back
-    with the fact it came from. A recommendation whose fact is missing
-    keeps no surface: there is nothing to recommend a surface *for*.
+    The requirement rules read the plan's own facts -- its store, its
+    role, its requirements -- so the recommendation is paired back with
+    the fact it came from. A recommendation whose fact is missing keeps
+    no requirement: there is nothing to state a requirement *for*.
 
-    The surface's **detail** and **reason** travel with the
-    recommendation, because they are the two halves of the answer: the
-    detail names the concrete pool type or skill, and the reason says
-    why that surface was chosen. A surface that names nothing still
-    has a reason, and that reason is the only thing the reader has --
-    so it is carried too, and the renderer shows it in place of the
-    missing detail.
+    The requirement's two halves travel with the recommendation, because
+    they are the two halves of the answer: the **surface** says what kind
+    of work this is, and the **needs** says what a reader has to supply
+    to do it. The reader supplies the entry -- the pool, the worker, the
+    skill -- because the reader is the only one who knows what is
+    available.
 
-    The confidence is recomputed here, with both of its gates: the
-    blocker gate and the surface gate. The ranker applied the blocker
-    gate alone, because it has no surface; the index builder is the
-    layer that resolves the surface, so it is the layer that applies
-    the surface gate. The drop is never silent: it is written into the
-    signals, and the rendered Confidence cell says why in words.
+    The confidence is recomputed here, with its one gate: the blocker
+    gate. The ranker applied the blocker gate alone, because it has no
+    requirement; the index builder is the layer that states the
+    requirement, so it is the layer that recomputes the confidence. The
+    drop is never silent: it is written into the signals, and the
+    rendered Confidence cell says why in words.
 
     The blocker signals ride along for the same reason. A blocker that
     has shipped and a blocker that no longer exists both leave the plan
@@ -207,22 +192,16 @@ def _attach_surface(
     if fact is None:
         return recommendation
 
-    surface = recommend_surface(fact, catalog)
+    requirement = recommend_requirement(fact)
 
     signals = list(recommendation.signals)
     signals.extend(blocker_signals)
-    if not surface.confident:
-        signals.append(_UNCONFIDENT_SURFACE_SIGNAL)
 
     return replace(
         recommendation,
-        execution_surface=surface.surface.value,
-        surface_detail=surface.detail,
-        surface_reason=surface.reason,
-        confidence=confidence_for(
-            pending_blockers=pending_blockers,
-            surface_named=surface.confident,
-        ),
+        execution_surface=requirement.surface.value,
+        needs=requirement.needs,
+        confidence=confidence_for(pending_blockers=pending_blockers),
         pending_blockers=pending_blockers,
         signals=tuple(sorted(signals)),
     )

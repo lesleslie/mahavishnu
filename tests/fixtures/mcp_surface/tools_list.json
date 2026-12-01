@@ -993,6 +993,11 @@
           "signature": "prompt:\"string\"*|requires:\"array\"*|selector:\"string\"|trace_id:null|user_id:null"
         },
         {
+          "description": "Rank the open plans: what to do next, what blocks it, what it needs.\n\nThe ranking is advisory. This tool dispatches nothing; it answers\n\"what should come next, and what does it need\" for the plan corpus.\n\n``limit`` caps the rows. ``bundle``, ``needs`` and ``status`` filter\nthem. The corpus state says whether there was a corpus to rank: an\nempty ranking and \"no corpus here\" are different answers, and the\npayload keeps them apart.",
+          "name": "mahavishnu_plan_execution",
+          "signature": "bundle:null|limit:\"integer\"|needs:null|status:null|user_id:null"
+        },
+        {
           "description": "List plans, optionally filtered by status, topic, or date range.\n\nFilters are mutually exclusive and evaluated in priority order:\n``status`` > ``topic`` > ``date_from``/``date_to`` > unfiltered.",
           "name": "mahavishnu_plan_list",
           "signature": "date_from:null|date_to:null|limit:\"integer\"|status:null|topic:null|user_id:null"

@@ -221,6 +221,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_jot_vitals": "1.0.0",
     # Plan index tools (plan_tools.py)
     "mahavishnu_plan_capability": "1.0.0",
+    "mahavishnu_plan_execution": "1.0.0",
     "mahavishnu_plan_list": "1.0.0",
     "mahavishnu_plan_rebuild_status": "1.0.0",
     "mahavishnu_plan_search": "1.0.0",

@@ -15,6 +15,7 @@ from ..terminal.manager import TerminalManager
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
     from typing import Any, Literal
 
     from fastmcp import FastMCP
@@ -1555,17 +1556,32 @@ def _register_plan_tools(server: FastMCPServer) -> None:
     When the manager is missing (defensive; should not happen in
     production), the gate fails closed with
     ``error_code == "AUTH_NOT_CONFIGURED"``.
+
+    The *corpus root* is injected the same way: the execution-index tool
+    walks a checkout, and which checkout must not depend on the server's
+    working directory.
     """
     from ..mcp.tools.plan_tools import register_plan_tools
+    from ..plan_index.cron_core import resolve_project_root
     from ..plan_index.store import PlanIndexStore
 
     def _store_provider() -> PlanIndexStore:
         # Production wiring: real MCP-backed store.
         return PlanIndexStore(_resolve_mcp_client(server))  # ty: ignore[invalid-argument-type]
 
+    def _corpus_root_provider() -> Path | None:
+        # Production wiring: the checkout that owns the plan corpus.
+        # resolve_project_root() honours MAHAVISHNU_PROJECT_ROOT and
+        # otherwise walks up from the working directory, so the ranking
+        # does not depend on where the server was launched from.
+        return resolve_project_root()
+
     rbac_manager = getattr(server.app, "rbac_manager", None)
     register_plan_tools(
-        server.server, store_provider=_store_provider, rbac_manager=rbac_manager
+        server.server,
+        store_provider=_store_provider,
+        rbac_manager=rbac_manager,
+        corpus_root_provider=_corpus_root_provider,
     )
 
 

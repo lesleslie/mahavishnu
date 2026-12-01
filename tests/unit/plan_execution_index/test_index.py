@@ -2,8 +2,8 @@
 
 The index is derived from the corpus, so the tests here are about the
 derivation: that every plan that should be in the index is in it, that
-every plan gets the surface it needs, and that the same input always
-gives the same output.
+every plan gets the requirement it needs, and that the same input
+always gives the same output.
 """
 
 from __future__ import annotations
@@ -16,7 +16,10 @@ from mahavishnu.plan_execution_index.dependencies import (
 )
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
-from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
+from mahavishnu.plan_execution_index.surfaces import (
+    ExecutionSurface,
+    recommend_requirement,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -31,10 +34,7 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
         "title": f"Plan {plan_id}",
         "status": "active",
         "role": "implementation",
-        # The topic names a live catalog entry, so the surface resolves
-        # and the confidence is the rules' own. A topic that names
-        # nothing is a different case, and it has its own test.
-        "topic": "local",
+        "topic": "a-workstream-slug",
         "date": "2026-11-23",
         "last_reviewed": "2026-11-23",
         "blocks_on": [],
@@ -48,55 +48,47 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
     return base
 
 
-_CATALOG = SurfaceCatalog(
-    pools=("local",),
-    engines=("prefect",),
-    skills=("jot-read",),
-    agents=(),
-    tools=("mahavishnu_plan_list",),
-)
-
-
 class TestBuildIndex:
     def test_every_in_scope_plan_appears(self) -> None:
         facts = [
             facts_from_record(_record("p1"), ""),
             facts_from_record(_record("p2"), ""),
         ]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         assert {p.plan_id for p in index.plans} == {"p1", "p2"}
 
-    def test_every_plan_gets_a_surface(self) -> None:
+    def test_every_plan_gets_a_requirement(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         assert index.plans[0].execution_surface is not None
+        assert index.plans[0].needs
 
     def test_index_is_pure(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
-        first = build_index(facts, catalog=_CATALOG)
-        second = build_index(facts, catalog=_CATALOG)
+        first = build_index(facts)
+        second = build_index(facts)
         assert [p.plan_id for p in first.plans] == [p.plan_id for p in second.plans]
         assert [p.reason for p in first.plans] == [p.reason for p in second.plans]
 
     def test_empty_corpus_produces_an_empty_index(self) -> None:
-        index = build_index([], catalog=_CATALOG)
+        index = build_index([])
         assert index.plans == ()
         assert index.bundles == ()
 
     def test_the_order_is_contiguous_from_one(self) -> None:
         facts = [facts_from_record(_record(f"p{i}"), "") for i in range(4)]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         orders = [plan.recommended_order for plan in index.plans]
         assert orders == [1, 2, 3, 4]
 
     def test_the_date_stamp_is_a_date_not_a_timestamp(self) -> None:
-        index = build_index([], catalog=_CATALOG, generated_at="2026-11-23")
+        index = build_index([], generated_at="2026-11-23")
         assert index.generated_at == "2026-11-23"
 
     def test_a_supplied_date_stamp_makes_the_whole_value_deterministic(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
-        first = build_index(facts, catalog=_CATALOG, generated_at="2026-11-23")
-        second = build_index(facts, catalog=_CATALOG, generated_at="2026-11-23")
+        first = build_index(facts, generated_at="2026-11-23")
+        second = build_index(facts, generated_at="2026-11-23")
         assert first == second
 
 
@@ -124,7 +116,7 @@ class TestTheCorpusIsTheCallers:
                 ]
             }
         )
-        index = build_index(facts, catalog=_CATALOG, corpus=corpus)
+        index = build_index(facts, corpus=corpus)
         plan = index.plans[0]
         assert "blocked_by:" not in " ".join(plan.signals)
 
@@ -142,7 +134,7 @@ class TestTheCorpusIsTheCallers:
                 "",
             ),
         ]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         signals = index.plans[0].signals
         assert "blocker:missing:docs/plans/shipped.md" in signals
 
@@ -161,7 +153,7 @@ class TestTheCorpusIsTheCallers:
                 ]
             }
         )
-        index = build_index(facts, catalog=_CATALOG, corpus=corpus)
+        index = build_index(facts, corpus=corpus)
         signals = index.plans[0].signals
         assert "blocker:resolved:docs/plans/shipped.md" in signals
         assert "blocker:missing:docs/plans/shipped.md" not in signals
@@ -180,7 +172,7 @@ class TestTheCorpusIsTheCallers:
                 "",
             ),
         ]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         signals = index.plans[0].signals
         assert any(signal.startswith("blocker:") for signal in signals)
 
@@ -192,92 +184,137 @@ class TestTheCorpusIsTheCallers:
                 plan_id="p1",
             )
         }
-        index = build_index(facts, catalog=_CATALOG, corpus=corpus)
+        index = build_index(facts, corpus=corpus)
         assert len(index.plans) == 1
 
 
-class TestSurfaceConfidence:
-    def test_an_unconfident_surface_lowers_the_confidence_and_says_so(self) -> None:
-        """The drop is recorded, never applied silently.
+class TestTheRequirement:
+    """Every ranked plan states what kind of work it is, and what it needs."""
 
-        An empty pool category means the index does not know where the
-        work should run. That is worth a lower confidence, and worth
-        the reader seeing.
+    def test_every_plan_gets_one_of_the_five_surfaces(self) -> None:
+        facts = [
+            facts_from_record(_record(f"p{i}", requirements=[]), "") for i in range(3)
+        ]
+        index = build_index(facts)
+        surfaces = {member.value for member in ExecutionSurface}
+        for plan in index.plans:
+            assert plan.execution_surface in surfaces
+
+    def test_every_plan_gets_a_needs(self) -> None:
+        facts = [
+            facts_from_record(_record(f"p{i}", requirements=[]), "") for i in range(3)
+        ]
+        index = build_index(facts)
+        for plan in index.plans:
+            assert plan.needs.strip()
+
+    def test_the_index_applies_the_requirement_rule(self) -> None:
+        """It does not re-implement it.
+
+        A second copy of the decision table is a second thing to drift,
+        and the corpus already showed what two copies of the
+        repository-count rule did.
         """
-        empty = SurfaceCatalog(
-            pools=(),
-            engines=(),
-            skills=(),
-            agents=(),
-            tools=(),
-        )
-        facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=empty)
-        plan = index.plans[0]
-        assert plan.confidence < 1.0
-        assert "surface_unconfident" in plan.signals
+        facts = [facts_from_record(_record("p1", requirements=[]), "")]
+        index = build_index(facts)
+        requirement = recommend_requirement(facts[0])
+        assert index.plans[0].execution_surface == requirement.surface.value
+        assert index.plans[0].needs == requirement.needs
 
-    def test_a_confident_surface_keeps_the_confidence(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        plan = index.plans[0]
-        assert plan.confidence == 1.0
-        assert "surface_unconfident" not in plan.signals
+    def test_a_plan_with_no_requirements_is_analysed_first(self) -> None:
+        facts = [
+            facts_from_record(_record("p1", requirements=[]), ""),
+        ]
+        index = build_index(facts)
+        assert index.plans[0].execution_surface == "analysis"
+        assert index.plans[0].needs == "analysis or decomposition before implementation"
 
-    def test_a_topic_that_names_no_entry_is_not_confident(self) -> None:
-        """The topic is what names the surface.
+    def test_a_feature_record_is_a_feature_completion(self) -> None:
+        facts = [
+            facts_from_record(
+                _record("f1", path="docs/feature-tracking/f1.md", status="built"),
+                "",
+            ),
+        ]
+        index = build_index(facts)
+        assert index.plans[0].execution_surface == "feature completion"
+        assert index.plans[0].needs == "complete the wiring and reach adoption"
 
-        A topic that names nothing in the catalogue cannot produce a
-        confident recommendation, and the index says so rather than
-        naming an arbitrary entry.
-        """
-        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        plan = index.plans[0]
-        assert plan.confidence < 1.0
-        assert plan.surface_detail == ""
-        assert "surface_unconfident" in plan.signals
+    def test_a_cross_repo_plan_says_how_many_repositories(self) -> None:
+        facts = [
+            facts_from_record(
+                _record(
+                    "p1",
+                    requirements=[
+                        {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                        {"id": "REQ-B-1", "implementation_repo": "oneiric"},
+                    ],
+                ),
+                "",
+            ),
+        ]
+        index = build_index(facts)
+        assert index.plans[0].execution_surface == "cross-repo orchestration"
+        assert index.plans[0].needs == "2-repo coordination + pool routing"
 
     def test_the_surface_is_the_surface_s_own_value(self) -> None:
         """A string, because the recommendation types it as one."""
         facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        assert index.plans[0].execution_surface == "pool"
+        index = build_index(facts)
+        assert index.plans[0].execution_surface == "single-repo implementation"
 
-    def test_a_plan_with_no_requirements_is_offered_a_skill(self) -> None:
-        facts = [
-            facts_from_record(_record("p1", requirements=[]), ""),
-        ]
-        index = build_index(facts, catalog=_CATALOG)
-        assert index.plans[0].execution_surface == "skill"
+    def test_a_topic_that_names_no_entry_no_longer_costs_confidence(self) -> None:
+        """The confidence is not capped any more.
+
+        The old rule could not name a surface for a third of the
+        corpus, and every one of those rows published at most 0.500
+        and a "surface not named" note. The index states a requirement
+        now, so the row has nothing to be unsure about.
+        """
+        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
+        index = build_index(facts)
+        plan = index.plans[0]
+        assert plan.confidence == 1.0
+        assert "surface_unconfident" not in plan.signals
 
 
-class TestTheSurfaceReachesTheReader:
-    """The surface's detail and reason travel with the recommendation.
+class TestTheRequirementReachesTheReader:
+    """The surface and the need travel with the recommendation.
 
-    Without them the document says "pool" and the reader has to
-    re-derive the recommendation by hand -- and when the surface names
-    nothing, the document says nothing at all about why.
+    Without them the document says what kind of work a plan is and
+    nothing about what to arrange -- and the reader has to re-derive
+    the answer by hand.
     """
 
-    def test_the_named_surface_travels_with_the_recommendation(self) -> None:
+    def test_the_surface_travels_with_the_recommendation(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        plan = index.plans[0]
-        assert plan.surface_detail == "local"
-        assert plan.surface_reason
+        index = build_index(facts)
+        assert index.plans[0].execution_surface == "single-repo implementation"
 
-    def test_the_reason_travels_even_when_no_entry_is_named(self) -> None:
-        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        plan = index.plans[0]
-        assert plan.surface_detail == ""
-        assert "no live pool entry matches" in plan.surface_reason
-
-    def test_the_detail_is_the_concrete_entry_the_surface_named(self) -> None:
+    def test_the_needs_travels_with_the_recommendation(self) -> None:
         facts = [facts_from_record(_record("p1"), "")]
-        index = build_index(facts, catalog=_CATALOG)
-        assert index.plans[0].surface_detail == "local"
+        index = build_index(facts)
+        assert index.plans[0].needs == "local worker + repo checkout"
+
+    def test_the_need_is_specific_to_the_plan(self) -> None:
+        """Two plans, two different needs -- the column is not a constant."""
+        facts = [
+            facts_from_record(_record("p1", requirements=[]), ""),
+            facts_from_record(
+                _record(
+                    "p2",
+                    requirements=[
+                        {"id": "REQ-A-1", "implementation_repo": "akosha"},
+                        {"id": "REQ-B-1", "implementation_repo": "oneiric"},
+                    ],
+                ),
+                "",
+            ),
+        ]
+        index = build_index(facts)
+        needs = {plan.plan_id: plan.needs for plan in index.plans}
+        assert needs["p1"] == "analysis or decomposition before implementation"
+        assert needs["p2"] == "2-repo coordination + pool routing"
 
 
 class TestConfidenceIsActionability:
@@ -301,7 +338,7 @@ class TestConfidenceIsActionability:
                 {"mahavishnu": [dependent, blocker]},
             )
         )
-        return build_index(facts, catalog=_CATALOG, corpus=corpus)
+        return build_index(facts, corpus=corpus)
 
     def test_a_plan_with_a_pending_blocker_does_not_publish_one(self) -> None:
         """The minimum: a blocked plan is not an actionable plan."""
@@ -343,6 +380,6 @@ class TestConfidenceIsActionability:
 class TestAdvisoryOnly:
     def test_nothing_in_the_index_is_ever_auto_routed(self) -> None:
         facts = [facts_from_record(_record(f"p{i}"), "") for i in range(3)]
-        index = build_index(facts, catalog=_CATALOG)
+        index = build_index(facts)
         for plan in index.plans:
             assert plan.do_not_auto_route is True

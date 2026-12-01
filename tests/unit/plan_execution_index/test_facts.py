@@ -119,6 +119,53 @@ class TestPlanFacts:
         assert not hasattr(facts, "__dict__")
 
 
+class TestTheStore:
+    """The path decides the store, because the path is what the corpus walked.
+
+    A document under ``docs/feature-tracking/`` is a feature record
+    however it is typed, and the feature store's status axis is the
+    feature lifecycle rather than the plan lifecycle -- which is why
+    the requirement rule has to know which store a plan came from.
+    """
+
+    def test_a_feature_tracking_path_is_the_feature_store(self) -> None:
+        facts = facts_from_record(_record(path="docs/feature-tracking/x.md"), "")
+        assert facts.store == "feature-tracking"
+
+    def test_a_plans_path_is_the_plans_store(self) -> None:
+        facts = facts_from_record(_record(path="docs/plans/x.md"), "")
+        assert facts.store == "plans"
+
+    def test_a_specs_path_is_the_specs_store(self) -> None:
+        facts = facts_from_record(_record(path="docs/specs/x.md"), "")
+        assert facts.store == "specs"
+
+    def test_a_path_in_no_known_store_names_no_store(self) -> None:
+        facts = facts_from_record(_record(path="docs/adr/x.md"), "")
+        assert facts.store == ""
+
+    def test_a_record_with_no_path_names_no_store(self) -> None:
+        record = _record()
+        del record["path"]
+        assert facts_from_record(record, "").store == ""
+
+    def test_a_bare_filename_is_not_a_store(self) -> None:
+        """The store is a directory, not the document's name."""
+        facts = facts_from_record(_record(path="x.md"), "")
+        assert facts.store == ""
+
+    def test_the_store_is_verified_not_advisory(self) -> None:
+        """It comes from the record's own path, never from the prose."""
+        facts = facts_from_record(
+            _record(path="docs/feature-tracking/x.md"),
+            "See `docs/plans/other.md` for the plan this grew out of.",
+        )
+        assert facts.store == "feature-tracking"
+
+    def test_a_plan_facts_carries_no_store_by_default(self) -> None:
+        assert PlanFacts().store == ""
+
+
 class TestRepoNamespace:
     """The repo name a fact carries is the manifest's, not the store's.
 

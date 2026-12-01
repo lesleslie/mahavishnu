@@ -32,16 +32,16 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Final
 
-from mahavishnu.plan_execution_index.scope import scope_summary_lines
+from mahavishnu.plan_execution_index.scope import CORPUS_DIR_NAMES, scope_summary_lines
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from mahavishnu.plan_execution_index.index import ExecutionIndex
     from mahavishnu.plan_execution_index.ranking import PlanRecommendation
     from mahavishnu.plan_execution_index.scope import ScopeSummary
 
-__all__ = ["render_markdown"]
+__all__ = ["render_markdown", "render_view_markdown"]
 
 
 #: Where the tracked document lives, relative to the repository root.
@@ -54,14 +54,9 @@ _GENERATOR: Final[str] = "scripts/regenerate_execution_index.py"
 #: The cell shown when a plan belongs to no bundle.
 _NO_BUNDLE: Final[str] = "—"
 
-#: The cell shown when no surface could be resolved at all.
-_NO_SURFACE: Final[str] = "not resolved"
-
-#: The signal that records a surface the index could not name, and the
-#: words it is rendered as. A signal a reader has to decode is a signal
-#: that has not been explained.
-_UNCONFIDENT_SURFACE_SIGNAL: Final[str] = "surface_unconfident"
-_UNCONFIDENT_SURFACE_WORDS: Final[str] = "surface not named"
+#: The cell shown when a plan states no requirement at all. It should
+#: never appear: every ranked row states one.
+_NO_NEEDS: Final[str] = "not stated"
 
 #: The documents the index points at.
 _RELATED: Final[tuple[tuple[str, str], ...]] = (
@@ -73,20 +68,29 @@ _RELATED: Final[tuple[tuple[str, str], ...]] = (
     ),
 )
 
+#: What a terminal view says in place of the tracked document's
+#: "do not edit by hand" notice. The tracked document is about a file;
+#: this is about a filtered read of the same corpus.
+_VIEW_NOTICE: Final[str] = (
+    "Advisory: nothing here dispatches anything. This is a filtered view "
+    "— the corpus counts below describe the whole corpus, and the table "
+    "shows what the filter selected."
+)
+
 #: The legend. A reader who cannot tell what a number means reads the
 #: table as a ranking of importance -- which is not what it is -- and
 #: the columns they cannot interpret are the columns they ignore.
 _LEGEND: Final[str] = """
 ## How to read this index
 
-This index is **advisory**: nothing in it dispatches anything. It says where each open plan could run, in what order, and why.
+This index is **advisory**: nothing in it dispatches anything. It says what kind of work each open plan is, what it needs, in what order, and why.
 
 - **Order** — the plan's position in the advisory order. It is an order, not a schedule.
-- **Surface** — the *kind* of surface the work should run on (`pool`, `skill`, `engine`, `agent`, `mcp_tool`), chosen by a rule from the plan's own facts.
-- **Detail** — the concrete entry the surface names: a pool type or a skill name. When the index can name none, this cell says **why** — the rule that fired, and the fact that no live entry matched.
+- **Surface** — the *kind of work* the plan asks for (`cross-repo orchestration`, `single-repo implementation`, `analysis`, `umbrella workflow`, `feature completion`), chosen by a rule from the plan's own facts.
+- **Needs** — the capability a reader must supply to do the work: the coordination, the worker, the analysis, or the adoption pass. **The index does not name the pool, the worker or the skill** — that is the reader's choice, because the reader is the one who knows what is running. What the index knows is what the work is; what the reader knows is what they have.
 - **Bundle** — the group of plans the index believes should be implemented together. The **Bundles** table names the verified signal that formed it. `—` means the plan is in no bundle.
 - **Score** — a function of the plan's status class (through its priority) and its blocker count. It is **not** a measurement of importance, and it is not comparable across repositories.
-- **Confidence** — the probability that the recommendation is **actionable**, not a quality score of the plan. It starts at `1.000` and is **halved for each precondition that is not met**: a surface the index could not name, and each pending blocker. The basis says how the number was computed — `rule` means the deterministic rules below, not a model.
+- **Confidence** — the probability that the recommendation is **actionable**, not a quality score of the plan. It starts at `1.000` and is **halved for each pending blocker** the plan waits on. The basis says how the number was computed — `rule` means the deterministic rules below, not a model.
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
 - **Signals** — the facts behind the row, in the vocabulary the index computes them in.
 
@@ -96,10 +100,12 @@ The **Bundles** table has a Confidence column too, and it means something else: 
 """.strip()
 
 
+# Implements: REQ-EXECIDX-003
 def render_markdown(
     index: ExecutionIndex,
     *,
     scope_summary: ScopeSummary | None = None,
+    corpus_dirs: Sequence[str] = CORPUS_DIR_NAMES,
 ) -> str:
     """Render the index as markdown.
 
@@ -109,6 +115,12 @@ def render_markdown(
     scope layer -- a count written by hand is a count that rots -- and
     a reader who cannot tell "this is all the open work" from "this is
     a filtered subset" cannot read the ranking at all.
+
+    ``corpus_dirs`` names the directories the walk actually read, and
+    the disclosure line is rendered from it. A disclosure that described
+    a wider corpus than the one walked would tell the reader that
+    documents were considered when they were not -- which is the one
+    thing a corpus disclosure must not do.
     """
     lines: list[str] = []
     lines.extend(_frontmatter(index))
@@ -117,7 +129,7 @@ def render_markdown(
     lines.append("")
     lines.append(f"> Generated by `{_GENERATOR}`. Do not edit by hand — regenerate it.")
     lines.append("")
-    lines.extend(_summary(index, scope_summary))
+    lines.extend(_summary(index, scope_summary, corpus_dirs=corpus_dirs))
     lines.append("")
     lines.extend(_legend())
     lines.append("")
@@ -126,6 +138,48 @@ def render_markdown(
     lines.extend(_bundles(index))
     lines.append("")
     lines.extend(_related())
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_view_markdown(
+    index: ExecutionIndex,
+    *,
+    scope_summary: ScopeSummary | None = None,
+    corpus_dirs: Sequence[str] = CORPUS_DIR_NAMES,
+) -> str:
+    """Render a *view* of the ranking, for a terminal.
+
+    The tracked document and this view share every table, the legend and
+    the corpus disclosure -- one implementation, so a reader who learned
+    the columns from one has learned them from both.
+
+    They differ in two places, and both are deliberate:
+
+    - **No frontmatter.** A terminal does not want YAML.
+    - **A different notice.** The tracked document says "do not edit by
+      hand -- regenerate it", which is about a file. This says what the
+      reader is looking at: a filtered view of a corpus that is
+      described whole.
+
+    The counts are the corpus's, not the view's: the scope summary
+    describes what the corpus held, and the table shows what the filter
+    selected. A reader who sees "Corpus documents: 422" beside "Ranked
+    plans: 3" is being told the truth about both -- so the view says
+    how many the corpus ranked, next to how many it shows.
+    """
+    lines: list[str] = []
+    lines.append("# Execution ranking — advisory order for open plans")
+    lines.append("")
+    lines.append(f"> {_VIEW_NOTICE}")
+    lines.append("")
+    lines.extend(_summary(index, scope_summary, corpus_dirs=corpus_dirs))
+    lines.append("")
+    lines.extend(_legend())
+    lines.append("")
+    lines.extend(_ranked_plans(index))
+    lines.append("")
+    lines.extend(_bundles(index))
     lines.append("")
     return "\n".join(lines)
 
@@ -158,6 +212,8 @@ def _frontmatter(index: ExecutionIndex) -> list[str]:
 def _summary(
     index: ExecutionIndex,
     scope_summary: ScopeSummary | None,
+    *,
+    corpus_dirs: Sequence[str] = CORPUS_DIR_NAMES,
 ) -> list[str]:
     """The counts a reader wants first.
 
@@ -172,8 +228,17 @@ def _summary(
     """
     lines: list[str] = ["## Summary", ""]
     if scope_summary is not None:
-        lines.extend(scope_summary_lines(scope_summary))
-    lines.append(f"- Ranked plans: {len(index.plans)}")
+        lines.extend(scope_summary_lines(scope_summary, corpus_dirs=corpus_dirs))
+    shown = len(index.plans)
+    included = scope_summary.included if scope_summary is not None else shown
+    if included != shown:
+        # A filtered view shows fewer rows than the corpus ranked. The
+        # two numbers are both true, and printing one of them next to
+        # "Corpus documents: N" without the other makes the reader do
+        # arithmetic to find out which is which.
+        lines.append(f"- Ranked plans: {shown} (of {included} in the corpus)")
+    else:
+        lines.append(f"- Ranked plans: {shown}")
     lines.append(f"- Bundles: {len(index.bundles)}")
     return lines
 
@@ -200,7 +265,7 @@ def _ranked_plans(index: ExecutionIndex) -> list[str]:
         return lines
     by_id = {plan.plan_id: plan for plan in index.plans}
     lines.append(
-        "| Order | Plan | Status | Surface | Detail | Bundle | Score | Confidence | Reason "
+        "| Order | Plan | Status | Surface | Needs | Bundle | Score | Confidence | Reason "
         "| Signals |"
     )
     lines.append("|---|---|---|---|---|---|---|---|---|---|")
@@ -215,7 +280,7 @@ def _ranked_plans(index: ExecutionIndex) -> list[str]:
                     _link(plan.title, plan.path),
                     _cell(plan.status),
                     _cell(plan.execution_surface or _NO_BUNDLE),
-                    _cell(_detail_cell(plan)),
+                    _cell(plan.needs or _NO_NEEDS),
                     _cell(bundle),
                     f"{plan.score:.3f}",
                     _cell(_confidence_cell(plan)),
@@ -228,28 +293,6 @@ def _ranked_plans(index: ExecutionIndex) -> list[str]:
     return lines
 
 
-def _detail_cell(plan: PlanRecommendation) -> str:
-    """The surface's concrete entry, or the reason there is none.
-
-    The surface names a pool type or a skill, and the reason says why
-    that surface was chosen. Both travel to the reader: the entry
-    because it is the answer, and the reason because without it the
-    reader cannot tell a recommendation from a guess.
-
-    When there is no entry, the reason is the only thing there is -- so
-    it is shown in its place. A blank cell would leave the reader
-    unable to distinguish "the index named nothing" from "the index
-    forgot".
-    """
-    if plan.surface_detail:
-        if plan.surface_reason:
-            return f"{plan.surface_detail} — {plan.surface_reason}"
-        return plan.surface_detail
-    if plan.surface_reason:
-        return plan.surface_reason
-    return _NO_SURFACE
-
-
 def _confidence_cell(plan: PlanRecommendation) -> str:
     """The confidence, its basis, and why it is not ``1.00``.
 
@@ -259,8 +302,6 @@ def _confidence_cell(plan: PlanRecommendation) -> str:
     """
     cell = f"{plan.confidence:.3f} ({plan.confidence_basis.value}"
     notes: list[str] = []
-    if not plan.surface_detail:
-        notes.append(_UNCONFIDENT_SURFACE_WORDS)
     if plan.pending_blockers:
         plural = "s" if plan.pending_blockers != 1 else ""
         notes.append(f"{plan.pending_blockers} pending blocker{plural}")
@@ -278,8 +319,6 @@ def _render_signal(
     A plan id is an opaque hash. ``blocked_by:`` has to name the plan
     it names, or the reader is left with a hash and no way to act on it.
     """
-    if signal == _UNCONFIDENT_SURFACE_SIGNAL:
-        return _UNCONFIDENT_SURFACE_WORDS
     for prefix in ("blocked_by:", "blocks:"):
         if not signal.startswith(prefix):
             continue

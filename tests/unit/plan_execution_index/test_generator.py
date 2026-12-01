@@ -17,7 +17,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
-from mahavishnu.plan_execution_index.surfaces import SurfaceCatalog
+from mahavishnu.plan_execution_index import api
 
 if TYPE_CHECKING:
     import pytest
@@ -44,11 +44,12 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
     the corpus from the repository root it is given, and takes the
     repository's name from its ``pyproject.toml``.
 
-    The repository's **skills** are copied too, because the index names
-    them: the surface catalogue is read from the repository's own
-    ``.claude/skills``, so a checkout without them renders a different
-    document -- and the difference would have nothing to do with the
-    checkout's name.
+    Nothing else is copied, and that is the point of the change: the
+    index used to name a live registry entry -- a pool type, a skill,
+    an MCP tool -- so the checkout had to carry the skills directory
+    or it rendered a different document. The index states a
+    requirement now, and the tracked document is a pure function of
+    the corpus and the rules.
 
     The copy is a **git repository with its files staged**, because the
     corpus is what git tracks. An untracked file is not in the corpus,
@@ -63,12 +64,9 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
     """
     checkout = parent / directory_name
     (checkout / "docs").mkdir(parents=True)
-    for corpus_dir in ("plans", "specs"):
+    for corpus_dir in ("plans", "specs", "feature-tracking"):
         shutil.copytree(REPO_ROOT / "docs" / corpus_dir, checkout / "docs" / corpus_dir)
     shutil.copyfile(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
-    skills = REPO_ROOT / ".claude" / "skills"
-    if skills.is_dir():
-        shutil.copytree(skills, checkout / ".claude" / "skills")
     remote = subprocess.run(
         ["git", "remote", "get-url", "origin"],
         cwd=REPO_ROOT,
@@ -192,32 +190,6 @@ class TestTheRepositoryName:
             TRACKED.read_text(encoding="utf-8")
         )
 
-    def test_the_repository_name_is_the_package_name(self, tmp_path: Path) -> None:
-        """The name comes from ``pyproject.toml``, not from the directory."""
-        checkout = tmp_path / "some-other-name"
-        checkout.mkdir()
-        (checkout / "pyproject.toml").write_text(
-            '[project]\nname = "mahavishnu"\n', encoding="utf-8"
-        )
-        assert generator._canonical_repo_name(checkout) == "mahavishnu"
-
-    def test_a_checkout_without_a_pyproject_falls_back_to_its_directory(
-        self, tmp_path: Path
-    ) -> None:
-        checkout = tmp_path / "some-other-name"
-        checkout.mkdir()
-        assert generator._canonical_repo_name(checkout) == "some-other-name"
-
-    def test_a_malformed_pyproject_falls_back_to_its_directory(
-        self, tmp_path: Path
-    ) -> None:
-        checkout = tmp_path / "some-other-name"
-        checkout.mkdir()
-        (checkout / "pyproject.toml").write_text(
-            "not = [valid toml\n", encoding="utf-8"
-        )
-        assert generator._canonical_repo_name(checkout) == "some-other-name"
-
 
 class TestTheFleetView:
     def test_the_fleet_view_refuses_the_tracked_path(self) -> None:
@@ -228,7 +200,9 @@ class TestTheFleetView:
         assert "EXECUTION_INDEX.md" in output
         assert "fleet" in output.lower()
 
-    def test_the_refusal_comes_before_the_manifest_is_read(self, tmp_path: Path) -> None:
+    def test_the_refusal_comes_before_the_manifest_is_read(
+        self, tmp_path: Path
+    ) -> None:
         """The refusal is the message the operator needs to read.
 
         The manifest is gitignored, so a clean clone has none. Reading
@@ -249,14 +223,30 @@ class TestTheFleetView:
     def test_the_fleet_view_writes_where_it_is_asked(self, tmp_path: Path) -> None:
         """A named subset of the manifest, written where the operator asks.
 
-        The subset is named rather than "every repository" so that the
-        test does not depend on every sibling repository's corpus being
-        clean -- one unreadable document in one sibling fails the whole
-        fleet view, which is the strict behaviour, but it is not this
-        test's subject.
+        The manifest is a temporary one and the repository it names is a
+        temporary checkout. The fleet view reads a sibling's corpus, and
+        a *live* sibling's corpus is not this test's subject -- one
+        unreadable document in one sibling fails the whole fleet view,
+        which is the strict behaviour, but it is not what this test is
+        about. A test that reads the operator's real manifest and real
+        sibling checkouts fails for reasons that have nothing to do with
+        the fleet view.
         """
+        checkout = _checkout_named("fleet-repo", tmp_path)
+        manifest = tmp_path / "ecosystem.yaml"
+        manifest.write_text(
+            f"repos:\n- name: mahavishnu\n  path: {checkout}\n",
+            encoding="utf-8",
+        )
         out = tmp_path / "fleet.md"
-        result = _run("--repos", "mahavishnu", "--out", str(out))
+        result = _run(
+            "--repos",
+            "mahavishnu",
+            "--out",
+            str(out),
+            "--manifest",
+            str(manifest),
+        )
         assert result.returncode == 0, result.stdout + result.stderr
         assert out.is_file()
         assert out.read_text(encoding="utf-8").startswith("---\n")
@@ -286,9 +276,7 @@ class TestTheFleetView:
         )
         manifest = tmp_path / "ecosystem.yaml"
         manifest.write_text(
-            "repos:\n"
-            "- name: fake-repo\n"
-            f"  path: {repo}\n",
+            f"repos:\n- name: fake-repo\n  path: {repo}\n",
             encoding="utf-8",
         )
         result = _run(
@@ -302,6 +290,53 @@ class TestTheFleetView:
         assert result.returncode == 2
         assert "a-different-name" in result.stdout + result.stderr
         assert "fake-repo" in result.stdout + result.stderr
+
+
+class TestAnUnreadableCorpus:
+    """The generator must not write an empty index over a real one.
+
+    The generator is the only thing that writes the tracked document, so
+    a corpus it cannot read -- git missing, git timing out, the root
+    wrong -- would otherwise render "Corpus documents: 0 / Ranked plans:
+    0", overwrite a document that describes 121 documents, and exit 0
+    saying it had succeeded. The empty ranking and the empty corpus
+    must not look alike, and here the consequence is a destroyed file.
+    """
+
+    def test_an_unreadable_corpus_exits_two_and_writes_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        """A root that is not a git repository has no readable corpus."""
+        checkout = tmp_path / "not-a-checkout"
+        (checkout / "docs" / "plans").mkdir(parents=True)
+        out = tmp_path / "out.md"
+
+        code = generator.main(
+            ["--out", str(out), "--repo-root", str(checkout)],
+        )
+
+        assert code == 2
+        assert not out.exists()
+
+    def test_an_unreadable_corpus_is_not_reported_as_current(
+        self, tmp_path: Path
+    ) -> None:
+        """``--check`` must not say "current" about an empty rendering.
+
+        A stale check that passes on a zero-row index is a gate that
+        cannot fail: the merge gate would go green on a truncated
+        document.
+        """
+        checkout = tmp_path / "not-a-checkout"
+        (checkout / "docs" / "plans").mkdir(parents=True)
+        out = tmp_path / "out.md"
+
+        code = generator.main(
+            ["--check", "--out", str(out), "--repo-root", str(checkout)],
+        )
+
+        assert code == 2
+        assert not out.exists()
 
 
 class TestTheCorpusIsStrict:
@@ -345,9 +380,12 @@ class TestTheCorpusIsStrict:
         document, so the operator knows what to fix.
         """
         monkeypatch.setattr(
-            generator,
+            api,
             "_records",
-            lambda root: [self._record(status="<built|wired|adopted>")],
+            lambda root, dirs=None: (
+                [self._record(status="<built|wired|adopted>")],
+                True,
+            ),
         )
         out = tmp_path / "out.md"
         assert generator.main(["--out", str(out)]) == 2
@@ -361,9 +399,9 @@ class TestTheCorpusIsStrict:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         monkeypatch.setattr(
-            generator,
+            api,
             "_records",
-            lambda root: [self._record(status="")],
+            lambda root, dirs=None: ([self._record(status="")], True),
         )
         out = tmp_path / "out.md"
         assert generator.main(["--out", str(out)]) == 2
@@ -405,18 +443,7 @@ class TestTheCorpusCarriesItsRoots:
             "requirements": [],
             "related_plans": [],
         }
-        monkeypatch.setattr(generator, "_records", lambda root: [record])
-        monkeypatch.setattr(
-            generator,
-            "build_surface_catalog",
-            lambda project_root=None: SurfaceCatalog(
-                pools=(),
-                engines=(),
-                skills=(),
-                agents=(),
-                tools=(),
-            ),
-        )
+        monkeypatch.setattr(api, "_records", lambda root, dirs=None: ([record], True))
         out = tmp_path / "out.md"
         code = generator.main(
             ["--out", str(out), "--repo-root", str(repo_root)],

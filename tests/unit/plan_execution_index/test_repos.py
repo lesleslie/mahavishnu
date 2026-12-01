@@ -1,10 +1,13 @@
-"""Tests for cross-repo discovery."""
+"""Tests for cross-repo discovery and the repository name resolver."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mahavishnu.plan_execution_index.repos import discover_repo_roots
+from mahavishnu.plan_execution_index.repos import (
+    canonical_repo_name,
+    discover_repo_roots,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,3 +53,45 @@ def test_malformed_manifest_is_empty_not_an_error(tmp_path: Path) -> None:
     manifest = tmp_path / "ecosystem.yaml"
     manifest.write_text("repos: [not, a, mapping]\n", encoding="utf-8")
     assert discover_repo_roots(manifest) == []
+
+
+class TestTheRepositoryName:
+    """The name is the repository's, not the checkout directory's.
+
+    The bundle ids, the blocker resolution and the rendered reasons are
+    all keyed by repository name, and the name is written into the
+    document. So a name taken from the *directory* would make the
+    tracked index depend on where it was generated: a worktree, or a
+    clone under any other name, would render a different document, and
+    ``--check`` would report staleness that no corpus change caused.
+
+    ``pyproject.toml`` carries the name in tracked metadata. The
+    directory name is the fallback for a checkout with no
+    ``pyproject.toml``.
+    """
+
+    def test_the_repository_name_is_the_package_name(self, tmp_path: Path) -> None:
+        """The name comes from ``pyproject.toml``, not from the directory."""
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        (checkout / "pyproject.toml").write_text(
+            '[project]\nname = "mahavishnu"\n', encoding="utf-8"
+        )
+        assert canonical_repo_name(checkout) == "mahavishnu"
+
+    def test_a_checkout_without_a_pyproject_falls_back_to_its_directory(
+        self, tmp_path: Path
+    ) -> None:
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        assert canonical_repo_name(checkout) == "some-other-name"
+
+    def test_a_malformed_pyproject_falls_back_to_its_directory(
+        self, tmp_path: Path
+    ) -> None:
+        checkout = tmp_path / "some-other-name"
+        checkout.mkdir()
+        (checkout / "pyproject.toml").write_text(
+            "not = [valid toml\n", encoding="utf-8"
+        )
+        assert canonical_repo_name(checkout) == "some-other-name"

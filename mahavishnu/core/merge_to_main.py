@@ -190,9 +190,15 @@ TRUSTED_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 #: The set is the generator's own inputs: its entry point, the package
 #: that ranks and renders (``plan_execution_index``), the package that
 #: walks the corpus (``plan_index``), the ranker that produces the
-#: Reason column (``core/task_ordering``), and the MCP tool registry
-#: the surface catalogue reads. All three leaf modules are leaves: they
-#: import nothing else from this package, so the set is closed.
+#: Reason column (``core/task_ordering``). All three leaf modules are
+#: leaves: they import nothing else from this package, so the set is
+#: closed.
+#:
+#: The MCP tool registry used to be in this set, because the surface
+#: catalogue read ``TOOL_VERSIONS``. The catalogue is gone -- the index
+#: states a requirement rather than naming a registry entry -- so the
+#: registry is no longer an input, and a branch that registers a new MCP
+#: tool no longer needs an extra landing step.
 #:
 #: Two content inputs are deliberately *not* in the set, because they
 #: are data rather than rules: the pool registry and the skills
@@ -204,7 +210,6 @@ TRUSTED_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 GENERATOR_INPUT_FILES: tuple[Path, ...] = (
     EXECUTION_INDEX_CHECK,
     Path("mahavishnu") / "core" / "task_ordering.py",
-    Path("mahavishnu") / "mcp" / "tool_versions.py",
 )
 GENERATOR_INPUT_DIRS: tuple[Path, ...] = (
     Path("mahavishnu") / "plan_execution_index",

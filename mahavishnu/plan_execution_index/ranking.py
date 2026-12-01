@@ -38,16 +38,12 @@ recommendation is actionable, not a quality score of the plan"*
 as a base confidence multiplied by one penalty for each precondition the
 recommendation does **not** meet:
 
-- **the surface is named** -- the index can point at a concrete pool
-  type or skill, so the reader knows where the work should run;
 - **the plan has no pending blocker** -- a plan that waits on work which
   has not shipped cannot be started, so the recommendation is not
   actionable *now*.
 
-Each unmet precondition halves the confidence. The two are independent
-reasons a recommendation may not be actionable, and multiplying
-independent halvings is the ordinary way to combine them. The result is
-a number in ``(0, 1]`` with a single meaning -- *how likely is this
+Each unmet precondition halves the confidence. The result is a number in
+``(0, 1]`` with a single meaning -- *how likely is this
 recommendation to be actionable* -- and every input to it is either a
 rule or a fact the corpus states. There is no measurement and no model
 in it, which is why the basis is ``RULE`` for every recommendation.
@@ -82,7 +78,12 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
 
 from mahavishnu.core.task_ordering import OrderingStrategy, Priority, TaskOrderer
-from mahavishnu.plan_execution_index.dependencies import blocking_plans
+from mahavishnu.plan_execution_index.dependencies import (
+    BlockerResolution,
+    BlockerState,
+    blocking_plans,
+)
+from mahavishnu.plan_execution_index.scope import normalize_status
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -119,11 +120,10 @@ class PlanRecommendation:
     """One plan's place in the advisory order.
 
     ``execution_surface`` is filled in by the index builder, which is the
-    layer that reads the live registries; it is ``None`` here because the
-    ranker has no opinion about it. The same goes for ``surface_detail``
-    (the concrete pool type or skill the surface names) and
-    ``surface_reason`` (why that surface was chosen) -- both come from
-    the surface rules, which live above this module.
+    layer that applies the requirement rule; it is ``None`` here because
+    the ranker has no opinion about it. The same goes for ``needs`` (the
+    capability a reader must supply) -- it comes from the requirement
+    rules, which live above this module.
 
     ``pending_blockers`` is the number of PENDING blockers the plan
     waits on. It is the reason the confidence is not ``1.00``, and the
@@ -137,8 +137,7 @@ class PlanRecommendation:
     recommended_order: int
     bundle_id: str | None
     execution_surface: str | None
-    surface_detail: str
-    surface_reason: str
+    needs: str
     score: float
     confidence: float
     confidence_basis: RankBasis
@@ -168,29 +167,31 @@ _CONSTANT_FACTORS: Final[frozenset[str]] = frozenset({"blocker_risk", "duration"
 _BLOCKER_FACTOR: Final[str] = "dependencies"
 
 
-def confidence_for(*, pending_blockers: int, surface_named: bool) -> float:
+# Implements: REQ-EXECIDX-005
+def confidence_for(*, pending_blockers: int) -> float:
     """The probability that the recommendation is actionable.
 
     Not a quality score of the plan -- see the module docstring. The
     base confidence is ``1.00`` and each unmet precondition halves it:
 
     - ``pending_blockers`` -- each PENDING blocker the plan waits on is
-      a reason it cannot be started today;
-    - ``surface_named`` -- when the index could not name a concrete
-      surface, the recommendation does not say where the work should
-      run, so it is half as actionable.
+      a reason it cannot be started today.
 
-    The two are independent, so their penalties multiply. The result is
-    always in ``(0, 1]``.
+    The result is always in ``(0, 1]``.
+
+    There is one gate, not two. Until 2026-11-30 the second was the
+    surface gate: a recommendation whose surface the index could not
+    name was half as actionable, because it did not say where the work
+    should run. The index now states the *requirement* every time, so
+    that gate has nothing left to measure.
     """
     confidence = _RULE_CONFIDENCE
     if pending_blockers > 0:
         confidence *= _UNMET_PRECONDITION_PENALTY**pending_blockers
-    if not surface_named:
-        confidence *= _UNMET_PRECONDITION_PENALTY
     return confidence
 
 
+# Implements: REQ-EXECIDX-004
 def derive_priority(facts: PlanFacts, *, blocks_count: int) -> Priority:
     """Map a plan onto the ranker's priority vocabulary.
 
@@ -202,12 +203,20 @@ def derive_priority(facts: PlanFacts, *, blocks_count: int) -> Priority:
 
     ``blocks_count`` is the number of plans this plan blocks, counted in
     plan ids -- the same identity space the dependency graph uses.
+
+    The status read here is the **mapped** lifecycle value, not the
+    record's raw one. A feature record carries ``status: built``, which
+    is not a lifecycle value at all; the scope table maps it to
+    ``partial``, and a feature that is built but not adopted is
+    partly-delivered work -- the HIGH band -- not a draft. Reading the
+    raw status would score every feature row LOW.
     """
     if blocks_count > 0:
         return Priority.CRITICAL
-    if facts.status == "partial":
+    status = normalize_status(facts.status)
+    if status == "partial":
         return Priority.HIGH
-    if facts.status == "active":
+    if status == "active":
         return Priority.MEDIUM
     return Priority.LOW
 
@@ -216,6 +225,7 @@ def rank_plans(
     facts: list[PlanFacts],
     graph: Mapping[str, list[str]],
     bundles: Sequence[Bundle],
+    resolutions: Mapping[str, list[BlockerResolution]] | None = None,
 ) -> list[PlanRecommendation]:
     """Order the plans using the existing ``TaskOrderer``.
 
@@ -223,10 +233,17 @@ def rank_plans(
     its shape rather than the ranker being rewritten. ``confidence_basis``
     is always ``RULE`` in v1.
 
-    The confidence here is the rules' own -- the blocker gate applied,
-    the surface gate not, because the ranker has no surface. The index
-    builder recomputes it with both gates once it has resolved the
-    surface; the two agree because both call :func:`confidence_for`.
+    The confidence here is the rules' own -- the blocker gate applied.
+    The index builder recomputes it once it has stated the requirement;
+    the two agree because both call :func:`confidence_for`.
+
+    ``resolutions`` carries what the plan waits on. The graph cannot:
+    it is closed over the ranked set, because an edge to a plan outside
+    it would strand the ranker's topological sort. So the *count* that
+    drives the confidence, and the Reason's clause that names the
+    blockers, both come from the resolutions -- otherwise a row could
+    say "no pending blockers" in its Reason while its Confidence cell
+    says "1 pending blocker".
     """
     if not facts:
         return []
@@ -261,6 +278,16 @@ def rank_plans(
             continue
         bundle_id = bundle_of.get(fact.plan_id)
         blockers = tuple(graph.get(fact.plan_id, ()))
+        # The resolutions are the complete answer when they are given:
+        # every PENDING target, ranked or not. The graph is a subset of
+        # them -- it holds only the edges the ranker's topological sort
+        # can see -- so it is the fallback for a caller that has no
+        # resolutions at all.
+        pending = (
+            _pending_blocker_ids(fact.plan_id, resolutions)
+            if resolutions is not None
+            else blockers
+        )
         signals = _signals(
             fact,
             blockers=blockers,
@@ -279,25 +306,54 @@ def rank_plans(
                 recommended_order=recommendation.recommended_position + 1,
                 bundle_id=bundle_id,
                 execution_surface=None,
-                surface_detail="",
-                surface_reason="",
+                needs="",
                 score=recommendation.score,
-                confidence=confidence_for(
-                    pending_blockers=len(blockers),
-                    surface_named=True,
-                ),
+                confidence=confidence_for(pending_blockers=len(pending)),
                 confidence_basis=RankBasis.RULE,
                 reason=_compose_reason(
                     recommendation,
-                    blockers=blockers,
+                    blockers=pending,
                     titles=titles,
                 ),
                 signals=signals,
-                pending_blockers=len(blockers),
+                pending_blockers=len(pending),
                 do_not_auto_route=True,
             )
         )
     return recommendations
+
+
+def _pending_blocker_ids(
+    plan_id: str,
+    resolutions: Mapping[str, list[BlockerResolution]] | None,
+) -> tuple[str, ...]:
+    """The plans this one is waiting on, read from the resolutions.
+
+    The graph is closed over the ranked set -- an edge to a plan outside
+    it would strand the ranker's topological sort -- so the graph cannot
+    say what a plan waits on when the thing it waits on is not itself
+    ranked. The resolutions can: they carry every ``blocks_on`` target,
+    in scope or not.
+
+    So the count that drives the confidence comes from here, and so does
+    the Reason's clause. A row must not say "no pending blockers" in
+    one column and "1 pending blocker" in the next.
+
+    Every PENDING resolution carries a plan id -- a target that does
+    not resolve to a plan is EXTERNAL, not PENDING -- so the ids here
+    and the pending count agree by construction.
+    """
+    if not resolutions:
+        return ()
+    seen: list[str] = []
+    for resolution in resolutions.get(plan_id, []):
+        if resolution.state is not BlockerState.PENDING:
+            continue
+        target = resolution.plan_id
+        if target is None or target in seen:
+            continue
+        seen.append(target)
+    return tuple(seen)
 
 
 def _compose_reason(

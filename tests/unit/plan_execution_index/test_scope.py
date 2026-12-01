@@ -15,6 +15,7 @@ from mahavishnu.plan_execution_index.scope import (
     is_in_scope,
     normalize_status,
     scope_or_raise,
+    scope_outcome,
 )
 
 if TYPE_CHECKING:
@@ -227,3 +228,74 @@ class TestScopeOrRaise:
             scope_or_raise(_record(status="active", kind="decision"))
             is ScopeDecision.EXCLUDE
         )
+
+
+class TestTheDeclaredCorpus:
+    """The corpus is declared once, and the declaration drives the walk.
+
+    The scope statement and the walk used to be two separate things:
+    the walk's directories were hard-coded in the corpus feed and the
+    statement was a module constant. A reader could not tell which
+    corpus the document covered, and the two could drift.
+    """
+
+    def test_the_declared_corpus_names_the_three_live_stores(self) -> None:
+        from mahavishnu.plan_execution_index.scope import (
+            CORPUS_DIR_NAMES,
+            corpus_directory_labels,
+        )
+
+        assert CORPUS_DIR_NAMES == ("plans", "specs", "feature-tracking")
+        assert corpus_directory_labels() == (
+            "docs/plans/",
+            "docs/specs/",
+            "docs/feature-tracking/",
+        )
+
+    def test_the_disclosure_spelling_is_derived_from_the_declaration(self) -> None:
+        """One declaration, two spellings -- never two declarations."""
+        from mahavishnu.plan_execution_index.scope import (
+            CORPUS_DIR_NAMES,
+            corpus_directory_labels,
+        )
+
+        assert corpus_directory_labels() == tuple(
+            f"docs/{name}/" for name in CORPUS_DIR_NAMES
+        )
+        # A different corpus yields a different disclosure, from the
+        # same function.
+        assert corpus_directory_labels(("plans",)) == ("docs/plans/",)
+
+
+class TestTheTemplateIsExcludedByKind:
+    """A template is not work, and it says so with a key that reads first.
+
+    The scope check order is status, then role, then kind. A template
+    whose status nobody can map returns ``NEEDS_EVIDENCE`` at the first
+    check and never reaches the kind check -- so the status has to
+    resolve *and* the kind has to say "template" before the document is
+    excluded as the scaffolding it is.
+    """
+
+    def test_a_template_with_a_resolvable_status_is_excluded_by_kind(self) -> None:
+        from mahavishnu.plan_execution_index.scope import ScopeReason
+
+        outcome = scope_outcome(
+            {"status": "active", "role": "canonical", "kind": "template"}
+        )
+        assert outcome.decision is ScopeDecision.EXCLUDE
+        assert outcome.reason is ScopeReason.KIND_OUT_OF_SCOPE
+
+    def test_a_template_with_an_unresolvable_status_needs_evidence(self) -> None:
+        """The status is read first, so a placeholder beats the kind."""
+        from mahavishnu.plan_execution_index.scope import ScopeReason
+
+        outcome = scope_outcome(
+            {
+                "status": "<built|wired|adopted>",
+                "role": "canonical",
+                "kind": "template",
+            }
+        )
+        assert outcome.decision is ScopeDecision.NEEDS_EVIDENCE
+        assert outcome.reason is ScopeReason.UNRESOLVED_STATUS

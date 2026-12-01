@@ -1,13 +1,22 @@
 ---
 name: <feature-slug>
-status: <built|wired|adopted>
+status: active
 date: YYYY-MM-DD
 last_reviewed: YYYY-MM-DD
 owner: <name or role>
 role: canonical
+kind: template
 ---
 
 # Feature: <feature-slug>
+
+> **Before you copy this file:** set the frontmatter `status:` to `built`,
+> `wired` or `adopted`, and remove `kind: template`. The `status:` above
+> reads `active` rather than the `<built|wired|adopted>` placeholder so
+> that this template *resolves* under the scope table — the scope check
+> reads the status before the kind, and an unresolvable status is a loud
+> failure, not an exclusion. `kind: template` is what excludes this
+> document from the ranking.
 
 **Owner:** <name or role>
 **Created:** YYYY-MM-DD

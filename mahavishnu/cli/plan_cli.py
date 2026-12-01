@@ -4,6 +4,12 @@ Mirrors mcp__mahavishnu__plan_* tools. Read commands (list, show, vitals,
 search) use PlanIndexStore against a local MCP. purge is an operator
 escape hatch for explicit MCP-record deletion (REQ-PLAN-... deferral
 to follow-on CLI; placeholder returns "not yet implemented" until then).
+
+`execution` is different from the rest: it reads the *advisory ranking*
+rather than the store, and it resolves the corpus root the same way the
+MCP tool does -- ``resolve_project_root()``, which honours
+``MAHAVISHNU_PROJECT_ROOT``. Two callers, one root resolver, so the
+terminal and the agent rank the same corpus.
 """
 
 from __future__ import annotations
@@ -15,7 +21,13 @@ from typing import TYPE_CHECKING
 import typer
 
 from mahavishnu.core.async_patterns import run_sync
+from mahavishnu.plan_execution_index.api import (
+    build_execution_index,
+    execution_payload,
+)
+from mahavishnu.plan_execution_index.render import render_view_markdown
 from mahavishnu.plan_index import PlanId
+from mahavishnu.plan_index.cron_core import resolve_project_root
 from mahavishnu.plan_index.store import PlanIndexStore
 from mahavishnu.plan_index.testing import (
     FakeMCP,
@@ -110,3 +122,63 @@ def purge_cmd(
     """
     typer.echo(f"purge for {plan_id} not yet implemented (see Open Question #3)")
     raise typer.Exit(code=2)
+
+
+@plan_app.command("execution")
+# Implements: REQ-EXECIDX-012
+def execution_cmd(
+    limit: int = typer.Option(10, "--limit", help="Max rows to show"),
+    bundle: str | None = typer.Option(None, "--bundle", help="Only this bundle"),
+    needs: str | None = typer.Option(
+        None, "--needs", help="Only rows whose need contains this text"
+    ),
+    status: str | None = typer.Option(None, "--status", help="Only this status"),
+    as_json: bool = typer.Option(
+        False, "--json", help="Emit the machine-readable payload instead"
+    ),
+    markdown: bool = typer.Option(
+        False, "--markdown", help="Emit the markdown view (the default)"
+    ),
+) -> None:
+    """Rank the open plans: what to do next, what blocks it, what it needs.
+
+    Advisory: this command dispatches nothing. It reads the same corpus
+    the tracked execution index reads, and prints the same ranking in a
+    terminal.
+
+    An empty ranking and "there is no corpus" are different answers, so
+    an unreadable corpus prints why and exits non-zero rather than
+    printing an empty table.
+    """
+    if as_json and markdown:
+        typer.echo("--json and --markdown are mutually exclusive", err=True)
+        raise typer.Exit(code=2)
+
+    if limit < 0:
+        typer.echo("--limit must not be negative", err=True)
+        raise typer.Exit(code=2)
+
+    root = resolve_project_root()
+    result = build_execution_index(
+        root,
+        limit=limit,
+        bundle=bundle,
+        needs=needs,
+        status=status,
+    )
+
+    if not result.corpus.available:
+        typer.echo(f"corpus unavailable: {result.corpus.reason}", err=True)
+        raise typer.Exit(code=1)
+
+    if as_json:
+        typer.echo(json.dumps(execution_payload(result), indent=2, default=str))
+        return
+
+    typer.echo(
+        render_view_markdown(
+            result.filtered_index(),
+            scope_summary=result.summary,
+            corpus_dirs=result.corpus_dirs,
+        )
+    )

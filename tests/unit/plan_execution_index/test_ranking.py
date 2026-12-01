@@ -11,6 +11,7 @@ from typing import Any
 
 from mahavishnu.core.task_ordering import Priority
 from mahavishnu.plan_execution_index.bundles import Bundle, SharedReason
+from mahavishnu.plan_execution_index.dependencies import BlockerResolution, BlockerState
 from mahavishnu.plan_execution_index.facts import (
     PlanFacts,
     Provenance,
@@ -67,9 +68,83 @@ class TestDerivePriority:
         facts = _facts("p1", status="draft")
         assert derive_priority(facts, blocks_count=0) == "low"
 
+    def test_a_built_feature_is_high(self) -> None:
+        """``built`` is the feature lifecycle, and it maps to ``partial``.
+
+        A feature that is built but not adopted is partly-delivered
+        work -- the HIGH band. Reading the raw status instead of the
+        mapped one would score every feature row LOW, and the ranking
+        would put the nearly-finished work at the bottom.
+        """
+        facts = _facts("p1", status="built")
+        assert derive_priority(facts, blocks_count=0) is Priority.HIGH
+
+    def test_a_deferred_feature_is_low(self) -> None:
+        """``deferred`` maps to ``draft``, so it is the LOW band."""
+        facts = _facts("p1", status="deferred")
+        assert derive_priority(facts, blocks_count=0) is Priority.LOW
+
     def test_the_rankers_own_vocabulary_is_returned(self) -> None:
         """The enum, not a re-spelled string."""
         assert derive_priority(_facts("p1"), blocks_count=1) is Priority.CRITICAL
+
+
+class TestTheReasonAndTheConfidenceAgree:
+    """A row must not contradict itself.
+
+    The Confidence cell and the Reason come from the same question --
+    "what does this plan wait on" -- so they have to be answered from
+    the same place. The graph cannot answer it alone: it is closed over
+    the ranked set, because an edge to a plan outside it would strand
+    the ranker's topological sort. The resolutions carry every
+    ``blocks_on`` target, in scope or not.
+    """
+
+    def test_a_blocker_outside_the_ranked_set_still_counts(self) -> None:
+        """A plan waiting on an unranked plan is still waiting on it."""
+        facts = [_facts("waiter")]
+        # The graph has no edge: the blocker is not a ranked plan, so
+        # the graph cannot hold it.
+        graph = {"waiter": []}
+        resolutions = {
+            "waiter": [
+                BlockerResolution(
+                    target="docs/plans/out-of-scope.md",
+                    state=BlockerState.PENDING,
+                    detail="target status is 'draft': not shipped, so it blocks",
+                    plan_id="out-of-scope",
+                )
+            ]
+        }
+
+        ranked = rank_plans(facts, graph, [], resolutions)
+
+        assert len(ranked) == 1
+        row = ranked[0]
+        assert row.pending_blockers == 1
+        assert row.confidence == 0.5
+        assert "no pending blockers" not in row.reason
+        assert "1 pending plan" in row.reason
+
+    def test_a_shipped_blocker_does_not_count(self) -> None:
+        """A blocker that has shipped is not a blocker."""
+        facts = [_facts("waiter")]
+        resolutions = {
+            "waiter": [
+                BlockerResolution(
+                    target="docs/plans/shipped.md",
+                    state=BlockerState.RESOLVED,
+                    detail="target status is 'complete': shipped",
+                    plan_id="shipped",
+                )
+            ]
+        }
+
+        row = rank_plans(facts, {"waiter": []}, [], resolutions)[0]
+
+        assert row.pending_blockers == 0
+        assert row.confidence == 1.0
+        assert "no pending blockers" in row.reason
 
 
 class TestRankPlans:
@@ -140,15 +215,18 @@ class TestTheAdvisoryPosture:
         assert rank_plans(facts, {}, [])[0].confidence == 1.0
 
     def test_the_surface_is_left_to_the_index_builder(self) -> None:
-        """The ranker has no opinion about where the work should run."""
+        """The ranker has no opinion about what kind of work this is."""
         facts = [_facts("p1")]
         assert rank_plans(facts, {}, [])[0].execution_surface is None
 
-    def test_the_surface_detail_is_left_to_the_index_builder(self) -> None:
+    def test_the_needs_is_left_to_the_index_builder(self) -> None:
+        """Nor about what a reader has to supply to do it.
+
+        The requirement rules live above this module, so the ranker
+        states no need of its own and the index builder fills it in.
+        """
         facts = [_facts("p1")]
-        recommendation = rank_plans(facts, {}, [])[0]
-        assert recommendation.surface_detail == ""
-        assert recommendation.surface_reason == ""
+        assert rank_plans(facts, {}, [])[0].needs == ""
 
 
 class TestConfidenceIsActionability:
@@ -156,30 +234,28 @@ class TestConfidenceIsActionability:
 
     Not a quality score of the plan -- so a plan nobody can start does
     not publish a full-confidence recommendation.
+
+    There is one gate. Until 2026-11-30 there were two: the index used
+    to halve the confidence of any recommendation whose surface it
+    could not name. It now states the requirement every time, so that
+    gate had nothing left to measure.
     """
 
     def test_a_clean_recommendation_is_fully_confident(self) -> None:
-        assert confidence_for(pending_blockers=0, surface_named=True) == 1.0
+        assert confidence_for(pending_blockers=0) == 1.0
 
     def test_a_pending_blocker_halves_it(self) -> None:
-        assert confidence_for(pending_blockers=1, surface_named=True) == 0.5
+        assert confidence_for(pending_blockers=1) == 0.5
 
     def test_each_further_blocker_halves_it_again(self) -> None:
         """More blockers, less actionable -- and the number says so."""
-        assert confidence_for(pending_blockers=2, surface_named=True) == 0.25
-        assert confidence_for(pending_blockers=3, surface_named=True) == 0.125
-
-    def test_an_unnamed_surface_halves_it(self) -> None:
-        assert confidence_for(pending_blockers=0, surface_named=False) == 0.5
-
-    def test_the_two_gates_are_independent(self) -> None:
-        assert confidence_for(pending_blockers=1, surface_named=False) == 0.25
+        assert confidence_for(pending_blockers=2) == 0.25
+        assert confidence_for(pending_blockers=3) == 0.125
 
     def test_the_confidence_is_never_zero_or_more_than_one(self) -> None:
         for blockers in range(5):
-            for named in (True, False):
-                value = confidence_for(pending_blockers=blockers, surface_named=named)
-                assert 0.0 < value <= 1.0
+            value = confidence_for(pending_blockers=blockers)
+            assert 0.0 < value <= 1.0
 
     def test_a_blocked_plan_does_not_publish_one(self) -> None:
         """The minimum the design demands.

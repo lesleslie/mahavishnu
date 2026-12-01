@@ -116,6 +116,11 @@ _EXCLUDED_FILE_NAMES: frozenset[str] = frozenset(
 # The walk reads the same two directories; see _iter_plan_documents.
 _CORPUS_PATHSPECS: Final[tuple[str, ...]] = ("docs/plans", "docs/specs")
 
+#: The directories under ``docs/`` the plan index walks, in the bare
+#: form the walker wants. The execution index passes a wider set to
+#: :func:`discover_records`; the plan index keeps this one.
+_DEFAULT_CORPUS_DIRS: Final[tuple[str, ...]] = ("plans", "specs")
+
 # The environment variable that overrides the repository root. It is the
 # convention the rest of the codebase uses for the same question.
 PROJECT_ROOT_ENV_VAR: Final[str] = "MAHAVISHNU_PROJECT_ROOT"
@@ -665,19 +670,23 @@ def _iter_plan_documents(
     repo_root: Path,
     *,
     tracked: frozenset[str] | None = None,
+    dirs: Sequence[str] = _DEFAULT_CORPUS_DIRS,
 ) -> Iterator[Path]:
     """Yield every candidate plan/spec document under ``repo_root``.
 
-    Only ``docs/plans/`` and ``docs/specs/`` are walked -- the actual
-    plan_index scope. System directories and excluded file names are
-    skipped.
+    ``dirs`` names the directories under ``docs/`` to walk. The default
+    is the plan index's own scope -- ``docs/plans/`` and
+    ``docs/specs/``. The execution index passes a wider set that also
+    includes ``docs/feature-tracking/``; the two indexes have different
+    corpora, and the parameter is how they say so without one changing
+    the other. System directories and excluded file names are skipped.
 
     ``tracked`` narrows the walk to the documents git tracks. ``None``
     means "no filter", which is the default: the other plan index
     deliberately matches the *filesystem*, untracked files included, and
     narrowing it here would break that index.
     """
-    for name in ("plans", "specs"):
+    for name in dirs:
         plan_dir = repo_root / "docs" / name
         if not plan_dir.is_dir():
             continue
@@ -869,6 +878,7 @@ def discover_records(
     *,
     tracked_only: bool = False,
     keep_unmapped_status: bool = False,
+    corpus_dirs: Sequence[str] | None = None,
 ) -> list[PlanRecord]:
     """Walk ``docs/plans/`` and ``docs/specs/`` under ``repo_root``,
     parse frontmatter, return records.
@@ -924,6 +934,14 @@ def discover_records(
     -- so an unmappable status becomes a loud failure there instead of a
     silently smaller ranking here.
 
+    **``corpus_dirs``** names the directories under ``docs/`` to walk.
+    The default is this index's own scope -- ``docs/plans/`` and
+    ``docs/specs/``. The execution index passes a wider set that also
+    includes ``docs/feature-tracking/``, and the git pathspec follows
+    the walk: ``docs/<name>`` for each directory. The two indexes have
+    different corpora, and this parameter is how they say so without
+    either changing the other.
+
     When git cannot answer -- the directory is not inside a repository,
     or git is missing -- the corpus is empty and the reason is logged.
     It is not silently the unfiltered walk: a corpus that quietly
@@ -950,6 +968,57 @@ def discover_records(
     if not repo_root.is_dir():
         return []
 
+    records, _tracked_ok = _discover_records(
+        repo_root,
+        tracked_only=tracked_only,
+        keep_unmapped_status=keep_unmapped_status,
+        corpus_dirs=corpus_dirs,
+    )
+    return records
+
+
+def discover_records_with_state(
+    repo_root: Path,
+    *,
+    tracked_only: bool = False,
+    keep_unmapped_status: bool = False,
+    corpus_dirs: Sequence[str] | None = None,
+) -> tuple[list[PlanRecord], bool]:
+    """The corpus records, and whether git could answer the question.
+
+    **One fork, one answer.** The walk needs git's list of tracked files,
+    and a caller that wants to know *why* the corpus is empty needs to
+    know whether git answered. Asking git twice lets the two answers
+    disagree: the walk's fork can fail while a second fork succeeds, and
+    the caller then concludes "the corpus is genuinely empty" for a
+    repository that holds thirty-eight open plans.
+
+    So the fork happens once, and its answer comes back with the
+    records. ``tracked_ok`` is ``False`` only when the tracked filter
+    was requested and git could not answer it.
+    """
+    repo_root = Path(repo_root).resolve()
+    if not repo_root.is_dir():
+        # There is no repository here at all, which is a different
+        # question from "git could not answer". The caller decides that
+        # state before it gets here.
+        return [], True
+    return _discover_records(
+        repo_root,
+        tracked_only=tracked_only,
+        keep_unmapped_status=keep_unmapped_status,
+        corpus_dirs=corpus_dirs,
+    )
+
+
+def _discover_records(
+    repo_root: Path,
+    *,
+    tracked_only: bool,
+    keep_unmapped_status: bool,
+    corpus_dirs: Sequence[str] | None,
+) -> tuple[list[PlanRecord], bool]:
+    """The walk itself. Returns the records and whether git answered."""
     accepted_statuses = frozenset({"draft", "active", "partial", "shipped", "complete"})
 
     # ONE fork for every blob SHA in the tree, and ONE for the remote URL.
@@ -957,9 +1026,13 @@ def discover_records(
     blob_shas = _git_blob_shas(repo_root)
     default_repo = _DefaultRepoResolver(repo_root)
 
+    dirs = tuple(corpus_dirs) if corpus_dirs is not None else _DEFAULT_CORPUS_DIRS
+    pathspecs = tuple(f"docs/{name}" for name in dirs)
+
     tracked: frozenset[str] | None = None
+    tracked_ok = True
     if tracked_only:
-        tracked_paths = _git_tracked_paths(repo_root, _CORPUS_PATHSPECS)
+        tracked_paths = _git_tracked_paths(repo_root, pathspecs)
         if tracked_paths is None:
             _logger.error(
                 "git could not list the tracked corpus files under %s; "
@@ -967,11 +1040,12 @@ def discover_records(
                 repo_root,
             )
             tracked = frozenset()
+            tracked_ok = False
         else:
             tracked = tracked_paths
 
     records: list[PlanRecord] = []
-    for md in _iter_plan_documents(repo_root, tracked=tracked):
+    for md in _iter_plan_documents(repo_root, tracked=tracked, dirs=dirs):
         record = _build_record(
             md,
             repo_root,
@@ -982,7 +1056,7 @@ def discover_records(
         )
         if record is not None:
             records.append(record)
-    return records
+    return records, tracked_ok
 
 
 def _write_error_log(errors: list[Any]) -> None:

@@ -14,7 +14,8 @@ directly.
 from __future__ import annotations
 
 import inspect
-from typing import Any, TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -38,6 +39,7 @@ TOOL_NAMES = (
     "mahavishnu_plan_search",
     "mahavishnu_plan_vitals",
     "mahavishnu_plan_rebuild_status",
+    "mahavishnu_plan_execution",
 )
 
 
@@ -135,11 +137,11 @@ class TestRegisterPlanTools:
         assert result is None
 
     def test_decorators_callable(self) -> None:
-        """All five tools are registered under their spec names."""
+        """Every tool in ``TOOL_NAMES`` is registered under its spec name."""
         mcp = FakeMCP()
         register_plan_tools(mcp, store_provider=plan_tools_default_store_provider)
 
-        assert len(mcp.tools) == 5
+        assert len(mcp.tools) == len(TOOL_NAMES)
         for name in TOOL_NAMES:
             assert name in mcp.tools
             assert inspect.iscoroutinefunction(mcp.tools[name])
@@ -194,7 +196,9 @@ class TestPlanListTool:
         await store.upsert(_sample_record())
 
         matched = await tools["mahavishnu_plan_list"](topic="routing", user_id="alice")
-        unmatched = await tools["mahavishnu_plan_list"](topic="unrelated", user_id="alice")
+        unmatched = await tools["mahavishnu_plan_list"](
+            topic="unrelated", user_id="alice"
+        )
 
         assert matched["total"] == 1
         assert unmatched["total"] == 0
@@ -265,7 +269,10 @@ class TestPlanSearchTool:
     ) -> None:
         await store.upsert(_sample_record())
 
-        assert await tools["mahavishnu_plan_search"](query="zzzz-nomatch", user_id="alice") == []
+        assert (
+            await tools["mahavishnu_plan_search"](query="zzzz-nomatch", user_id="alice")
+            == []
+        )
 
 
 class TestPlanVitalsTool:
@@ -302,6 +309,51 @@ class TestPlanRebuildStatusTool:
         assert result["recent_errors"] == []
         assert result["stale"] is True
         assert result.get("last_rebuild_ms") is None
+
+
+class TestTheCorpusWalkTimeout:
+    """A walk that exceeds its bound is a failure, not an empty ranking.
+
+    The bound is what keeps a hung ``git`` from hanging the MCP server
+    for ever. Without it, the server's event loop is stuck for as long
+    as git is; with it, the answer is the same state a failed walk
+    gives -- so a timed-out walk and an empty corpus do not look alike.
+    """
+
+    async def test_a_walk_that_exceeds_the_bound_reports_an_unreadable_corpus(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.mcp.tools import plan_tools
+
+        # A bound of zero expires before the walk can finish, whatever
+        # the corpus holds.
+        monkeypatch.setattr(plan_tools, "CORPUS_WALK_TIMEOUT_SECONDS", 0)
+
+        result = await plan_tools._rank_off_loop(
+            Path(__file__).resolve().parents[3],
+            limit=5,
+            bundle=None,
+            needs=None,
+            status=None,
+        )
+
+        assert result.corpus.available is False
+        assert result.corpus.reason == "git could not list the tracked corpus"
+        assert result.ranked == ()
+
+    async def test_a_walk_that_fits_the_bound_answers_normally(self) -> None:
+        from mahavishnu.mcp.tools import plan_tools
+
+        result = await plan_tools._rank_off_loop(
+            Path(__file__).resolve().parents[3],
+            limit=5,
+            bundle=None,
+            needs=None,
+            status=None,
+        )
+
+        assert result.corpus.available is True
+        assert result.ranked
 
 
 class TestAuthEnvelope:

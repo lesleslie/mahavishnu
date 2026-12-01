@@ -3,12 +3,12 @@
 Source-inspection test: the ``@require_mcp_auth`` decorator cannot be
 observed at runtime once FastMCP has wrapped the tool, so this module
 asserts the invariant statically. If someone removes the decorator from
-one of the five tools, this test fails.
+one of the tools, this test fails.
 
 Two independent checks:
 
-1. Raw source counts (the brief's contract) — five tool definitions and at
-   least five ``@require_mcp_auth`` applications.
+1. Raw source counts (the brief's contract) — one definition per tool in
+   ``TOOL_NAMES``, and at least as many ``@require_mcp_auth`` applications.
 2. An AST walk pairing each ``plan_*`` tool with both its ``@mcp.tool``
    registration and a ``@require_mcp_auth(required_permission=
    Permission.READ_PLAN_INDEX)`` decorator. Counting alone would pass if a
@@ -31,6 +31,7 @@ TOOL_NAMES = (
     "mahavishnu_plan_search",
     "mahavishnu_plan_vitals",
     "mahavishnu_plan_rebuild_status",
+    "mahavishnu_plan_execution",
 )
 
 
@@ -59,15 +60,15 @@ def _decorator_names(node: ast.AsyncFunctionDef) -> list[str]:
 
 
 class TestAuthGate:
-    def test_all_five_tools_have_require_mcp_auth_decorator(self) -> None:
-        """Raw source contract: five tools, at least five decorator applications."""
+    def test_every_tool_has_require_mcp_auth_decorator(self) -> None:
+        """Raw source contract: one definition per tool, one gate per tool."""
         source = _module_source()
 
         for name in TOOL_NAMES:
             assert source.count(f"async def {name}") == 1, (
                 f"{name} not defined exactly once"
             )
-        assert source.count("@require_mcp_auth") >= 5
+        assert source.count("@require_mcp_auth") >= len(TOOL_NAMES)
 
     def test_every_tool_function_is_discovered(self) -> None:
         assert set(_tool_functions()) == set(TOOL_NAMES)

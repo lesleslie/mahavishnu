@@ -272,11 +272,35 @@ class TestTrackedOnlyCorpus:
         The scope table is what the document tells the reader it covers;
         the walk is what actually covers it. If they drift, the document
         describes a corpus that was never read.
-        """
-        from mahavishnu.plan_execution_index.scope import CORPUS_DIRECTORIES
 
-        stated = {directory.rstrip("/") for directory in CORPUS_DIRECTORIES}
-        assert stated == set(_CORPUS_PATHSPECS)
+        The two indexes have different corpora and each says so: the
+        plan index's walk is ``docs/plans/`` and ``docs/specs/``, and the
+        execution index's is those two plus the feature-tracking store.
+        So the correspondence is checked *per corpus* -- the plan
+        index's default against the plan index's pathspec, and the
+        execution index's declaration against the pathspec its walk
+        derives.
+        """
+        from mahavishnu.plan_execution_index.scope import (
+            CORPUS_DIR_NAMES,
+            corpus_directory_labels,
+        )
+
+        # The plan index's own corpus is unchanged.
+        assert set(_CORPUS_PATHSPECS) == {"docs/plans", "docs/specs"}
+
+        # The execution index's declaration is the bare names, and the
+        # disclosure spelling is derived from it -- one declaration, two
+        # spellings.
+        assert CORPUS_DIR_NAMES == ("plans", "specs", "feature-tracking")
+        assert corpus_directory_labels() == (
+            "docs/plans/",
+            "docs/specs/",
+            "docs/feature-tracking/",
+        )
+        assert corpus_directory_labels() == tuple(
+            f"docs/{name}/" for name in CORPUS_DIR_NAMES
+        )
 
 
 class TestUnmappedStatusCarry:

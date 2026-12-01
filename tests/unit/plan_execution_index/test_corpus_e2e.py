@@ -8,8 +8,7 @@ every input you invent and still be wrong on the corpus:
 - a document the corpus feed skips is a plan nobody is told about;
 - a literal ``[]`` in a ``blocks_on`` key is a blocker every plan
   shares, and it merges unrelated work into one execution unit;
-- a plan with no ``requirements:`` key has to still get somewhere to
-  run;
+- a plan with no ``requirements:`` key has to still say what it needs;
 - and the index must never list itself.
 
 The snapshot is a **copy** of the real ``docs/`` tree, so the tests can
@@ -37,39 +36,41 @@ from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import build_index
 from mahavishnu.plan_execution_index.render import render_markdown
 from mahavishnu.plan_execution_index.scope import (
+    CORPUS_DIR_NAMES,
     ScopeDecision,
     is_in_scope,
     summarize_scope,
 )
 from mahavishnu.plan_execution_index.surfaces import (
-    SurfaceCatalog,
-    build_surface_catalog,
+    ExecutionSurface,
+    recommend_requirement,
 )
 from mahavishnu.plan_index.cron_core import discover_records
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
 
-#: The stores the corpus lives in. The snapshot copies these.
-_STORES = ("docs/plans", "docs/specs")
-
-_CATALOG = SurfaceCatalog(
-    pools=("local",),
-    engines=("prefect",),
-    skills=("jot-read",),
-    agents=(),
-    tools=(),
-)
+#: The stores the corpus lives in. The snapshot copies these. The
+#: execution index reads three stores; the feature-tracking store is
+#: in the corpus, so it is in the snapshot.
+_STORES = ("docs/plans", "docs/specs", "docs/feature-tracking")
 
 
 @pytest.fixture(scope="module")
 def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of the real corpus, in a temporary directory.
+    """A copy of the real corpus, in a temporary git repository.
 
     The archives are left out: they are excluded from the corpus anyway,
     and this repository's ``docs/plans/.archive`` has nested 105 levels
     deep -- deep enough that copying it hits the filesystem's own path
     limit.
+
+    **It is a git repository on purpose.** The generator's corpus is what
+    git tracks, so a plain directory copy is not a corpus the generator
+    can read at all -- it answers "the corpus could not be read", which
+    is a different question from "the document is stale". A test that
+    means to prove the gate notices a growing corpus has to give it a
+    corpus it can read.
     """
     root = tmp_path_factory.mktemp("corpus")
     for store in _STORES:
@@ -80,6 +81,10 @@ def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 root / store,
                 ignore=shutil.ignore_patterns(".archive"),
             )
+    subprocess.run(
+        ["git", "init", "--quiet"], cwd=root, check=True, capture_output=True
+    )
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
     return root
 
 
@@ -175,7 +180,7 @@ class TestCorpusPipeline:
         """
         records = _records(snapshot)
         facts = _facts(records)
-        index = build_index(facts, catalog=_CATALOG, corpus=_corpus(records))
+        index = build_index(facts, corpus=_corpus(records))
         rendered = render_markdown(index)
         assert rendered.startswith("---\n")
 
@@ -197,6 +202,12 @@ class TestCorpusPipeline:
 
         grown = _facts(_records(snapshot))
         assert len(grown) == len(facts) + 1, "the corpus did not grow"
+
+        # The corpus is what git tracks, so the new document has to be
+        # tracked before the generator can see it grow.
+        subprocess.run(
+            ["git", "add", "-A"], cwd=snapshot, check=True, capture_output=True
+        )
 
         # The tracked document, rendered from the corpus as it was, is
         # now stale.
@@ -220,10 +231,10 @@ class TestCorpusPipeline:
         assert result.returncode == 1, result.stdout + result.stderr
         assert "stale" in (result.stdout + result.stderr).lower()
 
-    def test_plans_without_requirements_get_an_explicit_reason(
+    def test_plans_without_requirements_get_an_explicit_need(
         self, snapshot: Path
     ) -> None:
-        """A plan with no requirements still needs somewhere to run.
+        """A plan with no requirements still says what it needs.
 
         It is still in scope -- it is a plan -- and it must not crash the
         builder or fall through with no explanation.
@@ -240,7 +251,6 @@ class TestCorpusPipeline:
         facts = _facts(records)
         index = build_index(
             facts,
-            catalog=_CATALOG,
             corpus=_corpus(records),
         )
         by_path = {plan.path: plan for plan in index.plans}
@@ -248,15 +258,17 @@ class TestCorpusPipeline:
             plan = by_path.get(str(record["path"]))
             assert plan is not None, f"{record['path']} got no recommendation"
             assert plan.execution_surface is not None
+            assert plan.needs.strip()
 
-        # The reason the surface gives is explicit about the absence.
-        from mahavishnu.plan_execution_index.surfaces import recommend_surface
-
+        # The need the rule gives is explicit about the absence.
         for fact in facts:
             if fact.requirements:
                 continue
-            recommendation = recommend_surface(fact, _CATALOG)
-            assert "no declared requirements" in recommendation.reason
+            requirement = recommend_requirement(fact)
+            assert requirement.surface.value == "analysis"
+            assert requirement.needs == (
+                "analysis or decomposition before implementation"
+            )
 
     def test_rendered_index_is_self_consistent_and_reproducible(
         self, snapshot: Path
@@ -267,20 +279,14 @@ class TestCorpusPipeline:
         corpus = _corpus(records)
 
         first = render_markdown(
-            build_index(
-                facts, catalog=_CATALOG, corpus=corpus, generated_at="2026-01-01"
-            )
+            build_index(facts, corpus=corpus, generated_at="2026-01-01")
         )
         second = render_markdown(
-            build_index(
-                facts, catalog=_CATALOG, corpus=corpus, generated_at="2026-01-01"
-            )
+            build_index(facts, corpus=corpus, generated_at="2026-01-01")
         )
         assert first == second
 
-        index = build_index(
-            facts, catalog=_CATALOG, corpus=corpus, generated_at="2026-01-01"
-        )
+        index = build_index(facts, corpus=corpus, generated_at="2026-01-01")
         assert [plan.recommended_order for plan in index.plans] == list(
             range(1, len(index.plans) + 1)
         )
@@ -301,7 +307,6 @@ class TestCorpusPipeline:
         rendered = render_markdown(
             build_index(
                 facts,
-                catalog=_CATALOG,
                 corpus=_corpus(records),
                 generated_at="2026-01-01",
             )
@@ -323,7 +328,6 @@ class TestCorpusPipeline:
         rendered = render_markdown(
             build_index(
                 facts,
-                catalog=_CATALOG,
                 corpus=_corpus(records),
                 generated_at="2026-01-01",
             ),
@@ -333,9 +337,7 @@ class TestCorpusPipeline:
         assert f"Excluded from the ranking: {scope.excluded}" in rendered
         assert "Scope: docs/plans/" in rendered
 
-    def test_no_row_claims_a_blocker_probability(
-        self, snapshot: Path
-    ) -> None:
+    def test_no_row_claims_a_blocker_probability(self, snapshot: Path) -> None:
         """The constant was not a measurement.
 
         The engine was given no predictions, so "Blocker probability:
@@ -347,7 +349,6 @@ class TestCorpusPipeline:
         rendered = render_markdown(
             build_index(
                 facts,
-                catalog=_CATALOG,
                 corpus=_corpus(records),
                 generated_at="2026-01-01",
             )
@@ -367,7 +368,6 @@ class TestCorpusPipeline:
         facts = _facts(records)
         index = build_index(
             facts,
-            catalog=_CATALOG,
             corpus=_corpus(records),
             generated_at="2026-01-01",
         )
@@ -377,25 +377,118 @@ class TestCorpusPipeline:
             assert plan.confidence < 1.0
             assert "blocked by" in plan.reason
 
-    def test_every_row_carries_a_detail_or_says_why_it_has_none(
-        self, snapshot: Path
-    ) -> None:
+    def test_every_row_carries_a_surface_and_a_need(self, snapshot: Path) -> None:
+        """No row is half an answer.
+
+        The old index carried a "detail" cell that named a registry
+        entry, and a third of the rows were blank because no entry
+        matched the plan's topic. Every row now carries the kind of
+        work it is and what it needs, and neither is ever blank.
+        """
         records = _records(snapshot)
         facts = _facts(records)
         index = build_index(
             facts,
-            catalog=_CATALOG,
             corpus=_corpus(records),
             generated_at="2026-01-01",
         )
+        surfaces = {member.value for member in ExecutionSurface}
         for plan in index.plans:
-            assert plan.surface_detail or plan.surface_reason, (
-                f"{plan.path} carries neither a surface entry nor a reason"
+            assert plan.execution_surface in surfaces, f"{plan.path} carries no surface"
+            assert plan.needs.strip(), f"{plan.path} carries no need"
+
+
+class TestTheDocumentNeedsNoRegistry:
+    """The index is a pure function of the corpus and the rules.
+
+    It used to read the pool registry, the skills directory and the MCP
+    tool registry at render time, and match the plan's ``topic:``
+    against them by substring. That never worked -- a workstream slug
+    is not a surface name -- and it made the tracked document depend
+    on which registries happened to be live.
+    """
+
+    def test_the_render_path_reads_no_registry(self, snapshot: Path) -> None:
+        """Nothing in the render path imports a live registry.
+
+        The pool registry, the skills directory and the MCP tool
+        registry used to be read at render time. They are gone from the
+        render path, so the tracked document no longer depends on which
+        registries happen to be live.
+        """
+        import ast
+
+        package = REPO_ROOT / "mahavishnu" / "plan_execution_index"
+        # The whole ``pools`` package, not one module of it: the rule is
+        # "the render path reads no live registry", and a registry can
+        # live in any module of the package.
+        forbidden = ("tool_versions", "pools", "skills", "registry")
+        for module in ("surfaces.py", "index.py", "render.py", "ranking.py"):
+            tree = ast.parse((package / module).read_text(encoding="utf-8"))
+            imported: list[str] = []
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    imported.append(node.module)
+                elif isinstance(node, ast.Import):
+                    imported.extend(alias.name for alias in node.names)
+            for name in imported:
+                assert not any(bad in name for bad in forbidden), (
+                    f"{module} imports {name}"
+                )
+
+
+class TestTheCorpusAccountsForEveryDocument:
+    """Every document the walk read is ranked, excluded with a reason, or
+    needing evidence -- and the three counts sum to the total.
+
+    A document that vanishes leaves no trace: the ranking is smaller and
+    nothing says so. The scope layer's own invariant is what makes that
+    visible, so it is asserted over the real corpus rather than a
+    fixture that cannot drift.
+    """
+
+    def test_the_three_counts_sum_to_the_total(self, snapshot: Path) -> None:
+        records = [
+            asdict(record)
+            for record in discover_records(
+                snapshot,
+                keep_unmapped_status=True,
+                corpus_dirs=CORPUS_DIR_NAMES,
             )
+        ]
+        summary = summarize_scope(records)
+        assert summary.included + summary.excluded + summary.needs_evidence == (
+            summary.total
+        )
 
+    def test_the_breakdown_counts_sum_to_the_excluded(self, snapshot: Path) -> None:
+        """The breakdown is the excluded documents, by reason.
 
-class TestTheLiveCatalog:
-    def test_the_live_catalog_can_be_read(self) -> None:
-        """The catalog is read from the live registries, not a list."""
-        catalog = build_surface_catalog()
-        assert isinstance(catalog, SurfaceCatalog)
+        ``by_reason`` carries the *exclusion* reasons only -- the
+        included and the needs-evidence buckets are counted separately
+        and reported on their own lines. So the breakdown sums to
+        ``excluded``, not to ``total``.
+        """
+        records = [
+            asdict(record)
+            for record in discover_records(
+                snapshot,
+                keep_unmapped_status=True,
+                corpus_dirs=CORPUS_DIR_NAMES,
+            )
+        ]
+        summary = summarize_scope(records)
+        assert sum(count for _, count in summary.by_reason) == summary.excluded
+
+    def test_the_feature_store_is_really_in_the_corpus(self, snapshot: Path) -> None:
+        """The widening is not a claim -- the store is walked."""
+        records = [
+            asdict(record)
+            for record in discover_records(
+                snapshot,
+                keep_unmapped_status=True,
+                corpus_dirs=CORPUS_DIR_NAMES,
+            )
+        ]
+        stores = {str(record.get("path", "")).split("/")[1] for record in records}
+        assert "feature-tracking" in stores
