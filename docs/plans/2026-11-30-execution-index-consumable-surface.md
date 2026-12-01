@@ -1298,9 +1298,13 @@ trusted tree's generator then equals the candidate's.
 `Ranked plans: 3 (of 45 in the corpus)`; and the tool payload carries
 `surface`, `needs` and `confidence: 1.0`.
 
-**Not yet true: the running MCP server serves the tool.** The live
-process was started on 2026-11-29, before this change, so it needs a
-restart before `mcp__mahavishnu__mahavishnu_plan_execution` answers.
+**The running MCP server serves the tool** after a restart: the launchd
+job was restarted on 2026-12-01, and the live server advertises **181**
+tools — the new one among them. Its auth gate is fail-closed, so it
+answers only for a principal carrying `read_plan_index`. Of the
+built-in roles, `admin` is the only one that carries it (`developer` and
+`viewer` do not), so reaching the tool over MCP means calling as an
+admin-role principal. The CLI entry point has no such gate.
 
 ### Deviations from this plan
 

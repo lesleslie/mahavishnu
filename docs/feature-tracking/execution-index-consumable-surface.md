@@ -85,9 +85,14 @@ tool.
 
 ## Next action
 
-Operator: restart the MCP server so the running fleet serves
-`mahavishnu_plan_execution`, then decide whether the fleet should read
-the ranking through the MCP tool or the tracked document, and adopt it.
+The MCP server has been restarted, and the live server advertises the
+new tool.
+
+Operator: decide whether the fleet should read the ranking through the
+MCP tool or the tracked document, and adopt it. Note that the MCP entry
+point's gate is fail-closed — of the built-in roles only `admin`
+carries `read_plan_index`, so an MCP caller needs an admin-role
+principal. The CLI entry point needs no credential.
 
 ## Related
 
