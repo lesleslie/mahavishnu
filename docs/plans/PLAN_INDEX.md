@@ -318,7 +318,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-01-technical-precision-metric.md`](2026-12-01-technical-precision-metric.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Technical Precision — The Mechanical Half Of Accuracy |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-01 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  | `content-ingestion` | Content Quality RELEVANCE Metric |
-| [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `active` | `implementation` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
+| [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `complete` | `implementation` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `active` | `implementation` |  | `pool-routing` | Size-Aware Pool Selector |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
@@ -603,9 +603,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 78 | 4 | 2 | 27 | **115** |
-| `implementation` | 6 | 22 | 6 | 6 | 36 | **76** |
+| `implementation` | 6 | 21 | 6 | 6 | 37 | **76** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **100** | **11** | **8** | **125** | **254** |
+| **Total** | **10** | **99** | **11** | **8** | **126** | **254** |
