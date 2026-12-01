@@ -224,6 +224,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md`](../../docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `built` | `canonical` |  | `—` | Feature: corpus-candidate-harvest |
 | [`docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md`](../../docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: ingestion-quality-scoring |
 | [`docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md`](../../docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `adopted` | `canonical` |  | `—` | Feature: least-loaded-inflight-selector |
 | [`docs/feature-tracking/2026-12-01-relevance-copular-density.md`](../../docs/feature-tracking/2026-12-01-relevance-copular-density.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: relevance-copular-density |
@@ -598,7 +599,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (163 entries)
+### `plan` (164 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
