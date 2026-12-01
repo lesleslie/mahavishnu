@@ -26,12 +26,25 @@ Ingest web content, blogs, and books into the knowledge ecosystem.
   direction and not a calibration — see
   [`data/ml/CORPUS_STATE.md`](../../data/ml/CORPUS_STATE.md)
 
+### Quality Drift
+
+An ingestion run scores every document it ingests, so it knows the
+distribution of what it brought in. `mahavishnu ingest batch` reports
+that distribution — the number of documents scored, their mean score,
+the variance and the range — and `ContentIngester.get_quality_drift()`
+returns the same figures to a caller that wants them in code.
+
+Pass a baseline and the run says whether the distribution has moved
+away from it: the mean dropping more than 0.10, or the variance
+exceeding 1.5x the baseline, is reported as drift.
+
 ### Usage
 
 ```bash
 mahavishnu ingest url "https://example.com"
 mahavishnu ingest file ~/Documents/book.pdf
 mahavishnu ingest batch urls.txt
+mahavishnu ingest batch urls.txt --baseline-mean 0.7
 mahavishnu ingest stats
 ```
 

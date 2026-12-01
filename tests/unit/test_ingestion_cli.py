@@ -115,6 +115,16 @@ def _mock_ingester(result_dict: dict | None = None) -> MagicMock:
     ingester.batch_ingest_urls = AsyncMock(
         return_value=[result_dict or _ingest_result()]
     )
+    # The quality drift the batch command reports.
+    ingester.get_quality_drift = MagicMock(
+        return_value={
+            "count": 1,
+            "mean": 0.5,
+            "variance": 0.0,
+            "min": 0.5,
+            "max": 0.5,
+        }
+    )
     ingester.initialize = AsyncMock()
     # Stats attributes used by the ``stats`` command body.
     ingester._output_dir = Path("/tmp/ingested")
@@ -383,6 +393,77 @@ class TestIngestBatch:
         assert result.exit_code == 1
         assert "Failed: 1" in result.output
         assert "Failed URLs" in result.output
+
+    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    def test_batch_reports_the_quality_drift(self, mock_factory, tmp_path):
+        """The summary says how the quality of the batch moved.
+
+        The ingester scores every document it ingests, so the batch
+        knows the distribution of what it brought in.
+        """
+        urls_file = tmp_path / "urls.txt"
+        urls_file.write_text("https://a.test\nhttps://b.test\n", encoding="utf-8")
+
+        ingester = _mock_ingester()
+        ingester.batch_ingest_urls = AsyncMock(
+            return_value=[_ingest_result(success=True), _ingest_result(success=True)]
+        )
+        ingester.get_quality_drift = MagicMock(
+            return_value={
+                "count": 2,
+                "mean": 0.72,
+                "variance": 0.01,
+                "min": 0.6,
+                "max": 0.8,
+            }
+        )
+        mock_factory.return_value = ingester
+
+        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(app, ["ingest", "batch", str(urls_file)])
+
+        assert result.exit_code == 0
+        assert "Quality drift" in result.output
+        assert "Documents: 2" in result.output
+        assert "Mean: 0.720" in result.output
+
+    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    def test_batch_reports_drift_against_a_baseline(self, mock_factory, tmp_path):
+        """A baseline turns the drift into a verdict the operator sees."""
+        urls_file = tmp_path / "urls.txt"
+        urls_file.write_text("https://a.test\nhttps://b.test\n", encoding="utf-8")
+
+        ingester = _mock_ingester()
+        ingester.batch_ingest_urls = AsyncMock(
+            return_value=[_ingest_result(success=True), _ingest_result(success=True)]
+        )
+        ingester.get_quality_drift = MagicMock(
+            return_value={
+                "drift_detected": True,
+                "alerts": ["Mean dropped 0.280 from baseline 1.000"],
+                "current_stats": {
+                    "count": 2,
+                    "mean": 0.72,
+                    "variance": 0.01,
+                    "min": 0.6,
+                    "max": 0.8,
+                },
+                "baseline_mean": 1.0,
+                "baseline_variance": 0.01,
+            }
+        )
+        mock_factory.return_value = ingester
+
+        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(
+                app, ["ingest", "batch", str(urls_file), "--baseline-mean", "1.0"]
+            )
+
+        assert result.exit_code == 0
+        assert "Drift detected" in result.output
+        assert "Mean dropped 0.280 from baseline 1.000" in result.output
 
 
 # ---------------------------------------------------------------------------

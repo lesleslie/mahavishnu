@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2 as httpx
 import pytest
+from structlog.testing import capture_logs
 
 from mahavishnu.ingesters.content_ingester import (
     BLOCKED_HOSTNAMES,
@@ -2411,3 +2412,115 @@ class TestQualityScoringWiring:
         assert result.success is True
         assert result.metadata["quality"]["score"] == 0.05
         assert result.metadata["quality"]["issues"]
+
+
+class TestQualityDrift:
+    """The ingester reports how the quality of what it ingested has moved.
+
+    The scorer keeps a history of every document it scored, and the
+    ingester holds one scorer for its whole run — so the history covers
+    the whole batch, not one document. That history is what the drift
+    statistics are computed from, which makes the batch the natural
+    place to read them.
+    """
+
+    #: A paragraph that asserts things about its nouns, so the relevance
+    #: metric has something to measure.
+    TEXT = (
+        "The cache provides a key for every rendered page. The lookup "
+        "returns a stored entry when the map holds one. The eviction "
+        "policy drops the oldest entry once the map exceeds its capacity "
+        "limit. The route request carries an estimate of the task "
+        "duration, and the selector uses that estimate to choose a pool."
+    )
+
+    def _prepared(self, tmp_path: Path) -> ContentIngester:
+        """An ingester with every outbound call stubbed out."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
+
+        response_data = _make_web_reader_response(text=self.TEXT, title="Cache")
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, response_data
+        )
+        ingester._akosha_client.post.return_value = _make_mcp_response(200)
+        ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
+        ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
+        ingester._embedding_service = mock_service
+        return ingester
+
+    async def _ingest(self, ingester: ContentIngester, url: str) -> None:
+        """Ingest one document through the prepared ingester."""
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            await ingester.ingest_url(url)
+
+    @pytest.mark.asyncio
+    async def test_the_drift_covers_every_document_the_ingester_scored(
+        self, tmp_path: Path
+    ):
+        """The statistics count every document this run scored."""
+        ingester = self._prepared(tmp_path)
+
+        await self._ingest(ingester, "https://example.com/a")
+        await self._ingest(ingester, "https://example.com/b")
+
+        drift = ingester.get_quality_drift()
+
+        assert drift["count"] == 2
+        assert 0.0 <= drift["mean"] <= 1.0
+
+    @pytest.mark.asyncio
+    async def test_the_drift_against_a_baseline_reports_a_drop(self, tmp_path: Path):
+        """A baseline turns the statistics into a verdict."""
+        ingester = self._prepared(tmp_path)
+
+        await self._ingest(ingester, "https://example.com/a")
+
+        stats = ingester.get_quality_drift()
+        verdict = ingester.get_quality_drift(baseline_mean=1.0, baseline_variance=0.0)
+
+        assert verdict["current_stats"]["count"] == 1
+        # A baseline of 1.0 is unreachable, so the mean must have dropped
+        # by more than the scorer's 0.10 threshold.
+        assert verdict["drift_detected"] is True
+        assert verdict["alerts"]
+        assert verdict["baseline_mean"] == 1.0
+        assert stats["count"] == verdict["current_stats"]["count"]
+
+    @pytest.mark.asyncio
+    async def test_a_batch_reports_the_drift_it_produced(self, tmp_path: Path):
+        """The batch says how the quality of what it ingested moved."""
+        ingester = self._prepared(tmp_path)
+
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            with capture_logs() as logs:
+                results = await ingester.batch_ingest_urls(
+                    ["https://example.com/a", "https://example.com/b"]
+                )
+
+        assert len(results) == 2
+
+        drift_events = [
+            entry for entry in logs if entry.get("event") == "batch_ingest_quality_drift"
+        ]
+        assert drift_events, "the batch must report the drift it produced"
+        assert drift_events[0]["documents"] == 2

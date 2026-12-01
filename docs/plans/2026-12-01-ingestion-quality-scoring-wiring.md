@@ -13,6 +13,8 @@ requirements:
     title: "Quality scoring never stops content being ingested"
   - id: REQ-INGESTQ-003
     title: "No content is rejected on the strength of its quality score"
+  - id: REQ-INGESTQ-004
+    title: "An ingestion run reports how the quality of what it ingested has moved"
 ---
 
 # Score Content On Ingestion, And Reject Nothing
@@ -83,6 +85,10 @@ Read from source on 2026-12-01.
   dependency, or any scoring failure, leaves ingestion untouched.
 - **REQ-INGESTQ-003** — no content is rejected, held, or delayed on the
   strength of its score.
+- **REQ-INGESTQ-004** — the run reports the drift of the scores it
+  produced: the distribution of what it ingested, and, against a
+  baseline the operator supplies, whether that distribution has
+  moved.
 
 ## 5. Implementation Phases
 
@@ -158,6 +164,45 @@ in the code.
 - **Observability added**: none; documentation-only.
 - **Fulfils**: REQ-INGESTQ-001
 
+### Phase 3: The run reports its own drift
+
+**Goal:** an ingestion run says how the quality of what it brought in
+has moved, and says so where an operator sees it.
+
+**Tasks:**
+
+1. Write the failing tests: the drift statistics count every document
+   the run scored; a baseline turns them into a verdict; the batch logs
+   the drift it produced; the CLI prints the distribution and, against
+   a baseline, the drift verdict.
+2. Add `ContentIngester.get_quality_drift(baseline_mean, baseline_variance)`,
+   delegating to the scorer's `get_drift_stats` and `check_drift`.
+3. Report the drift from `batch_ingest_urls` — one scorer covers the
+   whole run, so the statistics cover the whole batch.
+4. Print the distribution from `mahavishnu ingest batch`, with
+   `--baseline-mean` and `--baseline-variance` options for the verdict.
+
+**Exit criteria:** the new tests fail against the current code with the
+expected assertion, then pass; a mutation that reports a fixed count
+makes them fail again; the orphan audit no longer reports the scorer's
+history and drift API as having no consumer.
+
+#### Integration Contract ← REQUIRED for every deliverable in this phase
+
+- **Triggered from**: `mahavishnu ingest batch`
+  (`mahavishnu/ingestion_cli.py`), and `ContentIngester.batch_ingest_urls`.
+- **Returns to / updates**: the batch summary on the terminal, and the
+  `batch_ingest_quality_drift` structured log line.
+- **Demonstrable by**:
+  `pytest tests/unit/test_content_ingester.py::TestQualityDrift tests/unit/test_ingestion_cli.py`
+- **Rollback signal**: a batch summary with no drift section, or a
+  `batch_ingest_quality_drift` log line missing for a batch that
+  scored documents — the count in the log line is the number of
+  documents scored, so a zero there names the defect.
+- **Observability added**: the `batch_ingest_quality_drift` structured
+  log line, carrying the number of documents scored and their mean.
+- **Fulfils**: REQ-INGESTQ-004
+
 ## 6. Required Code Changes
 
 - [x] `mahavishnu/ingesters/content_ingester.py` — the scorer, the helper, both call sites
@@ -167,6 +212,10 @@ in the code.
 - [x] `docs/ingestion/CONTENT_QUALITY_EVALUATION.md` — the commands and metrics
 - [x] `docs/architecture/MEMORY_ARCHITECTURE.md` — the settings table
 - [x] `CLAUDE.md` — the scorer and the settings block
+- [x] `mahavishnu/ingesters/content_ingester.py` — `get_quality_drift`, the batch report
+- [x] `mahavishnu/ingestion_cli.py` — the drift section and the baseline options
+- [x] `tests/unit/test_content_ingester.py` — the `TestQualityDrift` class
+- [x] `tests/unit/test_ingestion_cli.py` — the batch drift tests
 
 ### 6.1 The phantom surface was larger than one command
 

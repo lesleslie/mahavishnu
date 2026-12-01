@@ -665,7 +665,7 @@ class ContentQualityScorer:
         if not self._history:
             return {"count": 0, "mean": 0.0, "variance": 0.0}
 
-        scores = [h["score"] for h in self._history]
+        scores = [h["score"] for h in self.get_history()]
         mean = sum(scores) / len(scores)
         variance = sum((s - mean) ** 2 for s in scores) / len(scores)
 

@@ -307,12 +307,17 @@ mahavishnu ingest url <url> [--chunk-size 1000] [--chunk-overlap 200]
                            [--output ingested] [--provider fastembed|openai]
 mahavishnu ingest file <path> [--chunk-size N] [--chunk-overlap N] [--provider <p>]
 mahavishnu ingest batch <urls.txt> [--parallel N] [--provider <p>]
+                           [--baseline-mean F] [--baseline-variance F]
 mahavishnu ingest stats [--provider <p>]
 ```
 
 `--provider` overrides the oneiric probe-chain auto-selection. When
 omitted, `llama_cpp -> minimax -> model2vec -> mock` is consulted
 in order.
+
+`ingest batch` scores every document it ingests and reports the
+distribution of those scores. With `--baseline-mean`, it also reports
+whether that distribution has drifted from the baseline.
 
 ## Coordination
 

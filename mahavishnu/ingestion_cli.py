@@ -77,6 +77,29 @@ def _format_result(result: dict) -> None:
         typer.secho(f"   Error: {result['error']}", fg=typer.colors.RED)
 
 
+def _print_quality_drift(drift: dict) -> None:
+    """Print the quality distribution of an ingestion run.
+
+    Args:
+        drift: The drift statistics, or the verdict against a
+            baseline. The verdict carries its statistics under
+            ``current_stats``.
+    """
+    stats = drift.get("current_stats", drift)
+    typer.secho("\n📈 Quality drift:", fg=typer.colors.BLUE)
+    typer.secho(f"   Documents: {stats.get('count', 0)}", fg=typer.colors.BLUE)
+    typer.secho(f"   Mean: {stats.get('mean', 0.0):.3f}", fg=typer.colors.BLUE)
+    typer.secho(f"   Variance: {stats.get('variance', 0.0):.4f}", fg=typer.colors.BLUE)
+    typer.secho(
+        f"   Range: {stats.get('min', 0.0):.3f} to {stats.get('max', 0.0):.3f}",
+        fg=typer.colors.BLUE,
+    )
+    if drift.get("drift_detected"):
+        typer.secho("   ⚠️  Drift detected:", fg=typer.colors.YELLOW)
+        for alert in drift.get("alerts", []):
+            typer.secho(f"     - {alert}", fg=typer.colors.YELLOW)
+
+
 @ingestion_app.command("url")
 def ingest_url(
     url: str = typer.Argument(..., help="URL to ingest"),
@@ -207,6 +230,23 @@ def ingest_batch(
             "(None) lets the oneiric probe chain auto-select."
         ),
     ),
+    baseline_mean: float | None = typer.Option(
+        None,
+        "--baseline-mean",
+        help=(
+            "Mean quality score the corpus is expected to average. "
+            "With it, the batch reports whether the quality it "
+            "ingested has drifted from that baseline."
+        ),
+    ),
+    baseline_variance: float | None = typer.Option(
+        None,
+        "--baseline-variance",
+        help=(
+            "Variance the corpus is expected to have. With a baseline "
+            "mean, a variance above 1.5x this is reported as drift."
+        ),
+    ),
 ):
     """Ingest multiple URLs from a file.
 
@@ -215,9 +255,14 @@ def ingest_batch(
 
     Embedding backend selection is automatic via the oneiric probe chain.
 
+    Every ingested document is scored, and the summary reports the
+    distribution of those scores. Pass --baseline-mean to have the
+    batch say whether that distribution has drifted.
+
     Example:
         $ mahavishnu ingest batch urls.txt
         $ mahavishnu ingest batch blogs.txt --parallel 10
+        $ mahavishnu ingest batch urls.txt --baseline-mean 0.7
     """
     # Validate file exists
     path = Path(input_file)
@@ -256,9 +301,13 @@ def ingest_batch(
                 batch_results = await ingester.batch_ingest_urls(batch)
                 results.extend(batch_results)
 
-            return results
+            drift = ingester.get_quality_drift(
+                baseline_mean=baseline_mean,
+                baseline_variance=baseline_variance,
+            )
+            return results, drift
 
-    results = run_sync(_ingest())
+    results, drift = run_sync(_ingest())
 
     # Report summary
     success_count = sum(1 for r in results if r["success"])
@@ -271,6 +320,9 @@ def ingest_batch(
         f"   Failed: {fail_count}",
         fg=typer.colors.RED if fail_count > 0 else typer.colors.GREEN,
     )
+
+    # Report the quality distribution of what was ingested.
+    _print_quality_drift(drift)
 
     # Show failed items
     if fail_count > 0:

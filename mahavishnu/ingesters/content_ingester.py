@@ -1015,6 +1015,33 @@ class ContentIngester:
                 "ebooklib not installed. Install with: uv pip install ebooklib"
             ) from None
 
+    def get_quality_drift(
+        self,
+        baseline_mean: float | None = None,
+        baseline_variance: float | None = None,
+    ) -> dict[str, Any]:
+        """The quality drift across the documents this ingester scored.
+
+        The ingester holds one scorer for its whole run, so the scorer's
+        history covers every document it ingested. With a baseline, the
+        drift is measured against it; without one, the raw statistics
+        are returned.
+
+        Args:
+            baseline_mean: The mean score the corpus is expected to
+                average. None means there is no baseline to measure
+                against.
+            baseline_variance: The variance the corpus is expected to
+                have. None means the variance is not checked.
+
+        Returns:
+            The drift statistics, or the drift verdict against a
+            baseline.
+        """
+        if baseline_mean is None:
+            return self._quality_scorer.get_drift_stats()
+        return self._quality_scorer.check_drift(baseline_mean, baseline_variance or 0.0)
+
     @observe(span_name="content_ingester.batch_ingest")
     async def batch_ingest_urls(self, urls: list[str]) -> list[IngestionResult]:
         """Ingest multiple URLs in parallel.
@@ -1055,6 +1082,15 @@ class ContentIngester:
 
         success_count = sum(1 for r in final_results if r.success)
         self._log.info("batch_ingest_complete", success=success_count, total=len(urls))
+
+        # The scorer saw every document this batch ingested, so the
+        # batch can say how the quality of what it brought in moved.
+        drift = self.get_quality_drift()
+        self._log.info(
+            "batch_ingest_quality_drift",
+            documents=drift.get("count", 0),
+            mean=drift.get("mean", 0.0),
+        )
 
         return final_results
 
