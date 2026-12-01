@@ -81,6 +81,37 @@ class TestExtractCodeBlocks:
         """The version tag does not make the block unmeasurable."""
         assert code_precision.score_technical_precision("```python3\ndef (:  #\n```") == 0.0
 
+    def test_a_longer_fence_holds_a_body_that_contains_a_fence(self) -> None:
+        """A block whose own text contains a fence needs a longer fence.
+
+        CommonMark closes a fence with a run of backticks at least as
+        long as the one that opened it, so a document that shows
+        markdown inside a code block fences it with four backticks. The
+        extractor has to read that, or it reads the rest of the block
+        as prose and the block reads as unparsable when it is not.
+        """
+        blocks = code_precision.extract_code_blocks("````python\nx = ```\ny = 2\n````")
+
+        assert len(blocks) == 1
+        assert blocks[0].language == "python"
+        assert "x = ```" in blocks[0].source
+        assert "y = 2" in blocks[0].source
+
+    def test_the_ordinary_fence_is_read_as_before(self) -> None:
+        """The common case is unchanged by the closing rule."""
+        blocks = code_precision.extract_code_blocks(VALID)
+
+        assert len(blocks) == 1
+        assert blocks[0].language == "python"
+        assert "def compute" in blocks[0].source
+
+    def test_a_three_backtick_run_does_not_close_a_four_backtick_fence(self) -> None:
+        """Only a run at least as long closes the fence."""
+        blocks = code_precision.extract_code_blocks("````python\nx = ```\nstill the body\n````")
+
+        assert len(blocks) == 1
+        assert "still the body" in blocks[0].source
+
 
 @pytest.mark.unit
 class TestScoreTechnicalPrecision:
@@ -162,6 +193,33 @@ class TestTechnicalPrecisionInTheReport:
         )
 
         assert report.score == round(expected, 3)
+
+
+@pytest.mark.unit
+class TestTheParserSetIsTheRepos:
+    """A document declares its own language, and the tag reaches the scorer.
+
+    The set of tags the scorer will act on is this repo's: a page
+    cannot widen it by naming something else, and it cannot make the
+    scorer reach a module of its choosing.
+    """
+
+    def test_a_page_declared_tag_never_reaches_the_importer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only the repo's own tags are ever imported."""
+        imported: list[str] = []
+
+        def fake_import(name: str, *args: object, **kwargs: object) -> object:
+            imported.append(name)
+            raise ImportError(name)
+
+        monkeypatch.setattr(code_precision.importlib, "import_module", fake_import)
+
+        code_precision.score_technical_precision("```os\nx = 1\n```")
+        code_precision.score_technical_precision("```pathlib\nx = 1\n```")
+
+        assert imported == []
 
 
 @pytest.mark.unit

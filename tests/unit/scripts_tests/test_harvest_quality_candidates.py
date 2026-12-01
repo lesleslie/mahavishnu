@@ -16,6 +16,8 @@ from types import ModuleType
 
 import pytest
 
+import httpx
+
 from mahavishnu.ingesters.code_precision import extract_code_blocks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -101,6 +103,29 @@ class TestTheCandidateRecord:
         )
 
         assert candidate["word_count"] == len(candidate["content"].split())
+
+    def test_the_truncation_does_not_leave_a_code_block_open(self):
+        """A document cut inside a code block keeps its markdown balanced.
+
+        The spec allows the stored content to be truncated, and a
+        truncation that lands inside a code block leaves the document
+        unbalanced: the reader sees prose where the code was, and the
+        extractor reads the rest of the document as code.
+        """
+        content = (
+            "# Doc\n\n```python\na = 1\n```\n\n```python\n" + ("b = 2\n" * 3000) + "```\n"
+        )
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title="Doc",
+            content=content,
+        )
+
+        assert len(candidate["content"]) <= HARVESTER.CONTENT_LIMIT
+        assert candidate["content"].count("```") == 2
+        assert candidate["content"].endswith("```")
 
     def test_code_blocks_are_detected_with_the_shipped_extractor(self):
         """The harvester uses the same extractor the scorer measures with."""
@@ -304,3 +329,202 @@ value = key</code></pre></div></div>
 
         blocks = extract_code_blocks(content)
         assert [block.language for block in blocks] == ["python3"]
+
+
+class _FakeResponse:
+    """One canned HTTP response."""
+
+    def __init__(self, status_code: int, text: str = "", location: str = "") -> None:
+        self.status_code = status_code
+        self.text = text
+        self.headers = {"location": location} if location else {}
+
+
+class _FakeClient:
+    """An HTTP client that answers from a table."""
+
+    def __init__(self, responses: dict[str, object]) -> None:
+        self._responses = responses
+        self.requested: list[str] = []
+
+    def get(self, url: str, **kwargs: object) -> object:
+        self.requested.append(url)
+        answer = self._responses.get(url)
+        if isinstance(answer, Exception):
+            raise answer
+        if answer is None:
+            return _FakeResponse(404)
+        return answer
+
+    def close(self) -> None:
+        """Nothing to close."""
+
+
+class TestTheFetchIsBounded:
+    """What the harvester will fetch, and what it refuses to fetch.
+
+    The seed list is a file in the repo, but a page is not: it decides
+    where its own redirects go. So every hop is checked again -- the
+    address it resolves to, and the robots.txt of the host it lands on
+    -- rather than the first URL being trusted for the whole chain.
+    """
+
+    def test_the_loopback_and_private_ranges_are_not_public(self):
+        """A page cannot point the harvester at the machine's own network."""
+        for address in (
+            "127.0.0.1",
+            "169.254.169.254",
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.0.1",
+            "::1",
+        ):
+            assert HARVESTER.is_public_address(address) is False
+
+    def test_a_public_address_is_public(self):
+        assert HARVESTER.is_public_address("93.184.216.34") is True
+
+    def test_a_url_that_is_not_http_is_refused(self):
+        """Only the two schemes a document is served over."""
+        assert HARVESTER.is_public_url("file:///etc/passwd") is False
+        assert HARVESTER.is_public_url("ftp://example.com/a") is False
+
+    def test_a_redirect_to_a_private_address_is_refused(self):
+        """The redirect is checked, not the URL that started it."""
+        client = _FakeClient(
+            {
+                "http://93.184.216.34/a": _FakeResponse(
+                    302, location="http://127.0.0.1/secret"
+                ),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+
+        assert fetcher.fetch("http://93.184.216.34/a") is None
+        assert "http://127.0.0.1/secret" not in client.requested
+
+    def test_a_redirect_is_checked_against_the_new_host_s_robots(self):
+        """The hop's own host decides, not the host the chain started on."""
+        client = _FakeClient(
+            {
+                "http://93.184.216.34/a": _FakeResponse(
+                    302, location="http://198.51.100.7/b"
+                ),
+                "https://198.51.100.7/robots.txt": _FakeResponse(
+                    200, text="User-agent: *\nDisallow: /\n"
+                ),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+
+        assert fetcher.fetch("http://93.184.216.34/a") is None
+        assert "http://198.51.100.7/b" not in client.requested
+
+    def test_a_robots_txt_that_cannot_be_read_blocks_the_fetch(self):
+        """An unreadable policy is not permission.
+
+        A harvester that treats "I could not read the rules" as "there
+        are no rules" fetches whatever it is told to.
+        """
+        client = _FakeClient(
+            {
+                "https://93.184.216.34/robots.txt": httpx.ConnectError("unreachable"),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+
+        assert fetcher.fetch("http://93.184.216.34/a") is None
+        assert "http://93.184.216.34/a" not in client.requested
+
+    def test_a_host_with_no_robots_txt_is_fetched(self):
+        """A host that publishes no rules is not a host that blocks."""
+        client = _FakeClient(
+            {
+                "https://93.184.216.34/robots.txt": _FakeResponse(404),
+                "http://93.184.216.34/a": _FakeResponse(
+                    200, text="<html><body><main><p>Hello there.</p></main></body></html>"
+                ),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+
+        fetched = fetcher.fetch("http://93.184.216.34/a")
+
+        assert fetched is not None
+        assert "Hello there." in fetched[1]
+
+    def test_a_redirect_chain_longer_than_the_limit_is_refused(self):
+        """A chain that never ends is not followed."""
+        responses = {}
+        current = "http://93.184.216.34/0"
+        for hop in range(10):
+            nxt = f"http://93.184.216.34/{hop + 1}"
+            responses[current] = _FakeResponse(302, location=nxt)
+            current = nxt
+        client = _FakeClient(responses)
+        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+
+        assert fetcher.fetch("http://93.184.216.34/0") is None
+
+
+class TestTheFenceCannotBeEscaped:
+    """A page's own text cannot break out of the fence around it.
+
+    The harvested text is markdown, and the worksheet wraps a document
+    in a fence so the annotator reads the text and not the structure.
+    A document that contains a fence would end it early, and the rest
+    of the document would be read as instructions rather than as text
+    to be judged.
+    """
+
+    HTML = (
+        '<html><head><title>Cache</title></head><body><main>'
+        '<pre><code class="language-python">x = """\n```\ny = 2\n"""\n</code></pre>'
+        "</main></body></html>"
+    )
+
+    def test_a_code_block_containing_backticks_keeps_its_own_fence(self):
+        """The fence is longer than the longest run inside the body."""
+        _, content = HARVESTER.extract_document(self.HTML, "https://example.com/a")
+
+        assert "````" in content
+        assert content.count("````") == 2
+
+    def test_the_harvested_block_is_still_one_block(self):
+        """The extractor sees one block, not two."""
+        _, content = HARVESTER.extract_document(self.HTML, "https://example.com/a")
+
+        blocks = extract_code_blocks(content)
+
+        assert len(blocks) == 1
+        assert blocks[0].language == "python"
+
+    def test_the_worksheet_fence_survives_content_containing_backticks(self):
+        """The worksheet's fence is as long as it needs to be."""
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title="Cache",
+            content="Before\n\n```\nnot a fence\n```\n\nAfter",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert "````" in text
+        assert text.count("````") == 2
+
+    def test_a_title_carrying_a_newline_stays_on_one_line(self):
+        """A page's title is one line of text, not two headings."""
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title="Cache\n\n## Injected heading",
+            content="text",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert "## 1. Cache ## Injected heading" in text
+        assert "\n## Injected heading" not in text

@@ -33,16 +33,22 @@ import argparse
 import csv
 import hashlib
 import io
+import ipaddress
 import json
 from pathlib import Path
+import socket
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
 import trafilatura
 
-from mahavishnu.ingesters.code_precision import extract_code_blocks
+from mahavishnu.ingesters.code_precision import (
+    extract_code_blocks,
+    fence_for,
+    unclosed_fence_start,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,6 +72,95 @@ USER_AGENT = (
 #: The first two labels of a sub-domain name, for the handful of
 #: non-English sources in the seed list.
 _LANGUAGE_BY_SUBDOMAIN = {"de": "de", "ja": "ja", "fr": "fr", "es": "es"}
+
+#: How many redirects the fetcher will follow. A page that redirects to
+#: itself forever is not a document.
+MAX_REDIRECTS = 5
+
+#: The statuses that carry a redirect.
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def is_public_address(address: str) -> bool:
+    """Whether an IP address is a public one.
+
+    Args:
+        address: An IPv4 or IPv6 address.
+
+    Returns:
+        True when the address is routable on the public internet.
+    """
+    ip = ipaddress.ip_address(address)
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
+def resolves_to_public_address(host: str) -> bool:
+    """Whether a host resolves only to public addresses.
+
+    Args:
+        host: The host name.
+
+    Returns:
+        True when every address the host resolves to is a public one.
+        A host that does not resolve at all is not treated as public.
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError, UnicodeError:
+        return False
+    addresses = {info[4][0] for info in infos}
+    return bool(addresses) and all(is_public_address(a) for a in addresses)
+
+
+def is_public_url(url: str) -> bool:
+    """Whether a URL is one the harvester may fetch.
+
+    Args:
+        url: The URL to check.
+
+    Returns:
+        True when the URL is served over HTTP and its host resolves to
+        a public address.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = parsed.hostname
+    if not host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return resolves_to_public_address(host)
+    return is_public_address(host)
+
+
+def one_line(text: str) -> str:
+    """A string as a single line of plain text.
+
+    A page's title can carry a newline, a heading character or a control
+    character, and the worksheet interpolates it into a heading — where
+    a newline would start a new heading and a control character would
+    be invisible. A title is one line of text.
+
+    Args:
+        text: The text to flatten.
+
+    Returns:
+        The text, with its line breaks collapsed and control
+        characters dropped.
+    """
+    printable = "".join(
+        character if character.isprintable() else " " for character in text
+    )
+    return " ".join(printable.split())
 
 
 def candidate_id(url: str) -> str:
@@ -135,6 +230,13 @@ def build_candidate(
     """
     blocks = extract_code_blocks(content)
     stored = content[:CONTENT_LIMIT]
+    open_at = unclosed_fence_start(stored)
+    if open_at is not None:
+        # The truncation landed inside a code block. Cutting there
+        # instead leaves the document's markdown balanced: the reader
+        # sees prose where the code was, and the extractor reads the
+        # rest of the document as code.
+        stored = stored[:open_at].rstrip("\n")
     return {
         "id": candidate_id(url),
         "source": url,
@@ -194,9 +296,12 @@ def worksheet(candidates: list[dict]) -> str:
     ]
 
     for index, candidate in enumerate(candidates, start=1):
+        content = candidate.get("content", "")
+        fence = fence_for(content)
+        title = one_line(candidate.get("title") or candidate["source"])
         lines.extend(
             [
-                f"## {index}. {candidate.get('title') or candidate['source']}",
+                f"## {index}. {title}",
                 "",
                 f"- **Source**: {candidate['source']}",
                 f"- **Id**: `{candidate['id']}`",
@@ -208,9 +313,9 @@ def worksheet(candidates: list[dict]) -> str:
                 f"- **Code**: {'yes — ' + ', '.join(candidate.get('code_languages', [])) if candidate.get('has_code') else 'no'}",
                 f"- **Tags**: {', '.join(candidate.get('tags', []))}",
                 "",
-                "```text",
-                candidate.get("content", ""),
-                "```",
+                f"{fence}text",
+                content,
+                fence,
                 "",
             ]
         )
@@ -242,21 +347,36 @@ def labels_template(candidates: list[dict]) -> str:
 
 
 class Fetcher:
-    """Fetches documents, honouring each host's robots.txt."""
+    """Fetches documents, honouring each host's robots.txt.
 
-    def __init__(self, delay: float = 0.75, timeout: float = 20.0) -> None:
+    The seed list is a file in the repo, but a page is not: it decides
+    where its own redirects go. So the fetcher does not follow
+    redirects blindly. It follows them one hop at a time, and every
+    hop is checked again — the address it resolves to, and the
+    robots.txt of the host it lands on — because the host that
+    started the chain is not necessarily the host that answers.
+    """
+
+    def __init__(
+        self,
+        delay: float = 0.75,
+        timeout: float = 20.0,
+        client: httpx.Client | None = None,
+    ) -> None:
         """Build the fetcher.
 
         Args:
             delay: Seconds to wait between requests.
             timeout: Per-request timeout in seconds.
+            client: The HTTP client to use; one is built when this is
+                not given.
         """
         self._delay = delay
         self._timeout = timeout
-        self._robots: dict[str, RobotFileParser | None] = {}
+        self._robots: dict[str, RobotFileParser] = {}
         self._last_request = 0.0
-        self._client = httpx.Client(
-            follow_redirects=True,
+        self._client = client or httpx.Client(
+            follow_redirects=False,
             timeout=timeout,
             headers={"User-Agent": USER_AGENT},
         )
@@ -277,22 +397,36 @@ class Fetcher:
         host = urlparse(url).netloc.lower()
         if host not in self._robots:
             self._robots[host] = self._load_robots(host)
-        parser = self._robots[host]
-        if parser is None:
-            return True
-        return parser.can_fetch(USER_AGENT, url)
+        return self._robots[host].can_fetch(USER_AGENT, url)
 
-    def _load_robots(self, host: str) -> RobotFileParser | None:
-        """Read a host's robots.txt, or None when there is not one."""
+    def _load_robots(self, host: str) -> RobotFileParser:
+        """Read a host's robots.txt.
+
+        A host that publishes no rules is permitted. A host whose rules
+        cannot be read is not: a harvester that treats "I could not read
+        the policy" as "there is no policy" fetches whatever it is told
+        to.
+
+        Args:
+            host: The host to ask.
+
+        Returns:
+            The parser carrying that host's rules.
+        """
         parser = RobotFileParser()
         try:
             response = self._client.get(
                 f"https://{host}/robots.txt", timeout=self._timeout
             )
         except httpx.HTTPError:
-            return None
+            parser.disallow_all = True
+            return parser
+        if response.status_code in (404, 410):
+            parser.allow_all = True
+            return parser
         if response.status_code >= 400:
-            return None
+            parser.disallow_all = True
+            return parser
         parser.parse(response.text.splitlines())
         return parser
 
@@ -318,18 +452,32 @@ class Fetcher:
             The title and the extracted text, or None when the fetch
             failed or the host does not permit it.
         """
-        if not self.allowed(url):
-            return None
+        current = url
+        for _ in range(MAX_REDIRECTS + 1):
+            if not is_public_url(current):
+                return None
+            if not self.allowed(current):
+                return None
 
-        self._wait()
-        try:
-            response = self._client.get(url)
-        except httpx.HTTPError:
-            return None
-        if response.status_code != expect_status:
-            return None
+            self._wait()
+            try:
+                response = self._client.get(current)
+            except httpx.HTTPError:
+                return None
 
-        return extract_document(response.text, url)
+            if response.status_code in _REDIRECT_STATUSES:
+                location = response.headers.get("location")
+                if not location:
+                    return None
+                current = urljoin(current, location)
+                continue
+
+            if response.status_code != expect_status:
+                return None
+
+            return extract_document(response.text, current)
+
+        return None
 
 
 def language_of(element) -> str:
@@ -374,7 +522,8 @@ def element_to_markdown(element) -> str:
         code = element.find("code")
         source = code if code is not None else element
         body = source.get_text("\n").strip("\n")
-        return f"```{language_of(source)}\n{body}\n```"
+        fence = fence_for(body)
+        return f"{fence}{language_of(source)}\n{body}\n{fence}"
     if name in ("ul", "ol"):
         return "\n".join(
             f"- {item.get_text(' ', strip=True)}"

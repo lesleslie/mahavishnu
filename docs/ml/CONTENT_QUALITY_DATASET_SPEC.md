@@ -59,7 +59,7 @@ following fields:
 |-------|------|-------------|
 | `language` | `string` | ISO 639-1 code (default `"en"`). |
 | `has_code` | `boolean` | Whether content contains code blocks. |
-| `code_languages` | `list[string]` | Languages found in code blocks (e.g., `["python", "yaml"]`). |
+| `code_languages` | `list[string]` | Languages found in code blocks (e.g., `["python", "yaml"]`). **Page-supplied**: these are the languages the document itself declares in its fences, not a verified list — a page that mislabels its own code is a finding the technical-precision metric reports, not an error in the record. |
 | `has_images` | `boolean` | Whether original content contained images (even if not extracted). |
 | `extraction_artifacts` | `list[string]` | Types of extraction noise found (e.g., `["nav_menu", "cookie_banner"]`). |
 | `paywall_truncated` | `boolean` | Whether content was truncated by a paywall. |
