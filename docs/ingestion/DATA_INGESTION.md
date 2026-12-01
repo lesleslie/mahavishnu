@@ -14,7 +14,7 @@ Ingest web content, blogs, and books into the knowledge ecosystem.
 
 **Quality Evaluation**: `mahavishnu/ingesters/quality_scorer.py`
 
-- Scores for readability, technical depth, completeness
+- Scores for readability, technical depth, completeness, relevance
 - Configurable quality thresholds
 
 ### Usage

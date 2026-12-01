@@ -3,119 +3,119 @@
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 0 \u2014 Pre-flight (snapshot + baseline)#1::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 0 — Pre-flight (snapshot + baseline)#1::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 1,
-      "phase": "Phase 0 \u2014 Pre-flight (snapshot + baseline)"
+      "phase": "Phase 0 — Pre-flight (snapshot + baseline)"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 1 \u2014 Install Nerd Font#2::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 1 — Install Nerd Font#2::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 1 \u2014 Install Nerd Font"
+      "phase": "Phase 1 — Install Nerd Font"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 2 \u2014 Install Ghostty and configure it for Nerd Fonts#3::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 2 — Install Ghostty and configure it for Nerd Fonts#3::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 3,
-      "phase": "Phase 2 \u2014 Install Ghostty and configure it for Nerd Fonts"
+      "phase": "Phase 2 — Install Ghostty and configure it for Nerd Fonts"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 3 \u2014 Install iTerm2 Nerd Font profile (secondary terminal)#4::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 3 — Install iTerm2 Nerd Font profile (secondary terminal)#4::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 4,
-      "phase": "Phase 3 \u2014 Install iTerm2 Nerd Font profile (secondary terminal)"
+      "phase": "Phase 3 — Install iTerm2 Nerd Font profile (secondary terminal)"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 4 \u2014 Install shell toolchain via Homebrew#5::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 4 — Install shell toolchain via Homebrew#5::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 5,
-      "phase": "Phase 4 \u2014 Install shell toolchain via Homebrew"
+      "phase": "Phase 4 — Install shell toolchain via Homebrew"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 5 \u2014 Configure Sheldon#6::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 5 — Configure Sheldon#6::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 6,
-      "phase": "Phase 5 \u2014 Configure Sheldon"
+      "phase": "Phase 5 — Configure Sheldon"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 6 \u2014 Configure Starship#7::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 6 — Configure Starship#7::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 7,
-      "phase": "Phase 6 \u2014 Configure Starship"
+      "phase": "Phase 6 — Configure Starship"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 7 \u2014 Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration#8::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 7 — Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration#8::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 8,
-      "phase": "Phase 7 \u2014 Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration"
+      "phase": "Phase 7 — Configure Atuin, zoxide, delta, and iTerm2/Ghostty integration"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 8 \u2014 Write the new `.zshrc`#9::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 8 — Write the new `.zshrc`#9::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 9,
-      "phase": "Phase 8 \u2014 Write the new `.zshrc`"
+      "phase": "Phase 8 — Write the new `.zshrc`"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 9 \u2014 Validate in a real interactive shell (parallel mode)#10::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 9 — Validate in a real interactive shell (parallel mode)#10::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 10,
-      "phase": "Phase 9 \u2014 Validate in a real interactive shell (parallel mode)"
+      "phase": "Phase 9 — Validate in a real interactive shell (parallel mode)"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 10 \u2014 Uninstall oh-my-zsh#11::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 10 — Uninstall oh-my-zsh#11::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 11,
-      "phase": "Phase 10 \u2014 Uninstall oh-my-zsh"
+      "phase": "Phase 10 — Uninstall oh-my-zsh"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 11 \u2014 Dotfiles sync (reproducible on any machine)#12::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 11 — Dotfiles sync (reproducible on any machine)#12::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 12,
-      "phase": "Phase 11 \u2014 Dotfiles sync (reproducible on any machine)"
+      "phase": "Phase 11 — Dotfiles sync (reproducible on any machine)"
     },
     {
       "detail": "",
       "document": "2026-08-31-zsh-modernization.md",
-      "key": "2026-08-31-zsh-modernization.md::Phase 12 \u2014 Final verification + cleanup#13::exempt",
+      "key": "2026-08-31-zsh-modernization.md::Phase 12 — Final verification + cleanup#13::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 13,
-      "phase": "Phase 12 \u2014 Final verification + cleanup"
+      "phase": "Phase 12 — Final verification + cleanup"
     },
     {
       "detail": "",
@@ -138,110 +138,110 @@
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 0 \u2014 Enable the 8 in-scope rules + RUF in `extend-select`#1::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 0 — Enable the 8 in-scope rules + RUF in `extend-select`#1::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 1,
-      "phase": "Phase 0 \u2014 Enable the 8 in-scope rules + RUF in `extend-select`"
+      "phase": "Phase 0 — Enable the 8 in-scope rules + RUF in `extend-select`"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 1 \u2014 BLE001: narrow bare `except Exception`#2::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 1 — BLE001: narrow bare `except Exception`#2::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 1 \u2014 BLE001: narrow bare `except Exception`"
+      "phase": "Phase 1 — BLE001: narrow bare `except Exception`"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 2 \u2014 RUF012 (17): mutable class attributes#3::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 2 — RUF012 (17): mutable class attributes#3::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 3,
-      "phase": "Phase 2 \u2014 RUF012 (17): mutable class attributes"
+      "phase": "Phase 2 — RUF012 (17): mutable class attributes"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 3 \u2014 S110 (18): silent exception swallow#4::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 3 — S110 (18): silent exception swallow#4::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 4,
-      "phase": "Phase 3 \u2014 S110 (18): silent exception swallow"
+      "phase": "Phase 3 — S110 (18): silent exception swallow"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 4 \u2014 DTZ001 (15): naive `datetime` in production#5::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 4 — DTZ001 (15): naive `datetime` in production#5::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 5,
-      "phase": "Phase 4 \u2014 DTZ001 (15): naive `datetime` in production"
+      "phase": "Phase 4 — DTZ001 (15): naive `datetime` in production"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 5 \u2014 PLW1510 (42): `subprocess.run(..., check=False)` pattern#6::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 5 — PLW1510 (42): `subprocess.run(..., check=False)` pattern#6::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 6,
-      "phase": "Phase 5 \u2014 PLW1510 (42): `subprocess.run(..., check=False)` pattern"
+      "phase": "Phase 5 — PLW1510 (42): `subprocess.run(..., check=False)` pattern"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 6 \u2014 ASYNC221 (69): sync calls inside async functions#7::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 6 — ASYNC221 (69): sync calls inside async functions#7::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 7,
-      "phase": "Phase 6 \u2014 ASYNC221 (69): sync calls inside async functions"
+      "phase": "Phase 6 — ASYNC221 (69): sync calls inside async functions"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 7 \u2014 ASYNC230 (6) + PYI036 (2): trivial fixes#8::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 7 — ASYNC230 (6) + PYI036 (2): trivial fixes#8::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 8,
-      "phase": "Phase 7 \u2014 ASYNC230 (6) + PYI036 (2): trivial fixes"
+      "phase": "Phase 7 — ASYNC230 (6) + PYI036 (2): trivial fixes"
     },
     {
       "detail": "",
       "document": "2026-10-12-ruff-cleanup-post-regrowth.md",
-      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 8 \u2014 DTZ005 (1): `datetime.now(tz=...)` correction#9::exempt",
+      "key": "2026-10-12-ruff-cleanup-post-regrowth.md::Phase 8 — DTZ005 (1): `datetime.now(tz=...)` correction#9::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 9,
-      "phase": "Phase 8 \u2014 DTZ005 (1): `datetime.now(tz=...)` correction"
+      "phase": "Phase 8 — DTZ005 (1): `datetime.now(tz=...)` correction"
     },
     {
       "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 1: session-buddy \u2014 the typed link channel#1::unlinked",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 1: session-buddy — the typed link channel#1::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 1,
-      "phase": "Phase 1: session-buddy \u2014 the typed link channel"
+      "phase": "Phase 1: session-buddy — the typed link channel"
     },
     {
       "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 2: mahavishnu \u2014 the dispatch edge and its client#2::unlinked",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 2: mahavishnu — the dispatch edge and its client#2::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 2: mahavishnu \u2014 the dispatch edge and its client"
+      "phase": "Phase 2: mahavishnu — the dispatch edge and its client"
     },
     {
       "detail": "",
       "document": "2026-10-30-task-workflow-backlink.md",
-      "key": "2026-10-30-task-workflow-backlink.md::Phase 3: mahavishnu \u2014 the sweeper converges#3::unlinked",
+      "key": "2026-10-30-task-workflow-backlink.md::Phase 3: mahavishnu — the sweeper converges#3::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 3,
-      "phase": "Phase 3: mahavishnu \u2014 the sweeper converges"
+      "phase": "Phase 3: mahavishnu — the sweeper converges"
     },
     {
       "detail": "",
@@ -264,11 +264,11 @@
     {
       "detail": "alternative linkage label `**Fulfills:**`",
       "document": "2026-11-01-control-plane-consolidation.md",
-      "key": "2026-11-01-control-plane-consolidation.md::Phase 2: Reachability \u2014 every adapter selectable#2::label-drift",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 2: Reachability — every adapter selectable#2::label-drift",
       "kind": "label-drift",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 2: Reachability \u2014 every adapter selectable"
+      "phase": "Phase 2: Reachability — every adapter selectable"
     },
     {
       "detail": "alternative linkage label `**Fulfills:**`",
@@ -300,11 +300,11 @@
     {
       "detail": "alternative linkage label `**Fulfills:**`",
       "document": "2026-11-01-control-plane-consolidation.md",
-      "key": "2026-11-01-control-plane-consolidation.md::Phase 6: Composition \u2014 engine leg and worker leg#6::label-drift",
+      "key": "2026-11-01-control-plane-consolidation.md::Phase 6: Composition — engine leg and worker leg#6::label-drift",
       "kind": "label-drift",
       "missing": [],
       "ordinal": 6,
-      "phase": "Phase 6: Composition \u2014 engine leg and worker leg"
+      "phase": "Phase 6: Composition — engine leg and worker leg"
     },
     {
       "detail": "alternative linkage label `**Fulfills:**`",
@@ -498,11 +498,11 @@
     {
       "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 2: `mahavishnu mcp` CLI \u2014 read-only surface#2::unlinked",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 2: `mahavishnu mcp` CLI — read-only surface#2::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 2: `mahavishnu mcp` CLI \u2014 read-only surface"
+      "phase": "Phase 2: `mahavishnu mcp` CLI — read-only surface"
     },
     {
       "detail": "",
@@ -525,11 +525,11 @@
     {
       "detail": "",
       "document": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 5: Shared LLM egress \u2014 the fleet shares Bifrost's semantic cache#5::unlinked",
+      "key": "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md::Phase 5: Shared LLM egress — the fleet shares Bifrost's semantic cache#5::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 5,
-      "phase": "Phase 5: Shared LLM egress \u2014 the fleet shares Bifrost's semantic cache"
+      "phase": "Phase 5: Shared LLM egress — the fleet shares Bifrost's semantic cache"
     },
     {
       "detail": "",
@@ -579,11 +579,11 @@
     {
       "detail": "",
       "document": "2026-11-20-fleet-memory-retrieval-quality.md",
-      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 5: Multi-harness capture \u2014 Codex CLI and Cursor#5::unlinked",
+      "key": "2026-11-20-fleet-memory-retrieval-quality.md::Phase 5: Multi-harness capture — Codex CLI and Cursor#5::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 5,
-      "phase": "Phase 5: Multi-harness capture \u2014 Codex CLI and Cursor"
+      "phase": "Phase 5: Multi-harness capture — Codex CLI and Cursor"
     },
     {
       "detail": "",
@@ -822,20 +822,20 @@
     {
       "detail": "",
       "document": "2026-11-22-pytest-otel-integration.md",
-      "key": "2026-11-22-pytest-otel-integration.md::Phase 1 \u2014 fixtures only (no export)#1::exempt",
+      "key": "2026-11-22-pytest-otel-integration.md::Phase 1 — fixtures only (no export)#1::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 1,
-      "phase": "Phase 1 \u2014 fixtures only (no export)"
+      "phase": "Phase 1 — fixtures only (no export)"
     },
     {
       "detail": "",
       "document": "2026-11-22-pytest-otel-integration.md",
-      "key": "2026-11-22-pytest-otel-integration.md::Phase 2 \u2014 test-run span export#2::exempt",
+      "key": "2026-11-22-pytest-otel-integration.md::Phase 2 — test-run span export#2::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 2,
-      "phase": "Phase 2 \u2014 test-run span export"
+      "phase": "Phase 2 — test-run span export"
     },
     {
       "detail": "",
@@ -957,11 +957,11 @@
     {
       "detail": "",
       "document": "2026-11-23-private-product-doc-relocation.md",
-      "key": "2026-11-23-private-product-doc-relocation.md::7.5 Phase E \u2014 the indexes and the guard (mahavishnu)#1::unlinked",
+      "key": "2026-11-23-private-product-doc-relocation.md::7.5 Phase E — the indexes and the guard (mahavishnu)#1::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 1,
-      "phase": "7.5 Phase E \u2014 the indexes and the guard (mahavishnu)"
+      "phase": "7.5 Phase E — the indexes and the guard (mahavishnu)"
     },
     {
       "detail": "",
@@ -1029,20 +1029,20 @@
     {
       "detail": "",
       "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase J: Complete the pydantic-ai adapter \u2014 one file, one ordered task list#8::exempt",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase J: Complete the pydantic-ai adapter — one file, one ordered task list#8::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 8,
-      "phase": "Phase J: Complete the pydantic-ai adapter \u2014 one file, one ordered task list"
+      "phase": "Phase J: Complete the pydantic-ai adapter — one file, one ordered task list"
     },
     {
       "detail": "",
       "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase K: The adapter's own runtime \u2014 typed retry, hooks, and the client-side toolset#9::exempt",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset#9::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 9,
-      "phase": "Phase K: The adapter's own runtime \u2014 typed retry, hooks, and the client-side toolset"
+      "phase": "Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset"
     },
     {
       "detail": "",
@@ -1101,11 +1101,11 @@
     {
       "detail": "",
       "document": "2026-11-28-pydantic-ai-adoption-surface-completion.md",
-      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase R: Normalize the fleet's frontmatter \u2014 one spelling, one source, one validator#16::exempt",
+      "key": "2026-11-28-pydantic-ai-adoption-surface-completion.md::Phase R: Normalize the fleet's frontmatter — one spelling, one source, one validator#16::exempt",
       "kind": "exempt",
       "missing": [],
       "ordinal": 16,
-      "phase": "Phase R: Normalize the fleet's frontmatter \u2014 one spelling, one source, one validator"
+      "phase": "Phase R: Normalize the fleet's frontmatter — one spelling, one source, one validator"
     },
     {
       "detail": "",

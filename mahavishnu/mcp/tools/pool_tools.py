@@ -437,6 +437,7 @@ async def _dispatch_internal(
     pool_manager: Any,
     timeout: float | None = None,
     cwd: str | None = None,
+    estimated_duration_seconds: float | None = None,
 ):
     """Internal dispatch helper used when a worktree path is active.
 
@@ -466,6 +467,7 @@ async def _dispatch_internal(
         caller_kind=coerced_kind if coerced_kind is not None else "claude_code",
         parent_session_id=parent_session_id,
         auto_spawn=auto_spawn,
+        estimated_duration_seconds=estimated_duration_seconds,
     )
 
 
@@ -1619,6 +1621,7 @@ def register_pool_tools(
         pool_affinity: str | None = None,
         caller_kind: str = "claude_code",
         parent_session_id: str | None = None,
+        estimated_duration_seconds: float | None = None,
         auto_spawn: bool | None = None,
         idempotency: IdempotencyOptions | None = None,
         worktree: WorktreeOptions | None = None,
@@ -1748,6 +1751,7 @@ def register_pool_tools(
                         pool_manager=pool_manager,
                         timeout=timeout,
                         cwd=_worktree_cwd(worktree_info),
+                        estimated_duration_seconds=estimated_duration_seconds,
                     ),
                 )
 

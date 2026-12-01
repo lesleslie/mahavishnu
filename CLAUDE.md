@@ -259,7 +259,7 @@ results = await aggregator.cross_pool_search("API implementation", pool_mgr)
 
 ### Key Features
 
-- **Auto-routing**: 4 strategies (round_robin, least_loaded, random, affinity)
+- **Auto-routing**: 6 strategies (round_robin, least_loaded, random, affinity, peer_affinity, size_aware)
 - **Inter-pool communication**: Async message bus for coordination
 - **Memory aggregation**: Automatic sync from pools → Session-Buddy → Akosha
 - **Dynamic scaling**: Scale pools up/down based on load
@@ -680,7 +680,7 @@ optional groups below.
 | `cache` | Redis Streams transport — `coredis` + `anyio` for `mahavishnu/core/events/redis_stream_group.py` and the Oneiric queued publisher in `mahavishnu/bodai_hook_bridge.py`. | `uv sync --group cache` |
 | `compression` | `turboquant-pro` — the quantised content-ingest compressor (`mahavishnu/ingesters/turboquant_compressor.py`). | `uv sync --group compression` |
 | `compression-zstd` | `zstandard` — streaming `tar.zst` in the worktree storage providers (`mahavishnu/core/worktree_providers/`). | `uv sync --group compression-zstd` |
-| `content-ingest` | PDF, EPUB, and trafilatura readability extraction. The base `content_ingester.py` lazy-imports `pypdf`/`ebooklib`; `trafilatura` powers the web-extract escalation path. | `uv sync --group content-ingest` |
+| `content-ingest` | PDF, EPUB, trafilatura readability extraction, and the lexical scoring behind the quality scorer's `RELEVANCE` metric. The base `content_ingester.py` lazy-imports `pypdf`/`ebooklib`; `trafilatura` powers the web-extract escalation path; `textblob` supplies the bundled sentiment lexicon and POS tagger that `quality_scorer.score_relevance` uses (corpus-free — no NLTK corpora are downloaded). | `uv sync --group content-ingest` |
 | `ecosystem` | The sibling Bodai servers — `akosha`, `crackerjack`, `session-buddy` — installed so local development runs against the real components. | `uv sync --group ecosystem` |
 | `gpu` | **Empty since 2026-10-24.** The RunPod SDK moved out of the project: `runpod` needs `boto3>=1.43.97` while oneiric 0.33.2 needs `aiobotocore[boto3]==2.25.1` → `boto3<1.40.62`, and `uv lock` resolves every dependency group, so the group had to leave the project entirely to unblock the oneiric floor. Operators who want the RunPod provider install it themselves. | `uv pip install "runpod>=2.0.0rc1"` |
 | `hatchet` | The Hatchet workflow engine SDK, used by the Hatchet adapter (`mahavishnu/engines/hatchet_adapter_impl.py`). | `uv sync --group hatchet` |

@@ -81,7 +81,12 @@ class TestContentQualityScorer:
         assert isinstance(report, EvaluationReport)
         assert report.content_id == "test-1"
         assert 0.0 <= report.score <= 1.0
-        assert len(report.metrics) == 3
+        assert {m.name for m in report.metrics} == {
+            "readability",
+            "technical_depth",
+            "completeness",
+            "relevance",
+        }
 
     def test_overall_is_weighted(self) -> None:
         scorer = ContentQualityScorer()

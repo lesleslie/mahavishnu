@@ -1024,11 +1024,11 @@ class TestPoolSelector:
     def test_pool_selector_count(self):
         """Test PoolSelector has expected number of values.
 
-        5 selectors as of Bodai Adoption Item 2 + 3: LEAST_LOADED,
-        ROUND_ROBIN, RANDOM, AFFINITY, and PEER_AFFINITY. Update
+        6 selectors as of 2026-11-30: LEAST_LOADED, ROUND_ROBIN,
+        RANDOM, AFFINITY, PEER_AFFINITY, and SIZE_AWARE. Update
         the count when adding/removing selectors.
         """
-        assert len(list(PoolSelector)) == 5
+        assert len(list(PoolSelector)) == 6
 
 
 class TestPoolManagerIntegration:

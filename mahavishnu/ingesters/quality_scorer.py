@@ -382,6 +382,91 @@ def score_completeness(text: str) -> float:
     return 0.30 * s1 + 0.25 * s2 + 0.25 * s3 + 0.20 * s4
 
 
+#: Verbs that introduce a definition when they follow a noun phrase.
+_DEFINITION_VERBS = frozenset({"is", "are", "means", "refers", "denotes", "describes"})
+
+
+def score_relevance(text: str) -> float:
+    """Compute retrievability score (0.0–1.0).
+
+    The rubric defines RELEVANCE as "alignment with the knowledge base's
+    target domains and utility for downstream RAG retrieval"
+    (``docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md``). Domain alignment needs
+    knowledge of the knowledge base, which a per-document scorer does
+    not have, so this computes the retrievability half, from two lexical
+    signals:
+
+    - **Definitional density**: reference material defines its terms
+      ("a cache key is an identifier"). The bundled Pattern tagger
+      identifies the head noun of the clause and the noun that follows
+      the copula, which a regex cannot do reliably. A navigation page or
+      a marketing page defines nothing.
+    - **Negativity**: an opinionated rant is not reference material.
+      The bundled sentiment lexicon reports polarity directly.
+
+    Only TextBlob's corpus-free surface is used — the bundled sentiment
+    lexicon and the bundled Pattern tagger — so no NLTK corpora are
+    downloaded and nothing reaches the network at runtime.
+
+    Args:
+        text: Content to score.
+
+    Returns:
+        A relevance score between 0.0 and 1.0.
+
+    Raises:
+        RuntimeError: If textblob is not installed. It ships in the
+            ``content-ingest`` dependency group.
+    """
+    try:
+        from textblob import TextBlob
+        from textblob.en.taggers import PatternTagger
+    except ImportError as e:
+        raise RuntimeError(
+            "textblob not installed. Install with: "
+            "uv pip install 'textblob>=0.20.1' "
+            "(or: uv sync --group content-ingest)"
+        ) from e
+
+    if not text.strip():
+        return 0.0
+
+    tags = PatternTagger().tag(text)
+
+    noun_count = 0
+    definitions = 0
+    for index, (_word, tag) in enumerate(tags):
+        if not tag.startswith("NN"):
+            continue
+        noun_count += 1
+        if index + 3 >= len(tags):
+            continue
+        verb_word, verb_tag = tags[index + 1]
+        if not (verb_tag.startswith("VB") and verb_word.lower() in _DEFINITION_VERBS):
+            continue
+        # A definition continues with a determiner and a noun or an
+        # adjective ("is an identifier"). Without that, a bare copula
+        # ("this framework is terrible") would count as one.
+        determiner_tag = tags[index + 2][1]
+        complement_tag = tags[index + 3][1]
+        if determiner_tag == "DT" and complement_tag.startswith(("NN", "JJ")):
+            definitions += 1
+
+    if noun_count == 0:
+        return 0.0
+
+    # One definition per eight nouns counts as fully definitional.
+    definitional = min(1.0, definitions / (noun_count / 8.0))
+
+    # An opinionated rant reads negative where neutral reference prose
+    # reads flat, so a quarter of a point of negativity is enough to take
+    # most of the score away.
+    polarity = TextBlob(text).sentiment.polarity
+    negativity = min(1.0, max(0.0, -polarity) * 4.0)
+
+    return round(definitional * (1.0 - negativity), 3)
+
+
 class ContentQualityScorer:
     """Heuristic-based content quality scorer.
 
@@ -412,7 +497,15 @@ class ContentQualityScorer:
         readability = score_readability(content)
         depth = score_technical_depth(content)
         completeness = score_completeness(content)
+        relevance = score_relevance(content)
 
+        # RELEVANCE is reported but is NOT weighted into ``overall``. The
+        # weights and the 0.70 flag threshold are calibrated against the
+        # content-quality dataset, and re-weighting without re-running
+        # that evaluation would move every score on no evidence. The
+        # metric surfaces in the report and in the suggestions below, so
+        # an operator sees it; weighting it is a separate, evidence-backed
+        # change.
         overall = 0.30 * readability + 0.40 * depth + 0.30 * completeness
 
         metrics = [
@@ -430,6 +523,11 @@ class ContentQualityScorer:
                 name=QualityMetric.COMPLETENESS.value,
                 score=round(completeness, 3),
                 description="Content completeness (topic coverage, prerequisites, next steps, examples)",
+            ),
+            MetricScore(
+                name=QualityMetric.RELEVANCE.value,
+                score=round(relevance, 3),
+                description="Retrievability (definitional density, objectivity)",
             ),
         ]
 
@@ -453,6 +551,12 @@ class ContentQualityScorer:
         if completeness < 0.50:
             suggestions.append(
                 "Add prerequisites section, examples, and next-step references"
+            )
+        if relevance < 0.30:
+            suggestions.append(
+                "Content reads as boilerplate or opinion rather than reference "
+                "material; check that the page is the article and not its "
+                "navigation chrome"
             )
 
         report = EvaluationReport(

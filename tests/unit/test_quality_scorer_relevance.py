@@ -1,0 +1,100 @@
+"""Tests for the RELEVANCE metric of the content quality scorer.
+
+RELEVANCE is declared in ``QualityMetric`` but nothing produced it.
+The rubric (``docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md``) defines it as
+"alignment with the knowledge base's target domains and utility for
+downstream RAG retrieval". Domain alignment needs knowledge of the
+knowledge base, which a per-document scorer does not have, so the
+scorer computes the retrievability half.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from mahavishnu.ingesters import quality_scorer
+
+REFERENCE = """A cache key is an identifier that addresses one cached entry. The cache key
+derives from the function arguments and the declared file dependencies. A pool
+selector is a strategy that chooses which pool receives a task. The route
+request carries the estimated duration of the task. A worker pool is a set of
+workers that execute dispatched tasks. The merge gate is a quality check that
+runs before a change lands."""
+
+BOILERPLATE = """Home Products Pricing Blog Docs Careers Support Legal Contact
+Sign in Cart Wishlist Account Settings Orders Returns Shipping
+Cookie policy Privacy Terms Careers Press Kit Investors"""
+
+RANT = """This framework is absolutely terrible and whoever wrote the router clearly
+does not understand anything. The whole thing is a joke. I hate every single
+part of it. The docs are useless and the tests are worse. Nobody should ever
+use this code, honestly."""
+
+
+@pytest.mark.unit
+class TestScoreRelevance:
+    """The metric exists, is bounded, and separates the cases it should."""
+
+    def test_returns_a_bounded_score(self) -> None:
+        """The score is a fraction, like every other metric in the module."""
+        score = quality_scorer.score_relevance(REFERENCE)
+        assert isinstance(score, float)
+        assert 0.0 <= score <= 1.0
+
+    def test_empty_content_scores_zero(self) -> None:
+        """Nothing to retrieve from nothing."""
+        assert quality_scorer.score_relevance("") == 0.0
+        assert quality_scorer.score_relevance("   \n\t ") == 0.0
+
+    def test_reference_content_beats_boilerplate(self) -> None:
+        """A page of navigation chrome is not reference material.
+
+        This is the case the extraction quality gate exists for: a
+        crawler that ingests a nav page instead of the article.
+        """
+        assert quality_scorer.score_relevance(REFERENCE) > (
+            quality_scorer.score_relevance(BOILERPLATE)
+        )
+
+    def test_reference_content_beats_an_opinionated_rant(self) -> None:
+        """A rant is not reference material either."""
+        assert quality_scorer.score_relevance(REFERENCE) > (
+            quality_scorer.score_relevance(RANT)
+        )
+
+    def test_boilerplate_scores_at_or_near_zero(self) -> None:
+        """Chrome and marketing copy define nothing, so they score low."""
+        assert quality_scorer.score_relevance(BOILERPLATE) < 0.2
+
+    def test_needs_no_nltk_corpora(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The scorer must not reach for a corpus.
+
+        TextBlob's default tagger, tokenizer and noun-phrase extractor
+        all download NLTK corpora at runtime. Only the bundled
+        sentiment lexicon and the bundled Pattern tagger may be used,
+        so a deployment never downloads anything to score a page. This
+        test pins that: if the scorer ever reaches for
+        ``nltk.data.find``, it fails here instead of in production.
+        """
+        import nltk.data
+
+        def _no_corpora(*args: object, **kwargs: object) -> None:
+            raise LookupError("no NLTK corpora are available here")
+
+        monkeypatch.setattr(nltk.data, "find", _no_corpora)
+
+        score = quality_scorer.score_relevance(REFERENCE)
+        assert 0.0 <= score <= 1.0
+
+
+@pytest.mark.unit
+class TestRelevanceInTheReport:
+    """The metric reaches the report, which is where a gate reads it."""
+
+    def test_report_carries_a_relevance_metric(self) -> None:
+        """``ContentQualityScorer.score`` surfaces the metric it declares."""
+        report = quality_scorer.ContentQualityScorer().score(
+            REFERENCE, content_id="doc-1"
+        )
+        names = [metric.name for metric in report.metrics]
+        assert "relevance" in names

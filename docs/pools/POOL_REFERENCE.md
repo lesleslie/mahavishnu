@@ -29,7 +29,7 @@ Enable in `settings/mahavishnu.yaml`:
 pools:
   enabled: true
   default_type: "mahavishnu"
-  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity, peer_affinity
+  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity, peer_affinity, size_aware
   min_workers: 1
   max_workers: 10
   memory_aggregation_enabled: true

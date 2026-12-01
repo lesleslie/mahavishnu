@@ -393,6 +393,12 @@ content-ingest = [
     "pypdf>=6.20.0",
     "ebooklib>=0.20",
     "trafilatura>=2.3.1",
+    # Lexical scoring for the content quality scorer's RELEVANCE metric
+    # (mahavishnu.ingesters.quality_scorer.score_relevance). Only the
+    # corpus-free surface is used -- the bundled sentiment lexicon and
+    # the bundled Pattern POS tagger -- so no NLTK corpora are downloaded
+    # and nothing reaches the network at runtime.
+    "textblob>=0.20.1",
 ]
 
 # Optional: PostgreSQL pgvector adapter for HNSW-backed vector search

@@ -312,6 +312,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  | `content-ingestion` | Content Quality RELEVANCE Metric |
+| [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `active` | `implementation` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
+| [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `active` | `implementation` |  | `pool-routing` | Size-Aware Pool Selector |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-11-30 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
@@ -392,6 +395,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | `active` | `canonical` | `spec` | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `complete` | `superseded` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `execution-index` | Execution Index — Advisory ranking for active and partial plans |
@@ -417,12 +421,13 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 Documents grouped by their `kind:` value. Templates, references, and audits appear here even if their `status:` is `active` — they are scaffolding or analysis documents, not work items. Use this section when answering 'is this an active plan to be done?'
 
-### `spec` (15 entries)
+### `spec` (16 entries)
 
 
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | Execution Index — Advisory ranking for active and partial plans |
@@ -581,7 +586,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (150 entries)
+### `plan` (153 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -593,10 +598,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 77 | 4 | 2 | 27 | **114** |
-| `implementation` | 6 | 15 | 6 | 6 | 36 | **69** |
+| `canonical` | 4 | 78 | 4 | 2 | 27 | **115** |
+| `implementation` | 6 | 18 | 6 | 6 | 36 | **72** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **92** | **11** | **8** | **125** | **246** |
+| **Total** | **10** | **96** | **11** | **8** | **125** | **250** |

@@ -1094,7 +1094,7 @@ wheels = [
 
 [[package]]
 name = "crackerjack"
-version = "0.96.2"
+version = "0.96.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1161,9 +1161,9 @@ dependencies = [
     { name = "watchdog" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7a/b5/c1750917d5d20eba9bb46119a4f01d799b360f2d3ee9bd1604b7188b3139/crackerjack-0.96.2.tar.gz", hash = "sha256:0986207dfce8ba619cba62fee761bcff47ebf05710ec6e010af20a15738d0884", size = 4492472, upload-time = "2026-11-29T11:11:46.403Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/a6/2382323cad0311f843cd520cdf28eff99e1cb4d8d1d283aee4f8a3c30193/crackerjack-0.96.3.tar.gz", hash = "sha256:d3aea9e8e21282f690f8975b9ece78e1f8c40a79974b0465015fe7afb407e146", size = 4495612, upload-time = "2026-11-29T13:07:57.616Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/f8/aa91f29b00f7c1c352ed51d69aa5dda2c89be463af09f0d643646eb3e807/crackerjack-0.96.2-py3-none-any.whl", hash = "sha256:e98fec1f92b9942773bdc9bc1c96f268e3fc385c8fb3df6991098191e3e9aabc", size = 1315778, upload-time = "2026-11-29T11:11:43.604Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/5e/0b76d85c042a977ee9615611e64fe8d3ddeff3baca70add3ee61bf1ca271/crackerjack-0.96.3-py3-none-any.whl", hash = "sha256:6a9d3c330c5d656edb9df5d4c3af4b9379f41fc7d5b21c4a0daff64cf30bd80e", size = 1316545, upload-time = "2026-11-29T13:07:54.938Z" },
 ]
 
 [[package]]
@@ -3265,6 +3265,7 @@ compression-zstd = [
 content-ingest = [
     { name = "ebooklib" },
     { name = "pypdf" },
+    { name = "textblob" },
     { name = "trafilatura" },
 ]
 dev = [
@@ -3295,6 +3296,7 @@ dev = [
     { name = "respx" },
     { name = "ruff" },
     { name = "shepherd-ai" },
+    { name = "textblob" },
     { name = "trafilatura" },
     { name = "zensical" },
     { name = "zstandard" },
@@ -3380,6 +3382,7 @@ compression-zstd = [{ name = "zstandard", specifier = ">=0.25.0" }]
 content-ingest = [
     { name = "ebooklib", specifier = ">=0.20" },
     { name = "pypdf", specifier = ">=6.20.0" },
+    { name = "textblob", specifier = ">=0.20.1" },
     { name = "trafilatura", specifier = ">=2.3.1" },
 ]
 dev = [
@@ -3410,6 +3413,7 @@ dev = [
     { name = "respx", specifier = ">=0.23.1" },
     { name = "ruff", specifier = ">=0.16.0" },
     { name = "shepherd-ai", specifier = ">=0.3.1" },
+    { name = "textblob", specifier = ">=0.20.1" },
     { name = "trafilatura", specifier = ">=2.3.1" },
     { name = "zensical", specifier = ">=0.0.69" },
     { name = "zstandard", specifier = ">=0.25.0" },
@@ -6477,6 +6481,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/ab/e2/e9a00f0ccb71718418230718b3d900e71a5d16e701a3dae079a21e9cd8f8/text-unidecode-1.3.tar.gz", hash = "sha256:bad6603bb14d279193107714b288be206cac565dfa49aa5b105294dd5c4aab93", size = 76885, upload-time = "2019-08-30T21:36:45.405Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a6/a5/c0b6468d3824fe3fde30dbb5e1f687b291608f9473681bbf7dabbf5a87d7/text_unidecode-1.3-py2.py3-none-any.whl", hash = "sha256:1311f10e8b895935241623731c2ba64f4c455287888b18189350b67134a822e8", size = 78154, upload-time = "2019-08-30T21:37:03.543Z" },
+]
+
+[[package]]
+name = "textblob"
+version = "0.20.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "nltk" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b9/36/bea92e52a9c2b2e73c0507b1f47f5d5378a300131811e585780e19005b98/textblob-0.20.1.tar.gz", hash = "sha256:fbd1a3307532e9dddb8f50284874559e01020e79b5fe5ae4c1da709a9e2087ea", size = 639537, upload-time = "2026-07-18T17:42:29.826Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6b/7f/f4c3c1f86d80d76de7e94b1ed6d2712bd541bf4d0579cab34d20b39a7706/textblob-0.20.1-py3-none-any.whl", hash = "sha256:f957699169a3e7b9a03a504883111b7b6973679496b9af959db2f74ee2449977", size = 624989, upload-time = "2026-07-18T17:42:28.261Z" },
 ]
 
 [[package]]

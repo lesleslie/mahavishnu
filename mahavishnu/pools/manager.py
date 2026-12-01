@@ -60,6 +60,13 @@ class PoolSelector(Enum):
         LEAST_LOADED: Route to pool with fewest active workers (O(log n) heap-based)
         RANDOM: Random pool selection
         AFFINITY: Route to same pool for related tasks
+        SIZE_AWARE: Route to the pool carrying the least expected work.
+            Where LEAST_LOADED counts tasks, this weighs them by the
+            duration the caller expects, so a long task does not pile
+            onto a pool that is already carrying long work. The
+            expectation comes from the route request's
+            ``estimated_duration_seconds``; a task without one
+            contributes the default estimate.
         PEER_AFFINITY: Route to the pool the peer's model recommends
             (Session-Buddy ``user_models`` ``pool: <id>`` hint). Falls
             back to LEAST_LOADED when the peer has no model row, no
@@ -71,7 +78,21 @@ class PoolSelector(Enum):
     LEAST_LOADED = "least_loaded"
     RANDOM = "random"
     AFFINITY = "affinity"
+    SIZE_AWARE = "size_aware"
     PEER_AFFINITY = "peer_affinity"
+
+
+#: The duration assumed for a task whose caller gave no estimate. It
+#: only has to be a consistent unit: the size-aware selector compares
+#: pools against each other, so the absolute value does not matter.
+DEFAULT_TASK_ESTIMATE_SECONDS = 60.0
+
+
+def _task_estimate_seconds(estimated_duration_seconds: float | None) -> float:
+    """The duration a task contributes to a pool's committed work."""
+    if estimated_duration_seconds is None:
+        return DEFAULT_TASK_ESTIMATE_SECONDS
+    return max(0.0, float(estimated_duration_seconds))
 
 
 class CallerKind(StrEnum):
@@ -225,6 +246,16 @@ class PoolManager:
 
         # Track current worker counts for validation (lazy deletion)
         self._pool_worker_counts: dict[str, int] = {}
+        # Tasks currently executing in each pool. This is the load a
+        # size-aware selector measures. ``_pool_worker_counts`` tracks
+        # pool SIZE — it changes only when a pool is scaled — so it
+        # says nothing about what a pool is carrying right now.
+        self._pool_inflight: dict[str, int] = {}
+        # Expected work in flight per pool, in seconds. A task with a
+        # known duration contributes that; one without contributes the
+        # default estimate, so the measure stays comparable across
+        # pools.
+        self._pool_committed_seconds: dict[str, float] = {}
 
         # Thread-safe access to heap and worker counts
         self._heap_lock = asyncio.Lock()
@@ -542,6 +573,69 @@ class PoolManager:
 
         return None
 
+    def _mark_pool_busy(
+        self,
+        pool_id: str,
+        estimated_duration_seconds: float | None = None,
+    ) -> None:
+        """Record that a task has started in ``pool_id``.
+
+        The in-flight count and the committed-seconds total are both
+        incremented here and decremented in :meth:`_mark_pool_idle`, so
+        the two cannot drift apart.
+        """
+        self._pool_inflight[pool_id] = self._pool_inflight.get(pool_id, 0) + 1
+        self._pool_committed_seconds[pool_id] = self._pool_committed_seconds.get(
+            pool_id, 0.0
+        ) + _task_estimate_seconds(estimated_duration_seconds)
+
+    def _mark_pool_idle(
+        self,
+        pool_id: str,
+        estimated_duration_seconds: float | None = None,
+    ) -> None:
+        """Record that a task in ``pool_id`` has finished.
+
+        The counters are floored at zero and the entry is dropped when
+        it reaches it, so a pool that has drained leaves no residue.
+        """
+        remaining = self._pool_inflight.get(pool_id, 0) - 1
+        if remaining > 0:
+            self._pool_inflight[pool_id] = remaining
+        else:
+            self._pool_inflight.pop(pool_id, None)
+
+        committed = self._pool_committed_seconds.get(pool_id, 0.0) - (
+            _task_estimate_seconds(estimated_duration_seconds)
+        )
+        if committed > 0.0:
+            self._pool_committed_seconds[pool_id] = committed
+        else:
+            self._pool_committed_seconds.pop(pool_id, None)
+
+    async def _get_size_aware_pool(self) -> str | None:
+        """Pool carrying the least expected work.
+
+        Where LEAST_LOADED counts the tasks in a pool, this weighs
+        them: a pool running one ten-minute task is carrying more work
+        than a pool running three ten-second ones, and a long task
+        should not be handed to it. Ties break on the in-flight count
+        and then on pool size, so the choice is deterministic.
+
+        Returns:
+            The pool id, or None when no pools are registered.
+        """
+        if not self._pools:
+            return None
+        return min(
+            self._pools.items(),
+            key=lambda item: (
+                self._pool_committed_seconds.get(item[0], 0.0),
+                self._pool_inflight.get(item[0], 0),
+                self._pool_worker_counts.get(item[0], 0),
+            ),
+        )[0]
+
     async def _get_pool_for_working_directory(
         self,
         pool_affinity: str | None,
@@ -795,6 +889,7 @@ class PoolManager:
         *,
         caller_kind: CallerKind | str = CallerKind.UNKNOWN,
         parent_session_id: str | None = None,
+        estimated_duration_seconds: float | None = None,
     ) -> dict[str, Any]:
         """Execute task on specific pool.
 
@@ -805,6 +900,10 @@ class PoolManager:
                 :func:`coerce_caller_kind` so any unrecognized string maps
                 to ``CallerKind.UNKNOWN`` (quota-bypass fix).
             parent_session_id: Optional session ID for cross-system correlation.
+            estimated_duration_seconds: The caller's expectation of how
+                long this task will take, recorded against the pool
+                while the task runs so a size-aware selector can see
+                the work in flight.
 
         Returns:
             Execution result
@@ -867,7 +966,11 @@ class PoolManager:
         # wall-clock delta on completion, and the buffer is paired
         # with the arrival timestamp queued in _record_arrival.
         start_mono = time.monotonic()
-        result = await pool.execute_task(task)
+        self._mark_pool_busy(pool_id, estimated_duration_seconds)
+        try:
+            result = await pool.execute_task(task)
+        finally:
+            self._mark_pool_idle(pool_id, estimated_duration_seconds)
         service_duration = time.monotonic() - start_mono
 
         # Pair the arrival (queued in _record_arrival) with the
@@ -915,6 +1018,7 @@ class PoolManager:
         caller_pool_allowlist: set[str] | None = None,
         caller_kind: CallerKind | str = CallerKind.UNKNOWN,
         parent_session_id: str | None = None,
+        estimated_duration_seconds: float | None = None,
         auto_spawn: bool | None = False,
     ) -> dict[str, Any]:  # req: REQ-MATH-008
         """Route task to best pool based on selector strategy.
@@ -952,6 +1056,12 @@ class PoolManager:
                 string value. Any unrecognized string is coerced to
                 ``CallerKind.UNKNOWN`` so callers cannot inflate
                 quota buckets by sending novel strings.
+            estimated_duration_seconds: The caller's expectation of how
+                long this task will take. The SIZE_AWARE selector uses
+                it to weigh a pool's committed work; a task without an
+                estimate contributes the default estimate. It is a
+                scheduling hint, not a timeout — the task's own
+                ``timeout`` still bounds the execution.
             parent_session_id: Optional Session-Buddy session ID
                 that originated this routing request. Forwarded to
                 ``_persist_routing_decision`` for audit trails.
@@ -1113,6 +1223,12 @@ class PoolManager:
                 raise RuntimeError("No pools available for routing")
             logger.debug(f"Least loaded pool: {pool_id}")
             reason = "least_loaded"
+        elif selector == PoolSelector.SIZE_AWARE:
+            pool_id = await self._get_size_aware_pool()
+            if pool_id is None:
+                raise RuntimeError("No pools available for routing")
+            logger.debug(f"Size-aware pool: {pool_id}")
+            reason = "size_aware"
         elif selector == PoolSelector.ROUND_ROBIN:
             pool_ids = list(self._pools.keys())
             pool_id = pool_ids[self._round_robin_index % len(pool_ids)]
@@ -1207,7 +1323,9 @@ class PoolManager:
         # every routed task twice and emitting duplicate task_completed
         # events). The result is returned to the caller.
         route_start_mono = time.monotonic()
-        result = await self.execute_on_pool(pool_id, task)
+        result = await self.execute_on_pool(
+            pool_id, task, estimated_duration_seconds=estimated_duration_seconds
+        )
         observed_wait_s = time.monotonic() - route_start_mono
 
         await self._persist_routing_decision(

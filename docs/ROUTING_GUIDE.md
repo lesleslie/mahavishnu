@@ -78,7 +78,15 @@ monitoring:
 ```
 
 The `PoolSelector` strategies are `round_robin`, `least_loaded`, `random`,
-`affinity` and `peer_affinity` (`mahavishnu/pools/manager.py:55-74`).
+`affinity`, `peer_affinity` and `size_aware`
+(`mahavishnu/pools/manager.py:55-74`).
+
+`size_aware` weighs the work a pool is carrying by the duration the
+caller expects, so a long task is not handed to a pool already running
+long work. It reads the estimate from the route request's
+`estimated_duration_seconds`; a task without one contributes the
+default estimate. It is additive — the other selectors keep their
+behaviour.
 
 See `docs/plans/.archive/2026-05-10-minimax27-provider-migration.md` for
 task-to-model routing details. (That plan is archived — `docs/plans/.archive/`
