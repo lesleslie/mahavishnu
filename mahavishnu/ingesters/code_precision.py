@@ -26,9 +26,15 @@ _FENCED_BLOCK = re.compile(r"```([^\n`]*)\n(.*?)```", re.DOTALL)
 
 #: The languages a parser is available for, and the module that
 #: provides it. A language that is not listed is not measured.
+#:
+#: Python's own documentation tags its blocks ``python3``, and a tag
+#: the extractor does not know is a block it cannot measure — so the
+#: versioned spellings are listed alongside the plain one.
 _LANGUAGE_MODULES = {
     "python": "tree_sitter_python",
     "py": "tree_sitter_python",
+    "python3": "tree_sitter_python",
+    "py3": "tree_sitter_python",
     "go": "tree_sitter_go",
     "golang": "tree_sitter_go",
 }

@@ -535,5 +535,10 @@ data/
 data/*
 !data/ml/
 
+# The labelling worksheet is a rendering of the harvested candidates —
+# four hundred kilobytes of the same text, rebuilt with
+# `python scripts/harvest-quality-candidates.py --from-file`.
+data/ml/quality-labelling-worksheet.md
+
 # Fleet baseline verification lock (scripts/fleet_baseline_verify.py)
 .fleet_baseline.lock

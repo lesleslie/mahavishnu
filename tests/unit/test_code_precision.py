@@ -64,6 +64,23 @@ class TestExtractCodeBlocks:
 
         assert blocks[0].language == "python"
 
+    def test_a_versioned_python_tag_is_recognised(self) -> None:
+        """Python's own documentation tags its blocks ``python3``.
+
+        A tag the extractor does not know is a block it cannot
+        measure, and the language a document most often carries is
+        the one most often tagged with a version.
+        """
+        blocks = code_precision.extract_code_blocks("```python3\nx = 1\n```")
+
+        assert len(blocks) == 1
+        assert blocks[0].language == "python3"
+        assert code_precision.score_technical_precision("```python3\nx = 1\n```") == 1.0
+
+    def test_a_broken_python3_block_is_measured_too(self) -> None:
+        """The version tag does not make the block unmeasurable."""
+        assert code_precision.score_technical_precision("```python3\ndef (:  #\n```") == 0.0
+
 
 @pytest.mark.unit
 class TestScoreTechnicalPrecision:

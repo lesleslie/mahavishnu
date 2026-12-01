@@ -33,6 +33,33 @@ Aggregate labels: 4 good, 2 acceptable, 4 poor.
 Source types: 4 webpages, 4 blogs, 1 epub, 1 deliberately corrupted text.
 Word counts run from 15 to 1240.
 
+## The candidate pool — 2026-12-01
+
+Forty-five candidates are gathered and waiting for labels, in
+`data/ml/content-quality-candidates.jsonl`. They are the spec's own
+sampling strategy, followed: official documentation, technical blogs,
+research papers, tutorials, encyclopaedia entries in three languages,
+and one deliberate error page.
+
+| Property | Count |
+|---|---|
+| candidates | 45 |
+| carrying code | 14 |
+| measurable by the technical-precision metric | 6 |
+| with a title | 45 |
+
+Six of the fourteen code-carrying candidates are measurable, because a
+block is only measurable when a parser exists for the language it
+declares, and the fleet has parsers for Python and Go. The rest carry
+Rust, YAML, SQL, shell or untagged blocks — untagged blocks are left
+alone on purpose, since a block read as the wrong language reports
+errors that are not there.
+
+**The pool is not the corpus.** A candidate carries no label, and the
+corpus holds labelled samples only. Nothing enters the corpus until a
+human has read the document and written the five scores, the aggregate
+label and a note saying why.
+
 ## What the corpus is not
 
 - **It is not the spec's v0.1 target.** The spec asks for 40–50 samples
@@ -95,6 +122,31 @@ ones.
    disagree with its aggregate label, and a sample whose scores are all
    5 with no note saying why. Both are the shape of a labelling slip,
    and both are cheapest to catch here rather than in a correlation.
+
+## Labelling the candidate pool
+
+The pool is gathered; labelling it is the human part. Three commands:
+
+```bash
+# 1. Read the candidates. The worksheet carries the extracted text,
+#    which is the text the scorer sees.
+python scripts/harvest-quality-candidates.py --from-file \
+    data/ml/content-quality-candidates.jsonl
+
+# 2. Fill data/ml/quality-labels-template.csv — one row per candidate,
+#    keyed by its id: the five scores, the aggregate label, and a note.
+#    (The worksheet is a rendering of the candidates and is not tracked;
+#    it is rebuilt with the command above.)
+
+# 3. Move the labelled ones into the corpus.
+python scripts/promote-quality-candidates.py \
+    --labels data/ml/quality-labels-template.csv --annotator "human:les"
+```
+
+The promotion step refuses a row whose aggregate label disagrees with
+the mean of its own dimension scores, a half-filled row, a score
+outside the 1–5 scale, and a candidate already in the corpus — and
+prints each refusal with its reason.
 
 **Labels need a human annotator.** A machine-drafted label may be added
 for coverage, marked as such, but it must not be mixed into a

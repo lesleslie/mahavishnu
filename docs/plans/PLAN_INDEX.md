@@ -317,6 +317,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-12-01-corpus-candidate-harvest.md`](2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Gather The Documents; Let A Human Label Them |
 | [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
 | [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
 | [`docs/plans/2026-12-01-least-loaded-inflight-selector.md`](2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `active` | `implementation` |  | `pool-routing` | Least-Loaded Selects On Load, Not Size |
@@ -597,7 +598,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (162 entries)
+### `plan` (163 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -610,9 +611,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 79 | 4 | 2 | 27 | **116** |
-| `implementation` | 6 | 22 | 6 | 6 | 37 | **77** |
+| `implementation` | 6 | 23 | 6 | 6 | 37 | **78** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **101** | **11** | **8** | **126** | **256** |
+| **Total** | **10** | **102** | **11** | **8** | **126** | **257** |

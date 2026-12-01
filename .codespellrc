@@ -16,3 +16,15 @@
 # Ned = a person's name, quoted in the labelled content-quality corpus
 # (data/ml/content-quality-samples.jsonl). It is a name, not a typo.
 ignore-words-list = iTerm, ND, retuned, asend, Ned
+
+# The candidate pool is fetched documents, in the languages the dataset
+# spec asks for -- German and Japanese among them. codespell reads
+# their ordinary words as English typos, and there is no word list
+# large enough to fix that: the file is data, not prose.
+#
+# Both spellings are listed because codespell matches ``skip`` with
+# fnmatch against the path it was *given*: the hook hands it the
+# relative paths from ``git ls-files``, while a developer running
+# codespell by hand usually gives it an absolute path. A pattern
+# matches only one of the two.
+skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md

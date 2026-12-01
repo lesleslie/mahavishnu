@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""Harvest candidate documents for the content-quality corpus.
+
+The labelled corpus is small — ten samples against the dataset spec's
+v0.1 target of forty to fifty — and growing it is two jobs: gathering
+the documents, and labelling them. This script does the first.
+
+It follows the sampling strategy in
+``docs/ml/CONTENT_QUALITY_DATASET_SPEC.md``: the seed list in
+``data/ml/quality-candidate-seeds.json`` names the categories, and this
+fetches one document per seed, extracts its text, and writes a
+candidate record with the mechanical fields filled and the label fields
+empty.
+
+Nothing is labelled here. A candidate carries no score until a human
+writes one, and the corpus file holds labelled samples only — so the
+candidates land in their own file, and
+``scripts/promote-quality-candidates.py`` moves the labelled ones into
+the corpus.
+
+Every fetch honours the host's ``robots.txt``, and the requests are
+spaced so that a run reads like a reader rather than a crawler.
+
+Usage:
+    python scripts/harvest-quality-candidates.py
+    python scripts/harvest-quality-candidates.py --worksheet
+    python scripts/harvest-quality-candidates.py --delay 1.5
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+from pathlib import Path
+import time
+from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
+
+import httpx
+import trafilatura
+
+from mahavishnu.ingesters.code_precision import extract_code_blocks
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+DEFAULT_SEEDS = REPO_ROOT / "data" / "ml" / "quality-candidate-seeds.json"
+DEFAULT_OUT = REPO_ROOT / "data" / "ml" / "content-quality-candidates.jsonl"
+DEFAULT_WORKSHEET = REPO_ROOT / "data" / "ml" / "quality-labelling-worksheet.md"
+DEFAULT_LABELS = REPO_ROOT / "data" / "ml" / "quality-labels-template.csv"
+
+#: The dataset spec allows the stored content to be truncated "for
+#: storage efficiency"; ten thousand characters is its figure.
+CONTENT_LIMIT = 10_000
+
+#: The rubric's dimensions, in the order the worksheet asks for them.
+DIMENSIONS = ("readability", "depth", "completeness", "accuracy", "relevance")
+
+USER_AGENT = (
+    "mahavishnu-content-quality-harvester/1.0 "
+    "(+https://github.com/lesleslie/mahavishnu; corpus research)"
+)
+
+#: The first two labels of a sub-domain name, for the handful of
+#: non-English sources in the seed list.
+_LANGUAGE_BY_SUBDOMAIN = {"de": "de", "ja": "ja", "fr": "fr", "es": "es"}
+
+
+def candidate_id(url: str) -> str:
+    """The dataset spec's ``source-{hash}`` identifier for a URL.
+
+    Args:
+        url: The document's URL.
+
+    Returns:
+        A stable identifier derived from the URL.
+    """
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    return f"source-{digest[:12]}"
+
+
+def domain_for(url: str) -> str:
+    """The host of a URL, without its ``www.`` prefix.
+
+    Args:
+        url: The document's URL.
+
+    Returns:
+        The domain name.
+    """
+    host = urlparse(url).netloc.lower()
+    return host.removeprefix("www.")
+
+
+def language_for(url: str) -> str:
+    """The language of a source, from its sub-domain.
+
+    The seed list carries a handful of non-English sources, and the
+    corpus records a language; a sub-domain is the only signal the
+    harvester has without a language detector.
+
+    Args:
+        url: The document's URL.
+
+    Returns:
+        An ISO 639-1 code, defaulting to ``"en"``.
+    """
+    host = urlparse(url).netloc.lower()
+    label = host.split(".")[0] if host.count(".") >= 2 else ""
+    return _LANGUAGE_BY_SUBDOMAIN.get(label, "en")
+
+
+def build_candidate(
+    url: str,
+    source_type: str,
+    tags: list[str],
+    title: str | None,
+    content: str,
+    language: str = "en",
+) -> dict:
+    """A candidate record: the mechanical fields filled, the labels empty.
+
+    Args:
+        url: The document's URL.
+        source_type: One of the dataset spec's source types.
+        tags: Categorisation tags for the document.
+        title: The extracted title, if there was one.
+        content: The full extracted text, before truncation.
+        language: An ISO 639-1 code.
+
+    Returns:
+        The candidate record.
+    """
+    blocks = extract_code_blocks(content)
+    stored = content[:CONTENT_LIMIT]
+    return {
+        "id": candidate_id(url),
+        "source": url,
+        "source_type": source_type,
+        "title": title,
+        "content": stored,
+        "content_length": len(content),
+        "word_count": len(stored.split()),
+        "label": None,
+        "scores": {},
+        "annotator": None,
+        "annotated_at": None,
+        "notes": "",
+        "language": language,
+        "has_code": bool(blocks),
+        "code_languages": sorted({block.language for block in blocks}),
+        "domain": domain_for(url),
+        "tags": tags,
+    }
+
+
+def worksheet(candidates: list[dict]) -> str:
+    """The markdown worksheet for the human labelling pass.
+
+    The annotator judges the *extracted* text, not the live page — the
+    extraction is what removed the navigation, the cookie banner and
+    the footer, and those removals are part of what the rubric scores.
+    So the worksheet carries the extracted text, not just the URL.
+
+    Args:
+        candidates: The candidate records.
+
+    Returns:
+        The worksheet, as markdown.
+    """
+    lines = [
+        "# Content Quality — Labelling Worksheet",
+        "",
+        "Read the rubric first: `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.",
+        "",
+        "For each candidate below, judge the **extracted text** as it",
+        "appears here — that is the text the scorer sees. Fill the five",
+        "dimension scores, the aggregate label, and a note saying why.",
+        "",
+        "**Put the labels in the CSV**, not in this file:",
+        "`data/ml/quality-labels-template.csv` carries one row per",
+        "candidate, keyed by its id.",
+        "",
+        "| Dimension | 1 | 2 | 3 | 4 | 5 |",
+        "|---|---|---|---|---|---|",
+        "| readability | Unusable | Hard to read | Plain | Clear | Effortless |",
+        "| depth | Surface | Some detail | Moderate | Deep | Exhaustive |",
+        "| completeness | Stub | Partial | Usable | Complete | Exhaustive |",
+        "| accuracy | Wrong | Outdated | Mostly right | Right | Verified |",
+        "| relevance | Off topic | Adjacent | Related | Direct | Core |",
+        "",
+    ]
+
+    for index, candidate in enumerate(candidates, start=1):
+        lines.extend(
+            [
+                f"## {index}. {candidate.get('title') or candidate['source']}",
+                "",
+                f"- **Source**: {candidate['source']}",
+                f"- **Id**: `{candidate['id']}`",
+                (
+                    f"- **Type**: {candidate['source_type']} · **language**: "
+                    f"{candidate.get('language', 'en')} · **words**: "
+                    f"{candidate.get('word_count', 0)}"
+                ),
+                f"- **Code**: {'yes — ' + ', '.join(candidate.get('code_languages', [])) if candidate.get('has_code') else 'no'}",
+                f"- **Tags**: {', '.join(candidate.get('tags', []))}",
+                "",
+                "```text",
+                candidate.get("content", ""),
+                "```",
+                "",
+            ]
+        )
+
+    return "\n".join(lines)
+
+
+def labels_template(candidates: list[dict]) -> str:
+    """The CSV the annotator fills the labels into.
+
+    A spreadsheet is the right shape for forty rows of numbers, and a
+    CSV parses back mechanically — which a markdown table does not.
+    The worksheet carries the text to judge; this carries the answer.
+
+    Args:
+        candidates: The candidate records.
+
+    Returns:
+        The template, as CSV text.
+    """
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(["id", "source", "label", *DIMENSIONS, "notes"])
+    for candidate in candidates:
+        writer.writerow(
+            [candidate["id"], candidate["source"], "", "", "", "", "", "", ""]
+        )
+    return buffer.getvalue()
+
+
+class Fetcher:
+    """Fetches documents, honouring each host's robots.txt."""
+
+    def __init__(self, delay: float = 0.75, timeout: float = 20.0) -> None:
+        """Build the fetcher.
+
+        Args:
+            delay: Seconds to wait between requests.
+            timeout: Per-request timeout in seconds.
+        """
+        self._delay = delay
+        self._timeout = timeout
+        self._robots: dict[str, RobotFileParser | None] = {}
+        self._last_request = 0.0
+        self._client = httpx.Client(
+            follow_redirects=True,
+            timeout=timeout,
+            headers={"User-Agent": USER_AGENT},
+        )
+
+    def close(self) -> None:
+        """Close the underlying client."""
+        self._client.close()
+
+    def allowed(self, url: str) -> bool:
+        """Whether this host's robots.txt permits the URL.
+
+        Args:
+            url: The document's URL.
+
+        Returns:
+            True when the fetch is permitted.
+        """
+        host = urlparse(url).netloc.lower()
+        if host not in self._robots:
+            self._robots[host] = self._load_robots(host)
+        parser = self._robots[host]
+        if parser is None:
+            return True
+        return parser.can_fetch(USER_AGENT, url)
+
+    def _load_robots(self, host: str) -> RobotFileParser | None:
+        """Read a host's robots.txt, or None when there is not one."""
+        parser = RobotFileParser()
+        try:
+            response = self._client.get(
+                f"https://{host}/robots.txt", timeout=self._timeout
+            )
+        except httpx.HTTPError:
+            return None
+        if response.status_code >= 400:
+            return None
+        parser.parse(response.text.splitlines())
+        return parser
+
+    def _wait(self) -> None:
+        """Space the requests so a run reads like a reader."""
+        elapsed = time.monotonic() - self._last_request
+        if elapsed < self._delay:
+            time.sleep(self._delay - elapsed)
+        self._last_request = time.monotonic()
+
+    def fetch(
+        self, url: str, expect_status: int = 200
+    ) -> tuple[str | None, str] | None:
+        """Fetch and extract one document.
+
+        Args:
+            url: The document's URL.
+            expect_status: The status the seed expects. A seed may
+                deliberately point at an error page, so a 404 is only
+                fetched when the seed asks for it.
+
+        Returns:
+            The title and the extracted text, or None when the fetch
+            failed or the host does not permit it.
+        """
+        if not self.allowed(url):
+            return None
+
+        self._wait()
+        try:
+            response = self._client.get(url)
+        except httpx.HTTPError:
+            return None
+        if response.status_code != expect_status:
+            return None
+
+        return extract_document(response.text, url)
+
+
+def language_of(element) -> str:
+    """The language of a code block, from the classes around it.
+
+    Sphinx renders ``.. code-block:: python`` as a div with the class
+    ``highlight-python``; GitHub-flavoured markdown renders it as a
+    ``language-python`` class. Both name the language in a class, and
+    both name it on an *ancestor* of the code element.
+
+    Args:
+        element: The code element.
+
+    Returns:
+        The language, or an empty string when there is none.
+    """
+    for node in [element, *element.parents]:
+        for name in node.get("class") or []:
+            for prefix in ("highlight-", "language-", "lang-"):
+                if name.startswith(prefix):
+                    return name[len(prefix) :]
+    return ""
+
+
+def element_to_markdown(element) -> str:
+    """One element of the selected content, as markdown.
+
+    Args:
+        element: The element.
+
+    Returns:
+        Its markdown.
+    """
+    name = getattr(element, "name", None)
+    if name is None:
+        return str(element).strip()
+    if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+        return f"{'#' * int(name[1])} {element.get_text(' ', strip=True)}"
+    if name == "p":
+        return element.get_text(" ", strip=True)
+    if name == "pre":
+        code = element.find("code")
+        source = code if code is not None else element
+        body = source.get_text("\n").strip("\n")
+        return f"```{language_of(source)}\n{body}\n```"
+    if name in ("ul", "ol"):
+        return "\n".join(
+            f"- {item.get_text(' ', strip=True)}"
+            for item in element.find_all("li", recursive=False)
+        )
+    if name == "table":
+        return element.get_text(" | ", strip=True)
+    if name in (
+        "div",
+        "section",
+        "article",
+        "main",
+        "blockquote",
+        "figure",
+        "span",
+        "body",
+    ):
+        return children_to_markdown(element)
+    return element.get_text(" ", strip=True)
+
+
+def children_to_markdown(element) -> str:
+    """The children of an element, as markdown blocks.
+
+    Args:
+        element: The element.
+
+    Returns:
+        Their markdown.
+    """
+    parts = [
+        element_to_markdown(child)
+        for child in element.children
+        if getattr(child, "name", None) or str(child).strip()
+    ]
+    return "\n\n".join(part for part in parts if part)
+
+
+#: Where a document keeps its main content, in the order the harvest
+#: looks for it.
+_CONTENT_SELECTORS = (
+    "main",
+    "article",
+    'div[role="main"]',
+    "div#content",
+    "div#main-content",
+    "div.content",
+    "div#mw-content-text",
+    "div#bodyContent",
+)
+
+#: The words that mark a block as furniture rather than content.
+_FURNITURE_WORDS = (
+    "nav",
+    "footer",
+    "header",
+    "sidebar",
+    "aside",
+    "menu",
+    "breadcrumb",
+    "comment",
+    "promo",
+    "newsletter",
+    "subscribe",
+)
+
+
+def select_content(soup):
+    """The element holding a document's main content.
+
+    Args:
+        soup: The parsed document.
+
+    Returns:
+        The element, or None when the document has no content.
+    """
+    for selector in _CONTENT_SELECTORS:
+        found = soup.select_one(selector)
+        if found is not None and len(found.get_text(strip=True)) > 40:
+            return found
+
+    best = None
+    best_length = 0
+    for element in soup.find_all(["div", "section"]):
+        marker = " ".join(
+            [element.get("id") or "", " ".join(element.get("class") or [])]
+        ).lower()
+        if any(word in marker for word in _FURNITURE_WORDS):
+            continue
+        length = len(element.get_text(strip=True))
+        if length > best_length:
+            best = element
+            best_length = length
+    return best
+
+
+def extract_document(html: str, url: str) -> tuple[str | None, str]:
+    """Extract the title and the text of an HTML document.
+
+    The text is markdown, and it is read from the document's own HTML
+    rather than from a text extractor: the corpus's samples are
+    markdown, and the technical-precision metric needs the code blocks
+    fenced and tagged with their language, which a plain-text
+    extraction throws away.
+
+    Args:
+        html: The document's HTML.
+        url: The document's URL, for the extractor.
+
+    Returns:
+        The title and the extracted text. The text is empty when the
+        document has no content.
+    """
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "html.parser")
+    title = None
+    if soup.title and soup.title.string:
+        title = soup.title.string.strip()
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form"]):
+        tag.decompose()
+
+    root = select_content(soup) or soup.body or soup
+    content = children_to_markdown(root)
+    if content.strip():
+        return (title, content)
+
+    return (title, soup.get_text("\n", strip=True))
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    """Read a JSONL file.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        Its records.
+    """
+    records: list[dict] = []
+    if not path.exists():
+        return records
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        records.append(json.loads(stripped))
+    return records
+
+
+def load_seeds(path: Path) -> list[dict]:
+    """Read the seed list.
+
+    Args:
+        path: The seed file.
+
+    Returns:
+        The seed entries.
+    """
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return list(payload.get("seeds", []))
+
+
+def fetch_candidates(
+    seeds: list[dict], delay: float
+) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Fetch every seed and build its candidate record.
+
+    Args:
+        seeds: The seed entries.
+        delay: Seconds to wait between requests.
+
+    Returns:
+        The candidate records, and the seeds that were skipped with
+        the reason each was skipped.
+    """
+    fetcher = Fetcher(delay=delay)
+    candidates: list[dict] = []
+    skipped: list[tuple[str, str]] = []
+
+    try:
+        for seed in seeds:
+            url = seed["url"]
+            expect_status = int(seed.get("expect_status", 200))
+            fetched = fetcher.fetch(url, expect_status=expect_status)
+            if fetched is None:
+                skipped.append((url, f"no response with status {expect_status}"))
+                print(f"  skip {url} — no response with status {expect_status}")
+                continue
+            title, content = fetched
+            if not content:
+                skipped.append((url, "no content extracted"))
+                print(f"  skip {url} — no content extracted")
+                continue
+            tags = list(seed.get("tags", []))
+            if expect_status != 200:
+                tags.append("error-page")
+            candidates.append(
+                build_candidate(
+                    url=url,
+                    source_type=seed.get("source_type", "webpage"),
+                    tags=tags,
+                    title=title,
+                    content=content,
+                    language=language_for(url),
+                )
+            )
+            print(f"  got  {url} — {len(content)} chars")
+    finally:
+        fetcher.close()
+
+    return candidates, skipped
+
+
+def main() -> None:
+    """Harvest the candidates and write them out."""
+    args = parse_args()
+
+    skipped: list[tuple[str, str]] = []
+    if args.from_file:
+        # Render from an existing harvest, without touching the network:
+        # the documents being labelled must not change under the
+        # annotator's feet.
+        candidates = read_jsonl(args.from_file)
+        print(f"Read {len(candidates)} candidates from {args.from_file}")
+    else:
+        seeds = load_seeds(args.seeds)
+        candidates, skipped = fetch_candidates(seeds, args.delay)
+
+    if not args.from_file:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        with args.out.open("w", encoding="utf-8") as handle:
+            for candidate in candidates:
+                handle.write(json.dumps(candidate, ensure_ascii=False) + "\n")
+
+        print(f"\nWrote {len(candidates)} candidates to {args.out}")
+        if skipped:
+            print(f"Skipped {len(skipped)} seeds:")
+            for url, reason in skipped:
+                print(f"  {url} — {reason}")
+
+    if args.worksheet:
+        args.worksheet.write_text(worksheet(candidates), encoding="utf-8")
+        print(f"Wrote the labelling worksheet to {args.worksheet}")
+
+    args.labels.write_text(labels_template(candidates), encoding="utf-8")
+    print(f"Wrote the labels template to {args.labels}")
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse the command line."""
+    parser = argparse.ArgumentParser(
+        description="Harvest candidate documents for the content-quality corpus.",
+    )
+    parser.add_argument(
+        "--seeds",
+        type=Path,
+        default=DEFAULT_SEEDS,
+        help="The seed list to fetch (default: data/ml/quality-candidate-seeds.json).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        help="Where to write the candidates (default: data/ml/content-quality-candidates.jsonl).",
+    )
+    parser.add_argument(
+        "--worksheet",
+        type=Path,
+        default=DEFAULT_WORKSHEET,
+        help="Where to write the labelling worksheet; pass --no-worksheet to skip it.",
+    )
+    parser.add_argument(
+        "--no-worksheet",
+        action="store_true",
+        help="Do not write the labelling worksheet.",
+    )
+    parser.add_argument(
+        "--labels",
+        type=Path,
+        default=DEFAULT_LABELS,
+        help=(
+            "Where to write the CSV the annotator fills the labels into "
+            "(default: data/ml/quality-labels-template.csv)."
+        ),
+    )
+    parser.add_argument(
+        "--from-file",
+        type=Path,
+        default=None,
+        help=(
+            "Render the worksheet and the labels template from an "
+            "existing harvest, without fetching anything."
+        ),
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.75,
+        help="Seconds to wait between requests (default: 0.75).",
+    )
+    args = parser.parse_args()
+    if args.no_worksheet:
+        args.worksheet = None
+    return args
+
+
+if __name__ == "__main__":
+    main()

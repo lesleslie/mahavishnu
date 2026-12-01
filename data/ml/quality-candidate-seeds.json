@@ -1,0 +1,412 @@
+{
+  "_comment": [
+    "Seed URLs for the content-quality candidate pool.",
+    "The categories and the distribution targets come from",
+    "docs/ml/CONTENT_QUALITY_DATASET_SPEC.md (Sampling Strategy).",
+    "Edit this file to change where candidates come from; the harvester",
+    "reads it and fetches nothing else.",
+    "",
+    "Each entry: {\"url\", \"source_type\", \"tags\"}. The source_type",
+    "matches the dataset spec's enum; the tags are carried into the",
+    "candidate record for later filtering.",
+    "",
+    "A seed may carry \"expect_status\": the harvester fetches only that",
+    "status, so a seed that deliberately points at an error page says",
+    "so, and a mistyped URL fails loudly instead of passing as one."
+  ],
+  "seeds": [
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "documentation"
+      ],
+      "url": "https://docs.python.org/3/library/collections.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "documentation",
+        "howto"
+      ],
+      "url": "https://docs.python.org/3/howto/logging.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "documentation",
+        "reference"
+      ],
+      "url": "https://docs.python.org/3/library/json.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "documentation"
+      ],
+      "url": "https://docs.python.org/3/library/functools.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "javascript",
+        "documentation",
+        "reference"
+      ],
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "css",
+        "documentation",
+        "howto"
+      ],
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "http",
+        "documentation"
+      ],
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "go",
+        "documentation",
+        "guide"
+      ],
+      "url": "https://go.dev/doc/effective_go"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "go",
+        "documentation",
+        "faq"
+      ],
+      "url": "https://go.dev/doc/faq"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "go",
+        "documentation",
+        "reference"
+      ],
+      "url": "https://go.dev/wiki/CodeReviewComments"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "rust",
+        "documentation",
+        "tutorial"
+      ],
+      "url": "https://doc.rust-lang.org/book/ch10-01-syntax.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "rust",
+        "documentation",
+        "tutorial"
+      ],
+      "url": "https://doc.rust-lang.org/book/ch08-02-strings.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "rust",
+        "documentation",
+        "guide"
+      ],
+      "url": "https://doc.rust-lang.org/book/ch13-01-closures.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "javascript",
+        "nodejs",
+        "howto"
+      ],
+      "url": "https://nodejs.org/en/learn/getting-started/introduction-to-nodejs"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "kubernetes",
+        "documentation"
+      ],
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "kubernetes",
+        "documentation"
+      ],
+      "url": "https://kubernetes.io/docs/concepts/configuration/configmap/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "postgres",
+        "documentation",
+        "howto"
+      ],
+      "url": "https://www.postgresql.org/docs/current/using-explain.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "postgres",
+        "documentation",
+        "reference"
+      ],
+      "url": "https://www.postgresql.org/docs/current/sql-createindex.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "fastapi",
+        "tutorial"
+      ],
+      "url": "https://fastapi.tiangolo.com/tutorial/first-steps/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "django",
+        "documentation"
+      ],
+      "url": "https://docs.djangoproject.com/en/5.0/topics/http/urls/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "django",
+        "documentation"
+      ],
+      "url": "https://docs.djangoproject.com/en/5.0/topics/db/models/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "sqlalchemy",
+        "tutorial"
+      ],
+      "url": "https://docs.sqlalchemy.org/en/20/orm/quickstart.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "elasticsearch",
+        "documentation"
+      ],
+      "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/index.html"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "architecture",
+        "blog"
+      ],
+      "url": "https://martinfowler.com/bliki/TechnicalDebt.html"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "architecture",
+        "blog"
+      ],
+      "url": "https://martinfowler.com/bliki/Yagni.html"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "architecture",
+        "blog",
+        "longform"
+      ],
+      "url": "https://martinfowler.com/articles/microservices.html"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "testing",
+        "blog"
+      ],
+      "url": "https://martinfowler.com/bliki/IntegrationTest.html"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "rust",
+        "blog"
+      ],
+      "url": "https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "rust",
+        "blog"
+      ],
+      "url": "https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "rust",
+        "blog",
+        "release-notes"
+      ],
+      "url": "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "python",
+        "tutorial",
+        "supply-chain"
+      ],
+      "url": "https://dev.to/alessio99xx/do-you-build-your-python-sbom-from-requirementstxt-or-from-what-is-actually-installed-5clc"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "rag",
+        "tutorial",
+        "ml"
+      ],
+      "url": "https://dev.to/rimsha_kanwal/day-36-choosing-an-embedding-model-for-rag-quality-latency-and-cost-5e81"
+    },
+    {
+      "source_type": "blog",
+      "tags": [
+        "mcp",
+        "tutorial",
+        "debugging"
+      ],
+      "url": "https://dev.to/kamalmosadegh/your-mcp-server-wont-connect-and-the-client-wont-tell-you-why-5bb6"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://arxiv.org/abs/1706.03762"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://arxiv.org/abs/1810.04805"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://arxiv.org/abs/2005.14165"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://aclanthology.org/P19-1281/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://aclanthology.org/2020.acl-main.463/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "research",
+        "nlp",
+        "paper"
+      ],
+      "url": "https://aclanthology.org/2021.acl-long.381/"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "reference",
+        "encyclopedia"
+      ],
+      "url": "https://en.wikipedia.org/wiki/Higher-order_function"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "reference",
+        "encyclopedia",
+        "non-english"
+      ],
+      "url": "https://de.wikipedia.org/wiki/Python_(Programmiersprache)"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "reference",
+        "encyclopedia",
+        "non-english"
+      ],
+      "url": "https://ja.wikipedia.org/wiki/Python"
+    },
+    {
+      "expect_status": 404,
+      "source_type": "webpage",
+      "tags": [
+        "edge-case",
+        "error-page"
+      ],
+      "url": "https://docs.python.org/3/library/this-page-does-not-exist.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "release-notes",
+        "longform"
+      ],
+      "url": "https://docs.python.org/3/whatsnew/3.12.html"
+    },
+    {
+      "source_type": "webpage",
+      "tags": [
+        "python",
+        "documentation",
+        "reference"
+      ],
+      "url": "https://docs.python.org/3/library/argparse.html"
+    }
+  ]
+}
