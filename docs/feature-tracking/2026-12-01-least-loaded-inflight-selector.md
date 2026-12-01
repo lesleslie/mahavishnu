@@ -57,9 +57,9 @@ yes.
   `_least_loaded_pick()`, reached by `_get_least_loaded_pool()` and by
   `_select_least_loaded_in_allowlist()`.
 - **Trigger path**: `PoolManager.route_task()` → the selector branch at
-  `manager.py:1237` → `_least_loaded_pick()`; reached by `mahavishnu
-  pool route`, by the `pool_route_execute` MCP tool, and by the
-  `mahavishnu-orchestrator` subagent.
+  `manager.py:1237` → `_least_loaded_pick()`. Reached by
+  `mahavishnu pool route`, by the `pool_route_execute` MCP tool, and by
+  the `mahavishnu-orchestrator` subagent.
 - **Integration point**: the pool id chosen in
   `mahavishnu/pools/manager.py` — the task is dispatched into that
   pool's worker set.
