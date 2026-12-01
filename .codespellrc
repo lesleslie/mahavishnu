@@ -13,4 +13,6 @@
 # new value. codespell maps it to "returned", which reverses the meaning.
 # asend = the async-generator method ``agen.asend(value)``, the counterpart
 # of ``athrow`` and ``aclose``. codespell maps it to "ascend" / "as end".
-ignore-words-list = iTerm, ND, retuned, asend
+# Ned = a person's name, quoted in the labelled content-quality corpus
+# (data/ml/content-quality-samples.jsonl). It is a name, not a typo.
+ignore-words-list = iTerm, ND, retuned, asend, Ned

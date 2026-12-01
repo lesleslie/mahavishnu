@@ -1,0 +1,88 @@
+# Content Quality Corpus — State
+
+> **What this file is for:** the labelled corpus is small and its
+> limits determine what any calibration claim can rest on. This file
+> records what is actually in it, so a reader does not have to count
+> rows to find out.
+
+**Corpus:** `data/ml/content-quality-samples.jsonl`
+**Spec:** `docs/ml/CONTENT_QUALITY_DATASET_SPEC.md`
+**Rubric:** `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`
+**Measured by:** `python scripts/measure-quality-signals.py`
+
+## Current state — 2026-12-01
+
+Ten samples, all annotated by a human, all loads cleanly. The tenth was
+repaired on 2026-12-01: it is a deliberately corrupted export whose
+content held raw control bytes, so the line was not valid JSON. The
+record's content is byte-identical to what was there; only its JSON
+encoding changed.
+
+| Dimension | Label distribution (1–5) | Spread |
+|---|---|---|
+| readability | 1×1, 2×1, 3×3, 4×1, 5×4 | full |
+| depth | 1×4, 2×2, 3×1, 5×4 | missing 4 |
+| completeness | 1×2, 2×2, 3×2, 4×2, 5×2 | full |
+| accuracy | 1×1, 3×2, 4×2, 5×5 | missing 2 |
+| relevance | 1×1, 2×1, 3×1, 4×3, 5×4 | full |
+
+Aggregate labels: 4 good, 2 acceptable, 4 poor.
+Source types: 4 webpages, 4 blogs, 1 epub, 1 deliberately corrupted text.
+Word counts run from 15 to 1240.
+
+## What the corpus is not
+
+- **It is not the spec's v0.1 target.** The spec asks for 40–50 samples
+  before the scorer is trusted; there are ten. Until it grows, a
+  correlation measured against it is a direction, not a calibration.
+- **It has one annotator.** The spec asks for at least two annotators
+  on 20% of samples from v0.2, with inter-annotator agreement measured.
+  No agreement figure exists yet, so the labels carry unquantified
+  annotator variance.
+- **Accuracy has no score of 2.** The dimension's "Poor" band — multiple
+  factual errors, outdated information presented as current — is
+  unrepresented except by the deliberately corrupted sample, which is
+  score 1. A scorer cannot be tuned against a band it has never seen.
+- **Depth has no score of 4.** Minor gap; the band is well described.
+
+## What the metrics currently score against it
+
+Measured on 2026-12-01 by `scripts/measure-quality-signals.py`, which
+converts the scorer's 0–1 values to the rubric's 1–5 scale the way the
+evaluation harness does:
+
+| Dimension | Correlation with the human label |
+|---|---|
+| relevance | 0.798 |
+| completeness | 0.442 |
+| readability | 0.440 |
+| depth | 0.153 |
+
+RELEVANCE is the metric that measures what it claims to measure. The
+other three are close to uncorrelated at this corpus size, which is a
+finding in its own right and is not yet acted on.
+
+## Adding a sample
+
+1. Read the rubric first — `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.
+2. Add one JSON object per line to `content-quality-samples.jsonl`,
+   following the field list in the dataset spec. The `scores` object
+   carries all five dimensions on the 1–5 scale; `notes` is required
+   for a human label.
+3. Set `annotator` to who labelled it. `synthetic` is a valid value
+   for a machine-drafted label, and it must not be presented as human
+   ground truth.
+4. Run `python scripts/measure-quality-signals.py` and check that the
+   sample loaded and that it did not move the correlations further from
+   the truth than the noise allows.
+
+**Labels need a human annotator.** A machine-drafted label may be added
+for coverage, marked as such, but it must not be mixed into a
+calibration that claims human ground truth.
+
+## The gap to close
+
+Thirty to forty more samples, spread across the source types and across
+the bands each dimension is missing, with a second annotator on a
+portion. Until then, no metric in `mahavishnu/ingesters/quality_scorer.py`
+should be weighted into the overall score.

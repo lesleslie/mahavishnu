@@ -14,10 +14,11 @@ automated content quality classifiers used in the Mahavishnu ingestion pipeline.
 
 | Component | Location | Notes |
 |-----------|----------|-------|
-| `QualityMetric` enum | `mahavishnu/ingesters/quality_evaluator.py` | Defines 4 of 5 dimensions (missing *depth*) |
-| `QualityEvaluator` class | `mahavishnu/ingesters/quality_evaluator.py` | Stub — always returns 1.0 |
+| `QualityMetric` enum | `mahavishnu/ingesters/quality_scorer.py` | Declares 4 dimensions; *depth* is reported under the raw name `technical_depth` |
+| `ContentQualityScorer` class | `mahavishnu/ingesters/quality_scorer.py` | Produces readability, technical depth, completeness and relevance on a 0.0–1.0 scale |
 | Manual checklist | `docs/ingestion/CONTENT_QUALITY_EVALUATION.md` | 0–100 holistic score, relevance/uniqueness/quality/freshness/retrievability |
 | `ContentIngester` | `mahavishnu/ingesters/content_ingester.py` | Fetch → chunk → embed → store pipeline |
+| Labelled corpus | `data/ml/content-quality-samples.jsonl` | Human-scored ground truth — see `data/ml/CORPUS_STATE.md` for what it currently supports |
 
 This rubric refines the existing framework into a **per-dimension 1–5 scale** suitable
 for labeled dataset creation and automated scoring.
@@ -165,19 +166,42 @@ ______________________________________________________________________
 
 ## Integration with Existing Code
 
-The `QualityMetric` enum in `mahavishnu/ingesters/quality_evaluator.py` currently defines:
+The `QualityMetric` enum in `mahavishnu/ingesters/quality_scorer.py` defines:
 
 ```python
-class QualityMetric(str, Enum):
+class QualityMetric(StrEnum):
     READABILITY = "readability"
     COMPLETENESS = "completeness"
     ACCURACY = "accuracy"
     RELEVANCE = "relevance"
 ```
 
-**Recommended addition**: Add `DEPTH = "depth"` to align with this rubric.
+**Depth** has no enum member. `ContentQualityScorer` reports it under the
+raw name `technical_depth`, because the enum is a wire contract and adding a
+member to it changes that contract.
 
-The `QualityEvaluator.evaluate()` method currently returns stub scores (always 1.0).
-Once labeled data is available, this class should be extended to produce real scores
-that correlate with human labels (see `docs/ml/CONTENT_QUALITY_DATASET_SPEC.md` for
-dataset details).
+The scorer produces real scores on a **0.0–1.0 scale**; this rubric is
+written on a **1–5 scale**. The evaluation harness and
+`scripts/measure-quality-signals.py` convert between them by multiplying by
+five, which is the conversion every correlation figure in this repo is
+measured against.
+
+| Dimension | Producer | State |
+|---|---|---|
+| readability | `score_readability` | produced |
+| depth | `score_technical_depth` | produced, reported as `technical_depth` |
+| completeness | `score_completeness` | produced |
+| relevance | `score_relevance` | produced |
+| accuracy | — | **not produced** |
+
+Accuracy is the one dimension with no producer. Whether a claim is
+factually right is not a lexical question, so it needs either a fact-checking
+service or a human judgement; see the plan for the technical-precision
+metric that covers the mechanical half of it.
+
+The human-labelled ground truth lives in
+`data/ml/content-quality-samples.jsonl`, and what it currently supports is
+recorded in `data/ml/CORPUS_STATE.md`. Ten samples with one annotator is a
+direction, not a calibration — `scripts/measure-quality-signals.py` reports
+the correlation of each metric against the human labels so the claim can be
+re-derived rather than quoted.

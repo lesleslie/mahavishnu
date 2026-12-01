@@ -14,25 +14,28 @@ Ingest web content, blogs, and books into the knowledge ecosystem.
 
 **Quality Evaluation**: `mahavishnu/ingesters/quality_scorer.py`
 
-- Scores for readability, technical depth, completeness, relevance
-- Configurable quality thresholds
+- Scores for readability, technical depth, completeness and relevance,
+  on a 0.0–1.0 scale
+- Every ingested document is scored, and the report travels with the
+  content into Akosha metadata and into the ingestion result
+- **Nothing is rejected on the strength of the score.** The weights are
+  calibrated against a corpus of ten human-labelled samples, which is a
+  direction and not a calibration — see
+  [`data/ml/CORPUS_STATE.md`](../../data/ml/CORPUS_STATE.md)
 
 ### Usage
 
 ```bash
-mahavishnu ingest web --url "https://example.com"
-mahavishnu ingest blog --url "https://blog.example.com/post"
-mahavishnu ingest book --path ~/Documents/book.pdf
-mahavishnu quality evaluate --content-id <id>
+mahavishnu ingest url "https://example.com"
+mahavishnu ingest file ~/Documents/book.pdf
+mahavishnu ingest batch urls.txt
+mahavishnu ingest stats
 ```
 
-Configuration in `settings/mahavishnu.yaml`:
-
-```yaml
-ingestion:
-  enabled: true
-  quality_threshold: 0.7
-```
+The ingester takes its configuration from its constructor
+(`create_content_ingester` in `mahavishnu/ingesters/content_ingester.py`),
+not from a settings group — there is no `ingestion:` block in
+`settings/mahavishnu.yaml`.
 
 ## OpenTelemetry Trace Ingestion
 

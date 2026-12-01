@@ -305,9 +305,12 @@ pools_enabled: true
 default_pool_type: "mahavishnu"  # mahavishnu, pi, session_buddy, runpod
 
 # Content ingestion
-ingestion:
-  enabled: true
-  quality_threshold: 0.7
+#
+# There is no `ingestion:` settings group. The content ingester is
+# configured through its constructor
+# (`create_content_ingester`), and the quality scorer it now runs has
+# no threshold setting either: the score is recorded, and nothing is
+# rejected on it.
 ```
 
 **settings/local.yaml**: Local overrides (gitignored)
@@ -654,13 +657,13 @@ Mahavishnu can ingest web content, blogs, and books into the knowledge ecosystem
 
 ```bash
 # Ingest a webpage
-mahavishnu ingest web --url "https://example.com"
+mahavishnu ingest url "https://example.com"
 
-# Ingest a blog
-mahavishnu ingest blog --url "https://blog.example.com/post"
+# Ingest a local file (PDF, EPUB, markdown, text)
+mahavishnu ingest file ~/Documents/book.pdf
 
-# Ingest a book
-mahavishnu ingest book --path ~/Documents/book.pdf
+# Ingest many URLs, listed one per line in a file
+mahavishnu ingest batch urls.txt
 ```
 
 ### Optional Dependency Groups (PEP 735)
@@ -912,7 +915,7 @@ as `role: historical`.
 
 - **OTel ingester**: `mahavishnu/ingesters/otel_ingester.py` - Trace ingestion with pgvector
 - **Content ingester**: `mahavishnu/ingesters/content_ingester.py` - Web/book/blog ingestion
-- **Quality scorer**: `mahavishnu/ingesters/quality_scorer.py` - Content quality scoring (used by `ContentIngester.ingest`)
+- **Quality scorer**: `mahavishnu/ingesters/quality_scorer.py` - Content quality scoring. Every ingested document is scored; the report travels with the content into Akosha metadata. Nothing is rejected on the strength of the score — see `data/ml/CORPUS_STATE.md` for what the calibration rests on.
 
 ### CLI Sub-commands
 

@@ -520,5 +520,20 @@ test-results/
 data/
 # <<< bodai-shared-gitignore <<<
 
+# The labelled content-quality corpus is source, not runtime data.
+# The `data/` rule above is the fleet-wide rule for runtime artefacts
+# (health.db, learning.db, the metrics and warm directories). The
+# corpus is a hand-labelled dataset that the repo's own tooling reads
+# and that the dataset spec requires to be tracked, so it is re-included
+# here — the same idiom crackerjack and session-buddy use for their
+# tracked `data/` subpackages.
+#
+# `!data/` re-includes the directory so git will descend into it, and
+# `data/*` re-excludes every child the rule above excluded, because a
+# file under an excluded directory cannot be re-included on its own.
+!data/
+data/*
+!data/ml/
+
 # Fleet baseline verification lock (scripts/fleet_baseline_verify.py)
 .fleet_baseline.lock

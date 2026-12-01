@@ -37,6 +37,7 @@ import structlog
 
 from ..core.embeddings import EmbeddingProvider, EmbeddingService, get_embedding_service
 from ..core.observability import observe
+from .quality_scorer import ContentQualityScorer
 from .turboquant_compressor import TurboQuantCompressor
 
 # SSRF protection: blocked IP ranges
@@ -200,6 +201,10 @@ class ContentIngester:
         self._output_dir = Path(output_dir)
         self._output_dir.mkdir(parents=True, exist_ok=True)
         self._turboquant_bits = turboquant_bits
+
+        # One scorer for the ingester, so the drift statistics cover the
+        # whole ingestion run rather than one document.
+        self._quality_scorer = ContentQualityScorer()
 
         # MCP server URLs
         self._akosha_url = akosha_url
@@ -676,6 +681,47 @@ class ContentIngester:
             self._log.warning("session_buddy_track_failed", error=str(e))
             return False
 
+    def _score_quality(self, text: str, content_id: str) -> dict[str, Any] | None:
+        """Score the content and report what the scorer measured.
+
+        Quality scoring is an observation, not a gate. The report travels
+        with the content so an operator can see what was ingested, and
+        nothing is rejected on the strength of it: the weights behind
+        the overall score are calibrated against a corpus of ten
+        labelled samples, which is a direction and not a calibration.
+
+        Scoring is best-effort. ``score_relevance`` raises when
+        ``textblob`` is absent, and textblob lives in an optional
+        dependency group, so a deployment without that group must still
+        ingest.
+
+        Args:
+            text: The content to score.
+            content_id: An identifier for the content, used in the report.
+
+        Returns:
+            The report, or ``None`` when it could not be produced.
+        """
+        try:
+            report = self._quality_scorer.score(text, content_id=content_id)
+        except Exception as exc:  # best-effort scoring — a scoring failure must not stop ingestion  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            self._log.warning("quality_scoring_unavailable", error=str(exc))
+            return None
+
+        quality = {
+            "score": report.score,
+            "metrics": {metric.name: metric.score for metric in report.metrics},
+            "issues": list(report.issues),
+            "suggestions": list(report.suggestions),
+        }
+        self._log.info(
+            "content_scored",
+            content_id=content_id,
+            score=report.score,
+            relevance=quality["metrics"].get("relevance"),
+        )
+        return quality
+
     @observe(span_name="content_ingester.ingest_url")
     async def ingest_url(self, url: str) -> IngestionResult:
         """Ingest content from a URL.
@@ -724,6 +770,9 @@ class ContentIngester:
 
             tq_info = self._make_tq_info(len(embeddings)) if embeddings else None
 
+            # Score the content. The report is recorded, not enforced.
+            quality = self._score_quality(text, content_id=url)
+
             # Save to file
             safe_title = "".join(
                 c if c.isalnum() or c in (" ", "-", "_") else "_"
@@ -740,6 +789,7 @@ class ContentIngester:
                     "title": title,
                     "content_type": content_type.value,
                     "chunk_count": len(chunks),
+                    "quality": quality,
                     "ingested_at": datetime.now(UTC).isoformat(),
                 },
             )
@@ -763,6 +813,7 @@ class ContentIngester:
                     "output_path": str(output_path),
                     "word_count": len(text.split()),
                     "char_count": len(text),
+                    "quality": quality,
                     **metadata,
                 },
                 turboquant_compression=tq_info,
@@ -844,6 +895,9 @@ class ContentIngester:
 
             tq_info_file = self._make_tq_info(len(embeddings)) if embeddings else None
 
+            # Score the content. The report is recorded, not enforced.
+            quality = self._score_quality(text, content_id=str(file_path))
+
             # Store in Akosha
             stored_in_akosha = await self._store_in_akosha(
                 content=text,
@@ -852,6 +906,7 @@ class ContentIngester:
                     "title": title,
                     "content_type": content_type.value,
                     "chunk_count": len(chunks),
+                    "quality": quality,
                     "ingested_at": datetime.now(UTC).isoformat(),
                 },
             )
@@ -874,6 +929,7 @@ class ContentIngester:
                 metadata={
                     "word_count": len(text.split()),
                     "char_count": len(text),
+                    "quality": quality,
                 },
                 turboquant_compression=tq_info_file,
             )

@@ -382,8 +382,50 @@ def score_completeness(text: str) -> float:
     return 0.30 * s1 + 0.25 * s2 + 0.25 * s3 + 0.20 * s4
 
 
-#: Verbs that introduce a definition when they follow a noun phrase.
-_DEFINITION_VERBS = frozenset({"is", "are", "means", "refers", "denotes", "describes"})
+#: Copular assertions per 100 words at which a document scores 1.0 on
+#: assertion density. Measured against the labelled corpus on
+#: 2026-12-01: the highest-relevance samples assert something about a
+#: noun between 0.60 and 0.93 times per 100 words, so one assertion per
+#: hundred words is the rate of genuinely descriptive reference prose.
+#: The metric is graded against this stated anchor rather than against a
+#: constant fitted to hand-written samples.
+ASSERTIONS_PER_FULL_SCORE = 1.0
+
+
+def _count_copular_assertions(tags: list[tuple[str, str]]) -> int:
+    """Count the places the text asserts something about a noun.
+
+    A copular assertion is a noun, a verb, a determiner or a pronoun,
+    and a noun or an adjective: "the cache provides a key", "the lookup
+    returns a stored entry". The bundled Pattern tagger identifies the
+    head noun and its complement, which a regex cannot do reliably.
+
+    The verb is unrestricted. An earlier version of this metric counted
+    only the six glossary verbs — *is*, *are*, *means*, *refers*,
+    *denotes*, *describes* — and therefore measured glossary phrasing
+    rather than reference material. Real documents assert things with
+    other verbs ("the policy drops the oldest entry"), so the restricted
+    form found almost nothing in them: across the labelled corpus it
+    took two values, 0.00 for six of nine samples and 0.06–0.08 for the
+    rest, which no rescale can turn into a discriminating signal.
+    """
+    count = 0
+    for index, (_word, tag) in enumerate(tags):
+        if not tag.startswith("NN"):
+            continue
+        if index + 3 >= len(tags):
+            continue
+        verb_tag = tags[index + 1][1]
+        determiner_tag = tags[index + 2][1]
+        complement_tag = tags[index + 3][1]
+        if not verb_tag.startswith("VB"):
+            continue
+        if determiner_tag not in ("DT", "PRP"):
+            continue
+        if not complement_tag.startswith(("NN", "JJ")):
+            continue
+        count += 1
+    return count
 
 
 def score_relevance(text: str) -> float:
@@ -396,17 +438,20 @@ def score_relevance(text: str) -> float:
     not have, so this computes the retrievability half, from two lexical
     signals:
 
-    - **Definitional density**: reference material defines its terms
-      ("a cache key is an identifier"). The bundled Pattern tagger
-      identifies the head noun of the clause and the noun that follows
-      the copula, which a regex cannot do reliably. A navigation page or
-      a marketing page defines nothing.
+    - **Assertion density**: reference material says things about its
+      nouns — "the cache provides a key", "the eviction policy drops the
+      oldest entry". A navigation page or a marketing page asserts
+      nothing. The measure is the number of copular assertions per 100
+      words, against a stated anchor.
     - **Negativity**: an opinionated rant is not reference material.
       The bundled sentiment lexicon reports polarity directly.
 
     Only TextBlob's corpus-free surface is used — the bundled sentiment
     lexicon and the bundled Pattern tagger — so no NLTK corpora are
     downloaded and nothing reaches the network at runtime.
+
+    The calibration is measured against the labelled corpus by
+    ``scripts/measure-quality-signals.py``.
 
     Args:
         text: Content to score.
@@ -432,31 +477,13 @@ def score_relevance(text: str) -> float:
         return 0.0
 
     tags = PatternTagger().tag(text)
-
-    noun_count = 0
-    definitions = 0
-    for index, (_word, tag) in enumerate(tags):
-        if not tag.startswith("NN"):
-            continue
-        noun_count += 1
-        if index + 3 >= len(tags):
-            continue
-        verb_word, verb_tag = tags[index + 1]
-        if not (verb_tag.startswith("VB") and verb_word.lower() in _DEFINITION_VERBS):
-            continue
-        # A definition continues with a determiner and a noun or an
-        # adjective ("is an identifier"). Without that, a bare copula
-        # ("this framework is terrible") would count as one.
-        determiner_tag = tags[index + 2][1]
-        complement_tag = tags[index + 3][1]
-        if determiner_tag == "DT" and complement_tag.startswith(("NN", "JJ")):
-            definitions += 1
-
-    if noun_count == 0:
+    assertions = _count_copular_assertions(tags)
+    if assertions == 0:
         return 0.0
 
-    # One definition per eight nouns counts as fully definitional.
-    definitional = min(1.0, definitions / (noun_count / 8.0))
+    words = max(1, len(text.split()))
+    density = assertions / words * 100.0
+    definitional = min(1.0, density / ASSERTIONS_PER_FULL_SCORE)
 
     # An opinionated rant reads negative where neutral reference prose
     # reads flat, so a quarter of a point of negativity is enough to take
@@ -480,8 +507,23 @@ class ContentQualityScorer:
             print(f"  {m.name}: {m.score:.2f}")
     """
 
-    def __init__(self, thresholds: QualityThresholds | None = None) -> None:
+    def __init__(
+        self,
+        thresholds: QualityThresholds | None = None,
+        max_history: int = 1000,
+    ) -> None:
+        """Initialize the scorer.
+
+        Args:
+            thresholds: The thresholds used by ``should_flag``. The
+                defaults apply when none is given.
+            max_history: How many scored documents to keep. The
+                ingester holds one scorer for its whole run so the
+                drift statistics cover the run, which means the history
+                needs a ceiling or it grows with every document.
+        """
         self.thresholds = thresholds or QualityThresholds()
+        self._max_history = max(1, max_history)
         self._history: list[dict[str, Any]] = []
 
     def score(self, content: str, content_id: str = "unknown") -> EvaluationReport:
@@ -578,6 +620,8 @@ class ContentQualityScorer:
                 "timestamp": datetime.now(UTC).isoformat(),
             }
         )
+        if len(self._history) > self._max_history:
+            del self._history[: len(self._history) - self._max_history]
 
         return report
 
@@ -648,5 +692,6 @@ __all__ = [
     "QualityThresholds",
     "score_completeness",
     "score_readability",
+    "score_relevance",
     "score_technical_depth",
 ]

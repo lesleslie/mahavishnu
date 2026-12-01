@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from mahavishnu.ingesters.quality_scorer import (
     ContentQualityScorer,
     EvaluationReport,
@@ -943,3 +945,28 @@ class TestCheckDrift:
         )
         assert result["drift_detected"] is False
         assert result["alerts"] == []
+
+
+@pytest.mark.unit
+class TestContentQualityScorerHistory:
+    """The history is bounded, so a long-running ingester cannot leak."""
+
+    def test_the_history_is_bounded(self) -> None:
+        """Scoring more documents than the cap keeps only the newest.
+
+        The ingester holds one scorer for its whole run so the drift
+        statistics cover the run, which means the history has to have a
+        ceiling or it grows with every document ingested.
+        """
+        scorer = ContentQualityScorer(max_history=3)
+        for index in range(10):
+            scorer.score(f"document {index}", content_id=str(index))
+
+        history = scorer.get_history()
+        assert len(history) == 3
+        assert history[-1]["content_id"] == "9"
+
+    def test_the_default_history_is_bounded(self) -> None:
+        """The default cap exists without the caller asking for one."""
+        scorer = ContentQualityScorer()
+        assert scorer._max_history > 0

@@ -30,6 +30,44 @@ does not understand anything. The whole thing is a joke. I hate every single
 part of it. The docs are useless and the tests are worse. Nobody should ever
 use this code, honestly."""
 
+#: Ordinary technical prose. It asserts things about its nouns, but not
+#: with the six glossary verbs, so a detector that counts only those
+#: finds nothing in it.
+REALISTIC = """The cache stores each rendered page under a key derived from the request
+URL and the build fingerprint. A lookup consults the in-memory map before it
+touches the disk, so a warm entry costs a dictionary read. The eviction
+policy compares the last access timestamp against the configured TTL and
+drops the oldest entry once the map exceeds its capacity limit. The route
+request carries an estimate of the task duration, and the selector uses that
+estimate to choose a pool. The worker manager spawns a worker for each queued
+task and returns the result to the caller. Nothing here reaches the network
+when the map holds the entry the caller asked for."""
+
+#: The same claims, stated less often: one assertion in 149 words.
+SPARSE = """The cache stores each rendered page under a key derived from the request URL
+and the build fingerprint. Builds run from a clean checkout every time, so the
+first request after a deploy pays for the whole dependency tree. Operators
+notice when a build takes longer than usual, and the first thing they check is
+whether the tree grew. The tree is rebuilt on every run, which is slower than
+it needs to be but keeps the result honest. Nothing in the pipeline caches
+across builds, so a cold checkout pays the full cost. That trade was made
+early, when build times were short enough not to matter, and it has not been
+revisited since. The directory layout has stayed the same through several
+rewrites of the tooling around it, and the rewrite that touched it last left
+the cache alone because nothing in the change reached that far."""
+
+#: The same claims, stated more often: four assertions in 130 words.
+DENSE = """The cache stores each rendered page under a key derived from the request URL
+and the build fingerprint. The lookup consults the in-memory map before it
+touches the disk, so a warm entry costs a dictionary read. The eviction
+policy compares the last access timestamp against the configured TTL and drops
+the oldest entry once the map exceeds its capacity limit. The route request
+carries an estimate of the task duration, and the selector uses that estimate
+to choose a pool. The worker manager spawns a worker for each queued task
+and returns the result to the caller. The merge gate runs the checks before
+a change lands, and the pool manager records the decision before publishing
+it. The ingester stores the content and tracks the result of the write."""
+
 
 @pytest.mark.unit
 class TestScoreRelevance:
@@ -65,6 +103,35 @@ class TestScoreRelevance:
     def test_boilerplate_scores_at_or_near_zero(self) -> None:
         """Chrome and marketing copy define nothing, so they score low."""
         assert quality_scorer.score_relevance(BOILERPLATE) < 0.2
+
+    def test_ordinary_prose_scores_materially_above_zero(self) -> None:
+        """A document that asserts things about its nouns is not scored zero.
+
+        The metric used to count only the six glossary verbs, so ordinary
+        technical prose — which asserts things with other verbs — came
+        out at 0.00 and the report read "poorly relevant" for the
+        official documentation.
+        """
+        score = quality_scorer.score_relevance(REALISTIC)
+        assert score >= 0.5, f"ordinary prose scored {score}"
+
+    def test_the_score_is_graded_rather_than_binary(self) -> None:
+        """Two documents with different densities get different scores.
+
+        A signal that takes one value across a corpus cannot say
+        anything about any document in it.
+        """
+        sparse = quality_scorer.score_relevance(SPARSE)
+        dense = quality_scorer.score_relevance(DENSE)
+        assert 0.0 < sparse < dense <= 1.0, (
+            f"expected 0 < {sparse} < {dense} <= 1"
+        )
+
+    def test_more_assertions_never_score_lower(self) -> None:
+        """The measure is monotone in the number of assertions."""
+        assert quality_scorer.score_relevance(DENSE) > (
+            quality_scorer.score_relevance(SPARSE)
+        )
 
     def test_needs_no_nltk_corpora(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The scorer must not reach for a corpus.

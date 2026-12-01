@@ -2259,3 +2259,155 @@ class TestIngestFileMetadata:
         assert "ingested_at" in meta
         assert meta["content_type"] == "text"
         assert meta["title"] == "metadata_test"
+
+
+class TestQualityScoringWiring:
+    """The ingester scores what it ingests, and rejects nothing.
+
+    The scorer used to have no production caller at all — the metrics
+    it produced described nothing that had actually been ingested.
+    """
+
+    #: A paragraph that asserts things about its nouns, so the relevance
+    #: metric has something to measure.
+    TEXT = (
+        "The cache provides a key for every rendered page. The lookup "
+        "returns a stored entry when the map holds one. The eviction "
+        "policy drops the oldest entry once the map exceeds its capacity "
+        "limit. The route request carries an estimate of the task "
+        "duration, and the selector uses that estimate to choose a pool."
+    )
+
+    def _prepared(self, tmp_path: Path) -> ContentIngester:
+        """An ingester with every outbound call stubbed out."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
+
+        response_data = _make_web_reader_response(text=self.TEXT, title="Cache")
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, response_data
+        )
+        ingester._akosha_client.post.return_value = _make_mcp_response(200)
+        ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
+        ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
+        ingester._embedding_service = mock_service
+        return ingester
+
+    @pytest.mark.asyncio
+    async def test_ingest_url_carries_the_quality_report(self, tmp_path: Path):
+        """The ingestion result reports what the content scored."""
+        ingester = self._prepared(tmp_path)
+
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            result = await ingester.ingest_url("https://example.com")
+
+        assert result.success is True
+        quality = result.metadata["quality"]
+        assert quality is not None
+        assert 0.0 <= quality["score"] <= 1.0
+        assert "relevance" in quality["metrics"]
+        assert "readability" in quality["metrics"]
+
+    @pytest.mark.asyncio
+    async def test_the_akosha_metadata_carries_the_report(self, tmp_path: Path):
+        """The report travels with the content into the knowledge base."""
+        ingester = self._prepared(tmp_path)
+
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            await ingester.ingest_url("https://example.com")
+
+        call_args = ingester._akosha_client.post.call_args
+        payload = call_args[1]["json"] if "json" in call_args[1] else call_args[0][1]
+        meta = payload["params"]["arguments"]["metadata"]
+        assert meta["quality"] is not None
+        assert "relevance" in meta["quality"]["metrics"]
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_carries_the_quality_report(self, tmp_path: Path):
+        """A file ingested from disk is scored too."""
+        ingester = self._prepared(tmp_path)
+
+        text_file = tmp_path / "doc.txt"
+        text_file.write_text(self.TEXT, encoding="utf-8")
+
+        with patch(
+            "mahavishnu.ingesters.content_ingester.get_embedding_service",
+            return_value=ingester._embedding_service,
+        ):
+            result = await ingester.ingest_file(text_file)
+
+        assert result.success is True
+        assert result.metadata["quality"] is not None
+
+    @pytest.mark.asyncio
+    async def test_a_scoring_failure_does_not_stop_ingestion(self, tmp_path: Path):
+        """A missing optional dependency must not stop content being ingested.
+
+        ``score_relevance`` raises when ``textblob`` is not installed, and
+        textblob lives in an optional dependency group.
+        """
+        ingester = self._prepared(tmp_path)
+        ingester._quality_scorer = MagicMock()
+        ingester._quality_scorer.score.side_effect = RuntimeError(
+            "textblob not installed"
+        )
+
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            result = await ingester.ingest_url("https://example.com")
+
+        assert result.success is True
+        assert result.metadata["quality"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_low_score_does_not_reject_the_content(self, tmp_path: Path):
+        """Nothing is rejected on the strength of its score.
+
+        The weights behind the overall score are calibrated against ten
+        labelled samples, which is a direction and not a calibration.
+        """
+        ingester = self._prepared(tmp_path)
+        ingester._quality_scorer = MagicMock()
+        ingester._quality_scorer.score.return_value = MagicMock(
+            score=0.05,
+            issues=["Overall score 0.05 below threshold 0.7"],
+            suggestions=["Consider adding more depth"],
+            metrics=[MagicMock(name="relevance", score=0.0)],
+        )
+
+        with (
+            patch(
+                "mahavishnu.ingesters.content_ingester.get_embedding_service",
+                return_value=ingester._embedding_service,
+            ),
+            patch.object(ingester, "_validate_url"),
+        ):
+            result = await ingester.ingest_url("https://example.com")
+
+        assert result.success is True
+        assert result.metadata["quality"]["score"] == 0.05
+        assert result.metadata["quality"]["issues"]
