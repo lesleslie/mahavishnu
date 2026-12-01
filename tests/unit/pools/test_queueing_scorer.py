@@ -515,12 +515,15 @@ class TestRouteTaskExecutionInvariants:
         mgr._pool_worker_counts = {"pool_a": 1}
         mgr._pool_selector = PoolSelector.LEAST_LOADED
         mgr._round_robin_index = 0
-        mgr._worker_count_heap = []
+        # The selector reads the tasks a pool is running and rotates
+        # among equally-loaded pools.
+        mgr._pool_inflight = {}
+        mgr._least_loaded_cursor = 0
         mgr._caller_quota = {}
         mgr._resilience_monitoring_task = None
         mgr._mcp_state = None
-        # Async lock for heap operations (used in _update_pool_worker_count)
-        mgr._heap_lock = __import__("asyncio").Lock()
+        # Async lock guarding the recorded worker counts
+        mgr._pool_counts_lock = __import__("asyncio").Lock()
         return mgr
 
     @pytest.mark.asyncio

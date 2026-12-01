@@ -6,7 +6,6 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
-import heapq
 import logging
 import math
 import os
@@ -57,13 +56,19 @@ class PoolSelector(Enum):
 
     Attributes:
         ROUND_ROBIN: Distribute tasks evenly across pools
-        LEAST_LOADED: Route to pool with fewest active workers (O(log n) heap-based)
+        LEAST_LOADED: Route to the pool carrying the fewest tasks in
+            flight. Load is the work a pool is running right now, not
+            the number of workers it has: a pool with eight idle
+            workers is less loaded than a pool with two workers both
+            running a task. Ties rotate among the equally-least-loaded
+            pools, so an idle fleet spreads its work rather than
+            sending every task to the same pool.
         RANDOM: Random pool selection
         AFFINITY: Route to same pool for related tasks
         SIZE_AWARE: Route to the pool carrying the least expected work.
-            Where LEAST_LOADED counts tasks, this weighs them by the
-            duration the caller expects, so a long task does not pile
-            onto a pool that is already carrying long work. The
+            Where LEAST_LOADED counts the tasks in flight, this weighs
+            them by the duration the caller expects, so a long task does
+            not pile onto a pool that is already carrying long work. The
             expectation comes from the route request's
             ``estimated_duration_seconds``; a task without one
             contributes the default estimate.
@@ -209,10 +214,6 @@ class PoolManager:
         self._pool_selector = PoolSelector.LEAST_LOADED
         self._round_robin_index = 0
 
-        # O(log n) heap-based routing optimization
-        # Heap stores tuples of (worker_count, pool_id) for efficient min lookup
-        self._worker_count_heap: list[tuple[int, str]] = []
-
         # req: REQ-ORC-001, REQ-ORC-004
         # Phase 4: Routing fitness reader — reads signals from MCP
         self._routing_fitness_reader = RoutingFitnessReader(mcp_state=mcp_state)
@@ -246,6 +247,11 @@ class PoolManager:
 
         # Track current worker counts for validation (lazy deletion)
         self._pool_worker_counts: dict[str, int] = {}
+        # Rotation cursor for the LEAST_LOADED selector. It advances
+        # past whichever pool it chose, so that a set of equally-loaded
+        # pools is worked through in turn instead of every task going
+        # to the one that happens to sort first.
+        self._least_loaded_cursor = 0
         # Tasks currently executing in each pool. This is the load a
         # size-aware selector measures. ``_pool_worker_counts`` tracks
         # pool SIZE — it changes only when a pool is scaled — so it
@@ -257,8 +263,8 @@ class PoolManager:
         # pools.
         self._pool_committed_seconds: dict[str, float] = {}
 
-        # Thread-safe access to heap and worker counts
-        self._heap_lock = asyncio.Lock()
+        # Thread-safe access to the recorded worker counts
+        self._pool_counts_lock = asyncio.Lock()
 
         # Phase 3 Task 3.2: per-caller_kind fixed-window quota state.
         # Populated lazily on first request for each ``CallerKind`` to
@@ -479,10 +485,10 @@ class PoolManager:
             self._pools[pool_id] = pool
             self._pools_by_name[config.name] = pool_id
 
-            # Initialize worker count and add to heap
+            # Record the pool's size. The LEAST_LOADED selector does not
+            # read this — it counts the tasks a pool is running.
             initial_count = config.min_workers
             self._pool_worker_counts[pool_id] = initial_count
-            heapq.heappush(self._worker_count_heap, (initial_count, pool_id))
             await self._persist_pool_state(pool_id, pool, "running")
 
             # Announce pool creation via message bus
@@ -517,10 +523,12 @@ class PoolManager:
             raise
 
     async def _update_pool_worker_count(self, pool_id: str, new_count: int) -> None:
-        """Update pool's worker count in heap.
+        """Update a pool's recorded worker count.
 
-        Uses lazy deletion strategy: adds new entry to heap without removing old one.
-        Old entries are skipped when encountered (stale count detection).
+        The count is the pool's SIZE — how many workers it has spawned —
+        and it is what the shared Prometheus worker gauge reports. It is
+        not a load measure: the LEAST_LOADED selector counts the tasks a
+        pool is running, which changes with every dispatch.
 
         Thread-safe via asyncio.Lock for concurrent access.
 
@@ -531,47 +539,55 @@ class PoolManager:
         if pool_id not in self._pool_worker_counts:
             return
 
-        async with self._heap_lock:
+        async with self._pool_counts_lock:
             self._pool_worker_counts[pool_id] = new_count
-            heapq.heappush(self._worker_count_heap, (new_count, pool_id))
 
-        # Note: Old (old_count, pool_id) entry still in heap
-        # It will be skipped via stale count check in _get_least_loaded_pool()
-        # This is lazy deletion - simpler and faster than explicit removal
+    def _least_loaded_pick(self, candidates: list[str]) -> str | None:
+        """The candidate carrying the fewest tasks in flight.
 
-    async def _get_least_loaded_pool(self) -> str | None:
-        """Get least-loaded pool ID using heap (O(log n) amortized).
+        Load is the number of tasks a pool is running right now, not
+        the number of workers it has: a pool with eight idle workers is
+        less loaded than a pool with two workers both running a task.
 
-        Handles stale entries from lazy deletion by checking counts match.
-        Thread-safe via asyncio.Lock for concurrent access.
+        Ties rotate. The cursor advances past whichever pool it chose,
+        so a fleet of equally-loaded pools is worked through in turn
+        rather than every task going to the pool that happens to sort
+        first — a static tie-break would make "least loaded" mean
+        "always this one". The rotation only reaches the pools tied
+        for the fewest tasks, so a busy pool is never reached by it.
+
+        Args:
+            candidates: The pools the caller may choose between.
 
         Returns:
-            Pool ID with fewest workers, or None if no pools available
+            The chosen pool id, or None when there are no candidates.
         """
-        async with self._heap_lock:
-            while self._worker_count_heap:
-                worker_count, pool_id = self._worker_count_heap[0]
+        if not candidates:
+            return None
 
-                # Check if entry is stale (lazy deletion)
-                if pool_id not in self._pools:
-                    # Pool was closed - remove stale entry
-                    heapq.heappop(self._worker_count_heap)
-                    continue
+        ordered = sorted(candidates)
+        fewest = min(self._pool_inflight.get(pid, 0) for pid in ordered)
+        tied = {pid for pid in ordered if self._pool_inflight.get(pid, 0) == fewest}
 
-                # Check if count matches current tracked count
-                current_count = self._pool_worker_counts.get(pool_id)
-                if current_count is None or worker_count != current_count:
-                    # Stale entry - pool was rescaled
-                    heapq.heappop(self._worker_count_heap)
-                    continue
-
-                # Valid entry found - return pool_id without popping
+        start = self._least_loaded_cursor % len(ordered)
+        for offset in range(len(ordered)):
+            index = (start + offset) % len(ordered)
+            pool_id = ordered[index]
+            if pool_id in tied:
+                self._least_loaded_cursor = (index + 1) % len(ordered)
                 return pool_id
-
-        if self._pools:
-            return min(self._pools.items(), key=lambda item: len(item[1]._workers))[0]
-
         return None
+
+    async def _get_least_loaded_pool(self) -> str | None:
+        """The pool carrying the fewest tasks in flight.
+
+        Implements: REQ-LEASTLOADED-001, REQ-LEASTLOADED-002
+
+        Returns:
+            Pool ID with the fewest tasks running in it, or None if no
+            pools are available.
+        """
+        return self._least_loaded_pick(list(self._pools.keys()))
 
     def _mark_pool_busy(
         self,
@@ -711,11 +727,17 @@ class PoolManager:
     ) -> str | None:
         """Pick the least-loaded pool whose id is in ``allowlist``.
 
+        Implements: REQ-LEASTLOADED-003
+
         Used when PEER_AFFINITY (or AFFINITY) falls back due to
         ADR-014 caller-side authorization: the allowlist is the
         security boundary, so the fallback candidate must come
         from inside the allowlist. Returns ``None`` when no
         registered pool is in the allowlist.
+
+        The measure is the same one the main path uses — the tasks a
+        pool is running — so a fallback cannot land on a different
+        pool than the router would have chosen on its own.
 
         The ``"*"`` wildcard in the allowlist is treated as
         "every currently-registered pool" — the result is the
@@ -728,12 +750,7 @@ class PoolManager:
             candidates = list(self._pools.keys())
         else:
             candidates = [pid for pid in self._pools if pid in allowlist]
-        if not candidates:
-            return None
-        return min(
-            candidates,
-            key=lambda pid: self._pool_worker_counts.get(pid, 0),
-        )
+        return self._least_loaded_pick(candidates)
 
     def _canonical_pool_ref(self, pool_ref: str) -> str:
         """Resolve a pool reference to its canonical id.
@@ -2043,8 +2060,7 @@ class PoolManager:
         for pool_id in pool_ids:
             await self.close_pool(pool_id)
 
-        # Clear heap
-        self._worker_count_heap.clear()
+        # Clear the recorded worker counts
         self._pool_worker_counts.clear()
         self._refresh_pool_worker_metrics()
 

@@ -574,10 +574,13 @@ class TestPoolManager:
         mock_pool1._workers = {"w1": "w1", "w2": "w2"}  # 2 workers
 
         mock_pool2 = MockPool(config2, "pool2")
-        mock_pool2._workers = {"w1": "w1"}  # 1 worker (least loaded)
+        mock_pool2._workers = {"w1": "w1"}  # 1 worker
 
         pool_manager._pools["pool1"] = mock_pool1
         pool_manager._pools["pool2"] = mock_pool2
+
+        # pool1 is carrying a task; pool2 is free.
+        pool_manager._mark_pool_busy("pool1", 60.0)
 
         result = await pool_manager.route_task(
             {"prompt": "Test"},

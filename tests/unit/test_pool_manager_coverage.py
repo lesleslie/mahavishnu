@@ -107,7 +107,6 @@ def pool_mgr_with_pools() -> PoolManager:
     mgr._pool_worker_counts["pool_a"] = 1
     mgr._pool_worker_counts["pool_b"] = 3
     mgr._pool_worker_counts["pool_c"] = 2
-    mgr._worker_count_heap = [(1, "pool_a"), (2, "pool_c"), (3, "pool_b")]
     return mgr
 
 
@@ -385,8 +384,6 @@ async def test_spawn_pool_mahavishnu_success() -> None:
     assert pool_id in mgr._pools
     assert pool_id in mgr._pool_worker_counts
     assert mgr._pool_worker_counts[pool_id] == config.min_workers
-    # Heap must contain an entry
-    assert any(pid == pool_id for _wc, pid in mgr._worker_count_heap)
 
 
 @pytest.mark.unit
@@ -500,14 +497,12 @@ async def test_update_pool_worker_count_unknown_pool_is_noop(
 
 
 @pytest.mark.unit
-async def test_update_pool_worker_count_appends_to_heap(
+async def test_update_pool_worker_count_records_the_new_count(
     pool_mgr_with_pools: PoolManager,
 ) -> None:
-    """A new count pushes onto the heap (lazy deletion)."""
-    before_count = len(pool_mgr_with_pools._worker_count_heap)
+    """A new count replaces the recorded one."""
     await pool_mgr_with_pools._update_pool_worker_count("pool_a", 5)
     assert pool_mgr_with_pools._pool_worker_counts["pool_a"] == 5
-    assert len(pool_mgr_with_pools._worker_count_heap) == before_count + 1
 
 
 # ---------------------------------------------------------------------------
@@ -516,17 +511,19 @@ async def test_update_pool_worker_count_appends_to_heap(
 
 
 @pytest.mark.unit
-async def test_get_least_loaded_pool_returns_min(
+async def test_get_least_loaded_pool_returns_the_least_busy(
     pool_mgr_with_pools: PoolManager,
 ) -> None:
-    """Should return the pool with the lowest tracked worker count."""
+    """Should return the pool carrying the fewest tasks."""
+    pool_mgr_with_pools._mark_pool_busy("pool_a", 60.0)
+    pool_mgr_with_pools._mark_pool_busy("pool_b", 60.0)
     pid = await pool_mgr_with_pools._get_least_loaded_pool()
-    assert pid == "pool_a"  # worker_count=1
+    assert pid == "pool_c"  # the only idle pool
 
 
 @pytest.mark.unit
-async def test_get_least_loaded_pool_skips_stale_entries() -> None:
-    """Heap entries whose pool_id is no longer in _pools are skipped."""
+async def test_get_least_loaded_pool_skips_closed_pools() -> None:
+    """A pool that is no longer registered is not a candidate."""
     with patch("mahavishnu.core.app.TerminalManager"):
         mgr = PoolManager(
             terminal_manager=MagicMock(),
@@ -535,15 +532,14 @@ async def test_get_least_loaded_pool_skips_stale_entries() -> None:
         )
     mgr._pools["pool_z"] = _make_pool("pool_z", n_workers=1)
     mgr._pool_worker_counts["pool_z"] = 1
-    # Heap has a stale entry for pool_zzz (no longer in _pools)
-    mgr._worker_count_heap = [(1, "pool_zzz"), (1, "pool_z")]
+    del mgr._pools["pool_z"]
     pid = await mgr._get_least_loaded_pool()
-    assert pid == "pool_z"
+    assert pid is None
 
 
 @pytest.mark.unit
-async def test_get_least_loaded_pool_skips_stale_count() -> None:
-    """Heap entries whose tracked count doesn't match the heap entry are skipped."""
+async def test_get_least_loaded_pool_ignores_the_recorded_worker_count() -> None:
+    """The recorded worker count does not decide the choice."""
     with patch("mahavishnu.core.app.TerminalManager"):
         mgr = PoolManager(
             terminal_manager=MagicMock(),
@@ -552,16 +548,13 @@ async def test_get_least_loaded_pool_skips_stale_count() -> None:
         )
     mgr._pools["pool_y"] = _make_pool("pool_y", n_workers=10)
     mgr._pool_worker_counts["pool_y"] = 10
-    # Heap entry says 2 but the tracked count is 10 — stale
-    mgr._worker_count_heap = [(2, "pool_y")]
     pid = await mgr._get_least_loaded_pool()
-    # Fallback to min via self._pools iteration (the post-heap branch).
     assert pid == "pool_y"
 
 
 @pytest.mark.unit
-async def test_get_least_loaded_pool_fallback_to_min() -> None:
-    """When the heap is empty but pools exist, fall back to min via _pools."""
+async def test_get_least_loaded_pool_prefers_the_free_pool() -> None:
+    """The pool carrying no work wins over one carrying a task."""
     with patch("mahavishnu.core.app.TerminalManager"):
         mgr = PoolManager(
             terminal_manager=MagicMock(),
@@ -570,8 +563,8 @@ async def test_get_least_loaded_pool_fallback_to_min() -> None:
         )
     mgr._pools["p1"] = _make_pool("p1", n_workers=5)
     mgr._pools["p2"] = _make_pool("p2", n_workers=1)
-    mgr._worker_count_heap = []
     mgr._pool_worker_counts = {"p1": 5, "p2": 1}
+    mgr._mark_pool_busy("p1", 60.0)
     pid = await mgr._get_least_loaded_pool()
     assert pid == "p2"
 
@@ -604,11 +597,12 @@ async def test_select_least_loaded_in_allowlist_subset(
     pool_mgr_with_pools: PoolManager,
 ) -> None:
     """Allowlist restricts candidates; least-loaded within wins."""
+    # pool_c is carrying a task; pool_b is idle.
+    pool_mgr_with_pools._mark_pool_busy("pool_c", 60.0)
     pid = await pool_mgr_with_pools._select_least_loaded_in_allowlist(
         {"pool_b", "pool_c"}
     )
-    # pool_c has count=2, pool_b has count=3
-    assert pid == "pool_c"
+    assert pid == "pool_b"
 
 
 @pytest.mark.unit
@@ -701,11 +695,9 @@ async def test_execute_on_pool_updates_worker_count_on_change(
 async def test_execute_on_pool_skips_count_update_when_unchanged(
     pool_mgr_with_pools: PoolManager,
 ) -> None:
-    """When worker count is unchanged, no heap update happens."""
-    initial_heap_len = len(pool_mgr_with_pools._worker_count_heap)
+    """When worker count is unchanged, the recorded count is left alone."""
     await pool_mgr_with_pools.execute_on_pool("pool_a", {"prompt": "x"})
-    # No new heap entry
-    assert len(pool_mgr_with_pools._worker_count_heap) == initial_heap_len
+    assert pool_mgr_with_pools._pool_worker_counts["pool_a"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1030,7 +1022,6 @@ async def test_route_task_gpu_category_routes_to_runpod() -> None:
     mgr._pools["rp_pool"] = _make_pool("rp_pool", pool_type="runpod", n_workers=1)
     mgr._pool_worker_counts["mah_pool"] = 1
     mgr._pool_worker_counts["rp_pool"] = 1
-    mgr._worker_count_heap = [(1, "mah_pool"), (1, "rp_pool")]
 
     r = await mgr.route_task(
         task={"prompt": "x", "category": "vision"},
@@ -1052,7 +1043,6 @@ async def test_route_task_gpu_category_no_runpod_falls_back() -> None:
     mgr._pools["p2"] = _make_pool("p2", pool_type="mahavishnu", n_workers=2)
     mgr._pool_worker_counts["p1"] = 1
     mgr._pool_worker_counts["p2"] = 2
-    mgr._worker_count_heap = [(1, "p1"), (2, "p2")]
 
     r = await mgr.route_task(
         task={"prompt": "x", "category": "vision"},
@@ -1075,7 +1065,6 @@ async def test_route_task_ml_inference_category_uses_runpod() -> None:
     mgr._pools["rp"] = _make_pool("rp", pool_type="runpod", n_workers=1)
     mgr._pool_worker_counts["p1"] = 1
     mgr._pool_worker_counts["rp"] = 1
-    mgr._worker_count_heap = [(1, "p1"), (1, "rp")]
 
     r = await mgr.route_task(
         task={"prompt": "x", "category": "ml_inference"},
@@ -1100,7 +1089,6 @@ async def test_route_task_fitness_overrides_selector() -> None:
         )
     mgr._pools["pool_a"] = _make_pool("pool_a", n_workers=1)
     mgr._pool_worker_counts["pool_a"] = 1
-    mgr._worker_count_heap = [(1, "pool_a")]
 
     # Patch the routing fitness reader to return signals.
     fake_signal = MagicMock()
@@ -1130,7 +1118,6 @@ async def test_route_task_fitness_returns_unknown_selector_passes_through() -> N
         )
     mgr._pools["pool_a"] = _make_pool("pool_a", n_workers=1)
     mgr._pool_worker_counts["pool_a"] = 1
-    mgr._worker_count_heap = [(1, "pool_a")]
 
     fake_signal = MagicMock()
     fake_signal.score = 0.9
@@ -1160,7 +1147,6 @@ async def test_route_task_fitness_reader_raises_falls_back() -> None:
         )
     mgr._pools["pool_a"] = _make_pool("pool_a", n_workers=1)
     mgr._pool_worker_counts["pool_a"] = 1
-    mgr._worker_count_heap = [(1, "pool_a")]
 
     mgr._routing_fitness_reader.get_fitness_signals = AsyncMock(
         side_effect=RuntimeError("mcp down")
@@ -1184,7 +1170,6 @@ async def test_route_task_fitness_no_signals_uses_default() -> None:
         )
     mgr._pools["pool_a"] = _make_pool("pool_a", n_workers=1)
     mgr._pool_worker_counts["pool_a"] = 1
-    mgr._worker_count_heap = [(1, "pool_a")]
 
     mgr._routing_fitness_reader.get_fitness_signals = AsyncMock(return_value={})
     mgr._routing_fitness_reader.get_best_selector = AsyncMock(return_value=None)
@@ -1302,11 +1287,10 @@ async def test_close_pool_unknown_is_noop(pool_mgr_with_pools: PoolManager) -> N
 
 @pytest.mark.unit
 async def test_close_all_clears_state(pool_mgr_with_pools: PoolManager) -> None:
-    """close_all shuts everything down and clears the heap + counts."""
+    """close_all shuts everything down and clears the counts."""
     pool_mgr_with_pools.message_bus.publish = AsyncMock(return_value=None)
     await pool_mgr_with_pools.close_all()
     assert pool_mgr_with_pools._pools == {}
-    assert pool_mgr_with_pools._worker_count_heap == []
     assert pool_mgr_with_pools._pool_worker_counts == {}
 
 
@@ -1470,7 +1454,6 @@ async def test_route_task_auto_spawn_when_no_pools(pool_mgr: PoolManager) -> Non
     async def _spawn(pool_type: str, config) -> str:
         pool_mgr._pools["auto_pool"] = spawned_pool
         pool_mgr._pool_worker_counts["auto_pool"] = 1
-        pool_mgr._worker_count_heap = [(1, "auto_pool")]
         return "auto_pool"
 
     pool_mgr.spawn_pool = AsyncMock(side_effect=_spawn)

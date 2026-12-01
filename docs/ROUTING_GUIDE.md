@@ -81,6 +81,13 @@ The `PoolSelector` strategies are `round_robin`, `least_loaded`, `random`,
 `affinity`, `peer_affinity` and `size_aware`
 (`mahavishnu/pools/manager.py:55-74`).
 
+`least_loaded` measures the work a pool is carrying right now — the
+tasks running in it — not the number of workers it has. A pool with
+eight idle workers is less loaded than a pool with two workers both
+running a task. When several pools carry the same load the choice
+rotates among them, so an idle fleet spreads its work instead of
+sending every task to the same pool.
+
 `size_aware` weighs the work a pool is carrying by the duration the
 caller expects, so a long task is not handed to a pool already running
 long work. It reads the estimate from the route request's

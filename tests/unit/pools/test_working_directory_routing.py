@@ -150,14 +150,21 @@ class TestAWorkingDirectoryTask:
             "capable", workers=3, supports_working_directory=True
         )
 
-        result = await manager.route_task(
-            {"prompt": "review"},
-            pool_selector=PoolSelector.LEAST_LOADED,
-        )
+        picks = {
+            (
+                await manager.route_task(
+                    {"prompt": "review"},
+                    pool_selector=PoolSelector.LEAST_LOADED,
+                )
+            )["pool_id"]
+            for _ in range(4)
+        }
 
         # The ordinary selector still picks the least-loaded pool; a
-        # capable pool is not preferred just because it can do more.
-        assert result["pool_id"] == "plain"
+        # capable pool is not preferred just because it can do more. The
+        # two carry the same load, so the choice between them rotates —
+        # neither one is favoured by the capability.
+        assert picks == {"plain", "capable"}
 
 
 class TestTheCallerAllowlist:

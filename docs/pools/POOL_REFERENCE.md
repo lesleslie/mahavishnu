@@ -45,7 +45,7 @@ broadcaster attaches to the shared Mahavishnu WebSocket server
 
 ## Key Features
 
-- **Auto-routing**: 5 strategies (round_robin, least_loaded, random, affinity, peer_affinity)
+- **Auto-routing**: 6 strategies (round_robin, least_loaded, random, affinity, peer_affinity, size_aware)
 - **Inter-pool communication**: Async message bus for coordination
 - **Memory aggregation**: Automatic sync from pools → Session-Buddy → Akosha
 - **Dynamic scaling**: Scale pools up/down based on load

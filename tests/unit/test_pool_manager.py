@@ -1,7 +1,6 @@
 """Unit tests for PoolManager class."""
 
 import asyncio
-import heapq
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -159,7 +158,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "test-pool"))
 
         result = await pool_manager.execute_on_pool(
             "test-pool",
@@ -177,8 +175,10 @@ class TestPoolManager:
             await pool_manager.execute_on_pool("nonexistent", {"prompt": "test"})
 
     @pytest.mark.asyncio
-    async def test_route_task_least_loaded_selects_min_workers(self, pool_manager):
-        """Test route_task() with LEAST_LOADED selects pool with fewest workers."""
+    async def test_route_task_least_loaded_selects_the_least_busy_pool(
+        self, pool_manager
+    ):
+        """Test route_task() with LEAST_LOADED selects the pool with least load."""
         config1 = PoolConfig(name="pool1", pool_type="mahavishnu", min_workers=1)
         config2 = PoolConfig(name="pool2", pool_type="mahavishnu", min_workers=1)
 
@@ -188,14 +188,45 @@ class TestPoolManager:
 
         mock_pool2 = MockPool(config2, "pool-2")
         await mock_pool2.start()
-        mock_pool2._workers = {"w1": "w1"}  # 1 worker (least loaded)
+        mock_pool2._workers = {"w1": "w1"}  # 1 worker
 
         pool_manager._pools["pool-1"] = mock_pool1
         pool_manager._pools["pool-2"] = mock_pool2
         pool_manager._pool_worker_counts["pool-1"] = 2
         pool_manager._pool_worker_counts["pool-2"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (2, "pool-1"))
-        heapq.heappush(pool_manager._worker_count_heap, (1, "pool-2"))
+
+        # pool-1 is carrying a task; pool-2 is free. The smaller pool is
+        # the free one here, so the choice must come from the load.
+        pool_manager._mark_pool_busy("pool-1", 60.0)
+
+        result = await pool_manager.route_task(
+            {"prompt": "test"},
+            pool_selector=PoolSelector.LEAST_LOADED,
+        )
+
+        assert result["pool_id"] == "pool-2"
+
+    @pytest.mark.asyncio
+    async def test_route_task_least_loaded_ignores_pool_size(self, pool_manager):
+        """A bigger pool wins when it is the one carrying less work."""
+        config1 = PoolConfig(name="pool1", pool_type="mahavishnu", min_workers=1)
+        config2 = PoolConfig(name="pool2", pool_type="mahavishnu", min_workers=1)
+
+        mock_pool1 = MockPool(config1, "pool-1")
+        await mock_pool1.start()
+        mock_pool1._workers = {"w1": "w1"}  # 1 worker
+
+        mock_pool2 = MockPool(config2, "pool-2")
+        await mock_pool2.start()
+        mock_pool2._workers = {f"w{i}": f"w{i}" for i in range(8)}  # 8 workers
+
+        pool_manager._pools["pool-1"] = mock_pool1
+        pool_manager._pools["pool-2"] = mock_pool2
+        pool_manager._pool_worker_counts["pool-1"] = 1
+        pool_manager._pool_worker_counts["pool-2"] = 8
+
+        # The smaller pool is busy; the bigger one is free.
+        pool_manager._mark_pool_busy("pool-1", 60.0)
 
         result = await pool_manager.route_task(
             {"prompt": "test"},
@@ -213,7 +244,6 @@ class TestPoolManager:
             await mock_pool.start()
             pool_manager._pools[f"pool-{i}"] = mock_pool
             pool_manager._pool_worker_counts[f"pool-{i}"] = 1
-            heapq.heappush(pool_manager._worker_count_heap, (1, f"pool-{i}"))
 
         results = []
         for _ in range(4):
@@ -235,7 +265,6 @@ class TestPoolManager:
             await mock_pool.start()
             pool_manager._pools[f"pool-{i}"] = mock_pool
             pool_manager._pool_worker_counts[f"pool-{i}"] = 1
-            heapq.heappush(pool_manager._worker_count_heap, (1, f"pool-{i}"))
 
         # Run multiple times to ensure randomness
         results = set()
@@ -257,7 +286,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["pool-1"] = mock_pool
         pool_manager._pool_worker_counts["pool-1"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "pool-1"))
 
         with pytest.raises(ValueError, match="pool_affinity required"):
             await pool_manager.route_task(
@@ -273,7 +301,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["affinity-pool"] = mock_pool
         pool_manager._pool_worker_counts["affinity-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "affinity-pool"))
 
         result = await pool_manager.route_task(
             {"prompt": "test"},
@@ -298,7 +325,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "test-pool"))
 
         await pool_manager.close_pool("test-pool")
 
@@ -321,7 +347,6 @@ class TestPoolManager:
             await mock_pool.start()
             pool_manager._pools[f"pool-{i}"] = mock_pool
             pool_manager._pool_worker_counts[f"pool-{i}"] = 1
-            heapq.heappush(pool_manager._worker_count_heap, (1, f"pool-{i}"))
 
         await pool_manager.close_all()
 
@@ -335,7 +360,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["healthy-pool"] = mock_pool
         pool_manager._pool_worker_counts["healthy-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "healthy-pool"))
 
         health = await pool_manager.health_check()
 
@@ -436,7 +460,6 @@ class TestPoolManager:
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 2
-        heapq.heappush(pool_manager._worker_count_heap, (2, "test-pool"))
 
         await pool_manager._update_pool_worker_count("test-pool", 5)
 
@@ -450,85 +473,76 @@ class TestPoolManager:
         assert "nonexistent-pool" not in pool_manager._pool_worker_counts
 
     @pytest.mark.asyncio
-    async def test_update_pool_worker_count_creates_stale_entries(self, pool_manager):
-        """Test _update_pool_worker_count() leaves stale entries (lazy deletion)."""
+    async def test_update_pool_worker_count_records_the_new_count(self, pool_manager):
+        """Test _update_pool_worker_count() records the new count."""
         config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
         mock_pool = MockPool(config, "test-pool")
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 2
-        heapq.heappush(pool_manager._worker_count_heap, (2, "test-pool"))
 
         await pool_manager._update_pool_worker_count("test-pool", 5)
 
-        # Old entry (2, "test-pool") still in heap - will be skipped by _get_least_loaded_pool
-        heap_entries = [
-            (count, pid)
-            for count, pid in pool_manager._worker_count_heap
-            if pid == "test-pool"
-        ]
-        assert len(heap_entries) == 2
+        assert pool_manager._pool_worker_counts["test-pool"] == 5
 
     @pytest.mark.asyncio
-    async def test_get_least_loaded_pool_skips_stale_entries(self, pool_manager):
-        """Test _get_least_loaded_pool() handles stale heap entries."""
-        config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
-        mock_pool = MockPool(config, "test-pool")
-        await mock_pool.start()
-        pool_manager._pools["test-pool"] = mock_pool
-        pool_manager._pool_worker_counts["test-pool"] = 5
-
-        # Add stale entry (old count) and valid entry (current count)
-        heapq.heappush(pool_manager._worker_count_heap, (2, "test-pool"))  # stale
-        heapq.heappush(pool_manager._worker_count_heap, (5, "test-pool"))  # valid
-
-        pool_id = await pool_manager._get_least_loaded_pool()
-
-        assert pool_id == "test-pool"
-
-    @pytest.mark.asyncio
-    async def test_get_least_loaded_pool_skips_closed_pool_entries(self, pool_manager):
-        """Test _get_least_loaded_pool() skips entries for closed pools."""
-        config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
-        mock_pool = MockPool(config, "test-pool")
-        await mock_pool.start()
-        pool_manager._pools["test-pool"] = mock_pool
-        pool_manager._pool_worker_counts["test-pool"] = 5
-
-        # Add entry for a pool that's been removed
-        heapq.heappush(pool_manager._worker_count_heap, (3, "deleted-pool"))
-
-        pool_id = await pool_manager._get_least_loaded_pool()
-
-        # Should return test-pool since deleted-pool is not in _pools
-        assert pool_id == "test-pool"
-
-    @pytest.mark.asyncio
-    async def test_get_least_loaded_pool_returns_none_when_heap_empty(
+    async def test_get_least_loaded_pool_ignores_the_recorded_worker_count(
         self, pool_manager
     ):
-        """Test _get_least_loaded_pool() returns None when all entries stale."""
-        # Add only stale entries
-        heapq.heappush(pool_manager._worker_count_heap, (99, "stale-pool"))
+        """The recorded worker count does not decide the choice.
 
+        The count is the pool's size — how many workers it has spawned
+        — and the selector measures the work it is carrying instead.
+        """
+        config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
+        for name, workers in (("big", 8), ("small", 1)):
+            mock_pool = MockPool(config, name)
+            await mock_pool.start()
+            pool_manager._pools[name] = mock_pool
+            pool_manager._pool_worker_counts[name] = workers
+
+        pool_manager._mark_pool_busy("small", 60.0)
+
+        pool_id = await pool_manager._get_least_loaded_pool()
+
+        assert pool_id == "big"
+
+    @pytest.mark.asyncio
+    async def test_get_least_loaded_pool_skips_closed_pools(self, pool_manager):
+        """Test _get_least_loaded_pool() skips pools that were closed."""
+        config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
+        for name in ("test-pool", "other-pool"):
+            mock_pool = MockPool(config, name)
+            await mock_pool.start()
+            pool_manager._pools[name] = mock_pool
+            pool_manager._pool_worker_counts[name] = 5
+
+        await pool_manager.close_pool("other-pool")
+
+        pool_id = await pool_manager._get_least_loaded_pool()
+
+        # The closed pool is gone from the registry, so it is not a candidate.
+        assert pool_id == "test-pool"
+
+    @pytest.mark.asyncio
+    async def test_get_least_loaded_pool_returns_none_with_no_pools(self, pool_manager):
+        """Test _get_least_loaded_pool() returns None when nothing is registered."""
         result = await pool_manager._get_least_loaded_pool()
 
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_close_all_clears_heap(self, pool_manager):
-        """Test close_all() clears the worker count heap."""
+    async def test_close_all_clears_worker_counts(self, pool_manager):
+        """Test close_all() clears the recorded worker counts."""
         config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
         for i in range(3):
             mock_pool = MockPool(config, f"pool-{i}")
             await mock_pool.start()
             pool_manager._pools[f"pool-{i}"] = mock_pool
             pool_manager._pool_worker_counts[f"pool-{i}"] = 1
-            heapq.heappush(pool_manager._worker_count_heap, (1, f"pool-{i}"))
 
         await pool_manager.close_all()
 
-        assert len(pool_manager._worker_count_heap) == 0
         assert len(pool_manager._pool_worker_counts) == 0
 
 
@@ -889,7 +903,6 @@ class TestRouteTaskGpuOverride:
         await mock_pool.start()
         pool_manager._pools["mahavishnu-pool"] = mock_pool
         pool_manager._pool_worker_counts["mahavishnu-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "mahavishnu-pool"))
 
         # Create a runpod pool
         runpod_config = PoolConfig(
@@ -899,7 +912,6 @@ class TestRouteTaskGpuOverride:
         await runpod_pool.start()
         pool_manager._pools["runpod-pool"] = runpod_pool
         pool_manager._pool_worker_counts["runpod-pool"] = 0
-        heapq.heappush(pool_manager._worker_count_heap, (0, "runpod-pool"))
 
         result = await pool_manager.route_task(
             {"prompt": "process image", "category": "vision"},
@@ -928,7 +940,6 @@ class TestRouteTaskGpuOverride:
         await mock_pool.start()
         pool_manager._pools["mahavishnu-pool"] = mock_pool
         pool_manager._pool_worker_counts["mahavishnu-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "mahavishnu-pool"))
 
         result = await pool_manager.route_task(
             {"prompt": "process image", "category": "vision"},
@@ -956,7 +967,6 @@ class TestRouteTaskGpuOverride:
         await mock_pool.start()
         pool_manager._pools["mahavishnu-pool"] = mock_pool
         pool_manager._pool_worker_counts["mahavishnu-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "mahavishnu-pool"))
 
         runpod_config = PoolConfig(
             name="runpod-pool", pool_type="runpod", min_workers=0, max_workers=3
@@ -965,7 +975,6 @@ class TestRouteTaskGpuOverride:
         await runpod_pool.start()
         pool_manager._pools["runpod-pool"] = runpod_pool
         pool_manager._pool_worker_counts["runpod-pool"] = 0
-        heapq.heappush(pool_manager._worker_count_heap, (0, "runpod-pool"))
 
         result = await pool_manager.route_task(
             {"prompt": "run inference", "category": "ml_inference"},
@@ -992,7 +1001,6 @@ class TestRouteTaskGpuOverride:
         await mock_pool.start()
         pool_manager._pools["mahavishnu-pool"] = mock_pool
         pool_manager._pool_worker_counts["mahavishnu-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "mahavishnu-pool"))
 
         runpod_config = PoolConfig(
             name="runpod-pool", pool_type="runpod", min_workers=0, max_workers=3
@@ -1001,7 +1009,6 @@ class TestRouteTaskGpuOverride:
         await runpod_pool.start()
         pool_manager._pools["runpod-pool"] = runpod_pool
         pool_manager._pool_worker_counts["runpod-pool"] = 0
-        heapq.heappush(pool_manager._worker_count_heap, (0, "runpod-pool"))
 
         result = await pool_manager.route_task(
             {"prompt": "generate embeddings", "category": "embedding"},
@@ -1056,7 +1063,6 @@ class TestPoolManagerIntegration:
             await mock_pool.start()
             pool_manager._pools[f"pool-{i}"] = mock_pool
             pool_manager._pool_worker_counts[f"pool-{i}"] = 2
-            heapq.heappush(pool_manager._worker_count_heap, (2, f"pool-{i}"))
 
         # Execute multiple tasks concurrently
         tasks = [{"prompt": f"task-{i}"} for i in range(10)]
@@ -1085,7 +1091,6 @@ class TestPoolManagerIntegration:
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "test-pool"))
 
         # Simulate worker count changing after task execution
         mock_pool._workers = {"w1": "w1", "w2": "w2", "w3": "w3"}  # 3 workers now
@@ -1110,7 +1115,6 @@ class TestPoolManagerIntegration:
         await mock_pool.start()
         pool_manager._pools["test-pool"] = mock_pool
         pool_manager._pool_worker_counts["test-pool"] = 1
-        heapq.heappush(pool_manager._worker_count_heap, (1, "test-pool"))
 
         await pool_manager.execute_on_pool("test-pool", {"prompt": "test"})
 

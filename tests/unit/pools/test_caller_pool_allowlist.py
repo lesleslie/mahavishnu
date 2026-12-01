@@ -72,7 +72,6 @@ def pool_mgr() -> PoolManager:
     mgr._pools_by_name["beta"] = "pool_b"
     mgr._pool_worker_counts["pool_a"] = 1
     mgr._pool_worker_counts["pool_b"] = 2
-    mgr._worker_count_heap = [(1, "pool_a"), (2, "pool_b")]
     return mgr
 
 
@@ -308,12 +307,20 @@ async def test_the_wire_caller_kind_cannot_select_the_policy(
     would let a caller pick its own permissions by picking a string, so
     the policy is not keyed on it at all — and the value the wire sends
     changes nothing about which pools are authorized.
+
+    The observable is the routing *reason*. A pin that the policy
+    admitted is recorded as ``affinity``; a refused pin is recorded as
+    the fallback. Which pool the fallback then lands on is the server's
+    own choice and is deliberately not part of this contract, so the
+    assertion is about the reason, not the pool id.
     """
     from mahavishnu.mcp.tools.pool_tools import _dispatch_internal
 
+    pool_mgr._persist_routing_decision = AsyncMock()
+
     with _with_settings(["pool_a"]):
         for kind in (CallerKind.CLAUDE_CODE, CallerKind.WORKFLOW, CallerKind.UNKNOWN):
-            result = await _dispatch_internal(
+            await _dispatch_internal(
                 prompt="x",
                 pool_selector=PoolSelector.AFFINITY,
                 execution_id="exec-1",
@@ -323,11 +330,16 @@ async def test_the_wire_caller_kind_cannot_select_the_policy(
                 auto_spawn=False,
                 pool_manager=pool_mgr,
             )
-            # The policy governed the decision for every kind: pool_b,
-            # which the policy excludes, was refused.
-            assert result["pool_id"] == "pool_a", (
-                f"caller_kind={kind!r} changed the authorization decision"
-            )
+
+    reasons = [
+        call.args[4] for call in pool_mgr._persist_routing_decision.call_args_list
+    ]
+    # The policy governed the decision for every kind: pool_b, which the
+    # policy excludes, was refused — and the refusal is the same for all
+    # three kinds.
+    assert reasons == ["affinity_allowlist_filtered_fallback"] * 3, (
+        f"caller_kind changed the authorization decision: {reasons!r}"
+    )
 
 
 @pytest.mark.unit
