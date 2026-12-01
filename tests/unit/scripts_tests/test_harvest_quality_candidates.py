@@ -346,9 +346,17 @@ class _FakeClient:
     def __init__(self, responses: dict[str, object]) -> None:
         self._responses = responses
         self.requested: list[str] = []
+        self.sent: list[dict[str, object]] = []
 
     def get(self, url: str, **kwargs: object) -> object:
         self.requested.append(url)
+        self.sent.append(
+            {
+                "url": url,
+                "headers": dict(kwargs.get("headers") or {}),
+                "extensions": dict(kwargs.get("extensions") or {}),
+            }
+        )
         answer = self._responses.get(url)
         if isinstance(answer, Exception):
             raise answer
@@ -380,6 +388,20 @@ class TestTheFetchIsBounded:
             "::1",
         ):
             assert HARVESTER.is_public_address(address) is False
+
+    def test_the_shared_address_range_is_not_public(self):
+        """100.64.0.0/10 is carrier-grade NAT, and it is not public.
+
+        The older checks read "private" as the private ranges and
+        missed the shared one, which routes inside a provider's
+        network just as well as 10/8 does.
+        """
+        assert HARVESTER.is_public_address("100.64.0.1") is False
+        assert HARVESTER.is_public_address("100.127.255.254") is False
+
+    def test_a_multicast_address_is_not_public(self):
+        """Multicast is global by the registry's own answer."""
+        assert HARVESTER.is_public_address("224.0.0.1") is False
 
     def test_a_public_address_is_public(self):
         assert HARVESTER.is_public_address("93.184.216.34") is True
@@ -465,6 +487,73 @@ class TestTheFetchIsBounded:
         fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
 
         assert fetcher.fetch("http://93.184.216.34/0") is None
+
+
+class TestTheConnectionIsPinnedToTheValidatedAddress:
+    """The address that is dialled is the address that was checked.
+
+    A name is looked up once and the connection is made to the address
+    that came back. A name that answers one way when it is checked and
+    another way when it is connected to -- the rebinding attack -- has
+    no window to act in, because the second lookup never happens.
+    """
+
+    def _client(self) -> _FakeClient:
+        return _FakeClient(
+            {
+                "https://93.184.216.34/robots.txt": _FakeResponse(404),
+                "http://93.184.216.34/a": _FakeResponse(
+                    200, text="<html><body><main><p>Hello there.</p></main></body></html>"
+                ),
+            }
+        )
+
+    def test_the_request_goes_to_the_address_that_was_validated(self):
+        """The connection is made to the resolved address."""
+        client = self._client()
+        fetcher = HARVESTER.Fetcher(
+            delay=0.0,
+            client=client,
+            resolver=lambda host: ["93.184.216.34"],
+        )
+
+        fetched = fetcher.fetch("http://docs.example/a")
+
+        assert fetched is not None
+        assert "http://93.184.216.34/a" in client.requested
+        assert "http://docs.example/a" not in client.requested
+
+    def test_the_name_is_kept_in_the_host_header_and_the_handshake(self):
+        """The server still sees the host it expects.
+
+        The certificate is checked against the name, not the address,
+        so pinning the connection does not weaken the TLS check.
+        """
+        client = self._client()
+        fetcher = HARVESTER.Fetcher(
+            delay=0.0,
+            client=client,
+            resolver=lambda host: ["93.184.216.34"],
+        )
+
+        fetcher.fetch("http://docs.example/a")
+
+        sent = [entry for entry in client.sent if entry["url"].endswith("/a")]
+        assert sent
+        assert sent[0]["headers"].get("Host") == "docs.example"
+        assert sent[0]["extensions"].get("sni_hostname") == "docs.example"
+
+    def test_a_name_that_resolves_to_a_private_address_is_refused(self):
+        """The address dialled is validated in the same breath."""
+        client = self._client()
+        fetcher = HARVESTER.Fetcher(
+            delay=0.0,
+            client=client,
+            resolver=lambda host: [],
+        )
+
+        assert fetcher.fetch("http://docs.example/a") is None
+        assert "http://93.184.216.34/a" not in client.requested
 
 
 class TestTheFenceCannotBeEscaped:

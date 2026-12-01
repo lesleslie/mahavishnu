@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import csv
 import hashlib
 import io
@@ -38,7 +39,7 @@ import json
 from pathlib import Path
 import socket
 import time
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlunparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -84,6 +85,11 @@ _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 def is_public_address(address: str) -> bool:
     """Whether an IP address is a public one.
 
+    ``is_global`` is the registry's own answer, and it covers the
+    shared-address space (100.64.0.0/10) that the older checks read as
+    public. Multicast is global by that answer and still is not
+    somewhere a document is served from, so it is excluded here.
+
     Args:
         address: An IPv4 or IPv6 address.
 
@@ -91,32 +97,65 @@ def is_public_address(address: str) -> bool:
         True when the address is routable on the public internet.
     """
     ip = ipaddress.ip_address(address)
-    return not (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_reserved
-        or ip.is_multicast
-        or ip.is_unspecified
-    )
+    if ip.is_multicast or ip.is_loopback or ip.is_link_local:
+        return False
+    if ip.is_reserved or ip.is_unspecified:
+        return False
+    return ip.is_global
 
 
-def resolves_to_public_address(host: str) -> bool:
-    """Whether a host resolves only to public addresses.
+def resolve_public_addresses(host: str) -> list[str]:
+    """The addresses a host resolves to, when every one of them is public.
+
+    A name that resolves to a private address is not fetched, and a
+    name that resolves to *some* private address is not fetched
+    either: the address the connection lands on is the one that
+    decides.
 
     Args:
         host: The host name.
 
     Returns:
-        True when every address the host resolves to is a public one.
-        A host that does not resolve at all is not treated as public.
+        The public addresses, or an empty list when the host does not
+        resolve or resolves to something that is not public.
     """
     try:
-        infos = socket.getaddrinfo(host, None)
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except OSError, UnicodeError:
-        return False
-    addresses = {info[4][0] for info in infos}
-    return bool(addresses) and all(is_public_address(a) for a in addresses)
+        return []
+    addresses = sorted({info[4][0] for info in infos})
+    if not addresses:
+        return []
+    if not all(is_public_address(address) for address in addresses):
+        return []
+    return addresses
+
+
+def public_addresses_for(
+    url: str, resolver: Callable[[str], list[str]] = resolve_public_addresses
+) -> list[str]:
+    """The public addresses a URL's host resolves to.
+
+    Args:
+        url: The URL to check.
+        resolver: How a host name is looked up. The fetcher passes its
+            own, so that the address it dials is the one it checked.
+
+    Returns:
+        The addresses, or an empty list when the URL may not be
+        fetched.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return []
+    host = parsed.hostname or ""
+    if not host:
+        return []
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return resolver(host)
+    return [host] if is_public_address(host) else []
 
 
 def is_public_url(url: str) -> bool:
@@ -129,17 +168,7 @@ def is_public_url(url: str) -> bool:
         True when the URL is served over HTTP and its host resolves to
         a public address.
     """
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        return False
-    host = parsed.hostname
-    if not host:
-        return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return resolves_to_public_address(host)
-    return is_public_address(host)
+    return bool(public_addresses_for(url))
 
 
 def one_line(text: str) -> str:
@@ -355,6 +384,14 @@ class Fetcher:
     hop is checked again — the address it resolves to, and the
     robots.txt of the host it lands on — because the host that
     started the chain is not necessarily the host that answers.
+
+    The check and the connection are the same lookup. A host name is
+    resolved once and the connection is made to the address that came
+    back, so a name that answers one way when it is checked and another
+    way when it is dialled — the rebinding attack — has no second
+    lookup to act in. The name itself is kept in the Host header and in
+    the TLS handshake, so the server still sees the host it expects and
+    the certificate is still checked against it.
     """
 
     def __init__(
@@ -362,6 +399,7 @@ class Fetcher:
         delay: float = 0.75,
         timeout: float = 20.0,
         client: httpx.Client | None = None,
+        resolver: Callable[[str], list[str]] = resolve_public_addresses,
     ) -> None:
         """Build the fetcher.
 
@@ -370,9 +408,11 @@ class Fetcher:
             timeout: Per-request timeout in seconds.
             client: The HTTP client to use; one is built when this is
                 not given.
+            resolver: How a host name is looked up.
         """
         self._delay = delay
         self._timeout = timeout
+        self._resolver = resolver
         self._robots: dict[str, RobotFileParser] = {}
         self._last_request = 0.0
         self._client = client or httpx.Client(
@@ -414,11 +454,8 @@ class Fetcher:
             The parser carrying that host's rules.
         """
         parser = RobotFileParser()
-        try:
-            response = self._client.get(
-                f"https://{host}/robots.txt", timeout=self._timeout
-            )
-        except httpx.HTTPError:
+        response = self._get(f"https://{host}/robots.txt")
+        if response is None:
             parser.disallow_all = True
             return parser
         if response.status_code in (404, 410):
@@ -429,6 +466,40 @@ class Fetcher:
             return parser
         parser.parse(response.text.splitlines())
         return parser
+
+    def _get(self, url: str) -> httpx.Response | None:
+        """Fetch one URL, dialling the address that was validated.
+
+        Args:
+            url: The URL to fetch.
+
+        Returns:
+            The response, or None when the URL may not be fetched or
+            the request failed.
+        """
+        addresses = public_addresses_for(url, self._resolver)
+        if not addresses:
+            return None
+
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
+        address = addresses[0]
+        literal = f"[{address}]" if ":" in address else address
+        port = parsed.port
+        default_port = 443 if parsed.scheme == "https" else 80
+        if port and port != default_port:
+            literal = f"{literal}:{port}"
+        pinned = urlunparse(parsed._replace(netloc=literal))
+        host_header = host if port in (None, default_port) else f"{host}:{port}"
+
+        try:
+            return self._client.get(
+                pinned,
+                headers={"Host": host_header},
+                extensions={"sni_hostname": host},
+            )
+        except httpx.HTTPError:
+            return None
 
     def _wait(self) -> None:
         """Space the requests so a run reads like a reader."""
@@ -454,15 +525,14 @@ class Fetcher:
         """
         current = url
         for _ in range(MAX_REDIRECTS + 1):
-            if not is_public_url(current):
+            if not public_addresses_for(current, self._resolver):
                 return None
             if not self.allowed(current):
                 return None
 
             self._wait()
-            try:
-                response = self._client.get(current)
-            except httpx.HTTPError:
+            response = self._get(current)
+            if response is None:
                 return None
 
             if response.status_code in _REDIRECT_STATUSES:
