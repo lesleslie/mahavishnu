@@ -1,0 +1,243 @@
+"""Tests for scripts/eval-content-quality.py — the dataset evaluation harness.
+
+The harness must measure the scorer the product ships. It used to score
+relevance with a placeholder of its own that returned a constant, so the
+harness's relevance column had nothing to do with the metric the
+ingestion path reports — and the agreement figure at the end of a run
+was computed over a dimension nothing measured.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from mahavishnu.ingesters.quality_scorer import ContentQualityScorer
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT_PATH = REPO_ROOT / "scripts" / "eval-content-quality.py"
+CORPUS_PATH = REPO_ROOT / "data" / "ml" / "content-quality-samples.jsonl"
+
+pytestmark = pytest.mark.unit
+
+
+def _load_harness() -> ModuleType:
+    """Load the hyphenated script by path.
+
+    The script's filename carries a hyphen, so it cannot be imported as
+    a module by name — it is loaded from its path instead.
+    """
+    spec = importlib.util.spec_from_file_location("eval_content_quality", SCRIPT_PATH)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+HARNESS = _load_harness()
+
+#: A paragraph that asserts things about its nouns, so the relevance
+#: metric has something to measure.
+DENSE_TEXT = (
+    "The cache provides a key for every rendered page. The lookup "
+    "returns a stored entry when the map holds one. The eviction "
+    "policy drops the oldest entry once the map exceeds its capacity "
+    "limit. The route request carries an estimate of the task "
+    "duration, and the selector uses that estimate to choose a pool."
+)
+
+
+def _sample(text: str = DENSE_TEXT) -> dict:
+    """A sample record shaped like the corpus's own."""
+    return {
+        "id": "sample-1",
+        "source": "https://example.com/post",
+        "source_type": "webpage",
+        "title": "Cache",
+        "content": text,
+        "content_length": len(text),
+        "word_count": len(text.split()),
+        "label": "good",
+        "scores": {
+            "readability": 4,
+            "depth": 4,
+            "completeness": 4,
+            "accuracy": 4,
+            "relevance": 4,
+        },
+        "annotator": "human",
+        "annotated_at": "2026-12-01T00:00:00Z",
+        "notes": "fixture",
+    }
+
+
+class TestTheHarnessMeasuresTheShippedScorer:
+    """The harness's numbers are the product's numbers."""
+
+    def test_relevance_comes_from_the_scorer(self):
+        """The relevance column carries the shipped metric's value."""
+        scorer = ContentQualityScorer()
+
+        scores = HARNESS.automated_scores(_sample(), scorer)
+
+        report = scorer.score(DENSE_TEXT, content_id="sample-1")
+        metrics = {m.name: m.score for m in report.metrics}
+        assert scores["relevance"] == round(metrics["relevance"] * 5)
+
+    def test_the_relevance_column_is_not_a_constant(self):
+        """A placeholder returns the same value for every sample.
+
+        This is what a stub looks like from the outside, so the
+        assertion is on the value rather than on the plumbing.
+        """
+        scorer = ContentQualityScorer()
+
+        scores = HARNESS.automated_scores(_sample(), scorer)
+
+        assert scores["relevance"] != 3
+
+    def test_the_measured_dimensions_come_from_the_scorer(self):
+        """Readability, depth and completeness are the scorer's own values."""
+        scorer = ContentQualityScorer()
+
+        scores = HARNESS.automated_scores(_sample(), scorer)
+
+        report = scorer.score(DENSE_TEXT, content_id="sample-1")
+        metrics = {m.name: m.score for m in report.metrics}
+        assert scores["readability"] == round(metrics["readability"] * 5)
+        assert scores["depth"] == round(metrics["technical_depth"] * 5)
+        assert scores["completeness"] == round(metrics["completeness"] * 5)
+
+
+class TestAnUnmeasuredDimensionIsNotANumber:
+    """Nothing produces accuracy, so the harness does not report one."""
+
+    def test_accuracy_is_reported_as_unmeasured(self):
+        """The dimension with no producer is blank."""
+        scorer = ContentQualityScorer()
+
+        scores = HARNESS.automated_scores(_sample(), scorer)
+
+        assert scores["accuracy"] is None
+
+    def test_the_aggregate_label_comes_from_the_measured_dimensions(self):
+        """A constant must not drag every sample's mean down equally.
+
+        Four dimensions averaging 4.0 is a `good` label; the constant
+        the placeholder used to supply would have pulled the mean to
+        3.8 and called it `acceptable`.
+        """
+        scores = {
+            "readability": 4,
+            "depth": 4,
+            "completeness": 4,
+            "relevance": 4,
+            "accuracy": None,
+        }
+
+        assert HARNESS.predicted_label(scores) == "good"
+
+    def test_a_poor_sample_is_still_poor(self):
+        """The aggregate still separates the weak samples from the good ones."""
+        scores = {
+            "readability": 1,
+            "depth": 1,
+            "completeness": 1,
+            "relevance": 1,
+            "accuracy": None,
+        }
+
+        assert HARNESS.predicted_label(scores) == "poor"
+
+    def test_no_dimension_is_scored_by_a_placeholder(self):
+        """The placeholder scorers are gone once the real scorer ships.
+
+        They returned a constant, which is the same defect as a metric
+        that scores everything the same: it looks like a measurement
+        and is not one.
+        """
+        assert not hasattr(HARNESS, "SCORE_FUNCS")
+        assert not hasattr(HARNESS, "score_relevance")
+        assert not hasattr(HARNESS, "score_accuracy")
+
+
+class TestTheHarnessRunsAgainstTheRealCorpus:
+    """The harness still does the job it is named for."""
+
+    def test_it_loads_the_committed_corpus_and_scores_it(self, capsys):
+        """The committed corpus loads, and every sample is scored."""
+        samples = HARNESS.load_samples(CORPUS_PATH)
+
+        assert samples
+        HARNESS.run_automated_scoring(samples)
+
+        output = capsys.readouterr().out
+        assert "Automated Scoring" in output
+        assert "Accuracy is not measured" in output
+
+
+class TestTheDatasetChecks:
+    """The checks the dataset spec names the harness for.
+
+    The spec says the harness flags samples whose dimension scores
+    disagree with their aggregate label, and samples whose scores say
+    everything is fine without a note saying why. Neither check
+    existed.
+    """
+
+    def test_a_sample_whose_dimensions_disagree_with_its_label_is_flagged(self):
+        """The mean of the five human scores must map to the aggregate label."""
+        sample = _sample()
+        sample["label"] = "good"
+        sample["scores"] = {
+            "readability": 1,
+            "depth": 1,
+            "completeness": 1,
+            "accuracy": 1,
+            "relevance": 1,
+        }
+
+        assert HARNESS.flag_label_mismatches([sample]) == ["sample-1"]
+
+    def test_a_consistent_sample_is_not_flagged(self):
+        """A sample whose scores agree with its label passes."""
+        assert HARNESS.flag_label_mismatches([_sample()]) == []
+
+    def test_an_all_fives_sample_without_a_note_is_flagged(self):
+        """Perfect scores need a reason."""
+        sample = _sample()
+        sample["scores"] = {
+            "readability": 5,
+            "depth": 5,
+            "completeness": 5,
+            "accuracy": 5,
+            "relevance": 5,
+        }
+        sample["notes"] = "   "
+
+        assert HARNESS.flag_missing_justification([sample]) == ["sample-1"]
+
+    def test_an_all_fives_sample_with_a_note_is_not_flagged(self):
+        """Perfect scores with a justification pass."""
+        sample = _sample()
+        sample["scores"] = {
+            "readability": 5,
+            "depth": 5,
+            "completeness": 5,
+            "accuracy": 5,
+            "relevance": 5,
+        }
+
+        assert HARNESS.flag_missing_justification([sample]) == []
+
+    def test_the_committed_corpus_passes_both_checks(self):
+        """The corpus as it stands is consistent."""
+        samples = HARNESS.load_samples(CORPUS_PATH)
+
+        assert samples
+        assert HARNESS.flag_label_mismatches(samples) == []
+        assert HARNESS.flag_missing_justification(samples) == []

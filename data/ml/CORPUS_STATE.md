@@ -9,6 +9,9 @@
 **Spec:** `docs/ml/CONTENT_QUALITY_DATASET_SPEC.md`
 **Rubric:** `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`
 **Measured by:** `python scripts/measure-quality-signals.py`
+**Checked by:** `python scripts/eval-content-quality.py` — validates the
+schema, runs the dataset checks, and scores the corpus with the shipped
+scorer
 
 ## Current state — 2026-12-01
 
@@ -67,6 +70,13 @@ RELEVANCE is the metric that measures what it claims to measure. The
 other three are close to uncorrelated at this corpus size, which is a
 finding in its own right and is not yet acted on.
 
+The harness's aggregate agreement with the human labels is **4/10
+(40%)**. Before 2026-12-01 it read 5/10, and the difference is not a
+regression in the scorer: the harness used to score two of its five
+columns with constants, which pulled every sample's mean toward the
+middle and flattered the comparison. The shipped numbers are the lower
+ones.
+
 ## Adding a sample
 
 1. Read the rubric first — `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.
@@ -80,6 +90,11 @@ finding in its own right and is not yet acted on.
 4. Run `python scripts/measure-quality-signals.py` and check that the
    sample loaded and that it did not move the correlations further from
    the truth than the noise allows.
+5. Run `python scripts/eval-content-quality.py` and read its **Dataset
+   checks** section. It flags a sample whose five dimension scores
+   disagree with its aggregate label, and a sample whose scores are all
+   5 with no note saying why. Both are the shape of a labelling slip,
+   and both are cheapest to catch here rather than in a correlation.
 
 **Labels need a human annotator.** A machine-drafted label may be added
 for coverage, marked as such, but it must not be mixed into a

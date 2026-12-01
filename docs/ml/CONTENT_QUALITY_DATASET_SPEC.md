@@ -248,7 +248,7 @@ ______________________________________________________________________
 |----------|----------|--------------|
 | Eval rubric | `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` | Defines scoring criteria |
 | Sample data | `data/ml/content-quality-samples.jsonl` | This spec's output |
-| Eval script | `scripts/eval-content-quality.py` | Validates and summarizes dataset |
-| Quality evaluator | `mahavishnu/ingesters/quality_evaluator.py` | Code that will consume this dataset |
+| Eval script | `scripts/eval-content-quality.py` | Validates, summarizes and scores the dataset |
+| Quality evaluator | `mahavishnu/ingesters/quality_scorer.py` | Code that consumes this dataset |
 | Content ingester | `mahavishnu/ingesters/content_ingester.py` | Source of content to label |
 | Manual guide | `docs/ingestion/CONTENT_QUALITY_EVALUATION.md` | Pre-existing evaluation guidance |

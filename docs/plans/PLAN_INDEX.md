@@ -224,6 +224,10 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md`](../../docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: ingestion-quality-scoring |
+| [`docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md`](../../docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `adopted` | `canonical` |  | `—` | Feature: least-loaded-inflight-selector |
+| [`docs/feature-tracking/2026-12-01-relevance-copular-density.md`](../../docs/feature-tracking/2026-12-01-relevance-copular-density.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: relevance-copular-density |
+| [`docs/feature-tracking/2026-12-01-technical-precision-metric.md`](../../docs/feature-tracking/2026-12-01-technical-precision-metric.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: technical-precision-metric |
 | [`docs/feature-tracking/2026-11-05-external-skill-pattern-port.md`](../../docs/feature-tracking/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: external-skill-pattern-port |
 | [`docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md`](../../docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: yaml-backed-model-routing |
 | [`docs/feature-tracking/2026-09-25-cloud-worker-decision.md`](../../docs/feature-tracking/2026-09-25-cloud-worker-decision.md) | 2026-09-25 | `built` | `decision` |  | `—` | CloudWorker Retirement Decision (Plan §10 #3) |
@@ -312,6 +316,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
 | [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
 | [`docs/plans/2026-12-01-least-loaded-inflight-selector.md`](2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `active` | `implementation` |  | `pool-routing` | Least-Loaded Selects On Load, Not Size |
 | [`docs/plans/2026-12-01-relevance-copular-density.md`](2026-12-01-relevance-copular-density.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Relevance Measures Assertions, Not Glossary Phrasing |
@@ -590,7 +595,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (157 entries)
+### `plan` (162 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -603,9 +608,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 78 | 4 | 2 | 27 | **115** |
-| `implementation` | 6 | 21 | 6 | 6 | 37 | **76** |
+| `implementation` | 6 | 22 | 6 | 6 | 37 | **77** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **99** | **11** | **8** | **126** | **254** |
+| **Total** | **10** | **100** | **11** | **8** | **126** | **255** |

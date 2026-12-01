@@ -404,14 +404,15 @@ distribution of the corpus says. Record them yourself.
 
 | Command | Purpose |
 |---------|---------|
+| `python scripts/eval-content-quality.py` | Validate and summarise the labelled corpus, score it with the shipped scorer, and run the dataset checks |
 | `python scripts/measure-quality-signals.py` | Measure the scorer's metrics against the human-labelled corpus |
 | `mahavishnu ingest url "..."` | Ingest a webpage; the ingestion result carries the quality report |
 | `mahavishnu ingest file "..."` | Ingest a local file; the ingestion result carries the quality report |
+| `mahavishnu ingest stats` | Check ingestion system status |
 | `mahavishnu quality check --path "..."` | Run Crackerjack's quality checks over a path (code quality, not content quality) |
 
 The `quality evaluate`, `quality test-retrieval`,
 `quality analyze-similar` and `quality coverage-report` commands listed
 in earlier revisions of this table **are not implemented**.
-| `mahavishnu ingest stats` | Check ingestion system status |
 
 See [CONTENT_INGESTION_GUIDE.md](CONTENT_INGESTION_GUIDE.md) for ingestion commands.

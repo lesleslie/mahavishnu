@@ -233,6 +233,7 @@ states the sample count and the label distribution.
 - [x] `mahavishnu/ingesters/quality_scorer.py` — assertion-density detector; stated anchor; `score_relevance` added to `__all__`
 - [x] `tests/unit/test_quality_scorer_relevance.py` — new tests
 - [x] `scripts/measure-quality-signals.py` — the calibration tool
+- [x] `scripts/eval-content-quality.py` — the harness reads the shipped metric (see `docs/plans/2026-12-01-evaluation-harness-real-metrics.md`)
 - [x] `data/ml/content-quality-samples.jsonl` — the repaired corpus
 - [x] `data/ml/CORPUS_STATE.md` — what the calibration rests on
 - [x] `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` — the stale "Relationship to existing code" table

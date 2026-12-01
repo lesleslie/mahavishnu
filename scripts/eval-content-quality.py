@@ -17,6 +17,12 @@ from collections import Counter
 import json
 from pathlib import Path
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # The scorer is imported at runtime, inside the function that needs
+    # it, so a deployment without it can still validate a corpus.
+    from mahavishnu.ingesters.quality_scorer import ContentQualityScorer
 
 DIMENSIONS = ["readability", "depth", "completeness", "accuracy", "relevance"]
 
@@ -42,115 +48,139 @@ LABEL_THRESHOLDS = {"good": 4.0, "acceptable": 3.0, "poor": 0.0}
 
 
 # ---------------------------------------------------------------------------
-# Stub scoring functions — replace with real implementations
+# Dimension sources
 # ---------------------------------------------------------------------------
 
-
-def score_readability(content: str) -> int:
-    """Score content readability on a 1-5 scale.
-
-    TODO: Implement using heuristics or a model. Ideas:
-    - Flesch-Kincaid grade level
-    - Average sentence length
-    - Extraction artifact detection (HTML tags, nav text, cookie banners)
-    - Presence of structure (headings, lists)
-
-    Args:
-        content: The extracted text content.
-
-    Returns:
-        Integer score from 1 to 5.
-    """
-    # TODO: Replace stub with real scoring logic
-    return 3
-
-
-def score_depth(content: str) -> int:
-    """Score content topical depth on a 1-5 scale.
-
-    TODO: Implement using heuristics or a model. Ideas:
-    - Content length relative to topic breadth
-    - Presence of comparisons, trade-offs, edge-case discussion
-    - Keyword density for depth indicators ("however", "trade-off",
-      "alternatives", "performance", "limitation")
-    - Code complexity if code is present
-
-    Args:
-        content: The extracted text content.
-
-    Returns:
-        Integer score from 1 to 5.
-    """
-    # TODO: Replace stub with real scoring logic
-    return 3
-
-
-def score_completeness(content: str, content_length: int) -> int:
-    """Score content completeness on a 1-5 scale.
-
-    TODO: Implement using heuristics or a model. Ideas:
-    - Truncation detection (paywall text, "continued on next page")
-    - Length thresholds relative to content type
-    - Presence of intro/body/conclusion structure
-    - Code block completeness (imports present, runnable)
-
-    Args:
-        content: The extracted text content.
-        content_length: Original full content length.
-
-    Returns:
-        Integer score from 1 to 5.
-    """
-    # TODO: Replace stub with real scoring logic
-    return 3
-
-
-def score_accuracy(content: str) -> int:
-    """Score content accuracy on a 1-5 scale.
-
-    TODO: Implement using heuristics or a model. Ideas:
-    - Fact-checking via external API
-    - Code syntax validation per detected language
-    - Outdated version/API detection
-    - Contradiction detection within the text
-
-    Args:
-        content: The extracted text content.
-
-    Returns:
-        Integer score from 1 to 5.
-    """
-    # TODO: Replace stub with real scoring logic
-    return 3
-
-
-def score_relevance(content: str, title: str | None) -> int:
-    """Score content relevance to the knowledge base on a 1-5 scale.
-
-    TODO: Implement using heuristics or a model. Ideas:
-    - Keyword matching against target domain vocabulary
-    - Embedding similarity to known-good content
-    - URL/domain classification
-    - Topic modeling (LDA or similar)
-
-    Args:
-        content: The extracted text content.
-        title: The content title (may be None).
-
-    Returns:
-        Integer score from 1 to 5.
-    """
-    # TODO: Replace stub with real scoring logic
-    return 3
-
-
-SCORE_FUNCS = {
-    "readability": score_readability,
-    "depth": score_depth,
-    "completeness": score_completeness,
-    "accuracy": score_accuracy,
-    "relevance": score_relevance,
+#: The rubric's dimensions, each mapped to the scorer metric that
+#: produces it. ``accuracy`` maps to ``None``: whether a claim is
+#: factually right needs a fact-checking service or a human judgement,
+#: so the harness reports it as unmeasured rather than filling it with
+#: a constant.
+DIMENSION_METRIC: dict[str, str | None] = {
+    "readability": "readability",
+    "depth": "technical_depth",
+    "completeness": "completeness",
+    "accuracy": None,
+    "relevance": "relevance",
 }
+
+
+def automated_scores(
+    sample: dict, scorer: ContentQualityScorer
+) -> dict[str, int | None]:
+    """The automated 1-5 scores for one sample.
+
+    Every dimension is read from the shipped scorer, so the harness
+    measures what the ingestion path measures. A dimension with no
+    producer comes back as ``None``.
+
+    Args:
+        sample: One sample record.
+        scorer: The ``ContentQualityScorer`` to read the metrics from.
+
+    Returns:
+        A mapping of rubric dimension to 1-5 score, with ``None`` for a
+        dimension nothing measures.
+    """
+    report = scorer.score(sample.get("content", ""), content_id=sample.get("id", "?"))
+    metrics = {metric.name: metric.score for metric in report.metrics}
+
+    scores: dict[str, int | None] = {}
+    for dimension, metric_name in DIMENSION_METRIC.items():
+        if metric_name is None or metric_name not in metrics:
+            scores[dimension] = None
+            continue
+        scores[dimension] = round(metrics[metric_name] * 5)
+    return scores
+
+
+def label_for_mean(mean: float) -> str:
+    """The aggregate label a mean of dimension scores implies.
+
+    Args:
+        mean: The mean of the 1-5 dimension scores.
+
+    Returns:
+        ``"good"``, ``"acceptable"`` or ``"poor"``.
+    """
+    if mean >= LABEL_THRESHOLDS["good"]:
+        return "good"
+    if mean >= LABEL_THRESHOLDS["acceptable"]:
+        return "acceptable"
+    return "poor"
+
+
+def predicted_label(scores: dict[str, int | None]) -> str:
+    """The aggregate label implied by the measured dimensions.
+
+    A dimension nothing measured is left out of the mean rather than
+    counted as a constant: a constant moves every sample's mean by the
+    same amount, and moves every label with it.
+
+    Args:
+        scores: The automated scores for one sample.
+
+    Returns:
+        ``"good"``, ``"acceptable"`` or ``"poor"``.
+    """
+    measured = [value for value in scores.values() if value is not None]
+    if not measured:
+        return "unknown"
+
+    return label_for_mean(sum(measured) / len(measured))
+
+
+def flag_label_mismatches(samples: list[dict]) -> list[str]:
+    """Samples whose dimension scores disagree with their aggregate label.
+
+    The aggregate label is the mean of the five human dimension
+    scores, so a sample whose label is not the one its own scores
+    imply is either mislabelled or mis-scored. Either way it is worth
+    a second pair of eyes.
+
+    Args:
+        samples: Loaded sample records.
+
+    Returns:
+        The ids of the samples that disagree.
+    """
+    flagged: list[str] = []
+    for sample in samples:
+        scores = sample.get("scores", {})
+        values = [scores.get(dimension) for dimension in DIMENSIONS]
+        if any(value is None for value in values):
+            continue
+        numeric = [float(value) for value in values if value is not None]
+        mean = sum(numeric) / len(numeric)
+        if label_for_mean(mean) != sample.get("label"):
+            flagged.append(sample.get("id", "?"))
+    return flagged
+
+
+def flag_missing_justification(samples: list[dict]) -> list[str]:
+    """Samples whose scores are all perfect and whose notes say nothing.
+
+    Every dimension at 5 with no justification is the shape of a
+    sample nobody read closely.
+
+    Args:
+        samples: Loaded sample records.
+
+    Returns:
+        The ids of the samples that lack a justification.
+    """
+    flagged: list[str] = []
+    for sample in samples:
+        scores = sample.get("scores", {})
+        values = [scores.get(dimension) for dimension in DIMENSIONS]
+        if any(value is None for value in values):
+            continue
+        if not all(value == 5 for value in values):
+            continue
+        if not (sample.get("notes") or "").strip():
+            flagged.append(sample.get("id", "?"))
+    return flagged
+
 
 # ---------------------------------------------------------------------------
 # Data loading and validation
@@ -418,30 +448,39 @@ def print_report(samples: list[dict], stats: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Automated scoring (stub)
+# Automated scoring
 # ---------------------------------------------------------------------------
 
 
 def run_automated_scoring(samples: list[dict]) -> None:
     """Run automated scoring on all samples and compare to human labels.
 
-    Uses ContentQualityScorer from mahavishnu.ingesters.quality_scorer for
-    readability, technical_depth, and completeness. Accuracy and relevance
-    remain stub functions.
+    Uses ContentQualityScorer from mahavishnu.ingesters.quality_scorer —
+    the same scorer the ingestion path runs, so the harness measures what
+    the product measures. Accuracy is not measured: nothing produces it.
 
     Args:
         samples: Validated sample list.
     """
     try:
         from mahavishnu.ingesters.quality_scorer import ContentQualityScorer
+    except ImportError as exc:
+        print(f"  Automated Scoring: unavailable — {exc}")
+        print("  The scorer could not be imported, so nothing was scored.")
+        print()
+        return
 
-        scorer = ContentQualityScorer()
-        use_scorer = True
-    except ImportError:
-        use_scorer = False
+    scorer = ContentQualityScorer()
+    measured = [dim for dim in DIMENSIONS if DIMENSION_METRIC[dim] is not None]
+    unmeasured = [dim for dim in DIMENSIONS if DIMENSION_METRIC[dim] is None]
 
-    label_str = "ContentQualityScorer" if use_scorer else "stub (all scores return 3)"
-    print(f"  Automated Scoring ({label_str}):")
+    print("  Automated Scoring (ContentQualityScorer):")
+    print(f"  Measured: {', '.join(measured)}")
+    if unmeasured:
+        print(
+            "  Accuracy is not measured: no scorer produces it, so the "
+            "aggregate label is computed from the measured dimensions only."
+        )
     print("  " + "-" * 78)
     header = (
         f"  {'ID':<26} "
@@ -456,48 +495,19 @@ def run_automated_scoring(samples: list[dict]) -> None:
 
     for sample in samples:
         sid = sample.get("id", "?")[:24]
-        content = sample.get("content", "")
-        content_length = sample.get("content_length", 0)
-        title = sample.get("title")
 
-        if use_scorer:
-            report = scorer.score(content, content_id=sid)
-            metrics_map = {m.name: m.score for m in report.metrics}
-            # Convert 0-1 scores to 1-5 scale for comparison
-            auto_scores = {}
-            auto_scores["readability"] = round(metrics_map.get("readability", 0.5) * 5)
-            auto_scores["depth"] = round(metrics_map.get("technical_depth", 0.5) * 5)
-            auto_scores["completeness"] = round(
-                metrics_map.get("completeness", 0.5) * 5
-            )
-            # Accuracy and relevance remain stub
-            auto_scores["accuracy"] = score_accuracy(content)
-            auto_scores["relevance"] = score_relevance(content, title)
-        else:
-            auto_scores: dict[str, int] = {}
-            for dim in DIMENSIONS:
-                func = SCORE_FUNCS[dim]
-                if dim == "completeness":
-                    auto_scores[dim] = func(content, content_length)
-                elif dim == "relevance":
-                    auto_scores[dim] = func(content, title)
-                else:
-                    auto_scores[dim] = func(content)
-
-        auto_mean = sum(auto_scores.values()) / len(auto_scores)
-        if auto_mean >= 4.0:
-            pred_label = "good"
-        elif auto_mean >= 3.0:
-            pred_label = "acceptable"
-        else:
-            pred_label = "poor"
+        auto_scores = automated_scores(sample, scorer)
+        pred_label = predicted_label(auto_scores)
 
         human_label = sample.get("label", "?")
         if pred_label == human_label:
             agreement += 1
         total += 1
 
-        dim_str = " ".join(f"{auto_scores[d]:>4}" for d in DIMENSIONS)
+        dim_str = " ".join(
+            f"{value:>4}" if value is not None else f"{'-':>4}"
+            for value in (auto_scores[dim] for dim in DIMENSIONS)
+        )
         match = "✓" if pred_label == human_label else "✗"
         print(f"  {sid:<26} {dim_str}  {pred_label:<10} {human_label:<10} {match}")
 
@@ -562,6 +572,18 @@ def main() -> None:
             print(issue, file=sys.stderr)
     else:
         print("All samples pass schema validation.")
+
+    # Dataset checks — the two the dataset spec names the harness for.
+    mismatches = flag_label_mismatches(samples)
+    unjustified = flag_missing_justification(samples)
+    if mismatches or unjustified:
+        print("\nDataset checks:")
+        for sample_id in mismatches:
+            print(f"  label does not match its dimension scores: {sample_id}")
+        for sample_id in unjustified:
+            print(f"  all-5s scores without a justification: {sample_id}")
+    else:
+        print("\nDataset checks: no issues.")
 
     if args.validate_only:
         return

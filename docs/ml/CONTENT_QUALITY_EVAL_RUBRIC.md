@@ -184,7 +184,8 @@ The scorer produces real scores on a **0.0–1.0 scale**; this rubric is
 written on a **1–5 scale**. The evaluation harness and
 `scripts/measure-quality-signals.py` convert between them by multiplying by
 five, which is the conversion every correlation figure in this repo is
-measured against.
+measured against. The harness converts the dimensions the scorer produces
+and leaves accuracy blank, because nothing produces it.
 
 | Dimension | Producer | State |
 |---|---|---|
