@@ -193,11 +193,19 @@ measured against.
 | completeness | `score_completeness` | produced |
 | relevance | `score_relevance` | produced |
 | accuracy | — | **not produced** |
+| technical precision | `score_technical_precision` | produced, when the document carries code |
 
 Accuracy is the one dimension with no producer. Whether a claim is
-factually right is not a lexical question, so it needs either a fact-checking
-service or a human judgement; see the plan for the technical-precision
-metric that covers the mechanical half of it.
+factually right is not a lexical question, so it needs either a
+fact-checking service or a human judgement.
+
+Its mechanical half — whether the code the document carries parses — is
+produced, under the name `technical_precision` rather than `accuracy`,
+because four of the rubric's five accuracy bands are about code and the
+fifth is about truth. A code block that does not parse is unambiguously
+wrong; a claim that cannot be checked offline might be perfectly right.
+Publishing a lexical score under the accuracy name would claim a truth
+the scorer cannot establish.
 
 The human-labelled ground truth lives in
 `data/ml/content-quality-samples.jsonl`, and what it currently supports is

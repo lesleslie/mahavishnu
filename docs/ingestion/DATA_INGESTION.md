@@ -16,6 +16,9 @@ Ingest web content, blogs, and books into the knowledge ecosystem.
 
 - Scores for readability, technical depth, completeness and relevance,
   on a 0.0–1.0 scale
+- Reports `technical_precision` — the share of a document's code
+  blocks that parse — when the document carries code that can be
+  measured
 - Every ingested document is scored, and the report travels with the
   content into Akosha metadata and into the ingestion result
 - **Nothing is rejected on the strength of the score.** The weights are

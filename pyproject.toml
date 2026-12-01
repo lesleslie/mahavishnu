@@ -399,6 +399,13 @@ content-ingest = [
     # the bundled Pattern POS tagger -- so no NLTK corpora are downloaded
     # and nothing reaches the network at runtime.
     "textblob>=0.20.1",
+    # Parsing for the content quality scorer's TECHNICAL_PRECISION metric
+    # (mahavishnu.ingesters.code_precision). The language parsers are
+    # imported lazily and a missing one only means that language is not
+    # measured, so the metric degrades rather than failing.
+    "tree-sitter>=0.26.0",
+    "tree-sitter-python>=0.25.0",
+    "tree-sitter-go>=0.25.0",
 ]
 
 # Optional: PostgreSQL pgvector adapter for HNSW-backed vector search

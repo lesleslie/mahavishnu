@@ -3,7 +3,7 @@ status: active
 role: canonical
 date: 2026-12-01
 last_reviewed: 2026-12-01
-superseded_by:
+superseded_by: null
 blocks_on:
   - docs/schemas/document-frontmatter-v1.md
 topic: convergence-control-plane
@@ -67,9 +67,9 @@ Before implementing from any entry:
 1. Confirm the file's lifecycle is `active` or `partial` and its role is
    `implementation` or `canonical`. Files with `role: historical`,
    `role: superseded`, or `status: shipped` are reference material only.
-2. If the file has a populated `superseded_by:` field, jump to the
+1. If the file has a populated `superseded_by:` field, jump to the
    successor before reading further.
-3. If the file has a non-empty `blocks_on:` list, verify every entry
+1. If the file has a non-empty `blocks_on:` list, verify every entry
    has shipped before scheduling the dependent work.
 
 Last regenerated: 2026-12-01.
@@ -131,8 +131,8 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/audits/2026-09-10-math-spec-review.md`](../../docs/audits/2026-09-10-math-spec-review.md) | 2026-09-10 | `complete` | `reference` | | `math-spec-review` | Math Spec Multi-Agent Review — 2026-09-10 |
-| [`docs/audits/2026-09-10-math-spec-verification.md`](../../docs/audits/2026-09-10-math-spec-verification.md) | 2026-09-10 | `complete` | `reference` | | `math-spec-verification` | Math Spec Verification Audit — 2026-09-10 |
+| [`docs/audits/2026-09-10-math-spec-review.md`](../../docs/audits/2026-09-10-math-spec-review.md) | 2026-09-10 | `complete` | `reference` |  | `math-spec-review` | Math Spec Multi-Agent Review — 2026-09-10 |
+| [`docs/audits/2026-09-10-math-spec-verification.md`](../../docs/audits/2026-09-10-math-spec-verification.md) | 2026-09-10 | `complete` | `reference` |  | `math-spec-verification` | Math Spec Verification Audit — 2026-09-10 |
 
 ### Repo-local Decisions (`docs/decisions/`)
 
@@ -144,17 +144,17 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | `active` | `canonical` | `decision` | `mcp-run-tool-callability` | The MCP Run-Tools Cannot Run Anything |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | `active` | `canonical` | `decision` | `pax-harness` | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
-| [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` | | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
-| [`docs/decisions/2026-11-23-execution-index-naming.md`](../../docs/decisions/2026-11-23-execution-index-naming.md) | 2026-11-23 | `active` | `canonical` | | `execution-index-naming` | The initiative is EXECUTION_INDEX, and the repository name comes from the package |
+| [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
+| [`docs/decisions/2026-11-23-execution-index-naming.md`](../../docs/decisions/2026-11-23-execution-index-naming.md) | 2026-11-23 | `active` | `canonical` |  | `execution-index-naming` | The initiative is EXECUTION_INDEX, and the repository name comes from the package |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `complete` | `canonical` | `decision` | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
-| [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` | | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
+| [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` |  | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | `active` | `canonical` | `decision` | `merge-review` | A reviewer's reply is read only when one block could be the answer |
 | [`docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md`](../../docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md) | 2026-11-20 | `complete` | `superseded` | `decision` | `bifrost-config-store-contention` | 2026 11 20 bifrost config store lock contention |
-| [`docs/decisions/2026-11-16-no-grpc-in-forking-processes.md`](../../docs/decisions/2026-11-16-no-grpc-in-forking-processes.md) | 2026-11-16 | `active` | `canonical` | | `no-grpc-in-forking-processes` | A process that forks must not have grpcio loaded |
-| [`docs/decisions/2026-11-15-dispatch-worker-working-directory.md`](../../docs/decisions/2026-11-15-dispatch-worker-working-directory.md) | 2026-11-15 | `active` | `canonical` | | `dispatch-isolation` | A dispatched worker runs in the directory the dispatch names |
-| [`docs/decisions/2026-11-15-mcp-dispatch-liveness-heartbeat.md`](../../docs/decisions/2026-11-15-mcp-dispatch-liveness-heartbeat.md) | 2026-11-15 | `active` | `canonical` | | `dispatch-liveness` | A long MCP dispatch stays alive by reporting progress, not by raising the timeout |
+| [`docs/decisions/2026-11-16-no-grpc-in-forking-processes.md`](../../docs/decisions/2026-11-16-no-grpc-in-forking-processes.md) | 2026-11-16 | `active` | `canonical` |  | `no-grpc-in-forking-processes` | A process that forks must not have grpcio loaded |
+| [`docs/decisions/2026-11-15-dispatch-worker-working-directory.md`](../../docs/decisions/2026-11-15-dispatch-worker-working-directory.md) | 2026-11-15 | `active` | `canonical` |  | `dispatch-isolation` | A dispatched worker runs in the directory the dispatch names |
+| [`docs/decisions/2026-11-15-mcp-dispatch-liveness-heartbeat.md`](../../docs/decisions/2026-11-15-mcp-dispatch-liveness-heartbeat.md) | 2026-11-15 | `active` | `canonical` |  | `dispatch-liveness` | A long MCP dispatch stays alive by reporting progress, not by raising the timeout |
 | [`docs/decisions/2026-11-15-parallel-ensemble-review.md`](../../docs/decisions/2026-11-15-parallel-ensemble-review.md) | 2026-11-15 | `active` | `canonical` | `decision` | `merge-review` | The ensemble review dispatches its reviewers concurrently, each in its own worktree |
-| [`docs/decisions/2026-11-15-per-repo-git-hooks.md`](../../docs/decisions/2026-11-15-per-repo-git-hooks.md) | 2026-11-15 | `active` | `canonical` | | `git-hooks` | Git hooks live in `<repo>/.git/hooks` — one location, no global dir |
+| [`docs/decisions/2026-11-15-per-repo-git-hooks.md`](../../docs/decisions/2026-11-15-per-repo-git-hooks.md) | 2026-11-15 | `active` | `canonical` |  | `git-hooks` | Git hooks live in `<repo>/.git/hooks` — one location, no global dir |
 | [`docs/decisions/2026-11-15-publish-cleanup-bypasses-archive-gate.md`](../../docs/decisions/2026-11-15-publish-cleanup-bypasses-archive-gate.md) | 2026-11-15 | `active` | `canonical` | `decision` | `archive-completed-plans` | Publish-time documentation cleanup bypasses the archive gate |
 | [`docs/decisions/2026-11-15-review-capture-window.md`](../../docs/decisions/2026-11-15-review-capture-window.md) | 2026-11-15 | `active` | `canonical` | `decision` | `merge-review` | A capture of a live pane keeps the newest bytes |
 | [`docs/decisions/2026-11-14-hooks-log-to-stderr.md`](../../docs/decisions/2026-11-14-hooks-log-to-stderr.md) | 2026-11-14 | `active` | `canonical` | `decision` | `observability` | Hooks must pin structlog to stderr |
@@ -162,14 +162,14 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-08-bifrost-cache-layers.md`](../../docs/decisions/2026-11-08-bifrost-cache-layers.md) | 2026-11-08 | `complete` | `superseded` | `decision` | `bifrost-cache-layers` | 2026-11-08-bifrost-cache-layers.md |
 | [`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`](../../docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md) | 2026-11-08 | `active` | `canonical` | `decision` | `mcp-tool-naming` | MCP Tool Names Carry a Component Prefix |
 | [`docs/decisions/2026-11-07-bifrost-complexity-router.md`](../../docs/decisions/2026-11-07-bifrost-complexity-router.md) | 2026-11-07 | `complete` | `superseded` | `decision` | `bifrost-complexity-router` | 2026-11-07-bifrost-complexity-router.md |
-| [`docs/decisions/2026-11-05-external-skill-pattern-port.md`](../../docs/decisions/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `active` | `canonical` | | `convergence-control-plane` | Decision: Absorb External Agent-Skill Patterns; Do Not Install the Packs |
+| [`docs/decisions/2026-11-05-external-skill-pattern-port.md`](../../docs/decisions/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `active` | `canonical` |  | `convergence-control-plane` | Decision: Absorb External Agent-Skill Patterns; Do Not Install the Packs |
 | [`docs/decisions/2026-11-05-per-component-cold-storage-buckets.md`](../../docs/decisions/2026-11-05-per-component-cold-storage-buckets.md) | 2026-11-05 | `active` | `canonical` | `decision` | `per-component-cold-storage-buckets` | Per-component cold-storage buckets |
 | [`docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md`](../../docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md) | 2026-11-05 | `active` | `canonical` | `decision` | `simdjson-abi-bump-breaks-node` | `simdjson` ABI bump breaks `node` — pin it, and rebuild node against it |
 | [`docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md`](../../docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md) | 2026-11-05 | `active` | `canonical` | `decision` | `terminal-codex-worker` | The terminal-codex worker stays, and codex joins the Bifrost gateway |
 | [`docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md`](../../docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md) | 2026-10-29 | `active` | `canonical` | `decision` | `learning-pipeline-tools-authz-block` | Learning-pipeline MCP tools — blocked on an authentication-identity gap |
 | [`docs/decisions/2026-10-23-otel-substrate-spec-corrections.md`](../../docs/decisions/2026-10-23-otel-substrate-spec-corrections.md) | 2026-10-23 | `partial` | `canonical` | `decision` | `observability` | Spec corrections found while building the OTLP receiver |
-| [`docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md`](../../docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md) | 2026-10-21 | `active` | `canonical` | | `fitness-analyzer-pair-inventory` | Fitness analyzer pair inventory: declared ∪ observed |
-| [`docs/decisions/2026-10-21-otel-substrate-port-ownership.md`](../../docs/decisions/2026-10-21-otel-substrate-port-ownership.md) | 2026-10-21 | `active` | `canonical` | | `otel-port-ownership` | OTel substrate owns the canonical OTLP ports |
+| [`docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md`](../../docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md) | 2026-10-21 | `active` | `canonical` |  | `fitness-analyzer-pair-inventory` | Fitness analyzer pair inventory: declared ∪ observed |
+| [`docs/decisions/2026-10-21-otel-substrate-port-ownership.md`](../../docs/decisions/2026-10-21-otel-substrate-port-ownership.md) | 2026-10-21 | `active` | `canonical` |  | `otel-port-ownership` | OTel substrate owns the canonical OTLP ports |
 | [`docs/decisions/2026-10-19-prefect-demo-process-pool-limitation.md`](../../docs/decisions/2026-10-19-prefect-demo-process-pool-limitation.md) | 2026-10-19 | `complete` | `historical` | `decision` | `adapter-architecture` | Prefect demo `flow=fn` ad-hoc pattern fails against Prefect 3.x process worker pools |
 | [`docs/decisions/2026-10-18-archive-completed-plans.md`](../../docs/decisions/2026-10-18-archive-completed-plans.md) | 2026-10-18 | `active` | `canonical` | `decision` | `archive-completed-plans` | Archive Policy for Completed Plans |
 | [`docs/decisions/2026-10-17-runpod-flash-to-sdk-2.md`](../../docs/decisions/2026-10-17-runpod-flash-to-sdk-2.md) | 2026-10-17 | `complete` | `implementation` | `decision` | `runpod-sdk-2` | 2026 10 17 runpod flash to sdk 2 |
@@ -196,10 +196,10 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/mcp-backend-wiring-discipline.md`](../../docs/decisions/mcp-backend-wiring-discipline.md) | 2026-09-05 | `active` | `canonical` | `decision` | `bodai-mcp-surface-standardization` | MCP Backend Wiring Discipline |
 | [`docs/decisions/2026-08-29-settle-vs-langgraph.md`](../../docs/decisions/2026-08-29-settle-vs-langgraph.md) | 2026-08-29 | `active` | `canonical` | `decision` | `persistence` | 2026-08-29 — Settle vs LangGraph `interrupt()` + checkpointing vs Prefect paused-flow state |
 | [`docs/decisions/2026-08-28-cross-repo-fanout-cwd-isolation.md`](../../docs/decisions/2026-08-28-cross-repo-fanout-cwd-isolation.md) | 2026-08-28 | `active` | `canonical` | `decision` | `session-worktree-isolation` | Cross-repo fanout CWD isolation |
-| [`docs/decisions/2026-08-25-bodai-tui-contract.md`](../../docs/decisions/2026-08-25-bodai-tui-contract.md) | 2026-08-25 | `active` | `canonical` | | `bodai-tui-contract` | Bodai TUI Contract |
+| [`docs/decisions/2026-08-25-bodai-tui-contract.md`](../../docs/decisions/2026-08-25-bodai-tui-contract.md) | 2026-08-25 | `active` | `canonical` |  | `bodai-tui-contract` | Bodai TUI Contract |
 | [`docs/decisions/2026-08-24-bodai-mcp-routing-pattern.md`](../../docs/decisions/2026-08-24-bodai-mcp-routing-pattern.md) | 2026-08-24 | `active` | `canonical` | `decision` | `mcp-routing` | Bodai MCP and agent routing pattern |
 | [`docs/decisions/promote-oneiric-action-kits.md`](../../docs/decisions/promote-oneiric-action-kits.md) | 2026-08-23 | `active` | `canonical` | `decision` | `oneiric-action-kit-promotion` | Promote Oneiric Action Kits Across Bodai |
-| [`docs/decisions/README.md`](../../docs/decisions/README.md) | 2026-07-26 | `active` | `canonical` | | `decision-index` | `docs/decisions/` index |
+| [`docs/decisions/README.md`](../../docs/decisions/README.md) | 2026-07-26 | `active` | `canonical` |  | `decision-index` | `docs/decisions/` index |
 | [`docs/decisions/ty-ignore-codes.md`](../../docs/decisions/ty-ignore-codes.md) | 2026-07-26 | `active` | `canonical` | `decision` | `ty-ignore-codes` | `ty: ignore[...]` policy for the fleet |
 | [`docs/decisions/agent-curation-strategy.md`](../../docs/decisions/agent-curation-strategy.md) | 2026-07-16 | `active` | `canonical` | `decision` | `agent-curation` | agent curation strategy |
 | [`docs/decisions/bodai-observability-pattern.md`](../../docs/decisions/bodai-observability-pattern.md) | 2026-07-16 | `active` | `canonical` | `decision` | `bodai-observability` | Bodai Observability Pattern — One Subscriber, One Bus |
@@ -210,7 +210,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/removed-scripts.md`](../../docs/decisions/removed-scripts.md) | 2026-07-16 | `active` | `canonical` | `decision` | `removed-scripts` | Removed Scripts — `required_scripts:` policy |
 | [`docs/decisions/skill-vs-agent-strategy.md`](../../docs/decisions/skill-vs-agent-strategy.md) | 2026-07-16 | `active` | `canonical` | `decision` | `skill-vs-agent` | skill vs agent strategy |
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | `complete` | `implementation` | `decision` | `technical-debt` | Technical Debt Roadmap |
-| [`docs/decisions/test-matrix-review-followups.md`](../../docs/decisions/test-matrix-review-followups.md) | 2026-07-16 | `complete` | `implementation` | | `test-matrix-followups` | Deferred MEDIUM / LOW Findings — `scripts/test_matrix.py` review |
+| [`docs/decisions/test-matrix-review-followups.md`](../../docs/decisions/test-matrix-review-followups.md) | 2026-07-16 | `complete` | `implementation` |  | `test-matrix-followups` | Deferred MEDIUM / LOW Findings — `scripts/test_matrix.py` review |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | `active` | `canonical` | `decision` | `wire-up-contract` | Wire-up contract |
 
 ### Workflows (`docs/decisions/workflows/`)
@@ -224,30 +224,30 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/feature-tracking/2026-11-05-external-skill-pattern-port.md`](../../docs/feature-tracking/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `wired` | `canonical` | | `—` | Feature: external-skill-pattern-port |
-| [`docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md`](../../docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `wired` | `canonical` | | `—` | Feature: yaml-backed-model-routing |
-| [`docs/feature-tracking/2026-09-25-cloud-worker-decision.md`](../../docs/feature-tracking/2026-09-25-cloud-worker-decision.md) | 2026-09-25 | `built` | `decision` | | `—` | CloudWorker Retirement Decision (Plan §10 #3) |
-| [`docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md`](../../docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md) | 2026-09-25 | `wired` | `audit` | | `—` | Pool + Worker MCP Tool Audit (Plan v3 §10 follow-ups) |
-| [`docs/feature-tracking/2026-09-10-observability-changepoint.md`](../../docs/feature-tracking/2026-09-10-observability-changepoint.md) | 2026-09-10 | `adopted` | `canonical` | | `—` | Feature: observability-changepoint |
-| [`docs/feature-tracking/2026-09-10-pool-queueing-routing.md`](../../docs/feature-tracking/2026-09-10-pool-queueing-routing.md) | 2026-09-10 | `adopted` | `canonical` | | `—` | Feature: pool-queueing-routing |
-| [`docs/feature-tracking/2026-09-10-tier2-math-deferred.md`](../../docs/feature-tracking/2026-09-10-tier2-math-deferred.md) | 2026-09-10 | `deferred` | `canonical` | | `—` | Feature: tier2-math-deferred |
-| [`docs/feature-tracking/plan-index-metadata.md`](../../docs/feature-tracking/plan-index-metadata.md) | 2026-09-10 | `adopted` | `canonical` | | `plan-index-metadata` | Feature: Plan Index MCP-canonical metadata layer |
-| [`docs/feature-tracking/pi-pool-backend.md`](../../docs/feature-tracking/pi-pool-backend.md) | 2026-09-07 | `wired` | `canonical` | | `—` | Feature: pi-pool-backend |
-| [`docs/feature-tracking/2026-09-06-orphan-sweep.md`](../../docs/feature-tracking/2026-09-06-orphan-sweep.md) | 2026-09-06 | `wired` | `canonical` | | `—` | Orphan Sweep — settle sync wrappers + CloudWorker + check_prerequisites |
-| [`docs/feature-tracking/scapy-mcp-enrichment.md`](../../docs/feature-tracking/scapy-mcp-enrichment.md) | 2026-09-06 | `built` | `canonical` | | `—` | Feature: scapy-mcp-enrichment |
-| [`docs/feature-tracking/2026-08-10-m-approval-log.md`](../../docs/feature-tracking/2026-08-10-m-approval-log.md) | 2026-08-10 | `wired` | `canonical` | | `—` | Feature: approval-log pipeline (validate-on-write + validate-on-read) |
-| [`docs/feature-tracking/2026-08-10-m-webhook-durable.md`](../../docs/feature-tracking/2026-08-10-m-webhook-durable.md) | 2026-08-10 | `built` | `canonical` | | `—` | Feature: webhook durable ingress (validate-on-write + validate-on-read) |
-| [`docs/feature-tracking/2026-08-10-m-workflow-outcome.md`](../../docs/feature-tracking/2026-08-10-m-workflow-outcome.md) | 2026-08-10 | `wired` | `canonical` | | `—` | Feature: workflow-outcome pipeline (validate-on-write + validate-on-read) |
-| [`docs/feature-tracking/e2b-sandbox-worker.md`](../../docs/feature-tracking/e2b-sandbox-worker.md) | 2026-07-27 | `wired` | `historical` | | `—` | E2B Sandbox Worker (tier-2 cloud microVM isolation) — **RETIRED 2026-09-25** |
-| [`docs/feature-tracking/apple-container-worker.md`](../../docs/feature-tracking/apple-container-worker.md) | 2026-07-26 | `wired` | `historical` | | `—` | Apple Container Worker (microVM per task) — **RETIRED 2026-09-25** |
-| [`docs/feature-tracking/tui.md`](../../docs/feature-tracking/tui.md) | 2026-07-26 | `wired` | `canonical` | | `—` | In-House Textual TUI — feature tracking |
-| [`docs/feature-tracking/worktree-autoremove.md`](../../docs/feature-tracking/worktree-autoremove.md) | 2026-07-26 | `wired` | `canonical` | | `—` | Worktree Autoremove — feature tracking |
-| [`docs/feature-tracking/oneiric-event-envelope-wire-standardization.md`](../../docs/feature-tracking/oneiric-event-envelope-wire-standardization.md) | 2026-07-14 | `wired` | `canonical` | | `—` | Feature: oneiric-event-envelope-wire-standardization |
-| [`docs/feature-tracking/2026-07-11-dispatch-to-pool.md`](../../docs/feature-tracking/2026-07-11-dispatch-to-pool.md) | 2026-07-11 | `deferred` | `superseded` | | `—` | Feature: dispatch-to-pool |
-| [`docs/feature-tracking/2026-07-11-loop-until-dry.md`](../../docs/feature-tracking/2026-07-11-loop-until-dry.md) | 2026-07-11 | `wired` | `canonical` | | `—` | Feature: loop-until-dry |
-| [`docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md`](../../docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | 2026-07-11 | `deferred` | `canonical` | | `—` | Tier 2 Parking Lot — Deferred ultracode Integration Ideas |
-| [`docs/feature-tracking/2026-07-11-verification-gate.md`](../../docs/feature-tracking/2026-07-11-verification-gate.md) | 2026-07-11 | `wired` | `canonical` | | `—` | Feature: verification-gate |
-| [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | `<built|wired|adopted>` | `canonical` | | `—` | Feature: <feature-slug> |
+| [`docs/feature-tracking/2026-11-05-external-skill-pattern-port.md`](../../docs/feature-tracking/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: external-skill-pattern-port |
+| [`docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md`](../../docs/feature-tracking/2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `wired` | `canonical` |  | `—` | Feature: yaml-backed-model-routing |
+| [`docs/feature-tracking/2026-09-25-cloud-worker-decision.md`](../../docs/feature-tracking/2026-09-25-cloud-worker-decision.md) | 2026-09-25 | `built` | `decision` |  | `—` | CloudWorker Retirement Decision (Plan §10 #3) |
+| [`docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md`](../../docs/feature-tracking/2026-09-25-pool-worker-mcp-audit.md) | 2026-09-25 | `wired` | `audit` |  | `—` | Pool + Worker MCP Tool Audit (Plan v3 §10 follow-ups) |
+| [`docs/feature-tracking/2026-09-10-observability-changepoint.md`](../../docs/feature-tracking/2026-09-10-observability-changepoint.md) | 2026-09-10 | `adopted` | `canonical` |  | `—` | Feature: observability-changepoint |
+| [`docs/feature-tracking/2026-09-10-pool-queueing-routing.md`](../../docs/feature-tracking/2026-09-10-pool-queueing-routing.md) | 2026-09-10 | `adopted` | `canonical` |  | `—` | Feature: pool-queueing-routing |
+| [`docs/feature-tracking/2026-09-10-tier2-math-deferred.md`](../../docs/feature-tracking/2026-09-10-tier2-math-deferred.md) | 2026-09-10 | `deferred` | `canonical` |  | `—` | Feature: tier2-math-deferred |
+| [`docs/feature-tracking/plan-index-metadata.md`](../../docs/feature-tracking/plan-index-metadata.md) | 2026-09-10 | `adopted` | `canonical` |  | `plan-index-metadata` | Feature: Plan Index MCP-canonical metadata layer |
+| [`docs/feature-tracking/pi-pool-backend.md`](../../docs/feature-tracking/pi-pool-backend.md) | 2026-09-07 | `wired` | `canonical` |  | `—` | Feature: pi-pool-backend |
+| [`docs/feature-tracking/2026-09-06-orphan-sweep.md`](../../docs/feature-tracking/2026-09-06-orphan-sweep.md) | 2026-09-06 | `wired` | `canonical` |  | `—` | Orphan Sweep — settle sync wrappers + CloudWorker + check_prerequisites |
+| [`docs/feature-tracking/scapy-mcp-enrichment.md`](../../docs/feature-tracking/scapy-mcp-enrichment.md) | 2026-09-06 | `built` | `canonical` |  | `—` | Feature: scapy-mcp-enrichment |
+| [`docs/feature-tracking/2026-08-10-m-approval-log.md`](../../docs/feature-tracking/2026-08-10-m-approval-log.md) | 2026-08-10 | `wired` | `canonical` |  | `—` | Feature: approval-log pipeline (validate-on-write + validate-on-read) |
+| [`docs/feature-tracking/2026-08-10-m-webhook-durable.md`](../../docs/feature-tracking/2026-08-10-m-webhook-durable.md) | 2026-08-10 | `built` | `canonical` |  | `—` | Feature: webhook durable ingress (validate-on-write + validate-on-read) |
+| [`docs/feature-tracking/2026-08-10-m-workflow-outcome.md`](../../docs/feature-tracking/2026-08-10-m-workflow-outcome.md) | 2026-08-10 | `wired` | `canonical` |  | `—` | Feature: workflow-outcome pipeline (validate-on-write + validate-on-read) |
+| [`docs/feature-tracking/e2b-sandbox-worker.md`](../../docs/feature-tracking/e2b-sandbox-worker.md) | 2026-07-27 | `wired` | `historical` |  | `—` | E2B Sandbox Worker (tier-2 cloud microVM isolation) — **RETIRED 2026-09-25** |
+| [`docs/feature-tracking/apple-container-worker.md`](../../docs/feature-tracking/apple-container-worker.md) | 2026-07-26 | `wired` | `historical` |  | `—` | Apple Container Worker (microVM per task) — **RETIRED 2026-09-25** |
+| [`docs/feature-tracking/tui.md`](../../docs/feature-tracking/tui.md) | 2026-07-26 | `wired` | `canonical` |  | `—` | In-House Textual TUI — feature tracking |
+| [`docs/feature-tracking/worktree-autoremove.md`](../../docs/feature-tracking/worktree-autoremove.md) | 2026-07-26 | `wired` | `canonical` |  | `—` | Worktree Autoremove — feature tracking |
+| [`docs/feature-tracking/oneiric-event-envelope-wire-standardization.md`](../../docs/feature-tracking/oneiric-event-envelope-wire-standardization.md) | 2026-07-14 | `wired` | `canonical` |  | `—` | Feature: oneiric-event-envelope-wire-standardization |
+| [`docs/feature-tracking/2026-07-11-dispatch-to-pool.md`](../../docs/feature-tracking/2026-07-11-dispatch-to-pool.md) | 2026-07-11 | `deferred` | `superseded` |  | `—` | Feature: dispatch-to-pool |
+| [`docs/feature-tracking/2026-07-11-loop-until-dry.md`](../../docs/feature-tracking/2026-07-11-loop-until-dry.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: loop-until-dry |
+| [`docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md`](../../docs/feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | 2026-07-11 | `deferred` | `canonical` |  | `—` | Tier 2 Parking Lot — Deferred ultracode Integration Ideas |
+| [`docs/feature-tracking/2026-07-11-verification-gate.md`](../../docs/feature-tracking/2026-07-11-verification-gate.md) | 2026-07-11 | `wired` | `canonical` |  | `—` | Feature: verification-gate |
+| [`docs/feature-tracking/TEMPLATE.md`](../../docs/feature-tracking/TEMPLATE.md) | YYYY-MM-DD | `<built|wired|adopted>` | `canonical` |  | `—` | Feature: <feature-slug> |
 
 ### Follow-up Notes (`docs/followups/`)
 
@@ -255,142 +255,143 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|
 | [`docs/followups/2026-10-14-validator-move-consumer-followup.md`](../../docs/followups/2026-10-14-validator-move-consumer-followup.md) | 2026-10-14 | `complete` | `implementation` | `followup` | `shared-frontmatter-validator` | Followup — Consumer-repo followup for the frontmatter-validator move |
 | [`docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md`](../../docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md) | 2026-10-14 | `complete` | `historical` | `followup` | `type-checking` | zuban 0.8.0 panic at `inferred.rs:2788` on session-buddy |
-| [`docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md`](../../docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md) | 2026-10-09 | `complete` | `implementation` | | `cli-deprecation-drift` | `mahavishnu pool spawn` — Stale Worker-Type Allowlist (post 2026-09-24 deprecation) |
-| [`docs/followups/2026-09-19-sb-subagent-lockfile-producer.md`](../../docs/followups/2026-09-19-sb-subagent-lockfile-producer.md) | 2026-09-19 | `complete` | `canonical` | | `persistence` | Session-Buddy Subagent Lockfile Producer — Cross-Repo Followup |
-| [`docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md`](../../docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md) | 2026-09-14 | `complete` | `implementation` | | `merge-semantic-duration-instrumentation` | Followup — `merge.semantic.duration_ms` OTel histogram |
-| [`docs/followups/2026-09-10-changepoint-two-stage-polish.md`](../../docs/followups/2026-09-10-changepoint-two-stage-polish.md) | 2026-09-10 | `partial` | `implementation` | | `changepoint-two-stage-polish` | Followups — Tier 1 changepoint two-stage polish |
+| [`docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md`](../../docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md) | 2026-10-09 | `complete` | `implementation` |  | `cli-deprecation-drift` | `mahavishnu pool spawn` — Stale Worker-Type Allowlist (post 2026-09-24 deprecation) |
+| [`docs/followups/2026-09-19-sb-subagent-lockfile-producer.md`](../../docs/followups/2026-09-19-sb-subagent-lockfile-producer.md) | 2026-09-19 | `complete` | `canonical` |  | `persistence` | Session-Buddy Subagent Lockfile Producer — Cross-Repo Followup |
+| [`docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md`](../../docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md) | 2026-09-14 | `complete` | `implementation` |  | `merge-semantic-duration-instrumentation` | Followup — `merge.semantic.duration_ms` OTel histogram |
+| [`docs/followups/2026-09-10-changepoint-two-stage-polish.md`](../../docs/followups/2026-09-10-changepoint-two-stage-polish.md) | 2026-09-10 | `partial` | `implementation` |  | `changepoint-two-stage-polish` | Followups — Tier 1 changepoint two-stage polish |
 | [`docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md`](../../docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md) | 2026-09-10 | `active` | `canonical` | `followup` | `tier2-hyperbolic-embeddings` | Tier 2 Follow-up: Hyperbolic Embeddings for Session-Buddy Code Graphs |
 | [`docs/followups/2026-09-10-tier2-multi-metric-drift.md`](../../docs/followups/2026-09-10-tier2-multi-metric-drift.md) | 2026-09-10 | `active` | `canonical` | `followup` | `tier2-multi-metric-drift` | Tier 2 Follow-up: Multi-Metric Drift Detection |
 | [`docs/followups/2026-09-10-tier2-optimal-transport.md`](../../docs/followups/2026-09-10-tier2-optimal-transport.md) | 2026-09-10 | `active` | `canonical` | `followup` | `tier2-optimal-transport` | Tier 2 Follow-up: Optimal Transport for Akosha Pattern Comparison |
 | [`docs/followups/2026-09-10-tier2-phase-d-cross-repo.md`](../../docs/followups/2026-09-10-tier2-phase-d-cross-repo.md) | 2026-09-10 | `active` | `canonical` | `followup` | `tier2-phase-d-cross-repo` | Tier 2 Follow-up: Phase D Cross-Repo Akosha Detector Wiring |
-| [`docs/followups/2026-09-06-sibling-repos-yaml-audit.md`](../../docs/followups/2026-09-06-sibling-repos-yaml-audit.md) | 2026-09-06 | `complete` | `historical` | | `mcp-stub-activation` | Sibling `repos.yaml` Audit |
-| [`docs/followups/2026-09-05-agno-memory-field-validator-silent-skip.md`](../../docs/followups/2026-09-05-agno-memory-field-validator-silent-skip.md) | 2026-09-05 | `complete` | `historical` | | `agno-memory-field-validator-silent-skip` | AgnoMemoryConfig `@field_validator` silently skips when connection_string omitted |
-| [`docs/followups/2026-09-05-ai-dep-group-transitive-bloat.md`](../../docs/followups/2026-09-05-ai-dep-group-transitive-bloat.md) | 2026-09-05 | `shipped` | `implementation` | | `ai-dep-group-transitive-bloat` | `ai` optional dep group pulls 5 LLM providers + heavy `google-cloud-*` chain |
-| [`docs/followups/2026-09-05-backup-cli-broad-typer-exit.md`](../../docs/followups/2026-09-05-backup-cli-broad-typer-exit.md) | 2026-09-05 | `complete` | `historical` | | `backup-cli-broad-typer-exit` | `backup_cli.py` broad `except Exception` catches `typer.Exit` — double-print bug |
-| [`docs/followups/2026-09-05-beartype-pytest-cov-py314.md`](../../docs/followups/2026-09-05-beartype-pytest-cov-py314.md) | 2026-09-05 | `complete` | `historical` | | `beartype-pytest-cov-py314` | beartype + pytest-cov + Python 3.14 circular-import block |
-| [`docs/followups/2026-09-05-mahavishnu-pool-error-code-attribute.md`](../../docs/followups/2026-09-05-mahavishnu-pool-error-code-attribute.md) | 2026-09-05 | `complete` | `historical` | | `mahavishnu-pool-error-code-attribute` | `MahavishnuPool.start()` referenced nonexistent `MahavishnuError.code` attribute |
-| [`docs/followups/2026-09-05-metrics-schema-batch.md`](../../docs/followups/2026-09-05-metrics-schema-batch.md) | 2026-09-05 | `complete` | `historical` | | `metrics-schema` | Metrics Schema Fixes Batch (consolidated) |
-| [`docs/followups/2026-09-05-permissions-batch.md`](../../docs/followups/2026-09-05-permissions-batch.md) | 2026-09-05 | `complete` | `historical` | | `permissions` | Permissions Fixes Batch (consolidated) |
-| [`docs/followups/2026-09-05-terminal-fixes-batch.md`](../../docs/followups/2026-09-05-terminal-fixes-batch.md) | 2026-09-05 | `complete` | `implementation` | | `terminal` | Terminal Fixes Batch (consolidated) |
-| [`docs/followups/2026-09-05-websocket-broadcaster-default.md`](../../docs/followups/2026-09-05-websocket-broadcaster-default.md) | 2026-09-05 | `complete` | `historical` | | `websocket-broadcaster-default` | `websocket/integration.py` — settings default + `WebSocketBroadcaster` positional arg |
-| [`docs/followups/2026-09-05-worker-status-isoformat-crash.md`](../../docs/followups/2026-09-05-worker-status-isoformat-crash.md) | 2026-09-05 | `complete` | `historical` | | `worker-status-isoformat-crash` | `worker_status` isoformat crash on malformed `last_seen_at` |
+| [`docs/followups/2026-09-06-sibling-repos-yaml-audit.md`](../../docs/followups/2026-09-06-sibling-repos-yaml-audit.md) | 2026-09-06 | `complete` | `historical` |  | `mcp-stub-activation` | Sibling `repos.yaml` Audit |
+| [`docs/followups/2026-09-05-agno-memory-field-validator-silent-skip.md`](../../docs/followups/2026-09-05-agno-memory-field-validator-silent-skip.md) | 2026-09-05 | `complete` | `historical` |  | `agno-memory-field-validator-silent-skip` | AgnoMemoryConfig `@field_validator` silently skips when connection_string omitted |
+| [`docs/followups/2026-09-05-ai-dep-group-transitive-bloat.md`](../../docs/followups/2026-09-05-ai-dep-group-transitive-bloat.md) | 2026-09-05 | `shipped` | `implementation` |  | `ai-dep-group-transitive-bloat` | `ai` optional dep group pulls 5 LLM providers + heavy `google-cloud-*` chain |
+| [`docs/followups/2026-09-05-backup-cli-broad-typer-exit.md`](../../docs/followups/2026-09-05-backup-cli-broad-typer-exit.md) | 2026-09-05 | `complete` | `historical` |  | `backup-cli-broad-typer-exit` | `backup_cli.py` broad `except Exception` catches `typer.Exit` — double-print bug |
+| [`docs/followups/2026-09-05-beartype-pytest-cov-py314.md`](../../docs/followups/2026-09-05-beartype-pytest-cov-py314.md) | 2026-09-05 | `complete` | `historical` |  | `beartype-pytest-cov-py314` | beartype + pytest-cov + Python 3.14 circular-import block |
+| [`docs/followups/2026-09-05-mahavishnu-pool-error-code-attribute.md`](../../docs/followups/2026-09-05-mahavishnu-pool-error-code-attribute.md) | 2026-09-05 | `complete` | `historical` |  | `mahavishnu-pool-error-code-attribute` | `MahavishnuPool.start()` referenced nonexistent `MahavishnuError.code` attribute |
+| [`docs/followups/2026-09-05-metrics-schema-batch.md`](../../docs/followups/2026-09-05-metrics-schema-batch.md) | 2026-09-05 | `complete` | `historical` |  | `metrics-schema` | Metrics Schema Fixes Batch (consolidated) |
+| [`docs/followups/2026-09-05-permissions-batch.md`](../../docs/followups/2026-09-05-permissions-batch.md) | 2026-09-05 | `complete` | `historical` |  | `permissions` | Permissions Fixes Batch (consolidated) |
+| [`docs/followups/2026-09-05-terminal-fixes-batch.md`](../../docs/followups/2026-09-05-terminal-fixes-batch.md) | 2026-09-05 | `complete` | `implementation` |  | `terminal` | Terminal Fixes Batch (consolidated) |
+| [`docs/followups/2026-09-05-websocket-broadcaster-default.md`](../../docs/followups/2026-09-05-websocket-broadcaster-default.md) | 2026-09-05 | `complete` | `historical` |  | `websocket-broadcaster-default` | `websocket/integration.py` — settings default + `WebSocketBroadcaster` positional arg |
+| [`docs/followups/2026-09-05-worker-status-isoformat-crash.md`](../../docs/followups/2026-09-05-worker-status-isoformat-crash.md) | 2026-09-05 | `complete` | `historical` |  | `worker-status-isoformat-crash` | `worker_status` isoformat crash on malformed `last_seen_at` |
 | [`docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md`](../../docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md) | 2026-08-29 | `complete` | `historical` | `followup` | `error-handling` | Fix: `dispatch_to_pool(async_callback=True)` → `workflow_result(not_found)` |
-| [`docs/followups/2026-08-12-mcpretentious-removed.md`](../../docs/followups/2026-08-12-mcpretentious-removed.md) | 2026-08-12 | `complete` | `historical` | | `mcpretentious-removed` | Mcpretentious Terminal Adapter Removed — Bootstrap Followup |
-| [`docs/followups/2026-07-27-acp-v15-followups.md`](../../docs/followups/2026-07-27-acp-v15-followups.md) | 2026-07-27 | `partial` | `canonical` | | `acp-v15-followups` | 2026-07-27-acp-v15-followups — followup |
+| [`docs/followups/2026-08-12-mcpretentious-removed.md`](../../docs/followups/2026-08-12-mcpretentious-removed.md) | 2026-08-12 | `complete` | `historical` |  | `mcpretentious-removed` | Mcpretentious Terminal Adapter Removed — Bootstrap Followup |
+| [`docs/followups/2026-07-27-acp-v15-followups.md`](../../docs/followups/2026-07-27-acp-v15-followups.md) | 2026-07-27 | `partial` | `canonical` |  | `acp-v15-followups` | 2026-07-27-acp-v15-followups — followup |
 | [`docs/followups/TEMPLATE.md`](../../docs/followups/TEMPLATE.md) | 2026-07-21 | `active` | `canonical` | `template` | `lifecycle` | YYYY-MM-DD-<name> — followup |
-| [`docs/followups/2026-06-29-crow-mcp-client-wiring.md`](../../docs/followups/2026-06-29-crow-mcp-client-wiring.md) | 2026-07-16 | `complete` | `historical` | | `crow-mcp-client` | Crow Adapter `mcp_client=None` Wiring — Bootstrap Followup |
-| [`docs/followups/2026-06-29-opensearch-diverged-flags.md`](../../docs/followups/2026-06-29-opensearch-diverged-flags.md) | 2026-07-16 | `complete` | `historical` | | `opensearch-diverged-flags` | Diverged `OPENSEARCH_AVAILABLE` Flags — Architecture Followup |
+| [`docs/followups/2026-06-29-crow-mcp-client-wiring.md`](../../docs/followups/2026-06-29-crow-mcp-client-wiring.md) | 2026-07-16 | `complete` | `historical` |  | `crow-mcp-client` | Crow Adapter `mcp_client=None` Wiring — Bootstrap Followup |
+| [`docs/followups/2026-06-29-opensearch-diverged-flags.md`](../../docs/followups/2026-06-29-opensearch-diverged-flags.md) | 2026-07-16 | `complete` | `historical` |  | `opensearch-diverged-flags` | Diverged `OPENSEARCH_AVAILABLE` Flags — Architecture Followup |
 | [`docs/followups/README.md`](../../docs/followups/README.md) | 2026-07-16 | `active` | `canonical` | `reference` | `followups-index` | `docs/followups/` index |
-| [`docs/followups/2026-07-15-convergence-control-plane-v1-sop-deferrals.md`](../../docs/followups/2026-07-15-convergence-control-plane-v1-sop-deferrals.md) | 2026-07-15 | `shipped` | `implementation` | | `convergence-control-plane` | Convergence Control Plane v1.0 — SOP Deferrals |
-| [`docs/followups/2026-07-15-sb-checkpoint-stash-clobber.md`](../../docs/followups/2026-07-15-sb-checkpoint-stash-clobber.md) | 2026-07-15 | `complete` | `implementation` | | `persistence` | Session-Buddy Checkpoint Stash-Clobber Pattern (Second Observation) |
-| [`docs/followups/2026-06-22-bodai-ecosystem-candidates.md`](../../docs/followups/2026-06-22-bodai-ecosystem-candidates.md) | 2026-06-22 | `complete` | `historical` | | `bodai-ecosystem-candidates` | Bodai Ecosystem Candidate Evaluation |
+| [`docs/followups/2026-07-15-convergence-control-plane-v1-sop-deferrals.md`](../../docs/followups/2026-07-15-convergence-control-plane-v1-sop-deferrals.md) | 2026-07-15 | `shipped` | `implementation` |  | `convergence-control-plane` | Convergence Control Plane v1.0 — SOP Deferrals |
+| [`docs/followups/2026-07-15-sb-checkpoint-stash-clobber.md`](../../docs/followups/2026-07-15-sb-checkpoint-stash-clobber.md) | 2026-07-15 | `complete` | `implementation` |  | `persistence` | Session-Buddy Checkpoint Stash-Clobber Pattern (Second Observation) |
+| [`docs/followups/2026-06-22-bodai-ecosystem-candidates.md`](../../docs/followups/2026-06-22-bodai-ecosystem-candidates.md) | 2026-06-22 | `complete` | `historical` |  | `bodai-ecosystem-candidates` | Bodai Ecosystem Candidate Evaluation |
 
 ### Initiatives (`docs/initiatives/`)
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/initiatives/00-phase0-cleanup.md`](../../docs/initiatives/00-phase0-cleanup.md) | 2026-07-16 | `complete` | `historical` | | `convergence-control-plane` | Initiative 0: Phase 0 Cleanup |
-| [`docs/initiatives/01-health-contract-and-command.md`](../../docs/initiatives/01-health-contract-and-command.md) | 2026-07-16 | `complete` | `historical` | | `observability` | Initiative 1: Health/Readiness/Metrics Contract + `mahavishnu health` |
-| [`docs/initiatives/01-health-schema-spec.md`](../../docs/initiatives/01-health-schema-spec.md) | 2026-07-16 | `complete` | `historical` | | `observability` | Health Schema Spec v1 |
-| [`docs/initiatives/02-config-unification-validation-cli.md`](../../docs/initiatives/02-config-unification-validation-cli.md) | 2026-07-16 | `complete` | `historical` | | `oneiric-config` | Initiative 2: Config Unification + Validation CLI |
-| [`docs/initiatives/03-mcp-lifecycle-formalization.md`](../../docs/initiatives/03-mcp-lifecycle-formalization.md) | 2026-07-16 | `complete` | `historical` | | `mcp-design` | Initiative 3: MCP Lifecycle Formalization |
-| [`docs/initiatives/04-mcp-utility-tools.md`](../../docs/initiatives/04-mcp-utility-tools.md) | 2026-07-16 | `complete` | `historical` | | `mcp-design` | Initiative 4: MCP Utility Tools |
-| [`docs/initiatives/05-ecosystem-contract-tests.md`](../../docs/initiatives/05-ecosystem-contract-tests.md) | 2026-07-16 | `complete` | `historical` | | `convergence-control-plane` | Initiative 5: Ecosystem Contract Tests |
-| [`docs/initiatives/06-retry-circuit-centralization.md`](../../docs/initiatives/06-retry-circuit-centralization.md) | 2026-07-16 | `complete` | `historical` | | `error-handling` | Initiative 6: Retry/Circuit-Breaker Centralization |
-| [`docs/initiatives/07-chaos-tests-v1.md`](../../docs/initiatives/07-chaos-tests-v1.md) | 2026-07-16 | `complete` | `historical` | | `error-handling` | Initiative 7: Chaos Tests v1 |
-| [`docs/initiatives/08-engine-adapter-decomposition.md`](../../docs/initiatives/08-engine-adapter-decomposition.md) | 2026-07-16 | `complete` | `historical` | | `adapter-architecture` | Initiative 8: Engine Adapter Decomposition |
-| [`docs/initiatives/09-typed-event-envelope-governance.md`](../../docs/initiatives/09-typed-event-envelope-governance.md) | 2026-07-16 | `complete` | `historical` | | `adapter-tool-boundary` | Initiative 9: Typed Event Envelope + Governance |
-| [`docs/initiatives/10-low-value-tool-retirement.md`](../../docs/initiatives/10-low-value-tool-retirement.md) | 2026-07-16 | `complete` | `historical` | | `convergence-control-plane` | Initiative 10: Low-Value Tool Retirement |
-| [`docs/initiatives/11-cache-tiered-retrieval-defaults.md`](../../docs/initiatives/11-cache-tiered-retrieval-defaults.md) | 2026-07-16 | `complete` | `historical` | | `convergence-control-plane` | Initiative 11: Cache + Tiered Retrieval Defaults |
-| [`docs/initiatives/12-golden-paths-workflows.md`](../../docs/initiatives/12-golden-paths-workflows.md) | 2026-07-16 | `complete` | `superseded` | | `convergence-control-plane` | Initiative 12: Golden Paths for Top Workflows |
-| [`docs/initiatives/13-dashboard-phase2-textual.md`](../../docs/initiatives/13-dashboard-phase2-textual.md) | 2026-07-16 | `complete` | `historical` | | `observability` | Initiative 13: Dashboard Phase 2 (Textual, Conditional) |
-| [`docs/initiatives/14-dashboard-phase3-grafana-alignment.md`](../../docs/initiatives/14-dashboard-phase3-grafana-alignment.md) | 2026-07-16 | `complete` | `historical` | | `observability` | Initiative 14: Dashboard Phase 3 (Grafana Alignment) |
-| [`docs/initiatives/15-content-quality-ml-enhancements.md`](../../docs/initiatives/15-content-quality-ml-enhancements.md) | 2026-07-16 | `complete` | `historical` | | `observability` | Initiative 15: Content Quality ML Enhancements |
-| [`docs/initiatives/README.md`](../../docs/initiatives/README.md) | 2026-07-16 | `shipped` | `canonical` | | `convergence-control-plane` | Initiative Plans Index |
+| [`docs/initiatives/00-phase0-cleanup.md`](../../docs/initiatives/00-phase0-cleanup.md) | 2026-07-16 | `complete` | `historical` |  | `convergence-control-plane` | Initiative 0: Phase 0 Cleanup |
+| [`docs/initiatives/01-health-contract-and-command.md`](../../docs/initiatives/01-health-contract-and-command.md) | 2026-07-16 | `complete` | `historical` |  | `observability` | Initiative 1: Health/Readiness/Metrics Contract + `mahavishnu health` |
+| [`docs/initiatives/01-health-schema-spec.md`](../../docs/initiatives/01-health-schema-spec.md) | 2026-07-16 | `complete` | `historical` |  | `observability` | Health Schema Spec v1 |
+| [`docs/initiatives/02-config-unification-validation-cli.md`](../../docs/initiatives/02-config-unification-validation-cli.md) | 2026-07-16 | `complete` | `historical` |  | `oneiric-config` | Initiative 2: Config Unification + Validation CLI |
+| [`docs/initiatives/03-mcp-lifecycle-formalization.md`](../../docs/initiatives/03-mcp-lifecycle-formalization.md) | 2026-07-16 | `complete` | `historical` |  | `mcp-design` | Initiative 3: MCP Lifecycle Formalization |
+| [`docs/initiatives/04-mcp-utility-tools.md`](../../docs/initiatives/04-mcp-utility-tools.md) | 2026-07-16 | `complete` | `historical` |  | `mcp-design` | Initiative 4: MCP Utility Tools |
+| [`docs/initiatives/05-ecosystem-contract-tests.md`](../../docs/initiatives/05-ecosystem-contract-tests.md) | 2026-07-16 | `complete` | `historical` |  | `convergence-control-plane` | Initiative 5: Ecosystem Contract Tests |
+| [`docs/initiatives/06-retry-circuit-centralization.md`](../../docs/initiatives/06-retry-circuit-centralization.md) | 2026-07-16 | `complete` | `historical` |  | `error-handling` | Initiative 6: Retry/Circuit-Breaker Centralization |
+| [`docs/initiatives/07-chaos-tests-v1.md`](../../docs/initiatives/07-chaos-tests-v1.md) | 2026-07-16 | `complete` | `historical` |  | `error-handling` | Initiative 7: Chaos Tests v1 |
+| [`docs/initiatives/08-engine-adapter-decomposition.md`](../../docs/initiatives/08-engine-adapter-decomposition.md) | 2026-07-16 | `complete` | `historical` |  | `adapter-architecture` | Initiative 8: Engine Adapter Decomposition |
+| [`docs/initiatives/09-typed-event-envelope-governance.md`](../../docs/initiatives/09-typed-event-envelope-governance.md) | 2026-07-16 | `complete` | `historical` |  | `adapter-tool-boundary` | Initiative 9: Typed Event Envelope + Governance |
+| [`docs/initiatives/10-low-value-tool-retirement.md`](../../docs/initiatives/10-low-value-tool-retirement.md) | 2026-07-16 | `complete` | `historical` |  | `convergence-control-plane` | Initiative 10: Low-Value Tool Retirement |
+| [`docs/initiatives/11-cache-tiered-retrieval-defaults.md`](../../docs/initiatives/11-cache-tiered-retrieval-defaults.md) | 2026-07-16 | `complete` | `historical` |  | `convergence-control-plane` | Initiative 11: Cache + Tiered Retrieval Defaults |
+| [`docs/initiatives/12-golden-paths-workflows.md`](../../docs/initiatives/12-golden-paths-workflows.md) | 2026-07-16 | `complete` | `superseded` |  | `convergence-control-plane` | Initiative 12: Golden Paths for Top Workflows |
+| [`docs/initiatives/13-dashboard-phase2-textual.md`](../../docs/initiatives/13-dashboard-phase2-textual.md) | 2026-07-16 | `complete` | `historical` |  | `observability` | Initiative 13: Dashboard Phase 2 (Textual, Conditional) |
+| [`docs/initiatives/14-dashboard-phase3-grafana-alignment.md`](../../docs/initiatives/14-dashboard-phase3-grafana-alignment.md) | 2026-07-16 | `complete` | `historical` |  | `observability` | Initiative 14: Dashboard Phase 3 (Grafana Alignment) |
+| [`docs/initiatives/15-content-quality-ml-enhancements.md`](../../docs/initiatives/15-content-quality-ml-enhancements.md) | 2026-07-16 | `complete` | `historical` |  | `observability` | Initiative 15: Content Quality ML Enhancements |
+| [`docs/initiatives/README.md`](../../docs/initiatives/README.md) | 2026-07-16 | `shipped` | `canonical` |  | `convergence-control-plane` | Initiative Plans Index |
 
 ### Plans & Specifications (`docs/plans/`)
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` | | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
-| [`docs/plans/2026-12-01-least-loaded-inflight-selector.md`](2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `active` | `implementation` | | `pool-routing` | Least-Loaded Selects On Load, Not Size |
-| [`docs/plans/2026-12-01-relevance-copular-density.md`](2026-12-01-relevance-copular-density.md) | 2026-12-01 | `active` | `implementation` | | `content-quality` | Relevance Measures Assertions, Not Glossary Phrasing |
+| [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
+| [`docs/plans/2026-12-01-least-loaded-inflight-selector.md`](2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `active` | `implementation` |  | `pool-routing` | Least-Loaded Selects On Load, Not Size |
+| [`docs/plans/2026-12-01-relevance-copular-density.md`](2026-12-01-relevance-copular-density.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Relevance Measures Assertions, Not Glossary Phrasing |
+| [`docs/plans/2026-12-01-technical-precision-metric.md`](2026-12-01-technical-precision-metric.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Technical Precision — The Mechanical Half Of Accuracy |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-01 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
-| [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` | | `content-ingestion` | Content Quality RELEVANCE Metric |
-| [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `active` | `implementation` | | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
-| [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `active` | `implementation` | | `pool-routing` | Size-Aware Pool Selector |
-| [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` | | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
-| [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` | | `dependency-management` | Fleet-wide Python 3.15 rollout |
-| [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `draft` | `implementation` | | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
-| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` | | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
-| [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` | | `llm-routing` | Native LLM routing service — implementation plan |
-| [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` | | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
-| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` | | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
+| [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  | `content-ingestion` | Content Quality RELEVANCE Metric |
+| [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `active` | `implementation` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
+| [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `active` | `implementation` |  | `pool-routing` | Size-Aware Pool Selector |
+| [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
+| [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
+| [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `draft` | `implementation` |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
+| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
+| [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  | `llm-routing` | Native LLM routing service — implementation plan |
+| [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
+| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `complete` | `implementation` | `audit` | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
-| [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` | | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
-| [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` | | `absolute-path-scrub` | Absolute Path Scrub |
-| [`docs/plans/2026-11-23-execution-index.md`](2026-11-23-execution-index.md) | 2026-11-23 | `complete` | `implementation` | | `execution-index` | Execution Index Implementation Plan |
-| [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` | | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
-| [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` | | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
-| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` | | `private-product-doc-relocation` | Private Product Doc Relocation |
-| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` | | `convergence-control-plane` | Cross-repo requirement stamping |
-| [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` | | `fleet-green-baseline` | Fleet Green Baseline Repair |
-| [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` | | `fleet-registry-consolidation` | Fleet Registry Consolidation |
-| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` | | `routing-composition` | Heal loop consolidation |
-| [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` | | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
-| [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` | | `mcp-design` | Pool health reports the canonical aggregate |
-| [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` | | `private-repo-leak-scrub` | Private Repository Leak Scrub |
-| [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` | | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
-| [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` | | `routing-composition` | Capability Phase 4 closure |
-| [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` | | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
-| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` | | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
-| [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` | | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
-| [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `active` | `canonical` | | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
-| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` | | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
-| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` | | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
-| [`docs/plans/2026-11-16-narrow-the-affinity-policy.md`](2026-11-16-narrow-the-affinity-policy.md) | 2026-11-16 | `complete` | `implementation` | | `pool-routing-affinity` | Narrow the shipped affinity policy to the deployment's pinnable pools |
-| [`docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`](2026-11-16-pool-affinity-and-worker-type-allowlist.md) | 2026-11-16 | `complete` | `implementation` | | `pool-routing-affinity` | Make pool affinity reachable and the worker-type allowlist agree with the registry |
-| [`docs/plans/2026-11-15-pool-dispatch-progress-heartbeat.md`](2026-11-15-pool-dispatch-progress-heartbeat.md) | 2026-11-15 | `complete` | `implementation` | | `mcp-dispatch-liveness` | Report pool dispatch liveness so long calls survive the client idle timeout |
-| [`docs/plans/2026-11-15-pyscn-complexity-ceiling-15.md`](2026-11-15-pyscn-complexity-ceiling-15.md) | 2026-11-15 | `complete` | `implementation` | | `quality-gate-complexity` | Bring 27 functions under the pyscn cyclomatic ceiling of 15 |
-| [`docs/plans/2026-11-14-ty-only-migration.md`](2026-11-14-ty-only-migration.md) | 2026-11-14 | `complete` | `implementation` | | `ty-only-migration` | Ty-Only Migration Implementation Plan |
+| [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
+| [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `absolute-path-scrub` | Absolute Path Scrub |
+| [`docs/plans/2026-11-23-execution-index.md`](2026-11-23-execution-index.md) | 2026-11-23 | `complete` | `implementation` |  | `execution-index` | Execution Index Implementation Plan |
+| [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
+| [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
+| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `private-product-doc-relocation` | Private Product Doc Relocation |
+| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  | `convergence-control-plane` | Cross-repo requirement stamping |
+| [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
+| [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  | `fleet-registry-consolidation` | Fleet Registry Consolidation |
+| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Heal loop consolidation |
+| [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
+| [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `active` | `implementation` |  | `mcp-design` | Pool health reports the canonical aggregate |
+| [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
+| [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
+| [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
+| [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
+| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
+| [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` |  | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
+| [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `active` | `canonical` |  | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
+| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` |  | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
+| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
+| [`docs/plans/2026-11-16-narrow-the-affinity-policy.md`](2026-11-16-narrow-the-affinity-policy.md) | 2026-11-16 | `complete` | `implementation` |  | `pool-routing-affinity` | Narrow the shipped affinity policy to the deployment's pinnable pools |
+| [`docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`](2026-11-16-pool-affinity-and-worker-type-allowlist.md) | 2026-11-16 | `complete` | `implementation` |  | `pool-routing-affinity` | Make pool affinity reachable and the worker-type allowlist agree with the registry |
+| [`docs/plans/2026-11-15-pool-dispatch-progress-heartbeat.md`](2026-11-15-pool-dispatch-progress-heartbeat.md) | 2026-11-15 | `complete` | `implementation` |  | `mcp-dispatch-liveness` | Report pool dispatch liveness so long calls survive the client idle timeout |
+| [`docs/plans/2026-11-15-pyscn-complexity-ceiling-15.md`](2026-11-15-pyscn-complexity-ceiling-15.md) | 2026-11-15 | `complete` | `implementation` |  | `quality-gate-complexity` | Bring 27 functions under the pyscn cyclomatic ceiling of 15 |
+| [`docs/plans/2026-11-14-ty-only-migration.md`](2026-11-14-ty-only-migration.md) | 2026-11-14 | `complete` | `implementation` |  | `ty-only-migration` | Ty-Only Migration Implementation Plan |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
-| [`docs/plans/2026-11-07-bifrost-complexity-accounting.md`](2026-11-07-bifrost-complexity-accounting.md) | 2026-11-07 | `complete` | `implementation` | | `bifrost-complexity-accounting` | Complexity-router accounting — price the classifier, watch the session binding |
-| [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` | | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
-| [`docs/plans/2026-11-07-pyscn-complexity-refactor.md`](2026-11-07-pyscn-complexity-refactor.md) | 2026-11-07 | `complete` | `implementation` | | `quality-gate-complexity` | Reduce pyscn complexity in four MCP/CLI hotspots |
-| [`docs/plans/2026-11-06-bifrost-readiness-budget-cold-start.md`](2026-11-06-bifrost-readiness-budget-cold-start.md) | 2026-11-06 | `complete` | `implementation` | | `bifrost-readiness-budget` | Make the Bifrost readiness budget clear the observed cold start |
-| [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | 2026-11-05 | `active` | `implementation` | | `config-that-nobody-reads` | Config that nobody reads — a `settings/` sweep for the dead-knob pattern |
-| [`docs/plans/2026-11-05-external-skill-pattern-port.md`](2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `partial` | `implementation` | | `convergence-control-plane` | Port — External Agent-Skill Patterns into Repo-Native Gates |
-| [`docs/plans/2026-11-05-yaml-backed-model-routing.md`](2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `shipped` | `implementation` | | `yaml-backed-model-routing` | Make `settings/models.yaml` the live source of task-to-model routing |
-| [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `draft` | `implementation` | | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
-| [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` | | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
-| [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` | | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
-| [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `partial` | `canonical` | | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
-| [`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`](2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md) | 2026-11-01 | `partial` | `superseded` | | `worker-dispatch-trustworthiness` | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol |
-| [`docs/plans/2026-10-31-mcp-substrate-rewire.md`](2026-10-31-mcp-substrate-rewire.md) | 2026-10-31 | `complete` | `canonical` | | `mcp-substrate-rewire` | Rewire the MCP substrate from the decommissioned service to the live owners |
-| [`docs/plans/2026-10-31-substrate-calltime-rewire.md`](2026-10-31-substrate-calltime-rewire.md) | 2026-10-31 | `complete` | `canonical` | | `substrate-calltime-rewire` | Bind the substrate call sites to the live store instead of a dead module lookup |
-| [`docs/plans/2026-10-30-task-workflow-backlink.md`](2026-10-30-task-workflow-backlink.md) | 2026-10-30 | `partial` | `implementation` | | `task-workflow-backlink` | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring |
-| [`docs/plans/2026-10-29-agno-failover-and-gateway-repairs.md`](2026-10-29-agno-failover-and-gateway-repairs.md) | 2026-10-29 | `complete` | `implementation` | | `agno-failover-gateway` | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key |
-| [`docs/plans/2026-10-29-agno-llm-provider-chain.md`](2026-10-29-agno-llm-provider-chain.md) | 2026-10-29 | `complete` | `implementation` | | `agno-llm-routing` | Agno LLM provider chain — MiniMax primary, llama-server as fallback |
-| [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `complete` | `superseded` | | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
-| [`docs/plans/2026-10-29-bifrost-minimax-anthropic-route.md`](2026-10-29-bifrost-minimax-anthropic-route.md) | 2026-10-29 | `complete` | `implementation` | | `bifrost-minimax-routing` | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses |
-| [`docs/plans/2026-10-29-demo-surface-sweep.md`](2026-10-29-demo-surface-sweep.md) | 2026-10-29 | `shipped` | `implementation` | | `demo-surface` | Demo surface sweep — 2026-10-29 |
-| [`docs/plans/2026-10-29-oneiric-resolver-plans.md`](2026-10-29-oneiric-resolver-plans.md) | 2026-10-29 | `complete` | `implementation` | | `resolver` | Oneiric Resolver — Precedence Contract and Scope Deferrals |
-| [`docs/plans/2026-10-28-registry-root-relative-paths.md`](2026-10-28-registry-root-relative-paths.md) | 2026-10-28 | `complete` | `implementation` | | `registry-paths` | Registry path disclosure — root-relative paths in `BODAI_REPO_REGISTRY.md` |
-| [`docs/plans/2026-10-27-bodai-producer-span-reporting.md`](2026-10-27-bodai-producer-span-reporting.md) | 2026-10-27 | `complete` | `canonical` | | `otel-producer-reporting` | Producer Span Reporting — make the heartbeat roster mean something |
-| [`docs/plans/2026-10-27-otel-metrics-service.md`](2026-10-27-otel-metrics-service.md) | 2026-10-27 | `complete` | `implementation` | | `substrate-otel` | OTLP MetricsService in the Bodai Substrate — Implementation Plan |
-| [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `complete` | `superseded` | | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
-| [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` | | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
-| [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `implementation` | | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
-| [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `partial` | `canonical` | | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
-| [`docs/plans/2026-10-12-mcp-common-test-backfill.md`](2026-10-12-mcp-common-test-backfill.md) | 2026-10-12 | `partial` | `implementation` | | `mcpserver-settings-convention` | mcp-common CommonMCPClient + HealthFeedState Test Backfill |
-| [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `partial` | `implementation` | | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
-| [`docs/plans/2026-10-03-eval-adapter-phase1.md`](2026-10-03-eval-adapter-phase1.md) | 2026-10-03 | `complete` | `implementation` | | `model-evaluation` | Model Evaluation — Phase 1 Implementation Plan |
-| [`docs/plans/2026-09-20-delete-all-legacy-named-code.md`](2026-09-20-delete-all-legacy-named-code.md) | 2026-09-20 | `complete` | `implementation` | | `delete-all-legacy-named-code` | Plan: Delete all remaining legacy-named code |
-| [`docs/plans/2026-09-14-common-mcp-client-transport-unification.md`](2026-09-14-common-mcp-client-transport-unification.md) | 2026-09-14 | `complete` | `umbrella` | | `mcpserver-settings-convention` | CommonMCPClient Transport Unification Across Bodai (v2) |
-| [`docs/plans/2026-08-31-zsh-modernization.md`](2026-08-31-zsh-modernization.md) | 2026-08-31 | `draft` | `canonical` | | `config-consolidation` | Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
-| [`docs/plans/2026-08-25-bodai-tui-shell-surface.md`](2026-08-25-bodai-tui-shell-surface.md) | 2026-08-25 | `shipped` | `implementation` | | `bodai-tui-shell-surface` | Bodai TUI & Admin Shell Surface |
-| [`docs/plans/2026-07-11-phase-6-bodai-observability.md`](2026-07-11-phase-6-bodai-observability.md) | 2026-07-16 | `complete` | `implementation` | | `observability` | Phase 6 — Bodai-Wide Observability Surfacing |
+| [`docs/plans/2026-11-07-bifrost-complexity-accounting.md`](2026-11-07-bifrost-complexity-accounting.md) | 2026-11-07 | `complete` | `implementation` |  | `bifrost-complexity-accounting` | Complexity-router accounting — price the classifier, watch the session binding |
+| [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` |  | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
+| [`docs/plans/2026-11-07-pyscn-complexity-refactor.md`](2026-11-07-pyscn-complexity-refactor.md) | 2026-11-07 | `complete` | `implementation` |  | `quality-gate-complexity` | Reduce pyscn complexity in four MCP/CLI hotspots |
+| [`docs/plans/2026-11-06-bifrost-readiness-budget-cold-start.md`](2026-11-06-bifrost-readiness-budget-cold-start.md) | 2026-11-06 | `complete` | `implementation` |  | `bifrost-readiness-budget` | Make the Bifrost readiness budget clear the observed cold start |
+| [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | 2026-11-05 | `active` | `implementation` |  | `config-that-nobody-reads` | Config that nobody reads — a `settings/` sweep for the dead-knob pattern |
+| [`docs/plans/2026-11-05-external-skill-pattern-port.md`](2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `partial` | `implementation` |  | `convergence-control-plane` | Port — External Agent-Skill Patterns into Repo-Native Gates |
+| [`docs/plans/2026-11-05-yaml-backed-model-routing.md`](2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `shipped` | `implementation` |  | `yaml-backed-model-routing` | Make `settings/models.yaml` the live source of task-to-model routing |
+| [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `draft` | `implementation` |  | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
+| [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` |  | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
+| [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
+| [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `partial` | `canonical` |  | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
+| [`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`](2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md) | 2026-11-01 | `partial` | `superseded` |  | `worker-dispatch-trustworthiness` | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol |
+| [`docs/plans/2026-10-31-mcp-substrate-rewire.md`](2026-10-31-mcp-substrate-rewire.md) | 2026-10-31 | `complete` | `canonical` |  | `mcp-substrate-rewire` | Rewire the MCP substrate from the decommissioned service to the live owners |
+| [`docs/plans/2026-10-31-substrate-calltime-rewire.md`](2026-10-31-substrate-calltime-rewire.md) | 2026-10-31 | `complete` | `canonical` |  | `substrate-calltime-rewire` | Bind the substrate call sites to the live store instead of a dead module lookup |
+| [`docs/plans/2026-10-30-task-workflow-backlink.md`](2026-10-30-task-workflow-backlink.md) | 2026-10-30 | `partial` | `implementation` |  | `task-workflow-backlink` | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring |
+| [`docs/plans/2026-10-29-agno-failover-and-gateway-repairs.md`](2026-10-29-agno-failover-and-gateway-repairs.md) | 2026-10-29 | `complete` | `implementation` |  | `agno-failover-gateway` | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key |
+| [`docs/plans/2026-10-29-agno-llm-provider-chain.md`](2026-10-29-agno-llm-provider-chain.md) | 2026-10-29 | `complete` | `implementation` |  | `agno-llm-routing` | Agno LLM provider chain — MiniMax primary, llama-server as fallback |
+| [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `complete` | `superseded` |  | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
+| [`docs/plans/2026-10-29-bifrost-minimax-anthropic-route.md`](2026-10-29-bifrost-minimax-anthropic-route.md) | 2026-10-29 | `complete` | `implementation` |  | `bifrost-minimax-routing` | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses |
+| [`docs/plans/2026-10-29-demo-surface-sweep.md`](2026-10-29-demo-surface-sweep.md) | 2026-10-29 | `shipped` | `implementation` |  | `demo-surface` | Demo surface sweep — 2026-10-29 |
+| [`docs/plans/2026-10-29-oneiric-resolver-plans.md`](2026-10-29-oneiric-resolver-plans.md) | 2026-10-29 | `complete` | `implementation` |  | `resolver` | Oneiric Resolver — Precedence Contract and Scope Deferrals |
+| [`docs/plans/2026-10-28-registry-root-relative-paths.md`](2026-10-28-registry-root-relative-paths.md) | 2026-10-28 | `complete` | `implementation` |  | `registry-paths` | Registry path disclosure — root-relative paths in `BODAI_REPO_REGISTRY.md` |
+| [`docs/plans/2026-10-27-bodai-producer-span-reporting.md`](2026-10-27-bodai-producer-span-reporting.md) | 2026-10-27 | `complete` | `canonical` |  | `otel-producer-reporting` | Producer Span Reporting — make the heartbeat roster mean something |
+| [`docs/plans/2026-10-27-otel-metrics-service.md`](2026-10-27-otel-metrics-service.md) | 2026-10-27 | `complete` | `implementation` |  | `substrate-otel` | OTLP MetricsService in the Bodai Substrate — Implementation Plan |
+| [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `complete` | `superseded` |  | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
+| [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` |  | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
+| [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `implementation` |  | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
+| [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `partial` | `canonical` |  | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
+| [`docs/plans/2026-10-12-mcp-common-test-backfill.md`](2026-10-12-mcp-common-test-backfill.md) | 2026-10-12 | `partial` | `implementation` |  | `mcpserver-settings-convention` | mcp-common CommonMCPClient + HealthFeedState Test Backfill |
+| [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `partial` | `implementation` |  | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
+| [`docs/plans/2026-10-03-eval-adapter-phase1.md`](2026-10-03-eval-adapter-phase1.md) | 2026-10-03 | `complete` | `implementation` |  | `model-evaluation` | Model Evaluation — Phase 1 Implementation Plan |
+| [`docs/plans/2026-09-20-delete-all-legacy-named-code.md`](2026-09-20-delete-all-legacy-named-code.md) | 2026-09-20 | `complete` | `implementation` |  | `delete-all-legacy-named-code` | Plan: Delete all remaining legacy-named code |
+| [`docs/plans/2026-09-14-common-mcp-client-transport-unification.md`](2026-09-14-common-mcp-client-transport-unification.md) | 2026-09-14 | `complete` | `umbrella` |  | `mcpserver-settings-convention` | CommonMCPClient Transport Unification Across Bodai (v2) |
+| [`docs/plans/2026-08-31-zsh-modernization.md`](2026-08-31-zsh-modernization.md) | 2026-08-31 | `draft` | `canonical` |  | `config-consolidation` | Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
+| [`docs/plans/2026-08-25-bodai-tui-shell-surface.md`](2026-08-25-bodai-tui-shell-surface.md) | 2026-08-25 | `shipped` | `implementation` |  | `bodai-tui-shell-surface` | Bodai TUI & Admin Shell Surface |
+| [`docs/plans/2026-07-11-phase-6-bodai-observability.md`](2026-07-11-phase-6-bodai-observability.md) | 2026-07-16 | `complete` | `implementation` |  | `observability` | Phase 6 — Bodai-Wide Observability Surfacing |
 | [`docs/plans/README.md`](README.md) | 2026-07-16 | `active` | `canonical` | `reference` | `convergence-control-plane` | Plans README |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | `active` | `canonical` | `template` | `routing-composition` | Plan Template — Integration-Contract Required |
 
@@ -413,9 +414,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/specs/2026-10-02-bodai-task-system-v1.1.md`](../../docs/specs/2026-10-02-bodai-task-system-v1.1.md) | 2026-10-02 | `shipped` | `implementation` | `spec` | `bodai-task-system-v1-1` | Bodai Task System — v1.1 (deferred items) |
 | [`docs/specs/2026-09-27-shared-bodai-substrate-design.md`](../../docs/specs/2026-09-27-shared-bodai-substrate-design.md) | 2026-09-27 | `complete` | `canonical` | `spec` | `shared-oneiric-substrate` | Shared Oneiric Substrate - Design v5 |
 | [`docs/specs/2026-09-25-clone-refactor-wireup-design.md`](../../docs/specs/2026-09-25-clone-refactor-wireup-design.md) | 2026-09-25 | `complete` | `canonical` | `spec` | `clone-refactor-wireup` | Clone-Refactor Wire-Up + Dispatch-to-Pool Env-Failure — Design |
-| [`docs/specs/2026-09-14-mcp-decomposition-design.md`](../../docs/specs/2026-09-14-mcp-decomposition-design.md) | 2026-09-14 | `complete` | `implementation` | | `mcp-substrate-implementation` | MCP Decomposition — Design Specification |
+| [`docs/specs/2026-09-14-mcp-decomposition-design.md`](../../docs/specs/2026-09-14-mcp-decomposition-design.md) | 2026-09-14 | `complete` | `implementation` |  | `mcp-substrate-implementation` | MCP Decomposition — Design Specification |
 | [`docs/specs/2026-09-09-jot-read-design.md`](../../docs/specs/2026-09-09-jot-read-design.md) | 2026-09-09 | `complete` | `implementation` | `spec` | `jot-read` | Jot Inbox: Read Sub-Plan Design |
-| [`docs/specs/2026-08-31-zsh-modernization-design.md`](../../docs/specs/2026-08-31-zsh-modernization-design.md) | 2026-08-31 | `draft` | `canonical` | | `config-consolidation` | Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
+| [`docs/specs/2026-08-31-zsh-modernization-design.md`](../../docs/specs/2026-08-31-zsh-modernization-design.md) | 2026-08-31 | `draft` | `canonical` |  | `config-consolidation` | Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
 | [`docs/specs/content-quality-dataset.md`](../../docs/specs/content-quality-dataset.md) | 2026-04-06 | `draft` | `implementation` | `reference` | `content-quality` | Content Quality Dataset & Evaluation Rubric |
 | [`docs/specs/event-envelope-spec.md`](../../docs/specs/event-envelope-spec.md) | 2026-04-06 | `complete` | `canonical` | `reference` | `mcp-design` | Event Envelope Specification |
 | [`docs/specs/prometheus-metrics-inventory.md`](../../docs/specs/prometheus-metrics-inventory.md) | 2026-04-06 | `draft` | `implementation` | `reference` | `observability` | Prometheus Metrics Inventory |
@@ -425,6 +426,8 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 Documents grouped by their `kind:` value. Templates, references, and audits appear here even if their `status:` is `active` — they are scaffolding or analysis documents, not work items. Use this section when answering 'is this an active plan to be done?'
 
 ### `spec` (16 entries)
+
+
 
 | Path | Date | Title |
 |---|---|---|
@@ -446,6 +449,8 @@ Documents grouped by their `kind:` value. Templates, references, and audits appe
 | [`docs/specs/2026-09-09-jot-read-design.md`](../../docs/specs/2026-09-09-jot-read-design.md) | 2026-09-09 | Jot Inbox: Read Sub-Plan Design |
 
 ### `followup` (7 entries)
+
+
 
 | Path | Date | Title |
 |---|---|---|
@@ -585,7 +590,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (156 entries)
+### `plan` (157 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -598,9 +603,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 78 | 4 | 2 | 27 | **115** |
-| `implementation` | 6 | 21 | 6 | 6 | 36 | **75** |
+| `implementation` | 6 | 22 | 6 | 6 | 36 | **76** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **10** | **99** | **11** | **8** | **125** | **253** |
+| **Total** | **10** | **100** | **11** | **8** | **125** | **254** |

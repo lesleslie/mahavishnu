@@ -3267,6 +3267,9 @@ content-ingest = [
     { name = "pypdf" },
     { name = "textblob" },
     { name = "trafilatura" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-go" },
+    { name = "tree-sitter-python" },
 ]
 dev = [
     { name = "aiosqlite" },
@@ -3298,6 +3301,9 @@ dev = [
     { name = "shepherd-ai" },
     { name = "textblob" },
     { name = "trafilatura" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-go" },
+    { name = "tree-sitter-python" },
     { name = "zensical" },
     { name = "zstandard" },
 ]
@@ -3384,6 +3390,9 @@ content-ingest = [
     { name = "pypdf", specifier = ">=6.20.0" },
     { name = "textblob", specifier = ">=0.20.1" },
     { name = "trafilatura", specifier = ">=2.3.1" },
+    { name = "tree-sitter", specifier = ">=0.26.0" },
+    { name = "tree-sitter-go", specifier = ">=0.25.0" },
+    { name = "tree-sitter-python", specifier = ">=0.25.0" },
 ]
 dev = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
@@ -3415,6 +3424,9 @@ dev = [
     { name = "shepherd-ai", specifier = ">=0.3.1" },
     { name = "textblob", specifier = ">=0.20.1" },
     { name = "trafilatura", specifier = ">=2.3.1" },
+    { name = "tree-sitter", specifier = ">=0.26.0" },
+    { name = "tree-sitter-go", specifier = ">=0.25.0" },
+    { name = "tree-sitter-python", specifier = ">=0.25.0" },
     { name = "zensical", specifier = ">=0.0.69" },
     { name = "zstandard", specifier = ">=0.25.0" },
 ]

@@ -43,6 +43,11 @@ Word counts run from 15 to 1240.
   factual errors, outdated information presented as current — is
   unrepresented except by the deliberately corrupted sample, which is
   score 1. A scorer cannot be tuned against a band it has never seen.
+- **No sample is labelled on its code.** Five of the ten carry code,
+  but no label says whether that code parses, so the
+  `technical_precision` metric has nothing to be calibrated against
+  either. The corpus would need a code-labelled dimension before that
+  metric could be weighted into the overall score.
 - **Depth has no score of 4.** Minor gap; the band is well described.
 
 ## What the metrics currently score against it

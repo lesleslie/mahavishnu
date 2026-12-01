@@ -22,18 +22,29 @@ from enum import StrEnum
 import re
 from typing import Any
 
+from .code_precision import score_technical_precision
+
 # ---------------------------------------------------------------------------
 # Quality types (merged from quality_evaluator.py)
 # ---------------------------------------------------------------------------
 
 
 class QualityMetric(StrEnum):
-    """Quality metric types."""
+    """Quality metric types.
+
+    ``ACCURACY`` has no producer, and that is deliberate. The rubric's
+    accuracy dimension asks whether a document's claims are factually
+    right, and that needs a fact-checking service or a human judgement
+    — not a lexical scorer. Its mechanical half, whether the code the
+    document carries parses, is published as ``TECHNICAL_PRECISION``
+    under a name that says which half it is.
+    """
 
     READABILITY = "readability"
     COMPLETENESS = "completeness"
     ACCURACY = "accuracy"
     RELEVANCE = "relevance"
+    TECHNICAL_PRECISION = "technical_precision"
 
 
 @dataclass
@@ -540,6 +551,7 @@ class ContentQualityScorer:
         depth = score_technical_depth(content)
         completeness = score_completeness(content)
         relevance = score_relevance(content)
+        precision = score_technical_precision(content)
 
         # RELEVANCE is reported but is NOT weighted into ``overall``. The
         # weights and the 0.70 flag threshold are calibrated against the
@@ -572,6 +584,22 @@ class ContentQualityScorer:
                 description="Retrievability (definitional density, objectivity)",
             ),
         ]
+
+        # TECHNICAL_PRECISION is reported only when there is code to
+        # measure. A document with no code is not imprecise, and a
+        # document whose code cannot be parsed here is not evidence of
+        # anything about its accuracy.
+        if precision is not None:
+            metrics.append(
+                MetricScore(
+                    name=QualityMetric.TECHNICAL_PRECISION.value,
+                    score=round(precision, 3),
+                    description=(
+                        "Technical precision (share of the document's code "
+                        "blocks that parse)"
+                    ),
+                )
+            )
 
         issues: list[str] = []
         suggestions: list[str] = []
