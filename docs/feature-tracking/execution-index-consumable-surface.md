@@ -97,18 +97,36 @@ header in `.mcp.json`). A new `plan_reader` role carries exactly that
 one permission, and its principal is registered at startup so it
 survives a restart.
 
-**Not yet in place:** the credential has not been written into
-`~/.config/secrets.env` or the shell environment, and the
-`Authorization` header is not yet in `.mcp.json` — both were declined by
-the session's auto-mode classifier as credential-bearing changes to the
-agent's own configuration. Until they land, the plan-index surfaces
-answer `AUTH_CREDENTIAL_REQUIRED` over MCP. They denied before this
-change too, so nothing regressed; the refusal is simply more precise
-now. The CLI entry point needs no credential and is unaffected.
+**Where the credential lives.** It is installed in both places the
+design names: `~/.config/secrets.env` for the server (mcp-common's
+launcher injects that file into the server's environment) and
+`~/.zshenv` for the fleet's shell. The same 43-character value is in
+both; rotating it means changing both.
 
-Operator: install the credential, land the `.mcp.json` header, restart
-the server, then decide whether the fleet should read the ranking
-through the MCP tool or the tracked document, and adopt it.
+**Where the header lives — and why not in the repo.** The
+`Authorization` header is in the **local** MCP scope
+(`~/.claude.json`, project `mahavishnu`), not in the tracked
+`.mcp.json`. The repository's remote is public, and a tracked file
+would publish the credential-bearing rule to it. The local scope
+carries the same value — `Bearer ${MAHAVISHNU_FLEET_CREDENTIAL}`, an
+environment reference rather than a literal — and stays on the
+machine.
+
+**Verified over the wire on 2026-12-03**, against the restarted server
+(PID 68897, health 200, 181 tools served): a plan-index call with no
+credential answers `AUTH_CREDENTIAL_REQUIRED`; the same call with the
+credential answers `status: ok` with three ranked rows and
+`corpus.available: true`; and `discover_tools` — which needs no
+credential — still answers without one, so the requirement has no blast
+radius beyond the plan-index surfaces.
+
+**Still open:** a Claude Code restart is needed for the fleet's MCP
+client to pick up the local-scope entry and start sending the header.
+Until then the client connects without it and the plan-index surfaces
+refuse. The CLI entry point needs no credential and is unaffected.
+
+Operator: decide whether the fleet should read the ranking through the
+MCP tool or the tracked document, and adopt it.
 
 ## Related
 

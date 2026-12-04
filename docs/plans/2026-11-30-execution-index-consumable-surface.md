@@ -1303,10 +1303,74 @@ trusted tree's generator then equals the candidate's.
 **The running MCP server serves the tool** after a restart: the launchd
 job was restarted on 2026-12-01, and the live server advertises **181**
 tools — the new one among them. Its auth gate is fail-closed, so it
-answers only for a principal carrying `read_plan_index`. Of the
-built-in roles, `admin` is the only one that carries it (`developer` and
-`viewer` do not), so reaching the tool over MCP means calling as an
-admin-role principal. The CLI entry point has no such gate.
+answers only for a principal carrying `read_plan_index`. The CLI entry
+point has no such gate.
+
+### The plan-index surfaces are not reachable by name alone
+
+**REQ-EXECIDX-014** (added 2026-12-03): the ranking says what the
+control plane believes should be worked on next. Every other permission
+in this codebase is satisfied by an identity the *caller* supplies —
+`AuthContextMiddleware` reads `user_id` from the tool-call arguments,
+and `require_mcp_auth`'s own docstring says the RBAC check "is not by
+itself an identity proof … a caller that names an existing user id
+would pass it." A name is not a credential.
+
+Three facts made that concrete:
+
+1. **`RBACManager` keeps its users in memory.** `self.users` is a plain
+   dict (`mahavishnu/core/permissions.py:79`) with no store behind it,
+   so a principal minted through `mahavishnu_create_user` is gone when
+   the process ends.
+2. **`mahavishnu_create_user` is registered without an auth gate**
+   (`mahavishnu/mcp/server_core.py:880`), and its only authorization
+   check is inside `if user_id_caller:` — a parameter that defaults to
+   `None`. A caller that omits it can mint a principal with *any*
+   registered role, `admin` included.
+3. **`admin` carries every permission** (`list(Permission) + …`), so it
+   carries `read_plan_index` too.
+
+So a name was never going to be a boundary. The change makes it one:
+
+- A new `plan_reader` role carries exactly `READ_PLAN_INDEX`, and a
+  principal with it is registered **at startup**
+  (`_register_plan_reader_user`), so it exists after every restart —
+  the same shape as the internal service principal.
+- A shared credential (`MAHAVISHNU_FLEET_CREDENTIAL`, in
+  `~/.config/secrets.env` for the server and in the shell environment
+  for the fleet) is presented in the `Authorization` header and
+  verified with `hmac.compare_digest`.
+- The gate requires that credential for `READ_PLAN_INDEX`
+  **on top of** the RBAC check, for *every* principal — so a
+  self-minted `admin` still cannot read the ranking without the secret.
+
+The RBAC check stays the primary gate: it runs first, so "no such
+permission" still answers `PERMISSION_DENIED` and a broken RBAC still
+fails closed the way it did. The credential is an additional layer, and
+its refusal is a distinct error code — `AUTH_CREDENTIAL_REQUIRED` —
+so a caller can tell "you may not" from "you did not prove it".
+
+**This changed a pinned contract.** The tests that assert "RBAC allows
+⇒ the tool runs" for `READ_PLAN_INDEX` were asserting the old rule;
+they now present the credential, and the generic decorator contract is
+pinned against a permission that has no credential requirement.
+
+**Verified over the wire on 2026-12-03**, against the restarted server
+(PID 68897, health 200, 181 tools served): a plan-index call with no
+credential answers `AUTH_CREDENTIAL_REQUIRED`; the same call with the
+credential answers `status: ok` with three ranked rows and
+`corpus.available: true`; and `discover_tools` — which needs no
+credential — still answers without one, so the requirement has no blast
+radius beyond the plan-index surfaces.
+
+The credential is installed in `~/.config/secrets.env` (server) and
+`~/.zshenv` (fleet), the same 43-character value in both. The
+`Authorization` header that carries it lives in the **local** MCP scope
+(`~/.claude.json`), not in the tracked `.mcp.json`: the repository's
+remote is public, and the tracked file would publish the
+credential-bearing rule to it. A Claude Code restart is needed for the
+fleet's client to pick that entry up; until then the client connects
+without the header and the plan-index surfaces refuse.
 
 ### Deviations from this plan
 
