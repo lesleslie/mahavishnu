@@ -1322,11 +1322,15 @@ Three facts made that concrete:
    dict (`mahavishnu/core/permissions.py:79`) with no store behind it,
    so a principal minted through `mahavishnu_create_user` is gone when
    the process ends.
-2. **`mahavishnu_create_user` is registered without an auth gate**
-   (`mahavishnu/mcp/server_core.py:880`), and its only authorization
-   check is inside `if user_id_caller:` — a parameter that defaults to
-   `None`. A caller that omits it can mint a principal with *any*
-   registered role, `admin` included.
+2. **`mahavishnu_create_user` was a privilege-escalation path.** It
+   carried no auth gate at all, and its only authorization check sat
+   inside `if user_id_caller:` — a parameter that defaults to `None`. A
+   caller that omitted it could mint a principal with *any* registered
+   role, `admin` included. It was removed from the MCP surface on
+   2026-12-04; user provisioning is now the CLI
+   (`mahavishnu user create`), which runs where the caller already
+   holds full trust. See
+   `docs/decisions/2026-12-04-verified-identity-channel.md`.
 3. **`admin` carries every permission** (`list(Permission) + …`), so it
    carries `read_plan_index` too.
 

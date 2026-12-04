@@ -877,46 +877,23 @@ class FastMCPServer:
                     "error": f"Failed to cancel workflow: {e}",
                 }
 
-        @server.tool()
-        async def mahavishnu_create_user(
-            user_id: str,
-            roles: list[str],
-            allowed_repos: list[str] | None = None,
-            user_id_caller: str | None = None,  # ID of the user making the call
-        ) -> dict[str, Any]:
-            """Create a new user with specified roles."""
-            try:
-                # Check if caller has permission to manage users
-                if user_id_caller:
-                    has_permission = await self.app.rbac_manager.check_permission(
-                        user_id_caller,
-                        "*",
-                        Permission.MANAGE_WORKFLOWS,  # Using MANAGE_WORKFLOWS as proxy for admin rights
-                    )
-                    if not has_permission:
-                        return {
-                            "status": "forbidden",
-                            "error": f"User {user_id_caller} does not have permission to create users",
-                        }
-
-                # Create the user
-                user = await self.app.rbac_manager.create_user(
-                    user_id, roles, allowed_repos
-                )
-
-                return {
-                    "status": "success",
-                    "user_id": user.user_id,
-                    "roles": [role.name for role in user.roles],
-                    "allowed_repos": allowed_repos,
-                    "message": f"User {user_id} created successfully",
-                }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-                return {
-                    "status": "error",
-                    "error": str(e),
-                    "message": "Failed to create user",
-                }
+        # NOTE: user creation is deliberately NOT an MCP tool. It used to
+        # be ``mahavishnu_create_user``, and it was a privilege-escalation
+        # path: the tool carried no auth gate, and its only check sat
+        # inside ``if user_id_caller:`` — a parameter that defaulted to
+        # ``None``. A caller that omitted it reached
+        # ``rbac_manager.create_user`` with any role it named, so any
+        # client that could reach the server could mint itself an
+        # ``admin`` principal and hold every permission in the system.
+        #
+        # The fix is to take the capability off the network surface
+        # rather than to gate it: the server's identity channel is
+        # still forgeable by name (see
+        # ``docs/decisions/2026-12-04-verified-identity-channel.md``), so
+        # any gate built on a caller-supplied name would be theatre. An
+        # operator provisions a principal with the CLI instead —
+        # ``mahavishnu user create`` — which runs in-process, where the
+        # caller already holds full trust.
 
         @server.tool()
         async def mahavishnu_check_permission(

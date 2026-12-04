@@ -573,11 +573,6 @@
           "signature": "backup_type:\"string\""
         },
         {
-          "description": "Create a new user with specified roles.",
-          "name": "mahavishnu_create_user",
-          "signature": "allowed_repos:null|roles:\"array\"*|user_id:\"string\"*|user_id_caller:null"
-        },
-        {
           "description": "Fan-out search across Akosha + Session-Buddy and aggregate results.\n\nPhase 1 of the v2 plan: aggregates capability descriptors\n(``scope=\"capabilities\"``) and run-history records\n(``scope=\"runs\"``) across every Bodai component.",
           "name": "mahavishnu_cross_repo_search",
           "signature": "limit:\"integer\"|query:\"string\"*|repo_filter:null|scope:\"string\"|stream_channel:\"boolean\""

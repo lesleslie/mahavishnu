@@ -1596,6 +1596,17 @@ from .cli.plan_cli import plan_app
 
 app.add_typer(plan_app, name="plan")
 
+# === USER SUB-COMMANDS (mahavishnu user create|list|delete) ===
+# Provisions RBAC principals. This replaced the MCP tool
+# `mahavishnu_create_user`, which was a privilege-escalation path: it
+# carried no auth gate and its only check was skipped when
+# `user_id_caller` was omitted, so any client that could reach the
+# server could mint itself an `admin`. See
+# docs/decisions/2026-12-04-verified-identity-channel.md.
+from .cli.user_cli import user_app
+
+app.add_typer(user_app, name="user")
+
 # === LAUNCHD SUB-COMMANDS (mahavishnu launchd <service>) ===
 # Opt-in launchd management for substrate servers (Prefect, etc.).
 # Single-file CLI mirroring rollback_cli.py precedent — no nested setup/

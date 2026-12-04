@@ -528,47 +528,24 @@ class TestPermissionGatedTools:
         assert result["status"] == "error"
         assert "cannot update" in result["error"]
 
-    async def test_create_user_forbidden(
-        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
+    async def test_create_user_is_not_on_the_surface(
+        self, server: FastMCPServer
     ) -> None:
-        """A caller lacking admin rights cannot create users."""
-        mock_app.rbac_manager.check_permission = AsyncMock(return_value=False)
-        mock_app.rbac_manager.create_user = AsyncMock()
+        """User creation left the MCP surface; the CLI provisions principals.
 
-        fn = await tool("mahavishnu_create_user")
-        result = await fn(user_id="new", roles=["viewer"], user_id_caller="not-admin")
+        The tool was a privilege-escalation path: it carried no auth
+        gate, and its only check sat inside ``if user_id_caller:`` — a
+        parameter that defaults to ``None``. A caller that omitted it
+        could mint itself an ``admin`` principal and hold every
+        permission in the system.
 
-        assert result["status"] == "forbidden"
-        mock_app.rbac_manager.create_user.assert_not_awaited()
+        Provisioning is ``mahavishnu user create`` now, which runs in
+        the operator's shell. See
+        ``docs/decisions/2026-12-04-verified-identity-channel.md``.
+        """
+        names = [tool.name for tool in await server.server.list_tools()]
 
-    async def test_create_user_success(
-        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
-    ) -> None:
-        """A successful create returns the role names off the user object."""
-        role = MagicMock()
-        role.name = "viewer"
-        created = MagicMock(user_id="new", roles=[role])
-        mock_app.rbac_manager.create_user = AsyncMock(return_value=created)
-
-        fn = await tool("mahavishnu_create_user")
-        result = await fn(user_id="new", roles=["viewer"], allowed_repos=["/r"])
-
-        assert result["status"] == "success"
-        assert result["roles"] == ["viewer"]
-        assert result["allowed_repos"] == ["/r"]
-
-    async def test_create_user_wraps_backend_failure(
-        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
-    ) -> None:
-        """An RBAC create failure returns status='error' with a message."""
-        mock_app.rbac_manager.create_user = _Boom("duplicate user")
-
-        fn = await tool("mahavishnu_create_user")
-        result = await fn(user_id="dupe", roles=["viewer"])
-
-        assert result["status"] == "error"
-        assert "duplicate user" in result["error"]
-        assert result["message"] == "Failed to create user"
+        assert "mahavishnu_create_user" not in names
 
 
 class TestCheckPermissionTool:

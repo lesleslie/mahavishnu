@@ -1,0 +1,22 @@
+# Declared RBAC principals for Mahavishnu.
+#
+# The RBAC user store is in memory, so a principal only exists while
+# the server process does. A *declared* principal is registered on every
+# boot, which is what makes it survive a restart.
+#
+# Provision one with the CLI, which writes this file:
+#
+#   mahavishnu user create alice --role admin
+#   mahavishnu user list
+#   mahavishnu user delete alice
+#
+# Each entry registers a principal at server startup. A role name that
+# this build does not know is a warning, not a failure: the server
+# still starts, and the operator sees what is wrong.
+#
+#   - user_id: alice
+#     roles: [admin]
+#     allowed_repos: null   # null means every repository
+#
+# Override the file's location with MAHAVISHNU_PRINCIPALS_FILE.
+principals: []

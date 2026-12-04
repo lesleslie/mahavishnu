@@ -31,7 +31,6 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_list_workflows": "1.0.0",
     "mahavishnu_cancel_workflow": "1.0.0",
     # RBAC
-    "mahavishnu_create_user": "1.0.0",
     "mahavishnu_check_permission": "1.0.0",
     # Observability
     "mahavishnu_get_observability_metrics": "1.0.0",

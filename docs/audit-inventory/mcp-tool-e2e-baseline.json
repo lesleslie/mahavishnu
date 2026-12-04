@@ -97,11 +97,6 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_create_user_e2e.py or tests/integration/test_create_user_e2e.py (accepted stems: mahavishnu_create_user, create_user)",
-      "tool": "mahavishnu_create_user"
-    },
-    {
-      "category": "missing_e2e_test",
       "detail": "no tests/integration/test_mahavishnu_cross_repo_search_e2e.py or tests/integration/test_cross_repo_search_e2e.py (accepted stems: mahavishnu_cross_repo_search, cross_repo_search)",
       "tool": "mahavishnu_cross_repo_search"
     },

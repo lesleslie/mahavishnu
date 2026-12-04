@@ -26,6 +26,7 @@ import pytest
 from mahavishnu.core.permissions import Permission
 import mahavishnu.mcp.auth as mcp_auth
 from mahavishnu.mcp.auth import require_mcp_auth
+from mahavishnu.mcp.fleet_auth import FLEET_CREDENTIAL_STATE_KEY
 from mahavishnu.mcp.internal_auth import INTERNAL_PRINCIPAL_STATE_KEY
 from mahavishnu.mcp.middleware.auth_context import (
     USER_ID_STATE_KEY,
@@ -129,6 +130,23 @@ class TestRequireMCPAuthContextState:
         spy = _SpyAuditLogger()
         monkeypatch.setattr(mcp_auth, "_audit_logger", spy)
         return spy
+
+    @pytest.fixture(autouse=True)
+    def _fleet_credential(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Present the fleet credential.
+
+        These tests are about *where the identity comes from* — Context
+        state, kwargs, or neither. ``READ_PLAN_INDEX`` additionally
+        demands the credential (REQ-EXECIDX-014), so it is presented
+        here and the credential's own absence is pinned elsewhere.
+        """
+
+        async def _verified() -> bool:
+            return True
+
+        monkeypatch.setattr(
+            mcp_auth, "fleet_credential_verified", _verified, raising=True
+        )
 
     @pytest.mark.asyncio
     async def test_decorator_reads_user_id_from_context_state(
@@ -292,6 +310,7 @@ class TestAuthContextMiddleware:
         assert fake_ctx.set_calls == [
             (USER_ID_STATE_KEY, "some-jwt-shaped-token"),
             (INTERNAL_PRINCIPAL_STATE_KEY, False),
+            (FLEET_CREDENTIAL_STATE_KEY, False),
         ]
         assert await fake_ctx.get_state(USER_ID_STATE_KEY) == "some-jwt-shaped-token"
 
@@ -315,6 +334,7 @@ class TestAuthContextMiddleware:
         assert fake_ctx.set_calls == [
             (USER_ID_STATE_KEY, None),
             (INTERNAL_PRINCIPAL_STATE_KEY, False),
+            (FLEET_CREDENTIAL_STATE_KEY, False),
         ]
         assert await fake_ctx.get_state(USER_ID_STATE_KEY) is None
 

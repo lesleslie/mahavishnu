@@ -676,6 +676,7 @@ def initialize_runtime_services(app: Any) -> None:
     app.rbac_manager = RBACManager(app.config)
     _register_internal_service_user(app.rbac_manager)
     _register_plan_reader_user(app.rbac_manager)
+    _register_declared_principals(app.rbac_manager)
     app.opensearch_integration = OpenSearchIntegration(app.config)
 
     app._mcp_state = _init_mcp_state(app)
@@ -978,6 +979,58 @@ def _register_plan_reader_user(rbac_manager: Any) -> None:
         rbac_manager.create_user_sync(PLAN_READER_USER_ID, roles=["plan_reader"])
     except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
         logger.warning("Could not register the plan reader principal: %s", exc)
+
+
+def _register_declared_principals(rbac_manager: Any) -> None:
+    """Register the principals declared in the principals file.
+
+    The RBAC user store is in memory, so a principal only exists while
+    the process does. A *declared* principal is registered on every
+    boot, which is what makes it survive a restart — and it is how an
+    operator provisions one, since user creation is no longer an MCP
+    tool (see ``docs/decisions/2026-12-04-verified-identity-channel.md``).
+
+    A malformed file is a warning, not a failure: the server still
+    starts, and the operator sees what is wrong.
+
+    Args:
+        rbac_manager: The manager to register the principals with.
+    """
+    from mahavishnu.core.principals import read_principals
+
+    try:
+        principals = read_principals()
+    except Exception as exc:  # RBAC bootstrap — a bad file must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        logger.warning("Could not read the declared principals: %s", exc)
+        return
+
+    known_roles = getattr(rbac_manager, "roles", {})
+    for principal in principals:
+        unknown = [role for role in principal.roles if role not in known_roles]
+        if unknown:
+            logger.warning(
+                "Skipping declared principal %s: unknown role(s) %s",
+                principal.user_id,
+                ", ".join(unknown),
+            )
+            continue
+        try:
+            rbac_manager.create_user_sync(
+                principal.user_id,
+                roles=principal.roles,
+                allowed_repos=principal.allowed_repos,
+            )
+            logger.info(
+                "Registered declared principal %s with role(s) %s",
+                principal.user_id,
+                ", ".join(principal.roles),
+            )
+        except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            logger.warning(
+                "Could not register the declared principal %s: %s",
+                principal.user_id,
+                exc,
+            )
 
 
 def init_pool_manager(app: Any) -> Any:
