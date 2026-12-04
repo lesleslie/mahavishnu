@@ -46,13 +46,14 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from mahavishnu.ingesters.code_precision import (
-    extract_code_blocks,
-    fence_for,
-    unclosed_fence_start,
-)
+from mahavishnu.ingesters.code_precision import extract_code_blocks
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+#: A fence: a run of three or more backticks at the start of a line,
+#: and whatever follows it on that line. CommonMark allows up to three
+#: spaces of indentation before the run.
+_FENCE_RUN = re.compile(r"(?m)^ {0,3}(`{3,})(.*)$")
 
 DEFAULT_SEEDS = REPO_ROOT / "data" / "ml" / "quality-candidate-seeds.json"
 DEFAULT_OUT = REPO_ROOT / "data" / "ml" / "content-quality-candidates.jsonl"
@@ -191,6 +192,55 @@ def one_line(text: str) -> str:
         character if character.isprintable() else " " for character in text
     )
     return " ".join(printable.split())
+
+
+def fence_for(body: str) -> str:
+    """A fence long enough to hold the body it wraps.
+
+    CommonMark closes a fence with a run of backticks at least as long
+    as the one that opened it. A body that contains a fence therefore
+    needs a longer fence to hold it — otherwise the fence ends early
+    and the rest of the block is read as prose rather than as code.
+
+    Args:
+        body: The text the fence wraps.
+
+    Returns:
+        The fence, as a run of backticks.
+    """
+    longest = 0
+    run = 0
+    for character in body:
+        if character == "`":
+            run += 1
+            longest = max(longest, run)
+        else:
+            run = 0
+    return "`" * max(3, longest + 1)
+
+
+def unclosed_fence_start(text: str) -> int | None:
+    """Where the fence still open at the end of the text begins.
+
+    Args:
+        text: The text to scan.
+
+    Returns:
+        The offset the open fence starts at, or None when every fence
+        in the text is closed.
+    """
+    open_at: int | None = None
+    open_run = 0
+    for match in _FENCE_RUN.finditer(text):
+        run = len(match.group(1))
+        rest = match.group(2).strip()
+        if open_at is None:
+            open_at = match.start()
+            open_run = run
+        elif not rest and run >= open_run:
+            open_at = None
+            open_run = 0
+    return open_at
 
 
 #: A code-block language name is a short identifier. A harvested page
