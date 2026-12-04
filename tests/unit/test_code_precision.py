@@ -223,6 +223,32 @@ class TestTheParserSetIsTheRepos:
 
 
 @pytest.mark.unit
+class TestTheParserModuleMustSupplyALanguage:
+    """A parser module that cannot name its language is not measured.
+
+    The scorer reads the language pointer out of the module it imported.
+    A module that does not supply one is not a parser this repo can use,
+    and the failure has to be quiet for the same reason a missing
+    dependency is quiet: an unmeasurable language is not a broken
+    document.
+    """
+
+    def test_a_module_without_a_language_pointer_is_not_measured(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _WithoutAPointer:
+            """A module that is importable but names no language."""
+
+        monkeypatch.setattr(
+            code_precision.importlib,
+            "import_module",
+            lambda *args, **kwargs: _WithoutAPointer(),
+        )
+
+        assert code_precision.score_technical_precision("```python\nx = 1\n```") is None
+
+
+@pytest.mark.unit
 class TestAccuracyRemainsUnimplemented:
     """ACCURACY is still the truth half, and it is still empty."""
 

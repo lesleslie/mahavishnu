@@ -43,7 +43,6 @@ from urllib.parse import urljoin, urlparse, urlunparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
-import trafilatura
 
 from mahavishnu.ingesters.code_precision import (
     extract_code_blocks,

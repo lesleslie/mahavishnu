@@ -971,8 +971,15 @@ nav = [
 # live count, which fails the gate for every branch including an unmodified
 # main. The budget is the measured count, so it is re-pointed at what ty
 # actually reports rather than left to block the queue.
+# Re-measured 2026-12-03: test 3941, measured with ty 1.1.0. The budget
+# moved because the *checker* moved, not because the code regressed: ty
+# left its 0.0.x line, and the new release reports 15 diagnostics the old
+# one did not. The prod budget stays at 0 -- ty 1.1.0's first pass over
+# this tree found one (a deprecated tree-sitter constructor overload in
+# ``mahavishnu/ingesters/code_precision.py``), which was fixed rather
+# than budgeted.
 ty_max_errors_prod = 0
-ty_max_errors_test = 3926
+ty_max_errors_test = 3941
 
 [tool.ty]
 src = { include = ["mahavishnu/**/*.py"] }

@@ -192,7 +192,14 @@ def _parser_for(language: str) -> Any | None:
 
     The import is lazy and failure is quiet: a deployment without the
     optional parser dependency gets no measurement for that language
-    rather than an error.
+    rather than an error. A module that is importable but names no
+    language is the same case: there is no parser to measure with.
+
+    The pointer is typed ``object`` on purpose. tree-sitter hands back a
+    capsule, and its stub declares the constructor twice: once for a raw
+    integer, which it has deprecated, and once for the capsule. Left
+    untyped, the value reads as ``Any`` and the deprecated overload is
+    the one a type checker selects.
     """
     module_name = _LANGUAGE_MODULES.get(language)
     if module_name is None:
@@ -201,9 +208,10 @@ def _parser_for(language: str) -> Any | None:
         from tree_sitter import Language, Parser
 
         module = importlib.import_module(module_name)
-    except ImportError:
+        pointer: object = module.language()
+    except ImportError, AttributeError:
         return None
-    return Parser(Language(module.language()))
+    return Parser(Language(pointer))
 
 
 def score_technical_precision(text: str) -> float | None:
