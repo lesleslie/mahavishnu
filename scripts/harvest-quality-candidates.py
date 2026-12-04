@@ -218,6 +218,19 @@ def domain_for(url: str) -> str:
     return host.removeprefix("www.")
 
 
+def host_of(url: str) -> str:
+    """The host of a URL, without its port and its ``www.`` prefix.
+
+    Args:
+        url: The URL to read.
+
+    Returns:
+        The host name.
+    """
+    hostname = urlparse(url).hostname or ""
+    return hostname.lower().removeprefix("www.")
+
+
 def language_for(url: str) -> str:
     """The language of a source, from its sub-domain.
 
@@ -392,6 +405,11 @@ class Fetcher:
     lookup to act in. The name itself is kept in the Host header and in
     the TLS handshake, so the server still sees the host it expects and
     the certificate is still checked against it.
+
+    And the host has to be one the seeds name. A public address is
+    not enough on its own: the question a redirect raises is "is this
+    the document the seed meant", and the seed list is what answers
+    it.
     """
 
     def __init__(
@@ -400,6 +418,7 @@ class Fetcher:
         timeout: float = 20.0,
         client: httpx.Client | None = None,
         resolver: Callable[[str], list[str]] = resolve_public_addresses,
+        allowed_hosts: set[str] | None = None,
     ) -> None:
         """Build the fetcher.
 
@@ -409,10 +428,14 @@ class Fetcher:
             client: The HTTP client to use; one is built when this is
                 not given.
             resolver: How a host name is looked up.
+            allowed_hosts: The hosts that may be fetched, when the set
+                of them is known. A redirect that lands outside it is
+                not followed.
         """
         self._delay = delay
         self._timeout = timeout
         self._resolver = resolver
+        self._allowed_hosts = allowed_hosts
         self._robots: dict[str, RobotFileParser] = {}
         self._last_request = 0.0
         self._client = client or httpx.Client(
@@ -480,6 +503,9 @@ class Fetcher:
         addresses = public_addresses_for(url, self._resolver)
         if not addresses:
             return None
+        if self._allowed_hosts is not None:
+            if host_of(url) not in self._allowed_hosts:
+                return None
 
         parsed = urlparse(url)
         host = parsed.hostname or ""
@@ -770,7 +796,10 @@ def fetch_candidates(
         The candidate records, and the seeds that were skipped with
         the reason each was skipped.
     """
-    fetcher = Fetcher(delay=delay)
+    fetcher = Fetcher(
+        delay=delay,
+        allowed_hosts={host_of(seed["url"]) for seed in seeds},
+    )
     candidates: list[dict] = []
     skipped: list[tuple[str, str]] = []
 

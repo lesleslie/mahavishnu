@@ -426,13 +426,17 @@ class TestTheFetchIsBounded:
         assert "http://127.0.0.1/secret" not in client.requested
 
     def test_a_redirect_is_checked_against_the_new_host_s_robots(self):
-        """The hop's own host decides, not the host the chain started on."""
+        """The hop's own host decides, not the host the chain started on.
+
+        The second host here is a public one, so it is the robots.txt
+        and not the address check that stops the fetch.
+        """
         client = _FakeClient(
             {
                 "http://93.184.216.34/a": _FakeResponse(
-                    302, location="http://198.51.100.7/b"
+                    302, location="http://8.8.8.8/b"
                 ),
-                "https://198.51.100.7/robots.txt": _FakeResponse(
+                "https://8.8.8.8/robots.txt": _FakeResponse(
                     200, text="User-agent: *\nDisallow: /\n"
                 ),
             }
@@ -440,7 +444,7 @@ class TestTheFetchIsBounded:
         fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
 
         assert fetcher.fetch("http://93.184.216.34/a") is None
-        assert "http://198.51.100.7/b" not in client.requested
+        assert "http://8.8.8.8/b" not in client.requested
 
     def test_a_robots_txt_that_cannot_be_read_blocks_the_fetch(self):
         """An unreadable policy is not permission.
@@ -497,7 +501,6 @@ class TestTheConnectionIsPinnedToTheValidatedAddress:
     another way when it is connected to -- the rebinding attack -- has
     no window to act in, because the second lookup never happens.
     """
-
     def _client(self) -> _FakeClient:
         return _FakeClient(
             {
@@ -554,6 +557,59 @@ class TestTheConnectionIsPinnedToTheValidatedAddress:
 
         assert fetcher.fetch("http://docs.example/a") is None
         assert "http://93.184.216.34/a" not in client.requested
+
+
+class TestOnlyTheHostsTheSeedListNamesAreFetched:
+    """The harvester fetches the hosts the seeds name, and no others.
+
+    A page decides where its own redirects go. A public address is not
+    enough: the question a redirect raises is "is this the document
+    the seed meant", and the seed list is what answers it.
+    """
+
+    def test_a_redirect_to_a_host_outside_the_set_is_refused(self):
+        """The landing host has to be one the seeds name."""
+        client = _FakeClient(
+            {
+                "http://93.184.216.34/a": _FakeResponse(
+                    302, location="http://8.8.8.8/b"
+                ),
+                "https://8.8.8.8/robots.txt": _FakeResponse(404),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(
+            delay=0.0,
+            client=client,
+            allowed_hosts={"93.184.216.34"},
+        )
+
+        assert fetcher.fetch("http://93.184.216.34/a") is None
+        assert "http://8.8.8.8/b" not in client.requested
+
+    def test_a_redirect_within_the_set_is_followed(self):
+        """The set is about the hosts, not about refusing to redirect."""
+        client = _FakeClient(
+            {
+                "https://93.184.216.34/robots.txt": _FakeResponse(404),
+                "http://93.184.216.34/a": _FakeResponse(
+                    302, location="http://93.184.216.34/b"
+                ),
+                "http://93.184.216.34/b": _FakeResponse(
+                    200,
+                    text="<html><body><main><p>Hello there.</p></main></body></html>",
+                ),
+            }
+        )
+        fetcher = HARVESTER.Fetcher(
+            delay=0.0,
+            client=client,
+            allowed_hosts={"93.184.216.34"},
+        )
+
+        fetched = fetcher.fetch("http://93.184.216.34/a")
+
+        assert fetched is not None
+        assert "Hello there." in fetched[1]
 
 
 class TestTheFenceCannotBeEscaped:
