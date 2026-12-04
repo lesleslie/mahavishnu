@@ -675,6 +675,7 @@ def initialize_runtime_services(app: Any) -> None:
 
     app.rbac_manager = RBACManager(app.config)
     _register_internal_service_user(app.rbac_manager)
+    _register_plan_reader_user(app.rbac_manager)
     app.opensearch_integration = OpenSearchIntegration(app.config)
 
     app._mcp_state = _init_mcp_state(app)
@@ -954,6 +955,29 @@ def _register_internal_service_user(rbac_manager: Any) -> None:
         )
     except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
         logger.warning("Could not register the internal service principal: %s", exc)
+
+
+def _register_plan_reader_user(rbac_manager: Any) -> None:
+    """Register the identity the fleet presents when it reads the plan index.
+
+    The plan-index surfaces are gated on ``Permission.READ_PLAN_INDEX``,
+    and the gate additionally demands the fleet credential
+    (:mod:`mahavishnu.mcp.fleet_auth`). The principal itself is created
+    here rather than through a tool call so that it exists after every
+    restart: ``RBACManager`` keeps its users in memory, so a principal
+    minted at runtime is gone when the process ends.
+
+    The role carries exactly one permission. The credential is what makes
+    the grant meaningful; the role is what makes it *narrow*.
+    """
+    from mahavishnu.mcp.fleet_auth import PLAN_READER_USER_ID
+
+    if PLAN_READER_USER_ID in getattr(rbac_manager, "users", {}):
+        return
+    try:
+        rbac_manager.create_user_sync(PLAN_READER_USER_ID, roles=["plan_reader"])
+    except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        logger.warning("Could not register the plan reader principal: %s", exc)
 
 
 def init_pool_manager(app: Any) -> Any:

@@ -40,7 +40,7 @@ generator, the MCP tool and the CLI all call it.
 yes — two entry points are registered and both answer:
 
 - `mcp__mahavishnu__mahavishnu_plan_execution`, gated by
-  `Permission.READ_PLAN_INDEX`;
+  `Permission.READ_PLAN_INDEX` **and** the fleet credential;
 - `mahavishnu plan execution`, a thin wrapper over the same call.
 
 ## Trigger path
@@ -80,19 +80,35 @@ the operator lands it on `main` directly.
 **Landed on 2026-12-01** as `644a04f61` on `main`. Both entry points
 answer: `mahavishnu plan execution` from the CLI, and
 `mahavishnu_plan_execution` from the server bootstrap. The live MCP
-server predates the change and needs a restart before it serves the
-tool.
+server was restarted the same day and serves the tool.
 
 ## Next action
 
 The MCP server has been restarted, and the live server advertises the
 new tool.
 
-Operator: decide whether the fleet should read the ranking through the
-MCP tool or the tracked document, and adopt it. Note that the MCP entry
-point's gate is fail-closed — of the built-in roles only `admin`
-carries `read_plan_index`, so an MCP caller needs an admin-role
-principal. The CLI entry point needs no credential.
+**The MCP entry point's gate is credential-verified (REQ-EXECIDX-014,
+2026-12-03).** `read_plan_index` is not satisfied by naming a principal:
+the request must also present the fleet credential
+(`MAHAVISHNU_FLEET_CREDENTIAL`) in the `Authorization` header. The
+credential is shared by the server (from `~/.config/secrets.env`) and the
+fleet's MCP client (from the shell environment, via the `Authorization`
+header in `.mcp.json`). A new `plan_reader` role carries exactly that
+one permission, and its principal is registered at startup so it
+survives a restart.
+
+**Not yet in place:** the credential has not been written into
+`~/.config/secrets.env` or the shell environment, and the
+`Authorization` header is not yet in `.mcp.json` — both were declined by
+the session's auto-mode classifier as credential-bearing changes to the
+agent's own configuration. Until they land, the plan-index surfaces
+answer `AUTH_CREDENTIAL_REQUIRED` over MCP. They denied before this
+change too, so nothing regressed; the refusal is simply more precise
+now. The CLI entry point needs no credential and is unaffected.
+
+Operator: install the credential, land the `.mcp.json` header, restart
+the server, then decide whether the fleet should read the ranking
+through the MCP tool or the tracked document, and adopt it.
 
 ## Related
 

@@ -10,6 +10,12 @@ them. This module asserts the four post-fix invariants:
   audit emitted with ``result="allowed"``.
 * ``rbac_manager.check_permission`` returns False → ``PERMISSION_DENIED``
   envelope; audit emitted with ``result="denied"``.
+
+One permission carries a fifth rule: ``READ_PLAN_INDEX`` is satisfied
+only when the request also presents the fleet credential
+(REQ-EXECIDX-014), so the credential is presented for the tests that
+exercise the RBAC path, and the credential's own refusal is pinned here
+and in ``tests/unit/mcp/test_plan_index_credential_gate.py``.
 """
 
 from __future__ import annotations
@@ -70,6 +76,22 @@ class TestRequireMCPAuthEnforcement:
         spy = _SpyAuditLogger()
         monkeypatch.setattr(mcp_auth, "_audit_logger", spy)
         return spy
+
+    @pytest.fixture(autouse=True)
+    def _fleet_credential(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Present the fleet credential for every test in this class.
+
+        ``READ_PLAN_INDEX`` needs it on top of the RBAC grant. The tests
+        below that are *about* the credential's absence turn it off
+        explicitly.
+        """
+
+        async def _verified() -> bool:
+            return True
+
+        monkeypatch.setattr(
+            mcp_auth, "fleet_credential_verified", _verified, raising=True
+        )
 
     @pytest.mark.asyncio
     async def test_missing_user_id_returns_auth_required(
@@ -178,6 +200,62 @@ class TestRequireMCPAuthEnforcement:
         assert event.caller_id == "intruder"
         assert event.reason is not None
         assert "RBAC denied" in event.reason
+
+    @pytest.mark.asyncio
+    async def test_plan_index_without_the_credential_is_denied(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """RBAC allows, but the request presented no credential.
+
+        The RBAC grant says the principal *may* hold the permission; the
+        credential says this request is entitled to exercise it. Only the
+        second one is missing here, so the refusal names it.
+        """
+        fake = _FakeRBAC(allow=True)
+
+        async def _not_verified() -> bool:
+            return False
+
+        monkeypatch.setattr(
+            mcp_auth, "fleet_credential_verified", _not_verified, raising=True
+        )
+
+        @require_mcp_auth(
+            rbac_manager=fake, required_permission=Permission.READ_PLAN_INDEX
+        )
+        async def sample_tool(arg: str, user_id: str | None = None) -> dict[str, Any]:
+            return {"status": "ok", "arg": arg}
+
+        result = await sample_tool(arg="x", user_id="alice")
+
+        assert result["status"] == "error"
+        assert result["error_code"] == "AUTH_CREDENTIAL_REQUIRED"
+        # RBAC still ran and allowed — the refusal is about the credential.
+        assert fake.calls == [("alice", "*", Permission.READ_PLAN_INDEX)]
+
+    @pytest.mark.asyncio
+    async def test_other_permissions_need_no_credential(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The credential requirement has no blast radius."""
+        fake = _FakeRBAC(allow=True)
+
+        async def _not_verified() -> bool:
+            return False
+
+        monkeypatch.setattr(
+            mcp_auth, "fleet_credential_verified", _not_verified, raising=True
+        )
+
+        @require_mcp_auth(
+            rbac_manager=fake, required_permission=Permission.READ_REPO
+        )
+        async def sample_tool(arg: str, user_id: str | None = None) -> dict[str, Any]:
+            return {"status": "ok", "arg": arg}
+
+        result = await sample_tool(arg="x", user_id="alice")
+
+        assert result == {"status": "ok", "arg": "x"}
 
     @pytest.mark.asyncio
     async def test_repo_kwarg_passed_to_check_permission(

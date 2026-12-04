@@ -11,6 +11,8 @@ from pydantic import SecretStr
 
 from ..core.auth import AuthenticationError
 from ..core.errors import ConfigurationError
+from ..core.permissions import Permission as CorePermission
+from .fleet_auth import fleet_credential_verified
 from .internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
     INTERNAL_SERVICE_USER_ID,
@@ -90,6 +92,29 @@ def _get_config() -> AuthConfig:
     return _auth_config
 
 
+def _requires_fleet_credential(permission: Any) -> bool:
+    """Return ``True`` for permissions that must not be reachable by name.
+
+    Implements: REQ-EXECIDX-014
+
+
+    ``READ_PLAN_INDEX`` gates the surfaces that say what the control
+    plane believes should be worked on next. Every other permission here
+    is satisfied by an identity the caller supplies — and a caller that
+    can reach the server can mint itself any registered role, including
+    ``admin``, which also carries this permission. So this one is
+    satisfied only when the request *also* presented the fleet
+    credential.
+
+    The comparison is by value, not by enum identity: the decorator
+    accepts a permission from either this project's
+    :class:`~mahavishnu.core.permissions.Permission` or mcp-common's, and
+    the two are different classes with the same name.
+    """
+    value = getattr(permission, "value", permission)
+    return str(value).lower() == CorePermission.READ_PLAN_INDEX.value
+
+
 def require_mcp_auth(
     rbac_manager: Any | None = None,
     required_permission: Any | None = None,
@@ -111,6 +136,12 @@ def require_mcp_auth(
       ``mahavishnu.internal_principal``). A caller that supplies the
       principal's *name* without the credential is denied with
       ``error_code == "AUTH_INVALID_IDENTITY"``.
+    * When the permission is ``READ_PLAN_INDEX``, the decorator also
+      requires that the request presented the fleet credential, and
+      denies with ``error_code == "AUTH_CREDENTIAL_REQUIRED"`` when it
+      did not. That permission names a capability that must not be
+      reachable by naming an existing user id — see
+      :mod:`mahavishnu.mcp.fleet_auth`.
     * When ``rbac_manager.check_permission(user_id, repo, perm)`` returns
       ``False``, the decorator denies with
       ``error_code == "PERMISSION_DENIED"``.
@@ -325,6 +356,41 @@ def require_mcp_auth(
                     "status": "error",
                     "error": f"Permission denied: {perm.value}",
                     "error_code": "PERMISSION_DENIED",
+                }
+
+            if _requires_fleet_credential(perm) and not (
+                await fleet_credential_verified()
+            ):
+                # RBAC said this principal may hold the permission; the
+                # credential says this *request* is entitled to exercise
+                # it. The permission names a capability the caller cannot
+                # reach by naming an existing user id, so the credential
+                # is required on top of the role check — for every
+                # principal, not just the one the fleet names.
+                _audit_logger.emit(
+                    AuthAuditEvent(
+                        timestamp=datetime.now(UTC),
+                        service="mahavishnu",
+                        caller_service="unknown",
+                        caller_id=user_id,
+                        action=cast("Any", func).__name__,
+                        permission=perm,
+                        result="denied",
+                        reason=(
+                            "Permission requires the fleet credential; the "
+                            "request presented none"
+                        ),
+                        source_ip=None,
+                        token_id=None,
+                    )
+                )
+                return {
+                    "status": "error",
+                    "error": (
+                        "Permission denied: read_plan_index requires the fleet "
+                        "credential; present it in the Authorization header"
+                    ),
+                    "error_code": "AUTH_CREDENTIAL_REQUIRED",
                 }
 
             _audit_logger.emit(

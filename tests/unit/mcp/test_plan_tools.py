@@ -4,6 +4,12 @@ Covers registration (all five tools land on the FastMCP server), the
 ``store_provider`` DI contract, and the per-tool behaviour reached through
 the ``require_mcp_auth`` wrapper.
 
+Every tool here is gated on ``READ_PLAN_INDEX``, which is satisfied only
+when the request also presents the fleet credential (REQ-EXECIDX-014).
+These tests exercise the tools' behaviour, not that rule — the rule is
+pinned in ``tests/unit/mcp/test_plan_index_credential_gate.py`` — so the
+credential is presented for every test here.
+
 The FastMCP stand-in below mirrors the real ``FastMCP.tool`` signature
 closely enough for these tests: ``tool(name=..., **kwargs)`` returns a
 decorator. It returns the decorated function unchanged (the real decorator
@@ -100,6 +106,22 @@ def _sample_record(plan_id: str = "1" * 32) -> PlanRecord:
         sha="f" * 40,
         repo="github.com/example/repo",
         updated_at_ms=1700000000000,
+    )
+
+
+@pytest.fixture(autouse=True)
+def _fleet_credential(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Present the fleet credential for every test in this module.
+
+    ``READ_PLAN_INDEX`` needs the credential on top of the RBAC grant —
+    see the module docstring.
+    """
+
+    async def _verified() -> bool:
+        return True
+
+    monkeypatch.setattr(
+        "mahavishnu.mcp.auth.fleet_credential_verified", _verified, raising=True
     )
 
 

@@ -37,6 +37,8 @@ requirements:
     title: "The CLI command mirrors the MCP tool"
   - id: REQ-EXECIDX-013
     title: "The tracked document and the callable result agree"
+  - id: REQ-EXECIDX-014
+    title: "The plan-index surfaces are not reachable by name alone"
 ---
 
 # Execution Index — consumable surface, callable surface, and corpus scope

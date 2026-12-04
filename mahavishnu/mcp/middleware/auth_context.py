@@ -14,6 +14,13 @@ Two identity sources, in priority order:
    the tool's input. This is a *claim*, not a proof — it is why the
    internal principal additionally requires source 1.
 
+Separately from identity, the middleware also verifies the **fleet
+credential** — a shared secret the fleet presents in the
+``Authorization`` header (see :mod:`mahavishnu.mcp.fleet_auth`). It is
+not an identity source: it does not replace the claimed ``user_id``.
+It is recorded on its own Context-state key so the auth gate can demand
+it for the permissions that must not be reachable by name alone.
+
 The resolved ``user_id`` is stored in FastMCP Context state under the
 namespaced key ``"mahavishnu.user_id"``. The
 :func:`mahavishnu.mcp.auth.require_mcp_auth` decorator reads this state
@@ -47,6 +54,10 @@ from typing import TYPE_CHECKING, Any
 from mcp_common.fastmcp import Middleware
 
 from mahavishnu.mcp.auth import USER_ID_STATE_KEY, extract_auth_from_request
+from mahavishnu.mcp.fleet_auth import (
+    FLEET_CREDENTIAL_STATE_KEY,
+    verify_fleet_credential,
+)
 from mahavishnu.mcp.internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
     INTERNAL_SERVICE_USER_ID,
@@ -104,6 +115,7 @@ class AuthContextMiddleware(Middleware):
 
         user_id: str | None = None
         internal_verified = False
+        fleet_verified = False
 
         # Internal self-call credential check — runs FIRST, and outranks
         # the argument-derived identity below.
@@ -124,6 +136,13 @@ class AuthContextMiddleware(Middleware):
                 user_id = extracted["user_id"]
             except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
                 user_id = None
+            # The fleet credential is an *additional* signal, not a
+            # replacement for the claimed identity. The fleet presents it
+            # on every call to this server — it rides in the
+            # ``Authorization`` header the MCP client sends — so
+            # substituting it for the caller's claim would change the
+            # identity that every other tool's gate authorizes against.
+            fleet_verified = verify_fleet_credential(token)
 
         fastmcp_ctx: Context | None = getattr(context, "fastmcp_context", None)
         if fastmcp_ctx is not None:
@@ -132,6 +151,7 @@ class AuthContextMiddleware(Middleware):
                 await fastmcp_ctx.set_state(
                     INTERNAL_PRINCIPAL_STATE_KEY, internal_verified
                 )
+                await fastmcp_ctx.set_state(FLEET_CREDENTIAL_STATE_KEY, fleet_verified)
             except (
                 Exception
             ):  # MCP tool error handler — broad catch is the documented contract

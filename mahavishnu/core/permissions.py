@@ -126,6 +126,27 @@ class RBACManager:
         )
         self.roles["viewer"] = viewer_role
 
+        # Plan reader role — the identity the fleet presents when it reads
+        # the plan-index surfaces (the execution-index ranking and its
+        # siblings). It carries exactly one permission: the ranking is a
+        # read of tracked documents, and the surface that names what the
+        # control plane believes should be worked on next is the one worth
+        # guarding.
+        #
+        # Implements: REQ-EXECIDX-014
+        #
+        # The role alone is not enough. ``admin`` also carries
+        # ``READ_PLAN_INDEX``, and a caller that can reach the server can
+        # mint itself any registered role — so the gate additionally
+        # demands the fleet credential (see ``mahavishnu.mcp.fleet_auth``).
+        # Name plus credential are two independent factors.
+        plan_reader_role = Role(
+            name="plan_reader",
+            permissions=[Permission.READ_PLAN_INDEX],
+            allowed_repos=None,
+        )
+        self.roles["plan_reader"] = plan_reader_role
+
         # Internal service role — the identity mahavishnu's own substrate
         # client presents on its self-call to the KV tools
         # (``mahavishnu_kv_*``). Granted exactly the ecosystem-state
