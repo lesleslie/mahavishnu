@@ -36,18 +36,83 @@ In-process FastMCP reaches the EXACT same wiring: ``register_plan_tools``
 runs its ``@mcp.tool(name=...)`` decorator on the real ``FastMCP``
 instance, the ``require_mcp_auth`` decorator wraps each tool body, and
 the JSON-RPC layer presents them at ``/mcp``.
+
+Two things the suites need from that wiring, and why:
+
+* **The fleet credential.** ``READ_PLAN_INDEX`` is satisfied only when
+  the request also presents the credential (REQ-EXECIDX-014), so the
+  servers here carry
+  :func:`present_the_fleet_credential` — the in-process stand-in for a
+  client that has already presented one.
+* **A session.** The calls go through FastMCP's in-memory
+  :class:`fastmcp.Client` rather than ``mcp.call_tool()`` directly,
+  because ``set_state`` refuses to write without a session and the
+  middleware needs one to record the credential. The client is also
+  the real client-to-server path, so the suites exercise the same
+  middleware chain production does.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
+from fastmcp import Client
 from fastmcp.exceptions import ToolError
+from mcp_common.fastmcp import Middleware
 
 from mahavishnu.core.permissions import Permission
+from mahavishnu.mcp.fleet_auth import FLEET_CREDENTIAL_STATE_KEY
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+    from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
+
+logger = logging.getLogger(__name__)
+
+
+class _PresentsTheFleetCredential(Middleware):
+    """Records the fleet credential's verification in Context state.
+
+    The production middleware (:class:`mahavishnu.mcp.middleware.
+    auth_context.AuthContextMiddleware`) reads the credential out of the
+    HTTP ``Authorization`` header and records what it verified in
+    Context state. There is no HTTP request in-process, so this stands
+    in for a client that has already presented one: it records the
+    same Context-state flag, which is what the auth gate reads.
+
+    The plan-index surfaces are gated on ``READ_PLAN_INDEX``, which is
+    satisfied only when the request also presents the credential
+    (REQ-EXECIDX-014) -- so a suite that stands in for a fleet client
+    has to present one.
+    """
+
+    async def on_call_tool(
+        self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
+    ) -> Any:
+        fastmcp_ctx = getattr(context, "fastmcp_context", None)
+        if fastmcp_ctx is not None:
+            try:
+                await fastmcp_ctx.set_state(FLEET_CREDENTIAL_STATE_KEY, True)
+            except Exception as exc:  # noqa: BLE001, RUF100
+                # Best-effort: the gate reads the flag and denies when
+                # it is absent, which is the same answer as a client
+                # that presented no credential.
+                logger.debug("could not record the fleet credential: %s", exc)
+        return await call_next(context)
+
+
+def present_the_fleet_credential(mcp: FastMCP) -> FastMCP:
+    """Attach the credential-presenting middleware to ``mcp``.
+
+    Args:
+        mcp: The server to attach the middleware to.
+
+    Returns:
+        The same server, so the call can be chained.
+    """
+    mcp.add_middleware(_PresentsTheFleetCredential())
+    return mcp
 
 
 class FakeRBAC:
@@ -109,13 +174,25 @@ async def call_tool(
     (REQ-PLAN-010; verified by ``tests/unit/mcp/test_plan_tools_auth_gate.py``).
     Tests that intentionally exercise the missing-user-id path call
     ``call_tool(..., user_id=None)`` to inspect the envelope shape.
+
+    The server must carry
+    :func:`present_the_fleet_credential`: the plan-index surfaces need
+    the credential as well as the RBAC grant, and a server without it
+    answers every call with ``AUTH_CREDENTIAL_REQUIRED``.
     """
     args: dict[str, Any] = dict(arguments or {})
     if user_id is not None:
         args["user_id"] = user_id
 
     try:
-        result = await mcp.call_tool(tool_name, args)
+        # The in-memory client, not ``mcp.call_tool()`` directly: the
+        # raw call path has no session, and FastMCP's ``set_state``
+        # refuses to write without one. The client opens a session, so
+        # the middleware can record the credential verification in
+        # Context state exactly as it does over HTTP — and the tool
+        # reads it back through the same channel the gate uses.
+        async with Client(mcp) as client:
+            result = await client.call_tool(tool_name, args)
     except ToolError as exc:
         # FastMCP wraps the original exception as ToolError("Error calling
         # tool {name!r}: {exc}"). Preserve the textual message so tests

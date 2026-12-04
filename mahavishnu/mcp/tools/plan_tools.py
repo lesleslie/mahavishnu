@@ -250,8 +250,15 @@ def register_plan_tools(
         query: str,
         limit: int = 20,
         user_id: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Lexical search over plan titles and topics. Empty query returns ``[]``."""
+    ) -> dict[str, Any] | list[dict[str, Any]]:
+        """Lexical search over plan titles and topics. Empty query returns ``[]``.
+
+        The return type admits the auth gate's denial envelope as well
+        as the matched records, because the gate wraps every tool body:
+        a schema that admitted only the array would advertise a shape
+        the tool does not always answer with, and a client that
+        validated against it would reject a refusal it should read.
+        """
         if not query:
             return []
         store = provider()

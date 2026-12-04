@@ -33,13 +33,15 @@ not the rbac_manager is wired (missing manager → ``AUTH_NOT_CONFIGURED``).
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import FastMCP
 import pytest
 
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.tools.plan_tools import register_plan_tools
+from tests.integration import mcp_tool_harness
+from tests.integration.mcp_tool_harness import present_the_fleet_credential
 
 if TYPE_CHECKING:
     from mahavishnu.plan_index.store import (
@@ -79,6 +81,10 @@ def mcp_with_rbac(store: PlanIndexStore) -> FastMCP:
     The fake grants alice READ_PLAN_INDEX; intruder has nothing.
     """
     server = FastMCP("plan_index-auth-e2e")
+    # The plan-index surfaces need the fleet credential as well as the
+    # RBAC grant (REQ-EXECIDX-014). These suites stand in for a fleet
+    # client, so they present one.
+    present_the_fleet_credential(server)
 
     def provider() -> PlanIndexStore:
         return store
@@ -98,27 +104,11 @@ def call_tool_with_rbac(mcp_with_rbac: FastMCP) -> Any:
         *,
         user_id: str | None = "test-user",
     ) -> Any:
-        from fastmcp.exceptions import ToolError
-
-        args: dict[str, Any] = dict(arguments or {})
-        if user_id is not None:
-            args["user_id"] = user_id
-        try:
-            result = await mcp.call_tool(tool_name, args)
-        except ToolError as exc:
-            return {"status": "error", "error": str(exc), "error_code": "TOOL_ERROR"}
-        structured = getattr(result, "structured_content", None)
-        if isinstance(structured, dict) and set(structured).issuperset(
-            {"status", "error_code"}
-        ):
-            return structured
-        if (
-            isinstance(structured, dict)
-            and "result" in structured
-            and len(structured) == 1
-        ):
-            return structured["result"]
-        return structured
+        # The shared harness, so this suite and the standard one cannot
+        # drift in how they talk to FastMCP.
+        return await mcp_tool_harness.call_tool(
+            mcp, tool_name, arguments, user_id=user_id
+        )
 
     async def _bound(
         tool_name: str,
@@ -159,7 +149,9 @@ class TestAuthGateE2E:
         self, call_tool_unauthenticated: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("MAHAVISHNU_AUTH_ENABLED", "true")
-        result = await call_tool_unauthenticated("mahavishnu_plan_show", {"plan_id": "0" * 32})
+        result = await call_tool_unauthenticated(
+            "mahavishnu_plan_show", {"plan_id": "0" * 32}
+        )
         assert isinstance(result, dict)
         assert result["status"] == "error"
         assert result["error_code"] == "AUTH_REQUIRED"
@@ -169,7 +161,9 @@ class TestAuthGateE2E:
         self, call_tool_unauthenticated: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("MAHAVISHNU_AUTH_ENABLED", "true")
-        result = await call_tool_unauthenticated("mahavishnu_plan_search", {"query": "x"})
+        result = await call_tool_unauthenticated(
+            "mahavishnu_plan_search", {"query": "x"}
+        )
         assert isinstance(result, dict)
         assert result["status"] == "error"
         assert result["error_code"] == "AUTH_REQUIRED"
@@ -203,7 +197,9 @@ class TestAuthGateRBACEnforcement:
         self, call_tool_with_rbac: Any
     ) -> None:
         """``intruder`` has no READ_PLAN_INDEX grant — must get PERMISSION_DENIED."""
-        result = await call_tool_with_rbac("mahavishnu_plan_list", {}, user_id="intruder")
+        result = await call_tool_with_rbac(
+            "mahavishnu_plan_list", {}, user_id="intruder"
+        )
         assert isinstance(result, dict)
         assert result["status"] == "error"
         assert result["error_code"] == "PERMISSION_DENIED"

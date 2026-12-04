@@ -83,6 +83,10 @@ def mcp(store: PlanIndexStore, rbac: FakeRBAC) -> FastMCP:
     missing-rbac-manager path build their own server inline.
     """
     server = FastMCP("plan_index-test")
+    # The plan-index surfaces need the fleet credential as well as the
+    # RBAC grant (REQ-EXECIDX-014). These suites stand in for a fleet
+    # client, so they present one.
+    mcp_tool_harness.present_the_fleet_credential(server)
 
     def provider() -> PlanIndexStore:
         return store

@@ -37,7 +37,11 @@ from mahavishnu.mcp.tools.plan_tools import (
     register_plan_tools,
 )
 from mahavishnu.plan_execution_index.api import build_execution_index
-from tests.integration.mcp_tool_harness import FakeRBAC, call_tool
+from tests.integration.mcp_tool_harness import (
+    FakeRBAC,
+    call_tool,
+    present_the_fleet_credential,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -70,6 +74,7 @@ async def server(repo_root: Path) -> AsyncIterator[FastMCP]:
     working directory the test runs in.
     """
     fastmcp = FastMCP("plan_execution-e2e")
+    present_the_fleet_credential(fastmcp)
     register_plan_tools(
         fastmcp,
         store_provider=plan_tools_default_store_provider,
@@ -164,6 +169,7 @@ class TestTheCorpusState:
         self, tmp_path: Path
     ) -> None:
         fastmcp = FastMCP("plan_execution-missing-root")
+        present_the_fleet_credential(fastmcp)
         register_plan_tools(
             fastmcp,
             store_provider=plan_tools_default_store_provider,
@@ -180,6 +186,7 @@ class TestTheCorpusState:
     async def test_no_root_at_all_is_reported_as_such(self) -> None:
         """A provider that answers ``None`` means "there is no corpus here"."""
         fastmcp = FastMCP("plan_execution-no-root")
+        present_the_fleet_credential(fastmcp)
         register_plan_tools(
             fastmcp,
             store_provider=plan_tools_default_store_provider,
@@ -206,6 +213,7 @@ class TestTheCorpusState:
         checkout = tmp_path / "not-a-checkout"
         (checkout / "docs" / "plans").mkdir(parents=True)
         fastmcp = FastMCP("plan_execution-git-failure")
+        present_the_fleet_credential(fastmcp)
         register_plan_tools(
             fastmcp,
             store_provider=plan_tools_default_store_provider,
