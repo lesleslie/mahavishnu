@@ -21,6 +21,12 @@ content held raw control bytes, so the line was not valid JSON. The
 record's content is byte-identical to what was there; only its JSON
 encoding changed.
 
+The sixth sample's `source` was rewritten on 2026-12-03: it named the
+file the sample was read from by its absolute path, which discloses
+the operator's account in a public repository. It now carries the
+home-relative form. The content, the scores and the label are
+untouched — only the path spelling changed.
+
 | Dimension | Label distribution (1–5) | Spread |
 |---|---|---|
 | readability | 1×1, 2×1, 3×3, 4×1, 5×4 | full |

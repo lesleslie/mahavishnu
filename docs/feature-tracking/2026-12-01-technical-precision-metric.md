@@ -27,13 +27,19 @@ role: canonical
   on the enum, so no consumer can read a lexical score as a truth score.
   Shipped in `12766c531`; plan
   `docs/plans/2026-12-01-technical-precision-metric.md`.
-- **2026-12-03:** trafilatura 2.4.0 added "language hints on code blocks"
-  to its Markdown output, so the live web path finally supplies the tag
-  this metric reads. Before that release the extractor returned the code
-  but not its language, so `technical_precision` was `None` for every
-  page fetched through `web_extract` — the metric was measurable only on
-  documents that arrived as Markdown already. The measurement did not
-  change; the input did.
+- **2026-12-03:** trafilatura 2.4.0 added "language hints on code
+  blocks" to its Markdown output, so the live web path can now supply
+  the tag this metric reads. Before that release the extractor returned
+  the code but never its language, so `technical_precision` was `None`
+  for every page fetched through `web_extract` — the metric was
+  measurable only on documents that arrived as Markdown already. The
+  measurement did not change; the input did. The hint is narrower than
+  it looks: trafilatura reads a `language-*` class or a `lang`
+  attribute on the code element itself and does not walk ancestors, so
+  Sphinx's `highlight-python` and dev.to's `highlight-*` still yield no
+  tag. The harvest script's own converter is broader — it reads
+  `highlight-`, `language-` and `lang-` from the code element and its
+  ancestors.
 
 ## State — pick one
 
