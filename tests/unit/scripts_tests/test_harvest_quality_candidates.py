@@ -707,6 +707,7 @@ class TestTheFenceCannotBeEscaped:
         text = HARVESTER.worksheet([candidate])
 
         assert "## 1. Cache ## Injected heading" in text
+        assert "\n## Injected heading" not in text
 
 
 class TestThePagesOwnMarkupCannotReachTheWorksheet:
@@ -792,4 +793,3 @@ class TestThePagesOwnMarkupCannotReachTheWorksheet:
 
         assert "## 1. Cache — a normal title" in text
         assert "- **Tags**: reference" in text
-        assert "\n## Injected heading" not in text
