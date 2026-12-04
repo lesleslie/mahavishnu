@@ -227,9 +227,9 @@ dev = [
     "refurb>=2.3.1",
     "complexipy>=8.0.1",
     "zensical>=0.0.69",
-    # 0.95.0 is the floor that carries the archive lifecycle gate -- see
+    # 0.96.4 is the floor that carries the archive lifecycle gate -- see
     # the `ecosystem` group for the full rationale.
-    "crackerjack>=0.95.0",
+    "crackerjack>=0.96.4",
     {include-group = "ai"},
     {include-group = "cache"},
     {include-group = "content-ingest"},
@@ -284,7 +284,14 @@ ecosystem = [
     # LOAD-BEARING: a lower floor re-resolves to a crackerjack with no gate,
     # and the sweep takes the plans again. Measured against 0.95.0, the
     # categorizer still finds both plans -- the gate is what holds them.
-    "crackerjack>=0.95.0",
+    #
+    # The floor moved to 0.96.4 on 2026-12-04. It carries the archive gate
+    # and, on top of it, the MCP surface guard as a fast hook and the
+    # tc-refs audit fix -- a member read off a runtime object is not a
+    # reference to a TYPE_CHECKING-only name, which is what ``pathlib.Path``
+    # was reported as. Below 0.96.4 the gate reports those false positives
+    # and cannot find the surface guard at all.
+    "crackerjack>=0.96.4",
     # 0.38.0 is the first release carrying ``tasks_link_workflow`` — the
     # only channel that writes ``Task.workflow_id`` — and the shared
     # ``HandoffResult`` envelope whose ``status`` default mahavishnu's
