@@ -414,23 +414,26 @@ class Fetcher:
 
     def __init__(
         self,
+        allowed_hosts: set[str],
         delay: float = 0.75,
         timeout: float = 20.0,
         client: httpx.Client | None = None,
         resolver: Callable[[str], list[str]] = resolve_public_addresses,
-        allowed_hosts: set[str] | None = None,
     ) -> None:
         """Build the fetcher.
 
         Args:
+            allowed_hosts: The hosts that may be fetched. A redirect
+                that lands outside the set is not followed. There is
+                no default: a fetcher that could fetch anything is a
+                fetcher with no host set, and a host set that is
+                optional is a host set that is one call away from
+                being off.
             delay: Seconds to wait between requests.
             timeout: Per-request timeout in seconds.
             client: The HTTP client to use; one is built when this is
                 not given.
             resolver: How a host name is looked up.
-            allowed_hosts: The hosts that may be fetched, when the set
-                of them is known. A redirect that lands outside it is
-                not followed.
         """
         self._delay = delay
         self._timeout = timeout
@@ -503,9 +506,8 @@ class Fetcher:
         addresses = public_addresses_for(url, self._resolver)
         if not addresses:
             return None
-        if self._allowed_hosts is not None:
-            if host_of(url) not in self._allowed_hosts:
-                return None
+        if host_of(url) not in self._allowed_hosts:
+            return None
 
         parsed = urlparse(url)
         host = parsed.hostname or ""

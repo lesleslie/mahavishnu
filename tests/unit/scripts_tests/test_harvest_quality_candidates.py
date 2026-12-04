@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import inspect
 import io
 from pathlib import Path
 from types import ModuleType
@@ -420,7 +421,11 @@ class TestTheFetchIsBounded:
                 ),
             }
         )
-        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+        fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34", "127.0.0.1"},
+            delay=0.0,
+            client=client,
+        )
 
         assert fetcher.fetch("http://93.184.216.34/a") is None
         assert "http://127.0.0.1/secret" not in client.requested
@@ -441,7 +446,11 @@ class TestTheFetchIsBounded:
                 ),
             }
         )
-        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+        fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34", "8.8.8.8"},
+            delay=0.0,
+            client=client,
+        )
 
         assert fetcher.fetch("http://93.184.216.34/a") is None
         assert "http://8.8.8.8/b" not in client.requested
@@ -457,7 +466,11 @@ class TestTheFetchIsBounded:
                 "https://93.184.216.34/robots.txt": httpx.ConnectError("unreachable"),
             }
         )
-        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+        fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34"},
+            delay=0.0,
+            client=client,
+        )
 
         assert fetcher.fetch("http://93.184.216.34/a") is None
         assert "http://93.184.216.34/a" not in client.requested
@@ -472,7 +485,11 @@ class TestTheFetchIsBounded:
                 ),
             }
         )
-        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+        fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34"},
+            delay=0.0,
+            client=client,
+        )
 
         fetched = fetcher.fetch("http://93.184.216.34/a")
 
@@ -488,7 +505,11 @@ class TestTheFetchIsBounded:
             responses[current] = _FakeResponse(302, location=nxt)
             current = nxt
         client = _FakeClient(responses)
-        fetcher = HARVESTER.Fetcher(delay=0.0, client=client)
+        fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34"},
+            delay=0.0,
+            client=client,
+        )
 
         assert fetcher.fetch("http://93.184.216.34/0") is None
 
@@ -515,6 +536,7 @@ class TestTheConnectionIsPinnedToTheValidatedAddress:
         """The connection is made to the resolved address."""
         client = self._client()
         fetcher = HARVESTER.Fetcher(
+            {"docs.example"},
             delay=0.0,
             client=client,
             resolver=lambda host: ["93.184.216.34"],
@@ -534,6 +556,7 @@ class TestTheConnectionIsPinnedToTheValidatedAddress:
         """
         client = self._client()
         fetcher = HARVESTER.Fetcher(
+            {"docs.example"},
             delay=0.0,
             client=client,
             resolver=lambda host: ["93.184.216.34"],
@@ -550,6 +573,7 @@ class TestTheConnectionIsPinnedToTheValidatedAddress:
         """The address dialled is validated in the same breath."""
         client = self._client()
         fetcher = HARVESTER.Fetcher(
+            {"docs.example"},
             delay=0.0,
             client=client,
             resolver=lambda host: [],
@@ -601,15 +625,26 @@ class TestOnlyTheHostsTheSeedListNamesAreFetched:
             }
         )
         fetcher = HARVESTER.Fetcher(
+            {"93.184.216.34"},
             delay=0.0,
             client=client,
-            allowed_hosts={"93.184.216.34"},
         )
 
         fetched = fetcher.fetch("http://93.184.216.34/a")
 
         assert fetched is not None
         assert "Hello there." in fetched[1]
+
+    def test_the_host_set_is_not_optional(self):
+        """A control that can be left out is one call away from being off.
+
+        The host set is a fetcher's first argument and it has no
+        default, so there is no way to build a fetcher that could
+        fetch anything.
+        """
+        parameters = inspect.signature(HARVESTER.Fetcher.__init__).parameters
+
+        assert parameters["allowed_hosts"].default is inspect.Parameter.empty
 
 
 class TestTheFenceCannotBeEscaped:
