@@ -4699,7 +4699,7 @@ plan currently has 0 unresolved sibling-repo paths and 0
 `symbol_off_target` findings.** What the auditor cannot check, it still
 gets right by hand — the third-party paths are verified against the
 installed packages at
-`/Users/les/Projects/mahavishnu/.venv/lib/python3.14/site-packages/`, and
+`~/Projects/mahavishnu/.venv/lib/python3.14/site-packages/`, and
 the non-sibling repos against their own trees.
 
 | Tool / command | Expected outcome | Evidence location | Phase |

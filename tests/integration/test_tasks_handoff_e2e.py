@@ -24,6 +24,7 @@ Implements: REQ-TASKLINK-010
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -49,8 +50,9 @@ _TASK_ID = "t-" + "b" * 32
 #: A workflow id in the shape mahavishnu mints for an AI_TASK dispatch.
 _WORKFLOW_ID = "wf_0123abcd_ai_task"
 
-#: The repository the dispatch is scoped to.
-_REPO = "/Users/les/Projects/mahavishnu"
+#: The repository the dispatch is scoped to. Derived from this file's
+#: own location so the path is correct on every machine.
+_REPO = str(Path(__file__).resolve().parents[2])
 
 
 # =============================================================================

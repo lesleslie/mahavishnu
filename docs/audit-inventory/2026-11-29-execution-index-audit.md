@@ -277,7 +277,7 @@ only thing that writes the file"* (`scripts/regenerate_execution_index.py:10`).
 
 Crackerjack's mdformat wrapper runs
 `mdformat --no-codeformatters --number`
-(`/Users/les/Projects/crackerjack/crackerjack/tools/mdformat_wrapper.py:203`).
+(`~/Projects/crackerjack/crackerjack/tools/mdformat_wrapper.py:203`).
 Applied to a copy of the tracked index with mdformat 1.0.0 and
 mdformat-frontmatter 2.2.0:
 
@@ -677,7 +677,7 @@ re-runs is the same gap the audit found.
 ### Verify
 
 ```bash
-cd /Users/les/Projects/mahavishnu
+cd ~/Projects/mahavishnu
 .venv/bin/python scripts/regenerate_execution_index.py --check   # exit 0
 .venv/bin/python scripts/regenerate_archive_index.py --check    # exit 0
 .venv/bin/python scripts/audit_plan_index.py                     # exit 0

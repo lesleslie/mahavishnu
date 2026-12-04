@@ -238,7 +238,7 @@ The full unit suite reports three failures in files this change does not
 touch, verified against the working tree rather than inferred:
 
 - `tests/unit/test_absolute_path_leaks.py` — eight tracked files carry
-  `/Users/les` paths; none of them is in this change.
+  absolute home paths; none of them is in this change.
 - `tests/unit/test_registry_sync.py::TestLegacyFileRetired` —
   `docs/schemas/topic-vocabulary-v1.md` references a retired manifest.
 - `tests/unit/test_routing_corpus.py::test_the_window_is_relative_to_now`

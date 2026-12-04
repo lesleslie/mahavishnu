@@ -86,7 +86,7 @@ _REPO_RELATIVE_REF = re.compile(r"(?<![\w.])\.\.(?=/)[^\s`'\"()\[\],;]*")
 
 # A path-like token: the longest run of characters that could be a path.
 # The lookbehind keeps the match from starting inside a longer token, after
-# a slash, or after a tilde, so an absolute path (``/Users/les/x.md``), a
+# a slash, or after a tilde, so an absolute path (``/Users/someone/x.md``), a
 # home-relative path (``~/.claude/agents/x.md``) and a URL
 # (``https://example.com/x``) never produce a token that starts at their
 # first segment. ``(?!\.\.)`` keeps a parent-directory reference to the
@@ -204,7 +204,7 @@ def is_repo_scoped(token: str, root_dirs: frozenset[str]) -> bool:
     A repository-scoped path is relative, carries a directory component, and
     its first segment names a directory that exists at the repository root.
     A home-relative path (``~/.claude/agents/x.md``) and an absolute path
-    (``/Users/les/x.md``) resolve the same way in every scope, so the token
+    (``/Users/someone/x.md``) resolve the same way in every scope, so the token
     pattern never produces them and they are never refused.
     """
     segments = token.split("/")

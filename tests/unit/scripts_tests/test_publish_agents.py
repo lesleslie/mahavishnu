@@ -362,7 +362,7 @@ def test_absolute_path_is_not_refused(
     _write_agent(
         source,
         "linked",
-        body="The operator's copy lives at `/Users/les/.claude/agents/linked.md`.\n",
+        body="The operator's copy lives at `/Users/someone/.claude/agents/linked.md`.\n",
     )
 
     exit_code, out = _run(

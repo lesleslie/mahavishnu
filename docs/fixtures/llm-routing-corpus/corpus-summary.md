@@ -1,6 +1,6 @@
 # Routing-decision corpus
 
-Extracted from `/Users/les/.config/bifrost/logs.db` at 2026-11-29T14:54:50.295867+00:00.
+Extracted from `~/.config/bifrost/logs.db` at 2026-11-29T14:54:50.295867+00:00.
 
 - Window: the last 7 day(s), relative to extraction time.
 - Requests in window: 42033
