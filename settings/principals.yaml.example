@@ -1,10 +1,29 @@
-# Declared RBAC principals for Mahavishnu.
+# Example: the declared RBAC principals for Mahavishnu.
+#
+# This file is an EXAMPLE. The live store is not in the repository —
+# it is at:
+#
+#   ~/.mahavishnu/principals.yaml
+#
+# It lives outside every checkout on purpose. The repository is public,
+# and this file holds authorization policy: the set of principal names
+# that pass the RBAC lookup, and the roles each one carries. The
+# identity channel is still a claim rather than a verified credential
+# (see docs/decisions/2026-12-04-verified-identity-channel.md), so that
+# list is exactly what an attacker would want to read — and a tracked
+# file is a published file. A tracked copy would also be rewritten by
+# `git checkout`, which resets its permissions and discards the
+# operator's declarations.
+#
+# The live file is written at mode 0600, inside a directory created at
+# 0700, and it is written atomically. Do not hand-edit it in a way
+# that leaves it readable by other users.
 #
 # The RBAC user store is in memory, so a principal only exists while
 # the server process does. A *declared* principal is registered on every
 # boot, which is what makes it survive a restart.
 #
-# Provision one with the CLI, which writes this file:
+# Provision one with the CLI, which writes the live store:
 #
 #   mahavishnu user create alice --role admin
 #   mahavishnu user list

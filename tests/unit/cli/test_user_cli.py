@@ -19,7 +19,9 @@ These tests pin the replacement:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import stat
 from types import SimpleNamespace
 
 import pytest
@@ -30,11 +32,25 @@ from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.permissions import RBACManager
 from mahavishnu.core.principals import (
     PrincipalSpec,
+    default_principals_path,
     read_principals,
     write_principals,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(autouse=True)
+def _isolate_the_default_store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep the default store out of the operator's real home directory.
+
+    The default path is machine-local, so a test that reached it would
+    write to the developer's own declarations.
+    """
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("MAHAVISHNU_PRINCIPALS_FILE", raising=False)
 
 
 @pytest.fixture
@@ -252,3 +268,149 @@ class TestTheCommand:
 
         assert result.exit_code == 1
         assert "not declared" in result.output
+
+    def test_the_command_reports_an_untrusted_location(
+        self, runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A refusal is a message, not a traceback."""
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        shared.chmod(0o777)
+        monkeypatch.setenv(
+            "MAHAVISHNU_PRINCIPALS_FILE", str(shared / "principals.yaml")
+        )
+
+        result = runner.invoke(user_app, ["create", "alice", "--role", "admin"])
+
+        assert result.exit_code == 1
+        assert "writable by other users" in result.output
+
+
+class TestTheStoreIsOwnerOnly:
+    """The declarations are authorization policy, not a scratch file."""
+
+    def test_the_written_file_is_owner_only(self, tmp_path: Path) -> None:
+        path = tmp_path / "principals.yaml"
+
+        write_principals([PrincipalSpec("alice", ["admin"], None)], path)
+
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    def test_a_wider_file_is_replaced_by_an_owner_only_one(
+        self, tmp_path: Path
+    ) -> None:
+        """The published mode does not depend on the umask."""
+        path = tmp_path / "principals.yaml"
+        path.write_text("principals: []\n", encoding="utf-8")
+        path.chmod(0o644)
+
+        write_principals([PrincipalSpec("alice", ["admin"], None)], path)
+
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    def test_the_write_leaves_no_temporary_file_behind(self, tmp_path: Path) -> None:
+        path = tmp_path / "principals.yaml"
+
+        write_principals([PrincipalSpec("alice", ["admin"], None)], path)
+
+        assert [
+            entry.name for entry in tmp_path.iterdir() if entry.is_file()
+        ] == ["principals.yaml"]
+
+    def test_the_directory_is_created_owner_only(self, tmp_path: Path) -> None:
+        path = tmp_path / "state" / "principals.yaml"
+
+        write_principals([PrincipalSpec("alice", ["admin"], None)], path)
+
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+    def test_the_write_refuses_to_go_through_a_symlink(self, tmp_path: Path) -> None:
+        real = tmp_path / "real.yaml"
+        real.write_text("principals: []\n", encoding="utf-8")
+        link = tmp_path / "principals.yaml"
+        link.symlink_to(real)
+
+        with pytest.raises(ConfigurationError, match="symlink"):
+            write_principals([PrincipalSpec("alice", ["admin"], None)], link)
+
+        assert real.read_text(encoding="utf-8") == "principals: []\n"
+
+    def test_the_write_refuses_a_directory_other_users_can_write(
+        self, tmp_path: Path
+    ) -> None:
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        shared.chmod(0o777)
+
+        with pytest.raises(ConfigurationError, match="writable by other users"):
+            write_principals(
+                [PrincipalSpec("alice", ["admin"], None)], shared / "principals.yaml"
+            )
+
+    def test_the_write_refuses_a_file_owned_by_another_user(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "principals.yaml"
+        path.write_text("principals: []\n", encoding="utf-8")
+        real_uid = os.geteuid()
+        monkeypatch.setattr(os, "geteuid", lambda: real_uid + 1)
+
+        with pytest.raises(ConfigurationError, match="not owned by the running user"):
+            write_principals([PrincipalSpec("alice", ["admin"], None)], path)
+
+
+class TestTheStoreIsMachineLocal:
+    """The declarations must not live in a public repository."""
+
+    def test_the_default_store_is_under_the_home_directory(self) -> None:
+        path = default_principals_path()
+
+        assert path.parent.name == ".mahavishnu"
+        assert path.name == "principals.yaml"
+
+    def test_the_default_store_is_not_in_the_repository(self) -> None:
+        assert REPO_ROOT not in default_principals_path().parents
+
+    def test_the_store_does_not_depend_on_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One store, not one per checkout or worktree."""
+        before = default_principals_path()
+        monkeypatch.chdir(tmp_path)
+
+        assert default_principals_path() == before
+
+    def test_the_default_store_is_written_owner_only(self) -> None:
+        """The default path works end to end, without the override."""
+        path = default_principals_path()
+
+        write_principals([PrincipalSpec("alice", ["admin"], None)])
+
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+        assert read_principals() == [PrincipalSpec("alice", ["admin"], None)]
+
+
+class TestTheReadRefusesAnUntrustedLocation:
+    def test_the_read_refuses_a_directory_other_users_can_write(
+        self, tmp_path: Path
+    ) -> None:
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        shared.chmod(0o777)
+        path = shared / "principals.yaml"
+        path.write_text("principals: []\n", encoding="utf-8")
+
+        with pytest.raises(ConfigurationError, match="writable by other users"):
+            read_principals(path)
+
+    def test_the_read_refuses_a_file_owned_by_another_user(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "principals.yaml"
+        path.write_text("principals: []\n", encoding="utf-8")
+        real_uid = os.geteuid()
+        monkeypatch.setattr(os, "geteuid", lambda: real_uid + 1)
+
+        with pytest.raises(ConfigurationError, match="not owned by the running user"):
+            read_principals(path)

@@ -24,6 +24,8 @@ somewhere the server reads at boot.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import typer
 
 from mahavishnu.core.config import MahavishnuSettings
@@ -35,6 +37,9 @@ from mahavishnu.core.principals import (
     read_principals,
     write_principals,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = ["user_app"]
 
@@ -61,6 +66,30 @@ def _load() -> list[PrincipalSpec]:
     """
     try:
         return read_principals()
+    except ConfigurationError as exc:
+        typer.echo(f"ERROR: {exc.message}")
+        raise typer.Exit(code=1) from exc
+
+
+def _write(principals: list[PrincipalSpec]) -> Path:
+    """Write the declarations, reporting a refusal plainly.
+
+    The store holds authorization policy, so the write can refuse a
+    location this account cannot trust — a directory other users can
+    write to, a symlink, a file somebody else owns. That is a refusal,
+    not a crash.
+
+    Args:
+        principals: The declarations to write.
+
+    Returns:
+        The path written.
+
+    Raises:
+        typer.Exit: The file could not be written.
+    """
+    try:
+        return write_principals(principals)
     except ConfigurationError as exc:
         typer.echo(f"ERROR: {exc.message}")
         raise typer.Exit(code=1) from exc
@@ -105,7 +134,7 @@ def create(
             allowed_repos=list(repo) if repo else None,
         )
     )
-    path = write_principals(principals)
+    path = _write(principals)
     typer.echo(f"Declared {user_id} with role(s): {', '.join(role)}")
     typer.echo(f"Written to {path}")
     typer.echo("The server registers declared principals on its next start.")
@@ -137,6 +166,6 @@ def delete(
     if len(remaining) == len(principals):
         typer.echo(f"ERROR: {user_id} is not declared.")
         raise typer.Exit(code=1)
-    path = write_principals(remaining)
+    path = _write(remaining)
     typer.echo(f"Removed {user_id} from {path}")
     typer.echo("The server drops it on its next start.")

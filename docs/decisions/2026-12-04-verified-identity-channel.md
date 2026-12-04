@@ -61,9 +61,16 @@ Concretely:
   identity exists, the honest response is to **remove the capability
   from the network surface**, not to gate it on a name.
 - A capability that must survive a restart is **declared**, not
-  created at runtime: `settings/principals.yaml` holds the
+  created at runtime: the declared-principals store holds the
   declarations, the server registers them at boot, and
   `mahavishnu user create` writes the file.
+- The store is **machine-local and owner-only**:
+  `~/.mahavishnu/principals.yaml`, written at 0600 inside a directory
+  created at 0700, written atomically. It is deliberately *not* in the
+  repository. The repository is public, and this file holds the list
+  of names the forgeable identity channel accepts — a tracked copy
+  would publish that list on the next push, and `git checkout` would
+  reset its permissions and discard the operator's declarations.
 - A credential is a *capability*, not an identity. It authorises what
   the bearer may do; the name says which principal is speaking. The two
   are independent factors and a permission worth guarding needs both.
@@ -73,7 +80,7 @@ Concretely:
 **Changed (2026-12-04).** `mahavishnu_create_user` is no longer an MCP
 tool. User provisioning is `mahavishnu user create|list|delete`, which
 runs in the operator's shell, where the caller already holds full
-trust. The principal is declared in `settings/principals.yaml` and
+trust. The principal is declared in `~/.mahavishnu/principals.yaml` and
 registered by the server on its next start.
 
 **Not changed — and deliberately so.** The identity channel itself is

@@ -109,6 +109,7 @@ For the full design rationale and tradeoffs, see `docs/decisions/2026-10-13-work
 - `settings/ecosystem.yaml` — Repository manifest with tags and metadata (**gitignored, local-only**; the tracked template is `settings/ecosystem.yaml.example`).
 - `settings/embeddings.yaml` — Embedding model configuration used by content-ingestion components.
 - `settings/models.yaml` — LLM provider and task-routing model registry. Its `task_routing` blocks are the **live** routing: edit one and the next dispatch uses it.
+- `settings/principals.yaml.example` — Template for the **declared RBAC principals**. The live store is *not* in the repository: it is `~/.mahavishnu/principals.yaml`, written at mode 0600 inside a directory created at 0700. The file holds the list of principal names that pass the RBAC lookup, and the repository is public — so a tracked copy would publish that list, and `git checkout` would reset its permissions and discard the operator's declarations. One machine-local store also means a declaration made in a worktree is the same declaration the running server reads. See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `oneiric.yaml` — Legacy Oneiric config (backward compatible).
 
 ## Key Environment Variables
@@ -145,6 +146,8 @@ Additional supported overrides include:
 - `MAHAVISHNU_AGNO__LLM__API_KEY` — not a direct Agno settings field; Agno exposes `agno.llm.api_key_env` to name the credential variable instead (for example, `api_key_env: MINIMAX_API_KEY`).
 - `MINIMAX_API_HOST` — MiniMax API host override.
 - `HATCHET_CLIENT_TOKEN` — Hatchet client token.
+- `MAHAVISHNU_FLEET_CREDENTIAL` — The fleet credential a client presents in the `Authorization` header when it calls the plan-index surfaces. Minimum 32 characters. `READ_PLAN_INDEX` needs **two** independent factors: the `plan_reader` role *and* this credential, so a caller that names an existing principal still cannot read the ranking without the secret. Treat it as a secret and keep it out of the repository.
+- `MAHAVISHNU_PRINCIPALS_FILE` — Where the declared RBAC principals live. Defaults to `~/.mahavishnu/principals.yaml` (machine-local, owner-only). Point it at a file directly — not a symlink — if you want the store somewhere else; the write path refuses to go through a symlink.
 
 ## Top-Level Scalar Settings
 

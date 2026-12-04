@@ -9,7 +9,7 @@ survive a restart has to be *declared* somewhere the server reads at
 boot.
 
 That is what this module is: the format, the reader and the writer for
-``settings/principals.yaml``. The server registers each declared
+the declared-principals file. The server registers each declared
 principal at startup, alongside the two it builds in
 (``internal_service`` and ``plan_reader``), and the CLI writes the file
 when an operator provisions one.
@@ -19,7 +19,7 @@ Why the file and not an MCP tool
 User provisioning used to be the MCP tool ``mahavishnu_create_user``.
 It was a privilege-escalation path: the tool carried no auth gate, and
 its only check sat inside ``if user_id_caller:`` — a parameter that
-defaults to ``None``. A caller that omitted it reached
+defaulted to ``None``. A caller that omitted it reached
 ``rbac_manager.create_user`` with any role it named, so any client
 that could reach the server could mint itself an ``admin``.
 
@@ -28,16 +28,41 @@ The identity channel is still forgeable by name (see
 built on a caller-supplied name would have been a real boundary. The
 tool is gone instead, and provisioning happens where the caller already
 holds full trust: in the operator's shell.
+
+Why the file is machine-local
+-----------------------------
+The file holds *authorization policy*: which principal names exist and
+which roles they carry. The identity channel is still a claim, so the
+set of names that pass the RBAC lookup is exactly what an attacker
+wants to know. Two things follow.
+
+* It must not be **tracked**. The repository is public, so a tracked
+  file is a published file: one ``git push`` from publishing the list
+  of names a caller can claim. It is also a file ``git checkout``
+  rewrites, which resets its permissions and discards the operator's
+  declarations.
+* It must not be **world-readable**. The file is published at 0600 and
+  the directory holding it is created at 0700, so another account on
+  the machine can neither read the declarations nor replace the file.
+
+So the store lives at ``~/.mahavishnu/principals.yaml`` — outside every
+checkout, so ``git`` can neither publish it nor reset its mode, and the
+same file from every checkout and every worktree.
+``MAHAVISHNU_PRINCIPALS_FILE`` overrides the location.
 """
 
 from __future__ import annotations
 
+import errno
+import logging
 import os
 from pathlib import Path
+import stat
 from typing import Any
 
 import yaml
 
+from .atomic import atomic_write_text
 from .errors import ConfigurationError
 
 __all__ = [
@@ -48,11 +73,22 @@ __all__ = [
     "write_principals",
 ]
 
+logger = logging.getLogger(__name__)
+
 PRINCIPALS_ENV_VAR = "MAHAVISHNU_PRINCIPALS_FILE"
 """Environment variable that overrides where the declared principals live."""
 
-#: The file's default location, relative to the repository root.
-PRINCIPALS_RELATIVE_PATH = "settings/principals.yaml"
+#: The machine-local directory that holds the declared principals.
+PRINCIPALS_STATE_DIR = ".mahavishnu"
+
+#: The file's name inside that directory.
+PRINCIPALS_FILE_NAME = "principals.yaml"
+
+#: The mode the principals file is published with: owner read/write only.
+PRINCIPALS_FILE_MODE = 0o600
+
+#: The mode a principals directory is created with, when one is created.
+PRINCIPALS_DIR_MODE = 0o700
 
 
 class PrincipalSpec:
@@ -97,7 +133,10 @@ def default_principals_path() -> Path:
     """Return the path the declared principals are read from.
 
     ``MAHAVISHNU_PRINCIPALS_FILE`` wins; otherwise the file is at
-    ``settings/principals.yaml`` in the repository root.
+    ``~/.mahavishnu/principals.yaml``. That location is machine-local
+    on purpose: it is outside every checkout, so ``git`` can neither
+    publish the declarations nor reset the file's permissions, and it
+    is the same file from every checkout and every worktree.
 
     Returns:
         The path. The file is not required to exist.
@@ -105,11 +144,150 @@ def default_principals_path() -> Path:
     override = os.environ.get(PRINCIPALS_ENV_VAR, "").strip()
     if override:
         return Path(override).expanduser()
-    # ``mahavishnu/core/principals.py`` → the repository root is two
-    # levels up. An installed wheel has no repository root, and the
-    # path simply does not exist there — which is not an error.
-    repo_root = Path(__file__).resolve().parents[2]
-    return repo_root / PRINCIPALS_RELATIVE_PATH
+    return Path.home() / PRINCIPALS_STATE_DIR / PRINCIPALS_FILE_NAME
+
+
+def _assert_safe_parent(target: Path) -> None:
+    """Refuse a location another account on the machine could write to.
+
+    A group- or world-writable directory lets another local user
+    replace the principals file between one boot and the next — the
+    same escalation as writing the file directly, one step removed.
+    The dedicated state directory is created at 0700 for this reason.
+
+    Args:
+        target: The principals file.
+
+    Raises:
+        ConfigurationError: The directory is writable by other users,
+            or could not be read.
+    """
+    parent = target.parent
+    try:
+        mode = parent.stat().st_mode
+    except OSError as exc:
+        raise ConfigurationError(
+            message=f"the directory holding the principals file could not be read: {exc}",
+            details={"path": str(target), "directory": str(parent)},
+        ) from exc
+    if mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise ConfigurationError(
+            message=(
+                "the directory holding the principals file is writable by other "
+                f"users: {parent}"
+            ),
+            details={"path": str(target), "directory": str(parent)},
+        )
+
+
+def _assert_owned_by_effective_user(target: Path) -> None:
+    """Refuse a principals file this account does not own.
+
+    A file owned by somebody else can be replaced by its owner at any
+    moment, so its contents are not a trust decision this account gets
+    to make.
+
+    Args:
+        target: The principals file.
+
+    Raises:
+        ConfigurationError: The file belongs to another user.
+    """
+    try:
+        info = target.stat()
+    except OSError:
+        return
+    if info.st_uid != os.geteuid():
+        raise ConfigurationError(
+            message=f"the principals file is not owned by the running user: {target}",
+            details={"path": str(target)},
+        )
+
+
+def _refuse_symlink_target(path: Path) -> None:
+    """Refuse to write through a symlink at ``path`` (CWE-59).
+
+    Mirrors ``mahavishnu.core.json_state_store._refuse_symlink_target``:
+    the destination is opened with ``O_NOFOLLOW``, so the check and the
+    open cannot disagree about what the path is.
+
+    The atomic write that follows would not follow the link either —
+    ``os.replace`` swaps the directory entry rather than writing
+    through it — so this is not the control that closes the
+    arbitrary-overwrite hole. It is here so an operator who keeps the
+    file behind a symlink (a dotfiles checkout, say) is told, instead
+    of discovering later that their symlink was replaced by a regular
+    file.
+
+    Args:
+        path: The principals file.
+
+    Raises:
+        ConfigurationError: The path is a symlink.
+    """
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        return  # first write — no inode to verify yet
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise ConfigurationError(
+                message=(
+                    f"refusing to write through a symlink: {path}. Point "
+                    f"{PRINCIPALS_ENV_VAR} at the file itself instead."
+                ),
+                details={"path": str(path)},
+            ) from exc
+        raise
+    os.close(fd)
+
+
+def _prepare_parent(target: Path) -> None:
+    """Create the principals directory when it is missing.
+
+    The directory is created at 0700: it holds authorization policy,
+    and it is the boundary that stops another local account from
+    replacing the file.
+
+    Args:
+        target: The principals file.
+
+    Raises:
+        OSError: The directory could not be created.
+    """
+    parent = target.parent
+    if parent.exists():
+        return
+    parent.mkdir(parents=True, mode=PRINCIPALS_DIR_MODE, exist_ok=True)
+    # ``mkdir`` masks the requested mode with the umask, and
+    # ``parents=True`` ignores the mode for the intermediate
+    # directories. The leaf is the one that matters, so set it
+    # explicitly.
+    os.chmod(parent, PRINCIPALS_DIR_MODE)
+
+
+def _warn_if_permissive(target: Path) -> None:
+    """Warn when the principals file is accessible to other users.
+
+    The write path publishes the file at 0600, so this only fires for
+    a file somebody created by hand — worth saying out loud, because
+    the contents are the list of names the identity channel accepts.
+
+    Args:
+        target: The principals file.
+    """
+    try:
+        mode = target.stat().st_mode
+    except OSError:
+        return
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        logger.warning(
+            "The principals file is accessible to other users: %s",
+            target,
+        )
 
 
 def _coerce(entry: Any, index: int) -> PrincipalSpec:
@@ -161,7 +339,12 @@ def read_principals(path: Path | None = None) -> list[PrincipalSpec]:
     """Read the declared principals.
 
     A missing file is not an error: it means "no declared principals",
-    which is the state a fresh checkout is in.
+    which is the state a fresh machine is in.
+
+    The trust decision is made about the *resolved* path, so a symlink
+    is followed but the file it lands on is still checked: it must be a
+    regular file this account owns, in a directory no other account can
+    write to.
 
     Args:
         path: The file to read, or ``None`` for the default location.
@@ -170,14 +353,19 @@ def read_principals(path: Path | None = None) -> list[PrincipalSpec]:
         The principals the file declares.
 
     Raises:
-        ConfigurationError: The file exists but does not parse, or
-            declares an entry that is not well-formed.
+        ConfigurationError: The file exists but does not parse, declares
+            an entry that is not well-formed, or lives somewhere this
+            account cannot trust.
     """
     target = path or default_principals_path()
-    if not target.is_file():
+    resolved = target.resolve()
+    if not resolved.is_file():
         return []
+    _assert_safe_parent(resolved)
+    _assert_owned_by_effective_user(resolved)
+    _warn_if_permissive(resolved)
     try:
-        document = yaml.safe_load(target.read_text(encoding="utf-8"))
+        document = yaml.safe_load(resolved.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise ConfigurationError(
             message=f"the principals file could not be read: {exc}",
@@ -206,6 +394,13 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
     The file is written whole, so a caller that wants to change one
     entry reads the file first and writes back the result.
 
+    The write is atomic and owner-only: the content goes to a uniquely
+    named temporary file in the same directory, published with
+    ``os.replace`` at mode 0600. A concurrent reader sees either the
+    previous file or the complete new one, never a half-written one —
+    so a reader arriving mid-write cannot find a truncated principals
+    file that fails to parse and silently drops every declaration.
+
     Args:
         principals: The principals to declare.
         path: The file to write, or ``None`` for the default location.
@@ -214,7 +409,8 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
         The path written.
 
     Raises:
-        ConfigurationError: The file could not be written.
+        ConfigurationError: The file could not be written, or the
+            location is not one this account can trust.
     """
     target = path or default_principals_path()
     document = {
@@ -227,12 +423,15 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
             for principal in principals
         ]
     }
+    text = yaml.safe_dump(document, sort_keys=False, default_flow_style=False)
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            yaml.safe_dump(document, sort_keys=False, default_flow_style=False),
-            encoding="utf-8",
-        )
+        _prepare_parent(target)
+        _assert_safe_parent(target)
+        _refuse_symlink_target(target)
+        _assert_owned_by_effective_user(target)
+        atomic_write_text(target, text, mode=PRINCIPALS_FILE_MODE)
+    except ConfigurationError:
+        raise
     except OSError as exc:
         raise ConfigurationError(
             message=f"the principals file could not be written: {exc}",
