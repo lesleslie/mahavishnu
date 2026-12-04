@@ -93,6 +93,7 @@ unprotected with the reasoning recorded here.
 Active. The next piece of work is the bearer-auth wiring named above.
 
 Related:
+
 - `docs/plans/2026-11-30-execution-index-consumable-surface.md` —
   REQ-EXECIDX-014, the credential-verified plan-index gate.
 - `mahavishnu/mcp/fleet_auth.py` — the fleet credential.
