@@ -707,4 +707,89 @@ class TestTheFenceCannotBeEscaped:
         text = HARVESTER.worksheet([candidate])
 
         assert "## 1. Cache ## Injected heading" in text
+
+
+class TestThePagesOwnMarkupCannotReachTheWorksheet:
+    """A page's own text cannot put markup into the worksheet.
+
+    The worksheet is a Markdown document that a person opens in a
+    renderer. A page controls its title and declares its own code
+    languages, so raw interpolation would let a page put HTML in the
+    document — which is script in any permissive renderer — or Markdown
+    metacharacters in a position that changes the structure around it.
+    """
+
+    def test_a_title_carrying_html_is_escaped(self):
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title='<img src=x onerror="alert(1)">',
+            content="text",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert "<img" not in text
+        assert "&lt;img" in text
+
+    def test_a_title_carrying_markdown_metacharacters_is_escaped(self):
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title="Cache * **bold** `code` [link](x)",
+            content="text",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert r"Cache \* \*\*bold\*\* \`code\` \[link\]" in text
+
+    def test_a_declared_code_language_is_validated(self):
+        """A fence's language token comes from the page, so it is checked."""
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=[],
+            title="Cache",
+            content="```<script>\nalert(1)\n```",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        # The label is validated; the page's own text stays inside the
+        # fence, where it renders as the literal characters it is.
+        assert "- **Code**: yes — other" in text
+        assert "<script>" not in text.split("````text")[0]
+
+    def test_a_tag_carrying_html_is_escaped(self):
+        """Tags come from the seed list today; the escape is defence in depth."""
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=["<b>bold</b>"],
+            title="Cache",
+            content="text",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert "<b>bold</b>" not in text
+        assert "&lt;b&gt;bold" in text
+
+    def test_ordinary_text_is_unchanged(self):
+        """The escape must not mangle a normal title."""
+        candidate = HARVESTER.build_candidate(
+            url="https://example.com/a",
+            source_type="webpage",
+            tags=["reference"],
+            title="Cache — a normal title",
+            content="text",
+        )
+
+        text = HARVESTER.worksheet([candidate])
+
+        assert "## 1. Cache — a normal title" in text
+        assert "- **Tags**: reference" in text
         assert "\n## Injected heading" not in text

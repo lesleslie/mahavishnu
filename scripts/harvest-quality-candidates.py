@@ -33,10 +33,12 @@ import argparse
 from collections.abc import Callable
 import csv
 import hashlib
+import html
 import io
 import ipaddress
 import json
 from pathlib import Path
+import re
 import socket
 import time
 from urllib.parse import urljoin, urlparse, urlunparse
@@ -191,6 +193,61 @@ def one_line(text: str) -> str:
     return " ".join(printable.split())
 
 
+#: A code-block language name is a short identifier. A harvested page
+#: declares its own fences, so the token is attacker-controlled; one that
+#: is not an identifier is reported as ``other`` rather than
+#: interpolated.
+_LANGUAGE_TOKEN_RE = re.compile(r"^[a-z0-9_+.-]{1,32}$")
+
+#: The Markdown inline characters that would otherwise change the
+#: structure of the line they land in.
+_MARKDOWN_INLINE_RE = re.compile(r"([\\`*_\[\]|])")
+
+
+def escape_inline(text: str) -> str:
+    """Text safe to interpolate into a Markdown line.
+
+    A harvested page controls its own title and declares its own code
+    languages, and the worksheet is a Markdown document that a person
+    opens in a renderer. Raw interpolation would let a page put HTML in
+    the document — ``<img src=x onerror=...>`` is script in any
+    permissive renderer — or Markdown metacharacters in a position that
+    changes the structure around it.
+
+    Two layers, in this order. HTML first, so the entities the second
+    layer introduces are not themselves escaped; then the Markdown
+    inline metacharacters, so the text renders as the characters it
+    is.
+
+    Args:
+        text: The text to escape.
+
+    Returns:
+        The text, escaped for a Markdown line.
+    """
+    return _MARKDOWN_INLINE_RE.sub(r"\\\1", html.escape(text, quote=True))
+
+
+def language_label(language: str) -> str:
+    """A code-block language name safe to print in the worksheet.
+
+    A harvested page declares its own code fences, so the language
+    token is attacker-controlled. A language name is a short
+    identifier; one that is not an identifier is reported as ``other``
+    rather than interpolated.
+
+    Args:
+        language: The declared language token.
+
+    Returns:
+        The token, or ``other`` when it is not a language identifier.
+    """
+    token = language.strip().lower()
+    if _LANGUAGE_TOKEN_RE.match(token):
+        return token
+    return "other"
+
+
 def candidate_id(url: str) -> str:
     """The dataset spec's ``source-{hash}`` identifier for a URL.
 
@@ -339,20 +396,22 @@ def worksheet(candidates: list[dict]) -> str:
     for index, candidate in enumerate(candidates, start=1):
         content = candidate.get("content", "")
         fence = fence_for(content)
-        title = one_line(candidate.get("title") or candidate["source"])
+        title = escape_inline(one_line(candidate.get("title") or candidate["source"]))
         lines.extend(
             [
                 f"## {index}. {title}",
                 "",
-                f"- **Source**: {candidate['source']}",
+                f"- **Source**: {escape_inline(candidate['source'])}",
                 f"- **Id**: `{candidate['id']}`",
                 (
-                    f"- **Type**: {candidate['source_type']} · **language**: "
-                    f"{candidate.get('language', 'en')} · **words**: "
-                    f"{candidate.get('word_count', 0)}"
+                    f"- **Type**: {escape_inline(candidate['source_type'])} · "
+                    f"**language**: {escape_inline(candidate.get('language', 'en'))} · "
+                    f"**words**: {candidate.get('word_count', 0)}"
                 ),
-                f"- **Code**: {'yes — ' + ', '.join(candidate.get('code_languages', [])) if candidate.get('has_code') else 'no'}",
-                f"- **Tags**: {', '.join(candidate.get('tags', []))}",
+                (
+                    f"- **Code**: {'yes — ' + ', '.join(language_label(language) for language in candidate.get('code_languages', [])) if candidate.get('has_code') else 'no'}"
+                ),
+                f"- **Tags**: {', '.join(escape_inline(tag) for tag in candidate.get('tags', []))}",
                 "",
                 f"{fence}text",
                 content,
