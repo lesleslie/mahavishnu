@@ -32,6 +32,15 @@ Severity is derived from the document's lifecycle status, so a draft plan may
 legitimately reference files that do not exist yet while a shipped spec may
 not.
 
+Preconditions
+    The sibling-repo exclusion reads the fleet catalog at
+    ``settings/ecosystem.yaml``. That file is gitignored, because it holds
+    machine-local paths, so it exists in a developer's checkout and in
+    nobody's fresh clone. Without it the exclusion set is empty, every
+    cross-repo reference is reported as drift, and the run's verdict says
+    nothing about this repository's documents. Copy the file into a new
+    worktree before reading a green gate there as a green gate.
+
 Upstream vocabulary: google/elephant-goldfish-model (Apache-2.0), whose
 ``egm-drift-report`` skill defined the discrepancy categories this script
 realises for the deterministically-checkable subset.
@@ -244,11 +253,11 @@ class Baseline:
             unique.setdefault(
                 key,
                 {
-                    # Alphabetical, because the repo's JSON formatter writes
-                    # with sort_keys=True. Any other order here makes every
-                    # --write-baseline run carry a whole-file key reordering
-                    # as spurious diff, which buries the entries that
-                    # actually changed.
+                    # Alphabetical, so the payload is canonical for any
+                    # consumer and not just this writer. The write site also
+                    # passes sort_keys=True, which is what actually keeps
+                    # the bytes on disk identical to the repo's JSON
+                    # formatter's output whatever order this literal uses.
                     "category": finding.category,
                     "document": finding.document,
                     "reference": finding.reference,
@@ -537,6 +546,12 @@ def load_sibling_repos(root: Path) -> tuple[set[str], str]:
     The catalog is read from the canonical ecosystem manifest
     (``settings/ecosystem.yaml``). Empty stub directories left behind by
     sibling checkouts are ignored — presence on disk is not ownership.
+
+    When the manifest is absent the returned sets are empty and the caller
+    has no way to tell that from a fleet of one. That is the documented
+    precondition of a trustworthy run, so it is stated rather than
+    papered over: the file is gitignored, and a checkout without it reports
+    every cross-repo reference as drift.
     """
     manifest = root / ECOSYSTEM_MANIFEST
     names: set[str] = set()
@@ -1007,8 +1022,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.write_baseline is not None:
         payload = Baseline().to_payload(report.findings)
         args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        # These three options are the repo's JSON formatter's options
+        # (crackerjack's format_json writes with indent=2, ensure_ascii=False,
+        # sort_keys=True). The baseline file is checked in and the formatter
+        # rewrites any file it disagrees with, so a writer with different
+        # options turns every one-entry change into a whole-file diff — and
+        # the entries that actually changed are buried under the reordering.
         args.write_baseline.write_text(
-            json.dumps(payload, indent=2) + "\n",
+            json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         count = len(payload["findings"])

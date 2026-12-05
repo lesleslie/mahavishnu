@@ -335,3 +335,54 @@ class TestBaselineRatchet:
         baseline = Baseline.load(baseline_path)
         assert baseline.known
         assert all(len(entry) == 3 for entry in baseline.known)
+
+    def test_written_baseline_matches_the_repo_json_formatter(
+        self, sample_repo: Path, tmp_path: Path, capsys
+    ) -> None:
+        """The written baseline must be byte-identical to the formatter's.
+
+        The repo's JSON hook writes with ``indent=2, ensure_ascii=False,
+        sort_keys=True``. A baseline written any other way is rewritten by
+        the next hook run, so a one-entry change arrives as a whole-file
+        diff and the entries that actually changed are buried under the
+        reordering.
+
+        The reference below is deliberately non-ASCII. ``ensure_ascii`` is
+        the one option whose default disagrees with the formatter, and the
+        committed baseline is pure ASCII, so only a non-ASCII reference can
+        tell the two apart. The second assertion keeps the test from
+        passing vacuously if the classifier ever stops accepting such a
+        path.
+        """
+        (sample_repo / "docs" / "specs" / "unicode.md").write_text(
+            "---\n"
+            "status: shipped\n"
+            "---\n"
+            "\n"
+            "A missing file is `pkg/café.py`.\n",
+            encoding="utf-8",
+        )
+        baseline_path = tmp_path / "baseline.json"
+        main(
+            [
+                "--repo-root",
+                str(sample_repo),
+                "--docs",
+                "docs/specs",
+                "--write-baseline",
+                str(baseline_path),
+            ]
+        )
+        capsys.readouterr()
+        written = baseline_path.read_text(encoding="utf-8")
+        assert "pkg/café.py" in written
+        expected = (
+            json.dumps(
+                json.loads(written),
+                indent=2,
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            + "\n"
+        )
+        assert written == expected
