@@ -216,6 +216,15 @@ TRUSTED_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 #: stale verdict that no corpus change caused. That is the
 #: machine-dependence the 2026-11-29 audit records as finding #9, and
 #: it is a reason to fix that finding, not to widen this set.
+#:
+#: The **ecosystem manifest** is a third content input, and it is not in
+#: the set either -- for the opposite reason. The generator reads it
+#: from the tree it is rendering (``--repo-root`` selects it), so the
+#: trusted generator and the candidate agree on it by construction: a
+#: branch that changes the manifest renders its own index under the same
+#: manifest, and the comparison is between two answers to the same
+#: question. Only an input read from the *trusted* checkout needs
+#: protecting, because only that one can differ from the candidate's.
 GENERATOR_INPUT_FILES: tuple[Path, ...] = (
     EXECUTION_INDEX_CHECK,
     Path("mahavishnu") / "core" / "task_ordering.py",
@@ -764,7 +773,9 @@ def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]
     return divergent
 
 
-def check_execution_index_current(worktree_root: Path) -> str | None:
+def check_execution_index_current(
+    worktree_root: Path, *, required: bool = True
+) -> str | None:
     """Check that the tracked execution index matches the corpus.
 
     ``docs/plans/EXECUTION_INDEX.md`` is a tracked document that
@@ -815,6 +826,24 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
     rather than a return code because the caller prints it verbatim and
     the operator needs the remediation, not just a number.
 
+    **``required=False`` is the re-check, not the gate.** It asks one
+    question: does the tracked index still match *this* tree? When it
+    cannot run — no trusted generator, or a candidate whose generator
+    diverges — it says nothing rather than repeating a failure the
+    gate has already reported. The gate runs the same check with
+    ``required=True`` and fails closed on exactly those cases, so a
+    re-check that cannot run is the absence of a second opinion, not a
+    second failure.
+    """
+    if not required:
+        return _check_execution_index_current(worktree_root, strict=False)
+    return _check_execution_index_current(worktree_root, strict=True)
+
+
+def _check_execution_index_current(
+    worktree_root: Path, *, strict: bool
+) -> str | None:
+    """The check itself, with the two contracts it has to serve.
     **Fail closed inside a checkout.** When the tree is a git checkout
     of this repository, a missing or divergent generator is a failure,
     not a skip: a gate that quietly passes when its check cannot run is
@@ -829,6 +858,8 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
 
     trusted_root = _trusted_repo_root(worktree_root)
     if trusted_root is None:
+        if not strict:
+            return None
         return (
             "execution index: no trusted generator could be established "
             f"for {worktree_root} -- the only checkout this pipeline "
@@ -840,6 +871,8 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
     if not trusted_script.is_file():
         # Never fall back to the candidate's copy: that is the whole
         # point of the trust boundary.
+        if not strict:
+            return None
         return (
             "execution index: the trusted generator "
             f"{EXECUTION_INDEX_CHECK.as_posix()} is missing from "
@@ -848,6 +881,8 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
 
     divergent = _generator_divergence(trusted_root, worktree_root)
     if divergent:
+        if not strict:
+            return None
         listed = ", ".join(divergent[:8])
         more = "" if len(divergent) <= 8 else f" (and {len(divergent) - 8} more)"
         return (
@@ -1049,6 +1084,16 @@ def run_squash_merge(
     )
     if rebase_result.returncode != 0:
         return (EXIT_REBASE_CONFLICT, rebase_result.stderr)
+
+    # Step 1.5: re-check the execution index against the tree that will
+    # land. The pre-merge check judged the PRE-rebase tree; a rebase can
+    # graft in corpus documents the check never saw, and the document
+    # that lands beside them is then stale. The check is read-only and
+    # costs one subprocess, so it runs again over the tree that is
+    # about to become ``main``.
+    index_failure = check_execution_index_current(worktree_root, required=False)
+    if index_failure is not None:
+        return (EXIT_REBASE_CONFLICT, index_failure)
 
     # Step 2: re-verify the base SHA against the pre-rebase snapshot.
     state = read_review_state(worktree_root) or {}

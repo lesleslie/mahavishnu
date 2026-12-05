@@ -7,9 +7,11 @@ to follow-on CLI; placeholder returns "not yet implemented" until then).
 
 `execution` is different from the rest: it reads the *advisory ranking*
 rather than the store, and it resolves the corpus root the same way the
-MCP tool does -- ``resolve_project_root()``, which honours
-``MAHAVISHNU_PROJECT_ROOT``. Two callers, one root resolver, so the
-terminal and the agent rank the same corpus.
+MCP tool does -- ``resolve_project_root()``, which answers
+``MAHAVISHNU_PROJECT_ROOT`` first, then the checkout the package was
+installed from, and only then walks up from the working directory. Two
+callers, one root resolver, so the terminal and the agent rank the same
+corpus.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from mahavishnu.plan_execution_index.api import (
     execution_payload,
 )
 from mahavishnu.plan_execution_index.render import render_view_markdown
+from mahavishnu.plan_execution_index.scope import UnmappedStatusError
 from mahavishnu.plan_index import PlanId
 from mahavishnu.plan_index.cron_core import resolve_project_root
 from mahavishnu.plan_index.store import PlanIndexStore
@@ -159,13 +162,25 @@ def execution_cmd(
         raise typer.Exit(code=2)
 
     root = resolve_project_root()
-    result = build_execution_index(
-        root,
-        limit=limit,
-        bundle=bundle,
-        needs=needs,
-        status=status,
-    )
+    try:
+        result = build_execution_index(
+            root,
+            limit=limit,
+            bundle=bundle,
+            needs=needs,
+            status=status,
+        )
+    except UnmappedStatusError as error:
+        # A document the index cannot read is a question, not an
+        # exclusion -- so this is a failure, not an empty ranking. It
+        # is still a readable one: the traceback named the exception,
+        # not the document to fix.
+        typer.echo(
+            f"corpus unreadable: {error.path} has status {error.status!r}, "
+            "which maps to no lifecycle value",
+            err=True,
+        )
+        raise typer.Exit(code=1) from error
 
     if not result.corpus.available:
         typer.echo(f"corpus unavailable: {result.corpus.reason}", err=True)

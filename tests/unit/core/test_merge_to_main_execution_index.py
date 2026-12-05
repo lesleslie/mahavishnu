@@ -43,6 +43,7 @@ from mahavishnu.core.merge_to_main import (
     _run_crackerjack_stage,
     _trusted_repo_root,
     check_execution_index_current,
+    run_squash_merge,
 )
 
 pytestmark = pytest.mark.unit
@@ -484,3 +485,83 @@ class TestTheTrustedRootIsNotTheTreeUnderJudgement:
 
         assert resolved is not None
         assert resolved.resolve() == TRUSTED_REPO_ROOT.resolve()
+
+
+# --------------------------------------------------------------------------
+# The re-check after the rebase
+# --------------------------------------------------------------------------
+
+
+class TestTheRecheckAfterTheRebase:
+    """The tree that lands must be the tree that was judged.
+
+    The gate runs before the rebase, so it judges the PRE-rebase tree.
+    A rebase can graft in corpus documents the gate never saw, and the
+    tracked index lands beside them stale. So the check runs again after
+    the rebase, before the squash-merge.
+    """
+
+    def test_a_stale_post_rebase_tree_stops_the_landing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tree = tmp_path / "tree"
+        tree.mkdir()
+        seen: dict[str, object] = {}
+
+        def _check(root: Path, *, required: bool = True) -> str | None:
+            seen["root"] = root
+            seen["required"] = required
+            return "execution index: the tracked index is stale"
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.subprocess.run",
+            lambda *args, **kwargs: _Captured(returncode=0),
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.read_review_state", lambda _root: {}
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.check_execution_index_current", _check
+        )
+
+        returncode, stderr = run_squash_merge(tree, "main", "feature")
+
+        assert returncode != 0
+        assert "stale" in stderr
+        assert seen["root"] == tree
+
+    def test_the_recheck_asks_only_whether_the_index_is_current(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The re-check says nothing when it cannot run.
+
+        The gate has already failed closed on a missing or divergent
+        generator, so a re-check that cannot run is the absence of a
+        second opinion, not a second failure.
+        """
+        tree = tmp_path / "tree"
+        tree.mkdir()
+        seen: dict[str, object] = {}
+
+        def _check(root: Path, *, required: bool = True) -> str | None:
+            seen["required"] = required
+            return None
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.subprocess.run",
+            lambda *args, **kwargs: _Captured(returncode=0),
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.read_review_state", lambda _root: {}
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.check_execution_index_current", _check
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main._find_main_checkout_path",
+            lambda _root: None,
+        )
+
+        run_squash_merge(tree, "main", "feature")
+
+        assert seen["required"] is False
