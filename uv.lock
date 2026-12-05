@@ -1094,7 +1094,7 @@ wheels = [
 
 [[package]]
 name = "crackerjack"
-version = "0.96.4"
+version = "0.96.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1161,9 +1161,9 @@ dependencies = [
     { name = "watchdog" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0e/99/79ec037e4bfe370fd22b3afe326a41261eb09ffd165c17dc05f960f05bc0/crackerjack-0.96.4.tar.gz", hash = "sha256:3beb674d86b87dc9c865adaafe62095557aeeffec11135999f3b25ae981e8f55", size = 4503421, upload-time = "2026-12-04T16:22:04.349Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ce/ca/d6f5b4756250788b8c84ac684099f93fbf4c1e417074b429ecdd3b74f757/crackerjack-0.96.5.tar.gz", hash = "sha256:ada9b8f7a1bcea0bddb702f0a50584c1061bdfdfab2dd55d17fada1c78508cef", size = 4504717, upload-time = "2026-12-05T07:33:18.573Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/f3/d6443668417763a21777197e0d395f8a774f0cbd8301a4a62406cc3b3d9b/crackerjack-0.96.4-py3-none-any.whl", hash = "sha256:85d622e3b83add7b9b9e3a6835afcdbfed3d6007fd37734c09b2842c62714a3c", size = 1321601, upload-time = "2026-12-04T16:22:01.927Z" },
+    { url = "https://files.pythonhosted.org/packages/93/dc/b20efe032e4fd08f7507934dc9cd560fc90e8f370fd6bee9204998a47f5b/crackerjack-0.96.5-py3-none-any.whl", hash = "sha256:6772cea0e99c0c256ab5f8999791f505a54b1a5455b0527a1e9802407eacf93e", size = 1322230, upload-time = "2026-12-05T07:33:15.968Z" },
 ]
 
 [[package]]
@@ -3371,7 +3371,7 @@ dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "complexipy", specifier = ">=8.0.1" },
     { name = "coredis", specifier = ">=6.9.0" },
-    { name = "crackerjack", specifier = ">=0.96.4" },
+    { name = "crackerjack", specifier = ">=0.96.5" },
     { name = "creosote", specifier = ">=5.2.0" },
     { name = "detect-secrets", specifier = ">=1.5.0" },
     { name = "ebooklib", specifier = ">=0.20" },
@@ -3403,7 +3403,7 @@ dev = [
 ]
 ecosystem = [
     { name = "akosha", specifier = ">=0.23.1" },
-    { name = "crackerjack", specifier = ">=0.96.4" },
+    { name = "crackerjack", specifier = ">=0.96.5" },
     { name = "session-buddy", specifier = ">=0.38.1" },
 ]
 gpu = []

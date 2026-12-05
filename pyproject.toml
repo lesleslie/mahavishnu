@@ -227,9 +227,9 @@ dev = [
     "refurb>=2.3.1",
     "complexipy>=8.0.1",
     "zensical>=0.0.69",
-    # 0.96.4 is the floor that carries the archive lifecycle gate -- see
+    # 0.96.5 is the floor that carries the archive lifecycle gate -- see
     # the `ecosystem` group for the full rationale.
-    "crackerjack>=0.96.4",
+    "crackerjack>=0.96.5",
     {include-group = "ai"},
     {include-group = "cache"},
     {include-group = "content-ingest"},
@@ -291,7 +291,16 @@ ecosystem = [
     # reference to a TYPE_CHECKING-only name, which is what ``pathlib.Path``
     # was reported as. Below 0.96.4 the gate reports those false positives
     # and cannot find the surface guard at all.
-    "crackerjack>=0.96.4",
+    #
+    # The floor moved to 0.96.5 on 2026-12-05. It adds the
+    # generated-document fix: mdformat now skips a document that says "Do
+    # not edit by hand", which is the sentence this repo's own index
+    # generator writes near the top of the documents it owns. Below
+    # 0.96.5 the gate rewrites docs/plans/PLAN_INDEX.md on every run --
+    # renumbering its ordered lists and padding its tables -- and the
+    # churn has to be discarded by hand each time, because the generator's
+    # output is the canonical one.
+    "crackerjack>=0.96.5",
     # 0.38.0 is the first release carrying ``tasks_link_workflow`` — the
     # only channel that writes ``Task.workflow_id`` — and the shared
     # ``HandoffResult`` envelope whose ``status`` default mahavishnu's
