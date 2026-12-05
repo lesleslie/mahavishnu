@@ -139,6 +139,13 @@ def promote(
     refused: list[tuple[str, str]] = []
     known = {candidate["id"]: candidate for candidate in candidates}
     in_corpus = {record.get("id") for record in corpus}
+    #: The documents the corpus already holds, whatever id they carry.
+    #: The corpus's existing samples carry ULID ids and the harvested
+    #: candidates carry ``source-{hash}`` ids, so the two namespaces
+    #: never match -- but the document is the same thing either way.
+    in_corpus_sources = {
+        (record.get("source") or "").strip().rstrip("/") for record in corpus
+    }
 
     for candidate_id, row in labels.items():
         label = (row.get("label") or "").strip()
@@ -153,6 +160,10 @@ def promote(
             continue
         if candidate_id in in_corpus:
             refused.append((candidate_id, "already in the corpus"))
+            continue
+        source = (known[candidate_id].get("source") or "").strip().rstrip("/")
+        if source and source in in_corpus_sources:
+            refused.append((candidate_id, "the corpus already holds this document"))
             continue
 
         scores, reason = parse_scores(row)

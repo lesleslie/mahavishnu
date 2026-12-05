@@ -203,6 +203,32 @@ class TestARefusedCandidate:
         assert refused
         assert "already" in refused[0][1]
 
+    def test_a_candidate_whose_document_is_already_in_the_corpus_is_refused(self):
+        """The corpus holds each document once, whatever the id says.
+
+        The corpus's existing samples carry ULID ids and the harvested
+        candidates carry ``source-{hash}`` ids, so an id comparison
+        cannot match the two namespaces. The document is the same
+        thing either way, and the pool does carry a document the
+        corpus already holds.
+        """
+        candidates = [_candidate()]
+        labels = {"source-abc123": _labels()}
+        corpus = [
+            {
+                "id": "01JMQT2ABCDEF5F0R8P2BNV4XYZ",
+                "source": "https://example.com/a",
+            }
+        ]
+
+        promoted, refused = PROMOTER.promote(
+            candidates, labels, corpus=corpus, annotator="human:les", now="2026-12-01T00:00:00Z"
+        )
+
+        assert promoted == []
+        assert refused
+        assert "already" in refused[0][1]
+
     def test_a_row_for_an_unknown_candidate_is_refused(self):
         """A label for a candidate that is not there is not promotable."""
         candidates = [_candidate()]

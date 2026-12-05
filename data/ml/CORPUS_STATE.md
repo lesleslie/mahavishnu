@@ -53,6 +53,8 @@ and one deliberate error page.
 | carrying code | 14 |
 | measurable by the technical-precision metric | 6 |
 | with a title | 45 |
+| stored at the 10,000-character limit | 30 |
+| a document the corpus already holds | 1 |
 
 Six of the fourteen code-carrying candidates are measurable, because a
 block is only measurable when a parser exists for the language it
@@ -60,6 +62,29 @@ declares, and the fleet has parsers for Python and Go. The rest carry
 Rust, YAML, SQL, shell or untagged blocks — untagged blocks are left
 alone on purpose, since a block read as the wrong language reports
 errors that are not there.
+
+**Thirty of the forty-five are stored truncated**, and some keep less
+than a tenth of what the page yielded — the Python 3.12 "what's new"
+page keeps 9,919 of 105,751 characters. That limit is the dataset's
+storage economy, not the pipeline's: ingestion chunks a document, it
+does not cut it. So completeness is judged against the **source
+document**, and the stored excerpt is a prefix of it. The corpus's
+existing ten labels were made that way, and they are the precedent:
+"Designing Distributed Systems" is kept at 1% and is labelled
+completeness 4.
+
+`score_completeness` cannot see a cut — it measures topic coverage,
+prerequisites, next steps and examples, and none of those is a
+truncation marker. Labelling completeness against the stored excerpt
+would therefore teach the metric about the dataset's own storage
+limit, which is not what it is for.
+
+One candidate is a document the corpus already holds:
+`martinfowler.com/articles/microservices.html` is both a labelled
+corpus sample and a pool candidate. The two carry different id
+namespaces, so the promotion step refuses it by **source** rather than
+by id — a document the corpus holds stays a document the corpus holds
+once.
 
 **The pool is not the corpus.** A candidate carries no label, and the
 corpus holds labelled samples only. Nothing enters the corpus until a
@@ -151,8 +176,9 @@ python scripts/promote-quality-candidates.py \
 
 The promotion step refuses a row whose aggregate label disagrees with
 the mean of its own dimension scores, a half-filled row, a score
-outside the 1–5 scale, and a candidate already in the corpus — and
-prints each refusal with its reason.
+outside the 1–5 scale, a candidate already in the corpus, and a
+document the corpus already holds under another id — and prints each
+refusal with its reason.
 
 The harvester will not overwrite a labels template that already
 carries an annotator's work. It is the default output of the first
