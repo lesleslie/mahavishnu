@@ -20,11 +20,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Mount
 from starlette.testclient import TestClient
-import pytest
 
 from mahavishnu.mcp import bootstrap
 
@@ -70,7 +70,9 @@ def _mount_paths(app: Starlette) -> list[str]:
 @pytest.mark.req(["REQ-WEBHOOK-001"])
 @pytest.mark.parametrize("a2a_enabled", [False, True])
 async def test_durable_receiver_is_mounted_regardless_of_a2a(
-    a2a_enabled: bool, monkeypatch: pytest.MonkeyPatch
+    a2a_enabled: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    webhook_auth: dict[str, str],
 ) -> None:
     """The durable receiver answers on the HTTP app with A2A off or on.
 
@@ -91,7 +93,9 @@ async def test_durable_receiver_is_mounted_regardless_of_a2a(
     await bootstrap._register_optional_tools(server, set())
 
     app = server.server.http_app()
-    response = TestClient(app).post("/durable-webhooks/webhook", json=_VALID_PAYLOAD)
+    response = TestClient(app).post(
+        "/durable-webhooks/webhook", json=_VALID_PAYLOAD, headers=webhook_auth
+    )
 
     assert response.status_code == 202, response.text
     assert response.json()["status"] in {"accepted", "accepted_in_memory_only"}
@@ -100,6 +104,7 @@ async def test_durable_receiver_is_mounted_regardless_of_a2a(
 @pytest.mark.req(["REQ-WEBHOOK-002"])
 async def test_durable_mount_is_declared_before_the_a2a_catch_all(
     monkeypatch: pytest.MonkeyPatch,
+    webhook_auth: dict[str, str],
 ) -> None:
     """The durable mount precedes the A2A catch-all in the route table.
 
@@ -130,6 +135,7 @@ async def test_durable_mount_is_declared_before_the_a2a_catch_all(
 @pytest.mark.req(["REQ-WEBHOOK-002"])
 async def test_a2a_catch_all_does_not_swallow_the_durable_receiver(
     monkeypatch: pytest.MonkeyPatch,
+    webhook_auth: dict[str, str],
 ) -> None:
     """With A2A enabled, the durable POST still reaches the receiver."""
     from mahavishnu.a2a import server as a2a_server
@@ -145,7 +151,9 @@ async def test_a2a_catch_all_does_not_swallow_the_durable_receiver(
     await bootstrap._register_optional_tools(server, set())
 
     app = server.server.http_app()
-    response = TestClient(app).post("/durable-webhooks/webhook", json=_VALID_PAYLOAD)
+    response = TestClient(app).post(
+        "/durable-webhooks/webhook", json=_VALID_PAYLOAD, headers=webhook_auth
+    )
 
     assert response.status_code == 202, response.text
     assert response.json()["status"] in {"accepted", "accepted_in_memory_only"}

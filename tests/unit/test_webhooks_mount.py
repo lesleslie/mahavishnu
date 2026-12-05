@@ -30,6 +30,7 @@ def parent_app_with_mount() -> FastAPI:
 
 def test_mount_durable_webhooks_reaches_receiver(
     parent_app_with_mount: FastAPI,
+    webhook_auth: dict[str, str],
 ) -> None:
     """POST /durable-webhooks/webhook reaches the receiver's handler."""
     client = TestClient(parent_app_with_mount)
@@ -43,7 +44,9 @@ def test_mount_durable_webhooks_reaches_receiver(
         "metadata": {"hello": "world"},
     }
 
-    response = client.post("/durable-webhooks/webhook", json=payload)
+    response = client.post(
+        "/durable-webhooks/webhook", json=payload, headers=webhook_auth
+    )
 
     assert response.status_code == 202, response.text
     body = response.json()
@@ -57,6 +60,7 @@ def test_mount_durable_webhooks_reaches_receiver(
 
 def test_mount_durable_webhooks_invalid_payload_returns_422(
     parent_app_with_mount: FastAPI,
+    webhook_auth: dict[str, str],
 ) -> None:
     """POST /durable-webhooks/webhook with an invalid payload returns 422."""
     client = TestClient(parent_app_with_mount)
@@ -66,6 +70,7 @@ def test_mount_durable_webhooks_invalid_payload_returns_422(
     response = client.post(
         "/durable-webhooks/webhook",
         json={"source": "openclaw", "received_at": "2026-08-10T12:00:00Z"},
+        headers=webhook_auth,
     )
 
     assert response.status_code == 422

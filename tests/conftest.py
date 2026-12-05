@@ -170,6 +170,33 @@ def _clean_substrate_store():
 
 
 @pytest.fixture
+def webhook_auth(monkeypatch):
+    """Authenticate the durable webhook receiver's route.
+
+    The receiver requires the same bearer credential as every other
+    webhook ingress in the fleet (``AuthDep`` → ``validate_auth``). The
+    credential is *verified*, not merely present, so the auth handler is
+    mocked the way ``tests/unit/test_webhook_router.py`` mocks it.
+
+    Returns the header mapping to send with the request.
+    """
+    from unittest.mock import AsyncMock, MagicMock
+
+    handler = MagicMock()
+    handler.authenticate_request.return_value = {
+        "user": "test-sender",
+        "method": "jwt",
+        "authenticated": True,
+        "scopes": ["write"],
+    }
+    monkeypatch.setattr(
+        "mahavishnu.webhooks.router.get_auth_handler",
+        AsyncMock(return_value=handler),
+    )
+    return {"Authorization": "Bearer test-token"}
+
+
+@pytest.fixture
 def fake_workflow_substrate(monkeypatch):
     """Fake ``_mcp_trigger_workflow`` + ``_mcp_get_workflow_status``.
 

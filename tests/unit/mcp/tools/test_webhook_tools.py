@@ -13,8 +13,8 @@ here is the record the tool reads back.
 
 from __future__ import annotations
 
-import inspect
 from datetime import UTC, datetime
+import inspect
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -76,7 +76,9 @@ async def test_registered_tool_returns_dict_for_known_webhook() -> None:
 
     mcp = FastMCP(name="test-webhook-tools-roundtrip")
     register_webhook_tools(mcp, rbac_manager=_fake_rbac_manager())
-    tool = next(t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool")
+    tool = next(
+        t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool"
+    )
 
     # The leaf requires a JWT-shaped token; pass one so the RBAC gate
     # inside webhook_replay falls through.
@@ -95,7 +97,9 @@ async def test_registered_tool_returns_none_when_record_missing() -> None:
     """End-to-end: when no record exists, the tool returns ``None``."""
     mcp = FastMCP(name="test-webhook-tools-missing")
     register_webhook_tools(mcp, rbac_manager=_fake_rbac_manager())
-    tool = next(t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool")
+    tool = next(
+        t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool"
+    )
 
     result = await tool.fn(
         webhook_id="wh-missing",
@@ -117,7 +121,9 @@ async def test_registered_tool_rejects_without_user_id() -> None:
     """
     mcp = FastMCP(name="test-webhook-tools-auth")
     register_webhook_tools(mcp, rbac_manager=_fake_rbac_manager())
-    tool = next(t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool")
+    tool = next(
+        t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool"
+    )
 
     result = await tool.fn(webhook_id="wh-1", token="a.b.c")
 
@@ -128,11 +134,23 @@ async def test_registered_tool_rejects_without_user_id() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registered_tool_rejects_path_traversal() -> None:
-    """Path-traversal webhook_id is refused by the leaf guard before the store is touched."""
+async def test_registered_tool_rejects_path_traversal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Path-traversal webhook_id is refused by the leaf guard before the store is touched.
+
+    The load-bearing assertion is that the SUBSTRATE was never read,
+    not that the result is None: a missing record also returns None, so
+    asserting the result alone would stay green with the guard deleted.
+    """
+    mock_get = AsyncMock()
+    monkeypatch.setattr(substrate, "get", mock_get)
+
     mcp = FastMCP(name="test-webhook-tools-traversal")
     register_webhook_tools(mcp, rbac_manager=_fake_rbac_manager())
-    tool = next(t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool")
+    tool = next(
+        t for t in await mcp.list_tools() if t.name == "mahavishnu_webhook_replay_tool"
+    )
 
     result = await tool.fn(
         webhook_id="../../etc/passwd",
@@ -142,6 +160,7 @@ async def test_registered_tool_rejects_path_traversal() -> None:
 
     # The leaf returns None when the path-traversal guard rejects the id.
     assert result is None
+    mock_get.assert_not_called()
     assert not kv_store.list_prefix("")
 
 

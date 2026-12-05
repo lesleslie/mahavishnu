@@ -60,19 +60,34 @@ def validate_approval_id(approval_id: str) -> bool:
     return bool(WORKFLOW_ID_PATTERN.match(approval_id))
 
 
+#: The dot-segment rule, under the name the webhook contract uses. Same
+#: set, same reason: the pattern's character class admits ``.`` and
+#: ``..``, and a dot-segment spliced into a key path traverses out of it.
+FORBIDDEN_WEBHOOK_ID_SEGMENTS: frozenset[str] = FORBIDDEN_WORKFLOW_ID_SEGMENTS
+
+
 def validate_webhook_id(webhook_id: str) -> bool:
     """Check ``webhook_id`` against the per-id allowlist pattern.
 
-    Mirrors :func:`validate_workflow_id`. Used at the read path in
-    :func:`mahavishnu.webhooks.replay.webhook_replay` before splicing
-    into ``f"webhook-ingress/{webhook_id}/"``.
+    Mirrors :func:`validate_workflow_id` exactly: the pattern is matched
+    with ``fullmatch`` rather than ``match`` — ``$`` also matches just
+    before a trailing newline, so ``match`` would let ``"evt\\n"``
+    through, and that value is spliced into a key path — and the
+    dot-segments are rejected separately, because the character class
+    admits both.
 
-    The producer side is server-generated (see
-    :mod:`mahavishnu.core.models.persistence`); this guard exists so the
-    consumer side rejects caller-supplied traversal attempts before the
-    value reaches the MCP key path.
+    Used at **both** ends of the durable-webhook contract: the read
+    path in :func:`mahavishnu.webhooks.replay.webhook_replay` and the
+    write path in :func:`mahavishnu.webhooks.receiver.receive_webhook`.
+    The id is caller-supplied on both sides — the producer takes it from
+    the inbound payload, not from a server-generated value — so a guard
+    on one side only would let a caller write a record that the
+    sanctioned reader refuses to read, and would write a key whose
+    shape depends on what the caller typed.
     """
-    return bool(WORKFLOW_ID_PATTERN.match(webhook_id))
+    if webhook_id in FORBIDDEN_WEBHOOK_ID_SEGMENTS:
+        return False
+    return bool(WORKFLOW_ID_PATTERN.fullmatch(webhook_id))
 
 
 # Back-compat aliases preserved so existing call sites keep compiling during

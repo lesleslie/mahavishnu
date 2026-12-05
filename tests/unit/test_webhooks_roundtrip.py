@@ -47,7 +47,10 @@ def _valid_payload(webhook_id: str = "evt-roundtrip") -> dict[str, object]:
 
 
 @pytest.mark.asyncio
-async def test_webhook_round_trip_struct_equality(client: TestClient) -> None:
+async def test_webhook_round_trip_struct_equality(
+    client: TestClient,
+    webhook_auth: dict[str, str],
+) -> None:
     """Producer writes a validated WebhookIngress; consumer reads it back.
 
     asserts:
@@ -58,7 +61,7 @@ async def test_webhook_round_trip_struct_equality(client: TestClient) -> None:
     """
     payload = _valid_payload("evt-roundtrip")
 
-    response = client.post("/webhook", json=payload)
+    response = client.post("/webhook", json=payload, headers=webhook_auth)
     assert response.status_code == 202, response.text
 
     # Producer side: the record landed under the producer's key.
@@ -85,6 +88,7 @@ async def test_webhook_round_trip_struct_equality(client: TestClient) -> None:
 @pytest.mark.asyncio
 async def test_webhook_round_trip_uses_matching_persistence_keys(
     client: TestClient,
+    webhook_auth: dict[str, str],
 ) -> None:
     """Producer write key and consumer read key MUST match (contract).
 
@@ -93,7 +97,7 @@ async def test_webhook_round_trip_uses_matching_persistence_keys(
     """
     payload = _valid_payload("evt-keycheck")
 
-    response = client.post("/webhook", json=payload)
+    response = client.post("/webhook", json=payload, headers=webhook_auth)
     assert response.status_code == 202, response.text
     producer_key = next(iter(kv_store.list_prefix("")))[0]
 
@@ -108,14 +112,15 @@ async def test_webhook_round_trip_uses_matching_persistence_keys(
 @pytest.mark.asyncio
 async def test_webhook_round_trip_with_distinct_ids_isolates_records(
     client: TestClient,
+    webhook_auth: dict[str, str],
 ) -> None:
     """Two distinct webhook IDs produce two distinct substrate keys.
 
     Mirrors the approval-log round-trip's
     ``test_approval_log_round_trip_isolates_per_approval_id`` test.
     """
-    client.post("/webhook", json=_valid_payload("evt-a"))
-    client.post("/webhook", json=_valid_payload("evt-b"))
+    client.post("/webhook", json=_valid_payload("evt-a"), headers=webhook_auth)
+    client.post("/webhook", json=_valid_payload("evt-b"), headers=webhook_auth)
 
     assert {k for k, _ in kv_store.list_prefix("")} == {
         "webhook-ingress/evt-a/",

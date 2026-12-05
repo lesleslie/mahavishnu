@@ -40,7 +40,7 @@ class TestValidateApprovalId:
 
 
 class TestValidateWebhookId:
-    """Same allowlist semantics, mirrored for the webhook read path."""
+    """Same allowlist semantics, mirrored for both ends of the webhook contract."""
 
     def test_valid_uuid_hex_fragment_accepted(self) -> None:
         # Server-generated webhook IDs are uuid hex fragments; the
@@ -61,3 +61,23 @@ class TestValidateWebhookId:
 
     def test_oversized_id_rejected(self) -> None:
         assert validate_webhook_id("a" * 129) is False
+
+    def test_dot_segment_rejected(self) -> None:
+        """``..`` matches the character class, so it needs its own rule.
+
+        The pattern admits ``.`` and ``..``; spliced into a key path a
+        dot-segment traverses out of it. Mirrors
+        :func:`validate_workflow_id`.
+        """
+        assert validate_webhook_id("..") is False
+
+    def test_single_dot_segment_rejected(self) -> None:
+        assert validate_webhook_id(".") is False
+
+    def test_trailing_newline_rejected(self) -> None:
+        """``$`` also matches just before a trailing newline.
+
+        ``re.match`` would let ``"evt\\n"`` through; the id is spliced
+        into a key path, so the match must be a full one.
+        """
+        assert validate_webhook_id("evt-1\n") is False
