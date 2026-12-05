@@ -496,6 +496,54 @@ def labels_template(candidates: list[dict]) -> str:
     return buffer.getvalue()
 
 
+def labels_template_is_filled(path: Path) -> bool:
+    """Whether a labels template already carries an annotator's work.
+
+    The template is written on every harvest, and the annotator fills
+    it in. A template that already carries a label, a score or a note
+    is a labelling pass, so it is left alone — a re-run must not wipe
+    an hour of reading.
+
+    Args:
+        path: The labels template.
+
+    Returns:
+        ``True`` when the template carries work that is not the
+        harvester's own.
+    """
+    if not path.exists():
+        return False
+    try:
+        with path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+    except OSError, csv.Error:
+        return False
+    for row in rows:
+        for column, value in row.items():
+            if column in ("id", "source", None):
+                continue
+            if (value or "").strip():
+                return True
+    return False
+
+
+def write_labels_template(path: Path, content: str) -> bool:
+    """Write the annotator's template, unless it already carries work.
+
+    Args:
+        path: Where the template lives.
+        content: The template to write.
+
+    Returns:
+        ``True`` when the template was written, ``False`` when an
+        annotator's work was found and left alone.
+    """
+    if labels_template_is_filled(path):
+        return False
+    path.write_text(content, encoding="utf-8")
+    return True
+
+
 class Fetcher:
     """Fetches documents, honouring each host's robots.txt.
 
@@ -978,8 +1026,13 @@ def main() -> None:
         args.worksheet.write_text(worksheet(candidates), encoding="utf-8")
         print(f"Wrote the labelling worksheet to {args.worksheet}")
 
-    args.labels.write_text(labels_template(candidates), encoding="utf-8")
-    print(f"Wrote the labels template to {args.labels}")
+    if write_labels_template(args.labels, labels_template(candidates)):
+        print(f"Wrote the labels template to {args.labels}")
+    else:
+        print(
+            f"Kept {args.labels} — it already carries an annotator's labels. "
+            "Pass --labels to write a fresh template elsewhere."
+        )
 
 
 def parse_args() -> argparse.Namespace:

@@ -154,6 +154,14 @@ the mean of its own dimension scores, a half-filled row, a score
 outside the 1–5 scale, and a candidate already in the corpus — and
 prints each refusal with its reason.
 
+The harvester will not overwrite a labels template that already
+carries an annotator's work. It is the default output of the first
+command and the default input of the third, so a re-run would
+otherwise wipe the scoring pass it is meant to refresh the worksheet
+around. A template with a label, a score or a note in it is kept, and
+the harvester says so; pass `--labels` to write a fresh template
+somewhere else.
+
 **Labels need a human annotator.** A machine-drafted label may be added
 for coverage, marked as such, but it must not be mixed into a
 calibration that claims human ground truth.

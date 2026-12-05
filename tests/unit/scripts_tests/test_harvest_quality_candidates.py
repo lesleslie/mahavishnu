@@ -231,6 +231,65 @@ class TestTheLabelsTemplate:
         assert rows[1][2:] == [""] * (len(rows[0]) - 2)
 
 
+class TestTheLabelsTemplateIsNotOverwritten:
+    """A filled template is a labelling pass, not a scratch file.
+
+    The harvester writes the template on every run, and the template is
+    where the annotator's scores live. Refreshing the worksheet must
+    not wipe them.
+    """
+
+    HEADER = "id,source,label,readability,depth,completeness,accuracy,relevance,notes\n"
+
+    def test_a_fresh_template_is_written(self, tmp_path: Path):
+        """Nothing is in the way, so the template is written."""
+        labels = tmp_path / "labels.csv"
+        labels.write_text(
+            self.HEADER + "source-abc,https://example.com/a,,,,,,,\n",
+            encoding="utf-8",
+        )
+
+        written = HARVESTER.write_labels_template(labels, "id,source\n")
+
+        assert written is True
+        assert labels.read_text(encoding="utf-8") == "id,source\n"
+
+    def test_a_template_carrying_labels_is_left_alone(self, tmp_path: Path):
+        """A labelling pass survives a re-run of the harvester."""
+        labels = tmp_path / "labels.csv"
+        original = (
+            self.HEADER + "source-abc,https://example.com/a,good,5,5,5,5,5,work\n"
+        )
+        labels.write_text(original, encoding="utf-8")
+
+        written = HARVESTER.write_labels_template(labels, "id,source\n")
+
+        assert written is False
+        assert labels.read_text(encoding="utf-8") == original
+
+    def test_a_partly_filled_template_is_left_alone(self, tmp_path: Path):
+        """A labelling pass in progress is still a labelling pass."""
+        labels = tmp_path / "labels.csv"
+        original = self.HEADER + "source-abc,https://example.com/a,good,,,,,,,\n"
+        labels.write_text(original, encoding="utf-8")
+
+        written = HARVESTER.write_labels_template(labels, "id,source\n")
+
+        assert written is False
+        assert labels.read_text(encoding="utf-8") == original
+
+    def test_a_note_alone_is_an_annotators_work(self, tmp_path: Path):
+        """The note is the annotator's, even with no scores beside it."""
+        labels = tmp_path / "labels.csv"
+        original = self.HEADER + "source-abc,https://example.com/a,,,,,,,a note\n"
+        labels.write_text(original, encoding="utf-8")
+
+        written = HARVESTER.write_labels_template(labels, "id,source\n")
+
+        assert written is False
+        assert labels.read_text(encoding="utf-8") == original
+
+
 class TestTheWorksheet:
     """The worksheet the human labelling pass reads."""
 
