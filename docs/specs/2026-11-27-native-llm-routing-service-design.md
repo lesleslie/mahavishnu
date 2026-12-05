@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: spec
 date: 2026-11-27
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-05
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -824,7 +824,7 @@ The disposition falls into five shapes:
 | **Bifrost is load-bearing inside a broader document** | 25 | `2026-11-07-mcp-profile-groups-and-shared-llm-egress` (its Bifrost half dies, phases 1–4 live), `2026-11-25-gpt-6-luna-model-id-update-design` (approved — holds the OpenAI fallback policy the native service must own), `2026-11-22-fleet-green-baseline-repair` (test pins are Bifrost-conditioned), `2026-11-01-control-plane-consolidation` (its envelope names the Bifrost egress decision) | Keep `active`, re-point the Bifrost half |
 | **The substantive rebuild work lives here** | 2 | `2026-10-29-bifrost-minimax-anthropic-route` (Anthropic-protocol-on-MiniMax and the alias map), `2026-10-21-bifrost-cli-consolidation` (`status: complete`, `role: superseded`, `last_reviewed: 2026-11-28` — but with REQ-BIFROST-031 outstanding: the `mahavishnu bifrost smoke` command it planned was never built, so its pre-flight criterion is unmet) | **Re-home the requirements into this design before marking historical.** A plan with an unmet requirement is not history. |
 | **Incidental mentions** | 10 | OTel-producer census rows naming `bifrost-http`, running-service lists, illustrative examples | Text refresh only |
-| **Outside the five stores** | — | `CLAUDE.md` (the ecosystem port table lists Bifrost `:8471`), `README.md`, `CHANGELOG.md`, `config/bifrost/README.md` | Update with the rest of Stage 1 |
+| **Outside the five stores** | — | `CLAUDE.md` (the ecosystem port table lists Bifrost `:8471`), `README.md`, `CHANGELOG.md` | Update with the rest of Stage 1. `config/bifrost/README.md` was **deleted** in Stage 1 (commit `60b7ba010`) — its `redis-stack-ctl` section was dead — so there was nothing left to update |
 
 Two carve-outs are worth naming because they would be easy to retire by
 mistake:

@@ -43,6 +43,13 @@ title: "Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1"
 > — is re-homed into
 > `docs/specs/2026-11-27-native-llm-routing-service-design.md`.
 
+> **Config record retired 2026-12-05.** `config/bifrost/README.md` was deleted
+> in commit `60b7ba010` ("refactor(redis): the fleet's Redis runs plain Redis
+> under Homebrew, not a Bifrost-named job") — its `redis-stack-ctl` section
+> was dead, and the rest of `config/bifrost/` goes with the gateway. The
+> source-column anchors below point into that file's last state; read them at
+> `git show 60b7ba010^:config/bifrost/README.md`.
+
 > **TL;DR** — Today (2026-10-20) the Bifrost gateway on this Mac is **paused** because `@maximhq/bifrost`'s native binary is rejected by macOS Gatekeeper (`LC_VERSION_MIN_MACOSX sdk 10.4`, no `LC_BUILD_VERSION`). The cutover plumbing — `scripts/bifrost-ctl`, `scripts/bifrost-toggle-claude-url`, the LaunchAgent plist at `~/Library/LaunchAgents/ai.bifrost.gateway.plist`, and the config template at `config/bifrost/config.template.json` — is in place. Until the upstream `@maximhq/bifrost` ships a build that modern macOS accepts, the *plumbing exists* but the *gateway cannot bind* `127.0.0.1:8471`. Flipping `ANTHROPIC_BASE_URL` is therefore safe in one direction only: **toward Bifrost is a no-op** (the gateway is down, so Claude Code's first API call returns "connection refused" — Claude Code surfaces that to the user rather than silently falling back); the recovery direction back to direct is what we want to keep clean.
 
 ## 1. Outcome
