@@ -18,6 +18,7 @@ whatever the live plans happen to contain today.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from scripts.audit_contract_requirements import (
@@ -336,6 +337,38 @@ class TestBaseline:
         baseline = tmp_path / "baseline.json"
         baseline.write_text(render_json([]), encoding="utf-8")
         assert main(["--plans-root", str(tmp_path), "--baseline", str(baseline)]) == 1
+
+    def test_render_json_matches_the_repo_json_formatter(self, tmp_path: Path) -> None:
+        """The baseline writer's bytes must equal the formatter's bytes.
+
+        The repo's JSON hook writes with ``indent=2, ensure_ascii=False,
+        sort_keys=True``. A baseline written any other way is rewritten by
+        the next hook run, so every regeneration carries the escaping as
+        whole-file noise and the entries that actually changed are buried
+        under it.
+
+        The phase name below carries an em dash deliberately. ``ensure_ascii``
+        is the one option whose disagreement with the formatter shows up
+        only when the text is not pure ASCII, and the second assertion
+        keeps the test from passing vacuously if it ever stops.
+        """
+        block = CONTRACT_BLOCK.replace(
+            "### Phase 1: The first phase",
+            "### Phase 0 — Pre-flight",
+        )
+        _write_plan(tmp_path, "unlinked.md", _plan(block=block))
+        written = render_json(_find_findings(tmp_path))
+        assert "—" in written
+        expected = (
+            json.dumps(
+                json.loads(written),
+                indent=2,
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            + "\n"
+        )
+        assert written == expected
 
     def test_a_missing_baseline_file_suppresses_nothing(self, tmp_path: Path) -> None:
         _write_plan(tmp_path, "unlinked.md", _plan())

@@ -368,7 +368,14 @@ def render_json(findings: list[dict[str, object]]) -> str:
             for finding in findings
         ]
     }
-    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    # These three options are the repo's JSON formatter's options
+    # (crackerjack's format_json writes with indent=2, ensure_ascii=False,
+    # sort_keys=True). The baseline file is checked in and the formatter
+    # rewrites any file it disagrees with, so a writer with different
+    # options turns every regeneration into a whole-file diff: the
+    # em dashes in phase names come back escaped as ``\\u2014``, and the
+    # entries that actually changed are buried under the escaping.
+    return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def _report(
