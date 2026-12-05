@@ -89,8 +89,8 @@ def verify_internal_token(provided: str | None) -> bool:
     decoded as latin-1 -- so any byte above 0x7F arrives here as a
     ``str`` the comparison cannot accept. The two sibling checks
     (``verify_fleet_credential`` and ``resolve_credential``) encode
-    first for the same reason; this one did not, and a request
-    carrying ``Authorization: Bearer caf\\xc3\\xa9`` raised a
+    first for the same reason; this one did not, and a request whose
+    ``Authorization`` header carried a non-ASCII byte raised a
     ``TypeError`` out of the auth middleware, killing the request with
     a transport-level "Internal server error" instead of the denial
     envelope the tool's schema advertises.

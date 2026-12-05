@@ -111,6 +111,18 @@ if [ -f "scripts/regenerate_execution_index.py" ]; then
     fi
     "$EI_PYTHON" -I scripts/regenerate_execution_index.py --check || exit 1
 fi
+# The plan index is a SECOND generated index over the same corpus, and it
+# had the same exposure with even less protection: nothing on the merge
+# path called its --check, and no test asserted it. It drifted the moment
+# a corpus document was added, and only a human running the check by hand
+# noticed. The same gate, for the same reason.
+if [ -f "scripts/regenerate_plan_index.py" ]; then
+    PI_PYTHON=python3
+    if [ -x ".venv/bin/python" ]; then
+        PI_PYTHON=".venv/bin/python"
+    fi
+    "$PI_PYTHON" -I scripts/regenerate_plan_index.py --check || exit 1
+fi
 """
 
 MAHAVISHNU_HEADER = "# Managed by mahavishnu index install-hooks"

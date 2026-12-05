@@ -124,6 +124,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/audit-inventory/2026-12-05-execution-index-review.md`](../../docs/audit-inventory/2026-12-05-execution-index-review.md) | 2026-12-05 | `complete` | `canonical` | `audit` | `execution-index` | Execution Index review — 2026-12-05 |
 | [`docs/audit-inventory/2026-11-29-execution-index-audit.md`](../../docs/audit-inventory/2026-11-29-execution-index-audit.md) | 2026-11-29 | `complete` | `canonical` | `audit` | `execution-index` | Execution Index audit — 2026-11-29 |
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | `complete` | `canonical` | `audit` | `doc-contradiction-audit` | Documentation contradiction and drift audit — 2026-11-28 |
 
@@ -322,13 +323,13 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `active` | `implementation` |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-05 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-01-corpus-candidate-harvest.md`](2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Gather The Documents; Let A Human Label Them |
 | [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
 | [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
 | [`docs/plans/2026-12-01-least-loaded-inflight-selector.md`](2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `active` | `implementation` |  | `pool-routing` | Least-Loaded Selects On Load, Not Size |
 | [`docs/plans/2026-12-01-relevance-copular-density.md`](2026-12-01-relevance-copular-density.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Relevance Measures Assertions, Not Glossary Phrasing |
 | [`docs/plans/2026-12-01-technical-precision-metric.md`](2026-12-01-technical-precision-metric.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Technical Precision — The Mechanical Half Of Accuracy |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-01 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  | `content-ingestion` | Content Quality RELEVANCE Metric |
 | [`docs/plans/2026-11-30-execution-index-consumable-surface.md`](2026-11-30-execution-index-consumable-surface.md) | 2026-11-30 | `complete` | `implementation` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `active` | `implementation` |  | `pool-routing` | Size-Aware Pool Selector |
@@ -492,7 +493,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 | Path | Date | Title |
 |---|---|---|
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-01 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-05 | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
 | [`docs/followups/README.md`](../../docs/followups/README.md) | 2026-07-16 | `docs/followups/` index |
@@ -501,12 +502,13 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 | [`docs/specs/event-envelope-spec.md`](../../docs/specs/event-envelope-spec.md) | 2026-04-06 | Event Envelope Specification |
 | [`docs/specs/prometheus-metrics-inventory.md`](../../docs/specs/prometheus-metrics-inventory.md) | 2026-04-06 | Prometheus Metrics Inventory |
 
-### `audit` (4 entries)
+### `audit` (5 entries)
 
 Reports on past work (e.g., plan-audit documents). The audit itself is not a work item.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/audit-inventory/2026-12-05-execution-index-review.md`](../../docs/audit-inventory/2026-12-05-execution-index-review.md) | 2026-12-05 | Execution Index review — 2026-12-05 |
 | [`docs/audit-inventory/2026-11-29-execution-index-audit.md`](../../docs/audit-inventory/2026-11-29-execution-index-audit.md) | 2026-11-29 | Execution Index audit — 2026-11-29 |
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
@@ -617,10 +619,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 80 | 4 | 2 | 27 | **117** |
+| `canonical` | 4 | 80 | 4 | 2 | 28 | **118** |
 | `implementation` | 7 | 24 | 6 | 6 | 37 | **80** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **104** | **11** | **8** | **126** | **260** |
+| **Total** | **11** | **104** | **11** | **8** | **127** | **261** |

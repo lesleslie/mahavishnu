@@ -82,7 +82,7 @@ defects are of three kinds:
 | 26 | The fleet view is machine-dependent in ways the rendered document does not disclose: a plan's block status and confidence flip with which sibling repositories are cloned; the `local:<path>` plan-id fallback is not repo-scoped, so two repositories' plans at the same relative path collide and one is silently dropped | **minor** | **open** |
 | 27 | The trusted root was derived from the **imported module's** location, and `python -m` puts the current directory first on `sys.path` — so on the SessionEnd-hook and CLI paths the candidate's own package won the import, the "trusted generator" became the candidate's own script, and the divergence guard compared the tree with itself | **critical** | **fixed** — the trusted root is resolved from the tree under judgement, not from the import |
 | 28 | The check judges the **pre-rebase** tree; the tree that lands is the post-rebase one. A rebase can graft in corpus documents the check never saw | **major** | **open** — the check would have to run again after the rebase |
-| 29 | `PLAN_INDEX.md` is a second generated index with a `--check` mode that nothing on the merge path calls and no test asserts — the same defect class, second instance. It is current today only by the accident that the same work that produced the documents also regenerated it | **major** | **open** |
+| 29 | `PLAN_INDEX.md` is a second generated index with a `--check` mode that nothing on the merge path calls and no test asserts — the same defect class, second instance. It drifted the moment this review's own record was added, and only a manual check noticed | **major** | **fixed** — the same pre-commit gate now covers it |
 | 30 | The corpus walk reads the git **index**, not HEAD, so the check judges a tree that includes staged-but-uncommitted documents — and therefore may never land | **minor** | **open** |
 | 31 | `plan_id` is derived from the clone's origin remote URL, a fourth machine-dependence axis the previous audit's #9 closure did not name. Nothing reaches the rendered bytes today, but that is a property of the present corpus rather than a guarantee | **minor** | **open** |
 
@@ -210,7 +210,8 @@ and the shape of those documents is the operator's to set.
 
 ## Verification
 
-- `scripts/regenerate_execution_index.py --check` exits 0
+- `scripts/regenerate_execution_index.py --check` and
+  `scripts/regenerate_plan_index.py --check` both exit 0
 - `tests/unit/plan_execution_index/` plus the CI gate test: 369 passed,
   0 failed
 - `tests/unit/test_mcp_internal_auth.py`: the new non-ASCII guard
