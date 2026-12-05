@@ -30,6 +30,7 @@ requirements:
     implementation_repo: session-buddy
   - id: REQ-FLEETHOOK-007
     title: "No banner hook can block session startup"
+    implementation_repo: mahavishnu, session-buddy
 ---
 
 # Fleet SessionStart Status Banners — Implementation Plan
