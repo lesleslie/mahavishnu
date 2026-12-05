@@ -261,3 +261,45 @@ class TestTheDatasetChecks:
         assert samples
         assert HARNESS.flag_label_mismatches(samples) == []
         assert HARNESS.flag_missing_justification(samples) == []
+
+
+class TestTheAgreementIsSplitByAnnotatorKind:
+    """The corpus holds labels from more than one kind of annotator.
+
+    A human read and a machine-drafted label are not the same
+    evidence, so an agreement figure that blends them is a figure
+    about neither.
+    """
+
+    def test_a_named_annotator_is_split_at_the_colon(self):
+        """``human:les`` and ``synthetic:claude`` name two kinds."""
+        assert HARNESS.annotator_kind({"annotator": "human:les"}) == "human"
+
+    def test_a_record_with_no_annotator_is_unattributed(self):
+        """An unlabelled record belongs to no kind of annotator."""
+        assert HARNESS.annotator_kind({}) == "unattributed"
+
+    def test_each_kind_of_annotator_gets_its_own_agreement(self, capsys):
+        """The report names the kind each figure belongs to."""
+        samples = [
+            {**_sample(), "id": "human-1", "annotator": "human:les"},
+            {**_sample(), "id": "synthetic-1", "annotator": "synthetic:claude"},
+        ]
+
+        HARNESS.run_automated_scoring(samples)
+
+        output = capsys.readouterr().out
+        assert "human (n=1)" in output
+        assert "synthetic (n=1)" in output
+
+    def test_the_combined_figure_is_marked_as_mixed(self, capsys):
+        """The figure over every label says what it mixes."""
+        samples = [
+            {**_sample(), "id": "human-1", "annotator": "human:les"},
+            {**_sample(), "id": "synthetic-1", "annotator": "synthetic:claude"},
+        ]
+
+        HARNESS.run_automated_scoring(samples)
+
+        output = capsys.readouterr().out
+        assert "mixed" in output

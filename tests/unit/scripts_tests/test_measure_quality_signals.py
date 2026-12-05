@@ -60,3 +60,141 @@ class TestTheDefaultCorpus:
     def test_it_exists(self):
         """A default that points at nothing measures nothing."""
         assert HARNESS.DEFAULT_CORPUS.exists()
+
+
+#: A paragraph that asserts things about its nouns, so the metrics the
+#: harness measures have something to measure.
+DENSE_TEXT = (
+    "The cache provides a key for every rendered page. The lookup "
+    "returns a stored entry when the map holds one. The eviction "
+    "policy drops the oldest entry once the map exceeds its capacity "
+    "limit. The route request carries an estimate of the task "
+    "duration, and the selector uses that estimate to choose a pool."
+)
+
+
+def _labelled(annotator: str, scores: dict[str, int]) -> dict:
+    """A labelled sample shaped like the corpus's own."""
+    return {
+        "id": f"sample-{annotator}",
+        "annotator": annotator,
+        "content": DENSE_TEXT,
+        "scores": scores,
+    }
+
+
+class TestTheAnnotatorKind:
+    """The corpus holds labels from more than one kind of annotator.
+
+    A correlation measured across two kinds is a number about neither,
+    so the annotator behind a label has to be readable from the label
+    itself.
+    """
+
+    def test_a_named_annotator_is_split_at_the_colon(self):
+        """``human:les`` and ``synthetic:claude`` name two kinds."""
+        assert HARNESS.annotator_kind({"annotator": "human:les"}) == "human"
+
+    def test_a_bare_annotator_is_its_own_kind(self):
+        """``human`` names a kind with nobody behind it."""
+        assert HARNESS.annotator_kind({"annotator": "synthetic"}) == "synthetic"
+
+    def test_a_record_with_no_annotator_is_unattributed(self):
+        """An unlabelled record belongs to no kind of annotator."""
+        assert HARNESS.annotator_kind({}) == "unattributed"
+
+
+class TestTheCorrelationIsMeasuredPerKind:
+    """A figure that blends two kinds of annotator is a figure about neither."""
+
+    def test_samples_are_grouped_by_the_kind_of_annotator(self):
+        """Two kinds in the corpus means two groups."""
+        samples = [
+            _labelled("human:les", {"readability": 5}),
+            _labelled("synthetic:claude", {"readability": 2}),
+            _labelled("human:les", {"readability": 4}),
+        ]
+
+        groups = HARNESS.group_by_annotator_kind(samples)
+
+        assert set(groups) == {"human", "synthetic"}
+        assert len(groups["human"]) == 2
+        assert len(groups["synthetic"]) == 1
+
+    def test_the_human_figure_uses_only_the_human_samples(self):
+        """The human correlation is not moved by the synthetic labels."""
+        samples = [
+            _labelled("human:les", {"readability": 5}),
+            _labelled("human:les", {"readability": 3}),
+            _labelled("synthetic:claude", {"readability": 1}),
+        ]
+
+        groups = HARNESS.group_by_annotator_kind(samples)
+        auto, human = HARNESS.collect_series(groups["human"])
+
+        assert len(human["readability"]) == 2
+        assert len(auto["readability"]) == 2
+
+
+class TestAMissingLabelIsNotAZero:
+    """A dimension nobody labelled is unmeasured, not badly measured."""
+
+    def test_an_unlabelled_dimension_is_left_out_of_the_series(self):
+        """Scoring it zero would drag the correlation down for nothing."""
+        samples = [_labelled("human:les", {"readability": 5})]
+
+        _auto, human = HARNESS.collect_series(samples)
+
+        assert human["readability"] == [5.0]
+        assert human["depth"] == []
+
+    def test_the_two_series_stay_paired(self):
+        """Pearson pairs its inputs, so they must be the same length."""
+        samples = [_labelled("human:les", {"readability": 5})]
+
+        auto, human = HARNESS.collect_series(samples)
+
+        for dimension in HARNESS.DIMENSIONS:
+            assert len(auto[dimension]) == len(human[dimension])
+
+    def test_the_corpus_carries_no_unlabelled_sample(self):
+        """Every sample in the shipped corpus has all five dimensions."""
+        samples = HARNESS.load_samples(CORPUS_PATH)[0]
+
+        assert samples
+        assert all(
+            sample.get("scores", {}).get(dimension) is not None
+            for sample in samples
+            for dimension in HARNESS.DIMENSIONS
+        )
+
+
+class TestTheCommittedCorpusNamesItsAnnotators:
+    """The corpus holds labels from more than one kind of annotator."""
+
+    def test_every_sample_names_its_annotator(self):
+        """An unnamed annotator belongs to no column of the report."""
+        samples = HARNESS.load_samples(CORPUS_PATH)[0]
+
+        assert samples
+        assert all(sample.get("annotator") for sample in samples)
+
+    def test_the_corpus_holds_more_than_one_kind(self):
+        """One kind would mean the split has nothing to split."""
+        samples = HARNESS.load_samples(CORPUS_PATH)[0]
+
+        kinds = {HARNESS.annotator_kind(sample) for sample in samples}
+
+        assert len(kinds) > 1
+
+    def test_the_human_samples_are_kept_separate(self):
+        """A machine-drafted label is never filed as a human one."""
+        samples = HARNESS.load_samples(CORPUS_PATH)[0]
+
+        for sample in samples:
+            kind = HARNESS.annotator_kind(sample)
+            raw = str(sample.get("annotator", ""))
+            if kind == "human":
+                assert raw.startswith("human")
+            else:
+                assert not raw.startswith("human")

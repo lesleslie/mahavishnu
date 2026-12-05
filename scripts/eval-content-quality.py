@@ -461,12 +461,38 @@ def print_report(samples: list[dict], stats: dict) -> None:
 # ---------------------------------------------------------------------------
 
 
+def annotator_kind(record: dict) -> str:
+    """The kind of annotator behind a record's label.
+
+    The corpus holds labels from more than one kind of annotator -- a
+    human read, a machine-drafted label -- and the two are not the same
+    evidence. The annotator field names the annotator ("human",
+    "human:les", "synthetic:claude"); the kind is the part before the
+    colon, because the name after it says who, not how.
+
+    Args:
+        record: One corpus sample.
+
+    Returns:
+        The kind of annotator, or ``"unattributed"`` for a record that
+        names none.
+    """
+    raw = str(record.get("annotator") or "").strip()
+    if not raw:
+        return "unattributed"
+    return raw.split(":", 1)[0].strip() or "unattributed"
+
+
 def run_automated_scoring(samples: list[dict]) -> None:
-    """Run automated scoring on all samples and compare to human labels.
+    """Run automated scoring on all samples and compare to their labels.
 
     Uses ContentQualityScorer from mahavishnu.ingesters.quality_scorer —
     the same scorer the ingestion path runs, so the harness measures what
     the product measures. Accuracy is not measured: nothing produces it.
+
+    The agreement is reported per kind of annotator, because a figure
+    that blends a human read with a machine-drafted label is a figure
+    about neither.
 
     Args:
         samples: Validated sample list.
@@ -494,13 +520,12 @@ def run_automated_scoring(samples: list[dict]) -> None:
     header = (
         f"  {'ID':<26} "
         + " ".join(f"{d[:3].upper():>4}" for d in DIMENSIONS)
-        + f"  {'Pred':<10} {'Human':<10}"
+        + f"  {'Pred':<10} {'Label':<10} {'annotator':<12}"
     )
     print(header)
     print("  " + "-" * len(header.lstrip()))
 
-    agreement = 0
-    total = 0
+    agreements: dict[str, list[int]] = {}
 
     for sample in samples:
         sid = sample.get("id", "?")[:24]
@@ -508,21 +533,34 @@ def run_automated_scoring(samples: list[dict]) -> None:
         auto_scores = automated_scores(sample, scorer)
         pred_label = predicted_label(auto_scores)
 
-        human_label = sample.get("label", "?")
-        if pred_label == human_label:
-            agreement += 1
-        total += 1
+        label = sample.get("label", "?")
+        kind = annotator_kind(sample)
+        counted = agreements.setdefault(kind, [0, 0])
+        if pred_label == label:
+            counted[0] += 1
+        counted[1] += 1
 
         dim_str = " ".join(
             f"{value:>4}" if value is not None else f"{'-':>4}"
             for value in (auto_scores[dim] for dim in DIMENSIONS)
         )
-        match = "✓" if pred_label == human_label else "✗"
-        print(f"  {sid:<26} {dim_str}  {pred_label:<10} {human_label:<10} {match}")
+        match = "✓" if pred_label == label else "✗"
+        print(f"  {sid:<26} {dim_str}  {pred_label:<10} {label:<10} {kind:<12} {match}")
 
     print()
-    if total > 0:
-        print(f"  Agreement: {agreement}/{total} ({100 * agreement / total:.0f}%)")
+    print("  Agreement with the label, by the kind of annotator behind it:")
+    print()
+    for kind in sorted(agreements):
+        hits, total = agreements[kind]
+        share = f"{100 * hits / total:.0f}%" if total else "0%"
+        print(f"  {kind} (n={total}): {hits}/{total} ({share})")
+    hits = sum(counted[0] for counted in agreements.values())
+    total = sum(counted[1] for counted in agreements.values())
+    kinds = ", ".join(sorted(agreements))
+    share = f"{100 * hits / total:.0f}%" if total else "0%"
+    print(
+        f"  every label together (n={total}, mixed: {kinds}): {hits}/{total} ({share})"
+    )
     print()
 
 
