@@ -52,9 +52,22 @@ yes — two entry points are registered and both answer:
 
 ## Integration point
 
-The ranking is a *read*, so it mutates nothing. What it updates is
-`docs/plans/EXECUTION_INDEX.md` — the tracked document is a rendering of
-the same call, which is why the document and the tool cannot drift.
+The ranking is a *read*, so it mutates nothing. **Neither entry point
+writes the tracked document.** `docs/plans/EXECUTION_INDEX.md` is
+written by the generator — `scripts/regenerate_execution_index.py` —
+and kept current by a freshness check that runs on every commit. The
+two surfaces above only answer.
+
+They share the ranking *call*, which is why they agree: one
+implementation, three callers — the generator, the tool, the CLI. What
+that does **not** make true is that the document cannot drift from the
+tool. The document is a rendering of the corpus at one moment, and the
+corpus grows under it: on 2026-12-05 the tracked index named 134 corpus
+documents where the corpus held 137, and two open plans were missing
+from it. The check runs on every commit rather than on the merge path
+alone because the merge path did not cover the commits that landed
+directly — and the document stayed stale on `main` until it was
+caught.
 
 The payload's `corpus` block is the state that matters: `available`,
 `root` and `reason` travel with every answer, so an empty ranking and
@@ -112,13 +125,20 @@ carries the same value — `Bearer ${MAHAVISHNU_FLEET_CREDENTIAL}`, an
 environment reference rather than a literal — and stays on the
 machine.
 
-**Verified over the wire on 2026-12-03**, against the restarted server
-(PID 68897, health 200, 181 tools served): a plan-index call with no
-credential answers `AUTH_CREDENTIAL_REQUIRED`; the same call with the
-credential answers `status: ok` with three ranked rows and
-`corpus.available: true`; and `discover_tools` — which needs no
-credential — still answers without one, so the requirement has no blast
-radius beyond the plan-index surfaces.
+**Verified over the wire on 2026-12-03**, against a restarted server
+whose health check answered 200: a plan-index call with no credential
+was refused; the same call with the credential answered `status: ok`
+with three ranked rows and `corpus.available: true`; and
+`discover_tools` — which needs no credential — still answered without
+one, so the requirement has no blast radius beyond the plan-index
+surfaces.
+
+**The refusal code moved on 2026-12-05.** The identity channel is now
+verified, so a request that presents no credential is refused with
+`AUTH_IDENTITY_UNVERIFIED` — the identity could not be verified — and
+never reaches the fleet-credential check that answers
+`AUTH_CREDENTIAL_REQUIRED`. The observation above is dated, so it
+records what the server answered that day.
 
 **Still open:** a Claude Code restart is needed for the fleet's MCP
 client to pick up the local-scope entry and start sending the header.

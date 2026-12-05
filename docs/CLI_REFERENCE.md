@@ -370,14 +370,23 @@ mahavishnu plan vitals
 # The advisory ranking
 mahavishnu plan execution [--limit <n>] [--bundle <id>] [--needs <text>] \
     [--status <s>] [--json | --markdown]
+
+# The operator escape hatch
+mahavishnu plan purge <plan_id>
 ```
 
 `plan execution` is advisory: it dispatches nothing. It says what to do
 next, what blocks it, and what capability the work needs. `--json` emits
 the same payload the MCP tool returns. The corpus root is resolved with
-`MAHAVISHNU_PROJECT_ROOT` when set, and otherwise from the working
-directory — the same resolution the MCP tool uses, so the terminal and
-the agent read the same corpus.
+`MAHAVISHNU_PROJECT_ROOT` when set, then from the checkout the package
+was installed from, and only then from the working directory — the same
+resolution the MCP tool uses, so the terminal and the agent read the
+same corpus.
+
+`plan purge` is an operator escape hatch for explicit MCP-record
+deletion. **It is a placeholder**: it prints "not yet implemented" and
+exits 2, until the broader decommission story ships. It is listed here
+because it is a registered subcommand, not because it works.
 
 ## Repositories (data layer)
 

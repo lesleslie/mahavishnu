@@ -203,6 +203,12 @@ across 16 plans, plus 20 label-drifted across 5, with
 `2026-11-23-oneiric-adapter-naming-convention.md` and
 `2026-10-12-mcp-common-test-backfill.md` joining the 16.
 
+*These counts are as of 2026-11-29, the day the phase was scoped. The
+corpus has grown since — the live census is 109 findings — so the
+numbers here describe the work this phase was planned against, not the
+work that is left. A plan whose scope was measured on one day has to say
+which day.*
+
 **Tasks:** work plan by plan, starting with the largest concentrations:
 `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` (6),
 `2026-10-30-task-workflow-backlink.md` (5),
@@ -251,7 +257,8 @@ belongs for now.
 
 - [ ] `docs/plans/<plan>.md` — one canonical `- **Fulfils**: REQ-...`
   bullet per unlinked contract block, and a rename to that form per
-  label-drifted one: 83 blocks across 19 plans (Phase 2)
+  label-drifted one: 83 blocks across 19 plans (Phase 2, as of
+  2026-11-29)
 - [ ] `docs/plans/<plan>.md` — one `- **Fulfils**: n/a` bullet with a
   rationale per exempt contract block: 45 blocks across 4 plans
   (Phase 3)

@@ -219,6 +219,7 @@ the authoritative declaration `scripts/audit_requirements.py` reads.
 | REQ-EXECIDX-011 | The MCP tool is registered, authorized and e2e-covered |
 | REQ-EXECIDX-012 | The CLI command mirrors the MCP tool |
 | REQ-EXECIDX-013 | The tracked document and the callable result agree |
+| REQ-EXECIDX-014 | The plan-index surfaces are not reachable by name alone |
 
 ## 5. Implementation Phases
 
@@ -1266,8 +1267,10 @@ was resolved by regenerating rather than by merging.
 a feature-tracking commit, an ingest-quality commit, and a new plan —
 each adding to the corpus. The landing was therefore prepared against
 `main`'s final tip rather than by rebasing the branch again, and the
-tracked index was regenerated in the merged tree. The ranking now carries
-**45 rows over 132 corpus documents**.
+tracked index was regenerated in the merged tree. **The live counts are
+in `docs/plans/EXECUTION_INDEX.md`** — as of 2026-12-05, 49 ranked plans
+over 137 corpus documents. A count written here is a count that rots:
+the corpus grows under it, and nothing in this plan keeps it in step.
 
 ### The landing
 
@@ -1295,16 +1298,19 @@ trusted tree's generator then equals the candidate's.
 `python scripts/regenerate_execution_index.py --check` exits 0, and
 `mahavishnu_plan_execution` is mounted by the server bootstrap.
 
-**Verified on `main` after the landing**: both index `--check` gates exit
-0; the eight gates of the validation matrix pass; the CLI answers
-`Ranked plans: 3 (of 45 in the corpus)`; and the tool payload carries
-`surface`, `needs` and `confidence: 1.0`.
+**Verified on `main` after the landing** (2026-12-01): both index `--check`
+gates exit 0; the eight gates of the validation matrix pass; the CLI
+answers a ranked view with a corpus count beside it; and the tool
+payload carries `surface`, `needs` and `confidence: 1.0`. The corpus
+count in that answer was 45 rows over 132 documents; the live counts
+are in `docs/plans/EXECUTION_INDEX.md`.
 
 **The running MCP server serves the tool** after a restart: the launchd
-job was restarted on 2026-12-01, and the live server advertises **181**
-tools — the new one among them. Its auth gate is fail-closed, so it
-answers only for a principal carrying `read_plan_index`. The CLI entry
-point has no such gate.
+job was restarted on 2026-12-01, and the server advertised **181**
+tools — the new one among them — against the fleet's **180** on
+2026-12-05. Its auth gate is fail-closed, so it answers only for a
+principal carrying `read_plan_index`. The CLI entry point has no such
+gate.
 
 ### The plan-index surfaces are not reachable by name alone
 
@@ -1359,13 +1365,20 @@ so a caller can tell "you may not" from "you did not prove it".
 they now present the credential, and the generic decorator contract is
 pinned against a permission that has no credential requirement.
 
-**Verified over the wire on 2026-12-03**, against the restarted server
-(PID 68897, health 200, 181 tools served): a plan-index call with no
-credential answers `AUTH_CREDENTIAL_REQUIRED`; the same call with the
-credential answers `status: ok` with three ranked rows and
-`corpus.available: true`; and `discover_tools` — which needs no
-credential — still answers without one, so the requirement has no blast
-radius beyond the plan-index surfaces.
+**Verified over the wire on 2026-12-03**, against a restarted server
+whose health check answered 200: a plan-index call with no credential
+was refused; the same call with the credential answered `status: ok`
+with three ranked rows and `corpus.available: true`; and
+`discover_tools` — which needs no credential — still answered without
+one, so the requirement has no blast radius beyond the plan-index
+surfaces.
+
+**The refusal code moved on 2026-12-05.** The identity channel is now
+verified, so a request that presents no credential is refused with
+`AUTH_IDENTITY_UNVERIFIED` — the identity could not be verified — and
+never reaches the fleet-credential check that answers
+`AUTH_CREDENTIAL_REQUIRED`. The observation above is dated, so it
+records what the server answered that day.
 
 The credential is installed in `~/.config/secrets.env` (server) and
 `~/.zshenv` (fleet), the same 43-character value in both. The
@@ -1385,8 +1398,9 @@ without the header and the plan-index surfaces refuse.
    `dispatch-to-pool` is `role: superseded` and `cloud-worker-decision` is
    `role: decision`. The corpus therefore moved 33 → 37 rows, and this
    plan's own document took it to 38 while it was still `active`; the
-   final count is **38**, because this plan moved to `complete` in Task 6
-   (deviation 5) and a closed plan is not open work.
+   count at the landing was **38**, because this plan moved to
+   `complete` in Task 6 (deviation 5) and a closed plan is not open work.
+   The live count is in `docs/plans/EXECUTION_INDEX.md`.
 2. **The API grew a `None` root and a public `unavailable_result`.** The
    tool has to answer "there is no corpus here" without walking, and the
    CLI has to answer it too — so the unavailable state is one

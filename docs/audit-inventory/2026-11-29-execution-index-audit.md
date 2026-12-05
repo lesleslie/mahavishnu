@@ -342,7 +342,12 @@ kinds — `unlinked`, `exempt`, `label-drift`, `missing-field` — with the
 does not silently retire its linkage debt, and vice versa. Both families fail
 the gate.
 
-**The corrected census** (162 blocks, was 120):
+**The corrected census** (162 blocks, was 120) — *as of 2026-11-29*:
+
+> These numbers are what this audit found on the day it ran. The corpus
+> has grown since: the live census is 109 findings. The numbers below
+> are the audit's record, not the current state, and are left as they
+> were found rather than restated to look current.
 
 | bucket | blocks | plans |
 |---|---|---|
