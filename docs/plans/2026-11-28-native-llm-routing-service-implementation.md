@@ -1163,6 +1163,7 @@ behind it.
   satisfies it with no protection waived. `cluster-enabled yes` also had to
   go: the preserved RDB carried no cluster slot state, so a fresh
   `nodes.conf` would have left every key in an unserved slot.
+
 - `appendonly no`. With `appendonly yes` Redis does not read `dump.rdb` at
   all (`src/server.c`: the RDB branch is only reached when
   `aof_state != AOF_ON`), which is how a restored RDB gets silently ignored
