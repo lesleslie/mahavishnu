@@ -75,7 +75,6 @@ documentation is accurate: no document in it has "multiple factual
 errors, outdated information presented as current". The band exists in
 the rubric and nothing lands in it.
 
-
 ## The candidate pool — 2026-12-01
 
 Forty-five candidates are gathered and waiting for labels, in
@@ -215,7 +214,6 @@ dimension has ever had, and they are judgements rather than
 measurements: they say a document's claims are right, not that a
 scorer can tell.
 
-
 ## Adding a sample
 
 1. Read the rubric first — `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.
@@ -292,7 +290,6 @@ machine-drafted labels were added with `--annotator "synthetic:claude"`,
 and both measurement harnesses report the human and the machine
 figures separately so that no figure in this file can be read as the
 agreement between the scorer and a human.
-
 
 ## The gap to close
 
