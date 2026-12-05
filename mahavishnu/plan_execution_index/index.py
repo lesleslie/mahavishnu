@@ -35,12 +35,11 @@ from typing import TYPE_CHECKING
 
 from mahavishnu.plan_execution_index.bundles import detect_bundles
 from mahavishnu.plan_execution_index.dependencies import (
-    BlockerState,
     BlockerTarget,
     build_dependency_graph,
     resolve_blocker,
 )
-from mahavishnu.plan_execution_index.ranking import confidence_for, rank_plans
+from mahavishnu.plan_execution_index.ranking import rank_plans
 from mahavishnu.plan_execution_index.scope import normalize_status
 from mahavishnu.plan_execution_index.surfaces import recommend_requirement
 
@@ -63,11 +62,19 @@ class ExecutionIndex:
 
     ``generated_at`` is a date (``YYYY-MM-DD``), not a timestamp. It is
     the document's date stamp, not part of any recommendation.
+
+    ``all_plans`` is every plan the corpus ranked, whether or not a
+    filter kept it. The renderer resolves a row's cross-references
+    against it, so a filtered view names the plans its rows point at
+    instead of publishing a bare id the reader cannot act on. It is
+    empty for the whole corpus, where ``plans`` already is the whole
+    set.
     """
 
     generated_at: str
     plans: tuple[PlanRecommendation, ...]
     bundles: tuple[Bundle, ...]
+    all_plans: tuple[PlanRecommendation, ...] = ()
 
 
 def build_index(
@@ -114,20 +121,11 @@ def build_index(
         )
         for plan_id, resolutions_for_plan in resolutions.items()
     }
-    pending_counts = {
-        plan_id: sum(
-            1
-            for resolution in resolutions_for_plan
-            if resolution.state is BlockerState.PENDING
-        )
-        for plan_id, resolutions_for_plan in resolutions.items()
-    }
     plans = tuple(
         _attach_requirement(
             recommendation,
             by_id.get(recommendation.plan_id),
             blocker_signals.get(recommendation.plan_id, ()),
-            pending_counts.get(recommendation.plan_id, 0),
         )
         for recommendation in ranked
     )
@@ -160,7 +158,6 @@ def _attach_requirement(
     recommendation: PlanRecommendation,
     fact: PlanFacts | None,
     blocker_signals: tuple[str, ...] = (),
-    pending_blockers: int = 0,
 ) -> PlanRecommendation:
     """Give the recommendation its requirement, and record what that cost.
 
@@ -176,12 +173,16 @@ def _attach_requirement(
     skill -- because the reader is the only one who knows what is
     available.
 
-    The confidence is recomputed here, with its one gate: the blocker
-    gate. The ranker applied the blocker gate alone, because it has no
-    requirement; the index builder is the layer that states the
-    requirement, so it is the layer that recomputes the confidence. The
-    drop is never silent: it is written into the signals, and the
-    rendered Confidence cell says why in words.
+    The confidence is **not** recomputed here. The ranker owns it: it
+    counts the plan's pending blockers, de-duplicated by plan id, and
+    halves the confidence once per unmet precondition. This layer used
+    to recompute it from a raw count of PENDING resolutions -- a
+    different number, because a plan naming the same prerequisite twice
+    produces two resolutions carrying one plan id. The row then
+    published the confidence of a plan waiting on two prerequisites
+    beside a reason naming one, which is the contradiction the ranker's
+    own docstring forbids: "A row must not say 'no pending blockers' in
+    one column and '1 pending blocker' in the next."
 
     The blocker signals ride along for the same reason. A blocker that
     has shipped and a blocker that no longer exists both leave the plan
@@ -201,7 +202,5 @@ def _attach_requirement(
         recommendation,
         execution_surface=requirement.surface.value,
         needs=requirement.needs,
-        confidence=confidence_for(pending_blockers=pending_blockers),
-        pending_blockers=pending_blockers,
         signals=tuple(sorted(signals)),
     )

@@ -94,7 +94,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
 - **Signals** — the facts behind the row, in the vocabulary the index computes them in.
 
-The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A *pending blocker* is a plan that exists and has not shipped — it blocks.
+The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A document from the feature-tracking store carries that store's own status, which is mapped onto this vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is scored in the `high` band. A *pending blocker* is a plan that exists and has not shipped — it blocks.
 
 The **Bundles** table has a Confidence column too, and it means something else: it is the confidence of the *shared signal* that formed the bundle — `0.90` for a declared `related_plans` link, `0.80` for a shared `blocks_on` target, `0.70` for a shared implementation repo. It is not a probability and it is not comparable with the plan confidence above.
 """.strip()
@@ -177,7 +177,7 @@ def render_view_markdown(
     lines.append("")
     lines.extend(_legend())
     lines.append("")
-    lines.extend(_ranked_plans(index))
+    lines.extend(_ranked_plans(index, filtered=True))
     lines.append("")
     lines.extend(_bundles(index))
     lines.append("")
@@ -254,16 +254,42 @@ def _legend() -> list[str]:
     return _LEGEND.splitlines()
 
 
-def _ranked_plans(index: ExecutionIndex) -> list[str]:
-    """One row per ranked plan."""
+def _resolvable(index: ExecutionIndex) -> tuple[PlanRecommendation, ...]:
+    """The plans a cross-reference may resolve against.
+
+    A filtered view still points at plans the filter dropped -- a row
+    says what it blocks, and what it blocks may be outside the filter.
+    Resolving against the filtered rows alone leaves the reader holding
+    a bare id for anything the filter excluded, which is the one thing
+    the Signals column must never do.
+
+    The fallback to ``plans`` keeps the unfiltered render working
+    unchanged: there the two sets are the same set.
+    """
+    return index.all_plans or index.plans
+
+
+def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]:
+    """One row per ranked plan.
+
+    ``filtered`` says whether this is a view of a filter's selection or
+    the whole corpus. The difference matters when the table is empty:
+    "no open plans are in scope" is a statement about the corpus, and
+    in a filtered view it would be a false one -- the corpus ranked 49
+    plans and the filter kept none of them. A reader who filtered by a
+    status that does not exist would be told the fleet has no open work.
+    """
     lines = [
         "## Ranked plans",
         "",
     ]
     if not index.plans:
-        lines.append("No open plans are in scope.")
+        if filtered:
+            lines.append("No plans match this filter.")
+        else:
+            lines.append("No open plans are in scope.")
         return lines
-    by_id = {plan.plan_id: plan for plan in index.plans}
+    by_id = {plan.plan_id: plan for plan in _resolvable(index)}
     lines.append(
         "| Order | Plan | Status | Surface | Needs | Bundle | Score | Confidence | Reason "
         "| Signals |"
@@ -340,7 +366,7 @@ def _bundles(index: ExecutionIndex) -> list[str]:
         return lines
     lines.append("| Bundle | Plans | Purpose | Confidence | Shared reasons |")
     lines.append("|---|---|---|---|---|")
-    titles = {plan.plan_id: plan for plan in index.plans}
+    titles = {plan.plan_id: plan for plan in _resolvable(index)}
     for bundle in index.bundles:
         members = ", ".join(
             _link(titles[plan_id].title, titles[plan_id].path)

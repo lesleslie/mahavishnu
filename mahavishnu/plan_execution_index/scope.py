@@ -173,6 +173,23 @@ FEATURE_TRACKING_MAP: Final[dict[str, str]] = {
     "deferred": "draft",
 }
 
+#: The note the scope disclosure carries when the feature-tracking store
+#: is in scope. The store has its own status axis, and the ranked table
+#: prints a document's *own* status, so a reader meets values the scope
+#: line does not list -- and cannot apply the legend's priority rule to
+#: those rows without knowing the mapping. The mapping is what makes
+#: the Score's band readable for them.
+_FEATURE_STATUS_NOTE: Final[str] = (
+    "the feature-tracking store carries its own statuses, mapped onto the "
+    "plan lifecycle before the score is read ("
+    + ", ".join(
+        f"`{raw}` as `{mapped}`"
+        for raw, mapped in sorted(FEATURE_TRACKING_MAP.items())
+        if mapped in OPEN_STATUSES
+    )
+    + "); the Status column shows the document's own status"
+)
+
 # The unfilled template placeholder: a status that was never chosen.
 UNRESOLVED_STATUS_MARKERS: Final[frozenset[str]] = frozenset({"<built|wired|adopted>"})
 
@@ -406,6 +423,8 @@ def scope_summary_lines(
         ),
         f"- Corpus documents: {summary.total}",
     ]
+    if "feature-tracking" in corpus_dirs:
+        lines.append(f"- Status vocabulary: {_FEATURE_STATUS_NOTE}")
     if summary.by_reason:
         breakdown = ", ".join(
             f"{REASON_LABELS[reason]}: {count}" for reason, count in summary.by_reason

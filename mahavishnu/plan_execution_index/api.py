@@ -45,7 +45,7 @@ from mahavishnu.plan_execution_index.scope import (
 from mahavishnu.plan_index.cron_core import discover_records_with_state
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from mahavishnu.plan_execution_index.bundles import Bundle
     from mahavishnu.plan_execution_index.facts import PlanFacts
@@ -103,11 +103,19 @@ class ExecutionIndexResult:
         that renders it gets the tracked document's own text, restricted
         to the rows the filter kept -- and the bundles that still have a
         member among them.
+
+        ``all_plans`` carries the whole ranked set alongside it. The
+        renderer resolves a row's ``blocks:``/``blocked_by:`` signals
+        against that set, so a filtered view still names the plans its
+        rows point at; resolving against the filtered rows instead
+        leaves the reader holding a bare id for anything the filter
+        dropped.
         """
         return ExecutionIndex(
             generated_at=self.index.generated_at,
             plans=self.ranked,
             bundles=self.bundles,
+            all_plans=self.index.plans,
         )
 
 
@@ -372,13 +380,39 @@ def execution_payload(result: ExecutionIndexResult) -> dict[str, Any]:
     read" as success -- so the status says it, and the corpus state says
     why.
     """
+    by_id = {plan.plan_id: plan for plan in result.index.plans}
     return {
         "corpus": asdict(result.corpus),
         "summary": asdict(result.summary),
         "ranked": [asdict(row) for row in result.ranked],
-        "bundles": [asdict(bundle) for bundle in result.bundles],
+        "bundles": [_bundle_payload(bundle, by_id) for bundle in result.bundles],
         "status": "ok" if result.corpus.available else "degraded",
     }
+
+
+def _bundle_payload(
+    bundle: Bundle, by_id: Mapping[str, PlanRecommendation]
+) -> dict[str, Any]:
+    """One bundle, with its membership in a form the caller can act on.
+
+    ``bundle.plans`` is a list of plan ids, and a plan id is an opaque
+    hash: a caller that receives one cannot report what the bundle
+    contains, and cannot find the plan it names. The members therefore
+    travel with the title and the path they resolve to.
+
+    A member the corpus did not rank -- one the scope excluded -- is
+    carried with its id alone, because there is no title to give it.
+    """
+    members: list[dict[str, str]] = []
+    for plan_id in bundle.plans:
+        plan = by_id.get(plan_id)
+        if plan is None:
+            members.append({"plan_id": plan_id})
+            continue
+        members.append({"plan_id": plan_id, "title": plan.title, "path": plan.path})
+    payload = asdict(bundle)
+    payload["members"] = members
+    return payload
 
 
 def unavailable_result(

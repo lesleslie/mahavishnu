@@ -18,6 +18,7 @@ title: "Execution Index — Advisory ranking for open plans"
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
 - Corpus documents: 137
+- Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the score is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 88 (closed status: 79, kind out of scope: 6, role out of scope: 3)
 - Needs evidence: 0
 - Ranked plans: 49
@@ -36,7 +37,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
 - **Signals** — the facts behind the row, in the vocabulary the index computes them in.
 
-The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A *pending blocker* is a plan that exists and has not shipped — it blocks.
+The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A document from the feature-tracking store carries that store's own status, which is mapped onto this vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is scored in the `high` band. A *pending blocker* is a plan that exists and has not shipped — it blocks.
 
 The **Bundles** table has a Confidence column too, and it means something else: it is the confidence of the *shared signal* that formed the bundle — `0.90` for a declared `related_plans` link, `0.80` for a shared `blocks_on` target, `0.70` for a shared implementation repo. It is not a probability and it is not comparable with the plan confidence above.
 
