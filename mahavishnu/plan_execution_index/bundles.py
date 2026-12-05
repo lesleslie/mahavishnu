@@ -5,14 +5,14 @@ they share something verified. The claim is only as strong as its
 evidence, so this module records *why* each bundle exists, and the
 provenance of each reason.
 
-**Only verified signals bundle.** A plan's prose may name a file it
-hopes to touch, or a symbol it intends to add. Two plans naming the same
-file is not evidence that they belong together -- it is two people
-pointing at the same neighbourhood. Those are the *advisory* facts
-(``named_files``, ``named_symbols``), and they may lower confidence or
-raise a "needs evidence" flag, but they may never create a bundle.
-Every signal this module uses comes from the frontmatter, which is the
-plan's own declaration.
+**Only verified signals bundle.** Every signal this module uses comes
+from the frontmatter, which is the plan's own declaration. The corpus's
+facts are its frontmatter and nothing else: a plan's prose is not read
+at all, so two plans cannot bundle because they named the same file in
+a paragraph. That is the right default -- a path written in a plan body
+may be aspirational, moved, or deleted -- and it is also the cheapest:
+reading every in-scope plan's body to scrape it produced facts that
+nothing read.
 
 The signals, and their confidence contributions:
 

@@ -99,11 +99,7 @@ def _facts(records: list[dict[str, object]]) -> list:
     for payload in records:
         if is_in_scope(payload) is not ScopeDecision.INCLUDE:
             continue
-        body = ""
-        path = REPO_ROOT / str(payload.get("path", ""))
-        if path.is_file():
-            body = path.read_text(encoding="utf-8", errors="replace")
-        facts.append(facts_from_record(payload, body, repo="mahavishnu"))
+        facts.append(facts_from_record(payload, repo="mahavishnu"))
     return facts
 
 

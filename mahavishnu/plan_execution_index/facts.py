@@ -10,27 +10,26 @@ what each of them may be used for:
   never drive a hard gate; it may only lower confidence or raise a
   "needs evidence" flag.
 
-This module turns a store record plus the document body into one
-:class:`PlanFacts` value. Every field but ``named_files`` and
-``named_symbols`` is verified and comes from the record. Those two are
-advisory: they are computed here, at index-build time, and are never
-persisted to the store -- they are cheap to recompute and must not bloat
-a live store.
+Every fact this module carries is **verified**: it comes from the plan's
+own record. The advisory class is the vocabulary, not the corpus -- the
+prose-scraped facts that once filled it were computed on every build,
+read by nothing, and cost a read of every in-scope plan's body to
+produce. They are gone; the corpus's facts are its frontmatter.
 
-The extractors read the plan's inline code spans, which is how plan prose
-writes a path or a symbol. They are conservative on purpose: a candidate
-must look like the thing it claims to be, because a wrong advisory fact
-is worse than a missing one.
+**One field is not a fact about the document.** ``updated_at_ms`` is the
+moment the walk ran, so it arrives here as ``scanned_at_ms`` -- under the
+name that says what it is. Nothing may read it as a property of the plan,
+and nothing may rank on it: the score is the plan's status class and its
+blocker count.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-import re
 from typing import TYPE_CHECKING, Final, cast
 
-from mahavishnu.plan_execution_index.scope import DEFAULT_KIND
+from mahavishnu.plan_execution_index.scope import CORPUS_DIR_NAMES, DEFAULT_KIND
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -40,8 +39,6 @@ if TYPE_CHECKING:
 __all__ = [
     "PlanFacts",
     "Provenance",
-    "advisory_paths",
-    "advisory_symbols",
     "facts_from_record",
 ]
 
@@ -63,10 +60,7 @@ class Provenance(StrEnum):
 class PlanFacts:
     """One plan's facts, each of them verified or advisory.
 
-    Every field but ``named_files`` and ``named_symbols`` is **verified**:
-    it comes from the plan's own record. Those two are **advisory**: they
-    are scraped from the plan's prose, so they may only lower confidence
-    or raise a "needs evidence" flag -- never drive a hard gate.
+    Every field is **verified**: it comes from the plan's own record.
 
     Every field carries a default, so a caller can build a partial
     record; :func:`facts_from_record` is the constructor that fills one
@@ -77,6 +71,10 @@ class PlanFacts:
     carries. The manifest name is the corpus's namespace: it is how a
     ``blocks_on`` or ``related_plans`` target spells a sibling repo's
     plan. See :func:`facts_from_record` for why the two differ.
+
+    ``scanned_at_ms`` is the moment the corpus walk ran, not a property
+    of the plan. It is named for what it is so that no consumer can
+    mistake it for one.
     """
 
     plan_id: str = ""
@@ -88,91 +86,24 @@ class PlanFacts:
     kind: str = DEFAULT_KIND
     topic: str = ""
     last_reviewed: str = ""
-    updated_at_ms: int = 0
+    scanned_at_ms: int = 0
     requirements: tuple[RequirementDict, ...] = ()
     related_plans: tuple[str, ...] = ()
     blocks_on: tuple[str, ...] = ()
-    named_files: tuple[str, ...] = ()
-    named_symbols: tuple[str, ...] = ()
     store: str = ""
-
-
-# The file suffixes a repo-relative path may end with.
-_PATH_SUFFIXES: Final[tuple[str, ...]] = (
-    ".py",
-    ".toml",
-    ".yaml",
-    ".yml",
-    ".json",
-    ".md",
-    ".sh",
-    ".ini",
-    ".cfg",
-    ".txt",
-)
-
-# Inline code spans: how plan prose writes a path or a symbol.
-_CODE_SPAN_RE: Final[re.Pattern[str]] = re.compile(r"`([^`\n]+)`")
-
-# A dotted name: ``a.b``, ``mahavishnu.core.app.create_app``.
-_DOTTED_NAME_RE: Final[re.Pattern[str]] = re.compile(
-    r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+"
-)
-
-
-def advisory_paths(body: str) -> tuple[str, ...]:
-    """The repo-relative paths the plan's prose names.
-
-    A candidate must be an inline code span that looks like a path
-    inside this repository: it carries a directory separator and ends
-    with a recognised file suffix. A bare word such as ``README`` is not
-    a path, and neither is a URL, an absolute path, or a span that holds
-    a whole command.
-
-    The result is sorted and de-duplicated: the same body always yields
-    the same tuple.
-    """
-    found: set[str] = set()
-    for span in _CODE_SPAN_RE.findall(body):
-        candidate = span.strip()
-        if _is_repo_relative_path(candidate):
-            found.add(candidate)
-    return tuple(sorted(found))
-
-
-def advisory_symbols(body: str) -> tuple[str, ...]:
-    """The dotted names the plan's prose names.
-
-    A symbol is a dotted name -- ``Config.validate`` -- so a bare
-    ``create_app`` is not one. A file name is not a symbol either: it is
-    dotted, but it names a file.
-
-    The result is sorted and de-duplicated: the same body always yields
-    the same tuple.
-    """
-    found: set[str] = set()
-    for span in _CODE_SPAN_RE.findall(body):
-        for candidate in _DOTTED_NAME_RE.findall(span):
-            if _is_symbol(candidate):
-                found.add(candidate)
-    return tuple(sorted(found))
 
 
 def facts_from_record(
     record: Mapping[str, object],
-    body: str,
     *,
     repo: str | None = None,
 ) -> PlanFacts:
-    """Build one plan's facts from its store record and its body.
+    """Build one plan's facts from its store record.
 
     ``record`` is the shape the plan index store hands out (a
     ``PlanRecordDict``). It is read leniently, so a missing key is never
     an error: an absent requirement list is no requirements, an absent
     timestamp is ``0``, an absent ``kind`` is a plan.
-
-    The advisory fields are scraped from ``body`` and are never read from
-    the record -- they are computed here and never persisted.
 
     ``repo`` names the repository in the **ecosystem manifest's**
     vocabulary, and overrides the record's own ``repo`` field. The two
@@ -202,12 +133,10 @@ def facts_from_record(
         kind=_as_str(record.get("kind")) or DEFAULT_KIND,
         topic=_as_str(record.get("topic")),
         last_reviewed=_as_str(record.get("last_reviewed")),
-        updated_at_ms=_as_int(record.get("updated_at_ms")),
+        scanned_at_ms=_as_int(record.get("updated_at_ms")),
         requirements=_as_requirements(record.get("requirements")),
         related_plans=_as_str_tuple(record.get("related_plans")),
         blocks_on=_as_str_tuple(record.get("blocks_on")),
-        named_files=advisory_paths(body),
-        named_symbols=advisory_symbols(body),
         store=_store_of(_as_str(record.get("path"))),
     )
 
@@ -216,10 +145,12 @@ def facts_from_record(
 #: The path decides the store, because the path is what the corpus
 #: walked: a document under ``docs/feature-tracking/`` is a feature
 #: record however it is typed.
-_STORE_DIRECTORIES: Final[tuple[tuple[str, str], ...]] = (
-    ("docs/feature-tracking/", "feature-tracking"),
-    ("docs/plans/", "plans"),
-    ("docs/specs/", "specs"),
+#:
+#: Derived from the scope table's corpus directories, so the corpus is
+#: declared once: a store list that can drift from the walk is a store
+#: list that lies, and the scope table says exactly that about itself.
+_STORE_DIRECTORIES: Final[tuple[tuple[str, str], ...]] = tuple(
+    (f"docs/{name}/", name) for name in CORPUS_DIR_NAMES
 )
 
 
@@ -234,30 +165,6 @@ def _store_of(path: str) -> str:
         if path.startswith(prefix):
             return store
     return ""
-
-
-def _is_repo_relative_path(text: str) -> bool:
-    """Whether the text names a file inside the repository."""
-    if "/" not in text:
-        return False
-    if "://" in text:
-        # A URL, not a path inside the repository.
-        return False
-    if text.startswith(("/", "~")):
-        # Absolute, or outside the repository.
-        return False
-    if any(character.isspace() for character in text):
-        # A path is one token; a span with spaces is a command or a phrase.
-        return False
-    return text.endswith(_PATH_SUFFIXES)
-
-
-def _is_symbol(text: str) -> bool:
-    """Whether the text names a dotted symbol rather than a file."""
-    if not _DOTTED_NAME_RE.fullmatch(text):
-        return False
-    # A file name is dotted too; it names a file, not a symbol.
-    return not text.endswith(_PATH_SUFFIXES)
 
 
 def _as_str(value: object, default: str = "") -> str:

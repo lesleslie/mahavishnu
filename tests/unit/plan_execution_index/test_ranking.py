@@ -48,7 +48,7 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
 
 def _facts(plan_id: str, **overrides: Any) -> PlanFacts:
     """One plan's facts, built from the record the store hands out."""
-    return facts_from_record(_record(plan_id, **overrides), "")
+    return facts_from_record(_record(plan_id, **overrides))
 
 
 class TestDerivePriority:

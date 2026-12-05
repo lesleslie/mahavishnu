@@ -31,6 +31,13 @@ otherwise be wrong:
 - **The corpus carries the repository roots.** The resolver needs the
   disk to tell a dangling reference from a superseded plan, and a
   corpus without roots cannot answer.
+- **A name in ``implementation_repo`` is not always a repository.** A
+  plan may carry a *description* there on purpose, so the coordination
+  count is over the names the **ecosystem manifest** knows. The
+  manifest is tracked, so the answer is the same on every machine --
+  and it is read from the tree being rendered, so a checkout that
+  carries it renders the same document as the checkout it was copied
+  from.
 - **The document discloses what it left out.** The counts come from the
   scope layer's own derived numbers, never from a number typed in here.
 
@@ -109,6 +116,11 @@ def _render(
         result.index,
         scope_summary=result.summary,
         corpus_dirs=result.corpus_dirs,
+        # A view over one repository is the same on every machine that
+        # has that repository. A view over several reads whichever
+        # siblings are cloned, so a plan's blocker status and confidence
+        # depend on the machine -- which the document has to say.
+        machine_dependent=len(repo_roots) > 1,
     )
     return (
         document,

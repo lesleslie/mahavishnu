@@ -48,12 +48,10 @@ def _facts(
         role="implementation",
         topic="t",
         last_reviewed="2026-11-23",
-        updated_at_ms=0,
+        scanned_at_ms=0,
         requirements=(),
         related_plans=(),
         blocks_on=blocks_on,
-        named_files=(),
-        named_symbols=(),
     )
 
 

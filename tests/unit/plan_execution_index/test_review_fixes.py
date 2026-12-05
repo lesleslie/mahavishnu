@@ -15,11 +15,11 @@ from mahavishnu.plan_execution_index.bundles import Bundle
 from mahavishnu.plan_execution_index.dependencies import corpus_from_records
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
+from mahavishnu.plan_execution_index.ranking import PlanRecommendation, RankBasis
 from mahavishnu.plan_execution_index.render import (
     render_markdown,
     render_view_markdown,
 )
-from mahavishnu.plan_execution_index.ranking import PlanRecommendation, RankBasis
 from mahavishnu.plan_execution_index.scope import (
     CORPUS_DIR_NAMES,
     ScopeSummary,
@@ -154,7 +154,7 @@ class TestTheBundleTableNamesEveryMember:
 
 
 class TestAnEmptyFilterIsNotAnEmptyCorpus:
-    """"No open plans are in scope" is a statement about the corpus.
+    """ "No open plans are in scope" is a statement about the corpus.
 
     In a filtered view it was a false one: the corpus ranked 49 plans
     and the filter kept none of them, and the reader was told the
@@ -238,9 +238,7 @@ class TestOneDefinitionOfAPendingBlocker:
     the ranker's own docstring forbids.
     """
 
-    def _index_with_a_repeated_prerequisite(
-        self, tmp_path: Path
-    ) -> ExecutionIndex:
+    def _index_with_a_repeated_prerequisite(self, tmp_path: Path) -> ExecutionIndex:
         (tmp_path / "docs" / "plans").mkdir(parents=True, exist_ok=True)
         records = [
             _record("p1", blocks_on=["docs/plans/p2.md", "docs/plans/p2.md"]),
@@ -250,7 +248,7 @@ class TestOneDefinitionOfAPendingBlocker:
             {REPO: records},
             roots={REPO: tmp_path},
         )
-        facts = [facts_from_record(record, "") for record in records]
+        facts = [facts_from_record(record) for record in records]
         return build_index(facts, corpus=corpus)
 
     def test_the_count_and_the_confidence_agree_with_the_reason(

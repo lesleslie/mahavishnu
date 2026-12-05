@@ -27,20 +27,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-import tomllib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import yaml
+
+from mahavishnu.plan_index.identity import canonical_repo_name as _canonical_repo_name
+from mahavishnu.plan_index.identity import package_name
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 __all__ = [
+    "MANIFEST_RELATIVE_PATH",
     "RepoRoot",
     "canonical_repo_name",
     "discover_repo_roots",
+    "manifest_repo_names",
     "package_name",
 ]
+
+#: The ecosystem manifest inside a repository, relative to its root.
+#: The manifest is tracked, so the names it carries are the same on
+#: every machine that has the repository -- which is what makes a count
+#: derived from it a fact rather than an observation.
+MANIFEST_RELATIVE_PATH: Final[str] = "settings/ecosystem.yaml"
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,39 +149,41 @@ def _repo_root(entry: object, manifest: Path) -> RepoRoot | None:
     return RepoRoot(name=name, path=path)
 
 
-def package_name(repo_root: Path) -> str | None:
-    """The repository's name from its ``pyproject.toml``, if it has one.
+def manifest_repo_names(repo_root: Path) -> frozenset[str] | None:
+    """The repository names the ecosystem manifest names, if it has one.
 
-    ``None`` means the file is absent, unreadable, malformed, or carries
-    no ``[project] name`` -- which is different from a repository whose
-    name disagrees with the manifest's.
+    The manifest is tracked, so the set of names it carries is the same
+    on every machine that has the repository. That matters because a
+    plan's ``implementation_repo`` may name something that is **not** a
+    repository: a plan can carry a description in that field, deliberately,
+    because naming the real repository would publish a name the plan
+    exists to withhold. A name in the manifest is a repository; a name
+    that is not is a description, and it names no repository that has
+    to coordinate with anything.
+
+    ``None`` means the repository carries no manifest, or the manifest
+    cannot be read -- so the fleet's repository names are **unknown**.
+    That is different from an empty set: unknown names must not make a
+    plan look like it needs no coordination at all.
     """
-    try:
-        data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    except OSError, tomllib.TOMLDecodeError:
+    entries = _manifest_entries(repo_root / MANIFEST_RELATIVE_PATH)
+    if entries is None:
         return None
-    project = data.get("project")
-    if not isinstance(project, dict):
-        return None
-    name = project.get("name")
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-    return None
+    names: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        if isinstance(name, str) and name.strip():
+            names.add(name.strip())
+    return frozenset(names)
 
 
 def canonical_repo_name(repo_root: Path) -> str:
     """The repository's canonical name, independent of the checkout's directory.
 
-    The bundle ids, the blocker resolution and the rendered reasons are
-    all keyed by repository name, and the name is written into the
-    document. So a name taken from the *directory* would make the
-    tracked index depend on where it was generated: a worktree, or a
-    clone under any other name, would render a different document, and
-    ``--check`` would report staleness that no corpus change caused.
-
-    ``pyproject.toml`` carries the name in tracked metadata, and it
-    matches the ecosystem manifest's name for every repository in the
-    fleet. The directory name is the fallback for a checkout with no
-    ``pyproject.toml``.
+    Re-exported from :mod:`mahavishnu.plan_index.identity`, which owns
+    the implementation: the plan index needs the same answer to scope a
+    plan id, and one repository has one name.
     """
-    return package_name(repo_root) or repo_root.name
+    return _canonical_repo_name(repo_root)

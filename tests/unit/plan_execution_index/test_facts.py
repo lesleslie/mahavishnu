@@ -10,17 +10,8 @@ from mahavishnu import plan_execution_index
 from mahavishnu.plan_execution_index.facts import (
     PlanFacts,
     Provenance,
-    advisory_paths,
-    advisory_symbols,
     facts_from_record,
 )
-
-_BODY = """
-# Some Plan
-
-Touches `mahavishnu/core/app.py` and `mahavishnu/core/config.py`.
-Calls `mahavishnu.core.app.create_app` and `Config.validate`.
-"""
 
 
 def _record(**overrides: Any) -> dict[str, Any]:
@@ -46,17 +37,12 @@ def _record(**overrides: Any) -> dict[str, Any]:
 
 class TestFactsFromRecord:
     def test_verified_facts_come_from_the_record(self) -> None:
-        facts = facts_from_record(_record(), _BODY)
+        facts = facts_from_record(_record())
         assert facts.plan_id == "c" * 32
         assert facts.status == "active"
         assert facts.blocks_on == ("docs/plans/y.md",)
         assert facts.related_plans == ("docs/plans/z.md",)
         assert facts.requirements[0]["implementation_repo"] == "akosha"
-
-    def test_advisory_facts_are_scraped_from_the_body(self) -> None:
-        facts = facts_from_record(_record(), _BODY)
-        assert "mahavishnu/core/app.py" in facts.named_files
-        assert "mahavishnu/core/config.py" in facts.named_files
 
     # req: REQ-PLANEXEC-004 — Every fact declares its provenance as verified or advisory
     def test_provenance_has_exactly_two_members(self) -> None:
@@ -65,49 +51,65 @@ class TestFactsFromRecord:
     def test_missing_requirements_is_not_an_error(self) -> None:
         record = _record()
         del record["requirements"]
-        facts = facts_from_record(record, "")
+        facts = facts_from_record(record)
         assert facts.requirements == ()
-        assert facts.named_files == ()
 
     def test_missing_related_plans_is_not_an_error(self) -> None:
         record = _record()
         del record["related_plans"]
-        assert facts_from_record(record, "").related_plans == ()
+        assert facts_from_record(record).related_plans == ()
 
     def test_missing_blocks_on_is_not_an_error(self) -> None:
         record = _record()
         del record["blocks_on"]
-        assert facts_from_record(record, "").blocks_on == ()
+        assert facts_from_record(record).blocks_on == ()
 
     def test_missing_updated_at_ms_is_zero(self) -> None:
         record = _record()
         del record["updated_at_ms"]
-        assert facts_from_record(record, "").updated_at_ms == 0
+        assert facts_from_record(record).scanned_at_ms == 0
 
     def test_missing_kind_is_a_plan(self) -> None:
         """An omitted kind means a plan -- the schema's default."""
         record = _record()
         assert "kind" not in record
-        assert facts_from_record(record, "").kind == "plan"
+        assert facts_from_record(record).kind == "plan"
 
     def test_a_declared_kind_is_carried(self) -> None:
-        facts = facts_from_record(_record(kind="spec"), "")
+        facts = facts_from_record(_record(kind="spec"))
         assert facts.kind == "spec"
 
     def test_a_non_list_requirement_is_an_empty_tuple(self) -> None:
-        facts = facts_from_record(_record(requirements="not-a-list"), "")
+        facts = facts_from_record(_record(requirements="not-a-list"))
         assert facts.requirements == ()
 
-    def test_the_same_record_and_body_give_the_same_facts(self) -> None:
-        first = facts_from_record(_record(), _BODY)
-        second = facts_from_record(_record(), _BODY)
+    def test_the_same_record_gives_the_same_facts(self) -> None:
+        first = facts_from_record(_record())
+        second = facts_from_record(_record())
         assert first == second
+
+
+class TestTheScanTimestamp:
+    """The timestamp is when the walk ran, not a property of the plan.
+
+    It used to arrive as ``updated_at_ms``, which reads like a fact
+    about the document. It is carried as ``scanned_at_ms`` instead, so
+    no consumer can mistake the moment the corpus was read for the
+    moment the plan was written.
+    """
+
+    def test_the_record_timestamp_is_carried_as_the_scan_time(self) -> None:
+        facts = facts_from_record(_record(updated_at_ms=1700000000000))
+        assert facts.scanned_at_ms == 1700000000000
+
+    def test_the_facts_carry_no_field_named_after_an_update(self) -> None:
+        assert not hasattr(PlanFacts(), "updated_at_ms")
 
 
 class TestPlanFacts:
     def test_plan_facts_is_frozen(self) -> None:
         """A frozen record cannot be edited in place."""
-        facts = facts_from_record(_record(), _BODY)
+        facts = facts_from_record(_record())
         # The name is indirect on purpose: a literal assignment is a type
         # error, and this test wants the runtime refusal.
         field = "status"
@@ -115,7 +117,7 @@ class TestPlanFacts:
             setattr(facts, field, "shipped")
 
     def test_plan_facts_is_slotted(self) -> None:
-        facts = facts_from_record(_record(), _BODY)
+        facts = facts_from_record(_record())
         assert not hasattr(facts, "__dict__")
 
 
@@ -129,36 +131,35 @@ class TestTheStore:
     """
 
     def test_a_feature_tracking_path_is_the_feature_store(self) -> None:
-        facts = facts_from_record(_record(path="docs/feature-tracking/x.md"), "")
+        facts = facts_from_record(_record(path="docs/feature-tracking/x.md"))
         assert facts.store == "feature-tracking"
 
     def test_a_plans_path_is_the_plans_store(self) -> None:
-        facts = facts_from_record(_record(path="docs/plans/x.md"), "")
+        facts = facts_from_record(_record(path="docs/plans/x.md"))
         assert facts.store == "plans"
 
     def test_a_specs_path_is_the_specs_store(self) -> None:
-        facts = facts_from_record(_record(path="docs/specs/x.md"), "")
+        facts = facts_from_record(_record(path="docs/specs/x.md"))
         assert facts.store == "specs"
 
     def test_a_path_in_no_known_store_names_no_store(self) -> None:
-        facts = facts_from_record(_record(path="docs/adr/x.md"), "")
+        facts = facts_from_record(_record(path="docs/adr/x.md"))
         assert facts.store == ""
 
     def test_a_record_with_no_path_names_no_store(self) -> None:
         record = _record()
         del record["path"]
-        assert facts_from_record(record, "").store == ""
+        assert facts_from_record(record).store == ""
 
     def test_a_bare_filename_is_not_a_store(self) -> None:
         """The store is a directory, not the document's name."""
-        facts = facts_from_record(_record(path="x.md"), "")
+        facts = facts_from_record(_record(path="x.md"))
         assert facts.store == ""
 
     def test_the_store_is_verified_not_advisory(self) -> None:
         """It comes from the record's own path, never from the prose."""
         facts = facts_from_record(
             _record(path="docs/feature-tracking/x.md"),
-            "See `docs/plans/other.md` for the plan this grew out of.",
         )
         assert facts.store == "feature-tracking"
 
@@ -178,13 +179,12 @@ class TestRepoNamespace:
     """
 
     def test_the_record_repo_is_kept_when_no_name_is_given(self) -> None:
-        facts = facts_from_record(_record(repo="https://github.com/lesleslie/x"), "")
+        facts = facts_from_record(_record(repo="https://github.com/lesleslie/x"))
         assert facts.repo == "https://github.com/lesleslie/x"
 
     def test_an_explicit_repo_name_overrides_the_record(self) -> None:
         facts = facts_from_record(
             _record(repo="https://github.com/lesleslie/mahavishnu"),
-            "",
             repo="mahavishnu",
         )
         assert facts.repo == "mahavishnu"
@@ -196,49 +196,9 @@ class TestRepoNamespace:
         is ``<manifest-name>/<path>``, so a resolver given anything else
         looks in a namespace that holds nothing.
         """
-        facts = facts_from_record(_record(), "", repo="mahavishnu")
+        facts = facts_from_record(_record(), repo="mahavishnu")
         assert facts.repo == "mahavishnu"
         assert facts.related_plans == ("docs/plans/z.md",)
-
-
-class TestAdvisoryExtraction:
-    def test_advisory_paths_ignores_non_paths(self) -> None:
-        paths = advisory_paths("Mentions `README` and `docs/plans/x.md`")
-        assert paths == ("docs/plans/x.md",)
-
-    def test_advisory_symbols_need_a_dotted_name(self) -> None:
-        symbols = advisory_symbols("Calls `create_app` and `Config.validate`")
-        assert "Config.validate" in symbols
-        assert "create_app" not in symbols
-
-    def test_extraction_is_deterministic(self) -> None:
-        assert advisory_paths(_BODY) == advisory_paths(_BODY)
-        assert advisory_symbols(_BODY) == advisory_symbols(_BODY)
-
-    def test_advisory_paths_are_sorted_and_deduplicated(self) -> None:
-        body = "See `b/b.py` and `a/a.py` and `b/b.py` again."
-        assert advisory_paths(body) == ("a/a.py", "b/b.py")
-
-    def test_advisory_symbols_are_sorted_and_deduplicated(self) -> None:
-        body = "Calls `b.b` and `a.a` and `b.b` again."
-        assert advisory_symbols(body) == ("a.a", "b.b")
-
-    def test_a_file_name_is_not_a_symbol(self) -> None:
-        """`app.py` is dotted, but it is a file, not a symbol."""
-        assert advisory_symbols("Touches `app.py` and `a/app.py`") == ()
-
-    def test_a_url_is_not_a_repo_relative_path(self) -> None:
-        body = "See `https://example.com/docs/x.md`"
-        assert advisory_paths(body) == ()
-
-    def test_a_command_is_not_a_repo_relative_path(self) -> None:
-        """A span that holds a whole command is not one path."""
-        body = "Run `.venv/bin/python scripts/audit_plan_index.py`"
-        assert advisory_paths(body) == ()
-
-    def test_an_empty_body_yields_nothing(self) -> None:
-        assert advisory_paths("") == ()
-        assert advisory_symbols("") == ()
 
 
 def test_plan_facts_is_exported_by_the_package() -> None:

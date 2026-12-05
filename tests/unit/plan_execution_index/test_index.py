@@ -51,20 +51,20 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
 class TestBuildIndex:
     def test_every_in_scope_plan_appears(self) -> None:
         facts = [
-            facts_from_record(_record("p1"), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1")),
+            facts_from_record(_record("p2")),
         ]
         index = build_index(facts)
         assert {p.plan_id for p in index.plans} == {"p1", "p2"}
 
     def test_every_plan_gets_a_requirement(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         index = build_index(facts)
         assert index.plans[0].execution_surface is not None
         assert index.plans[0].needs
 
     def test_index_is_pure(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         first = build_index(facts)
         second = build_index(facts)
         assert [p.plan_id for p in first.plans] == [p.plan_id for p in second.plans]
@@ -76,7 +76,7 @@ class TestBuildIndex:
         assert index.bundles == ()
 
     def test_the_order_is_contiguous_from_one(self) -> None:
-        facts = [facts_from_record(_record(f"p{i}"), "") for i in range(4)]
+        facts = [facts_from_record(_record(f"p{i}")) for i in range(4)]
         index = build_index(facts)
         orders = [plan.recommended_order for plan in index.plans]
         assert orders == [1, 2, 3, 4]
@@ -86,7 +86,7 @@ class TestBuildIndex:
         assert index.generated_at == "2026-11-23"
 
     def test_a_supplied_date_stamp_makes_the_whole_value_deterministic(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         first = build_index(facts, generated_at="2026-11-23")
         second = build_index(facts, generated_at="2026-11-23")
         assert first == second
@@ -105,7 +105,6 @@ class TestTheCorpusIsTheCallers:
         facts = [
             facts_from_record(
                 _record("dependent", blocks_on=["docs/plans/shipped.md"]),
-                "",
             ),
         ]
         corpus = corpus_from_records(
@@ -131,7 +130,6 @@ class TestTheCorpusIsTheCallers:
         facts = [
             facts_from_record(
                 _record("dependent", blocks_on=["docs/plans/shipped.md"]),
-                "",
             ),
         ]
         index = build_index(facts)
@@ -142,7 +140,6 @@ class TestTheCorpusIsTheCallers:
         facts = [
             facts_from_record(
                 _record("dependent", blocks_on=["docs/plans/shipped.md"]),
-                "",
             ),
         ]
         corpus = corpus_from_records(
@@ -169,7 +166,6 @@ class TestTheCorpusIsTheCallers:
         facts = [
             facts_from_record(
                 _record("dependent", blocks_on=["docs/plans/gone.md"]),
-                "",
             ),
         ]
         index = build_index(facts)
@@ -177,7 +173,7 @@ class TestTheCorpusIsTheCallers:
         assert any(signal.startswith("blocker:") for signal in signals)
 
     def test_the_corpus_may_be_supplied_directly(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         corpus = {
             "mahavishnu/docs/plans/p1.md": BlockerTarget(
                 status="active",
@@ -192,18 +188,14 @@ class TestTheRequirement:
     """Every ranked plan states what kind of work it is, and what it needs."""
 
     def test_every_plan_gets_one_of_the_five_surfaces(self) -> None:
-        facts = [
-            facts_from_record(_record(f"p{i}", requirements=[]), "") for i in range(3)
-        ]
+        facts = [facts_from_record(_record(f"p{i}", requirements=[])) for i in range(3)]
         index = build_index(facts)
         surfaces = {member.value for member in ExecutionSurface}
         for plan in index.plans:
             assert plan.execution_surface in surfaces
 
     def test_every_plan_gets_a_needs(self) -> None:
-        facts = [
-            facts_from_record(_record(f"p{i}", requirements=[]), "") for i in range(3)
-        ]
+        facts = [facts_from_record(_record(f"p{i}", requirements=[])) for i in range(3)]
         index = build_index(facts)
         for plan in index.plans:
             assert plan.needs.strip()
@@ -215,7 +207,7 @@ class TestTheRequirement:
         and the corpus already showed what two copies of the
         repository-count rule did.
         """
-        facts = [facts_from_record(_record("p1", requirements=[]), "")]
+        facts = [facts_from_record(_record("p1", requirements=[]))]
         index = build_index(facts)
         requirement = recommend_requirement(facts[0])
         assert index.plans[0].execution_surface == requirement.surface.value
@@ -223,7 +215,7 @@ class TestTheRequirement:
 
     def test_a_plan_with_no_requirements_is_analysed_first(self) -> None:
         facts = [
-            facts_from_record(_record("p1", requirements=[]), ""),
+            facts_from_record(_record("p1", requirements=[])),
         ]
         index = build_index(facts)
         assert index.plans[0].execution_surface == "analysis"
@@ -233,7 +225,6 @@ class TestTheRequirement:
         facts = [
             facts_from_record(
                 _record("f1", path="docs/feature-tracking/f1.md", status="built"),
-                "",
             ),
         ]
         index = build_index(facts)
@@ -250,7 +241,6 @@ class TestTheRequirement:
                         {"id": "REQ-B-1", "implementation_repo": "oneiric"},
                     ],
                 ),
-                "",
             ),
         ]
         index = build_index(facts)
@@ -259,7 +249,7 @@ class TestTheRequirement:
 
     def test_the_surface_is_the_surface_s_own_value(self) -> None:
         """A string, because the recommendation types it as one."""
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         index = build_index(facts)
         assert index.plans[0].execution_surface == "single-repo implementation"
 
@@ -271,7 +261,7 @@ class TestTheRequirement:
         and a "surface not named" note. The index states a requirement
         now, so the row has nothing to be unsure about.
         """
-        facts = [facts_from_record(_record("p1", topic="no-such-surface"), "")]
+        facts = [facts_from_record(_record("p1", topic="no-such-surface"))]
         index = build_index(facts)
         plan = index.plans[0]
         assert plan.confidence == 1.0
@@ -287,19 +277,19 @@ class TestTheRequirementReachesTheReader:
     """
 
     def test_the_surface_travels_with_the_recommendation(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         index = build_index(facts)
         assert index.plans[0].execution_surface == "single-repo implementation"
 
     def test_the_needs_travels_with_the_recommendation(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         index = build_index(facts)
         assert index.plans[0].needs == "local worker + repo checkout"
 
     def test_the_need_is_specific_to_the_plan(self) -> None:
         """Two plans, two different needs -- the column is not a constant."""
         facts = [
-            facts_from_record(_record("p1", requirements=[]), ""),
+            facts_from_record(_record("p1", requirements=[])),
             facts_from_record(
                 _record(
                     "p2",
@@ -308,7 +298,6 @@ class TestTheRequirementReachesTheReader:
                         {"id": "REQ-B-1", "implementation_repo": "oneiric"},
                     ],
                 ),
-                "",
             ),
         ]
         index = build_index(facts)
@@ -329,8 +318,8 @@ class TestConfidenceIsActionability:
         dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
         blocker = _record("blocker")
         facts = [
-            facts_from_record(dependent, ""),
-            facts_from_record(blocker, ""),
+            facts_from_record(dependent),
+            facts_from_record(blocker),
         ]
         corpus = corpus_from_records(
             cast(
@@ -379,7 +368,7 @@ class TestConfidenceIsActionability:
 
 class TestAdvisoryOnly:
     def test_nothing_in_the_index_is_ever_auto_routed(self) -> None:
-        facts = [facts_from_record(_record(f"p{i}"), "") for i in range(3)]
+        facts = [facts_from_record(_record(f"p{i}")) for i in range(3)]
         index = build_index(facts)
         for plan in index.plans:
             assert plan.do_not_auto_route is True

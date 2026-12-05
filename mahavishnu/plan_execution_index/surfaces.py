@@ -98,7 +98,11 @@ class Requirement:
 
 
 # Implements: REQ-EXECIDX-001, REQ-EXECIDX-002
-def recommend_requirement(facts: PlanFacts) -> Requirement:
+def recommend_requirement(
+    facts: PlanFacts,
+    *,
+    known_repos: frozenset[str] | None = None,
+) -> Requirement:
     """Say what kind of work this plan is, and what it needs.
 
     The decision table, one branch per row. **The feature branch is
@@ -123,6 +127,19 @@ def recommend_requirement(facts: PlanFacts) -> Requirement:
 
     The "2+ repos" row counts the repositories the plan's requirements
     name, split on commas -- a requirement may name several.
+
+    **A name in that field is not always a repository.** A plan may
+    carry a *description* there, deliberately, because naming the real
+    repository would publish a name the plan exists to withhold. So the
+    count is over the names the **ecosystem manifest** knows: a name the
+    manifest carries is a repository that has to coordinate with another,
+    and a name it does not carry names nothing that can.
+
+    ``known_repos`` is that set. ``None`` means the fleet's repository
+    names are **unknown** -- the manifest could not be read -- and every
+    syntactically valid name counts, because a count that under-reports
+    coordination is worse than one that over-reports it. A set, however
+    small, is authoritative: only those names count.
     """
     if facts.store == _FEATURE_STORE:
         return _feature_requirement(facts)
@@ -140,6 +157,8 @@ def recommend_requirement(facts: PlanFacts) -> Requirement:
         )
 
     repos = implementation_repos(facts)
+    if known_repos is not None:
+        repos = tuple(repo for repo in repos if repo in known_repos)
     if len(repos) >= 2:
         return Requirement(
             surface=ExecutionSurface.CROSS_REPO,

@@ -21,7 +21,18 @@ is, and a caller that gets an empty ranking can say why.
 **The ranking is derived, never cached.** Every call walks the corpus
 and re-derives the result, so a plan edited a minute ago appears with
 its new status. The tracked document is a *rendering* of this, not the
-source of it -- which is why the document and the tool cannot drift.
+source of it -- which is why the document and the tool agree when they
+are asked the same question at the same moment. It is not why they
+cannot drift: the document is a rendering of the corpus at one moment,
+and the corpus grows under it. That is why a freshness check runs on
+every commit.
+
+**The ecosystem manifest is an input too.** It says which of the names
+a plan's requirements carry are repositories, and which are
+descriptions -- a plan may name a repository it is not allowed to
+publish. The manifest is tracked, and it is read from the tree being
+rendered, so the answer is the same on every machine and the same for
+the tree and its copy.
 """
 
 from __future__ import annotations
@@ -33,7 +44,10 @@ from typing import TYPE_CHECKING, Any, cast
 from mahavishnu.plan_execution_index.dependencies import Corpus, corpus_from_records
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
-from mahavishnu.plan_execution_index.repos import canonical_repo_name
+from mahavishnu.plan_execution_index.repos import (
+    canonical_repo_name,
+    manifest_repo_names,
+)
 from mahavishnu.plan_execution_index.scope import (
     CORPUS_DIR_NAMES,
     ScopeDecision,
@@ -159,8 +173,7 @@ def collect_facts(
                 path=f"{name}/{error.path}",
                 status=error.status,
             ) from error
-        body = _read_body(repo_root, str(payload.get("path", "")))
-        facts.append(facts_from_record(payload, body, repo=name))
+        facts.append(facts_from_record(payload, repo=name))
     return facts
 
 
@@ -282,6 +295,8 @@ def _build_ranks(
     facts: list[PlanFacts] = []
     unavailable: str | None = None
     unavailable_root = ""
+    known_repos: frozenset[str] | None = None
+    manifest_missing = False
 
     for name, raw_root in repo_roots:
         root = Path(raw_root)
@@ -303,6 +318,22 @@ def _build_ranks(
         by_repo[name] = records
         roots[name] = root
         facts.extend(collect_facts(root, repo_name=name, records=records))
+        names = manifest_repo_names(root)
+        if names is None:
+            # This repository carries no manifest, so its repository
+            # names are unknown -- which is not the same as "none".
+            manifest_missing = True
+        elif known_repos is None:
+            known_repos = names
+        else:
+            known_repos = known_repos | names
+
+    if manifest_missing:
+        # One repository without a manifest makes the fleet's repository
+        # names UNKNOWN, so every syntactically valid name counts. A
+        # count that under-reports coordination is worse than one that
+        # over-reports it.
+        known_repos = None
 
     if unavailable is not None:
         # The root that failed, not the first one: a caller remediating
@@ -320,6 +351,7 @@ def _build_ranks(
     index = build_index(
         facts,
         corpus=collect_corpus(by_repo, roots=roots),
+        known_repos=known_repos,
         generated_at=generated_at,
     )
 
@@ -470,12 +502,3 @@ def _records(
         corpus_dirs=dirs,
     )
     return [cast("PlanRecordDict", asdict(record)) for record in records], git_ok
-
-
-def _read_body(repo_root: Path, relative_path: str) -> str:
-    """The document's body, for the advisory facts scraped from it."""
-    path = repo_root / relative_path
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""

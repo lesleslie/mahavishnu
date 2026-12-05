@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from mahavishnu.plan_execution_index.bundles import implementation_repos
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.surfaces import (
     ExecutionSurface,
@@ -123,7 +124,7 @@ class TestTheDecisionTable:
             ),
         )
         for record, surface, needs in cases:
-            requirement = recommend_requirement(facts_from_record(record, ""))
+            requirement = recommend_requirement(facts_from_record(record))
             assert requirement.surface is surface, record["path"]
             assert requirement.needs == needs, record["path"]
 
@@ -140,7 +141,7 @@ class TestTheFeatureBranch:
         a dependency. A requirement that said "resolve the named
         dependency" would state something false about it.
         """
-        facts = facts_from_record(_feature_record(status="deferred"), "")
+        facts = facts_from_record(_feature_record(status="deferred"))
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
         assert "reconsider the deferral" in requirement.needs
@@ -148,7 +149,7 @@ class TestTheFeatureBranch:
 
     def test_a_built_feature_says_finish_the_wiring(self) -> None:
         """``built`` is not ``adopted``: the rest of the work is still there."""
-        facts = facts_from_record(_feature_record(status="built"), "")
+        facts = facts_from_record(_feature_record(status="built"))
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
         assert requirement.needs == "complete the wiring and reach adoption"
@@ -164,14 +165,14 @@ class TestTheFeatureBranch:
         record = _feature_record()
         assert not record["requirements"]
         assert "topic" not in record
-        facts = facts_from_record(record, "")
+        facts = facts_from_record(record)
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
         assert requirement.surface is not ExecutionSurface.ANALYSIS
 
     def test_the_feature_branch_beats_the_umbrella_branch(self) -> None:
         """Order is part of the contract, not an accident of the code."""
-        facts = facts_from_record(_feature_record(role="umbrella"), "")
+        facts = facts_from_record(_feature_record(role="umbrella"))
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
 
@@ -183,7 +184,6 @@ class TestTheFeatureBranch:
                     {"id": "REQ-B-1", "implementation_repo": "oneiric"},
                 ]
             ),
-            "",
         )
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.FEATURE_COMPLETION
@@ -197,7 +197,7 @@ class TestTheBranchOrder:
         aggregates child plans, and a plan with no requirements of its
         own is exactly what an umbrella looks like.
         """
-        facts = facts_from_record(_record(role="umbrella", requirements=[]), "")
+        facts = facts_from_record(_record(role="umbrella", requirements=[]))
         assert recommend_requirement(facts).surface is ExecutionSurface.UMBRELLA
 
     def test_the_umbrella_branch_beats_the_cross_repo_branch(self) -> None:
@@ -209,13 +209,12 @@ class TestTheBranchOrder:
                     {"id": "REQ-B-1", "implementation_repo": "oneiric"},
                 ],
             ),
-            "",
         )
         assert recommend_requirement(facts).surface is ExecutionSurface.UMBRELLA
 
     def test_the_analysis_branch_beats_the_cross_repo_branch(self) -> None:
         """A plan with no requirements names no repositories either."""
-        facts = facts_from_record(_record(requirements=[]), "")
+        facts = facts_from_record(_record(requirements=[]))
         assert recommend_requirement(facts).surface is ExecutionSurface.ANALYSIS
 
 
@@ -237,7 +236,6 @@ class TestTheRepositoryCount:
                     {"id": "REQ-C-1", "implementation_repo": "crackerjack"},
                 ]
             ),
-            "",
         )
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.CROSS_REPO
@@ -253,7 +251,6 @@ class TestTheRepositoryCount:
                     }
                 ]
             ),
-            "",
         )
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.CROSS_REPO
@@ -267,7 +264,6 @@ class TestTheRepositoryCount:
                     {"id": "REQ-B-1", "implementation_repo": "akosha"},
                 ]
             ),
-            "",
         )
         requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.SINGLE_REPO
@@ -282,9 +278,67 @@ class TestTheRepositoryCount:
                     {"id": "REQ-B-1", "implementation_repo": "akosha"},
                 ]
             ),
-            "",
         )
         requirement = recommend_requirement(facts)
+        assert requirement.surface is ExecutionSurface.SINGLE_REPO
+        assert requirement.needs == "local worker + repo checkout"
+
+
+class TestTheRepositoryCountIsOverRealRepositories:
+    """A name in ``implementation_repo`` is not always a repository.
+
+    A plan may carry a *description* in that field, deliberately, because
+    naming the real repository would publish a name the plan exists to
+    withhold. The ecosystem manifest is what says which names are
+    repositories: it is tracked, so the answer is the same on every
+    machine.
+    """
+
+    _DESCRIPTION = "private-product"
+
+    def _facts(self) -> Any:
+        return facts_from_record(
+            _record(
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": "mahavishnu"},
+                    {"id": "REQ-B-1", "implementation_repo": "fastblocks"},
+                    {"id": "REQ-C-1", "implementation_repo": self._DESCRIPTION},
+                ]
+            ),
+        )
+
+    def test_a_description_is_not_counted_as_a_repository(self) -> None:
+        requirement = recommend_requirement(
+            self._facts(),
+            known_repos=frozenset({"mahavishnu", "fastblocks"}),
+        )
+        assert requirement.needs == "2-repo coordination + pool routing"
+
+    def test_the_bundle_set_is_unchanged_by_the_count(self) -> None:
+        """Only the COUNT is filtered; the repo set still names the target.
+
+        A plan and its sibling both targeting the same description is a
+        shared signal, and the bundle that forms on it is still true.
+        """
+        assert self._DESCRIPTION in implementation_repos(self._facts())
+
+    def test_an_unknown_fleet_counts_every_name(self) -> None:
+        """Unknown names must not make a plan look like it coordinates with nobody."""
+        requirement = recommend_requirement(self._facts(), known_repos=None)
+        assert requirement.needs == "3-repo coordination + pool routing"
+
+    def test_a_plan_naming_only_descriptions_is_single_repo(self) -> None:
+        facts = facts_from_record(
+            _record(
+                requirements=[
+                    {"id": "REQ-A-1", "implementation_repo": self._DESCRIPTION},
+                ]
+            ),
+        )
+        requirement = recommend_requirement(
+            facts,
+            known_repos=frozenset({"mahavishnu", "fastblocks"}),
+        )
         assert requirement.surface is ExecutionSurface.SINGLE_REPO
         assert requirement.needs == "local worker + repo checkout"
 
@@ -299,12 +353,12 @@ class TestTheTopicNoLongerDecides:
     """
 
     def test_the_topic_does_not_change_the_surface(self) -> None:
-        named = facts_from_record(_record(topic="jot-read"), "")
-        anonymous = facts_from_record(_record(topic=""), "")
+        named = facts_from_record(_record(topic="jot-read"))
+        anonymous = facts_from_record(_record(topic=""))
         assert recommend_requirement(named) == recommend_requirement(anonymous)
 
     def test_the_needs_never_name_the_topic(self) -> None:
-        facts = facts_from_record(_record(topic="jot-read"), "")
+        facts = facts_from_record(_record(topic="jot-read"))
         assert "jot-read" not in recommend_requirement(facts).needs
 
     def test_the_needs_never_name_a_registry_entry(self) -> None:
@@ -313,7 +367,7 @@ class TestTheTopicNoLongerDecides:
         Naming a pool type, a skill or an MCP tool is the reader's
         choice -- the reader is the one who knows what is running.
         """
-        facts = facts_from_record(_record(topic="jot-read"), "")
+        facts = facts_from_record(_record(topic="jot-read"))
         needs = recommend_requirement(facts).needs.lower()
         for entry in ("jot-read", "pool type", "mcp tool", "skill"):
             assert entry not in needs
@@ -321,14 +375,14 @@ class TestTheTopicNoLongerDecides:
 
 class TestRequirement:
     def test_the_requirement_is_frozen(self) -> None:
-        facts = facts_from_record(_record(), "")
+        facts = facts_from_record(_record())
         requirement = recommend_requirement(facts)
         field = "needs"
         with pytest.raises(AttributeError):
             setattr(requirement, field, "something else")
 
     def test_the_requirement_is_slotted(self) -> None:
-        facts = facts_from_record(_record(), "")
+        facts = facts_from_record(_record())
         assert not hasattr(recommend_requirement(facts), "__dict__")
 
     def test_every_branch_carries_both_halves(self) -> None:
@@ -351,7 +405,7 @@ class TestRequirement:
         )
         surfaces = set(ExecutionSurface)
         for record in records:
-            requirement = recommend_requirement(facts_from_record(record, ""))
+            requirement = recommend_requirement(facts_from_record(record))
             assert isinstance(requirement, Requirement)
             assert requirement.surface in surfaces
             assert requirement.needs.strip()

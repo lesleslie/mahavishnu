@@ -43,9 +43,7 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
 
 
 def _render(*plan_ids: str, **overrides: Any) -> str:
-    facts = [
-        facts_from_record(_record(plan_id, **overrides), "") for plan_id in plan_ids
-    ]
+    facts = [facts_from_record(_record(plan_id, **overrides)) for plan_id in plan_ids]
     return render_markdown(build_index(facts))
 
 
@@ -276,8 +274,8 @@ class TestTheConfidenceCell:
         dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
         blocker = _record("blocker")
         facts = [
-            facts_from_record(dependent, ""),
-            facts_from_record(blocker, ""),
+            facts_from_record(dependent),
+            facts_from_record(blocker),
         ]
         corpus = corpus_from_records(
             cast(
@@ -346,7 +344,7 @@ class TestTheScopeDisclosure:
         )
 
     def test_the_summary_carries_the_corpus_disclosure(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         markdown = render_markdown(
             build_index(facts),
             scope_summary=self._summary(),
@@ -356,7 +354,7 @@ class TestTheScopeDisclosure:
         assert "Needs evidence: 1" in markdown
 
     def test_the_disclosure_names_the_scope_it_ran_with(self) -> None:
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         markdown = render_markdown(
             build_index(facts),
             scope_summary=self._summary(),
@@ -365,7 +363,7 @@ class TestTheScopeDisclosure:
 
     def test_the_disclosure_comes_before_the_counts(self) -> None:
         """A reader who does not know the filter cannot read the counts."""
-        facts = [facts_from_record(_record("p1"), "")]
+        facts = [facts_from_record(_record("p1"))]
         markdown = render_markdown(
             build_index(facts),
             scope_summary=self._summary(),
@@ -379,7 +377,6 @@ class TestTheScopeDisclosure:
                 _record(
                     "p1",
                 ),
-                "",
             )
         ]
         markdown = render_markdown(build_index(facts))

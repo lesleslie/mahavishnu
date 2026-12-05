@@ -42,8 +42,8 @@ def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
 class TestDetectBundles:
     def test_related_plans_create_a_bundle(self) -> None:
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2")),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
@@ -51,19 +51,25 @@ class TestDetectBundles:
         assert bundles[0].shared_reasons[0].provenance is Provenance.VERIFIED
 
     # req: REQ-PLANEXEC-007 — Bundles are formed only from verified shared signals
-    def test_advisory_signal_does_not_bundle(self) -> None:
-        """The Review Focus case: same file in prose is not a bundle."""
-        body = "Touches `mahavishnu/core/app.py`."
+    def test_only_a_verified_signal_bundles(self) -> None:
+        """Prose is not evidence: the corpus's facts are its frontmatter.
+
+        The Review Focus case -- two plans naming the same file in their
+        prose -- used to be expressible, because the corpus scraped the
+        prose for advisory facts. It does not any more: the facts are the
+        plan's own record, so two plans with no shared verified signal
+        have nothing to bundle on.
+        """
         facts = [
-            facts_from_record(_record("p1"), body),
-            facts_from_record(_record("p2"), body),
+            facts_from_record(_record("p1")),
+            facts_from_record(_record("p2")),
         ]
         assert detect_bundles(facts, {}) == []
 
     def test_shared_blocks_on_target_creates_a_bundle(self) -> None:
         facts = [
-            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
@@ -76,14 +82,12 @@ class TestDetectBundles:
                     "p1",
                     requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
                     "p2",
                     requirements=[{"id": "REQ-B-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
         ]
         bundles = detect_bundles(facts, {})
@@ -91,15 +95,15 @@ class TestDetectBundles:
 
     def test_unrelated_plans_produce_no_bundle(self) -> None:
         facts = [
-            facts_from_record(_record("p1"), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1")),
+            facts_from_record(_record("p2")),
         ]
         assert detect_bundles(facts, {}) == []
 
     def test_bundle_id_is_stable_across_runs(self) -> None:
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2")),
         ]
         first = detect_bundles(facts, {})[0].bundle_id
         second = detect_bundles(list(reversed(facts)), {})[0].bundle_id
@@ -107,8 +111,8 @@ class TestDetectBundles:
 
     def test_every_bundle_reason_declares_its_provenance(self) -> None:
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2")),
         ]
         for bundle in detect_bundles(facts, {}):
             assert bundle.shared_reasons
@@ -121,7 +125,6 @@ class TestWhatMustNotBundle:
         facts = [
             facts_from_record(
                 _record("p1", related_plans=["docs/plans/p1.md"]),
-                "",
             )
         ]
         assert detect_bundles(facts, {}) == []
@@ -130,17 +133,16 @@ class TestWhatMustNotBundle:
         facts = [
             facts_from_record(
                 _record("p1", related_plans=["docs/plans/absent.md"]),
-                "",
             ),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p2")),
         ]
         assert detect_bundles(facts, {}) == []
 
     def test_a_related_plans_link_is_symmetric(self) -> None:
         """A naming B bundles A and B whether or not B names A."""
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2", related_plans=["docs/plans/p1.md"]), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2", related_plans=["docs/plans/p1.md"])),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
@@ -151,25 +153,15 @@ class TestWhatMustNotBundle:
         facts = [
             facts_from_record(
                 _record("p1", related_plans=["akosha/docs/plans/p2.md"]),
-                "",
             ),
-            facts_from_record(_record("p2", repo="akosha"), ""),
+            facts_from_record(_record("p2", repo="akosha")),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
         assert set(bundles[0].plans) == {"p1", "p2"}
 
     def test_a_plan_is_never_a_bundle_on_its_own(self) -> None:
-        facts = [facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), "")]
-        assert detect_bundles(facts, {}) == []
-
-    def test_named_symbols_never_bundle(self) -> None:
-        """Advisory facts are not evidence, whatever they are."""
-        body = "Calls `mahavishnu.core.app.create_app`."
-        facts = [
-            facts_from_record(_record("p1"), body),
-            facts_from_record(_record("p2"), body),
-        ]
+        facts = [facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]))]
         assert detect_bundles(facts, {}) == []
 
 
@@ -182,9 +174,9 @@ class TestBundleShape:
         could not tell them apart.
         """
         facts = [
-            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
-            facts_from_record(_record("p3", blocks_on=["docs/plans/base.md"]), ""),
+            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
+            facts_from_record(_record("p3", blocks_on=["docs/plans/base.md"])),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
@@ -193,9 +185,9 @@ class TestBundleShape:
     def test_grouping_is_transitive(self) -> None:
         """A chain of shared concerns is one piece of work."""
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2", related_plans=["docs/plans/p3.md"]), ""),
-            facts_from_record(_record("p3"), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2", related_plans=["docs/plans/p3.md"])),
+            facts_from_record(_record("p3")),
         ]
         bundles = detect_bundles(facts, {})
         assert len(bundles) == 1
@@ -203,8 +195,8 @@ class TestBundleShape:
 
     def test_the_member_set_is_sorted(self) -> None:
         facts = [
-            facts_from_record(_record("p2", related_plans=["docs/plans/p1.md"]), ""),
-            facts_from_record(_record("p1"), ""),
+            facts_from_record(_record("p2", related_plans=["docs/plans/p1.md"])),
+            facts_from_record(_record("p1")),
         ]
         bundle = detect_bundles(facts, {})[0]
         assert list(bundle.plans) == ["p1", "p2"]
@@ -218,17 +210,15 @@ class TestBundleShape:
         """
         by_link = detect_bundles(
             [
-                facts_from_record(
-                    _record("p1", related_plans=["docs/plans/p2.md"]), ""
-                ),
-                facts_from_record(_record("p2"), ""),
+                facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+                facts_from_record(_record("p2")),
             ],
             {},
         )[0]
         by_target = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
             ],
             {},
         )[0]
@@ -248,16 +238,16 @@ class TestTheBundleIdentity:
         """The third plan joins through the same shared dependency."""
         two = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
             ],
             {},
         )[0]
         three = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p3", blocks_on=["docs/plans/base.md"]), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p3", blocks_on=["docs/plans/base.md"])),
             ],
             {},
         )[0]
@@ -268,16 +258,16 @@ class TestTheBundleIdentity:
         """A plan that joins no bundle leaves the bundle's id alone."""
         alone = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
             ],
             {},
         )[0]
         with_outsider = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p9"), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p9")),
             ],
             {},
         )[0]
@@ -292,10 +282,10 @@ class TestTheBundleIdentity:
         """
         bundles = detect_bundles(
             [
-                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
-                facts_from_record(_record("p3", blocks_on=["docs/plans/other.md"]), ""),
-                facts_from_record(_record("p4", blocks_on=["docs/plans/other.md"]), ""),
+                facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
+                facts_from_record(_record("p3", blocks_on=["docs/plans/other.md"])),
+                facts_from_record(_record("p4", blocks_on=["docs/plans/other.md"])),
             ],
             {},
         )
@@ -317,7 +307,6 @@ class TestImplementationRepos:
                 "p1",
                 requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha",)
 
@@ -335,7 +324,6 @@ class TestImplementationRepos:
                     }
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == (
             "akosha",
@@ -354,7 +342,6 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "  akosha , oneiric  "}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha", "oneiric")
 
@@ -366,7 +353,6 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "akosha, , oneiric,"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha", "oneiric")
 
@@ -378,12 +364,11 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "akosha, akosha"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha",)
 
     def test_a_requirement_without_a_repo_names_none(self) -> None:
-        facts = facts_from_record(_record("p1", requirements=[{"id": "REQ-A-1"}]), "")
+        facts = facts_from_record(_record("p1", requirements=[{"id": "REQ-A-1"}]))
         assert implementation_repos(facts) == ()
 
     def test_a_value_that_is_not_a_slug_names_none(self) -> None:
@@ -395,7 +380,6 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "NotRequired[str]"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ()
 
@@ -407,7 +391,6 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "akosha/docs/plans"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ()
 
@@ -419,7 +402,6 @@ class TestImplementationRepos:
                     {"id": "REQ-A-1", "implementation_repo": "oneiric, akosha"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha", "oneiric")
 
@@ -443,7 +425,6 @@ class TestTheCompositeRepository:
                         {"id": "REQ-A-1", "implementation_repo": "akosha, oneiric"}
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -452,7 +433,6 @@ class TestTheCompositeRepository:
                         {"id": "REQ-B-1", "implementation_repo": "akosha, oneiric"}
                     ],
                 ),
-                "",
             ),
         ]
         bundles = detect_bundles(facts, {})
@@ -470,7 +450,6 @@ class TestTheCompositeRepository:
                     {"id": "REQ-A-1", "implementation_repo": "akosha, oneiric"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ("akosha", "oneiric")
 
@@ -482,7 +461,6 @@ class TestTheCompositeRepository:
                     {"id": "REQ-A-1", "implementation_repo": "NotRequired[str]"}
                 ],
             ),
-            "",
         )
         assert implementation_repos(facts) == ()
 
@@ -505,7 +483,6 @@ class TestTheCompositeRepository:
                         }
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -514,7 +491,6 @@ class TestTheCompositeRepository:
                         {"id": "REQ-B-1", "implementation_repo": "mahavishnu"}
                     ],
                 ),
-                "",
             ),
         ]
         assert detect_bundles(facts, {}) == []
@@ -531,7 +507,6 @@ class TestTheCompositeRepository:
                         }
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -543,7 +518,6 @@ class TestTheCompositeRepository:
                         }
                     ],
                 ),
-                "",
             ),
         ]
         bundles = detect_bundles(facts, {})
@@ -561,7 +535,6 @@ class TestTheCompositeRepository:
                         {"id": "REQ-A-1", "implementation_repo": "NotRequired[str]"}
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -570,7 +543,6 @@ class TestTheCompositeRepository:
                         {"id": "REQ-B-1", "implementation_repo": "NotRequired[str]"}
                     ],
                 ),
-                "",
             ),
         ]
         assert detect_bundles(facts, {}) == []
@@ -591,7 +563,6 @@ class TestConfidence:
                     blocks_on=["docs/plans/base.md"],
                     requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -599,7 +570,6 @@ class TestConfidence:
                     blocks_on=["docs/plans/base.md"],
                     requirements=[{"id": "REQ-B-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
         ]
         bundle = detect_bundles(facts, {})[0]
@@ -613,14 +583,12 @@ class TestConfidence:
                     "p1",
                     requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
                     "p2",
                     requirements=[{"id": "REQ-B-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
         ]
         assert detect_bundles(facts, {})[0].confidence == 0.7
@@ -629,8 +597,8 @@ class TestConfidence:
         self,
     ) -> None:
         facts = [
-            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
         ]
         assert detect_bundles(facts, {})[0].confidence == 0.8
 
@@ -639,8 +607,8 @@ class TestReasons:
     def test_a_reason_names_what_is_shared(self) -> None:
         """A reason a reader can act on, not a signal key."""
         facts = [
-            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"]), ""),
-            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"]), ""),
+            facts_from_record(_record("p1", blocks_on=["docs/plans/base.md"])),
+            facts_from_record(_record("p2", blocks_on=["docs/plans/base.md"])),
         ]
         bundle = detect_bundles(facts, {})[0]
         assert "waiting on the same dependency" in bundle.shared_reasons[0].reason
@@ -654,11 +622,9 @@ class TestReasons:
                     related_plans=["docs/plans/p2.md"],
                     blocks_on=["docs/plans/base.md"],
                 ),
-                "",
             ),
             facts_from_record(
                 _record("p2", blocks_on=["docs/plans/base.md"]),
-                "",
             ),
         ]
         bundle = detect_bundles(facts, {})[0]
@@ -667,8 +633,8 @@ class TestReasons:
 
     def test_the_purpose_is_one_line_naming_the_shared_work(self) -> None:
         facts = [
-            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"]), ""),
-            facts_from_record(_record("p2"), ""),
+            facts_from_record(_record("p1", related_plans=["docs/plans/p2.md"])),
+            facts_from_record(_record("p2")),
         ]
         bundle = detect_bundles(facts, {})[0]
         assert bundle.purpose
@@ -693,7 +659,6 @@ class TestTheSiblingRule:
                         {"id": "REQ-A-1", "implementation_repo": "mahavishnu"}
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
@@ -702,7 +667,6 @@ class TestTheSiblingRule:
                         {"id": "REQ-B-1", "implementation_repo": "mahavishnu"}
                     ],
                 ),
-                "",
             ),
         ]
         assert detect_bundles(facts, {}) == []
@@ -714,14 +678,12 @@ class TestTheSiblingRule:
                     "p1",
                     requirements=[{"id": "REQ-A-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
                     "p2",
                     requirements=[{"id": "REQ-B-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
         ]
         assert len(detect_bundles(facts, {})) == 1
@@ -735,14 +697,12 @@ class TestTheSiblingRule:
                         {"id": "REQ-A-1", "implementation_repo": "mahavishnu"}
                     ],
                 ),
-                "",
             ),
             facts_from_record(
                 _record(
                     "p2",
                     requirements=[{"id": "REQ-B-1", "implementation_repo": "akosha"}],
                 ),
-                "",
             ),
         ]
         for bundle in detect_bundles(facts, {}):

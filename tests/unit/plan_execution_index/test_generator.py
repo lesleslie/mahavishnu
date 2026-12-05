@@ -67,6 +67,17 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
     for corpus_dir in ("plans", "specs", "feature-tracking"):
         shutil.copytree(REPO_ROOT / "docs" / corpus_dir, checkout / "docs" / corpus_dir)
     shutil.copyfile(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
+    # The ecosystem manifest, because the ranking reads it: it is what
+    # says which of the names a plan's requirements carry are
+    # repositories and which are descriptions. A checkout without it
+    # renders a different document -- a different one for a reason that
+    # has nothing to do with the checkout's name, which is exactly what
+    # this test exists to catch.
+    (checkout / "settings").mkdir()
+    shutil.copyfile(
+        REPO_ROOT / "settings" / "ecosystem.yaml",
+        checkout / "settings" / "ecosystem.yaml",
+    )
     remote = subprocess.run(
         ["git", "remote", "get-url", "origin"],
         cwd=REPO_ROOT,
