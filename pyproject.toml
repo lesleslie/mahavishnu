@@ -688,6 +688,15 @@ addopts = [
     "--cov-fail-under=88",
     "-n", "auto",
 ]
+# `requests` imports `urllib3.contrib.socks` at import time, whether or not
+# anything asks for SOCKS support — so urllib3 warns that PySocks is not
+# installed on every suite run, for a capability this repo never uses.
+# Installing PySocks would add a dependency for that unused capability; the
+# narrow filter silences the one warning instead, and leaves every other
+# warning visible.
+filterwarnings = [
+    "ignore:SOCKS support in urllib3 requires the installation of optional dependencies:urllib3.exceptions.DependencyWarning",
+]
 markers = [
     "unit: Unit tests (fast, isolated)",
     "integration: Integration tests (slower, may use external services)",
