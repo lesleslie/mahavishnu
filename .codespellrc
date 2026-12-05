@@ -22,9 +22,21 @@ ignore-words-list = iTerm, ND, retuned, asend, Ned
 # their ordinary words as English typos, and there is no word list
 # large enough to fix that: the file is data, not prose.
 #
+# The labelled corpus is the same kind of file. It gained the German
+# and Japanese articles when the candidate pool was promoted into it on
+# 2026-12-05, and the hook runs codespell with ``--write-changes``:
+# without this, the gate rewrites the stored document text -- "Februar"
+# to "February", "unter" to "under" -- and the corpus no longer holds
+# what the source served. The scorer measures that text, and the labels
+# were read against it.
+#
+# The authored prose in the corpus is not lost to the spell-checker:
+# every label's note is also written to the labels CSV, which is not
+# skipped.
+#
 # Both spellings are listed because codespell matches ``skip`` with
 # fnmatch against the path it was *given*: the hook hands it the
 # relative paths from ``git ls-files``, while a developer running
 # codespell by hand usually gives it an absolute path. A pattern
 # matches only one of the two.
-skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md
+skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/content-quality-samples.jsonl,*/data/ml/content-quality-samples.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md

@@ -17,6 +17,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "promote-quality-candidates.py"
+CANDIDATES_PATH = REPO_ROOT / "data" / "ml" / "content-quality-candidates.jsonl"
+CORPUS_PATH = REPO_ROOT / "data" / "ml" / "content-quality-samples.jsonl"
 
 pytestmark = pytest.mark.unit
 
@@ -240,3 +242,46 @@ class TestARefusedCandidate:
 
         assert promoted == []
         assert refused
+
+
+class TestTheCorpusHoldsTheSourceDocument:
+    """A promoted record carries the document it was harvested from.
+
+    The corpus stores extracted documents in three languages, and the
+    spell-checker that gates this repository runs with
+    ``--write-changes``. Left unguarded, it rewrites the stored text --
+    "Februar" to "February" -- and the corpus stops holding what the
+    source served. The scorer measures that text, and every label was
+    read against it, so a silent rewrite invalidates the whole set.
+    """
+
+    def test_a_promoted_record_holds_its_document_verbatim(self):
+        """Every corpus record that came from the pool is unchanged."""
+        candidates = {
+            record["id"]: record for record in PROMOTER.read_jsonl(CANDIDATES_PATH)
+        }
+        corpus = {record["id"]: record for record in PROMOTER.read_jsonl(CORPUS_PATH)}
+
+        shared = set(candidates) & set(corpus)
+        assert shared, "no candidate reached the corpus"
+
+        for candidate_id in shared:
+            assert (
+                corpus[candidate_id]["content"] == candidates[candidate_id]["content"]
+            )
+
+    def test_the_promotion_copies_the_content_it_is_given(self):
+        """The promotion step itself does not rewrite the document."""
+        candidate = _candidate()
+        candidate["content"] = "Februar 2026 — unter Python"
+
+        promoted, refused = PROMOTER.promote(
+            [candidate],
+            {"source-abc123": _labels()},
+            corpus=[],
+            annotator="human:les",
+            now="2026-12-01T00:00:00Z",
+        )
+
+        assert refused == []
+        assert promoted[0]["content"] == "Februar 2026 — unter Python"
