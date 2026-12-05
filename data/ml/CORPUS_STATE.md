@@ -9,6 +9,7 @@
 **Spec:** `docs/ml/CONTENT_QUALITY_DATASET_SPEC.md`
 **Rubric:** `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`
 **Measured by:** `python scripts/measure-quality-signals.py`
+**Agreement by:** `python scripts/measure-annotator-agreement.py`
 **Checked by:** `python scripts/eval-content-quality.py` — validates the
 schema, runs the dataset checks, and scores the corpus with the shipped
 scorer
@@ -136,16 +137,19 @@ label and a note saying why.
   label measures how far a lexical scorer is from a semantic judgement,
   which is a different question from how far it is from a human read.
   Only the human ten answer that one.
-- **It has no inter-annotator agreement figure.** The spec asks for at
+- **It has an agreement figure on five documents.** The spec asks for at
   least two annotators on 20% of samples from v0.2, with agreement
-  measured. There is no Cohen's kappa, because no human has read a
-  second time. The corpus now holds two kinds of annotator, which is
-  not the same as two annotators.
+  measured. There is now a Cohen's kappa per dimension — but on five
+  documents of fifty-four, which is 9%, and the second annotators are
+  machines, not a second human. The figure says the labels reproduce;
+  it does not say a human agrees with them.
 - **Accuracy has no score of 2.** The dimension's "Poor" band —
   multiple factual errors, outdated information presented as current —
   is unrepresented across all 54 samples, not just the ten. The pool
   is official documentation; official documentation is accurate. A
-  scorer cannot be tuned against a band it has never seen.
+  scorer cannot be tuned against a band it has never seen. The
+  dimension is worse than that: **51 of the 54 records score 4 or 5**,
+  so accuracy barely discriminates at all.
 - **No sample is labelled on its code.** Nineteen samples carry code
   (five human, fourteen machine-drafted), but no label says whether
   that code parses, so the `technical_precision` metric has nothing to
@@ -213,6 +217,54 @@ it. The forty-four machine-drafted labels are the only numbers that
 dimension has ever had, and they are judgements rather than
 measurements: they say a document's claims are right, not that a
 scorer can tell.
+
+## Do the labels reproduce?
+
+Measured on 2026-12-05 by `scripts/measure-annotator-agreement.py`,
+against a verification pass: **three fresh judges labelled five
+documents each, without seeing the corpus's labels.** Their second
+annotations are kept in
+`data/ml/content-quality-verification-labels.jsonl`, so the figures
+below are re-derivable rather than quoted.
+
+| Dimension | corpus vs judges | judges vs judges |
+|---|---|---|
+| relevance | 1.000 | 1.000 |
+| depth | 0.815 | 0.630 |
+| completeness | 0.792 | 0.808 |
+| readability | 0.149 | 0.423 |
+| accuracy | 0.000 | 0.552 |
+
+The **aggregate label agrees 14 times in 15** (93%). The corpus
+separates good from acceptable from poor the way a second annotator
+does, which is the property the corpus actually uses.
+
+Three dimensions clear the spec's 0.6 target. Two do not, and what
+they say is more useful than the number:
+
+**Every disagreement is within one point.** 13/15 within one on
+readability, 13/15 within one on accuracy, 15/15 within one on the
+other three. No judge called a document's quality differently *in
+kind* — they differ about which adjacent band it falls in.
+
+**The accuracy kappa of 0.000 is the corpus's fault, not a
+disagreement.** The corpus labelled all five of these documents
+accuracy 4, so it has no variance on this sample, and kappa divides
+by a zero spread. The judge-vs-judge figure of 0.552 is the honest
+one. The underlying problem is bigger than this sample: **the
+corpus's accuracy labels are 4 or 5 in 51 of 54 records.** The
+dimension barely discriminates, so it cannot calibrate anything —
+there is no accuracy scorer to calibrate, and the labels would not
+support one either.
+
+**The aggregate label is knife-edge.** One dimension is a fifth of the
+mean, and **seven of the 54 records sit exactly on a band boundary**
+(mean 4.0 or 3.0). A single point is enough to flip good to
+acceptable, and that is exactly what happened: on the Python
+`collections` reference, one judge scored readability 2 where the
+corpus and the other judges said 3 — moving the mean from 4.0 to 3.8
+and the label from good to acceptable. The aggregate is the corpus's
+own weakest measurement.
 
 ## Adding a sample
 
@@ -299,8 +351,16 @@ already in the corpus, so a human reading the same forty-five candidates
 produces a directly comparable second column. It is the only thing that
 turns the machine figure into a human one.
 
-**A second annotator on a portion**, with agreement measured. The spec
-asks for this from v0.2 and there is still no kappa figure.
+**A second annotator on a portion**, with agreement measured. There is
+now a kappa per dimension, but on five documents of fifty-four and
+against machine annotators. Extending the verification pass to the
+remaining corpus would make the figure mean something; so would a
+human reading a slice of it.
+
+**A label spread the metrics can be tuned against.** The corpus's
+accuracy labels are 4 or 5 in 51 of 54 records and its readability
+labels are 3, 4 or 5 in 52 — the two dimensions the metrics are worst
+at are the two the corpus is least able to judge.
 
 **A code-labelled dimension**, so `technical_precision` has something to
 be calibrated against. Nineteen samples carry code and none of them
