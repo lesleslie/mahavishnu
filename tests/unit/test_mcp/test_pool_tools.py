@@ -635,6 +635,58 @@ class TestPoolHealthSummary:
         assert result["status"] == "unhealthy"
         assert "pool_summary" not in result
 
+    async def test_a_non_mapping_health_document_is_an_error_not_an_empty_fleet(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """GUARD: a health document that is not a mapping is an error.
+
+        ``PoolManager.health_check`` returns a mapping, so this path is
+        unreachable with the real manager -- but it is reachable with any
+        other implementation of the same interface, and the old return
+        value there was ``{"pool_summary": {... "pools_active": 0}}``: no
+        ``status`` key at all, and a summary claiming an empty fleet. That
+        is exactly the reading the docstring forbids, so the non-mapping
+        case now returns the same failure shape the exception path
+        returns.
+        """
+        mock_pool_manager.health_check = AsyncMock(return_value=["not", "a", "mapping"])
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        assert result["status"] == "unhealthy"
+        assert "list" in result["error"]
+        assert "pool_summary" not in result
+
+    async def test_a_divergent_pool_count_does_not_change_the_summary(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """GUARD: the summary counts the pools it describes, not the document's.
+
+        ``health_check()`` reports ``pools_active`` as every pool the
+        manager holds, while its ``pools`` array drops any pool whose own
+        status check raised -- so the two can disagree. The summary
+        deliberately keeps counting its own rows: a count that disagrees
+        with the list beside it is not a measurement, and the banner
+        prints the list. This test pins that, so the two counts cannot
+        be reconciled by making the summary echo the document's number.
+        """
+        divergent = {
+            "status": "degraded",
+            "pools_active": 3,
+            "pools": [HEALTH_WITH_POOLS["pools"][0]],
+        }
+        mock_pool_manager.health_check = AsyncMock(return_value=divergent)
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        # The document's own count is passed through untouched.
+        assert result["pools_active"] == 3
+        # The summary counts what it describes, and agrees with itself.
+        summary = result["pool_summary"]
+        assert summary["pools_active"] == 1
+        assert len(summary["pools"]) == 1
+        assert summary["pools_active"] == len(summary["pools"])
+
 
 # =============================================================================
 # TestPoolHealthToolVersion

@@ -1201,9 +1201,12 @@ def _build_pool_summary(health: Any) -> dict[str, Any]:
 
     ``pools_active`` counts the rows in the summary, so the count and the
     list can never disagree -- that is what makes the summary a
-    measurement rather than a decoration. An empty fleet is a state the
-    banner renders (``pools_active == 0``, ``pools == []``), not an
-    error.
+    measurement rather than a decoration. It counts the pools the health
+    document describes, which can be fewer than the document's own
+    ``pools_active``: that one counts every pool the manager holds,
+    including any whose own status check raised and which was therefore
+    dropped. An empty fleet is a state the banner renders
+    (``pools_active == 0``, ``pools == []``), not an error.
 
     Args:
         health: The pool manager's health document. Its ``pools`` array
@@ -1678,14 +1681,21 @@ def register_pool_tools(
 
         An empty fleet still returns a well-shaped summary
         (``pools_active == 0``, ``pools == []``) -- that is a state the
-        banner renders, not an error. The failure shape
-        (``{"status": "unhealthy", "error": ...}``) is unchanged and
-        carries no summary: an unreadable pool set is not reported as an
-        empty one.
+        banner renders, not an error.
+
+        The summary's ``pools_active`` counts the pools this response
+        describes. The top-level ``pools_active`` counts every pool the
+        manager holds, and the two can differ: a pool whose own status
+        check raised is dropped from the response, so the top-level
+        count is the larger one. Read the summary's count when you need
+        the number of pools you can report on.
+
+        The failure shape (``{"status": "unhealthy", "error": ...}``) is
+        unchanged and carries no summary: an unreadable pool set is not
+        reported as an empty one.
         """
         try:
             health = await pool_manager.health_check()
-            summary = _build_pool_summary(health)
         except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
             logger.error(f"Failed to get health: {e}")
             return {
@@ -1693,9 +1703,20 @@ def register_pool_tools(
                 "error": str(e),
             }
 
-        if isinstance(health, dict):
-            return {**health, "pool_summary": summary}
-        return {"pool_summary": summary}
+        if not isinstance(health, dict):
+            # A health document that is not a mapping is an unreadable pool
+            # set, not an empty one. It gets the same failure shape the
+            # exception path above returns and carries no summary: a
+            # summary claiming zero pools would report a broken probe as
+            # a healthy empty fleet.
+            detail = f"pool health document is not a mapping: {type(health).__name__}"
+            logger.error(detail)
+            return {
+                "status": "unhealthy",
+                "error": detail,
+            }
+
+        return {**health, "pool_summary": _build_pool_summary(health)}
 
     @mcp.tool()
     async def mahavishnu_pool_search_memory(
