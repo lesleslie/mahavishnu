@@ -41,6 +41,7 @@ from mahavishnu.core.merge_to_main import (
     GENERATOR_INPUT_FILES,
     TRUSTED_REPO_ROOT,
     _run_crackerjack_stage,
+    _trusted_repo_root,
     check_execution_index_current,
 )
 
@@ -133,8 +134,15 @@ def test_the_candidate_script_is_never_executed(
     (tree / ".git").mkdir(parents=True)
     (scripts / "regenerate_execution_index.py").write_text(_CANARY, encoding="utf-8")
 
-    def _explode(*args: object, **kwargs: object) -> _Captured:
-        raise AssertionError("the gate ran a subprocess for a divergent tree")
+    def _explode(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        # The gate resolves the trusted root with a fixed-argv git call
+        # that reads the worktree list. That cannot execute candidate
+        # code -- it asks git about worktrees, with no shell and no
+        # path from the candidate -- so it is allowed. Every other
+        # subprocess is still forbidden.
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        raise AssertionError(f"the gate ran a subprocess: {cmd!r}")
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _explode)
 
@@ -428,3 +436,51 @@ def test_the_check_agrees_with_the_generator_it_wraps() -> None:
     else:
         assert reason is not None
         assert "python scripts/regenerate_execution_index.py" in reason
+
+
+class TestTheTrustedRootIsNotTheTreeUnderJudgement:
+    """The trusted generator must come from a tree the candidate cannot write.
+
+    The trusted root used to be derived from the *imported module's*
+    location. That is the candidate's own tree on the two paths the
+    pipeline is entered by from a worktree: ``python -m
+    mahavishnu.core.merge_to_main`` puts the current directory first on
+    ``sys.path``, and this repo's editable install is a plain path
+    ``.pth``, so the current directory wins the import. The "trusted"
+    generator was then the candidate's own script, and the divergence
+    guard that exists to catch exactly that compared the tree with
+    itself and reported nothing.
+    """
+
+    def test_a_tree_that_would_be_its_own_referee_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no checkout holding ``main``, the tree cannot referee itself."""
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path
+        )
+
+        assert _trusted_repo_root(tmp_path) is None
+
+    def test_the_main_checkout_is_preferred_over_the_import_derived_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A checkout holding ``main`` is the answer, whatever was imported."""
+        main_checkout = tmp_path / "main"
+        main_checkout.mkdir()
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main._find_main_checkout_path",
+            lambda _root: main_checkout,
+        )
+
+        assert _trusted_repo_root(tmp_path) == main_checkout
+
+    def test_this_repository_resolves_to_its_own_main_checkout(self) -> None:
+        """The real repository holds ``main``, so it resolves to itself."""
+        resolved = _trusted_repo_root(TRUSTED_REPO_ROOT)
+
+        assert resolved is not None
+        assert resolved.resolve() == TRUSTED_REPO_ROOT.resolve()

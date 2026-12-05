@@ -176,9 +176,18 @@ EXECUTION_INDEX_DOCUMENT: Path = Path("docs") / "plans" / "EXECUTION_INDEX.md"
 #: keeps a wedged generator from hanging the merge pipeline forever.
 EXECUTION_INDEX_CHECK_TIMEOUT: int = 300
 
-#: The repository root of the checkout running the pipeline. This is the
-#: **trusted** root: the code the operator is running, as opposed to the
-#: candidate branch's code.
+#: The repository root of the checkout running the pipeline. This is a
+#: *fallback* for the trusted root, and it is only right when the
+#: pipeline is imported from the main checkout. It is **not** right when
+#: the pipeline is imported from the tree under judgement -- which is
+#: what ``python -m mahavishnu.core.merge_to_main`` does, because
+#: ``-m`` puts the current directory first on ``sys.path`` and this
+#: repo's editable install is a plain path ``.pth`` that loses to it.
+#: The candidate's own package then wins the import, and a root derived
+#: from the imported module's location is the candidate's own tree.
+#: :func:`_trusted_repo_root` resolves the trusted root from the tree
+#: under judgement instead, which is the only resolution that holds on
+#: every path.
 TRUSTED_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 
 #: The files and directories whose contents decide what the generator
@@ -818,17 +827,26 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
         # Not a checkout: no tracked index, no corpus, nothing to judge.
         return None
 
-    trusted_script = TRUSTED_REPO_ROOT / EXECUTION_INDEX_CHECK
+    trusted_root = _trusted_repo_root(worktree_root)
+    if trusted_root is None:
+        return (
+            "execution index: no trusted generator could be established "
+            f"for {worktree_root} -- the only checkout this pipeline "
+            "knows is the tree under judgement, so the candidate would "
+            "be refereeing its own index, and the check cannot run"
+        )
+
+    trusted_script = trusted_root / EXECUTION_INDEX_CHECK
     if not trusted_script.is_file():
         # Never fall back to the candidate's copy: that is the whole
         # point of the trust boundary.
         return (
             "execution index: the trusted generator "
             f"{EXECUTION_INDEX_CHECK.as_posix()} is missing from "
-            f"{TRUSTED_REPO_ROOT} -- the check cannot run"
+            f"{trusted_root} -- the check cannot run"
         )
 
-    divergent = _generator_divergence(TRUSTED_REPO_ROOT, worktree_root)
+    divergent = _generator_divergence(trusted_root, worktree_root)
     if divergent:
         listed = ", ".join(divergent[:8])
         more = "" if len(divergent) <= 8 else f" (and {len(divergent) - 8} more)"
@@ -858,7 +876,7 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
     try:
         result = subprocess.run(
             cmd,
-            cwd=TRUSTED_REPO_ROOT,
+            cwd=trusted_root,
             capture_output=True,
             text=True,
             check=False,
@@ -923,6 +941,44 @@ def _find_main_checkout_path(worktree_root: Path) -> Path | None:
         elif line.startswith("branch refs/heads/main") and candidate is not None:
             return candidate
     return None
+
+
+def _trusted_repo_root(worktree_root: Path) -> Path | None:
+    """The tree whose generator may judge ``worktree_root``.
+
+    The generator must come from a tree the candidate cannot write. The
+    main checkout is that tree: it holds ``main`` checked out, and the
+    candidate branch lives in a worktree, so the candidate has no way
+    to change the files the generator is read from.
+
+    Resolving this from the *import* would not do, and the difference
+    is the whole boundary. ``python -m mahavishnu.core.merge_to_main``
+    puts the current directory first on ``sys.path``, and this repo's
+    editable install is a plain path ``.pth``, so the current directory
+    wins. A root derived from the imported module's location is then
+    the candidate's own tree: the "trusted" generator becomes the
+    candidate's script, and the divergence guard that exists to catch
+    exactly that compares the tree with itself and reports nothing.
+
+    Resolving from the tree under judgement holds on every path. When
+    the tree under judgement *is* the main checkout, the main checkout
+    is the answer, and the import-derived root agrees with it. When it
+    is a worktree, the main checkout is the answer and the import-
+    derived root is the worktree -- which is the case this fixes.
+
+    Returns ``None`` when the trust cannot be established: no checkout
+    holds ``main``, and the import-derived root is the tree under
+    judgement, so the candidate would be refereeing itself.
+    """
+    main_checkout = _find_main_checkout_path(worktree_root)
+    if main_checkout is not None:
+        return main_checkout
+    # No checkout holds ``main``. The import-derived root is the next
+    # best answer -- but not when it IS the tree under judgement, which
+    # is the worktree case this whole function exists to handle.
+    if TRUSTED_REPO_ROOT.resolve() == worktree_root.resolve():
+        return None
+    return TRUSTED_REPO_ROOT
 
 
 def run_squash_merge(
