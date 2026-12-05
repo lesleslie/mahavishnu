@@ -101,6 +101,12 @@ requirements:
   - id: REQ-SM-009
     title: /health merge_driver.{available, binary, version, grammars, degraded_since}
     origin_plan: docs/plans/.archive/2026-09-10-settle-semantic-merge.md
+  - id: REQ-WEBHOOK-001
+    title: The durable webhook receiver is mounted on the production HTTP app regardless of a2a.enabled
+    origin_plan: docs/plans/2026-08-10-m-webhook-durable.md
+  - id: REQ-WEBHOOK-002
+    title: The durable receiver's mount is declared before the A2A catch-all, so /durable-webhooks/webhook stays reachable
+    origin_plan: docs/plans/2026-08-10-m-webhook-durable.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans

@@ -16,12 +16,10 @@ from ..terminal.manager import TerminalManager
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Any, Literal
 
     from fastmcp import FastMCP
-    from fastmcp.server.event_store import EventStore
     from fastmcp.server.http import StarletteWithLifespan
-    from starlette.middleware import Middleware as ASGIMiddleware
+    from starlette.applications import Starlette
 
     from ..terminal.adapters.base import TerminalAdapter
     from .server_core import FastMCPServer
@@ -700,15 +698,20 @@ def _register_otel_block(server: FastMCPServer) -> None:
 async def _register_optional_tools(
     server: FastMCPServer, methods_set: set[str]
 ) -> None:
-    """Register optional tool groups gated by ``methods_set`` plus the A2A routes.
+    """Register optional tool groups gated by ``methods_set`` plus the HTTP mounts.
 
     Each gated registration is its own function so this dispatcher stays
     flat (C901). A2A is not gated by ``methods_set``; it's gated by
     ``a2a.enabled`` in app config.
+
+    The two HTTP-app mounts are registered here, in this order, and the
+    order is load-bearing: the durable webhook receiver first, the A2A
+    catch-all second. See :func:`_patch_http_app_mounts`.
     """
     for tool_name, registrar in _OPTIONAL_TOOL_BLOCKS:
         if tool_name in methods_set:
             registrar(server)
+    _register_durable_webhooks_block(server)
     _register_a2a_routes_block(server)
 
 
@@ -871,6 +874,64 @@ def _register_ecosystem_publish_url_block(server: FastMCPServer) -> None:
     _register_ecosystem_publish_url_tool(server)
 
 
+def _patch_http_app_mounts(
+    server: FastMCPServer,
+    mount: Callable[[Starlette], None],
+) -> None:
+    """Wrap ``http_app`` so ``mount`` runs against every app it builds.
+
+    FastMCP builds a fresh Starlette app per ``http_app()`` call, so a
+    mount has to be applied inside the wrapper rather than once at
+    registration time.
+
+    Each wrapper wraps the one registered before it, so mounts are
+    applied in registration order. That order is load-bearing: Starlette
+    resolves mounts in declaration order, and the A2A app is a catch-all
+    mounted at ``/``. Declared first, it would swallow
+    ``/durable-webhooks/webhook``. The durable receiver block therefore
+    registers first and the A2A block second.
+
+    The wrapper forwards every argument to the original ``http_app``
+    rather than restating its signature, so a FastMCP release that adds
+    a parameter cannot silently drop it on the patched path.
+    """
+    _orig_http_app = server.server.http_app
+
+    def _patched_http_app(*args: Any, **kwargs: Any) -> StarletteWithLifespan:
+        app = _orig_http_app(*args, **kwargs)
+        mount(app)
+        return app
+
+    # The bound method's ``self`` parameter is implicit; binding is
+    # handled by Python's descriptor protocol when callers access
+    # ``server.server.http_app`` after this assignment.
+    # Monkey-patching a bound-method slot is intrinsically type-hostile:
+    # the LHS is typed as the bound method's signature (with `self`),
+    # the RHS is a standalone callable. Cast to Any to escape; runtime is
+    # unchanged because Python does not enforce signature compatibility
+    # on attribute assignment. See CLAUDE.md "no Any in tool inputs"
+    # — this is a framework seam, not a tool input.
+    server.server.http_app = cast("Any", _patched_http_app)
+
+
+def _register_durable_webhooks_block(server: FastMCPServer) -> None:
+    """Mount the durable webhook receiver on the HTTP app.
+
+    The durable receiver is a production ingress, so it is mounted
+    whenever the HTTP app is built — independently of ``a2a.enabled``.
+    It used to live inside the A2A block, where the shipped
+    configuration (``a2a.enabled: false``) skipped it: the receiver
+    existed, was tested, and was never reachable.
+
+    This block registers BEFORE the A2A block so the durable mount is
+    declared before the A2A catch-all. See :func:`_patch_http_app_mounts`.
+    """
+    # req: REQ-WEBHOOK-001
+    from ..webhooks import mount_durable_webhooks
+
+    _patch_http_app_mounts(server, mount_durable_webhooks)
+
+
 def _register_a2a_routes_block(server: FastMCPServer) -> None:
     """Mount the A2A server routes on the Starlette app when enabled.
 
@@ -890,56 +951,14 @@ def _register_a2a_routes_block(server: FastMCPServer) -> None:
             auth_token=_resolve_a2a_auth_token(server),
         )
 
-        _orig_http_app = server.server.http_app
-
-        # Wrapper that matches FastMCP.TransportMixin.http_app signature
-        # so it can be assigned to ``server.server.http_app`` while letting
-        # us mount the A2A sub-app onto the resulting Starlette instance.
-        def _a2a_patched_http_app(
-            path: str | None = None,
-            middleware: list[ASGIMiddleware] | None = None,
-            json_response: bool | None = None,
-            stateless_http: bool | None = None,
-            transport: Literal["http", "streamable-http", "sse"] = "http",
-            event_store: EventStore | None = None,
-            retry_interval: int | None = None,
-            host_origin_protection: bool | None = None,
-            allowed_hosts: list[str] | None = None,
-            allowed_origins: list[str] | None = None,
-        ) -> StarletteWithLifespan:
-            app = _orig_http_app(
-                path=path,
-                middleware=middleware,
-                json_response=json_response,
-                stateless_http=stateless_http,
-                transport=transport,
-                event_store=event_store,
-                retry_interval=retry_interval,
-                host_origin_protection=host_origin_protection,
-                allowed_hosts=allowed_hosts,
-                allowed_origins=allowed_origins,
-            )
-            app.mount("/", a2a_app)
-            # Mount the durable webhook receiver BEFORE the catch-all
-            # ``/`` mount above. Starlette resolves mounts in declaration
-            # order, so ``/durable-webhooks/webhook`` would otherwise be
-            # swallowed by A2A. Lazy-import keeps bootstrap cheap when
-            # A2A is disabled.
-            from ..webhooks import mount_durable_webhooks
-
-            mount_durable_webhooks(app)
-            return app
-
-        # The bound method's ``self`` parameter is implicit; binding is
-        # handled by Python's descriptor protocol when callers access
-        # ``server.server.http_app`` after this assignment.
-        # Monkey-patching a bound-method slot is intrinsically type-hostile:
-        # the LHS is typed as the bound method's signature (with `self`),
-        # the RHS is a standalone callable. Cast to Any to escape; runtime is
-        # unchanged because Python does not enforce signature compatibility
-        # on attribute assignment. See CLAUDE.md "no Any in tool inputs"
-        # — this is a framework seam, not a tool input.
-        server.server.http_app = cast("Any", _a2a_patched_http_app)
+        # The A2A app is a catch-all mounted at "/". Starlette resolves
+        # mounts in declaration order, so it must be declared AFTER the
+        # durable webhook receiver or it swallows
+        # "/durable-webhooks/webhook". Wrapping the current ``http_app``
+        # preserves that order, because the durable block registered
+        # first and its wrapper is the one this wrapper calls.
+        # req: REQ-WEBHOOK-002
+        _patch_http_app_mounts(server, lambda app: app.mount("/", a2a_app))
         logger.info(
             "Mounted A2A server routes (/.well-known/agent.json, /tasks/send, /tasks/sendSubscribe)"
         )

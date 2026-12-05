@@ -1,8 +1,8 @@
 ---
 name: m-webhook-durable
-status: built
+status: wired
 date: 2026-08-10
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-05
 owner: mahavishnu core
 role: canonical
 ---
@@ -11,44 +11,73 @@ role: canonical
 
 **Owner:** mahavishnu core
 **Created:** 2026-08-10
-**Last updated:** 2026-08-10
+**Last updated:** 2026-12-05
 **Repo(s):** ~/Projects/mahavishnu
-**Plan:** `docs/plans/2026-08-10-m-webhook-durable.md`
+**Plan:** this entry is the plan of record. The original build plan
+(`docs/plans/2026-08-10-m-webhook-durable.md`) was retired and no
+longer exists in the tree; the requirement declarations it carried are
+forwarded in `docs/plans/2026-11-07-archived-requirements-registry.md`
+as `REQ-WEBHOOK-001` and `REQ-WEBHOOK-002`.
 
 ## State — pick one
 
 - [x] **built** (code merged, no callers wired)
-- [ ] **wired** (entry-point exists; integration contract executed end-to-end)
+- [x] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
-`built` was reached when Task 1 produced `mahavishnu/webhooks/receiver.py` (commits `cf188d60` + `9dc547c1`), Task 2 produced `mahavishnu/webhooks/replay.py` (commit `7af40ce6`), and Task 3 produced `tests/unit/test_webhooks_roundtrip.py` + this completion report (commit pending). The producer/consumer contract — `mcp.put("webhook-ingress/{webhook_id}/", WebhookIngress)` on write, `mcp.get("webhook-ingress/{webhook_id}/")` on read, with `msgspec.convert(payload, WebhookIngress)` validation — is verified by 3 round-trip tests.
+`built` was reached when Task 1 produced `mahavishnu/webhooks/receiver.py` (commits `cf188d60` + `9dc547c1`), Task 2 produced `mahavishnu/webhooks/replay.py` (commit `7af40ce6`), and Task 3 produced `tests/unit/test_webhooks_roundtrip.py` + this completion report (commit pending). The producer/consumer contract — `substrate.put("webhook-ingress/{webhook_id}/", WebhookIngress)` on write, `substrate.get("webhook-ingress/{webhook_id}/")` on read, with `msgspec.convert(payload, WebhookIngress)` validation — is verified by 3 round-trip tests.
 
-**`wired` is NOT yet reached.** See "Blocker" below — production webhook ingress traffic still flows through `mahavishnu/webhooks/router.py` (OpenClaw-typed Pydantic surface), not through the new `receiver.py`. The receiver is a sibling leaf module that satisfies the plan's substrate-compat + durable-persistence contract but is not mounted in production. A future wiring plan must thread the durable receiver into the live ingress.
+**`wired` was reached on 2026-12-05.** The durable receiver is now mounted on the production HTTP app independently of `a2a.enabled`, and a `POST /durable-webhooks/webhook` against that app answers `202` and persists the validated record at `webhook-ingress/{webhook_id}/`.
 
-> **Corrected 2026-11-28 — the mount exists, but it is gated off.**
-> `mahavishnu/mcp/bootstrap.py:927-929` does call
-> `mount_durable_webhooks(app)`, so the receiver is not an orphan
-> module. But that call lives inside `_register_a2a_routes_block`
-> (`bootstrap.py:873`), which returns early at `:880-881` when
-> `a2a.enabled` is false — and `settings/mahavishnu.yaml:567-568` sets
-> `a2a.enabled: false`. With the shipped configuration the durable
-> receiver is therefore **not** mounted, so the gap this entry reports
-> is real; the remedy is not "write a wiring plan from scratch" but
-> "decouple the mount from the A2A block (or enable A2A)".
+> **How `wired` was reached — the mount was decoupled from the A2A block.**
+> The mount had existed since 2026-11 but sat inside
+> `_register_a2a_routes_block`, which returns early when
+> `a2a.enabled` is false — and `settings/mahavishnu.yaml` ships
+> `a2a.enabled: false`. The receiver was built, tested, and
+> unreachable.
 >
-> The named follow-up plan `M-WEBHOOK-DURABLE-WIRED` does **not exist**
-> — `find docs -iname '*M-WEBHOOK-DURABLE-WIRED*'` returns nothing but
-> this tracker. The next action below names the work instead of a
-> nonexistent document.
+> The mount now lives in its own block,
+> `_register_durable_webhooks_block`, registered by
+> `_register_optional_tools` **before** the A2A block. That order is
+> load-bearing: Starlette resolves mounts in declaration order, and the
+> A2A app is a catch-all mounted at `/`, so a catch-all declared first
+> swallows `/durable-webhooks/webhook`. The previous code had the two
+> the other way round from what its own comment claimed, which the
+> closed A2A gate had been hiding.
+>
+> The requirement declarations are carried in
+> `docs/plans/2026-11-07-archived-requirements-registry.md` as
+> `REQ-WEBHOOK-001` and `REQ-WEBHOOK-002`.
+>
+> **What `wired` does not claim.** `router.py`'s OpenClaw-typed
+> `webhook_router` is still mounted nowhere, and the durable receiver is
+> not yet carrying traffic from any named caller. `wired` means the
+> entry point exists and the integration contract has been executed
+> end-to-end — not that a consumer is live. `adopted` is not reached.
 
 ## Wiring checklist
 
 - [x] Entry point registered (`receive_webhook` lives in `mahavishnu/webhooks/receiver.py`; `webhook_replay` lives in `mahavishnu/webhooks/replay.py`; tests cover both)
-- [x] Trigger path identified (inbound HTTP `POST /webhook` on the durable receiver constructs a `WebhookIngress` and persists via `mcp.put(f"webhook-ingress/{webhook_id}/", validated)`)
+- [x] Production mount registered (`_register_durable_webhooks_block` in `mahavishnu/mcp/bootstrap.py` mounts the receiver at `/durable-webhooks` on the MCP server's HTTP app, independently of `a2a.enabled`)
+- [x] Trigger path identified (inbound HTTP `POST /durable-webhooks/webhook` on the durable receiver constructs a `WebhookIngress` and persists via `substrate.put(f"webhook-ingress/{webhook_id}/", validated)`)
 - [x] Returns / state updates land in expected destination (`webhook-ingress/{webhook_id}/` prefix in the durable key-value store, typed `WebhookIngress` struct on read with `msgspec.convert(payload, WebhookIngress)`)
 - [x] End-to-end smoke check documented (`.venv/bin/python -m pytest tests/unit/test_webhooks_receiver.py tests/unit/test_webhooks_replay.py tests/unit/test_webhooks_roundtrip.py --no-cov` → 11 passed in 10.35s)
-- [x] Observability hook in place (oneiric logger via `oneiric.core.logging.get_logger`; `webhook_ingress_recorded` on success, `webhook_persistence_skipped` with distinct `reason` values for `v1_disabled` vs `mcp.put_unbound`, `invalid_webhook` on validation failure — never carries `str(exception)` in `extra`)
-- [x] Rollback signal defined (set `WEBHOOK_DURABLE_V1_ENABLED=false` env var; legacy in-memory fallback returns `{"status": "accepted_in_memory_only"}` with structured warning)
+- [x] Production-mount smoke check documented (`.venv/bin/python -m pytest tests/unit/mcp/test_durable_webhook_mount.py --no-cov` → 4 passed; the `a2a.enabled=False` case proves the receiver answers on the production app)
+- [x] Observability hook in place (oneiric logger via `oneiric.core.logging.get_logger`; `webhook_ingress_recorded` on success, `webhook_persistence_skipped` with distinct `reason` values for `v1_disabled` vs `substrate_write_failed`, `invalid_webhook` on validation failure — never carries `str(exception)` in `extra`)
+- [x] Rollback signal defined (a `404` on `POST /durable-webhooks/webhook` in the server's access log, or `webhook_persistence_skipped` with `reason='substrate_write_failed'`, tells an operator to revert the wiring commit. `WEBHOOK_DURABLE_V1_ENABLED=false` is a **write** kill-switch, not a route kill-switch: it stops persistence and the route still answers `202` with `{"status": "accepted_in_memory_only"}`)
+
+## Integration Contract
+
+- **Triggered from**: `POST /durable-webhooks/webhook` on the MCP server's HTTP app. The mount is registered by `mahavishnu/mcp/bootstrap.py:_register_durable_webhooks_block`, reached on the serving path through `mahavishnu/mcp/lifecycle.py:start_server` → `bootstrap.register_profile_tools` → `_register_optional_tools`.
+- **Returns to / updates**: the validated `WebhookIngress` record lands at `webhook-ingress/{webhook_id}/` in the durable substrate, and the request answers `202` with `{"status": "accepted", "webhook_id": ...}`.
+- **Demonstrable by**: `.venv/bin/python -m pytest tests/unit/mcp/test_durable_webhook_mount.py --no-cov` — the `a2a_enabled=False` case answers `202` against the built app.
+- **Published surface**: the mount publishes the whole receiver app, so it publishes **two** routes, not one:
+  - `POST /durable-webhooks/webhook` — the durable receiver. **Unauthenticated**: it checks no token, HMAC or signature; only schema validation gates the write. It is also not rate-limited and carries no source allowlist — the sibling OpenClaw route in `webhooks/router.py` verifies a bearer token via `validate_auth`, and this one does not. The server binds `127.0.0.1` by default (`mahavishnu/mcp/lifecycle.py`), so the exposure is local-only unless the operator binds otherwise. Recorded as the top open item under "Next action".
+  - `POST /durable-webhooks/webhooks/ecosystem/{source_name}` — the ecosystem-intake route mounted on the same receiver app (`mahavishnu/webhooks/ecosystem_intake.py`). It is **inert by default**: `webhook_intake.enabled` is `false` in the shipped settings, so it answers `503 {"status": "disabled"}`, and when enabled it 404s any source outside `webhook_intake.allowed_sources`.
+- **Rollback signal**: a `404` on `POST /durable-webhooks/webhook` in the server's access log (the mount was lost), or `webhook_persistence_skipped` with `reason='substrate_write_failed'` (the receipt did not land). **What the signal tells us to do is revert the commit** — the inline flag below does not undo the mount.
+- **Rollback, inline**: `WEBHOOK_DURABLE_V1_ENABLED=false` stops *persistence* only. The route stays mounted and still answers `202` with `{"status": "accepted_in_memory_only"}`. It is a write kill-switch, not a route kill-switch; the mount itself is undone by reverting the wiring commit.
+- **Observability added**: none new. The receiver's existing `webhook_ingress_recorded` / `webhook_persistence_skipped` / `invalid_webhook` structured events, and its `attempted`/`succeeded`/`skipped` write counters, become reachable in production for the first time — this wiring is what makes that observability real rather than theoretical.
+- **Fulfils**: `REQ-WEBHOOK-001`, `REQ-WEBHOOK-002`
 
 ## Built (yes/no)
 
@@ -56,25 +85,59 @@ yes — producer (Task 1), consumer (Task 2), and round-trip test (Task 3) all s
 
 ## Wired (yes/no)
 
-**no** — see Blocker. The receiver module is created and tested but production webhook traffic still flows through `router.py`. The only production mount — `mahavishnu/mcp/bootstrap.py:929` — sits inside `_register_a2a_routes_block` and is skipped because `a2a.enabled` is `false` (`settings/mahavishnu.yaml:568`). This plan's deliverable is `built`; the `wired` transition requires the receiver to be mounted independently of the A2A block.
+**yes** — the receiver is mounted on the production HTTP app at
+`POST /durable-webhooks/webhook`, independently of `a2a.enabled`, and the
+mount is declared before the A2A catch-all so the route stays reachable
+when A2A is enabled. Evidence:
+`tests/unit/mcp/test_durable_webhook_mount.py` — the `a2a_enabled=False`
+case answers `202` against the built app, and the ordering test asserts
+the durable mount precedes the catch-all in the route table. Both guards
+were verified to fail when their defect is reintroduced.
 
-## Trigger path (planned, not yet live)
+**Ensemble review, 2026-12-05** (spec §4.4, three reviewers, each in
+its own worktree): `starlette-specialist` **pass**,
+`critical-audit-specialist` **pass**, `critical-audit-specialist` (the
+random generalist, drawn from the pool) **needs_adjustment** → aggregate
+**proceed**. The reviewers confirmed the mount order, the production
+registration path (`start_server` → `register_profile_tools` →
+`_register_optional_tools`), and that FastMCP's `run_http_async` calls
+`self.http_app(...)`, so the patch reaches every built app. The
+non-blocking advisories they raised are recorded in the Integration
+Contract's published surface and in "Next action" — not silently
+dropped.
 
-1. Inbound HTTP `POST /webhook` arrives at `mahavishnu/webhooks/receiver.py:57` (`receive_webhook` handler).
-2. Body validated via `msgspec.convert(payload, WebhookIngress)` — failure path returns 422 `WEBHOOK_VALIDATION_ERROR` and emits `invalid_webhook` log (no `str(exception)` in `extra`).
-3. On validation success: `_webhook_durable_v1_enabled()` flag is consulted. When `false`, the receiver short-circuits to `{"status": "accepted_in_memory_only"}` and emits `webhook_persistence_skipped` with `reason='v1_disabled'`.
-4. Substrate-compat gate: `getattr(mcp, "put", None)` — when unbound, the receiver short-circuits to `{"status": "accepted_in_memory_only"}` and emits `webhook_persistence_skipped` with `reason='mcp.put_unbound'` and `v1_enabled=<state>`.
-5. Durable path: `mcp.put(f"webhook-ingress/{webhook_id}/", validated)` — record lands at the producer/consumer durability key. `webhook_ingress_recorded` info log emitted with `{webhook_id, source}`.
-6. Producer returns 200 with `{"status": "accepted", "webhook_id": ...}` on the durable path; 202 with `{"status": "accepted_in_memory_only"}` on either fallback path.
-7. Consumer side: any caller invokes `webhook_replay(webhook_id)` from `mahavishnu/webhooks/replay.py:37`.
-8. Substrate-compat gate mirrors the receiver: missing `mcp.get` binding → `None` + `webhook_replay_skipped` warning with `reason='mcp.get_unbound'`. Missing record → `None` (no log, per zero-noise contract).
-9. Read path: `mcp.get(f"webhook-ingress/{webhook_id}/")` returns the persisted record; `msgspec.convert(payload, WebhookIngress)` returns the typed `WebhookIngress` struct for the caller.
+**Corrected 2026-12-05 against the current source.** This entry
+previously described the producer/consumer call boundary as
+`mcp.put` / `mcp.get` with an `mcp.put_unbound` fallback. The code now
+calls `mahavishnu.core.substrate.put` / `substrate.get` directly; the
+substrate is in-process and always bound, so there is no unbound branch
+and the failure signal is `reason='substrate_write_failed'`. The read
+side's skip reasons are `rbac_denied` and `invalid_webhook_id`. The
+paths above now match the code.
+
+## Trigger path (live)
+
+The mount publishes the receiver app, so two routes are reachable under
+`/durable-webhooks`. The ecosystem-intake route is a separate feature
+(C-10) that happens to share the app; it is recorded here so the
+published surface is not half-described.
+
+1. Inbound HTTP `POST /durable-webhooks/webhook` arrives at `mahavishnu/webhooks/receiver.py:73` (`receive_webhook` handler), reached through the mount registered by `_register_durable_webhooks_block`.
+1. Body validated via `msgspec.convert(payload, WebhookIngress)` — failure path returns 422 `WEBHOOK_VALIDATION_ERROR` and emits `invalid_webhook` log (no `str(exception)` in `extra`).
+1. On validation success: `_webhook_durable_v1_enabled()` flag is consulted. When `false`, the receiver short-circuits to `{"status": "accepted_in_memory_only"}` and emits `webhook_persistence_skipped` with `reason='v1_disabled'`.
+1. Durable path: `substrate.put(f"webhook-ingress/{webhook_id}/", validated)` — the record lands at the producer/consumer durability key. A write that does not land still returns `202` (the webhook was received and validated) but emits `webhook_persistence_skipped` with `reason='substrate_write_failed'` and increments the `skipped` counter, so the gap is auditable rather than silent. `webhook_ingress_recorded` info log emitted with `{webhook_id, source}`.
+1. Producer returns `202` with `{"status": "accepted", "webhook_id": ...}` on the durable path; `202` with `{"status": "accepted_in_memory_only"}` on the disabled-flag path.
+1. Consumer side: any caller invokes `webhook_replay(webhook_id, token=...)` from `mahavishnu/webhooks/replay.py:37`.
+1. Read path gates: a missing or non-JWT-shaped `token` returns `None` with a `webhook_replay_skipped` warning (`reason='rbac_denied'`); a `webhook_id` that fails the path-traversal allowlist returns `None` with `reason='invalid_webhook_id'`.
+1. Read path: `substrate.get(f"webhook-ingress/{webhook_id}/")` returns the persisted record; `msgspec.convert(payload, WebhookIngress)` returns the typed `WebhookIngress` struct for the caller. A missing record returns `None` with no log line, per the zero-noise contract.
+1. The sibling route `POST /durable-webhooks/webhooks/ecosystem/{source_name}` (`mahavishnu/webhooks/ecosystem_intake.py`) is published by the same mount. It answers `503 {"status": "disabled"}` while `webhook_intake.enabled` is `false` — the shipped value — and 404s any source outside `webhook_intake.allowed_sources` once enabled.
 
 ## Integration point
 
-- Producer (`receive_webhook`): `mahavishnu/webhooks/receiver.py` — FastAPI app, `POST /webhook` endpoint, `response_model=None` so the `JSONResponse | dict[str, str]` union is accepted by Pydantic. Substrate-compat `if not hasattr(mcp, "put"): mcp.put = None` at module top.
-- Consumer (`webhook_replay`): `mahavishnu/webhooks/replay.py` — leaf module, no FastAPI app. Substrate-compat `if not hasattr(mcp, "get"): mcp.get = None` at module top.
-- Feature flag: `_webhook_durable_v1_enabled()` helper at `mahavishnu/webhooks/receiver.py:36-44` reads `WEBHOOK_DURABLE_V1_ENABLED` env var (default `"true"`, case-insensitive).
+- Producer (`receive_webhook`): `mahavishnu/webhooks/receiver.py` — FastAPI app, `POST /webhook` endpoint, `response_model=None` so the `JSONResponse | dict[str, str]` union is accepted by Pydantic. Writes through `mahavishnu.core.substrate.put`.
+- Production mount: `mahavishnu/mcp/bootstrap.py:_register_durable_webhooks_block` → `mahavishnu/webhooks/__init__.py:mount_durable_webhooks`, which mounts the receiver app at `/durable-webhooks` on the Starlette app FastMCP builds. Registered by `_register_optional_tools` on the serving path (`mahavishnu/mcp/lifecycle.py:start_server` → `bootstrap.register_profile_tools`).
+- Consumer (`webhook_replay`): `mahavishnu/webhooks/replay.py` — leaf module, no FastAPI app. Reads through `mahavishnu.core.substrate.get`.
+- Feature flag: `_webhook_durable_v1_enabled()` helper at `mahavishnu/webhooks/receiver.py:39-47` reads `WEBHOOK_DURABLE_V1_ENABLED` env var (default `"true"`, case-insensitive).
 - Persistence key: `f"webhook-ingress/{webhook_id}/"` — producer and consumer both pin this format. The round-trip test `test_webhook_round_trip_uses_matching_persistence_keys` locks the contract.
 
 ## End-to-end check
@@ -85,7 +148,17 @@ yes — producer (Task 1), consumer (Task 2), and round-trip test (Task 3) all s
   tests/unit/test_webhooks_replay.py \
   tests/unit/test_webhooks_roundtrip.py \
   --no-cov
-# → 11 passed in 10.35s
+# → 11 passed
+```
+
+The production mount, checked separately:
+
+```
+.venv/bin/python -m pytest \
+  tests/unit/test_webhooks_mount.py \
+  tests/unit/mcp/test_durable_webhook_mount.py \
+  --no-cov
+# → 8 passed
 ```
 
 Tests cover:
@@ -95,58 +168,61 @@ Tests cover:
 | `test_webhook_round_trip_struct_equality` | `tests/unit/test_webhooks_roundtrip.py` | Producer→consumer struct equality across all 5 `WebhookIngress` fields |
 | `test_webhook_round_trip_uses_matching_persistence_keys` | `tests/unit/test_webhooks_roundtrip.py` | Producer write key == consumer read key (key format lock) |
 | `test_webhook_round_trip_with_distinct_ids_isolates_records` | `tests/unit/test_webhooks_roundtrip.py` | Per-`webhook_id` substrate-key isolation |
-| `test_post_webhook_emits_validated_struct` | `tests/unit/test_webhooks_receiver.py` | Happy path: 202 + validated struct persisted |
+| `test_post_webhook_persists_the_record` | `tests/unit/test_webhooks_receiver.py` | Happy path: 202 + validated struct persisted |
 | `test_post_webhook_rejects_invalid_payload` | `tests/unit/test_webhooks_receiver.py` | Missing `webhook_id` → 422 + no put |
-| `test_post_webhook_emits_warning_when_mcp_put_unbound` | `tests/unit/test_webhooks_receiver.py` | `mcp.put=None` → 202 + structured warn |
 | `test_post_webhook_falls_back_to_in_memory_when_v1_disabled` | `tests/unit/test_webhooks_receiver.py` | `WEBHOOK_DURABLE_V1_ENABLED=false` → 202 + warn with `reason='v1_disabled'` |
 | `test_webhook_replay_returns_validated_struct` | `tests/unit/test_webhooks_replay.py` | Happy path: typed `WebhookIngress` round-trips |
 | `test_webhook_replay_uses_persistence_key_format` | `tests/unit/test_webhooks_replay.py` | Read key format |
 | `test_webhook_replay_returns_none_when_record_missing` | `tests/unit/test_webhooks_replay.py` | Missing record → `None` (no spurious struct) |
-| `test_webhook_replay_returns_none_when_mcp_unbound` | `tests/unit/test_webhooks_replay.py` | `mcp.get=None` → `None` + warn |
+| `test_webhook_replay_rejects_missing_token` | `tests/unit/test_webhooks_replay.py` | Missing token → `None` + `reason='rbac_denied'` |
+| `test_webhook_replay_rejects_non_jwt_token` | `tests/unit/test_webhooks_replay.py` | Non-JWT-shaped token → `None` + `reason='rbac_denied'` |
+| `test_webhook_replay_passes_with_jwt_shaped_token` | `tests/unit/test_webhooks_replay.py` | JWT-shaped token → the record reads back |
+| `test_mount_durable_webhooks_reaches_receiver` | `tests/unit/test_webhooks_mount.py` | The mount helper reaches the receiver and the record lands in the store |
+| `test_mount_durable_webhooks_invalid_payload_returns_422` | `tests/unit/test_webhooks_mount.py` | Invalid payload → 422 |
+| `test_mount_durable_webhooks_does_not_shadow_root` | `tests/unit/test_webhooks_mount.py` | The sub-app owns only its own prefix |
+| `test_durable_receiver_is_mounted_regardless_of_a2a` | `tests/unit/mcp/test_durable_webhook_mount.py` | **The wiring guard**: the receiver answers on the built app with `a2a.enabled` false *and* true |
+| `test_durable_mount_is_declared_before_the_a2a_catch_all` | `tests/unit/mcp/test_durable_webhook_mount.py` | **The ordering guard**: the durable mount precedes the catch-all in the route table |
+| `test_a2a_catch_all_does_not_swallow_the_durable_receiver` | `tests/unit/mcp/test_durable_webhook_mount.py` | **The ordering guard, behaviourally**: the durable POST reaches the receiver with A2A on |
 
-Pre-existing test count summary:
+Test count summary:
 
-- Task 1: 2 producer tests in `tests/unit/test_webhooks_receiver.py`
-- Task 1 fix: 2 additional producer tests (substrate unbound + v1 disabled)
-- Task 2: 4 consumer tests in `tests/unit/test_webhooks_replay.py`
+- Task 1: 3 producer tests in `tests/unit/test_webhooks_receiver.py`
+- Task 2: 5 consumer tests in `tests/unit/test_webhooks_replay.py`
 - Task 3: 3 round-trip tests in `tests/unit/test_webhooks_roundtrip.py`
-- Total new tests across this plan: **11**
+- Mount helper: 3 tests in `tests/unit/test_webhooks_mount.py`
+- Production-mount wiring: 4 tests in `tests/unit/mcp/test_durable_webhook_mount.py`
+- Total: **18**
 
 ## Blocker
 
-**`wired` is not yet reachable — receiver is not mounted in production.**
+**None for `wired`.** The blocker this entry carried — the receiver was
+not mounted in production — was resolved on 2026-12-05: the mount moved
+out of `_register_a2a_routes_block` into its own block, registered
+before the A2A block, so it no longer depends on `a2a.enabled` and the
+durable mount is declared before the A2A catch-all.
 
-The plan's stated goal is to "close the durable-ingress gap," but as of this report's last update, production webhook traffic still arrives at `mahavishnu/webhooks/router.py` (`mahavishnu/webhooks/router.py` exposes OpenClaw-typed Pydantic surfaces for the per-endpoint sweep / workflow contracts and does NOT persist anything via the substrate). The `receiver.py` module built in this plan is a sibling leaf — its tests confirm validate-on-write + validate-on-read + round-trip semantics against a substrate-compat gate, but no inbound request from production has ever gone through it.
+What `wired` still does not claim:
 
-**Corrected 2026-11-28:** the mount itself now exists —
-`mahavishnu/mcp/bootstrap.py:927-929` calls `mount_durable_webhooks(app)`
-from the A2A route-mount block — but the block returns early at
-`bootstrap.py:880-881` when `a2a.enabled` is false, and
-`settings/mahavishnu.yaml:567-568` sets `a2a.enabled: false`. So with
-the shipped configuration the durable receiver is still never mounted,
-and the gap this entry reports stands. The wiring work is to move the
-mount out of the A2A-gated block (or to enable A2A), not to write the
-receiver.
-
-In other words: the durable substrate writes never happen in production because `router.py` is still the live ingress. The plan delivers the durable receiver module but not the wiring that turns live inbound traffic into durable substrate writes.
-
-This gap was flagged by the Task 1 reviewer (see `task-1-fix-report.md`) and explicitly deferring it was the rationale for marking Task 1 review follow-ups as "Critical but deferrable to a future wiring pass."
+- `router.py`'s OpenClaw-typed `webhook_router` is mounted nowhere.
+  Until it is, there is no *second* production webhook ingress — this
+  entry's earlier claim that "production webhook traffic still flows
+  through `router.py`" was wrong; neither path was live.
+- No named caller posts to `/durable-webhooks/webhook` yet. The
+  entry point exists and the contract has been executed end-to-end;
+  `adopted` requires a real caller.
 
 ## Next action
 
-Owner: mahavishnu core. No follow-up plan exists for this work — `M-WEBHOOK-DURABLE-WIRED` is a name this tracker invented and nothing in `docs/` carries it. The work below is the plan.
+Owner: mahavishnu core.
 
-1. **HIGH `producer-not-mounted-in-production`** — Thread the durable `receiver.py` into the live ingress path. Options:
-   - **A.** Replace `router.py`'s per-endpoint handlers with a single dispatch to `receive_webhook` while preserving the OpenClaw-typed contracts (most invasive; preserves typed contracts downstream).
-   - **B.** Add `receive_webhook` as an additional route alongside the existing `router.py` (low risk; surfaces both contracts; operators choose which to call).
-   - **C.** Add a middleware wrapper in front of the FastAPI app that transparently mirrors every inbound `POST` to `receive_webhook` (lowest risk; transparent to existing callers; subtle caching semantics risk).
-   - **D.** Move the existing `mount_durable_webhooks(app)` call out of `_register_a2a_routes_block` (`mahavishnu/mcp/bootstrap.py:873-929`) so it is no longer gated on `a2a.enabled` (smallest diff; the mount already exists).
-     Default recommendation: **Option D** first (unblock the mount that is already written), then **Option B** (sidecar route) so operators can opt in to durable mode without taking on a typed-rewrite risk.
-2. **MEDIUM `cross-portfolio-consistency-drift`** — The `valid_payload` shape and substrate-compat pattern are now repeated across `tests/unit/test_decision_writer.py`, `tests/unit/approval/test_decision_writer.py`, `tests/unit/approval/test_list_history.py`, `tests/unit/workflow/test_outcome_writer.py`, and `tests/unit/webhooks/test_*`. A `tests/conftest.py` factory for substrate-compat fixture + canonical payload builders is overdue (cross-portfolio v1.1 candidate).
-3. **MEDIUM `missing-observability-counters`** — Producer uses `logger.info/warn` for v1 visibility; spec calls for `webhook_ingress_recorded_total{source}` and `webhook_replay_total{outcome}` counters. Switch to a metrics sink when one stabilizes.
-4. **Minor** — Promote the `webhook-ingress/{webhook_id}/` path prefix to a constant in `receiver.py` so the producer and consumer agree on it without string repetition (mirrors the approval-log follow-up).
-5. **Minor** — Persist the receiver's POST body verbatim (not just the `WebhookIngress` projection) so future consumers can re-validate against a different schema without losing data — currently the round-trip preserves the substrate schema only.
-6. **Cross-portfolio v1.1 hardening items** (from M-APPROVAL-LOG / M-WORKFLOW-OUTCOME backlog, equally applicable here):
+1. **HIGH `unauthenticated-write-endpoint`** — The mount makes `POST /durable-webhooks/webhook` reachable for the first time, and that route authenticates nobody: no bearer token, no HMAC, no signature, no source allowlist, no rate limit. Only schema validation gates the substrate write. The sibling OpenClaw route in `webhooks/router.py` verifies a bearer token via `validate_auth`; the ecosystem-intake route 404s any source outside `webhook_intake.allowed_sources`. The durable receiver has none of either. The MCP server binds `127.0.0.1` by default, so the exposure is local-only unless an operator binds it wider — but that assumption is now load-bearing and was previously implicit. Decide: require a token on the durable route, or document the localhost-only trust boundary as the accepted posture and say so in the deployment docs. **Raised by the 2026-12-05 ensemble review** (two of three reviewers).
+1. **MEDIUM `no-named-caller`** — Name the first caller of `POST /durable-webhooks/webhook`. The receiver is mounted and answers; what it does not yet have is a producer that posts to it. Until then the durable ingress is a reachable endpoint with no traffic. This is the `wired` → `adopted` step.
+1. **MEDIUM `router-not-mounted`** — Decide `router.py`'s fate. It defines an OpenClaw-typed `APIRouter` that nothing mounts. Either mount it at `/webhooks` alongside the durable receiver (two contracts, operators choose) or delete it. The tracker previously listed three options for this (A/B/C) plus the mount decoupling (D); **D is done** and B remains the live choice.
+1. **MEDIUM `cross-portfolio-consistency-drift`** — The `valid_payload` shape and substrate-compat pattern are now repeated across `tests/unit/test_decision_writer.py`, `tests/unit/approval/test_decision_writer.py`, `tests/unit/approval/test_list_history.py`, `tests/unit/workflow/test_outcome_writer.py`, and `tests/unit/test_webhooks_*.py`. A `tests/conftest.py` factory for substrate-compat fixture + canonical payload builders is overdue (cross-portfolio v1.1 candidate).
+1. **MEDIUM `missing-observability-counters`** — Producer uses `logger.info/warn` for v1 visibility; spec calls for `webhook_ingress_recorded_total{source}` and `webhook_replay_total{outcome}` counters. Switch to a metrics sink when one stabilizes. (The receiver does already increment `COUNTERS.attempted/succeeded/skipped` per write; the named Prometheus counters do not exist yet.)
+1. **Minor** — Promote the `webhook-ingress/{webhook_id}/` path prefix to a constant in `receiver.py` so the producer and consumer agree on it without string repetition (mirrors the approval-log follow-up).
+1. **Minor** — Persist the receiver's POST body verbatim (not just the `WebhookIngress` projection) so future consumers can re-validate against a different schema without losing data — currently the round-trip preserves the substrate schema only.
+1. **Cross-portfolio v1.1 hardening items** (from M-APPROVAL-LOG / M-WORKFLOW-OUTCOME backlog, equally applicable here):
    - HIGH — Add RBAC `user_id` + permission check on the read path (`webhook_replay`)
    - MEDIUM — Tighten `webhook_id` allowlist if `webhook_id` is ever constructed from user input
    - MEDIUM — Never log `str(exception)` in `extra=` payloads (this plan's tests already verify `exc_info is None` for both new warning paths)
@@ -160,21 +236,27 @@ Owner: mahavishnu core. No follow-up plan exists for this work — `M-WEBHOOK-DU
 | Integration Contract: Triggered from `POST /webhook` | Task 1 |
 | Integration Contract: Returns to `webhook-ingress/{webhook_id}/` | Task 1 |
 | Integration Contract: Demonstrable by round-trip | Task 3 |
+| Integration Contract: Triggered from the production HTTP app | Wiring plan, Phase 1 |
+| Integration Contract: Demonstrable by the production mount guard | Wiring plan, Phase 1 |
 | Rollback signal `WEBHOOK_DURABLE_V1_ENABLED` | Task 1 fix |
 | Observability: `webhook_ingress_recorded_total{source}` | Deferred (v1.1 hardening) |
 
 ## Related
 
-- Plan: `docs/plans/2026-08-10-m-webhook-durable.md`
+- Plan: this entry. The original build plan
+  (`docs/plans/2026-08-10-m-webhook-durable.md`) was retired and is not
+  in the tree; its requirement declarations are forwarded in
+  `docs/plans/2026-11-07-archived-requirements-registry.md` as
+  `REQ-WEBHOOK-001` and `REQ-WEBHOOK-002`.
 - Task 1 commit: `cf188d60` — `feat(webhooks): durable webhook receiver (validate-on-write)`
 - Task 1 fix commit: `9dc547c1` — `fix(webhooks): add WEBHOOK_DURABLE_V1_ENABLED flag + runtime gate`
 - Task 2 commit: `7af40ce6` — `feat(webhooks): webhook_replay MCP tool — read-back via from_dict`
 - Task 3 commit: pending — `test(webhooks): round-trip + completion report for M-WEBHOOK-DURABLE`
 - Substrate-compat pattern: `mcp.schema` public re-exports (never `_base` / `_registry`)
 - Sibling precedent: `2026-08-10-m-workflow-outcome.md` and `2026-08-10-m-approval-log.md` (same validate-on-write + validate-on-read contract, same substrate-compat pattern)
-- Rollback: revert the 4 land commits; toggle `WEBHOOK_DURABLE_V1_ENABLED=false` for inline rollback without redeploy
-- **Open follow-up**: none filed — the `M-WEBHOOK-DURABLE-WIRED` plan name used by earlier revisions of this tracker does not exist anywhere in `docs/`. The outstanding work is "thread `receiver.py` into the live ingress path" (move the mount out of the A2A-gated block; replace `router.py` or add a sidecar route) and is described in § "Next action".
+- Rollback: revert the wiring commit to undo the mount. `WEBHOOK_DURABLE_V1_ENABLED=false` stops persistence only, without a redeploy — the route stays mounted and keeps answering `202` with `{"status": "accepted_in_memory_only"}`.
+- **Open follow-up**: the `M-WEBHOOK-DURABLE-WIRED` plan name used by earlier revisions of this tracker never existed anywhere in `docs/`. The work it referred to — decoupling the mount from the A2A-gated block — is done and recorded in this entry.
 
 ## Session-Buddy
 
-- Reflection capture deferred to follow-up — this completion report is the canonical record; reflection capture happens during `built` → `wired` transition (after the receiver gets mounted in production) and again during `wired` → `adopted` transition when a downstream consumer exercises the read path in production.
+- Reflection capture deferred to follow-up — this completion report is the canonical record; reflection capture happens during `wired` → `adopted` transition when a downstream consumer exercises the read path in production.

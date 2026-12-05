@@ -1028,13 +1028,16 @@ class TestA2ARouteMount:
 
         build.assert_not_called()
 
-    def test_patches_http_app_and_mounts_both_sub_apps(
+    def test_patches_http_app_and_mounts_the_a2a_app(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The patched ``http_app`` mounts A2A *and* the durable webhooks.
+        """The patched ``http_app`` mounts the A2A app and nothing else.
 
-        Mount order matters: ``mount_durable_webhooks`` must run so
-        ``/durable-webhooks/webhook`` is not swallowed by the A2A catch-all.
+        The durable webhook receiver is mounted by its own block
+        (``_register_durable_webhooks_block``), so this block stays free
+        of the ``a2a.enabled`` gate. See
+        ``tests/unit/mcp/test_durable_webhook_mount.py`` for the mount
+        order and the end-to-end guard.
         """
         from mahavishnu import webhooks
         from mahavishnu.a2a import server as a2a_server
@@ -1064,6 +1067,35 @@ class TestA2ARouteMount:
 
         assert result is starlette_app
         starlette_app.mount.assert_called_once_with("/", a2a_app)
+        mount_webhooks.assert_not_called()
+        assert original_http_app.call_args.kwargs["path"] == "/mcp"
+
+    def test_durable_block_patches_http_app_and_mounts_the_receiver(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The durable block mounts the receiver on the built app.
+
+        The receiver is mounted independently of A2A, so this block runs
+        whether or not ``a2a.enabled`` is true.
+        """
+        from mahavishnu import webhooks
+
+        mount_webhooks = MagicMock()
+        monkeypatch.setattr(webhooks, "mount_durable_webhooks", mount_webhooks)
+
+        starlette_app = MagicMock()
+        original_http_app = MagicMock(return_value=starlette_app)
+        server = _stub_server(
+            config=SimpleNamespace(a2a=SimpleNamespace(enabled=False)),
+        )
+        server.server.http_app = original_http_app
+
+        bootstrap._register_durable_webhooks_block(server)  # ty: ignore[invalid-argument-type]
+
+        assert server.server.http_app is not original_http_app
+        result = server.server.http_app(path="/mcp")
+
+        assert result is starlette_app
         mount_webhooks.assert_called_once_with(starlette_app)
         assert original_http_app.call_args.kwargs["path"] == "/mcp"
 
