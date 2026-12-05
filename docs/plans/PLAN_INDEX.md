@@ -227,7 +227,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | `wired` | `canonical` | `reference` | `—` | Feature: verified-identity-channel |
-| [`docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md`](../../docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `built` | `canonical` |  | `—` | Feature: corpus-candidate-harvest |
+| [`docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md`](../../docs/feature-tracking/2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: corpus-candidate-harvest |
 | [`docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md`](../../docs/feature-tracking/2026-12-01-ingestion-quality-scoring.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: ingestion-quality-scoring |
 | [`docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md`](../../docs/feature-tracking/2026-12-01-least-loaded-inflight-selector.md) | 2026-12-01 | `adopted` | `canonical` |  | `—` | Feature: least-loaded-inflight-selector |
 | [`docs/feature-tracking/2026-12-01-relevance-copular-density.md`](../../docs/feature-tracking/2026-12-01-relevance-copular-density.md) | 2026-12-01 | `wired` | `canonical` |  | `—` | Feature: relevance-copular-density |
