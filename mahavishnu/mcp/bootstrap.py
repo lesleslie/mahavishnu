@@ -1571,9 +1571,11 @@ def _register_plan_tools(server: FastMCPServer) -> None:
 
     def _corpus_root_provider() -> Path | None:
         # Production wiring: the checkout that owns the plan corpus.
-        # resolve_project_root() honours MAHAVISHNU_PROJECT_ROOT and
-        # otherwise walks up from the working directory, so the ranking
-        # does not depend on where the server was launched from.
+        # resolve_project_root() answers MAHAVISHNU_PROJECT_ROOT first,
+        # then the checkout this package was installed from, and only
+        # then walks up from the working directory -- so the corpus is
+        # the server's own checkout, and the working directory only
+        # decides it when nothing better is known.
         return resolve_project_root()
 
     rbac_manager = getattr(server.app, "rbac_manager", None)

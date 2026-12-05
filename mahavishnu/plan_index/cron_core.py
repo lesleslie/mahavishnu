@@ -36,6 +36,7 @@ import yaml
 
 from mahavishnu.plan_index import PlanId
 from mahavishnu.plan_index.errors import PlanRebuildLockedError
+from mahavishnu.plan_index.identity import canonical_repo_name
 from mahavishnu.plan_index.paths import errors_log_path
 from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
 from mahavishnu.plan_index.record import PlanRecord
@@ -584,24 +585,39 @@ def resolve_project_root(start: Path | None = None) -> Path | None:
 
     1. ``MAHAVISHNU_PROJECT_ROOT`` -- the explicit override the rest of
        the codebase uses for this question.
-    2. The nearest ancestor of *start* that holds a ``.git`` entry. A
+    2. **The checkout this package was installed from.** The nearest
+       ancestor of this module's own directory that holds a ``.git``
+       entry. A server answers from the checkout it *is*, not from
+       wherever it happened to be launched.
+    3. The nearest ancestor of *start* that holds a ``.git`` entry. A
        worktree's ``.git`` is a file, so the test is "exists", not
        "is a directory".
-    3. ``None``.
+    4. ``None``.
 
     *start* defaults to the current working directory.
 
-    Deliberately NOT derived from this module's own location: an
-    installed package lives in ``site-packages``, so "two directories
-    above this file" is not the repository. A catalogue resolved from
-    there finds no repository skills and renders a different document on
-    a machine with the package installed than on a machine with the
-    checkout on the path -- and a tracked document that differs per
-    machine is not a document.
+    **Why the package's own location is consulted, and why it is
+    guarded.** An installed package lives in ``site-packages``, where
+    "two directories above this file" is not a repository -- so the
+    candidate is only accepted when it really holds a ``.git``. A
+    checkout found that way is the server's own, which is what makes the
+    corpus independent of the working directory: a server launched from
+    a worktree, from a sibling repository, or from an unrelated
+    directory all answer from the same corpus, where a walk up from the
+    working directory would answer from whichever of those it happened
+    to be standing in.
+
+    The guard does not make the answer certain. An editable install
+    that points at an older checkout answers with that checkout's
+    corpus; ``MAHAVISHNU_PROJECT_ROOT`` overrides it, and it is the
+    operator's lever for exactly that.
     """
     override = os.environ.get(PROJECT_ROOT_ENV_VAR)
     if override:
         return Path(override).expanduser()
+    packaged = _installed_checkout()
+    if packaged is not None:
+        return packaged
     try:
         anchor = Path(start) if start is not None else Path.cwd()
     except OSError:
@@ -612,10 +628,24 @@ def resolve_project_root(start: Path | None = None) -> Path | None:
     return None
 
 
+def _installed_checkout() -> Path | None:
+    """The checkout this package was installed from, if it is one.
+
+    The nearest ancestor of this module's directory that holds a
+    ``.git`` entry. ``None`` when the package was installed into
+    ``site-packages`` -- where there is no checkout, and no corpus.
+    """
+    here = Path(__file__).resolve()
+    for candidate in (here.parent, *here.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
 _IDENTITY = PlanIndexRebuilder()
 
 
-def _derive_plan_id(repo: str, rel_path: str) -> PlanId:
+def _derive_plan_id(repo: str, rel_path: str, *, scope: str) -> PlanId:
     """Derive the repo-scoped plan id: sha256(normalized_repo + ":" + path)[:32].
 
     Delegates to ``PlanIndexRebuilder.derive_plan_id`` so the corpus feed and
@@ -627,6 +657,14 @@ def _derive_plan_id(repo: str, rel_path: str) -> PlanId:
     ``mahavishnu_plan_list`` -- and two repos holding the same relative path
     minted the same id, which is the collision the repo-scoped derivation
     exists to prevent.
+
+    ``scope`` is the repository's own name, and it is what keeps the
+    fallback repo-scoped. Without it, the fallback id was a function of
+    the path alone, so two repositories that both had no usable remote
+    and both held ``docs/plans/x.md`` minted the **same** id -- and the
+    second record silently overwrote the first. The scope is the
+    repository's tracked project name, so it is the same on every
+    machine and for every clone.
     """
     try:
         return _IDENTITY.derive_plan_id(repo, rel_path)
@@ -634,7 +672,8 @@ def _derive_plan_id(repo: str, rel_path: str) -> PlanId:
         # The repo URL could not be normalized -- a checkout with no git
         # remote. Fall back to a stable local identifier so the record stays
         # addressable instead of being dropped from the index entirely.
-        return PlanId(hashlib.sha256(f"local:{rel_path}".encode()).hexdigest()[:32])
+        composite = f"local:{scope}:{rel_path}"
+        return PlanId(hashlib.sha256(composite.encode()).hexdigest()[:32])
 
 
 def _normalize_repo_url(repo: str) -> str:
@@ -805,6 +844,7 @@ def _build_record(
     blob_shas: dict[str, str],
     accepted_statuses: frozenset[str],
     default_repo: Callable[[], str],
+    id_scope: str,
     *,
     keep_unmapped_status: bool = False,
 ) -> PlanRecord | None:
@@ -847,7 +887,7 @@ def _build_record(
     date, last_reviewed = _resolve_dates(fm)
     blocks_on = _coerce_blocks_on(fm.get("blocks_on"))
     repo = _normalize_repo_url(_coerce_str(fm.get("repo"))) or default_repo()
-    plan_id = _derive_plan_id(repo, rel)
+    plan_id = _derive_plan_id(repo, rel, scope=id_scope)
 
     # The status goes to the constructor verbatim: the record type carries a
     # plain ``str`` because the vocabulary belongs to the scope table, and
@@ -1045,6 +1085,10 @@ def _discover_records(
             tracked = tracked_paths
 
     records: list[PlanRecord] = []
+    # The scope for a plan id derived without a remote URL. It is read
+    # once, here, because reading the project's own metadata per
+    # document would cost a file read per plan.
+    id_scope = canonical_repo_name(repo_root)
     for md in _iter_plan_documents(repo_root, tracked=tracked, dirs=dirs):
         record = _build_record(
             md,
@@ -1052,6 +1096,7 @@ def _discover_records(
             blob_shas,
             accepted_statuses,
             default_repo,
+            id_scope,
             keep_unmapped_status=keep_unmapped_status,
         )
         if record is not None:

@@ -91,10 +91,11 @@ def plan_tools_default_store_provider() -> PlanIndexStore:
 def _default_corpus_root_provider() -> Path | None:
     """The repository root to walk when no provider was injected.
 
-    ``resolve_project_root`` honours ``MAHAVISHNU_PROJECT_ROOT`` and
-    otherwise walks up from the working directory looking for a ``.git``
-    entry. It may answer ``None``, and that is a real answer: there is
-    no corpus here.
+    ``resolve_project_root`` answers ``MAHAVISHNU_PROJECT_ROOT`` first,
+    then the checkout this package was installed from, and only then
+    walks up from the working directory looking for a ``.git`` entry.
+    It may answer ``None``, and that is a real answer: there is no
+    corpus here.
     """
     return resolve_project_root()
 

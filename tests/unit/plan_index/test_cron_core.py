@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import pytest
 
+from mahavishnu.plan_index import cron_core
 from mahavishnu.plan_index.cron_core import (
     _CORPUS_PATHSPECS,
     PROJECT_ROOT_ENV_VAR,
@@ -521,6 +522,13 @@ class TestResolveProjectRoot:
     which is ``site-packages`` for an installed package -- so the
     repository's own skills were never found, and the tracked document
     rendered differently on a machine with the package installed.
+
+    The root now answers in three steps: the environment override, then
+    the checkout this package was installed from, then a walk up from the
+    working directory. The middle step is what makes the corpus
+    independent of where the server was launched -- a server started in
+    a worktree, or in a sibling repository, answered from *that*
+    repository's documents before.
     """
 
     def test_the_environment_override_wins(
@@ -529,9 +537,24 @@ class TestResolveProjectRoot:
         monkeypatch.setenv(PROJECT_ROOT_ENV_VAR, str(tmp_path))
         assert resolve_project_root() == tmp_path
 
-    def test_the_nearest_repository_above_the_anchor_is_found(
-        self, tmp_path: Path
+    def test_the_installed_checkout_wins_over_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """A server answers from its own checkout, not from where it stands."""
+        elsewhere = tmp_path / "elsewhere"
+        (elsewhere / ".git").mkdir(parents=True)
+        monkeypatch.chdir(elsewhere)
+
+        resolved = resolve_project_root()
+
+        assert resolved is not None
+        assert resolved != elsewhere.resolve()
+        assert (resolved / ".git").exists()
+
+    def test_the_nearest_repository_above_the_anchor_is_found(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(cron_core, "_installed_checkout", lambda: None)
         repo = tmp_path / "repo"
         (repo / ".git").mkdir(parents=True)
         nested = repo / "docs" / "plans"
@@ -539,8 +562,11 @@ class TestResolveProjectRoot:
 
         assert resolve_project_root(start=nested) == repo
 
-    def test_a_worktree_git_file_is_a_repository_too(self, tmp_path: Path) -> None:
+    def test_a_worktree_git_file_is_a_repository_too(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A worktree's ``.git`` is a file, not a directory."""
+        monkeypatch.setattr(cron_core, "_installed_checkout", lambda: None)
         repo = tmp_path / "repo"
         repo.mkdir()
         (repo / ".git").write_text("gitdir: /elsewhere/.git/worktrees/repo\n")
@@ -551,6 +577,7 @@ class TestResolveProjectRoot:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The result is either nothing, or a directory that really is one."""
+        monkeypatch.setattr(cron_core, "_installed_checkout", lambda: None)
         plain = tmp_path / "plain"
         plain.mkdir()
         monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
@@ -564,6 +591,7 @@ class TestResolveProjectRoot:
     def test_the_cwd_is_the_default_anchor(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(cron_core, "_installed_checkout", lambda: None)
         repo = tmp_path / "repo"
         (repo / ".git").mkdir(parents=True)
         monkeypatch.chdir(repo)
