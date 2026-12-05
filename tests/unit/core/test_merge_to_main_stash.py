@@ -209,6 +209,15 @@ class TestTheStashIsOnlyRecordedWhenOneWasCreated:
         wrapper.chmod(0o755)
         monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
 
+        # The execution-index check is not what this test is about, and
+        # the fixture is a repository that has no index to judge: the
+        # check fails closed, so it is stubbed here rather than
+        # modelled.
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.check_execution_index_current",
+            lambda _root: None,
+        )
+
         rc, stderr = run_squash_merge(worktree, "main", "feat/x")
 
         assert rc == 0, stderr

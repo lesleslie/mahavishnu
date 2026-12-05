@@ -282,6 +282,17 @@ The check runs again after the rebase, before the squash-merge, so the
 tree that becomes `main` is the tree the check judged. A rebase can
 graft in corpus documents the pre-rebase check never saw.
 
+**The re-check fails closed.** A first version of it skipped when it
+could not run — no trusted generator, or a candidate whose generator
+diverges — on the reasoning that the gate had already failed closed on
+those cases. A security review of that commit called it what it was: a
+fail-open path. The re-check now fails closed like every other run of
+it, so the only way it reports success is by having compared the
+tracked document with a fresh rendering of the corpus and found them
+equal. The check is what stands between a stale document and `main`,
+and a second opinion that quietly withholds itself is not a second
+opinion.
+
 ## Verification
 
 - `scripts/regenerate_execution_index.py --check` and

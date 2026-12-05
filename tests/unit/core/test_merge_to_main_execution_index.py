@@ -457,9 +457,7 @@ class TestTheTrustedRootIsNotTheTreeUnderJudgement:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """With no checkout holding ``main``, the tree cannot referee itself."""
-        monkeypatch.setattr(
-            "mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path
-        )
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path)
 
         assert _trusted_repo_root(tmp_path) is None
 
@@ -469,9 +467,7 @@ class TestTheTrustedRootIsNotTheTreeUnderJudgement:
         """A checkout holding ``main`` is the answer, whatever was imported."""
         main_checkout = tmp_path / "main"
         main_checkout.mkdir()
-        monkeypatch.setattr(
-            "mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path
-        )
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path)
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main._find_main_checkout_path",
             lambda _root: main_checkout,
@@ -508,9 +504,8 @@ class TestTheRecheckAfterTheRebase:
         tree.mkdir()
         seen: dict[str, object] = {}
 
-        def _check(root: Path, *, required: bool = True) -> str | None:
+        def _check(root: Path) -> str | None:
             seen["root"] = root
-            seen["required"] = required
             return "execution index: the tracked index is stale"
 
         monkeypatch.setattr(
@@ -530,22 +525,18 @@ class TestTheRecheckAfterTheRebase:
         assert "stale" in stderr
         assert seen["root"] == tree
 
-    def test_the_recheck_asks_only_whether_the_index_is_current(
+    def test_a_recheck_that_cannot_run_stops_the_landing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The re-check says nothing when it cannot run.
+        """A second opinion that quietly withholds itself is not one.
 
-        The gate has already failed closed on a missing or divergent
-        generator, so a re-check that cannot run is the absence of a
-        second opinion, not a second failure.
+        The re-check fails closed, like every other run of it: if it
+        cannot run, the landing stops. A re-check that skipped would
+        leave the stale-document window open on exactly the path it
+        was added to close.
         """
         tree = tmp_path / "tree"
         tree.mkdir()
-        seen: dict[str, object] = {}
-
-        def _check(root: Path, *, required: bool = True) -> str | None:
-            seen["required"] = required
-            return None
 
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main.subprocess.run",
@@ -555,13 +546,11 @@ class TestTheRecheckAfterTheRebase:
             "mahavishnu.core.merge_to_main.read_review_state", lambda _root: {}
         )
         monkeypatch.setattr(
-            "mahavishnu.core.merge_to_main.check_execution_index_current", _check
-        )
-        monkeypatch.setattr(
-            "mahavishnu.core.merge_to_main._find_main_checkout_path",
-            lambda _root: None,
+            "mahavishnu.core.merge_to_main.check_execution_index_current",
+            lambda _root: "execution index: the check cannot run",
         )
 
-        run_squash_merge(tree, "main", "feature")
+        returncode, stderr = run_squash_merge(tree, "main", "feature")
 
-        assert seen["required"] is False
+        assert returncode != 0
+        assert "cannot run" in stderr

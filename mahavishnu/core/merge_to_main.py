@@ -773,9 +773,7 @@ def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]
     return divergent
 
 
-def check_execution_index_current(
-    worktree_root: Path, *, required: bool = True
-) -> str | None:
+def check_execution_index_current(worktree_root: Path) -> str | None:
     """Check that the tracked execution index matches the corpus.
 
     ``docs/plans/EXECUTION_INDEX.md`` is a tracked document that
@@ -826,24 +824,11 @@ def check_execution_index_current(
     rather than a return code because the caller prints it verbatim and
     the operator needs the remediation, not just a number.
 
-    **``required=False`` is the re-check, not the gate.** It asks one
-    question: does the tracked index still match *this* tree? When it
-    cannot run — no trusted generator, or a candidate whose generator
-    diverges — it says nothing rather than repeating a failure the
-    gate has already reported. The gate runs the same check with
-    ``required=True`` and fails closed on exactly those cases, so a
-    re-check that cannot run is the absence of a second opinion, not a
-    second failure.
-    """
-    if not required:
-        return _check_execution_index_current(worktree_root, strict=False)
-    return _check_execution_index_current(worktree_root, strict=True)
+    **It never returns "could not tell" as anything but a failure.**
+    A check that cannot run is not a check that passed: the only way
+    this returns ``None`` is by having compared the tracked document
+    with a fresh rendering of the corpus and found them equal.
 
-
-def _check_execution_index_current(
-    worktree_root: Path, *, strict: bool
-) -> str | None:
-    """The check itself, with the two contracts it has to serve.
     **Fail closed inside a checkout.** When the tree is a git checkout
     of this repository, a missing or divergent generator is a failure,
     not a skip: a gate that quietly passes when its check cannot run is
@@ -858,8 +843,6 @@ def _check_execution_index_current(
 
     trusted_root = _trusted_repo_root(worktree_root)
     if trusted_root is None:
-        if not strict:
-            return None
         return (
             "execution index: no trusted generator could be established "
             f"for {worktree_root} -- the only checkout this pipeline "
@@ -871,8 +854,6 @@ def _check_execution_index_current(
     if not trusted_script.is_file():
         # Never fall back to the candidate's copy: that is the whole
         # point of the trust boundary.
-        if not strict:
-            return None
         return (
             "execution index: the trusted generator "
             f"{EXECUTION_INDEX_CHECK.as_posix()} is missing from "
@@ -881,8 +862,6 @@ def _check_execution_index_current(
 
     divergent = _generator_divergence(trusted_root, worktree_root)
     if divergent:
-        if not strict:
-            return None
         listed = ", ".join(divergent[:8])
         more = "" if len(divergent) <= 8 else f" (and {len(divergent) - 8} more)"
         return (
@@ -1091,7 +1070,12 @@ def run_squash_merge(
     # that lands beside them is then stale. The check is read-only and
     # costs one subprocess, so it runs again over the tree that is
     # about to become ``main``.
-    index_failure = check_execution_index_current(worktree_root, required=False)
+    #
+    # It fails closed, like every other run of it: a re-check that
+    # cannot run is a failure, not a pass. The check is what stands
+    # between a stale document and ``main``, and a second opinion that
+    # quietly withholds itself is not a second opinion.
+    index_failure = check_execution_index_current(worktree_root)
     if index_failure is not None:
         return (EXIT_REBASE_CONFLICT, index_failure)
 
