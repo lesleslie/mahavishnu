@@ -357,7 +357,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  | `routing-composition` | Capability Phase 4 closure |
-| [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `active` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
+| [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `partial` | `implementation` |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` |  | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
 | [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `active` | `canonical` |  | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
@@ -620,9 +620,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 79 | 4 | 2 | 29 | **118** |
-| `implementation` | 7 | 24 | 6 | 6 | 37 | **80** |
+| `implementation` | 7 | 23 | 7 | 6 | 37 | **80** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **103** | **11** | **8** | **128** | **261** |
+| **Total** | **11** | **102** | **12** | **8** | **128** | **261** |

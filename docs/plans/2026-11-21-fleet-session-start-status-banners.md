@@ -1,5 +1,5 @@
 ---
-status: active
+status: partial
 role: implementation
 kind: plan
 date: 2026-11-21
@@ -36,6 +36,35 @@ requirements:
 # Fleet SessionStart Status Banners — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+> **Status: partial** (verified 2026-12-05). Phase 2's pool-health half is
+> complete and **landed in `main`** by the squash-merge of
+> `feat/pool-health-summary` (subject: `merge: feat/pool-health-summary -> main`).
+> Phase 2's `services:` half has not landed:
+> `mahavishnu_ecosystem_status` still returns `"services": {}`, because no
+> construction site passes `service_configs` to `EcosystemStatusService` -- five
+> of the six never passed it, and the sixth (`mahavishnu/tui/app.py:104`) reads
+> two attributes that do not exist (`settings.session_buddy_url`,
+> `settings.akosha_url`; they live on `settings.pools`) under two
+> `# ty: ignore[missing-attribute]` suppressions. Phases 1, 3 and 4 have not
+> started either. Phase 1's `sb_*.py` lifecycle hook scripts are not in
+> `session-buddy/.claude/hooks/`. Phase 3's `session_start_status.py` exists
+> but is not registered in `~/.claude/settings.local.json`, and
+> `mahavishnu-pool-bootstrap.py` carries no banner code. Phase 4's
+> `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py` do
+> not exist.
+>
+> **The requirements audit is red because of this, not because of a defect.**
+> Stamping REQ-FLEETHOOK-002 made this plan "referenced", and a referenced
+> plan is audited against all of its declared requirements. A requirement that
+> delegates to a SIBLING repo is exempt; one that declares
+> `implementation_repo: mahavishnu` claims the implementation lives in THIS
+> repo, so the audit requires it to exist here. REQ-FLEETHOOK-003 does not exist
+> yet, so `scripts/audit_requirements.py` exits 1 with it as an orphan, and the
+> two repository tests that assert a clean audit are red. The audit's rule is
+> that a started plan delivers all of its local requirements -- and Phase 2 is
+> one phase with one exit criterion, so it landed in halves. The plan's §6
+> already names every file the remaining half touches.
 
 **Goal:** A Claude Code session starts with a truthful Session-Buddy line in every repository, and a Mahavishnu session adds a truthful fleet line with component health and pool counts without blocking the first prompt.
 
