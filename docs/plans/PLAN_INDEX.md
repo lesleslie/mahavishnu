@@ -416,7 +416,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` | `llm-routing` | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `complete` | `superseded` | `spec` | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` | `execution-index` | Execution Index — Advisory ranking for active and partial plans |
-| [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `active` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
+| [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `complete` | `canonical` | `spec` | `fleet-session-status` | Fleet SessionStart Status Banners |
 | [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
 | [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `complete` | `superseded` | `spec` | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
 | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | 2026-10-20 | `complete` | `canonical` | `spec` | `substrate-otel` | Bodai OTel Substrate — Read Path |
@@ -619,10 +619,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 80 | 4 | 2 | 28 | **118** |
+| `canonical` | 4 | 79 | 4 | 2 | 29 | **118** |
 | `implementation` | 7 | 24 | 6 | 6 | 37 | **80** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **104** | **11** | **8** | **127** | **261** |
+| **Total** | **11** | **103** | **11** | **8** | **128** | **261** |

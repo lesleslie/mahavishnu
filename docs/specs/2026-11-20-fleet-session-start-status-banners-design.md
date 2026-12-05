@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: spec
 date: 2026-11-20
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-05
 superseded_by:
 blocks_on: []
 topic: fleet-session-status
@@ -11,6 +11,7 @@ title: "Fleet SessionStart Status Banners"
 review:
   - 2026-11-20: authored from the live hook inventory of 2026-11-20
   - 2026-11-21: revised after builder check and live defect verification
+  - 2026-12-05: the design is settled and decomposed into a tracked plan; Section 6 was re-verified against the live tree and the live fleet, Section 10's open items are answered by that plan, and five stale claims were corrected
 ---
 
 # Fleet SessionStart Status Banners
@@ -209,22 +210,29 @@ Live output:
 
 Three stacked causes:
 
-1. **Four of five call sites never pass `service_configs`**
-   (`mcp/tools/ecosystem_tools.py` ×3, `ecosystem_cli.py:379`). The
-   constructor default is `{}`, so `services` is always empty.
-2. **The one site that tries — `mahavishnu/tui/app.py:80` — raises.**
-   It reads `settings.session_buddy_url`, but those fields live on
-   `PoolConfig` (`settings.pools.session_buddy_url`). Live check:
-   `session_buddy_url -> <<MISSING>>`. The access sits outside the
-   try/except, so it is an uncaught `AttributeError`. The
-   `# ty: ignore[missing-attribute]` comments were the type checker
-   reporting the truth.
+1. **Five of the six construction sites never pass `service_configs`**
+   (`mcp/tools/ecosystem_tools.py` ×3, `ecosystem_cli.py:379`,
+   `mcp/server_core.py:1356`). The constructor default is `{}`, so
+   `services` is always empty.
+2. **The one site that tries — `mahavishnu/tui/app.py:80` — cannot read
+   the attributes it names.** It reads `settings.session_buddy_url` and
+   `settings.akosha_url`, but those fields live on `PoolConfig`
+   (`settings.pools.session_buddy_url`). Live check:
+   `session_buddy_url -> <<MISSING>>`. The `# ty: ignore[missing-attribute]`
+   comments are the type checker reporting the truth. The access now sits
+   inside the handler's outer `try`, so the `AttributeError` is caught and
+   `_get_report()` returns `None`: the failure is silent rather than loud.
 3. **The URL would still be wrong.** The defaults are MCP URLs
    (`http://localhost:8678/mcp`) and the service appends `/health`, giving
    `http://localhost:8678/mcp/health` — a 404.
 
 No `services:` block exists in `settings/mahavishnu.yaml`,
-`settings/local.yaml` or `settings/ecosystem.yaml`.
+`settings/local.yaml` or `settings/ecosystem.yaml`, and `MahavishnuSettings`
+carries no `services` group (`settings.services -> <<MISSING>>`).
+
+Re-verified 2026-12-05: the defect is unchanged, and two of this section's
+claims were wrong when written — the call-site count and the failure mode.
+Section 6.7 records both.
 
 ### 6.5 Mahavishnu pool data
 
@@ -234,22 +242,40 @@ pool list. `mahavishnu_pool_health` returns it in full:
 
 ```json
 {"status":"healthy","pools_active":2,"pools":[
-  {"name":"merge-review","status":"running","workers":0,"min_workers":1,"max_workers":10,"worker_type":"terminal-claude"},
-  {"name":"test-pool","status":"running","workers":1,"min_workers":1,"max_workers":10,"worker_type":"shepherd"}]}
+  {"pool_id":"mahavishnu_4684937744","pool_type":"mahavishnu","name":"session-start-bootstrap","status":"running","workers":1,"min_workers":1,"max_workers":3,"supports_working_directory":false,"worker_type":"shepherd"},
+  {"pool_id":"mahavishnu_4782373328","pool_type":"mahavishnu","name":"merge-review","status":"running","workers":0,"min_workers":1,"max_workers":10,"supports_working_directory":true,"worker_type":"terminal-claude"}]}
 ```
 
-The bootstrap snapshots health **before** spawning, so on the spawn path the
-new pool is not in the returned list.
+The bootstrap never returns a pool list at all, and its `pools_active_after`
+is **inferred** as `pools_active_before + 1` rather than re-read from the
+manager (`mcp/tools/pool_tools.py`). A banner that takes the bootstrap's
+count at face value is taking an assumption, not a measurement.
+
+Re-verified 2026-12-05: `mahavishnu_pool_health` now also carries
+`pool_id`, `pool_type` and `supports_working_directory` alongside the fields
+recorded above, and the bootstrap's inferred count is confirmed. Section 6.7
+records both.
 
 ### 6.6 Health surfaces and latency
 
 | Component | Endpoint | Observed |
 |---|---|---|
-| mahavishnu | `http://localhost:8680/health` | healthy, 0.39.0 |
-| session-buddy | `http://localhost:8678/health` | healthy, 0.39.0, 2/2 feeds |
-| akosha | `http://localhost:8682/health` | `warming_up`, 0.27.0 |
-| crackerjack | `http://localhost:8676/health` | healthy, 0.95.0 |
+| mahavishnu | `http://localhost:8680/health` | **degraded** (503), 0.41.0 |
+| session-buddy | `http://localhost:8678/health` | healthy, 0.39.2 |
+| akosha | `http://localhost:8682/health` | `warming_up`, 0.28.2 |
+| crackerjack | `http://localhost:8676/health` | healthy, 0.96.1 |
 | oneiric | `http://localhost:8681/health` | `warming_up`, **no `version`, no `service`** |
+
+Re-observed 2026-12-05. Mahavishnu's own `/health` now answers **503
+`degraded`**, and the degraded check is `task_orphan_sweeper`
+(`healthy: false`, `last_updated_timestamp: 0.0` — that feed has never
+heartbeated). It is already owned:
+`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md` is in the
+ranking. The component that produces the fleet banner is therefore itself
+degraded on this deployment, which is exactly the condition the banner has to
+report rather than smooth over. Oneiric still answers `warming_up` with no
+`version` and no `service`, so the `/health` document remains the only
+truth for it.
 
 Measured: `GET /health` 58 ms; full MCP handshake plus `tools/call` 37 ms.
 Oneiric's latency is bimodal — one probe exceeded 3 s, the next took 0.54 s.
@@ -260,6 +286,36 @@ document is the truth.
 
 `session_buddy_start` did not return within 8 s. **The banner must not depend
 on it**, and session registration should not sit on the critical path.
+
+### 6.7 Re-verification (2026-12-05)
+
+Every finding in Section 6 was measured again on 2026-12-05, against the tree
+at `f2a0f6432` and the live fleet. The design did not change, but five of the
+recorded facts were wrong, and a builder reading this spec on that date would
+have been misled on all five.
+
+| Section | Verdict | Evidence |
+|---|---|---|
+| 6.1 | **still true** | `.claude/settings.json` (repo root) — 11 registrations, all synchronous, SessionStart matcher `startup`; `~/.claude/settings.json` — 18 registrations, SessionStart `cc-status` and `kit-onboard-inject.sh`; `~/.claude/settings.local.json` — 5 registrations; no file in the fleet emits `systemMessage` |
+| 6.2 | **still true** | the five lifecycle hooks call `start`, `checkpoint`, `end`, `pre_compact_sync`, `store_reflection` and `_code_ingest_file_impl` — none carries the `session_buddy_` prefix the server registers |
+| 6.3 | **still true** | the live tool answers `'Service not registered: session_buddy.core.memory_health.MemoryHealthAnalyzer'`, verbatim |
+| 6.4 | **still true; two claims corrected** | the call-site count and the failure mode (below) |
+| 6.5 | **still true; two claims corrected** | the pool shape and what the bootstrap returns |
+| 6.6 | **still true; one component changed** | Mahavishnu's own `/health` is now degraded |
+| 9.1 | **fixed** | `mahavishnu pool list` and `mahavishnu pool health` both run and exit 0 |
+
+The two corrections in 6.4, in full:
+
+- **The count was five of six, not four of five.**
+  `mahavishnu/mcp/server_core.py:1356` builds an `EcosystemStatusService` and
+  was not in the list. Six sites construct the service; five of them never
+  pass `service_configs`, and the sixth — the TUI — builds a partial dict
+  from attributes that do not exist.
+- **The failure moved from loud to silent.** The TUI's attribute access now
+  sits inside the handler's outer `try`, so the `AttributeError` is caught
+  and `_get_report()` returns `None`. This section recorded an uncaught
+  crash. A builder hunting for an exception that no longer escapes would
+  have found nothing, and the TUI would have looked merely empty.
 
 ## 7. The design
 
@@ -388,10 +444,12 @@ long enough to survive.
 ## 9. Defects catalogued, out of scope
 
 1. `mahavishnu pool list` / `pool health` crash — `asyncio.run()` inside a
-   running event loop (`mahavishnu/_main_cli.py:2436`, `:2681`).
+   running event loop (`mahavishnu/_main_cli.py:2436`, `:2681`). **Fixed as of
+   2026-12-05** — `_main_cli.py` contains no `asyncio.run()` at all, both
+   commands are `async`, and both run and exit 0. The defect is closed.
 2. `session_buddy_enable_hook` / `disable_hook` are stubs whose help text
    describes a working feature. **Les's decision: review for removal**
-   (Session-Buddy is 0.39.0, pre-1.0, and the fleet carries a no-back-compat
+   (Session-Buddy is 0.39.2, pre-1.0, and the fleet carries a no-back-compat
    pre-1.0 policy).
 3. `jot-capture.py` writes a raw JSON blob to stdout, which is not a hook
    output envelope, so it reaches the model as plain text.
@@ -409,9 +467,32 @@ long enough to survive.
 
 ## 10. What is left for the builder
 
-- The `services:` block shape in `settings/mahavishnu.yaml`, and the wiring
-  at all five `EcosystemStatusService` call sites.
-- The pool-detail section, and whether the banner reads it from the same
-  report or from a separate `pool_health` call.
-- The exact wording of the Session-Buddy banner states.
-- The plan, in `docs/plans/`, with an Integration Contract per phase.
+Nothing. Every item this section listed as open is answered by the
+implementation plan, `docs/plans/2026-11-21-fleet-session-start-status-banners.md`,
+which carries an Integration Contract per phase:
+
+- **The `services:` block shape and the call-site wiring** — the plan's §6
+  (`Required Code Changes`): a public `services:` key in
+  `settings/mahavishnu.yaml` holding base URLs, an internal field and alias
+  mapping in `core/config.py`, a shared config builder in
+  `core/ecosystem_status.py`, and that source threaded through at every
+  construction site — three in `mcp/tools/ecosystem_tools.py`, plus
+  `mcp/server_core.py`, `ecosystem_cli.py` and `tui/app.py`. The plan's
+  §6 lists the same six sites this spec's Section 6.7 counts.
+- **The pool-detail question** — the plan's §6 puts the banner-ready pool
+  summary in `mahavishnu_pool_health`
+  (`mcp/tools/pool_tools.py`), so the banner reads a separate `pool_health`
+  call rather than the services map. It is not the bootstrap's count that
+  answers it: Section 6.5 records that `pools_active_after` is arithmetic
+  rather than a measurement.
+- **The Session-Buddy banner wording** — Section 7.2 already gives the
+  `○○○ <Component> (<gateway>): <state>, <detail>` format and the state
+  vocabulary (`alive`, `warming up`, `DEGRADED`, `partially up`,
+  `UNREACHABLE`).
+- **The plan itself** — that plan: four phases, each with its own
+  Integration Contract, and `REQ-FLEETHOOK-001..007` declared in its
+  frontmatter.
+
+The design is delivered, so this spec is closed. What is left is
+implementation, and that is the plan's row to carry. This one only held it
+back.
