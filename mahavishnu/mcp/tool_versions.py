@@ -70,7 +70,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_pool_close": "1.0.0",
     "mahavishnu_pool_close_all": "1.0.0",
     "mahavishnu_pool_list": "1.0.0",
-    "mahavishnu_pool_health": "1.0.0",
+    "mahavishnu_pool_health": "1.1.0",
     "mahavishnu_pool_monitor": "1.0.0",
     "mahavishnu_pool_search_memory": "1.0.0",
     # Worker tools (worker_tools.py)

@@ -328,7 +328,13 @@ class TestPoolHealth:
     ) -> None:
         fn = registered_mcp.tools["mahavishnu_pool_health"]
         result = await fn()
-        assert result == {"status": "healthy", "pools_active": 2}
+        # The manager's document passes through untouched; the summary is
+        # additive, so the rest of the response is exactly what the
+        # manager returned.
+        assert {k: v for k, v in result.items() if k != "pool_summary"} == {
+            "status": "healthy",
+            "pools_active": 2,
+        }
 
     async def test_health_failure(
         self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
@@ -340,6 +346,315 @@ class TestPoolHealth:
         result = await fn()
         assert result["status"] == "unhealthy"
         assert "health failed" in result["error"]
+
+
+# =============================================================================
+# TestPoolHealthSummary
+# =============================================================================
+
+
+#: A live health document, shaped like the one ``PoolManager.health_check()``
+#: returns: the banner-ready summary is projected from these same rows.
+HEALTH_WITH_POOLS: dict[str, Any] = {
+    "status": "healthy",
+    "pools_active": 2,
+    "pools": [
+        {
+            "pool_id": "mahavishnu_4684937744",
+            "pool_type": "mahavishnu",
+            "name": "session-start-bootstrap",
+            "status": "running",
+            "workers": 1,
+            "min_workers": 1,
+            "max_workers": 3,
+            "supports_working_directory": False,
+            "worker_type": "shepherd",
+        },
+        {
+            "pool_id": "mahavishnu_4782373328",
+            "pool_type": "mahavishnu",
+            "name": "merge-review",
+            "status": "running",
+            "workers": 0,
+            "min_workers": 1,
+            "max_workers": 10,
+            "supports_working_directory": True,
+            "worker_type": "terminal-claude",
+        },
+    ],
+}
+
+
+#: The summary's own key set, and the key set of each pool row in it.
+SUMMARY_KEYS = {"pools_active", "pools"}
+SUMMARY_POOL_KEYS = {
+    "name",
+    "pool_type",
+    "status",
+    "workers",
+    "min_workers",
+    "max_workers",
+}
+
+
+class TestPoolHealthSummary:
+    """``pool_health`` carries a banner-ready pool summary.
+
+    The banner script formats the result; the tool returns structured
+    data. These tests pin that contract.
+    """
+
+    async def test_summary_is_present_with_the_documented_shape(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """GUARD: the summary exists, and carries every documented key.
+
+        This test asserts the side effect -- the summary is there, with
+        the expected keys, types and values -- so it fails if the
+        summary disappears, loses a key, or changes a value's type. The
+        banner script relies on exactly this shape.
+
+        REQ-FLEETHOOK-002: the Mahavishnu banner names active pools and
+        their worker counts, so the tool must hand the banner the names
+        and the counts it needs.
+        """
+        # req: REQ-FLEETHOOK-002 — the pool names and worker counts the
+        # Mahavishnu banner prints are proven here.
+        mock_pool_manager.health_check = AsyncMock(return_value=HEALTH_WITH_POOLS)
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        summary = result["pool_summary"]
+        assert set(summary) == SUMMARY_KEYS
+        assert summary["pools_active"] == 2
+        assert len(summary["pools"]) == 2
+        for row in summary["pools"]:
+            assert set(row) == SUMMARY_POOL_KEYS
+            assert isinstance(row["name"], str)
+            assert isinstance(row["pool_type"], str)
+            assert isinstance(row["status"], str)
+            assert isinstance(row["workers"], int)
+            assert isinstance(row["min_workers"], int)
+            assert isinstance(row["max_workers"], int)
+
+        assert summary["pools"][0] == {
+            "name": "session-start-bootstrap",
+            "pool_type": "mahavishnu",
+            "status": "running",
+            "workers": 1,
+            "min_workers": 1,
+            "max_workers": 3,
+        }
+        assert summary["pools"][1] == {
+            "name": "merge-review",
+            "pool_type": "mahavishnu",
+            "status": "running",
+            "workers": 0,
+            "min_workers": 1,
+            "max_workers": 10,
+        }
+
+    async def test_summary_counts_match_the_pools_array(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """The summary measures the same rows the response carries.
+
+        This is the property that makes the summary trustworthy rather
+        than decorative: every count in it is the count in the same
+        response's ``pools`` array.
+        """
+        mock_pool_manager.health_check = AsyncMock(return_value=HEALTH_WITH_POOLS)
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        summary = result["pool_summary"]
+        assert summary["pools_active"] == len(result["pools"])
+        assert len(summary["pools"]) == len(result["pools"])
+        for summary_row, pool_row in zip(
+            summary["pools"], result["pools"], strict=True
+        ):
+            assert summary_row["name"] == pool_row["name"]
+            assert summary_row["pool_type"] == pool_row["pool_type"]
+            assert summary_row["status"] == pool_row["status"]
+            assert summary_row["workers"] == pool_row["workers"]
+            assert summary_row["min_workers"] == pool_row["min_workers"]
+            assert summary_row["max_workers"] == pool_row["max_workers"]
+
+    async def test_empty_fleet_still_returns_a_well_shaped_summary(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """An empty fleet is a state the banner renders, not an error."""
+        mock_pool_manager.health_check = AsyncMock(
+            return_value={"status": "healthy", "pools_active": 0, "pools": []}
+        )
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        assert result["status"] == "healthy"
+        assert result["pools_active"] == 0
+        assert result["pools"] == []
+        summary = result["pool_summary"]
+        assert set(summary) == SUMMARY_KEYS
+        assert summary["pools_active"] == 0
+        assert summary["pools"] == []
+
+    async def test_an_idle_pool_is_distinguishable_from_a_stopped_one(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """A pool at 0 of 10 workers keeps its state beside its counts.
+
+        The banner needs to tell "running but idle" from "not running";
+        the state travels with the counts so it can.
+        """
+        mock_pool_manager.health_check = AsyncMock(
+            return_value={
+                "status": "healthy",
+                "pools_active": 2,
+                "pools": [
+                    {
+                        "pool_id": "mahavishnu_1",
+                        "pool_type": "mahavishnu",
+                        "name": "merge-review",
+                        "status": "running",
+                        "workers": 0,
+                        "min_workers": 1,
+                        "max_workers": 10,
+                    },
+                    {
+                        "pool_id": "mahavishnu_2",
+                        "pool_type": "mahavishnu",
+                        "name": "test-pool",
+                        "status": "stopped",
+                        "workers": 0,
+                        "min_workers": 1,
+                        "max_workers": 10,
+                    },
+                ],
+            }
+        )
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        idle, stopped = result["pool_summary"]["pools"]
+        assert (idle["workers"], idle["max_workers"], idle["status"]) == (
+            0,
+            10,
+            "running",
+        )
+        assert (stopped["workers"], stopped["max_workers"], stopped["status"]) == (
+            0,
+            10,
+            "stopped",
+        )
+
+    async def test_partial_pool_rows_still_produce_the_documented_types(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """A row that omits a field still projects onto the fixed shape.
+
+        The summary promises fixed keys with fixed types, so a live row
+        that is missing a count reports zero rather than dropping the
+        key, and a value that is not a count is not passed through as
+        one.
+        """
+        mock_pool_manager.health_check = AsyncMock(
+            return_value={
+                "status": "degraded",
+                "pools_active": 2,
+                "pools": [
+                    {},
+                    {
+                        "name": 42,
+                        "pool_type": None,
+                        "status": "running",
+                        "workers": True,
+                        "min_workers": 1.0,
+                        "max_workers": "10",
+                    },
+                ],
+            }
+        )
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        empty_row, odd_row = result["pool_summary"]["pools"]
+        for row in (empty_row, odd_row):
+            assert set(row) == SUMMARY_POOL_KEYS
+            assert isinstance(row["name"], str)
+            assert isinstance(row["pool_type"], str)
+            assert isinstance(row["status"], str)
+            assert isinstance(row["workers"], int)
+            assert isinstance(row["min_workers"], int)
+            assert isinstance(row["max_workers"], int)
+
+        assert empty_row == {
+            "name": "",
+            "pool_type": "",
+            "status": "",
+            "workers": 0,
+            "min_workers": 0,
+            "max_workers": 0,
+        }
+        assert odd_row == {
+            "name": "",
+            "pool_type": "",
+            "status": "running",
+            "workers": 0,
+            "min_workers": 1,
+            "max_workers": 0,
+        }
+
+    async def test_pre_existing_keys_are_unchanged(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """The change is additive: the manager's document is untouched."""
+        mock_pool_manager.health_check = AsyncMock(return_value=HEALTH_WITH_POOLS)
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        assert result["status"] == "healthy"
+        assert result["pools_active"] == 2
+        assert result["pools"] == HEALTH_WITH_POOLS["pools"]
+        # The manager's own document was not mutated in place.
+        assert "pool_summary" not in HEALTH_WITH_POOLS
+
+    async def test_failure_shape_carries_no_summary(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """An unreadable pool set is not reported as an empty one.
+
+        The failure shape is unchanged and carries no summary: claiming
+        "0 pools" for a pool set nobody could read would be a lie.
+        """
+        mock_pool_manager.health_check = AsyncMock(
+            side_effect=RuntimeError("health failed")
+        )
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+
+        assert result["status"] == "unhealthy"
+        assert "pool_summary" not in result
+
+
+# =============================================================================
+# TestPoolHealthToolVersion
+# =============================================================================
+
+
+class TestPoolHealthToolVersion:
+    """The pool-health response shape is advertised to consumers."""
+
+    def test_version_is_bumped_for_the_new_response_shape(self) -> None:
+        """The response gained a field, so the advertised version moved.
+
+        REQ-FLEETHOOK-002: consumers that read the pool summary need the
+        registry to say the response shape changed.
+        """
+        # req: REQ-FLEETHOOK-002 — the advertised version has to move with
+        # the response shape.
+        from mahavishnu.mcp.tool_versions import get_tool_version
+
+        assert get_tool_version("mahavishnu_pool_health") == "1.1.0"
 
 
 # =============================================================================

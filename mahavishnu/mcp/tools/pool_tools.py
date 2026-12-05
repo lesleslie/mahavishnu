@@ -1148,6 +1148,88 @@ def _map_dispatch_error(
     return None
 
 
+# ---------------------------------------------------------------------------
+# Banner-ready pool summary
+# ---------------------------------------------------------------------------
+
+
+def _summary_count(value: Any) -> int:
+    """Return ``value`` as a count field, or ``0`` when it is not one.
+
+    The summary promises a fixed set of keys with fixed types, so a live
+    pool row that omits a numeric field (or carries something that is
+    not a number) still projects onto the documented shape.
+    """
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    return 0
+
+
+def _summary_text(value: Any) -> str:
+    """Return ``value`` as a text field, or ``""`` when it is not one."""
+    return value if isinstance(value, str) else ""
+
+
+# req: REQ-FLEETHOOK-002 -- the Mahavishnu banner names active pools and
+# their worker counts, so the tool has to hand the banner the names and
+# the counts. This projection is what carries them.
+def _build_pool_summary(health: Any) -> dict[str, Any]:
+    """Build the banner-ready pool summary from a health document.
+
+    The summary is a projection of the *same* live pool rows the health
+    document already carries -- no second read, no cached value, no
+    inference. A session-start banner formats it; it does not parse the
+    raw pool rows.
+
+    Shape (stable, fixed keys, fixed types)::
+
+        {
+            "pools_active": int,
+            "pools": [
+                {
+                    "name": str,
+                    "pool_type": str,
+                    "status": str,
+                    "workers": int,
+                    "min_workers": int,
+                    "max_workers": int,
+                },
+            ],
+        }
+
+    ``pools_active`` counts the rows in the summary, so the count and the
+    list can never disagree -- that is what makes the summary a
+    measurement rather than a decoration. An empty fleet is a state the
+    banner renders (``pools_active == 0``, ``pools == []``), not an
+    error.
+
+    Args:
+        health: The pool manager's health document. Its ``pools`` array
+            is the only source; anything else yields an empty summary.
+
+    Returns:
+        The summary document described above.
+    """
+    pools = health.get("pools") if isinstance(health, dict) else None
+    rows = [row for row in (pools or []) if isinstance(row, dict)]
+    return {
+        "pools_active": len(rows),
+        "pools": [
+            {
+                "name": _summary_text(row.get("name")),
+                "pool_type": _summary_text(row.get("pool_type")),
+                "status": _summary_text(row.get("status")),
+                "workers": _summary_count(row.get("workers")),
+                "min_workers": _summary_count(row.get("min_workers")),
+                "max_workers": _summary_count(row.get("max_workers")),
+            }
+            for row in rows
+        ],
+    }
+
+
 def register_pool_tools(
     mcp: FastMCP,
     pool_manager,
@@ -1177,7 +1259,7 @@ def register_pool_tools(
     - mahavishnu_pool_scale: Scale pool worker count
     - mahavishnu_pool_close: Close a specific pool
     - mahavishnu_pool_close_all: Close all pools
-    - mahavishnu_pool_health: Get health status
+    - mahavishnu_pool_health: Get health status (with banner-ready pool summary)
     - mahavishnu_pool_search_memory: Search memory across pools
     - mahavishnu_pool_route_execute: Ad-hoc single-task dispatch across registered pools (Plan v3 Phase 2m)
     """
@@ -1580,15 +1662,40 @@ def register_pool_tools(
 
     @mcp.tool()
     async def mahavishnu_pool_health() -> dict[str, Any]:
-        """Get health status of all pools."""
+        """Get health status of all pools.
+
+        Returns the pool manager's health document unchanged -- its
+        ``status``, ``pools_active`` and ``pools`` keys keep their
+        meaning and their values -- plus a banner-ready ``pool_summary``
+        derived from the same live pool rows.
+
+        ``pool_summary`` is structured data, not a rendered string: it
+        carries the pool count and, per pool, the name, the state and
+        the worker counts. The session-start banner formats it (see
+        ``docs/specs/2026-11-20-fleet-session-start-status-banners-design.md``).
+        A pool at ``0`` of ``10`` workers is distinguishable from a pool
+        that is not running, because the state travels beside the counts.
+
+        An empty fleet still returns a well-shaped summary
+        (``pools_active == 0``, ``pools == []``) -- that is a state the
+        banner renders, not an error. The failure shape
+        (``{"status": "unhealthy", "error": ...}``) is unchanged and
+        carries no summary: an unreadable pool set is not reported as an
+        empty one.
+        """
         try:
-            return await pool_manager.health_check()
+            health = await pool_manager.health_check()
+            summary = _build_pool_summary(health)
         except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
             logger.error(f"Failed to get health: {e}")
             return {
                 "status": "unhealthy",
                 "error": str(e),
             }
+
+        if isinstance(health, dict):
+            return {**health, "pool_summary": summary}
+        return {"pool_summary": summary}
 
     @mcp.tool()
     async def mahavishnu_pool_search_memory(
