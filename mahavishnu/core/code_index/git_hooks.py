@@ -92,6 +92,25 @@ if [ -f "docs/audit-inventory/findings.md" ] && [ -f "scripts/validate_findings.
     test "$(wc -l < docs/audit-inventory/findings.md)" -le 250 || { echo "findings.md exceeds 250-line budget"; exit 1; }
     python3 scripts/validate_findings.py docs/audit-inventory/findings.md || exit 1
 fi
+# Execution index freshness gate (2026-12-05). The tracked execution index
+# is a generated document, and the merge gate checks it -- but only on the
+# merge path. A commit that lands on the branch directly never passes
+# through that path, so the corpus can grow under the document with
+# nothing noticing: on 2026-12-05 the document named 134 corpus documents
+# while the corpus held 137, two open plans were missing from it, and four
+# tracked tests were red on main. The check is read-only -- --check never
+# writes -- and it names the fix when it fails.
+#
+# The repo's own venv is preferred: the check must run the generator in
+# THIS checkout, not an installed copy of it, or it would judge the
+# corpus under rules the checkout does not use.
+if [ -f "scripts/regenerate_execution_index.py" ]; then
+    EI_PYTHON=python3
+    if [ -x ".venv/bin/python" ]; then
+        EI_PYTHON=".venv/bin/python"
+    fi
+    "$EI_PYTHON" -I scripts/regenerate_execution_index.py --check || exit 1
+fi
 """
 
 MAHAVISHNU_HEADER = "# Managed by mahavishnu index install-hooks"
