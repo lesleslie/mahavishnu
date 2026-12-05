@@ -290,6 +290,46 @@ class TestTheLabelsTemplateIsNotOverwritten:
         assert labels.read_text(encoding="utf-8") == original
 
 
+class TestTheTagsAreNotDuplicated:
+    """A tag the seed already carries is not appended again.
+
+    The seed that expects a 404 already names the error page in its
+    own tags, and the harvester says so a second time. A dataset
+    field that lists the same tag twice reads as two facts to
+    whoever counts them.
+    """
+
+    def test_a_seed_naming_the_tag_keeps_it_once(self):
+        seed = {
+            "url": "https://example.com/a",
+            "source_type": "webpage",
+            "tags": ["edge-case", "error-page"],
+            "expect_status": 404,
+        }
+
+        assert HARVESTER.tags_for_seed(seed).count("error-page") == 1
+
+    def test_a_seed_that_does_not_name_it_gets_it(self):
+        """The tag is the harvester's to add when the seed is silent."""
+        seed = {
+            "url": "https://example.com/a",
+            "source_type": "webpage",
+            "tags": ["edge-case"],
+            "expect_status": 404,
+        }
+
+        assert HARVESTER.tags_for_seed(seed) == ["edge-case", "error-page"]
+
+    def test_a_normal_seed_keeps_its_tags(self):
+        seed = {
+            "url": "https://example.com/a",
+            "source_type": "webpage",
+            "tags": ["documentation"],
+        }
+
+        assert HARVESTER.tags_for_seed(seed) == ["documentation"]
+
+
 class TestTheWorksheet:
     """The worksheet the human labelling pass reads."""
 

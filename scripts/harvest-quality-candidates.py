@@ -496,6 +496,27 @@ def labels_template(candidates: list[dict]) -> str:
     return buffer.getvalue()
 
 
+def tags_for_seed(seed: dict) -> list[str]:
+    """The categorisation tags of a harvested document.
+
+    A seed that expects a status other than 200 is an error page, and
+    the tag says so — but a seed that already names the tag keeps it
+    once. A dataset field that lists the same tag twice reads as two
+    facts to whoever counts them.
+
+    Args:
+        seed: The seed record.
+
+    Returns:
+        The tags, in order.
+    """
+    tags = list(seed.get("tags", []))
+    expect_status = int(seed.get("expect_status", 200))
+    if expect_status != 200 and "error-page" not in tags:
+        tags.append("error-page")
+    return tags
+
+
 def labels_template_is_filled(path: Path) -> bool:
     """Whether a labels template already carries an annotator's work.
 
@@ -975,9 +996,7 @@ def fetch_candidates(
                 skipped.append((url, "no content extracted"))
                 print(f"  skip {url} — no content extracted")
                 continue
-            tags = list(seed.get("tags", []))
-            if expect_status != 200:
-                tags.append("error-page")
+            tags = tags_for_seed(seed)
             candidates.append(
                 build_candidate(
                     url=url,
