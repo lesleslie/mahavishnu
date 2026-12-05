@@ -193,6 +193,33 @@ _8 tool(s)_
 
 **Description:** Get health status of all pools.
 
+Returns the pool manager's health document unchanged -- its
+`status`, `pools_active` and `pools` keys keep their
+meaning and their values -- plus a banner-ready `pool_summary`
+derived from the same live pool rows.
+
+`pool_summary` is structured data, not a rendered string: it
+carries the pool count and, per pool, the name, the state and
+the worker counts. The session-start banner formats it (see
+`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`).
+A pool at `0` of `10` workers is distinguishable from a pool
+that is not running, because the state travels beside the counts.
+
+An empty fleet still returns a well-shaped summary
+(`pools_active == 0`, `pools == []`) -- that is a state the
+banner renders, not an error.
+
+The summary's `pools_active` counts the pools this response
+describes. The top-level `pools_active` counts every pool the
+manager holds, and the two can differ: a pool whose own status
+check raised is dropped from the response, so the top-level
+count is the larger one. Read the summary's count when you need
+the number of pools you can report on.
+
+The failure shape (`{"status": "unhealthy", "error": ...}`) is
+unchanged and carries no summary: an unreadable pool set is not
+reported as an empty one.
+
 #### `pool_search_memory`
 
 **Signature:** `async def pool_search_memory(query: str, limit: int)`

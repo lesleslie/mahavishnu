@@ -70,6 +70,45 @@ def test_the_snapshot_covers_the_whole_fleet(guard: ModuleType, surface: Any) ->
     )
 
 
+def test_the_capture_writer_matches_the_repo_json_formatter(
+    guard: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """GUARD: a capture must write the formatter's JSON, not its own.
+
+    The snapshot is checked in and the repo's JSON formatter rewrites any
+    file it disagrees with, so a capture writer with different options
+    turns every capture into a whole-file diff. This snapshot carries
+    121 non-ASCII characters -- section signs, em dashes, an arrow, a
+    Cyrillic 'а' -- and without ``ensure_ascii=False`` they come back
+    escaped, and the formatter un-escapes them again.
+
+    The assertion is on the side effect: the characters are written
+    literally, and the file is byte-for-byte what the formatter would
+    produce. Reverting the writer's options turns this red.
+    """
+    probe = guard.Surface()
+    probe.tools["mahavishnu"].append(
+        guard.ToolRecord(
+            name="mahavishnu_probe",
+            description="A description with a section sign § and an em dash —.",
+            signature="async def mahavishnu_probe()",
+            server="mahavishnu",
+        )
+    )
+    monkeypatch.setattr(guard, "probe_live", lambda urls: probe)
+
+    target = tmp_path / "tools_list.json"
+    assert guard.capture({"mahavishnu": "http://localhost:8680/mcp"}, target) == 0
+
+    written = target.read_text(encoding="utf-8")
+    assert "§" in written
+    assert "—" in written
+    assert written == (
+        json.dumps(json.loads(written), indent=2, sort_keys=True, ensure_ascii=False)
+        + "\n"
+    )
+
+
 def test_the_fleet_surface_has_no_violations(guard: ModuleType, surface: Any) -> None:
     """The checked-in fleet surface must be clean.
 

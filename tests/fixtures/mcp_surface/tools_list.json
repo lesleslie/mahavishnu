@@ -1033,7 +1033,7 @@
           "signature": ""
         },
         {
-          "description": "Get health status of all pools.",
+          "description": "Get health status of all pools.\n\nReturns the pool manager's health document unchanged -- its\n``status``, ``pools_active`` and ``pools`` keys keep their\nmeaning and their values -- plus a banner-ready ``pool_summary``\nderived from the same live pool rows.\n\n``pool_summary`` is structured data, not a rendered string: it\ncarries the pool count and, per pool, the name, the state and\nthe worker counts. The session-start banner formats it (see\n``docs/specs/2026-11-20-fleet-session-start-status-banners-design.md``).\nA pool at ``0`` of ``10`` workers is distinguishable from a pool\nthat is not running, because the state travels beside the counts.\n\nAn empty fleet still returns a well-shaped summary\n(``pools_active == 0``, ``pools == []``) -- that is a state the\nbanner renders, not an error.\n\nThe summary's ``pools_active`` counts the pools this response\ndescribes. The top-level ``pools_active`` counts every pool the\nmanager holds, and the two can differ: a pool whose own status\ncheck raised is dropped from the response, so the top-level\ncount is the larger one. Read the summary's count when you need\nthe number of pools you can report on.\n\nThe failure shape (``{\"status\": \"unhealthy\", \"error\": ...}``) is\nunchanged and carries no summary: an unreadable pool set is not\nreported as an empty one.",
           "name": "mahavishnu_pool_health",
           "signature": ""
         },

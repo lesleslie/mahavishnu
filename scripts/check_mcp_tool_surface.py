@@ -585,8 +585,17 @@ def capture(urls: dict[str, str], path: Path) -> int:
         }
     }
     path.parent.mkdir(parents=True, exist_ok=True)
+    # These three options are the repo's JSON formatter's options
+    # (crackerjack's format_json writes with indent=2, ensure_ascii=False,
+    # sort_keys=True). The snapshot is checked in and the formatter
+    # rewrites any file it disagrees with, so a writer with different
+    # options turns every capture into a whole-file diff: this snapshot
+    # carries 121 non-ASCII characters -- section signs, em dashes, an
+    # arrow, a Cyrillic 'а' -- and without ensure_ascii=False they come
+    # back escaped, and the formatter un-escapes them again.
     path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
     )
     print(f"Wrote {path}")
     return 0
