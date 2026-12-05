@@ -30,6 +30,13 @@ ignore-words-list = iTerm, ND, retuned, asend, Ned
 # what the source served. The scorer measures that text, and the labels
 # were read against it.
 #
+# The verification labels are the same kind of file: a second
+# annotator's notes about a German Wikipedia article, which the gate
+# rewrote in place on 2026-12-05 -- "Juli" to "July" -- because the
+# file was created after the corpus was first put on this list. A file
+# that joins ``data/ml/`` as harvested text joins this list too;
+# ``tests/unit/test_codespell_corpus_guard.py`` says so out loud.
+#
 # The authored prose in the corpus is not lost to the spell-checker:
 # every label's note is also written to the labels CSV, which is not
 # skipped.
@@ -39,4 +46,4 @@ ignore-words-list = iTerm, ND, retuned, asend, Ned
 # relative paths from ``git ls-files``, while a developer running
 # codespell by hand usually gives it an absolute path. A pattern
 # matches only one of the two.
-skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/content-quality-samples.jsonl,*/data/ml/content-quality-samples.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md
+skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/content-quality-samples.jsonl,*/data/ml/content-quality-samples.jsonl,data/ml/content-quality-verification-labels.jsonl,*/data/ml/content-quality-verification-labels.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md
