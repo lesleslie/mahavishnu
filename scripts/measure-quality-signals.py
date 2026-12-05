@@ -31,7 +31,13 @@ from mahavishnu.ingesters.quality_scorer import (
     score_technical_depth,
 )
 
-DEFAULT_CORPUS = Path("data/ml/content-quality-samples.jsonl")
+#: The repository this script lives in. The corpus it reads by default
+#: is resolved from here rather than from the working directory, so the
+#: documented command measures this repository's corpus whichever
+#: directory it is run from -- and never another checkout's.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+DEFAULT_CORPUS = REPO_ROOT / "data" / "ml" / "content-quality-samples.jsonl"
 
 #: The rubric's dimensions and the scorer function that produces each.
 #: ``technical_depth`` is the scorer's name for the rubric's "depth".

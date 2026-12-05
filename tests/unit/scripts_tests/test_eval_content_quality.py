@@ -75,6 +75,26 @@ def _sample(text: str = DENSE_TEXT) -> dict:
     }
 
 
+class TestTheHarnessRunsWithoutAPath:
+    """The documented command carries no path.
+
+    CORPUS_STATE.md and the dataset spec both name the harness
+    without a path, and the measurement script beside it defaults to
+    the corpus it ships with. A harness that refuses its own
+    documented invocation is a harness nobody runs.
+    """
+
+    def test_the_default_is_the_committed_corpus(self):
+        """With no path, the harness reads the corpus it ships with."""
+        assert HARNESS.parse_args([]).jsonl_path == CORPUS_PATH
+
+    def test_a_given_path_still_wins(self):
+        """Any other dataset can still be evaluated."""
+        args = HARNESS.parse_args(["/tmp/other.jsonl"])
+
+        assert args.jsonl_path == Path("/tmp/other.jsonl")
+
+
 class TestTheHarnessMeasuresTheShippedScorer:
     """The harness's numbers are the product's numbers."""
 

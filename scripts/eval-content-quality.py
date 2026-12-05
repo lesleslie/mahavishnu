@@ -26,6 +26,15 @@ if TYPE_CHECKING:
 
 DIMENSIONS = ["readability", "depth", "completeness", "accuracy", "relevance"]
 
+#: The repository this script lives in. The corpus it evaluates by
+#: default is resolved from here rather than from the working
+#: directory, so the documented command reads the same file whatever
+#: directory it is run from.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+#: The corpus this repository ships with.
+DEFAULT_CORPUS = REPO_ROOT / "data" / "ml" / "content-quality-samples.jsonl"
+
 REQUIRED_FIELDS = {
     "id",
     "source",
@@ -522,13 +531,21 @@ def run_automated_scoring(samples: list[dict]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def parse_args() -> argparse.Namespace:
-    """Parse command-line arguments."""
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments.
+
+    Args:
+        argv: The arguments to parse. ``None`` reads the process's own.
+
+    Returns:
+        The parsed arguments.
+    """
     parser = argparse.ArgumentParser(
         description="Evaluate content quality scores against a labeled JSONL dataset.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""\
 Examples:
+  %(prog)s
   %(prog)s data/ml/content-quality-samples.jsonl
   %(prog)s data/ml/content-quality-samples.jsonl --no-auto
   %(prog)s data/ml/content-quality-samples.jsonl --validate-only
@@ -537,7 +554,12 @@ Examples:
     parser.add_argument(
         "jsonl_path",
         type=Path,
-        help="Path to the JSONL file containing labeled content quality samples.",
+        nargs="?",
+        default=DEFAULT_CORPUS,
+        help=(
+            "Path to the JSONL file containing labeled content quality "
+            "samples (default: the corpus this repository ships with)."
+        ),
     )
     parser.add_argument(
         "--no-auto",
@@ -549,7 +571,7 @@ Examples:
         action="store_true",
         help="Only validate schema, do not print statistics or scoring.",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def main() -> None:
