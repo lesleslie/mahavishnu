@@ -250,9 +250,14 @@ class TestTheCorpusHoldsTheSourceDocument:
     The corpus stores extracted documents in three languages, and the
     spell-checker that gates this repository runs with
     ``--write-changes``. Left unguarded, it rewrites the stored text --
-    "Februar" to "February" -- and the corpus stops holding what the
-    source served. The scorer measures that text, and every label was
-    read against it, so a silent rewrite invalidates the whole set.
+    one language's word turned into another's -- and the corpus stops
+    holding what the source served. The scorer measures that text, and
+    every label was read against it, so a silent rewrite invalidates the
+    whole set.
+
+    The fixture below is Japanese on purpose. A German one gets
+    "corrected" by the very hook this guards against, which makes the
+    test assert against text that no longer says what it meant.
     """
 
     def test_a_promoted_record_holds_its_document_verbatim(self):
@@ -273,7 +278,7 @@ class TestTheCorpusHoldsTheSourceDocument:
     def test_the_promotion_copies_the_content_it_is_given(self):
         """The promotion step itself does not rewrite the document."""
         candidate = _candidate()
-        candidate["content"] = "Februar 2026 — unter Python"
+        candidate["content"] = "概要 — 日本語のテキスト"
 
         promoted, refused = PROMOTER.promote(
             [candidate],
@@ -284,4 +289,4 @@ class TestTheCorpusHoldsTheSourceDocument:
         )
 
         assert refused == []
-        assert promoted[0]["content"] == "Februar 2026 — unter Python"
+        assert promoted[0]["content"] == "概要 — 日本語のテキスト"
