@@ -244,8 +244,13 @@ class Baseline:
             unique.setdefault(
                 key,
                 {
-                    "document": finding.document,
+                    # Alphabetical, because the repo's JSON formatter writes
+                    # with sort_keys=True. Any other order here makes every
+                    # --write-baseline run carry a whole-file key reordering
+                    # as spurious diff, which buries the entries that
+                    # actually changed.
                     "category": finding.category,
+                    "document": finding.document,
                     "reference": finding.reference,
                 },
             )
