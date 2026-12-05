@@ -191,22 +191,52 @@ but not the near-agreement the ten-sample figure suggested. A figure
 quoted off a corpus of ten is a direction, and this one pointed in a
 different direction than the corpus does.
 
-**Readability is not measurable by this scorer at all.** Over the
-forty-four, the scorer's readability takes **two distinct values** —
-4 and 5, and nothing else. There is no spread to correlate against, so
-the 0.142 is not "weakly correlated", it is uncorrelated by
-construction. The metric does not rank readability; it reports that a
-document is readable. The human labels spread across 3, 4 and 5 on the
-same documents.
+**Readability's near-zero correlation is the annotator, not the
+metric.** Over the forty-four the *bucketed* readability takes two
+values — 4 and 5 — but that is the `round(value * 5)` conversion
+compressing the raw score, which spans 0.762–1.000 with 42 distinct
+values. Pearson on the raw scores is well defined, and it separates
+the two annotator kinds:
+
+| | metric raw vs label | word count vs label |
+|---|---|---|
+| synthetic (n=44) | **−0.085** | +0.189 |
+| human (n=10) | **+0.626** | +0.862 |
+
+The machine annotator's readability labels barely track word count and
+do not track the metric at all; the human's labels track both. The
+verification pass agrees independently — readability had the **lowest**
+kappa of any dimension, 0.149 corpus-against-judges and 0.423
+judge-against-judge, against 0.79–1.00 for the other four.
+
+So the 0.142 above is a measurement of the machine annotator. Two
+things follow. Pearson is invariant under linear rescaling, so no
+rescale of the current score could have moved a −0.085 correlation —
+a rescale is not a candidate fix. And the metric is still missing
+something the rubric requires: its band 2 is *"heavy extraction
+artifacts dominate the text (nav menus, cookie consent text, CSS class
+names)"*, and `score_readability` has **no extraction-artifact signal
+at all**. Which side is wrong is **open**, and
+`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`
+resolves it before any readability code is written.
 
 **Depth is miscalibrated, not noisy.** The two annotators agree on
 this: 0.153 on the human samples and 0.180 on the machine-drafted
-ones. `score_technical_depth` counts API references, prerequisites,
-next steps, edge cases and examples, so it measures a document's
-*tutorial shape*. A long-form essay (the Fowler piece, the DDD
-chapter) scores 1; a tutorial scores 5. The human labels do not move
-that way, which is why the correlation is near zero rather than merely
-low. Fixing it means changing what the metric counts, not retuning it.
+ones, while completeness reads 0.442 and 0.391 on the same two sets —
+so the harness works and depth is the thing that does not.
+`score_technical_depth` spends 60% of its weight on
+`_score_code_examples` and `_score_api_coverage` — "the document has
+code blocks" and "the document contains `word(`" — which measures a
+document's *tutorial shape*. The rubric's depth bands do not describe
+that: band 3 is *"describes the what and how but rarely the why"* and
+band 5 is *"explains why, not just what … trade-offs, performance
+implications, comparisons to alternatives"*.
+
+Measured, the metric puts the Fowler essay at depth 1 where the human
+put it at 5, and `argparse` and `Coroutines and Tasks` at depth 4
+where both annotators put them at 3. The metric's top five are API
+references and release notes — the rubric's own band-3 material.
+Fixing it means changing what the metric counts, not retuning it.
 
 **Completeness holds up at both sizes** — 0.442 and 0.391 — which is
 consistent with `score_completeness` being unable to see a truncation
@@ -372,11 +402,23 @@ dimension a number, but a judgement is not a metric: nothing in
 correlation can be computed for a dimension with no score.
 
 Two of the four measured metrics now have a diagnosis rather than a
-number. `score_readability` returns 4 or 5 for everything in the pool,
-so it cannot rank anything; `score_technical_depth` measures tutorial
-shape rather than depth, and both annotators see the same near-zero
-correlation. Those are the two to fix first, and neither is fixed by
-labelling more documents.
+number, and the two diagnoses point at different places:
+
+- **`score_technical_depth` measures tutorial shape rather than
+  depth.** Both annotators see the same near-zero correlation (0.153
+  human, 0.180 synthetic) while completeness reads 0.442 and 0.391 on
+  the same two sets. Here the metric is wrong and both annotators are
+  right.
+- **`score_readability`'s near-zero correlation is the annotator, not
+  the metric.** The metric's raw score separates the two annotator
+  kinds (synthetic −0.085, human +0.626), and the machine's
+  readability labels barely track word count (+0.189, against the
+  human's +0.862). Which side is wrong is open — but the metric is
+  missing the rubric's extraction-artifact band either way, so it is
+  not right yet.
+
+Neither is fixed by labelling more documents. The work is planned in
+`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`.
 
 Until then, no metric in `mahavishnu/ingesters/quality_scorer.py`
 should be weighted into the overall score.
