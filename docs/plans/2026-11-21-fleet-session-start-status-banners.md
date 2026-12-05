@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-11-21
+last_reviewed: 2026-12-05
 superseded_by:
 blocks_on:
   - docs/specs/2026-11-20-fleet-session-start-status-banners-design.md
@@ -129,6 +129,7 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - **Demonstrable by**: `session_buddy_get_reflection_health` returns `success=true` with non-zero reflection metrics, and a stubbed hook run writes the MCP error text to stderr instead of hiding it.
 - **Rollback signal**: the metrics payload drops back to zero or the hook scripts again report success after an `Unknown tool` response.
 - **Observability added**: stderr carries the actual MCP error text, and the memory-health tools expose the real `total_reflections` / failure kind instead of a dead fallback.
+- **Fulfils**: REQ-FLEETHOOK-005, REQ-FLEETHOOK-006, REQ-FLEETHOOK-007
 
 ### Phase 2: Fleet health data
 
@@ -143,6 +144,7 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - **Demonstrable by**: a direct `tools/call` to `mahavishnu_ecosystem_status` returns per-service health entries, and `mahavishnu_pool_health` includes pool names and worker counts.
 - **Rollback signal**: `services` becomes `{}` again or pool counts disappear from the tool response.
 - **Observability added**: `ServiceStatus.reachable` and `ServiceStatus.error` make the report distinguish a timeout, a refused connection, and an unrecognised response.
+- **Fulfils**: REQ-FLEETHOOK-002, REQ-FLEETHOOK-003
 
 ### Phase 3: Session-start banners
 
@@ -157,6 +159,7 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - **Demonstrable by**: a fresh interactive session in a non-Bodai repo shows the Session-Buddy line; a fresh interactive session in `~/Projects/mahavishnu` shows the fleet line and pool summary.
 - **Rollback signal**: the banner is silent, duplicates, or exceeds the startup budget.
 - **Observability added**: the hook logs one bounded probe result per service to stderr so a slow or failed probe is diagnosable without re-running the session.
+- **Fulfils**: REQ-FLEETHOOK-001, REQ-FLEETHOOK-002, REQ-FLEETHOOK-007
 
 ### Phase 4: Registry and drift test
 
@@ -171,6 +174,7 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - **Demonstrable by**: the new pytest passes on a consistent tree and fails if a hook or registration is removed.
 - **Rollback signal**: a registry entry goes stale or a hook file moves without the registry changing.
 - **Observability added**: the failure message names the missing hook and the path it came from.
+- **Fulfils**: REQ-FLEETHOOK-004
 
 ## 6. Required Code Changes
 
