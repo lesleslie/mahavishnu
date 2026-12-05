@@ -26,6 +26,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.principals import PrincipalSpec, write_principals
 from mahavishnu.mcp.fleet_auth import PLAN_READER_USER_ID
 from mahavishnu.mcp.identity import (
@@ -251,8 +252,16 @@ class TestTheMode:
         assert identity_mode(_settings(MODE_VERIFIED)) == MODE_VERIFIED
         assert identity_mode(_settings(MODE_CLAIMED)) == MODE_CLAIMED
 
-    def test_an_unknown_mode_falls_back_to_claimed(self) -> None:
-        assert identity_mode(_settings("nonsense")) == MODE_CLAIMED
+    def test_an_unknown_mode_is_refused(self) -> None:
+        """An unusable configuration is loud, not a quiet downgrade.
+
+        ``claimed`` is the *more permissive* channel, so answering an
+        unrecognised mode with it would quietly reopen the identity
+        channel the operator asked to close.
+        """
+        with pytest.raises(ConfigurationError):
+            identity_mode(_settings("nonsense"))
 
     def test_settings_without_an_identity_section_fall_back_to_claimed(self) -> None:
+        """Not configured at all is the documented default, not an error."""
         assert identity_mode(SimpleNamespace()) == MODE_CLAIMED

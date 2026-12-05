@@ -279,6 +279,22 @@ see the live state without a debugger.
    principal names and the *presence* of a credential.
 4. The server logs a warning at boot when the mode is `claimed`: the
    identity channel is a claim, and every gated tool is name-gated.
+5. **Uncertainty never downgrades the mode.** `claimed` is the *more
+   permissive* channel, so a gate that answered "I do not know which
+   channel is live" with `claimed` would quietly turn a verified
+   channel back into a forgeable one. Three rules, all of them
+   fail-closed:
+   - an unknown mode is **refused**, not rounded down to a default;
+   - the server **refuses to start** in verified mode when no
+     credential is bound to a principal an external caller could
+     present — that deployment would answer `AUTH_IDENTITY_UNVERIFIED`
+     to everything while reporting itself healthy;
+   - the gate **denies** when it cannot determine the mode at all.
+6. The mode is resolved **once, at startup**, and the middleware
+   records it in Context state. The gate reads that answer rather than
+   re-deriving it per request, so the two cannot drift apart — and a
+   config read that fails in one does not silently succeed in the
+   other.
 
 #### Integration Contract — Phase 3
 
@@ -313,6 +329,14 @@ the operator off.
    operator credential, declares `mahavishnu-operator` with the
    `admin` role and the credential binding, and sets
    `MAHAVISHNU_IDENTITY__MODE=verified` in the server's environment.
+
+   The credential files are written through the repo's atomic
+   owner-only write, and the script **repairs the permissions of the
+   files it is about to write into** first — reporting the repair
+   rather than making it silently. That is not hypothetical:
+   `~/.zshenv` was at 0644, so the fleet credential already sitting in
+   it was readable by every other account on the machine.
+
 2. Restart the server, then start a new Claude Code session.
 
 **The ordering is load-bearing.** The declared principals are read at

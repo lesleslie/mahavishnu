@@ -25,6 +25,7 @@ from __future__ import annotations
 import pytest
 
 import mahavishnu.mcp.auth as mcp_auth
+from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.auth import require_mcp_auth, resolved_user_id
 from mahavishnu.mcp.identity import MODE_CLAIMED, MODE_VERIFIED
@@ -206,6 +207,69 @@ class TestVerifiedMode:
         result = await tool(user_id="admin")
         assert result["error_code"] == "PERMISSION_DENIED"
         assert rbac.asked_about == "mahavishnu-plan-reader"
+
+
+class TestAnUndeterminableModeDenies:
+    """Uncertainty must not be answered with the more permissive mode."""
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_mode_denies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The gate does not know which channel is live, so it denies.
+
+        ``claimed`` is the more permissive channel. A gate that answered
+        "I do not know" with it would quietly downgrade a verified
+        channel back to the forgeable one — so the answer is a denial.
+        """
+
+        def _explode(*_args: object, **_kwargs: object) -> str:
+            raise ConfigurationError("the settings could not be read")
+
+        monkeypatch.setattr(mcp_auth, "identity_mode", _explode)
+        _pin_principal(monkeypatch, None)
+        rbac = _SpyRBAC()
+        decorator = require_mcp_auth(
+            rbac_manager=rbac, required_permission=Permission.READ_REPO
+        )
+
+        @decorator
+        async def tool(user_id: str | None = None) -> dict:
+            return {"status": "success"}
+
+        result = await tool(user_id="admin")
+        assert result["status"] == "error"
+        assert result["error_code"] == "AUTH_IDENTITY_UNVERIFIED"
+        assert rbac.calls == 0, (
+            "the RBAC lookup must not run when the identity channel is unknown"
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_verified_principal_does_not_rescue_an_unknown_mode(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A credential does not make an unknown channel safe.
+
+        The mode says *which* channel is live. If the server cannot say,
+        a verified principal is not a licence to guess — the gate still
+        denies.
+        """
+
+        def _explode(*_args: object, **_kwargs: object) -> str:
+            raise ConfigurationError("the settings could not be read")
+
+        monkeypatch.setattr(mcp_auth, "identity_mode", _explode)
+        _pin_principal(monkeypatch, "mahavishnu-operator")
+        rbac = _SpyRBAC()
+        decorator = require_mcp_auth(
+            rbac_manager=rbac, required_permission=Permission.READ_REPO
+        )
+
+        @decorator
+        async def tool(user_id: str | None = None) -> dict:
+            return {"status": "success"}
+
+        result = await tool(user_id="admin")
+        assert result["error_code"] == "AUTH_IDENTITY_UNVERIFIED"
+        assert rbac.calls == 0
 
 
 class TestResolvedUserIdAgreesWithTheGate:

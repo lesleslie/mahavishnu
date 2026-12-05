@@ -103,7 +103,11 @@ def _presented_binding(
 @auth_app.command("status")
 def status() -> None:
     """Report the live identity mode and the bound credentials."""
-    mode = identity_mode()
+    try:
+        mode = identity_mode()
+    except Exception as exc:  # noqa: BLE001, RUF100  # an operator command reports, it does not traceback
+        typer.echo(f"ERROR: the identity mode could not be determined: {exc}")
+        raise typer.Exit(code=1) from exc
     bindings = _bindings()
 
     typer.echo(f"identity mode: {mode}")

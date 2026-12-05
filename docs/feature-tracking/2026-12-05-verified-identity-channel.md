@@ -61,14 +61,14 @@ no — pending the operator's rollout:
 
 1. `MAHAVISHNU_OPERATOR_CREDENTIAL` is installed in
    `~/.config/secrets.env` (server side) and `~/.zshenv` (client side).
-1. `mahavishnu-operator` is declared in `~/.mahavishnu/principals.yaml`
+2. `mahavishnu-operator` is declared in `~/.mahavishnu/principals.yaml`
    with `credential_env_var: MAHAVISHNU_OPERATOR_CREDENTIAL`.
-1. The local-scope `~/.claude.json` entry for mahavishnu carries
+3. The local-scope `~/.claude.json` entry for mahavishnu carries
    `Authorization: Bearer ${MAHAVISHNU_OPERATOR_CREDENTIAL}` — Claude
    Code expands `${VAR}` in a remote server's headers.
-1. A new Claude Code session picks the header up (`~/.claude.json` is
+4. A new Claude Code session picks the header up (`~/.claude.json` is
    read at session start).
-1. `MAHAVISHNU_IDENTITY__MODE=verified` is set for the server, and the
+5. `MAHAVISHNU_IDENTITY__MODE=verified` is set for the server, and the
    server is restarted.
 
 Step 5 is the moment the fix goes live. Until it happens, the gate

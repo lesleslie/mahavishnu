@@ -298,6 +298,14 @@ that presents no recognised credential is denied with
 `AUTH_IDENTITY_UNVERIFIED`. `mahavishnu auth status` reports the live
 mode and the bound principals; it never prints a credential value.
 
+The mode is resolved **once, at startup**. An unusable mode — one this
+build does not know — is refused rather than rounded down to a
+default, the server refuses to start in `verified` mode when no
+credential is bound to a principal an external caller could present,
+and the gate denies when it cannot determine the mode at all. The
+reason is the same in each case: `claimed` is the *more permissive*
+channel, so uncertainty must never be answered with it.
+
 See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 
 ### `session_buddy_polling.*` and `session.*`

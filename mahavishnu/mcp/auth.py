@@ -17,6 +17,7 @@ from .identity import (
     MODE_VERIFIED,
     PRINCIPAL_STATE_KEY,
     identity_mode,
+    read_identity_mode,
 )
 from .internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
@@ -44,6 +45,40 @@ Canonical definition lives here so the middleware and
 
 def get_audit_logger() -> AuditLogger:
     return _audit_logger
+
+
+async def resolve_identity_mode() -> str | None:
+    """Return the live identity mode, or ``None`` when it cannot be determined.
+
+    The mode the middleware resolved at startup is read from Context
+    state, so the gate and the middleware cannot disagree about which
+    identity channel is live. Without a middleware — the test path —
+    the layered config is read.
+
+    ``None`` means the mode could not be determined. That is *not* the
+    same as ``claimed``: ``claimed`` is the more permissive mode, so
+    answering "I do not know" with it would quietly downgrade a
+    verified channel back to the forgeable one.
+
+    Returns:
+        ``"claimed"``, ``"verified"``, or ``None``.
+    """
+    state_mode = await read_identity_mode()
+    if state_mode:
+        return state_mode
+    try:
+        return identity_mode()
+    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — a security decision must not raise
+        # The mode could not be determined. Any failure to read it — a
+        # malformed settings file, an unknown mode, a config error —
+        # lands here, and the answer is the same: the gate does not know
+        # which channel is live, so it denies.
+        logger.warning(
+            "Could not determine the identity mode; the gate will deny "
+            "rather than fall back to a less strict channel",
+            exc_info=True,
+        )
+        return None
 
 
 async def verified_principal() -> str | None:
@@ -114,7 +149,7 @@ async def resolved_user_id(fallback: str | None = None) -> str | None:
         The resolved ``user_id``, or ``fallback`` when the middleware
         recorded none.
     """
-    if identity_mode() == MODE_VERIFIED:
+    if await resolve_identity_mode() == MODE_VERIFIED:
         principal = await verified_principal()
         if principal:
             return principal
@@ -272,7 +307,34 @@ def require_mcp_auth(
             # identity, exactly as before. Named rather than hidden so
             # an operator reading the settings knows what the gate is
             # doing.
-            mode = identity_mode()
+            mode = await resolve_identity_mode()
+            if mode is None:
+                # The mode could not be determined. Denying is the only
+                # safe answer: ``claimed`` is the *more permissive*
+                # channel, so falling back to it would quietly undo the
+                # verified channel the operator configured.
+                _audit_logger.emit(
+                    AuthAuditEvent(
+                        timestamp=datetime.now(UTC),
+                        service="mahavishnu",
+                        caller_service="unknown",
+                        caller_id="unknown",
+                        action=cast("Any", func).__name__,
+                        permission=perm,
+                        result="denied",
+                        reason="The identity mode could not be determined",
+                        source_ip=None,
+                        token_id=None,
+                    )
+                )
+                return {
+                    "status": "error",
+                    "error": (
+                        "Authentication required: this server could not "
+                        "determine which identity channel is live"
+                    ),
+                    "error_code": "AUTH_IDENTITY_UNVERIFIED",
+                }
             if mode == MODE_VERIFIED:
                 verified_identity = await verified_principal()
                 if not verified_identity:

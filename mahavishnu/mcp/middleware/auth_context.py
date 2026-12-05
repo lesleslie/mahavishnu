@@ -59,6 +59,7 @@ from mahavishnu.mcp.fleet_auth import (
     verify_fleet_credential,
 )
 from mahavishnu.mcp.identity import (
+    MODE_STATE_KEY,
     MODE_VERIFIED,
     PRINCIPAL_STATE_KEY,
     identity_mode,
@@ -132,14 +133,24 @@ class AuthContextMiddleware(Middleware):
             settings: The server's loaded settings, when it has them.
                 The mode is read from them so the middleware and the
                 gate agree on one answer; without them the layered
-                config is read, and a config that cannot be read falls
-                back to ``claimed``.
+                config is read.
+
+                A settings object naming a mode this build does not
+                know raises :class:`~mahavishnu.core.errors.ConfigurationError`
+                rather than falling back to a mode. The server
+                constructs this middleware at startup, so an unusable
+                configuration stops the server instead of quietly
+                choosing a less strict identity channel.
             headers_source: Where the request's headers come from.
                 Defaults to the active HTTP request's headers. It is a
                 seam rather than a convenience: the in-process FastMCP
                 client has no HTTP request, so the only way to prove
                 the middleware-to-gate wiring end to end is to be able
                 to hand it a header set.
+
+        Raises:
+            ConfigurationError: The settings name an unknown identity
+                mode.
         """
         super().__init__()
         self._mode = identity_mode(settings)
@@ -227,6 +238,11 @@ class AuthContextMiddleware(Middleware):
                 )
                 await fastmcp_ctx.set_state(FLEET_CREDENTIAL_STATE_KEY, fleet_verified)
                 await fastmcp_ctx.set_state(PRINCIPAL_STATE_KEY, verified_principal)
+                # The mode the middleware resolved at startup, so the gate
+                # reads the same answer rather than re-deriving it per
+                # request — and so a config it cannot read cannot make
+                # the two disagree.
+                await fastmcp_ctx.set_state(MODE_STATE_KEY, self._mode)
             except (
                 Exception
             ):  # MCP tool error handler — broad catch is the documented contract

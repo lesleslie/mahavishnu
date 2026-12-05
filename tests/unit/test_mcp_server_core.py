@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,6 +18,7 @@ import pytest
 
 from mahavishnu.core.app import MahavishnuApp
 from mahavishnu.core.config import MahavishnuSettings
+from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.mcp.server_core import (
     FastMCPServer,
     run_server,
@@ -90,6 +92,94 @@ def reset_all_metrics() -> None:
 def server(mock_app: MagicMock) -> FastMCPServer:
     """Create a FastMCPServer bound to a mocked MahavishnuApp."""
     return FastMCPServer(app=mock_app)
+
+
+# =============================================================================
+# Identity channel startup checks
+# =============================================================================
+
+
+class TestIdentityModeAtStartup:
+    """The identity mode is resolved once, at startup, and loudly.
+
+    A verified-mode server with nothing to verify against would answer
+    ``AUTH_IDENTITY_UNVERIFIED`` to every gated call while reporting
+    itself healthy. That is a misconfiguration, and the cheapest place
+    to say so is before the first request.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _no_ambient_credentials(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Remove the credentials the developer's own environment carries.
+
+        ``~/.zshenv`` exports the fleet credential, so without this the
+        registry would always hold one and the startup check could
+        never fire.
+        """
+        monkeypatch.delenv("MAHAVISHNU_FLEET_CREDENTIAL", raising=False)
+        monkeypatch.delenv("MAHAVISHNU_OPERATOR_CREDENTIAL", raising=False)
+        principals = tmp_path / "principals.yaml"
+        principals.write_text("principals: []\n", encoding="utf-8")
+        monkeypatch.setenv("MAHAVISHNU_PRINCIPALS_FILE", str(principals))
+
+    def test_verified_mode_without_a_binding_refuses_to_start(
+        self, mock_app: MagicMock
+    ) -> None:
+        mock_app.config = _make_settings(identity={"mode": "verified"})
+        with pytest.raises(ConfigurationError) as excinfo:
+            FastMCPServer(app=mock_app)
+        assert "no credential is bound" in str(excinfo.value)
+
+    def test_verified_mode_with_a_binding_starts(
+        self, mock_app: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from mahavishnu.core.principals import PrincipalSpec, write_principals
+
+        principals = tmp_path / "principals.yaml"
+        monkeypatch.setenv("MAHAVISHNU_TEST_CREDENTIAL", "t" * 48)
+        write_principals(
+            [
+                PrincipalSpec(
+                    user_id="mahavishnu-test-operator",
+                    roles=["admin"],
+                    credential_env_var="MAHAVISHNU_TEST_CREDENTIAL",
+                )
+            ],
+            principals,
+        )
+        mock_app.config = _make_settings(identity={"mode": "verified"})
+        server = FastMCPServer(app=mock_app)
+        assert server.server is not None
+
+    def test_claimed_mode_starts_without_any_binding(self, mock_app: MagicMock) -> None:
+        """The default mode needs no credential — that is the point of it."""
+        mock_app.config = _make_settings(identity={"mode": "claimed"})
+        server = FastMCPServer(app=mock_app)
+        assert server.server is not None
+
+    def test_an_unknown_mode_is_rejected_by_the_settings_model(self) -> None:
+        """The first line of defence is the settings model itself.
+
+        ``identity.mode`` is typed as a ``Literal``, so an unusable value
+        is refused when the settings are built — before any server
+        exists to act on it.
+        """
+        with pytest.raises(ValueError):
+            _make_settings(identity={"mode": "nonsense"})
+
+    def test_an_unknown_mode_refuses_to_start(self, mock_app: MagicMock) -> None:
+        """And a hand-built settings object cannot smuggle one past it.
+
+        The ``Literal`` only guards the layered config. A caller that
+        hands the server a settings object built by hand still gets a
+        refusal, not a quiet downgrade to the more permissive channel.
+        """
+        mock_app.config = MagicMock(spec=MahavishnuSettings)
+        mock_app.config.identity = SimpleNamespace(mode="nonsense")
+        with pytest.raises(ConfigurationError):
+            FastMCPServer(app=mock_app)
 
 
 # =============================================================================

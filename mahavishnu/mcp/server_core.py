@@ -25,6 +25,7 @@ from monitoring.metrics import (
 
 from ..core.app import MahavishnuApp
 from ..core.auth import get_auth_from_config
+from ..core.errors import ConfigurationError
 from ..core.metrics_schema import TaskType
 from ..core.permissions import Permission
 from ..core.task_envelope import (
@@ -35,7 +36,7 @@ from ..core.task_envelope import (
 )
 from .bootstrap import init_terminal_manager as _init_terminal_manager_helper
 from .bootstrap import register_health_endpoint as _register_health_endpoint_helper
-from .identity import MODE_CLAIMED
+from .identity import MODE_CLAIMED, build_credential_bindings
 from .lifecycle import register_worktree_tools as _register_worktree_tools_helper
 from .lifecycle import start_server as _start_server_helper
 from .lifecycle import stop_server as _stop_server_helper
@@ -296,7 +297,14 @@ class FastMCPServer:
 
         The mode is read from the server's own settings so the
         middleware and the gate cannot disagree about which channel is
-        live.
+        live. An unusable configuration stops the server here rather
+        than at the first request.
+
+        Raises:
+            ConfigurationError: The settings name an unknown identity
+                mode, or the mode is ``verified`` and no credential is
+                bound to any principal an external caller could
+                present.
         """
         settings = getattr(self.app, "config", None)
         middleware = AuthContextMiddleware(settings)
@@ -314,6 +322,38 @@ class FastMCPServer:
                 "to authorise only a principal a bound credential names. See "
                 "docs/decisions/2026-12-04-verified-identity-channel.md"
             )
+            return
+
+        # Verified mode. Every gated call now needs a credential, so a
+        # deployment with nothing to verify against would answer
+        # AUTH_IDENTITY_UNVERIFIED to everything and look healthy while
+        # doing it. That is a misconfiguration, and the cheapest place
+        # to say so is at startup.
+        #
+        # The internal self-call token is excluded from the count: it is
+        # generated per process and only the in-process substrate client
+        # can present it, so it cannot authenticate an external caller.
+        external = [
+            binding
+            for binding in build_credential_bindings()
+            if binding.source != "internal"
+        ]
+        if not external:
+            raise ConfigurationError(
+                message=(
+                    "the MCP identity mode is 'verified' but no credential is "
+                    "bound to a principal an external caller could present, so "
+                    "every gated tool would be denied. Bind a credential to a "
+                    "declared principal (see `mahavishnu user create "
+                    "--credential-env-var`) or set MAHAVISHNU_IDENTITY__MODE=claimed"
+                ),
+                details={"identity_mode": middleware.mode},
+            )
+        logger.info(
+            "The MCP identity channel is verified: %d credential(s) are bound "
+            "to a principal an external caller can present",
+            len(external),
+        )
 
     def _instrument_server_tool_registration(self) -> None:
         """Wrap FastMCP tool registration so all tool handlers emit shared metrics."""

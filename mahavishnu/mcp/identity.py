@@ -78,6 +78,8 @@ import logging
 import os
 from typing import TYPE_CHECKING
 
+from ..core.errors import ConfigurationError
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -87,10 +89,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "MODE_STATE_KEY",
     "PRINCIPAL_STATE_KEY",
     "CredentialBinding",
     "build_credential_bindings",
     "identity_mode",
+    "read_identity_mode",
     "resolve_credential",
 ]
 
@@ -105,6 +109,16 @@ not a claim.
 The canonical definition lives here so the middleware and
 :func:`mahavishnu.mcp.auth.verified_principal` cannot drift apart on
 the key name.
+"""
+
+MODE_STATE_KEY = "mahavishnu.identity_mode"
+"""Context-state key the auth middleware writes the live identity mode to.
+
+The mode is resolved once, at startup, and written here so the gate
+reads the *same* answer the middleware acted on. A gate that re-derived
+the mode per request could disagree with the middleware — and a gate
+that answered "I do not know" with the more permissive mode would
+quietly downgrade a verified channel back to a forgeable one.
 """
 
 MODE_CLAIMED = "claimed"
@@ -204,10 +218,14 @@ def _declared_bindings() -> list[CredentialBinding]:
             continue
         value = os.environ.get(variable, "").strip()
         if len(value) < MIN_CREDENTIAL_LENGTH:
+            # Only the *name* of the environment variable is logged —
+            # never its value. The name is policy (it is in the
+            # principals file); the value is the secret, and it stays in
+            # the environment.
             logger.warning(
-                "Declared principal %s names credential %s, but that "
-                "variable is unset or shorter than %d characters; it is "
-                "bound to no credential",
+                "Declared principal %s names the environment variable %s, "
+                "but that variable is unset or shorter than %d characters; "
+                "the principal is bound to nothing",
                 principal.user_id,
                 variable,
                 MIN_CREDENTIAL_LENGTH,
@@ -343,50 +361,97 @@ def _coerce_mode(mode: object) -> str:
     The settings model types the mode as a ``Literal``, so an unknown
     value cannot reach here from the layered config. This is the
     belt-and-braces path for a caller that hands in a hand-built
-    settings object: an unrecognised mode falls back to ``claimed``,
-    the behaviour that already exists, and says so.
+    settings object — and it **raises** rather than falling back, because
+    an unrecognised mode is a configuration error, and answering it with
+    the more permissive mode would quietly reopen the identity channel
+    the operator asked to close.
 
     Args:
         mode: The value read from the settings.
 
     Returns:
-        ``"claimed"`` or ``"verified"``.
+        ``"claimed"`` or ``"verified"``. A missing mode is ``"claimed"``
+        — the documented default, and the behaviour that always existed.
+
+    Raises:
+        ConfigurationError: The mode is set to something this build
+            does not know.
     """
     if mode == MODE_VERIFIED:
         return MODE_VERIFIED
     if mode == MODE_CLAIMED:
         return MODE_CLAIMED
-    if mode is not None:
-        logger.warning(
-            "Unknown identity mode %r; falling back to %r", mode, MODE_CLAIMED
-        )
-    return MODE_CLAIMED
+    if mode is None:
+        # Not configured at all — the documented default. This is the
+        # "claimed" mode, which is the behaviour that always existed.
+        return MODE_CLAIMED
+    raise ConfigurationError(
+        message=(
+            f"unknown identity mode {mode!r}; it must be {MODE_CLAIMED!r} or "
+            f"{MODE_VERIFIED!r}"
+        ),
+        details={"mode": str(mode)},
+    )
 
 
 def identity_mode(settings: MahavishnuSettings | None = None) -> str:
     """Return the live identity mode: ``"claimed"`` or ``"verified"``.
 
+    The mode is a **security** decision, so it is resolved once — at
+    startup — and never re-derived per request. Two reasons:
+
+    * the middleware and the gate must agree. A per-request config read
+      in the gate could fail while the middleware's startup read
+      succeeded, and the two would then authorise different things.
+    * uncertainty must not downgrade. If the mode cannot be read, the
+      honest answer is "I do not know", and a gate that answers "I do
+      not know" with the *more permissive* mode has silently turned a
+      verified channel back into a forgeable one.
+
+    So this function raises rather than guessing. The server resolves
+    the mode at startup and refuses to start if it cannot; the gate
+    denies when it cannot determine the mode.
+
     Args:
         settings: The loaded settings, when the caller has them. The
-            server passes its own so the gate and the middleware agree
+            server passes its own so the middleware and the gate agree
             on one answer; anything else reads the layered config.
 
     Returns:
-        The mode. ``"claimed"`` when the settings cannot be read — the
-        safe default, because it is the behaviour that already exists.
+        The mode.
+
+    Raises:
+        ConfigurationError: The settings could not be read, or they name
+            a mode this build does not know.
     """
     if settings is not None:
         identity = getattr(settings, "identity", None)
         return _coerce_mode(getattr(identity, "mode", None))
-    try:
-        from mahavishnu.core.config import get_settings
+    from mahavishnu.core.config import get_settings
 
-        identity = getattr(get_settings(), "identity", None)
-        return _coerce_mode(getattr(identity, "mode", None))
-    except Exception:  # noqa: BLE001, RUF100  # a config read must not break the gate
-        logger.warning(
-            "Could not read the identity mode; falling back to %r",
-            MODE_CLAIMED,
-            exc_info=True,
-        )
-    return MODE_CLAIMED
+    identity = getattr(get_settings(), "identity", None)
+    return _coerce_mode(getattr(identity, "mode", None))
+
+
+async def read_identity_mode() -> str:
+    """Return the mode the server resolved at startup.
+
+    The auth middleware writes the mode it resolved into Context state
+    under :data:`MODE_STATE_KEY`, so the gate reads the *same* answer
+    the middleware acted on rather than re-deriving it per request.
+
+    Returns:
+        The mode, or ``""`` when the middleware recorded none — which
+        means the request did not run through it (the test path).
+    """
+    try:
+        from fastmcp.server.dependencies import get_context
+
+        ctx = get_context()
+    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — no active context
+        return ""
+    try:
+        state_mode = await ctx.get_state(MODE_STATE_KEY)
+    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — state read failed
+        return ""
+    return state_mode or ""

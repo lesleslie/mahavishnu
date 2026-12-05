@@ -103,6 +103,25 @@ own credential. The gate reads the principal the server verified, so
 the RBAC check became a real boundary rather than a lookup of a name
 the caller chose.
 
+**The mode is resolved once, at startup, and uncertainty never
+downgrades it.** `claimed` is the *more permissive* channel, so a
+gate that answered "I do not know which channel is live" with
+`claimed` would quietly turn a verified channel back into a forgeable
+one. Three rules follow:
+
+- an unusable mode — one this build does not know — is **refused**,
+  not rounded down to a default;
+- the server **refuses to start** in verified mode when no credential
+  is bound to a principal an external caller could present, because
+  that deployment would answer `AUTH_IDENTITY_UNVERIFIED` to
+  everything while reporting itself healthy;
+- the gate **denies** when it cannot determine the mode, rather than
+  guessing.
+
+The middleware records the mode it resolved in Context state, so the
+gate reads the same answer the middleware acted on rather than
+re-deriving it per request. The two cannot drift apart.
+
 **Two deviations from what this document first proposed**, both forced
 by facts that were checked rather than assumed:
 
