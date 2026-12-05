@@ -187,6 +187,46 @@ class TestTheDeclaredBinding:
         assert [b for b in bindings if b.principal == "mahavishnu-operator"] == []
 
 
+class TestThePolicyFileHoldsPolicy:
+    """A secret must not be able to land in the principals file."""
+
+    def test_the_write_refuses_a_credential_that_is_not_a_variable_name(
+        self, tmp_path: Path
+    ) -> None:
+        """The last gate before a secret reaches a policy file.
+
+        The read path already rejects it — a value that is not an
+        environment variable name fails the parse, so the declaration
+        never binds. The write path refuses it too, so the secret never
+        reaches the file at all.
+        """
+        with pytest.raises(ConfigurationError):
+            write_principals(
+                [
+                    PrincipalSpec(
+                        user_id="mahavishnu-operator",
+                        roles=["admin"],
+                        credential_env_var="hunter2-is-not-a-variable-name",
+                    )
+                ],
+                tmp_path / "principals.yaml",
+            )
+
+    def test_the_write_accepts_a_variable_name(self, tmp_path: Path) -> None:
+        path = tmp_path / "principals.yaml"
+        write_principals(
+            [
+                PrincipalSpec(
+                    user_id="mahavishnu-operator",
+                    roles=["admin"],
+                    credential_env_var="MAHAVISHNU_OPERATOR_CREDENTIAL",
+                )
+            ],
+            path,
+        )
+        assert "MAHAVISHNU_OPERATOR_CREDENTIAL" in path.read_text(encoding="utf-8")
+
+
 class TestTheComparisonDoesNotLeak:
     """The verification compares every candidate, not just until a match."""
 

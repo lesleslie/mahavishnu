@@ -457,9 +457,30 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
         The path written.
 
     Raises:
-        ConfigurationError: The file could not be written, or the
-            location is not one this account can trust.
+        ConfigurationError: The file could not be written, the location
+            is not one this account can trust, or a principal names a
+            credential that is not an environment variable name.
     """
+    for principal in principals:
+        variable = principal.credential_env_var
+        if variable is None:
+            continue
+        if not _ENV_VAR_NAME_RE.match(variable):
+            # The file is policy; the secret belongs in the environment.
+            # A credential that is not a variable name is a secret that
+            # someone meant to put in a policy file, and refusing it here
+            # is the last gate before it lands in one.
+            raise ConfigurationError(
+                message=(
+                    f"principal {principal.user_id!r} names a credential that is "
+                    "not an environment variable name; the file holds policy, "
+                    "the secret belongs in the environment"
+                ),
+                details={
+                    "user_id": principal.user_id,
+                    "credential_env_var": variable,
+                },
+            )
     target = path or default_principals_path()
     document = {
         "principals": [
