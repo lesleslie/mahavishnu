@@ -83,10 +83,21 @@ def verify_internal_token(provided: str | None) -> bool:
 
     Uses :func:`hmac.compare_digest` so the comparison does not leak the
     token's bytes through timing.
+
+    Both sides are encoded to bytes first. ``compare_digest`` rejects a
+    ``str`` that carries any non-ASCII character, and a header is
+    decoded as latin-1 -- so any byte above 0x7F arrives here as a
+    ``str`` the comparison cannot accept. The two sibling checks
+    (``verify_fleet_credential`` and ``resolve_credential``) encode
+    first for the same reason; this one did not, and a request
+    carrying ``Authorization: Bearer caf\\xc3\\xa9`` raised a
+    ``TypeError`` out of the auth middleware, killing the request with
+    a transport-level "Internal server error" instead of the denial
+    envelope the tool's schema advertises.
     """
     if not provided:
         return False
-    return hmac.compare_digest(provided, get_internal_token())
+    return hmac.compare_digest(provided.encode(), get_internal_token().encode())
 
 
 def bearer_token_from_headers(headers: Mapping[str, str] | None) -> str | None:

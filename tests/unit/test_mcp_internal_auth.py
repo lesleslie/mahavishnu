@@ -80,6 +80,20 @@ class TestInternalToken:
         assert verify_internal_token(None) is False
         assert verify_internal_token("") is False
 
+    def test_verify_rejects_a_non_ascii_token_without_raising(self) -> None:
+        """A header byte above 0x7F must not kill the request.
+
+        Starlette decodes raw header bytes as latin-1, so any byte
+        above 0x7F arrives as a ``str`` carrying a non-ASCII
+        character. ``hmac.compare_digest`` raises ``TypeError`` on such
+        a string, and the exception escaped the auth middleware --
+        every gated tool on the server answered "Internal server
+        error" instead of the denial envelope its schema advertises.
+        The two sibling checks encode to bytes first for this reason.
+        """
+        assert verify_internal_token("Bearer café-example") is False
+        assert verify_internal_token("ÿ") is False
+
 
 class TestBearerTokenExtraction:
     def test_reads_the_authorization_header(self) -> None:
