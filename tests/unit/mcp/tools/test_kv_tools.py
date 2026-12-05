@@ -52,6 +52,7 @@ _ALL_DOMAIN_READS: set[Permission] = {
     Permission.READ_APPROVAL,
     Permission.READ_WEBHOOK,
     Permission.VIEW_WORKFLOW_STATUS,
+    Permission.READ_PLAN_INDEX,
 }
 
 
@@ -67,6 +68,11 @@ class _RecordingRBAC:
     ) -> bool:
         self.checked.append(permission)
         return permission in self._granted
+
+
+async def _verified() -> bool:
+    """The request presented the process credential, and it checked out."""
+    return True
 
 
 def _register(granted: set[Permission]) -> tuple[FastMCP, _RecordingRBAC]:
@@ -99,7 +105,7 @@ async def _call(
         ("workflow-results/wf-1/", Permission.VIEW_WORKFLOW_STATUS),
         ("ecosystem-services/svc-1/", None),
         ("ecosystem-events/evt-1/", None),
-        ("plan_index/meta/rebuild_lock/holder", None),
+        ("plan_index/meta/rebuild_lock/holder", Permission.READ_PLAN_INDEX),
         ("verification/entries", None),
     ],
 )
@@ -120,8 +126,10 @@ def test_owning_permission(key: str, expected: Permission | None) -> None:
         ("a", {Permission.READ_APPROVAL}),
         ("w", {Permission.READ_WEBHOOK, Permission.VIEW_WORKFLOW_STATUS}),
         ("", _ALL_DOMAIN_READS),
+        # The plan index is a domain-owned namespace too.
+        ("plan_index/", {Permission.READ_PLAN_INDEX}),
+        ("plan_index/meta/x", {Permission.READ_PLAN_INDEX}),
         # Outside every namespace.
-        ("plan_index/", set()),
         ("verification/", set()),
         ("envelopes/", set()),
     ],
@@ -137,7 +145,7 @@ def test_implicated_read_permissions(prefix: str, expected: set[Permission]) -> 
         ("approval-history/apr-1/x", True),
         ("webhook-ingress/evt-1/", True),
         ("workflow-results/wf-1/", True),
-        ("plan_index/meta/x", False),
+        ("plan_index/meta/x", True),
         ("approval-history", False),
         ("", False),
     ],
@@ -205,7 +213,7 @@ async def test_prefix_without_the_trailing_separator_is_denied() -> None:
 
 @pytest.mark.asyncio
 async def test_listing_everything_is_allowed_with_every_permission() -> None:
-    """A principal holding all three domain read permissions may list all."""
+    """A principal holding every domain read permission may list all."""
     server, _rbac = _register(_BASE | _ALL_DOMAIN_READS)
     kv_store.put("approval-history/apr-1/x", "{}")
     kv_store.put("plan_index/meta/x", "{}")
@@ -328,14 +336,14 @@ async def test_unowned_namespace_needs_no_extra_permission() -> None:
         server,
         "mahavishnu_kv_put",
         {
-            "key": "plan_index/meta/rebuild_lock/holder",
+            "key": "envelopes/meta/rebuild_lock/holder",
             "value": "x",
             "user_id": "alice",
         },
     )
 
     assert result["ok"] is True
-    assert kv_store.get("plan_index/meta/rebuild_lock/holder") == "x"
+    assert kv_store.get("envelopes/meta/rebuild_lock/holder") == "x"
     # No namespace permission was consulted.
     assert Permission.READ_APPROVAL not in rbac.checked
 
@@ -380,7 +388,58 @@ async def test_internal_role_is_denied_the_approval_namespace() -> None:
 
     assert denial is not None
     assert denial["error_code"] == "PERMISSION_DENIED"
-    assert Permission.READ_APPROVAL in rbac.checked
+
+
+# ---------------------------------------------------------------------------
+# The plan-index namespace
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_caller_cannot_write_a_plan_index_record() -> None:
+    """The plan index is write-protected: a forged record is served as real.
+
+    ``mahavishnu_plan_show`` is credential-gated, so a record anybody
+    may write is a record the gated tool will serve as authoritative.
+    """
+    server, _rbac = _register(_BASE | {Permission.READ_PLAN_INDEX})
+
+    result = await _call(
+        server,
+        "mahavishnu_kv_put",
+        {"key": "plan_index/" + "f" * 32, "value": "{}", "user_id": "alice"},
+    )
+
+    assert result["ok"] is False
+    assert result["error_code"] == "NAMESPACE_WRITE_PROTECTED"
+    assert kv_store.get("plan_index/" + "f" * 32) is None
+
+
+@pytest.mark.asyncio
+async def test_the_verified_internal_principal_may_write_a_plan_index_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The producer writes through the public surface, so it is exempt.
+
+    The exemption is the **verified** credential, not the name: the
+    producer presents the process credential, and the auth middleware
+    records that it checked. A caller that merely names the internal
+    service is not the internal service.
+    """
+    monkeypatch.setattr(
+        "mahavishnu.mcp.tools.kv_tools.internal_principal_verified",
+        _verified,
+    )
+    server, _rbac = _register(_BASE | {Permission.READ_PLAN_INDEX})
+
+    result = await _call(
+        server,
+        "mahavishnu_kv_put",
+        {"key": "plan_index/" + "e" * 32, "value": "{}", "user_id": "alice"},
+    )
+
+    assert result["ok"] is True
+    assert kv_store.get("plan_index/" + "e" * 32) == "{}"
 
 
 # ---------------------------------------------------------------------------
@@ -437,7 +496,7 @@ async def test_kv_put_forwards_the_ttl_into_the_store(
         server,
         "mahavishnu_kv_put",
         {
-            "key": "plan_index/meta/ttl-probe",
+            "key": "envelopes/meta/ttl-probe",
             "value": "v",
             "ttl": 123,
             "user_id": "alice",
@@ -445,7 +504,7 @@ async def test_kv_put_forwards_the_ttl_into_the_store(
     )
 
     assert result["ok"] is True
-    assert captured == [("plan_index/meta/ttl-probe", 123)]
+    assert captured == [("envelopes/meta/ttl-probe", 123)]
 
 
 @pytest.mark.asyncio
@@ -468,12 +527,12 @@ async def test_kv_put_without_a_ttl_sends_no_ttl(
     result = await _call(
         server,
         "mahavishnu_kv_put",
-        {"key": "plan_index/meta/no-ttl", "value": "v", "user_id": "alice"},
+        {"key": "envelopes/meta/no-ttl", "value": "v", "user_id": "alice"},
     )
 
     assert result["ok"] is True
-    assert captured == [("plan_index/meta/no-ttl", None)]
-    assert kv_store.get("plan_index/meta/no-ttl") == "v"
+    assert captured == [("envelopes/meta/no-ttl", None)]
+    assert kv_store.get("envelopes/meta/no-ttl") == "v"
 
 
 @pytest.mark.asyncio
@@ -488,7 +547,7 @@ async def test_kv_put_with_a_ttl_expires_the_record() -> None:
         server,
         "mahavishnu_kv_put",
         {
-            "key": "plan_index/meta/ttl-expired",
+            "key": "envelopes/meta/ttl-expired",
             "value": "v",
             "ttl": 0,
             "user_id": "alice",
@@ -496,12 +555,12 @@ async def test_kv_put_with_a_ttl_expires_the_record() -> None:
     )
 
     assert result["ok"] is True
-    assert kv_store.get("plan_index/meta/ttl-expired") is None
+    assert kv_store.get("envelopes/meta/ttl-expired") is None
 
     fetched = await _call(
         server,
         "mahavishnu_kv_get",
-        {"key": "plan_index/meta/ttl-expired", "user_id": "alice"},
+        {"key": "envelopes/meta/ttl-expired", "user_id": "alice"},
     )
     assert fetched["ok"] is True
     assert fetched["value"] is None

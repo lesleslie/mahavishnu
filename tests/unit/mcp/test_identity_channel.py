@@ -302,6 +302,15 @@ class TestTheMode:
         with pytest.raises(ConfigurationError):
             identity_mode(_settings("nonsense"))
 
-    def test_settings_without_an_identity_section_fall_back_to_claimed(self) -> None:
-        """Not configured at all is the documented default, not an error."""
-        assert identity_mode(SimpleNamespace()) == MODE_CLAIMED
+    def test_settings_without_an_identity_section_are_a_configuration_error(
+        self,
+    ) -> None:
+        """Not configured at all is a question this build cannot answer.
+
+        It used to fall back to ``claimed`` -- the more permissive mode,
+        which is the downgrade the unknown-mode branch refuses. The
+        function's own contract says "uncertainty must not downgrade",
+        so a missing mode raises like an unknown one.
+        """
+        with pytest.raises(ConfigurationError):
+            identity_mode(SimpleNamespace())

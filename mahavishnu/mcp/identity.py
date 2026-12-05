@@ -364,27 +364,39 @@ def _coerce_mode(mode: object) -> str:
     settings object — and it **raises** rather than falling back, because
     an unrecognised mode is a configuration error, and answering it with
     the more permissive mode would quietly reopen the identity channel
-    the operator asked to close.
+    the operator asked to close. A **missing** mode is the same
+    question and gets the same answer.
 
     Args:
         mode: The value read from the settings.
 
     Returns:
-        ``"claimed"`` or ``"verified"``. A missing mode is ``"claimed"``
-        — the documented default, and the behaviour that always existed.
+        ``"claimed"`` or ``"verified"``.
 
     Raises:
         ConfigurationError: The mode is set to something this build
-            does not know.
+            does not know, or it is absent altogether.
     """
     if mode == MODE_VERIFIED:
         return MODE_VERIFIED
     if mode == MODE_CLAIMED:
         return MODE_CLAIMED
     if mode is None:
-        # Not configured at all — the documented default. This is the
-        # "claimed" mode, which is the behaviour that always existed.
-        return MODE_CLAIMED
+        # No mode at all. The caller asked a question this build cannot
+        # answer, and answering it with the MORE PERMISSIVE mode would
+        # reopen exactly the channel the operator closed -- the same
+        # downgrade the unknown-mode branch refuses. The production path
+        # cannot reach this: the settings model types the mode, and the
+        # identity section always has a default. A hand-built settings
+        # object without one is a configuration error, and it is
+        # answered as one.
+        raise ConfigurationError(
+            message=(
+                "identity mode is not set; it must be "
+                f"{MODE_CLAIMED!r} or {MODE_VERIFIED!r}"
+            ),
+            details={"mode": "None"},
+        )
     raise ConfigurationError(
         message=(
             f"unknown identity mode {mode!r}; it must be {MODE_CLAIMED!r} or "

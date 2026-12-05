@@ -154,11 +154,19 @@ class RBACManager:
         # reads and writes the substrate, it does not administer the
         # fleet. `allowed_repos=None` because the substrate is not
         # repo-scoped.
+        #
+        # ``READ_PLAN_INDEX`` is here because the plan-index producer
+        # reads and writes the ``plan_index/`` namespace through the KV
+        # surface, and that namespace now needs the same permission the
+        # plan-index tools already demand. It is the narrowest grant that
+        # keeps the producer working: the producer is the only thing
+        # inside this process that reads the plan index.
         internal_service_role = Role(
             name="internal_service",
             permissions=[
                 Permission.READ_ECOSYSTEM_STATE,
                 Permission.WRITE_ECOSYSTEM_STATE,
+                Permission.READ_PLAN_INDEX,
             ],
             allowed_repos=None,
         )

@@ -35,6 +35,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core.kv_store import kv_store  # req: REQ-SUBSTR-002
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.auth import require_mcp_auth, resolved_user_id
+from mahavishnu.mcp.internal_auth import internal_principal_verified
 
 if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
@@ -51,13 +52,22 @@ logger = get_logger(__name__)
 #: thereby be able to read every approval decision, every webhook
 #: receipt and every workflow outcome.
 #:
-#: Keys outside these namespaces (the ``plan_index/`` lock keys, the
-#: budget records, the envelope addresses) are governed by the base
-#: permission alone.
+#: Keys outside these namespaces (the budget records, the envelope
+#: addresses) are governed by the base permission alone.
+#:
+#: The ``plan_index/`` namespace is here for the same reason the others
+#: are, and for one more: the plan-index records are served by a
+#: **credential-gated** tool (``mahavishnu_plan_show``), so a record
+#: that anybody may write is a record the gated tool will serve as
+#: authoritative. Its producer writes it through this same surface with
+#: the process credential, so the write protection exempts the
+#: **verified** internal principal and nobody else -- a caller that
+#: merely names the internal service cannot write there.
 _NAMESPACE_READ_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     ("approval-history/", Permission.READ_APPROVAL),
     ("webhook-ingress/", Permission.READ_WEBHOOK),
     ("workflow-results/", Permission.VIEW_WORKFLOW_STATUS),
+    ("plan_index/", Permission.READ_PLAN_INDEX),
 )
 
 
@@ -112,6 +122,21 @@ def _is_write_protected(key: str) -> bool:
     return any(
         key.startswith(namespace) for namespace, _ in _NAMESPACE_READ_PERMISSIONS
     )
+
+
+async def _write_is_protected(key: str) -> bool:
+    """Whether a write to ``key`` must be refused.
+
+    The plan-index producer writes its namespace through this same
+    public surface, so it is exempt -- but only when the process
+    credential was **verified**, which the auth middleware records. A
+    caller that merely names the internal service is not exempt: the
+    name is forgeable, and the credential is what makes the internal
+    principal the internal principal.
+    """
+    if not _is_write_protected(key):
+        return False
+    return not await internal_principal_verified()
 
 
 async def _authorize_namespaces(
@@ -255,7 +280,7 @@ def register_kv_tools(mcp: FastMCP, rbac_manager: Any | None = None) -> None:
         written by the server's own producers, in process, and a read
         permission must never authorise a mutation of them.
         """
-        if _is_write_protected(key):
+        if await _write_is_protected(key):
             logger.warning(
                 "kv_namespace_write_denied",
                 extra={"key": key, "user_id": user_id},
@@ -314,7 +339,7 @@ def register_kv_tools(mcp: FastMCP, rbac_manager: Any | None = None) -> None:
         written by the server's own producers, in process, and a read
         permission must never authorise a mutation of them.
         """
-        if _is_write_protected(key):
+        if await _write_is_protected(key):
             logger.warning(
                 "kv_namespace_write_denied",
                 extra={"key": key, "user_id": user_id},

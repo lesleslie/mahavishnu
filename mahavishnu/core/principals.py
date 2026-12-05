@@ -333,6 +333,12 @@ def _prepare_parent(target: Path) -> None:
     and it is the boundary that stops another local account from
     replacing the file.
 
+    **A directory that already exists keeps the mode it has.** This
+    function creates the directory; it does not police one it finds.
+    A 0755 directory is therefore still 0755 after a write, which is
+    why :func:`_warn_if_the_directory_is_permissive` says so out loud
+    rather than the record claiming a boundary the code does not draw.
+
     Args:
         target: The principals file.
 
@@ -357,6 +363,13 @@ def _warn_if_permissive(target: Path) -> None:
     a file somebody created by hand — worth saying out loud, because
     the contents are the list of names the identity channel accepts.
 
+    The **directory** is warned about too, and it is the boundary that
+    matters: a 0755 directory lets another local account replace the
+    file, whatever mode the file itself carries. The write path creates
+    the directory at 0700, but a directory that already existed keeps
+    the mode it was created with, so the warning is the only thing that
+    says so.
+
     Args:
         target: The principals file.
     """
@@ -368,6 +381,25 @@ def _warn_if_permissive(target: Path) -> None:
         logger.warning(
             "The principals file is accessible to other users: %s",
             target,
+        )
+    _warn_if_the_directory_is_permissive(target.parent)
+
+
+def _warn_if_the_directory_is_permissive(directory: Path) -> None:
+    """Warn when the principals directory is accessible to other users.
+
+    Args:
+        directory: The directory that holds the principals file.
+    """
+    try:
+        mode = directory.stat().st_mode
+    except OSError:
+        return
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        logger.warning(
+            "The principals directory is accessible to other users, so the "
+            "principals file can be replaced: %s",
+            directory,
         )
 
 
@@ -553,6 +585,7 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
     text = yaml.safe_dump(document, sort_keys=False, default_flow_style=False)
     try:
         _prepare_parent(target)
+        _warn_if_the_directory_is_permissive(target.parent)
         _assert_safe_parent(target)
         _refuse_symlink_target(target)
         _assert_owned_by_effective_user(target)
