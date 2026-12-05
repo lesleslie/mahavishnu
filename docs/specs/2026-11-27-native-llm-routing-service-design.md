@@ -759,6 +759,17 @@ job and the Bifrost key namespace only.** Removing the server would surface
 as queue failures and event-stream gaps in components that have nothing to do
 with the gateway.
 
+> **Superseded 2026-12-05.** The reasoning above held while the Stack build
+> was the only Redis on the box: the *server* had to stay even though the
+> *job name* could go. Two things have since changed. `redis-stack-server`
+> is uninstalled, so the server is now plain Redis 8.12.1 (core only, no
+> Stack modules) running as the Homebrew service `sh.brew.redis`; and the
+> `ai.bifrost.redis-stack` job and its supporting files are deleted. The
+> shared-infrastructure conclusion is unchanged and still binding — 6379 is
+> the fleet's Redis and nothing here authorises touching it. What Stage 1
+> authorises is the job's *name* and the Bifrost key namespace, and that is
+> what was retired.
+
 (An earlier draft of this document said "the Redis Stack instance on 6380".
 That was wrong in both the port and the ownership: 6380 appears nowhere in
 the fleet, and the instance on 6379 is shared.)

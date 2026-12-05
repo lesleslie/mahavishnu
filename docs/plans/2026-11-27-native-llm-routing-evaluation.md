@@ -132,7 +132,9 @@ corrected two further points of the original assumption:
   config-store reads (`live_config.py`) so the sweep finds the right namespace.
 - **It is not Weaviate, and not on port 6380.** The template's `vector_store`
   block is `{"type": "redis", "addr": "localhost:6379"}`;
-  `config/launchd/ai.bifrost.redis-stack.plist` sets `REDIS_STACK_PORT=6379`;
+  `config/launchd/ai.bifrost.redis-stack.plist` set `REDIS_STACK_PORT=6379`
+  (that plist was deleted on 2026-12-05 with the rest of the Bifrost-era
+  Redis job);
   and `weaviate` appears nowhere in the repository. The 6380 address appears
   only in test fixtures, as a hypothetical address.
 

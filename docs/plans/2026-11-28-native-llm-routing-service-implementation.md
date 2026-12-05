@@ -258,7 +258,7 @@ is a deliberate step rather than a cleanup of an already-dead thing.
 | the gateway process | `bifrost-http-0`, PID 77793 | **running**, LISTENING on 8471 |
 | `ai.bifrost.gateway` | launchd | **loaded** (PID 68811) |
 | `ai.bifrost.cache-sweep` | launchd | registered, not running |
-| `ai.bifrost.redis-stack` | launchd | running (PID 1638) |
+| `ai.bifrost.redis-stack` | launchd | **retired 2026-12-05** — Redis is now the Homebrew service `sh.brew.redis` |
 | 3 plists | `~/Library/LaunchAgents/` | present |
 | `mahavishnu/bifrost/` | 12 modules | present, **imported by 5 production modules** |
 | `mahavishnu/cli/bifrost_cli.py` | the CLI surface | present, registered at `_main_cli.py:1613` |
@@ -406,19 +406,20 @@ on the corpus.
   launchd job. Task 1 reads `~/.config/bifrost/logs.db` while that process
   is serving; Task 2 attaches its recording proxy to the same host and
   port. The remaining surface is reached from
-  `scripts/redis-stack-bifrost.zsh` (launchd job `ai.bifrost.redis-stack`),
+  the Redis service (Homebrew's `sh.brew.redis`, replacing the retired
+  `ai.bifrost.redis-stack` launchd job),
   `~/Library/LaunchAgents/`, and `scripts/regenerate_plan_index.py`.
 - **Returns to / updates**: the corpus lands at
   `docs/fixtures/llm-routing-corpus/` (routing decisions as JSONL; wire
-  pairs as JSON + SSE transcripts). The Redis job is re-registered under a
-  fleet-owned name, `ai.bodai.redis`, with its config and state directories
-  renamed to match.
+  pairs as JSON + SSE transcripts). The Redis surface is reached through the
+  Homebrew service `sh.brew.redis`; Task 11 retires the Bifrost-named job
+  rather than renaming it.
 - **Demonstrable by**: `pytest tests/unit/test_routing_corpus.py -v` passes,
   asserting the routing-decision fixture carries the four rule ids and their
   tier counts. The launch-agent assertion
   (`launchctl list | grep -c "ai.bifrost"` returns 0) is Phase 2's
   demonstrable criterion, not this one: Task 3 removes the two Bifrost
-  plists, but `ai.bifrost.redis-stack` survives until Task 11 renames it.
+  plists, but `ai.bifrost.redis-stack` survives until Task 11 retires it.
 - **Rollback signal**: the corpus fixture is empty or missing a rule id —
   the extraction query is wrong and the window is closing.
 - **Observability added**: a log line `routing.corpus.extracted` carrying
@@ -619,10 +620,12 @@ ______________________________________________________________________
 
 **Interfaces:**
 
-- Consumes: the launchd job registry; `~/.config/redis-stack-bifrost/`.
+- Consumes: the launchd job registry; the Redis service's config and state
+  directories.
 - Produces: no `ONEIRIC_BIFROST_*` key in any service's environment; no
-  `ai.bifrost.*` launch agent except the Redis one, which is renamed; no
-  `bifrost:` block in `settings/mahavishnu.yaml`.
+  `ai.bifrost.*` launch agent except the Redis one, which Task 11 retires to
+  the Homebrew service `sh.brew.redis`; no `bifrost:` block in
+  `settings/mahavishnu.yaml`.
 
 > **Already done on 2026-11-28** (so this task is the verification and the
 > remainder): `mcp-ctl.sh` no longer emits the Bifrost keys for the
@@ -1113,54 +1116,84 @@ git commit -m "refactor(bifrost): retire the gateway's launch agents and probe g
 
 ______________________________________________________________________
 
-### Task 11: Rename the Redis job and move it to plain Redis
+### Task 11: Retire the Redis launchd job — Homebrew owns Redis now
+
+> **Rewritten 2026-12-05.** This task originally read "rename the Redis job
+> and move it to plain Redis", with a new `ai.bodai.redis` launchd job and a
+> `scripts/redis-stack.zsh` to write. That shape is superseded: the swap was
+> completed against Homebrew's `redis` formula instead, so Redis is now the
+> Homebrew service `sh.brew.redis` and there is no launchd job of ours to
+> rename. What remains is deletion, not construction.
 
 **Files:**
 
-- Create: `scripts/redis-stack.zsh` (renamed from
-  `scripts/redis-stack-bifrost.zsh`, without "bifrost" in the paths)
-- Modify: `~/Library/LaunchAgents/ai.bifrost.redis-stack.plist` → new file
-  `~/Library/LaunchAgents/ai.bodai.redis.plist`
+- Delete: `config/launchd/ai.bifrost.redis-stack.plist`
+- Delete: `mahavishnu/launchd_templates/ai.bifrost.redis-stack.plist`
+- Delete: `scripts/redis-stack-bifrost.zsh`
+- Delete: `scripts/redis-stack-ctl` (drove the retired job, and targeted
+  port 6380 — the old Bifrost cache instance)
+- Delete: `config/bifrost/README.md` (its `redis-stack-ctl` section is dead;
+  the rest of `config/bifrost/` is removed by Phase 2's gateway cleanup)
 - Test: `tests/unit/test_redis_job_ownership.py`
 
 **Interfaces:**
 
-- Consumes: `redis-stack-server` (the Stack build) and the three
-  `Bifrost*` RediSearch indexes.
-- Produces: a launchd job `ai.bodai.redis` running **plain `redis-server`**
-  on 6379, with its state at `~/.local/state/bodai-redis/` and its config at
-  `~/.config/bodai-redis/`. The three `Bifrost*` indexes are dropped first.
+- Consumes: nothing — the job, the Stack binary and its launchd plist are
+  already gone.
+- Produces: **no launchd job of our own.** Redis is the Homebrew service
+  `sh.brew.redis`, running **plain `redis-server` 8.12.1** (core only, no
+  Stack modules) on 6379. State: `~/.local/state/bodai-redis/`. Config:
+  `/usr/local/etc/redis.conf`, which Homebrew owns and `brew upgrade`
+  preserves.
 
-**Why plain Redis is safe:** all 207 keys are streams; no `FT.*` / `JSON.*` /
-`TS.*` call exists in any fleet repo; the only RediSearch indexes belong to
-the dropped semantic cache.
+**Why plain Redis is safe:** every key on 6379 is a stream; no `FT.*` /
+`JSON.*` / `TS.*` call exists in any fleet repo; the only RediSearch indexes
+belonged to the dropped semantic cache. The three `Bifrost*` indexes went
+with the Stack server rather than being dropped by hand — the RDB that
+carried them was abandoned (Redis 8 refuses to load an RDB carrying AUX data
+for an unknown module), and the node started fresh with no system of record
+behind it.
+
+**Two Redis-8 requirements that shaped the end state** (both in
+`/usr/local/etc/redis.conf`):
+
+- `cluster-enabled no`. Redis 8 refuses to start unless
+  `cluster-bus-port-protected-mode` is off or `tls-cluster` is on, but that
+  check is gated on `cluster_enabled` (`src/config.c`), so standalone
+  satisfies it with no protection waived. `cluster-enabled yes` also had to
+  go: the preserved RDB carried no cluster slot state, so a fresh
+  `nodes.conf` would have left every key in an unserved slot.
+- `appendonly no`. With `appendonly yes` Redis does not read `dump.rdb` at
+  all (`src/server.c`: the RDB branch is only reached when
+  `aof_state != AOF_ON`), which is how a restored RDB gets silently ignored
+  and the node comes up empty.
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
-def test_redis_job_is_fleet_owned_and_serves_plain_redis() -> None:
-    """The job must not be named for the retired gateway."""
-    # assert no ai.bifrost.redis-stack job is loaded, that the replacement
-    # exists, and that the running server reports no search/json/timeseries
-    # modules
+def test_redis_is_homebrew_owned_and_serves_plain_redis() -> None:
+    """No Bifrost-named Redis job survives; the brew service serves plain Redis."""
+    # assert no ai.bifrost.redis-stack job is loaded, that the brew service
+    # is registered, that the running server reports no search/json/
+    # timeseries modules, and that it binds to loopback only
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_redis_job_ownership.py -v`
-Expected: FAIL — the job is still named `ai.bifrost.redis-stack`.
+Expected: FAIL — the Bifrost-named job is still loaded.
 
-- [ ] **Step 3: Drop the three Bifrost indexes, then swap the build**
+- [ ] **Step 3: Unload the job and delete the Bifrost-era files**
 
 ```bash
-redis-cli -p 6379 FT.DROPINDEX BifrostSemanticCacheLarge
-redis-cli -p 6379 FT.DROPINDEX BifrostLocalCachePlugin
-redis-cli -p 6379 FT.DROPINDEX BifrostSemanticCachePlugin
+launchctl bootout "gui/$(id -u)/ai.bifrost.redis-stack"
+rm ~/Library/LaunchAgents/ai.bifrost.redis-stack.plist
+git rm config/launchd/ai.bifrost.redis-stack.plist \
+       mahavishnu/launchd_templates/ai.bifrost.redis-stack.plist \
+       scripts/redis-stack-bifrost.zsh scripts/redis-stack-ctl
 ```
 
-Then rewrite the launcher to use `redis-server` instead of
-`redis-stack-server`, re-register it as `ai.bodai.redis`, and migrate the
-data directory.
+Then `brew services start redis` and confirm the fleet's streams come back.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
@@ -1170,8 +1203,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/redis-stack.zsh tests/unit/test_redis_job_ownership.py
-git commit -m "refactor(redis): the fleet's Redis instance runs plain Redis under a fleet-owned job"
+git add -A config/launchd mahavishnu/launchd_templates scripts
+git commit -m "refactor(redis): the fleet's Redis runs plain Redis under Homebrew, not a Bifrost-named job"
 ```
 
 ______________________________________________________________________
