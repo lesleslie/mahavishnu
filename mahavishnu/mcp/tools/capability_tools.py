@@ -32,7 +32,7 @@ from ...core.capabilities import (
 )
 from ...core.conductor import plan, resolve
 from ...core.errors import AuthorizationError, ErrorCode, MahavishnuError
-from ...mcp.auth import require_mcp_auth
+from ...mcp.auth import require_mcp_auth, resolved_user_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -249,7 +249,7 @@ def register_capability_tools(
         """Resolve which engines/workers can satisfy each required capability."""
         try:
             _check_capability_feature_flag(settings)
-            _check_scope(user_id, settings)
+            _check_scope(await resolved_user_id(user_id), settings)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,
@@ -303,7 +303,7 @@ def register_capability_tools(
         tid = trace_id if trace_id else _new_trace_id()
         try:
             _check_capability_feature_flag(settings)
-            _check_scope(user_id, settings)
+            _check_scope(await resolved_user_id(user_id), settings)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,
@@ -377,7 +377,7 @@ def register_capability_tools(
         tid = trace_id if trace_id else _new_trace_id()
         try:
             _check_capability_feature_flag(settings)
-            _check_scope(user_id, settings)
+            _check_scope(await resolved_user_id(user_id), settings)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,

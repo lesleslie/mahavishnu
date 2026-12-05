@@ -58,6 +58,12 @@ from mahavishnu.mcp.fleet_auth import (
     FLEET_CREDENTIAL_STATE_KEY,
     verify_fleet_credential,
 )
+from mahavishnu.mcp.identity import (
+    MODE_VERIFIED,
+    PRINCIPAL_STATE_KEY,
+    identity_mode,
+    resolve_credential,
+)
 from mahavishnu.mcp.internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
     INTERNAL_SERVICE_USER_ID,
@@ -72,8 +78,12 @@ if TYPE_CHECKING:
     # them) and ``mcp_common.fastmcp`` only re-exports the runtime
     # symbols. The forward reference via ``"`` quotes still resolves
     # through :mod:`mcp_common.fastmcp` at type-check time.
+    from collections.abc import Callable, Mapping
+
     from fastmcp.server.context import Context
     from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
+
+    from mahavishnu.core.config import MahavishnuSettings
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +104,53 @@ class AuthContextMiddleware(Middleware):
 
     The internal self-call credential is checked first; only a request
     that presents it is recorded as carrying the internal principal.
+
+    Two identity sources, and which one wins depends on the identity
+    mode:
+
+    * ``claimed`` (the default) — the argument-derived ``user_id`` is
+      the identity, exactly as before. This is a *claim*, not a proof.
+    * ``verified`` — the identity is the principal a **bound
+      credential** names (see :mod:`mahavishnu.mcp.identity`). The
+      argument-derived name is not consulted at all, and a request
+      that presents no recognised credential records no identity, so
+      the gate denies it.
+
+    The verified principal is recorded under its own Context-state key
+    (``mahavishnu.verified_principal``) in *both* modes, so the gate
+    can always tell a verified identity from a claimed one.
     """
+
+    def __init__(
+        self,
+        settings: MahavishnuSettings | None = None,
+        headers_source: Callable[[], Mapping[str, str] | None] | None = None,
+    ) -> None:
+        """Build the middleware.
+
+        Args:
+            settings: The server's loaded settings, when it has them.
+                The mode is read from them so the middleware and the
+                gate agree on one answer; without them the layered
+                config is read, and a config that cannot be read falls
+                back to ``claimed``.
+            headers_source: Where the request's headers come from.
+                Defaults to the active HTTP request's headers. It is a
+                seam rather than a convenience: the in-process FastMCP
+                client has no HTTP request, so the only way to prove
+                the middleware-to-gate wiring end to end is to be able
+                to hand it a header set.
+        """
+        super().__init__()
+        self._mode = identity_mode(settings)
+        self._headers_source = (
+            headers_source if headers_source is not None else request_headers
+        )
+
+    @property
+    def mode(self) -> str:
+        """The identity mode this middleware resolves against."""
+        return self._mode
 
     async def on_call_tool(
         self,
@@ -116,6 +172,7 @@ class AuthContextMiddleware(Middleware):
         user_id: str | None = None
         internal_verified = False
         fleet_verified = False
+        verified_principal: str | None = None
 
         # Internal self-call credential check — runs FIRST, and outranks
         # the argument-derived identity below.
@@ -126,16 +183,33 @@ class AuthContextMiddleware(Middleware):
         # argument-derived path treats ``user_id`` as the caller's claim,
         # so a caller that supplies the principal's *name* reaches the
         # branch below but never this one.
-        token = bearer_token_from_headers(request_headers())
+        token = bearer_token_from_headers(self._headers_source())
         if verify_internal_token(token):
             user_id = INTERNAL_SERVICE_USER_ID
             internal_verified = True
+            # The internal token is a bound credential like any other,
+            # so the internal principal is a *verified* identity.
+            verified_principal = INTERNAL_SERVICE_USER_ID
         else:
+            # Any other bound credential — the fleet credential, or a
+            # declared principal's own credential. The registry lives
+            # server-side, so the principal it names is a name the
+            # *server* chose, not one the caller wrote.
+            binding = resolve_credential(token)
+            if binding is not None:
+                verified_principal = binding.principal
+
             try:
                 extracted = await extract_auth_from_request(request_dict)
                 user_id = extracted["user_id"]
             except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
                 user_id = None
+
+            if self._mode == MODE_VERIFIED and verified_principal is not None:
+                # The verified principal replaces the claim. The claim is
+                # not consulted at all in this mode — that is the point.
+                user_id = verified_principal
+
             # The fleet credential is an *additional* signal, not a
             # replacement for the claimed identity. The fleet presents it
             # on every call to this server — it rides in the
@@ -152,6 +226,7 @@ class AuthContextMiddleware(Middleware):
                     INTERNAL_PRINCIPAL_STATE_KEY, internal_verified
                 )
                 await fastmcp_ctx.set_state(FLEET_CREDENTIAL_STATE_KEY, fleet_verified)
+                await fastmcp_ctx.set_state(PRINCIPAL_STATE_KEY, verified_principal)
             except (
                 Exception
             ):  # MCP tool error handler — broad catch is the documented contract

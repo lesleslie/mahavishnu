@@ -362,7 +362,6 @@ class TestRegisterTools:
             "mahavishnu_get_workflow_status",
             "mahavishnu_list_workflows",
             "mahavishnu_cancel_workflow",
-            "mahavishnu_create_user",
             "mahavishnu_check_permission",
             "get_health",
             "mahavishnu_list_adapters",
@@ -372,6 +371,16 @@ class TestRegisterTools:
         }
         missing = expected - tool_names
         assert not missing, f"Missing tools: {missing}"
+        # ``mahavishnu_create_user`` was removed on 2026-12-04: it was a
+        # privilege-escalation path (no auth gate, and its only check sat
+        # inside ``if user_id_caller:`` — a parameter that defaulted to
+        # ``None``). User provisioning is ``mahavishnu user create``, in
+        # the operator's shell. See
+        # docs/decisions/2026-12-04-verified-identity-channel.md.
+        assert "mahavishnu_create_user" not in tool_names, (
+            "the create_user MCP tool was removed as a privilege-escalation "
+            "path; provisioning is the `mahavishnu user` CLI"
+        )
 
     def test_metric_gauge_matches_count(self, server: FastMCPServer) -> None:
         """mcp_tools_registered gauge should reflect the current count."""

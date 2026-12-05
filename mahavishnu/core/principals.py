@@ -57,6 +57,7 @@ import errno
 import logging
 import os
 from pathlib import Path
+import re
 import stat
 from typing import Any
 
@@ -90,6 +91,15 @@ PRINCIPALS_FILE_MODE = 0o600
 #: The mode a principals directory is created with, when one is created.
 PRINCIPALS_DIR_MODE = 0o700
 
+#: What an environment-variable name must look like.
+#:
+#: The principals file names the *variable* that holds a principal's
+#: credential, never the credential itself. This pattern is what keeps a
+#: secret out of the policy file: a value that is not a variable name
+#: is rejected at parse time rather than quietly becoming a credential
+#: that lives in a YAML file.
+_ENV_VAR_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+
 
 class PrincipalSpec:
     """One declared principal.
@@ -99,24 +109,37 @@ class PrincipalSpec:
         roles: The role names it carries.
         allowed_repos: The repositories it is scoped to, or ``None`` for
             every repository.
+        credential_env_var: The environment variable that holds the
+            credential this principal speaks with, or ``None`` for a
+            principal that is reachable by name only.
+
+            The *name* of the variable, never its value: the file is
+            authorization policy and it lives at 0600, but a secret
+            belongs in the environment, where it can be rotated without
+            rewriting the policy. A principal that names a credential is
+            bound to it — see
+            :mod:`mahavishnu.mcp.identity`.
     """
 
-    __slots__ = ("allowed_repos", "roles", "user_id")
+    __slots__ = ("allowed_repos", "credential_env_var", "roles", "user_id")
 
     def __init__(
         self,
         user_id: str,
         roles: list[str],
         allowed_repos: list[str] | None = None,
+        credential_env_var: str | None = None,
     ) -> None:
         self.user_id = user_id
         self.roles = list(roles)
         self.allowed_repos = allowed_repos
+        self.credential_env_var = credential_env_var
 
     def __repr__(self) -> str:
         return (
             f"PrincipalSpec(user_id={self.user_id!r}, roles={self.roles!r}, "
-            f"allowed_repos={self.allowed_repos!r})"
+            f"allowed_repos={self.allowed_repos!r}, "
+            f"credential_env_var={self.credential_env_var!r})"
         )
 
     def __eq__(self, other: object) -> bool:
@@ -126,6 +149,7 @@ class PrincipalSpec:
             self.user_id == other.user_id
             and self.roles == other.roles
             and self.allowed_repos == other.allowed_repos
+            and self.credential_env_var == other.credential_env_var
         )
 
 
@@ -326,12 +350,36 @@ def _coerce(entry: Any, index: int) -> PrincipalSpec:
             message=f"principals[{index}] ({user_id}) has a malformed allowed_repos",
             details={"entry": repr(entry)},
         )
+    credential_env_var = entry.get("credential_env_var")
+    if credential_env_var is not None:
+        if not isinstance(credential_env_var, str) or not credential_env_var.strip():
+            raise ConfigurationError(
+                message=(
+                    f"principals[{index}] ({user_id}) has a malformed "
+                    "credential_env_var"
+                ),
+                details={"entry": repr(entry)},
+            )
+        credential_env_var = credential_env_var.strip()
+        if not _ENV_VAR_NAME_RE.match(credential_env_var):
+            raise ConfigurationError(
+                message=(
+                    f"principals[{index}] ({user_id}) names a credential that is "
+                    "not an environment variable name; the file holds policy, "
+                    "the secret belongs in the environment"
+                ),
+                details={
+                    "entry": repr(entry),
+                    "credential_env_var": credential_env_var,
+                },
+            )
     return PrincipalSpec(
         user_id=user_id.strip(),
         roles=[role.strip() for role in roles],
         allowed_repos=(
             [str(repo) for repo in allowed_repos] if allowed_repos is not None else None
         ),
+        credential_env_var=credential_env_var,
     )
 
 
@@ -419,6 +467,7 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
                 "user_id": principal.user_id,
                 "roles": principal.roles,
                 "allowed_repos": principal.allowed_repos,
+                "credential_env_var": principal.credential_env_var,
             }
             for principal in principals
         ]

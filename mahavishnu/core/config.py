@@ -1381,6 +1381,41 @@ class AuthConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class IdentityConfig(BaseModel):
+    """Which identity channel the MCP auth gate trusts.
+
+    Two modes, and the difference is the whole point:
+
+    ``claimed``
+        The gate authorises the ``user_id`` the caller sent in the
+        tool-call arguments. This is mahavishnu's historical behaviour
+        and the default. It is *not* an authentication: any client that
+        can reach the server can name an existing principal and pass
+        the RBAC lookup.
+
+    ``verified``
+        The gate authorises only the principal a **bound credential**
+        names — the fleet credential, the per-process self-call token,
+        or a declared principal's own credential. The caller's
+        ``user_id`` argument is ignored, and a request that presents no
+        credential is denied.
+
+    See ``docs/decisions/2026-12-04-verified-identity-channel.md`` for
+    the rule and ``docs/plans/2026-12-05-verified-identity-channel.md``
+    for the rollout.
+    """
+
+    mode: Literal["claimed", "verified"] = Field(
+        default="claimed",
+        description=(
+            "Whether the MCP gate trusts a claimed name or a verified "
+            "principal. Env var: MAHAVISHNU_IDENTITY__MODE"
+        ),
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class SubscriptionAuthConfig(BaseModel):
     """Subscription-based authentication configuration (e.g., Claude Code)."""
 
@@ -3368,6 +3403,12 @@ class MahavishnuSettings(BaseSettings):
     auth: AuthConfig = Field(
         default_factory=AuthConfig,
         description="JWT authentication configuration",
+    )
+
+    # Identity channel — which identity the MCP auth gate trusts.
+    identity: IdentityConfig = Field(
+        default_factory=IdentityConfig,
+        description="MCP identity channel configuration",
     )
 
     # Subscription authentication

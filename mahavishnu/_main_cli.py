@@ -1607,6 +1607,14 @@ from .cli.user_cli import user_app
 
 app.add_typer(user_app, name="user")
 
+# === IDENTITY CHANNEL (mahavishnu auth status) ===
+# Reports which identity the MCP auth gate authorises: a claimed name
+# (the default) or a principal a bound credential names. See
+# docs/decisions/2026-12-04-verified-identity-channel.md.
+from .cli.auth_cli import auth_app
+
+app.add_typer(auth_app, name="auth")
+
 # === LAUNCHD SUB-COMMANDS (mahavishnu launchd <service>) ===
 # Opt-in launchd management for substrate servers (Prefect, etc.).
 # Single-file CLI mirroring rollback_cli.py precedent — no nested setup/

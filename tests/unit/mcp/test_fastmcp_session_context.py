@@ -27,6 +27,7 @@ from mahavishnu.core.permissions import Permission
 import mahavishnu.mcp.auth as mcp_auth
 from mahavishnu.mcp.auth import require_mcp_auth
 from mahavishnu.mcp.fleet_auth import FLEET_CREDENTIAL_STATE_KEY
+from mahavishnu.mcp.identity import PRINCIPAL_STATE_KEY
 from mahavishnu.mcp.internal_auth import INTERNAL_PRINCIPAL_STATE_KEY
 from mahavishnu.mcp.middleware.auth_context import (
     USER_ID_STATE_KEY,
@@ -311,6 +312,7 @@ class TestAuthContextMiddleware:
             (USER_ID_STATE_KEY, "some-jwt-shaped-token"),
             (INTERNAL_PRINCIPAL_STATE_KEY, False),
             (FLEET_CREDENTIAL_STATE_KEY, False),
+            (PRINCIPAL_STATE_KEY, None),
         ]
         assert await fake_ctx.get_state(USER_ID_STATE_KEY) == "some-jwt-shaped-token"
 
@@ -335,6 +337,7 @@ class TestAuthContextMiddleware:
             (USER_ID_STATE_KEY, None),
             (INTERNAL_PRINCIPAL_STATE_KEY, False),
             (FLEET_CREDENTIAL_STATE_KEY, False),
+            (PRINCIPAL_STATE_KEY, None),
         ]
         assert await fake_ctx.get_state(USER_ID_STATE_KEY) is None
 

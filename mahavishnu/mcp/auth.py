@@ -13,6 +13,11 @@ from ..core.auth import AuthenticationError
 from ..core.errors import ConfigurationError
 from ..core.permissions import Permission as CorePermission
 from .fleet_auth import fleet_credential_verified
+from .identity import (
+    MODE_VERIFIED,
+    PRINCIPAL_STATE_KEY,
+    identity_mode,
+)
 from .internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
     INTERNAL_SERVICE_USER_ID,
@@ -41,6 +46,43 @@ def get_audit_logger() -> AuditLogger:
     return _audit_logger
 
 
+async def verified_principal() -> str | None:
+    """Return the principal the server *verified* for this request.
+
+    The auth middleware verifies the bearer credential the request
+    presented against the server-side registry
+    (:mod:`mahavishnu.mcp.identity`) and records the principal it is
+    bound to in FastMCP Context state under
+    ``"mahavishnu.verified_principal"``. A name there is a *proof*: the
+    server chose it. ``None`` means the request presented no credential
+    the server recognises.
+
+    It uses ``fastmcp.server.dependencies.get_context`` rather than a
+    ``ctx`` keyword argument because no tool declares a ``ctx``
+    parameter — FastMCP injects one only when the signature asks for
+    it. The contextvar is the channel that reaches the middleware's
+    state from inside the gate.
+
+    Returns:
+        The verified principal's name, or ``None``.
+    """
+    try:
+        from fastmcp.server.dependencies import get_context
+
+        ctx = get_context()
+    except (
+        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — no active context
+    ):
+        return None
+    try:
+        state_principal = await ctx.get_state(PRINCIPAL_STATE_KEY)
+    except (
+        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — state read failed
+    ):
+        return None
+    return state_principal or None
+
+
 async def resolved_user_id(fallback: str | None = None) -> str | None:
     """Return the identity the auth middleware resolved for this request.
 
@@ -50,6 +92,13 @@ async def resolved_user_id(fallback: str | None = None) -> str | None:
     than rely on the decorator's single static permission — must ask the
     same question the decorator asked, or it could authorize against a
     different principal than the one that was authenticated.
+
+    A *verified* principal outranks the recorded identity **when the
+    identity channel is in ``verified`` mode**. In ``claimed`` mode the
+    recorded identity is the caller's claim, and the claim is what the
+    gate authorises — so this helper must agree with the gate, or a
+    tool would make its own decision about a different principal than
+    the one the gate authenticated.
 
     The middleware's identity is reached through the
     ``fastmcp.server.dependencies.get_context`` contextvar rather than
@@ -65,6 +114,10 @@ async def resolved_user_id(fallback: str | None = None) -> str | None:
         The resolved ``user_id``, or ``fallback`` when the middleware
         recorded none.
     """
+    if identity_mode() == MODE_VERIFIED:
+        principal = await verified_principal()
+        if principal:
+            return principal
     try:
         from fastmcp.server.dependencies import get_context
 
@@ -122,12 +175,35 @@ def require_mcp_auth(
 ) -> Callable[..., Any]:
     """Decorator that gates an MCP tool on RBAC-managed permission.
 
+    Which identity the gate authorises depends on the identity mode
+    (``identity.mode`` in the settings, or
+    ``MAHAVISHNU_IDENTITY__MODE``):
+
+    ``claimed`` (the default)
+        The identity is the ``user_id`` the caller sent. This is a
+        *claim*, not a proof: any client that can reach the server can
+        name an existing principal and pass the RBAC lookup.
+
+    ``verified``
+        The identity is the principal a **bound credential** names —
+        the fleet credential, the per-process self-call token, or a
+        declared principal's own credential (see
+        :mod:`mahavishnu.mcp.identity`). The caller's ``user_id``
+        argument is not consulted at all, and a request that presents
+        no recognised credential is denied with
+        ``error_code == "AUTH_IDENTITY_UNVERIFIED"``. This is what
+        makes the RBAC check a real boundary: the name it is asked
+        about is one the *server* chose.
+
     Behavior (Task 11.7 — fail-closed):
 
     * When ``rbac_manager`` is ``None``, the decorator denies with
       ``error_code == "AUTH_NOT_CONFIGURED"``. This is a configuration
       error, not "open by default" — production wiring MUST inject a real
       :class:`~mahavishnu.core.permissions.RBACManager`.
+    * When the identity mode is ``verified`` and the request presented
+      no recognised credential, the decorator denies with
+      ``error_code == "AUTH_IDENTITY_UNVERIFIED"``.
     * When ``user_id`` is missing from kwargs, the decorator denies with
       ``error_code == "AUTH_REQUIRED"``.
     * When ``user_id`` names the internal service principal, the decorator
@@ -147,16 +223,6 @@ def require_mcp_auth(
       ``error_code == "PERMISSION_DENIED"``.
     * Otherwise the wrapped function runs and an ``allowed`` audit event
       is emitted.
-
-    ``user_id`` is read from kwargs (caller-controlled). Production
-    callers should override this by injecting ``user_id`` from FastMCP
-    session context.
-
-    The RBAC check is **not** by itself an identity proof: it answers
-    "may this user id exercise this permission", and a caller that
-    names an existing user id would pass it. So a privileged principal
-    that must not be claimable by name is gated on a verified credential
-    instead — see the internal service principal above.
 
     The ``repo`` argument to ``check_permission`` is taken from the
     wrapped tool's ``repo`` kwarg when present, otherwise ``"*"``.
@@ -192,34 +258,81 @@ def require_mcp_auth(
                     "error_code": "AUTH_NOT_CONFIGURED",
                 }
 
-            # Defense-in-depth user_id resolution (Task 11.9):
+            # The identity channel decides *who* the gate authorises.
             #
-            # 1. Production path: ``AuthContextMiddleware`` resolves the
-            #    caller identity and stores it in FastMCP Context state.
-            #    We prefer that channel when ``ctx`` is supplied (FastMCP
-            #    injects Context when the tool type-annotates ``ctx``)
-            #    AND Context state holds a value.
-            # 2. Test path: kwargs ``user_id`` is the fallback when
-            #    Context state is missing or empty. The existing test
-            #    suite (no middleware running) keeps passing.
-            # 3. Deny.
+            # "verified" — only a principal the server bound to a
+            # presented credential is authorised. The caller's
+            # ``user_id`` argument is not consulted at all, and a
+            # request that presents no recognised credential is denied.
+            # This is the fix for the forgeable identity channel: the
+            # RBAC check below becomes a real boundary because the name
+            # it is asked about is one the server chose.
             #
-            # Note that the middleware derives the identity from the
-            # tool-call *arguments*, so neither channel is a proof of
-            # identity on its own. A principal that must not be claimable
-            # by name is gated on a verified credential below.
-            user_id = kwargs.get("user_id")
-            ctx = kwargs.get("ctx")
-            if ctx is not None:
-                try:
-                    ctx_user_id = await ctx.get_state("mahavishnu.user_id")
-                    if ctx_user_id:
-                        user_id = ctx_user_id
-                except Exception:
-                    logger.debug(
-                        "require_mcp_auth: ctx.get_state failed; falling back to kwargs",
-                        exc_info=True,
+            # "claimed" — the caller's ``user_id`` argument is the
+            # identity, exactly as before. Named rather than hidden so
+            # an operator reading the settings knows what the gate is
+            # doing.
+            mode = identity_mode()
+            if mode == MODE_VERIFIED:
+                verified_identity = await verified_principal()
+                if not verified_identity:
+                    _audit_logger.emit(
+                        AuthAuditEvent(
+                            timestamp=datetime.now(UTC),
+                            service="mahavishnu",
+                            caller_service="unknown",
+                            caller_id="unknown",
+                            action=cast("Any", func).__name__,
+                            permission=perm,
+                            result="denied",
+                            reason=(
+                                "No verified principal; the identity channel is "
+                                "in verified mode"
+                            ),
+                            source_ip=None,
+                            token_id=None,
+                        )
                     )
+                    return {
+                        "status": "error",
+                        "error": (
+                            "Authentication required: this server's identity "
+                            "channel is verified, and the request presented no "
+                            "recognised credential"
+                        ),
+                        "error_code": "AUTH_IDENTITY_UNVERIFIED",
+                    }
+                user_id = verified_identity
+                ctx = kwargs.get("ctx")
+            else:
+                # Defense-in-depth user_id resolution (Task 11.9):
+                #
+                # 1. Production path: ``AuthContextMiddleware`` resolves the
+                #    caller identity and stores it in FastMCP Context state.
+                #    We prefer that channel when ``ctx`` is supplied (FastMCP
+                #    injects Context when the tool type-annotates ``ctx``)
+                #    AND Context state holds a value.
+                # 2. Test path: kwargs ``user_id`` is the fallback when
+                #    Context state is missing or empty. The existing test
+                #    suite (no middleware running) keeps passing.
+                # 3. Deny.
+                #
+                # Note that the middleware derives the identity from the
+                # tool-call *arguments*, so neither channel is a proof of
+                # identity on its own. A principal that must not be claimable
+                # by name is gated on a verified credential below.
+                user_id = kwargs.get("user_id")
+                ctx = kwargs.get("ctx")
+                if ctx is not None:
+                    try:
+                        ctx_user_id = await ctx.get_state("mahavishnu.user_id")
+                        if ctx_user_id:
+                            user_id = ctx_user_id
+                    except Exception:
+                        logger.debug(
+                            "require_mcp_auth: ctx.get_state failed; falling back to kwargs",
+                            exc_info=True,
+                        )
 
             if user_id == INTERNAL_SERVICE_USER_ID:
                 # The internal service principal is a credential, not a name.

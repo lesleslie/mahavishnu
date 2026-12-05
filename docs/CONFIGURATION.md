@@ -146,7 +146,9 @@ Additional supported overrides include:
 - `MAHAVISHNU_AGNO__LLM__API_KEY` — not a direct Agno settings field; Agno exposes `agno.llm.api_key_env` to name the credential variable instead (for example, `api_key_env: MINIMAX_API_KEY`).
 - `MINIMAX_API_HOST` — MiniMax API host override.
 - `HATCHET_CLIENT_TOKEN` — Hatchet client token.
-- `MAHAVISHNU_FLEET_CREDENTIAL` — The fleet credential a client presents in the `Authorization` header when it calls the plan-index surfaces. Minimum 32 characters. `READ_PLAN_INDEX` needs **two** independent factors: the `plan_reader` role *and* this credential, so a caller that names an existing principal still cannot read the ranking without the secret. Treat it as a secret and keep it out of the repository.
+- `MAHAVISHNU_FLEET_CREDENTIAL` — The fleet credential a client presents in the `Authorization` header when it calls the plan-index surfaces. Minimum 32 characters. `READ_PLAN_INDEX` needs **two** independent factors: the `plan_reader` role *and* this credential, so a caller that names an existing principal still cannot read the ranking without the secret. Treat it as a secret and keep it out of the repository. When `identity.mode` is `verified`, this credential is also what *names* the caller: it is bound to the `mahavishnu-plan-reader` principal, which carries exactly `READ_PLAN_INDEX`.
+- `MAHAVISHNU_OPERATOR_CREDENTIAL` — The credential the operator's own MCP client presents. Minimum 32 characters. It is bound to a declared principal by that principal's `credential_env_var`, so the operator's client is authorised as a named principal rather than as whatever `user_id` it happens to send. The client's MCP entry carries `Authorization: Bearer ${MAHAVISHNU_OPERATOR_CREDENTIAL}` — Claude Code expands `${VAR}` in a remote server's headers. Keep it out of the repository, and keep it out of any tracked `.mcp.json`: the repository is public.
+- `MAHAVISHNU_IDENTITY__MODE` — Which identity the MCP auth gate authorises. `claimed` (the default) authorises the `user_id` the caller sent — a claim, not an authentication. `verified` authorises only the principal a bound credential names, and denies a request that presents no recognised credential with `AUTH_IDENTITY_UNVERIFIED`. See `identity.*` below.
 - `MAHAVISHNU_PRINCIPALS_FILE` — Where the declared RBAC principals live. Defaults to `~/.mahavishnu/principals.yaml` (machine-local, owner-only). Point it at a file directly — not a symlink — if you want the store somewhere else; the write path refuses to go through a symlink.
 
 ## Top-Level Scalar Settings
@@ -261,6 +263,42 @@ Both JWT-style blocks use these fields:
 - `expire_minutes` — `int`, default `60`; token lifetime in minutes (5–1440).
 
 Use `MAHAVISHNU_AUTH__SECRET` or `MAHAVISHNU_SUBSCRIPTION_AUTH__SECRET`; the latter is separate from the regular JWT secret.
+
+### `identity.*` — which identity the MCP auth gate trusts
+
+- `mode` — `"claimed"` or `"verified"`, default `"claimed"`; override with `MAHAVISHNU_IDENTITY__MODE`.
+
+`claimed` authorises the `user_id` the caller sent in the tool-call
+arguments. Any client that can reach the server can name an existing
+principal and pass the RBAC lookup, so this is a claim, not an
+authentication.
+
+`verified` authorises only the principal a **bound credential** names.
+The bindings live server-side, in the registry
+`mahavishnu/mcp/identity.py` builds at boot:
+
+| Credential | Principal it names |
+|---|---|
+| the per-process self-call token | `mahavishnu-internal` |
+| `MAHAVISHNU_FLEET_CREDENTIAL` | `mahavishnu-plan-reader` |
+| a declared principal's own credential | that principal |
+
+A declared principal opts in by naming the environment variable that
+holds its credential — never the credential itself:
+
+```yaml
+principals:
+  - user_id: mahavishnu-operator
+    roles: [admin]
+    credential_env_var: MAHAVISHNU_OPERATOR_CREDENTIAL
+```
+
+The gate ignores the caller's `user_id` in this mode, and a request
+that presents no recognised credential is denied with
+`AUTH_IDENTITY_UNVERIFIED`. `mahavishnu auth status` reports the live
+mode and the bound principals; it never prints a credential value.
+
+See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 
 ### `session_buddy_polling.*` and `session.*`
 

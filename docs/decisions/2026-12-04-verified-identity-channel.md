@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-04
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-05
 superseded_by:
 topic: mcp-auth-identity
 title: "The MCP identity channel must be verified, not claimed"
@@ -83,26 +83,65 @@ runs in the operator's shell, where the caller already holds full
 trust. The principal is declared in `~/.mahavishnu/principals.yaml` and
 registered by the server on its next start.
 
-**Not changed — and deliberately so.** The identity channel itself is
-still a claim. Wiring mcp-common's `BearerTokenMiddleware` and
-`JWTIdentityProvider` into the server, so `require_mcp_auth` reads a
-*verified* principal instead of a caller-supplied name, is the real
-fix — but it changes the behaviour of every gated tool on the server
-and needs its own plan, review and rollout.
+**Changed (2026-12-05).** The identity channel itself. The gate now has
+two modes, and which one is live is a setting rather than a property of
+the code:
 
-Until that lands, the rules above are the mitigation: capabilities that
-matter are either credential-gated (`READ_PLAN_INDEX`), moved off the
-network surface (user provisioning), or explicitly accepted as
-unprotected with the reasoning recorded here.
+- `identity.mode: claimed` (the default, and the behaviour that
+  existed before) — the gate authorises the `user_id` the caller sent.
+  This is what this document used to describe as "a claim".
+- `identity.mode: verified` — the gate authorises only the principal a
+  **bound credential** names. The caller's `user_id` argument is not
+  consulted, and a request that presents no recognised credential is
+  denied with `AUTH_IDENTITY_UNVERIFIED`.
+
+The binding lives server-side, in the registry built by
+`mahavishnu/mcp/identity.py`: the per-process self-call token names the
+internal principal, the fleet credential names the plan reader, and a
+declared principal may name the environment variable that holds its
+own credential. The gate reads the principal the server verified, so
+the RBAC check became a real boundary rather than a lookup of a name
+the caller chose.
+
+**Two deviations from what this document first proposed**, both forced
+by facts that were checked rather than assumed:
+
+1. **Not `JWTIdentityProvider`.** The fleet presents *static* secrets
+   today, and Claude Code's HTTP MCP client can only send a static
+   header — it cannot mint a per-request token. A JWT is the right
+   answer for service-to-service auth across the fleet, but adopting it
+   is a fleet-wide project with its own publish cycle, not a change to
+   one server. The `IdentityProvider` protocol is the seam, and the
+   provider that implements it here binds secrets rather than verifying
+   JWTs. The seam is left in place for the swap.
+2. **Not mcp-common's `BearerTokenMiddleware`.** It fails closed at the
+   *transport*, so an unregistered credential kills the request with a
+   JSON-RPC error rather than the house's denial envelope; it would
+   reject the per-process self-call token, which is not a JWT; and it
+   is all-or-nothing, so the first client that presents an unregistered
+   credential breaks every gated tool at once. The verification lives in
+   mahavishnu's own `AuthContextMiddleware` instead, which already reads
+   the `Authorization` header and already writes Context state.
+
+**Not changed.** The RBAC model, the role set and the permission set are
+untouched — this changes *who the gate believes is speaking*, not what
+the gate allows. A credential proves who is speaking; the role still
+decides what the speaker may do.
 
 ## Status
 
-Active. The next piece of work is the bearer-auth wiring named above.
+Active. The mechanism ships with the mode defaulting to `claimed`, so
+the code lands without changing any tool's behaviour; the flip to
+`verified` is one setting, and the rollout is recorded in
+`docs/plans/2026-12-05-verified-identity-channel.md`.
 
 Related:
 
 - `docs/plans/2026-11-30-execution-index-consumable-surface.md` —
   REQ-EXECIDX-014, the credential-verified plan-index gate.
+- `docs/plans/2026-12-05-verified-identity-channel.md` — the bearer-auth
+  wiring: REQ-IDENT-001 … REQ-IDENT-005.
+- `mahavishnu/mcp/identity.py` — the credential registry.
 - `mahavishnu/mcp/fleet_auth.py` — the fleet credential.
 - `mahavishnu/mcp/auth.py` — `require_mcp_auth`.
 - `mahavishnu/core/principals.py` — the declared-principals store.

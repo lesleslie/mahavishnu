@@ -108,6 +108,17 @@ def create(
         "--repo",
         help="Scope the principal to a repository. Repeatable. Default: every repository.",
     ),
+    credential_env_var: str | None = typer.Option(
+        None,
+        "--credential-env-var",
+        help=(
+            "The environment variable that holds this principal's credential. "
+            "Names the variable, never the credential itself: the declaration "
+            "is policy and the secret belongs in the environment. A principal "
+            "bound this way is the one the MCP auth gate authorises when "
+            "identity.mode is 'verified'."
+        ),
+    ),
 ) -> None:
     """Declare a principal.
 
@@ -132,10 +143,13 @@ def create(
             user_id=user_id,
             roles=list(role),
             allowed_repos=list(repo) if repo else None,
+            credential_env_var=credential_env_var,
         )
     )
     path = _write(principals)
     typer.echo(f"Declared {user_id} with role(s): {', '.join(role)}")
+    if credential_env_var:
+        typer.echo(f"Bound to the credential in {credential_env_var}")
     typer.echo(f"Written to {path}")
     typer.echo("The server registers declared principals on its next start.")
 
@@ -153,7 +167,11 @@ def list_principals() -> None:
             if principal.allowed_repos
             else "every repository"
         )
-        typer.echo(f"{principal.user_id}\t{', '.join(principal.roles)}\t{scope}")
+        credential = principal.credential_env_var or "name only"
+        typer.echo(
+            f"{principal.user_id}\t{', '.join(principal.roles)}\t{scope}\t"
+            f"credential: {credential}"
+        )
 
 
 @user_app.command("delete")

@@ -35,6 +35,7 @@ from ..core.task_envelope import (
 )
 from .bootstrap import init_terminal_manager as _init_terminal_manager_helper
 from .bootstrap import register_health_endpoint as _register_health_endpoint_helper
+from .identity import MODE_CLAIMED
 from .lifecycle import register_worktree_tools as _register_worktree_tools_helper
 from .lifecycle import start_server as _start_server_helper
 from .lifecycle import stop_server as _stop_server_helper
@@ -287,9 +288,32 @@ class FastMCPServer:
         and stores it under the namespaced Context-state key
         ``"mahavishnu.user_id"``; the ``@require_mcp_auth`` decorator
         prefers that key over kwargs at gate time.
+
+        The middleware also resolves the presented credential against
+        the server-side credential registry and records the principal it
+        names under ``"mahavishnu.verified_principal"`` — the identity
+        the gate authorises when the identity mode is ``verified``.
+
+        The mode is read from the server's own settings so the
+        middleware and the gate cannot disagree about which channel is
+        live.
         """
-        self.server.add_middleware(AuthContextMiddleware())
-        logger.info("Registered FastMCP AuthContextMiddleware")
+        settings = getattr(self.app, "config", None)
+        middleware = AuthContextMiddleware(settings)
+        self.server.add_middleware(middleware)
+        logger.info(
+            "Registered FastMCP AuthContextMiddleware",
+            extra={"identity_mode": middleware.mode},
+        )
+        if middleware.mode == MODE_CLAIMED:
+            logger.warning(
+                "The MCP identity channel is in 'claimed' mode: the auth "
+                "gate authorises the user_id the caller sent, so any client "
+                "that can reach this server can name an existing principal "
+                "and pass the RBAC lookup. Set MAHAVISHNU_IDENTITY__MODE=verified "
+                "to authorise only a principal a bound credential names. See "
+                "docs/decisions/2026-12-04-verified-identity-channel.md"
+            )
 
     def _instrument_server_tool_registration(self) -> None:
         """Wrap FastMCP tool registration so all tool handlers emit shared metrics."""

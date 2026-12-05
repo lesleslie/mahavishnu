@@ -365,6 +365,20 @@ auth:
   expire_minutes: 60
   # Set MAHAVISHNU_AUTH__SECRET environment variable with at least 32 characters
 
+# Identity channel — which identity the MCP auth gate trusts.
+#
+# "claimed"  the gate authorises the user_id the caller sent in the
+#            tool-call arguments. This is the historical behaviour and
+#            the default. It is a claim, not an authentication.
+# "verified" the gate authorises only the principal a bound credential
+#            names; the caller's user_id argument is ignored, and a
+#            request with no credential is denied.
+#
+# Env var: MAHAVISHNU_IDENTITY__MODE=verified
+# See docs/decisions/2026-12-04-verified-identity-channel.md
+identity:
+  mode: "claimed"
+
 # Subscription-based authentication (e.g., Claude Code)
 subscription_auth:
   enabled: false
