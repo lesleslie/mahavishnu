@@ -100,6 +100,56 @@ PRINCIPALS_DIR_MODE = 0o700
 #: that lives in a YAML file.
 _ENV_VAR_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 
+#: What a redacted credential field reads as.
+_REDACTED = "<redacted>"
+
+
+def _safe_credential_value(value: Any) -> str | None:
+    """A credential field as it may appear in an error or a repr.
+
+    A value that names an environment variable is policy, not a
+    secret, and it is the useful diagnostic: it says which credential
+    is malformed. Anything else is very likely the secret itself —
+    every real credential fails the name pattern — so it is replaced.
+    ``None`` means no credential is bound, which is neither.
+
+    Args:
+        value: The field's value.
+
+    Returns:
+        The value if it is a variable name or absent, otherwise a
+        redaction.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str) and _ENV_VAR_NAME_RE.match(value.strip()):
+        return value
+    return _REDACTED
+
+
+def _redacted_entry(entry: Any) -> str:
+    """An entry as a repr, with any credential value kept out of it.
+
+    The read path reports the whole entry in the details of every
+    malformed-entry error, so a file that holds a pasted secret leaks
+    it through errors that have nothing to do with the credential.
+
+    Args:
+        entry: The entry, as read from the file.
+
+    Returns:
+        The entry's repr, with the credential field redacted unless it
+        names an environment variable.
+    """
+    if not isinstance(entry, dict):
+        return repr(entry)
+    redacted = dict(entry)
+    if "credential_env_var" in redacted:
+        redacted["credential_env_var"] = _safe_credential_value(
+            redacted["credential_env_var"]
+        )
+    return repr(redacted)
+
 
 class PrincipalSpec:
     """One declared principal.
@@ -136,10 +186,17 @@ class PrincipalSpec:
         self.credential_env_var = credential_env_var
 
     def __repr__(self) -> str:
+        """The spec as a repr, with the credential field kept safe.
+
+        A spec can hold a value that is not a variable name — that is
+        what the write path refuses — and a repr reaches logs and
+        tracebacks. So the field is shown only when it names an
+        environment variable.
+        """
         return (
             f"PrincipalSpec(user_id={self.user_id!r}, roles={self.roles!r}, "
             f"allowed_repos={self.allowed_repos!r}, "
-            f"credential_env_var={self.credential_env_var!r})"
+            f"credential_env_var={_safe_credential_value(self.credential_env_var)!r})"
         )
 
     def __eq__(self, other: object) -> bool:
@@ -330,25 +387,25 @@ def _coerce(entry: Any, index: int) -> PrincipalSpec:
     if not isinstance(entry, dict):
         raise ConfigurationError(
             message=f"principals[{index}] is not a mapping",
-            details={"entry": repr(entry)},
+            details={"entry": _redacted_entry(entry)},
         )
     user_id = entry.get("user_id")
     if not isinstance(user_id, str) or not user_id.strip():
         raise ConfigurationError(
             message=f"principals[{index}] has no user_id",
-            details={"entry": repr(entry)},
+            details={"entry": _redacted_entry(entry)},
         )
     roles = entry.get("roles")
     if not isinstance(roles, list) or not all(isinstance(role, str) for role in roles):
         raise ConfigurationError(
             message=f"principals[{index}] ({user_id}) has no list of role names",
-            details={"entry": repr(entry)},
+            details={"entry": _redacted_entry(entry)},
         )
     allowed_repos = entry.get("allowed_repos")
     if allowed_repos is not None and not isinstance(allowed_repos, list):
         raise ConfigurationError(
             message=f"principals[{index}] ({user_id}) has a malformed allowed_repos",
-            details={"entry": repr(entry)},
+            details={"entry": _redacted_entry(entry)},
         )
     credential_env_var = entry.get("credential_env_var")
     if credential_env_var is not None:
@@ -358,7 +415,7 @@ def _coerce(entry: Any, index: int) -> PrincipalSpec:
                     f"principals[{index}] ({user_id}) has a malformed "
                     "credential_env_var"
                 ),
-                details={"entry": repr(entry)},
+                details={"entry": _redacted_entry(entry)},
             )
         credential_env_var = credential_env_var.strip()
         if not _ENV_VAR_NAME_RE.match(credential_env_var):
@@ -369,8 +426,8 @@ def _coerce(entry: Any, index: int) -> PrincipalSpec:
                     "the secret belongs in the environment"
                 ),
                 details={
-                    "entry": repr(entry),
-                    "credential_env_var": credential_env_var,
+                    "entry": _redacted_entry(entry),
+                    "credential_env_var_invalid": True,
                 },
             )
     return PrincipalSpec(
@@ -478,7 +535,7 @@ def write_principals(principals: list[PrincipalSpec], path: Path | None = None) 
                 ),
                 details={
                     "user_id": principal.user_id,
-                    "credential_env_var": variable,
+                    "credential_env_var_invalid": True,
                 },
             )
     target = path or default_principals_path()
