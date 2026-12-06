@@ -318,7 +318,16 @@ class TestKvToolsAreRegisteredAtEveryTier:
 
 
 class TestInternalServiceRole:
-    def test_role_grants_exactly_the_two_ecosystem_permissions(self) -> None:
+    def test_role_grants_exactly_the_three_narrow_permissions(self) -> None:
+        """The substrate pair, the plan index, and nothing else.
+
+        ``READ_PLAN_INDEX`` joined the pair on 2026-12-05
+        (``12d6e0eb8``): the plan-index producer reads and writes the
+        ``plan_index/`` namespace through the KV surface, and that
+        namespace now needs the same permission the plan-index tools
+        already demand. The assertion stays an equality, so a fourth
+        grant fails here and a dropped one fails here too.
+        """
         from mahavishnu.core.permissions import RBACManager
 
         manager = RBACManager(SimpleNamespace())
@@ -327,6 +336,7 @@ class TestInternalServiceRole:
         assert set(role.permissions) == {
             Permission.READ_ECOSYSTEM_STATE,
             Permission.WRITE_ECOSYSTEM_STATE,
+            Permission.READ_PLAN_INDEX,
         }
 
     def test_role_is_not_the_admin_role(self) -> None:

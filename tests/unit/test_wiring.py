@@ -75,6 +75,12 @@ async def test_full_matches_golden_fixture(monkeypatch):
     # The component-prefix convention (docs/decisions/2026-11-08-mcp-tool-
     # component-prefix-convention.md) keeps the shared-contract names bare
     # and prefixes the component-specific ones.
+    #
+    # ``mahavishnu_create_user`` was removed from the surface on
+    # 2026-12-04 as a privilege-escalation path, so it cannot be
+    # required here. Its absence is pinned instead, by
+    # ``tests/unit/test_mcp_server_core.py`` and
+    # ``tests/unit/test_mcp_server.py``.
     always_on_required = {
         "get_health",
         "get_liveness",
@@ -84,7 +90,6 @@ async def test_full_matches_golden_fixture(monkeypatch):
         "mahavishnu_trigger_workflow",
         "mahavishnu_cancel_workflow",
         "mahavishnu_get_workflow_status",
-        "mahavishnu_create_user",
         "mahavishnu_check_permission",
         "mahavishnu_list_adapters",
         "discover_tools",

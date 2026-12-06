@@ -238,12 +238,25 @@ class TestToolRegistration:
         assert "mahavishnu_cancel_workflow" in tool_names
 
     @pytest.mark.asyncio
-    async def test_create_user_tool_registered(self, server):
-        """Test create_user tool is registered."""
+    async def test_create_user_tool_is_not_served(self, server):
+        """The create_user tool is gone, and its absence is the contract.
+
+        It was removed on 2026-12-04: it carried no auth gate, and its
+        only authorization check sat inside ``if user_id_caller:`` — a
+        parameter that defaulted to ``None``. A caller that omitted it
+        reached ``rbac_manager.create_user`` with any role it named, so
+        any client that could reach the server could mint itself an
+        admin principal. Provisioning is ``mahavishnu user create``,
+        which runs in the operator's shell. See
+        docs/decisions/2026-12-04-verified-identity-channel.md.
+        """
         tools = await server.server.list_tools()
         tool_names = [tool.name for tool in tools]
 
-        assert "mahavishnu_create_user" in tool_names
+        assert "mahavishnu_create_user" not in tool_names, (
+            "the create_user MCP tool was removed as a privilege-escalation "
+            "path; provisioning is the `mahavishnu user` CLI"
+        )
 
     @pytest.mark.asyncio
     async def test_check_permission_tool_registered(self, server):
@@ -548,27 +561,6 @@ class TestToolExecutionSuccess:
         assert hasattr(result, "content")
 
     @pytest.mark.asyncio
-    async def test_create_user_success(self, server):
-        """Test successful user creation."""
-        mock_user = MagicMock()
-        mock_user.user_id = "user_123"
-        mock_user.roles = [MagicMock(name="admin"), MagicMock(name="developer")]
-
-        server.app.rbac_manager.create_user = AsyncMock(return_value=mock_user)
-
-        result = await server.server.call_tool(
-            "mahavishnu_create_user",
-            {
-                "user_id": "user_123",
-                "roles": ["admin", "developer"],
-                "allowed_repos": ["/repo1"],
-            },
-        )
-
-        assert result is not None
-        assert hasattr(result, "content")
-
-    @pytest.mark.asyncio
     async def test_check_permission_success(self, server):
         """Test permission check returns correct result."""
         server.app.rbac_manager.check_permission = AsyncMock(return_value=True)
@@ -724,33 +716,6 @@ class TestToolExecutionErrors:
 
         result = await server.server.call_tool(
             "mahavishnu_cancel_workflow", {"workflow_id": "wf_123"}
-        )
-
-        assert result is not None
-        assert hasattr(result, "content")
-
-    @pytest.mark.asyncio
-    async def test_create_user_permission_denied(self, server):
-        """Test create_user with insufficient permissions."""
-        server.app.rbac_manager.check_permission = AsyncMock(return_value=False)
-
-        result = await server.server.call_tool(
-            "mahavishnu_create_user", {"user_id": "new_user", "roles": ["developer"]}
-        )
-
-        assert result is not None
-        assert hasattr(result, "content")
-
-    @pytest.mark.asyncio
-    async def test_create_user_exception(self, server):
-        """Test create_user handles exceptions."""
-        server.app.rbac_manager.check_permission = AsyncMock(return_value=True)
-        server.app.rbac_manager.create_user = AsyncMock(
-            side_effect=Exception("User exists")
-        )
-
-        result = await server.server.call_tool(
-            "mahavishnu_create_user", {"user_id": "existing_user", "roles": ["admin"]}
         )
 
         assert result is not None

@@ -13,7 +13,7 @@ kind: reference
 **Owner:** Les
 **Created:** 2026-12-05
 **Last updated:** 2026-12-05
-**Repo(s):** `/Users/les/Projects/mahavishnu`
+**Repo(s):** `~/Projects/mahavishnu`
 
 ## State — pick one
 

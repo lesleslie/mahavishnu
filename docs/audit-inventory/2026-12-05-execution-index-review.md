@@ -204,8 +204,8 @@ needs the reasoning.
   that is a property of the fleet view, which the code already says and
   the rendered bytes did not.
 - **The `local:` plan-id fallback is scoped.** Two repositories with
-  no usable remote that both held `docs/plans/x.md` minted the same
-  id, and the second record overwrote the first. The scope is the
+  no usable remote that both held a plan at the same path minted the
+  same id, and the second record overwrote the first. The scope is the
   repository's own tracked project name, so it is the same on every
   machine and for every clone.
 - **The plan id stays derived from the remote URL.** Changing the

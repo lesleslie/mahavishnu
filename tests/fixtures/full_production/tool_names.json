@@ -102,6 +102,7 @@
   "mahavishnu_otel_ingester_stats",
   "mahavishnu_parse_goal",
   "mahavishnu_plan_capability",
+  "mahavishnu_plan_execution",
   "mahavishnu_plan_list",
   "mahavishnu_plan_rebuild_status",
   "mahavishnu_plan_search",

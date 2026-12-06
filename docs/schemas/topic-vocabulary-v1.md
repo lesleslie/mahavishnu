@@ -95,7 +95,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `execution-index` | The advisory execution index that ranks open plans by readiness, and the generator that rebuilds it. |
 | `fleet-green-baseline` | The sequential per-repository measurement that establishes a genuinely green test baseline across the six Bodai core repos. |
 | `fleet-memory-retrieval` | Making the fleet's memory layer measurable, then improving retrieval quality across its components. |
-| `fleet-registry-consolidation` | Retiring Mahavishnu's `repos.yaml` and splitting Bodai's component registry so one registry owns component identity. |
+| `fleet-registry-consolidation` | Retiring Mahavishnu's legacy repository manifest and splitting Bodai's component registry so one registry owns component identity. |
 | `fleet-session-status` | The session-start status banners that report each Bodai component's readiness to the operator. |
 | `fleet-standardisation` | The cross-fleet standardisation spine that makes the six Bodai core repos work as intended together. |
 | `followups-index` | The `docs/followups/` index — every follow-up and its state, re-verified against the current code rather than against the note's own status line. |
@@ -110,7 +110,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `mcp-dispatch-liveness` | Reporting pool dispatch liveness so a long-running dispatch survives the MCP client's idle timeout. |
 | `mcp-enrichment-posture` | ADR 0016: the enrichment posture for client-mode MCP servers — where a statistical tool like scapy-mcp belongs. |
 | `mcp-profile-groups` | MCP profile groups and shared LLM egress — the replacement for MCP server aggregation. |
-| `mcp-stub-activation` | Activating the fleet's MCP stub servers, and the sibling `repos.yaml` audit recording which stub stood in for which server. |
+| `mcp-stub-activation` | Activating the fleet's MCP stub servers, and the sibling legacy repository-manifest audit recording which stub stood in for which server. |
 | `mcp-substrate-implementation` | The MCP substrate's own implementation — the decomposition of the legacy package into separate products. |
 | `mcp-substrate-rewire` | Rewiring the MCP substrate's calls from the decommissioned service to the servers that are live. |
 | `mcp-tool-disambiguation` | MCP tool disambiguation — unique, self-describing names across the fleet, with one parameter contract per shared name. |

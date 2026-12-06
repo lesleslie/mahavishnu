@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import sqlite3
 import sys
@@ -47,83 +48,112 @@ CREATE TABLE logs (
 )
 """
 
-_ROWS = (
-    (
-        "row-1",
-        "minimax-anthropic",
-        "MiniMax-M3",
-        "MiniMax-M3.1-Flash",
-        2,
-        1,
-        "minimax-anthropic->minimax-openai",
-        "session-affinity,complexity",
-        "bash",
-        "route-anthropic-native",
-        "Anthropic-Native Claude Code Route",
-        "COMPLEX",
-        "decision",
-        0.87,
-        "success",
-        "end_turn",
-        '[{"name": "bash"}]',
-        "2026-11-29 12:00:00.000000+00:00",
-    ),
-    (
-        "row-2",
-        "minimax-anthropic",
-        "MiniMax-M3.1-Flash",
-        None,
-        0,
-        0,
-        "minimax-anthropic",
-        "complexity",
-        None,
-        "route-complexity-simple",
-        "Simple Tasks → Concise Model",
-        "SIMPLE",
-        "decision",
-        0.12,
-        "success",
-        "end_turn",
-        None,
-        "2026-11-29 12:05:00.000000+00:00",
-    ),
-    (
-        "row-3",
-        "minimax-anthropic",
-        "MiniMax-M3",
-        None,
-        0,
-        0,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        "success",
-        None,
-        None,
-        "2026-11-29 12:10:00.000000+00:00",
-    ),
-)
+def _timestamp(base: datetime, minutes_ago: float) -> str:
+    """An ISO timestamp ``minutes_ago`` before ``base``, in the store's format."""
+    return (base - timedelta(minutes=minutes_ago)).strftime(
+        "%Y-%m-%d %H:%M:%S.%f+00:00"
+    )
 
 
-def _make_store(path: Path) -> None:
-    """Write a three-row log store with the gateway's schema."""
+#: How many rows the fixture store holds. The assertions that say "one
+#: record per row" count against this, and so does the window case that
+#: expects every fixture row to be inside a one-day window.
+_ROW_COUNT = 3
+
+
+#: The fixture's rows sit relative to the moment the store is written.
+#: The extractor's window is "the last N days, relative to extraction
+#: time", so a row at a fixed calendar date leaves every window once the
+#: clock passes it -- the ``days=1`` case below started failing the day
+#: after this fixture was written, and the failure looked like a defect
+#: in the extractor. The base is captured once per store, so the rows
+#: and the assertions that name them agree to the microsecond.
+def _rows(base: datetime) -> tuple[tuple[object, ...], ...]:
+    """The three-row fixture, timestamped relative to ``base``."""
+    return (
+        (
+            "row-1",
+            "minimax-anthropic",
+            "MiniMax-M3",
+            "MiniMax-M3.1-Flash",
+            2,
+            1,
+            "minimax-anthropic->minimax-openai",
+            "session-affinity,complexity",
+            "bash",
+            "route-anthropic-native",
+            "Anthropic-Native Claude Code Route",
+            "COMPLEX",
+            "decision",
+            0.87,
+            "success",
+            "end_turn",
+            '[{"name": "bash"}]',
+            _timestamp(base, 20),
+        ),
+        (
+            "row-2",
+            "minimax-anthropic",
+            "MiniMax-M3.1-Flash",
+            None,
+            0,
+            0,
+            "minimax-anthropic",
+            "complexity",
+            None,
+            "route-complexity-simple",
+            "Simple Tasks → Concise Model",
+            "SIMPLE",
+            "decision",
+            0.12,
+            "success",
+            "end_turn",
+            None,
+            _timestamp(base, 15),
+        ),
+        (
+            "row-3",
+            "minimax-anthropic",
+            "MiniMax-M3",
+            None,
+            0,
+            0,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            "success",
+            None,
+            None,
+            _timestamp(base, 10),
+        ),
+    )
+
+
+def _make_store(path: Path) -> datetime:
+    """Write a three-row log store with the gateway's schema.
+
+    Returns the base timestamp the rows were placed against, so a caller
+    that names a row's time gets the same instant the store used.
+    """
+    base = datetime.now(UTC)
+    rows = _rows(base)
     connection = sqlite3.connect(path)
     try:
         connection.execute(_LOGS_SCHEMA)
-        placeholders = ", ".join("?" * len(_ROWS[0]))
+        placeholders = ", ".join("?" * len(rows[0]))
         connection.executemany(
             f"INSERT INTO logs VALUES ({placeholders})",
-            _ROWS,
+            rows,
         )
         connection.commit()
     finally:
         connection.close()
+    return base
 
 
 def _read_full(out_dir: Path) -> list[dict]:
@@ -141,7 +171,7 @@ def test_extraction_preserves_the_routing_decision(tmp_path: Path) -> None:
     histogram = extract(db_path, out_dir, days=7)
 
     records = _read_full(out_dir)
-    assert len(records) == len(_ROWS)
+    assert len(records) == _ROW_COUNT
     assert {record["routing_rule_id"] for record in records} == {
         "route-anthropic-native",
         "route-complexity-simple",
@@ -181,7 +211,7 @@ def test_the_corpus_carries_one_object_per_distinct_decision(tmp_path: Path) -> 
         json.loads(line)
         for line in (out_dir / SHAPES_NAME).read_text(encoding="utf-8").splitlines()
     ]
-    assert len(shapes) == len(_ROWS)
+    assert len(shapes) == _ROW_COUNT
     assert {shape["routing_rule_id"] for shape in shapes} == {
         "route-anthropic-native",
         "route-complexity-simple",
@@ -195,7 +225,7 @@ def test_the_corpus_carries_one_object_per_distinct_decision(tmp_path: Path) -> 
 def test_repeated_decisions_are_counted_not_duplicated(tmp_path: Path) -> None:
     """Two identical decisions collapse into one shape with a count of two."""
     db_path = tmp_path / "logs.db"
-    _make_store(db_path)
+    base = _make_store(db_path)
     connection = sqlite3.connect(db_path)
     try:
         row = (
@@ -216,7 +246,7 @@ def test_repeated_decisions_are_counted_not_duplicated(tmp_path: Path) -> None:
             "success",
             "end_turn",
             '[{"name": "bash"}]',
-            "2026-11-29 12:20:00.000000+00:00",
+            _timestamp(base, 0),
         )
         connection.execute(
             "INSERT INTO logs VALUES (" + ", ".join("?" * len(row)) + ")",
@@ -233,7 +263,7 @@ def test_repeated_decisions_are_counted_not_duplicated(tmp_path: Path) -> None:
         json.loads(line)
         for line in (out_dir / SHAPES_NAME).read_text(encoding="utf-8").splitlines()
     ]
-    assert len(shapes) == len(_ROWS)
+    assert len(shapes) == len(_rows(base))
     native = [
         shape
         for shape in shapes
@@ -241,8 +271,8 @@ def test_repeated_decisions_are_counted_not_duplicated(tmp_path: Path) -> None:
     ]
     assert len(native) == 1
     assert native[0]["count"] == 2
-    assert native[0]["first_seen"] == "2026-11-29 12:00:00.000000+00:00"
-    assert native[0]["last_seen"] == "2026-11-29 12:20:00.000000+00:00"
+    assert native[0]["first_seen"] == _timestamp(base, 20)
+    assert native[0]["last_seen"] == _timestamp(base, 0)
     assert histogram["route-anthropic-native"] == 2
 
 
@@ -309,7 +339,7 @@ def test_a_missing_store_fails_loudly(tmp_path: Path) -> None:
         # A zero-day window starts at now, so the rows written before it are
         # outside it -- the window is relative to now, not to midnight.
         (0, 0),
-        (1, len(_ROWS)),
+        (1, _ROW_COUNT),
     ],
 )
 def test_the_window_is_relative_to_now(

@@ -73,7 +73,16 @@ class TestKvToolRegistration:
 class TestInternalServicePrincipal:
     """The self-call needs an identity the KV tools' auth gate accepts."""
 
-    def test_the_role_grants_only_the_ecosystem_state_permissions(self) -> None:
+    def test_the_role_grants_only_the_three_narrow_permissions(self) -> None:
+        """The self-call needs the substrate, the plan index, and no more.
+
+        ``READ_PLAN_INDEX`` joined the pair on 2026-12-05
+        (``12d6e0eb8``): the plan-index producer reaches the
+        ``plan_index/`` namespace through this same KV surface, and that
+        namespace now needs the permission the plan-index tools already
+        demand. The assertion stays an equality, so a fourth grant fails
+        here and a dropped one fails here too.
+        """
         from mahavishnu.core.permissions import Permission, RBACManager
 
         manager = RBACManager(SimpleNamespace())
@@ -82,6 +91,7 @@ class TestInternalServicePrincipal:
         assert set(role.permissions) == {
             Permission.READ_ECOSYSTEM_STATE,
             Permission.WRITE_ECOSYSTEM_STATE,
+            Permission.READ_PLAN_INDEX,
         }
 
     def test_the_principal_is_registered_with_that_role(self) -> None:
