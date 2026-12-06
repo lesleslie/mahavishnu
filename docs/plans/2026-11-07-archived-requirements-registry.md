@@ -8,6 +8,45 @@ superseded_by:
 topic: archived-requirements-registry
 title: Archived requirements registry — declarations carried forward from retired plans
 requirements:
+  - id: REQ-CLONE-001
+    title: verify_proposal blocks the DAG on a REJECT consensus
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-007
+    title: The DAG's initial state write lands before the first step
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-009
+    title: "Cluster claim: a refactor job claims its cluster once"
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-013
+    title: Subprocess git errors split into typed transient and permanent exceptions, with a retry_condition_fn
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-014
+    title: MCPStateBackend.try_put_with_log_context writes best-effort and logs a structured line
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-015
+    title: cluster_id is normalized at the MCP tool layer
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-CLONE-016
+    title: The @flow body has an explicit asyncio.CancelledError arm
+    origin_plan: docs/plans/.archive/2026-09-25-clone-refactor-wireup.md
+  - id: REQ-IDX-001
+    title: All 3 broken drafts have YAML-valid frontmatter; semantic content preserved
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
+  - id: REQ-IDX-002
+    title: "extract_frontmatter uses a line-anchored parser; body --- markers do not match"
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
+  - id: REQ-IDX-003
+    title: _has_frontmatter reads the full file, not just the first 4096 bytes
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
+  - id: REQ-IDX-004
+    title: "Regression test: frontmatter with multiline unquoted :-containing value parses"
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
+  - id: REQ-IDX-005
+    title: "Regression test: frontmatter with body --- markers does not mis-extract"
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
+  - id: REQ-IDX-006
+    title: "Regression test: frontmatter larger than 4 KiB parses correctly"
+    origin_plan: docs/plans/.archive/2026-10-12-plan-index-sync-script-hardening.md
   - id: REQ-MATH-001
     title: Queueing library exposes M/M/c fit and Kingman/Erlang-C wait-time prediction
     origin_plan: docs/plans/.archive/2026-09-10-bodai-math-initiatives-tier1.md
@@ -50,6 +89,12 @@ requirements:
   - id: REQ-ORC-005
     title: Health-aware pool selection can mark degraded pools unavailable
     origin_plan: docs/plans/.archive/2026-08-29-orchestrator-research-synthesis.md
+  - id: REQ-OSUB-A-001
+    title: SB cache delegates entirely to oneiric MemoryCacheAdapter
+    origin_plan: docs/plans/.archive/2026-09-27-shared-bodai-substrate-phase-a.md
+  - id: REQ-OSUB-A-002
+    title: SB deletes both runtime CREATE TABLE query_cache_l2 blocks (query_cache.py + reflection_adapter_oneiric.py)
+    origin_plan: docs/plans/.archive/2026-09-27-shared-bodai-substrate-phase-a.md
   - id: REQ-PI-001
     title: PiPool npx_command allowlist (rejects arbitrary binaries)
     origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
@@ -135,5 +180,18 @@ requirements:
 > `python scripts/audit_requirements.py` after adding a plan and check that
 > nothing new is undeclared.
 
-**31 requirements carried forward.** Every one of them has a live
+**50 requirements carried forward.** Every one of them has a live
 code reference in this repository, so none of them is an orphan.
+
+The last fifteen arrived when the audit's pytest-marker reference kind
+started matching again. That kind was dead — its pattern demanded
+exactly one whitespace character before the closing paren, so it never
+matched the `["REQ-001"])` every caller writes — which meant the audit
+reported zero pytest-marker references across the fleet while the
+markers were there. With the kind live, the markers in
+`tests/unit/clone/`, `tests/unit/scripts_tests/` and
+`tests/integration/test_query_cache_l2_orphaned.py` became visible, and
+every ID they carry was declared only in a git-ignored archive. The
+registry is where those declarations belong: the implementation is still
+live, so the requirement is still live, and the archive is not a tracked
+home.
