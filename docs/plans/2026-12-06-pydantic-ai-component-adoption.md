@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-06
@@ -19,12 +19,12 @@ related:
 # Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs
 
 **Date:** 2026-12-06
-**Status:** draft. No phase is authorised. The plan is written against the
-decision record it implements, and that record became `status: active` on
-6 December 2026, which fires Phase 1's trigger. The four choices the record
-left open were answered the same day: the floor is `~=2.79`, Phase 4 deletes
+**Status:** active. The operator set this status on 6 December 2026, after
+the decision record it implements became active and the four choices that
+record left open were answered: the floor is `~=2.79`, Phase 4 deletes
 `base.py` and `security.py` with the providers, Phase 6 deletes the fixer,
-and each requirement id is minted with its phase.
+and each requirement id is minted with its phase. Phases 1, 2, 4 and 6 wait
+on nothing; starting one is the operator's word.
 **Spec:** `docs/decisions/2026-12-06-pydantic-ai-posture.md`. This plan argues
 from it; an executor reads both.
 
