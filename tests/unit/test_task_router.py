@@ -255,6 +255,8 @@ class TestGetModelForTask:
           categories route to ``MiniMax-M3``.
         - Post 2026-10-19 update: re-routed the latency bucket to
           ``MiniMax-M3.1-Flash``. This test now pins that routing.
+        - Post 2026-12-06 update: the deep tier moved from ``MiniMax-M3`` to
+          ``MiniMax-M4``. The latency bucket is unchanged.
         """
         latency_cats = (
             TaskCategory.SWARM,
@@ -411,7 +413,7 @@ class TestRoutingCoverage:
                 f"MiniMax retires the M2.x line on 2026-11-18"
             )
 
-        assert fallbacks["FALLBACK"] == "MiniMax-M3"
+        assert fallbacks["FALLBACK"] == "MiniMax-M4"
         assert fallbacks["FALLBACK_HIGHSPEED"] == "MiniMax-M3.1-Flash"
 
     def test_yaml_covers_high_traffic_categories(self):

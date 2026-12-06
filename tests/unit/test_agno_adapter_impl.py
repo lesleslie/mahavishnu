@@ -316,7 +316,7 @@ class TestAgnoLLMConfigModel:
         """
         config = ImplAgnoLLMConfig()
         assert config.provider == LLMProvider.MINIMAX
-        assert config.model_id == "MiniMax-M3"
+        assert config.model_id == "MiniMax-M4"
         assert config.api_key_env == "MINIMAX_API_KEY"
         assert config.base_url is None
         assert config.fallback_providers == []
@@ -326,7 +326,7 @@ class TestAgnoLLMConfigModel:
     def test_model_id_defaults_per_provider(self) -> None:
         """Model ids are provider-scoped, so the default follows the provider."""
         expected = {
-            LLMProvider.MINIMAX: "MiniMax-M3",
+            LLMProvider.MINIMAX: "MiniMax-M4",
             LLMProvider.ANTHROPIC: "claude-sonnet-5-5",
             LLMProvider.OPENAI: "gpt-5.4",
             LLMProvider.LLAMA_SERVER: "qwen3-8b-q4_k_m",
@@ -891,13 +891,13 @@ class TestLLMProviderChain:
                 factory.create_model()
 
                 call_kwargs = mock_cls.call_args[1]
-                assert call_kwargs["id"] == "MiniMax-M3"
+                assert call_kwargs["id"] == "MiniMax-M4"
                 assert call_kwargs["api_key"] == "minimax-key"
 
     def test_fallback_uses_its_own_default_model_id(self) -> None:
         """A fallback must not inherit the primary provider's model id.
 
-        Model ids are provider-scoped: sending ``MiniMax-M3`` to
+        Model ids are provider-scoped: sending ``MiniMax-M4`` to
         llama-server (or ``qwen3.5`` to the MiniMax API) is meaningless.
         """
         config = ImplAgnoLLMConfig(
@@ -1028,7 +1028,7 @@ class TestLLMProviderChain:
         resolved = adapter._resolve_legacy_llm_config()
 
         assert resolved.provider == LLMProvider.MINIMAX
-        assert resolved.model_id == "MiniMax-M3"
+        assert resolved.model_id == "MiniMax-M4"
         assert resolved.base_url is None
 
     def test_legacy_flat_shapes_still_work_without_an_agno_block(self) -> None:

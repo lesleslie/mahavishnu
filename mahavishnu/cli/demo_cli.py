@@ -1487,7 +1487,7 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
         return (
             ModelConfig(
                 provider="openai",
-                model_name="MiniMax-M3",
+                model_name="MiniMax-M4",
                 base_url="https://api.minimax.io/v1",
                 api_key=os.getenv("MINIMAX_API_KEY"),
             ),

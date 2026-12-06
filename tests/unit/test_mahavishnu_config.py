@@ -455,7 +455,7 @@ class TestAgnoLLMConfig:
         """Test AgnoLLMConfig defaults."""
         config = AgnoLLMConfig()
         assert config.provider == LLMProvider.MINIMAX
-        assert config.model_id == "MiniMax-M3"
+        assert config.model_id == "MiniMax-M4"
         assert config.api_key_env == "MINIMAX_API_KEY"
         assert config.base_url is None
         assert config.fallback_providers == []

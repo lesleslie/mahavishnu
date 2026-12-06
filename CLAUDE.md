@@ -326,15 +326,16 @@ default_pool_type: "mahavishnu"  # mahavishnu, pi, session_buddy, runpod
 
 ## Critical Architecture Decisions
 
-### LLM Provider Configuration (MiniMax M3 Primary)
+### LLM Provider Configuration (MiniMax M4 Primary)
 
-Mahavishnu uses MiniMax M3 models as the primary cloud LLM provider. The repo no longer references M2.7: MiniMax closed it to new users on 2026-10-19 and retires it on 2026-11-18, so the documented fallback is M3.1-Flash. The local `llama_server` provider is **disabled** in this deployment — `settings/models.yaml` sets `enabled: false` (2026-11-22) and no llama.cpp server listens on :8081 — so the live chain is MiniMax-only.
+Mahavishnu uses MiniMax M4 as the primary cloud LLM provider. M4 shipped on 2026-12-03 (2.74T total / 66B active MoE, 1M context, 262k max output, multimodal input, tool calling, always-on reasoning with a live `reasoning_effort` dial) and is the fleet's "opus equivalent": the correctness-sensitive categories route to it, M3 becomes the mid tier, and M3.1-Flash stays the fast tier. The repo references neither M2.7 nor M2.5: MiniMax closed them to new users on 2026-10-19 and retired them on 2026-11-18. The local `llama_server` provider is **disabled** in this deployment — `settings/models.yaml` sets `enabled: false` (2026-11-22) and no llama.cpp server listens on :8081 — so the live chain is MiniMax-only.
 
 - **Primary provider**: `minimax` (OpenAI-compatible API at `https://api.minimax.io/v1`)
 - **Local provider (disabled)**: `llama_server` (llama.cpp) at `http://localhost:8081`, model `qwen3-8b-q4_k_m` — `enabled: false` since 2026-11-22; this deployment is cloud-only
 - **Default models**:
-  - `MiniMax-M3` — primary for the 10 correctness-sensitive categories (CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, ML_INFERENCE); minimax's API does not expose a distinct MiniMax-M3-highspeed variant — verified 2026-09-16, model name rejected with error 2013
-  - `MiniMax-M3.1-Flash` — latency-sensitive bucket (SWARM, QUICK, AGENT_LOOP, CREATIVE, GENERAL), moved off `MiniMax-M3` on 2026-10-19: 1M context + multimodal preview model, verified on the MiniMax API; also the final fallback when M3 is unavailable (replaced `MiniMax-M2.7` / `MiniMax-M2.7-highspeed` on 2026-10-29 — MiniMax closed the M2.x line to new users on 2026-10-19 and retires it on 2026-11-18)
+  - `MiniMax-M4` — primary for the correctness-sensitive categories (CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, ML_INFERENCE); promoted from M3 on 2026-12-06. Verified live against the MiniMax API that day: it answers on both the OpenAI-compatible surface (`/v1/chat/completions`) and the Anthropic-native surface (`/anthropic/v1/messages`), emits real Anthropic `thinking` blocks where M3 emits text only, and accepts tool calls
+  - `MiniMax-M3` — the mid tier: Claude Code's Sonnet slot, and the tier `MiniMax-M4` replaced at the top on 2026-12-06. M3 has **no** effort dial — it accepts `reasoning_effort` and ignores it (wire-verified 2026-11-17)
+  - `MiniMax-M3.1-Flash` — latency-sensitive bucket (SWARM, QUICK, AGENT_LOOP, CREATIVE, GENERAL): 1M context + multimodal preview model, verified on the MiniMax API; also the final fallback when the deep tier is unavailable (replaced `MiniMax-M2.7` / `MiniMax-M2.7-highspeed` on 2026-10-29 — MiniMax closed the M2.x line to new users on 2026-10-19 and retired it on 2026-11-18)
 - **Optional compatibility provider**: `zai` (OpenAI-compatible API at `https://api.z.ai/api/coding/paas/v4`) when explicitly configured
 - **Auth env var**: `MINIMAX_API_KEY` (in the parent shell) is required by both the cloud worker and the `minimax-coding-plan` MCP server in `.mcp.json` — export it in your shell rc, never inline the literal. Region selector `MINIMAX_API_HOST` is already pinned to `https://api.minimax.io` in `.mcp.json`.
 - **Task-based routing**: `TaskRouter` in `mahavishnu/core/model_routing.py` maps task categories to optimal models. `settings/models.yaml` is the **authoritative** source for that mapping — edit `task_routing` under a provider and the routing resolves to the model you named, with no code change and no redeploy (the loader re-parses when the file changes). A cloud worker snapshots the routing into its provider chain when it starts, so a worker that is already running keeps the pre-edit routing until it restarts. The in-code `DEFAULT_*_ROUTING` tables are the built-in fallback: they serve a deployment that does not ship the file (a wheel install) and fill in any category the file omits. `MAHAVISHNU_MODELS_PATH` points the loader at a non-default file. Phase 3b (Plan v3) atomically migrated the routing primitives from `mahavishnu/workers/task_router.py` to `mahavishnu/core/model_routing.py`. Plan: `docs/plans/2026-11-05-yaml-backed-model-routing.md`.
@@ -343,7 +344,7 @@ Mahavishnu uses MiniMax M3 models as the primary cloud LLM provider. The repo no
 
 | Categories | Cloud Model |
 |------------|-------------|
-| CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, EMBEDDING, ML_INFERENCE | `MiniMax-M3` |
+| CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, EMBEDDING, ML_INFERENCE | `MiniMax-M4` |
 | SWARM, QUICK, AGENT_LOOP, CREATIVE, GENERAL | `MiniMax-M3.1-Flash` |
 
 For local fallback (`llama_server`), see `settings/models.yaml` — the

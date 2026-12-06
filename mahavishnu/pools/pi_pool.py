@@ -633,7 +633,7 @@ class PiPool(BasePool):
         # fronted MiniMax, and is now ``minimax`` because Pi calls
         # MiniMax itself.
         provider = task.get("provider") or "minimax"
-        model = task.get("model") or "MiniMax-M3"
+        model = task.get("model") or "MiniMax-M4"
         argv.extend(["--provider", str(provider), "--model", str(model)])
         argv.append(prompt)
         return tuple(argv)

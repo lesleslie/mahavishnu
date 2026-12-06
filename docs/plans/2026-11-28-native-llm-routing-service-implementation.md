@@ -370,9 +370,13 @@ event stream and Mahavishnu's `bodai_hook_bridge`.
   `typing.get_type_hints`, which needs the name in module globals), so the
   fix belongs in `workers/__init__.py`, not in `_shell_task.py`.
 - **`mahavishnu/bifrost/models.py` is the harness descriptor** the design
-  calls for, under a retired name. Its slot map is exactly right:
-  `ANTHROPIC_DEFAULT_OPUS_MODEL` and `..._SONNET_MODEL` → `MiniMax-M3`,
-  `..._HAIKU_MODEL` → `MiniMax-M3.1-Flash`.
+  calls for, under a retired name. Its slot map was the right shape, and the
+  ids have moved since it was written: `ANTHROPIC_DEFAULT_OPUS_MODEL` →
+  `MiniMax-M4`, `..._SONNET_MODEL` → `MiniMax-M3`, `..._HAIKU_MODEL` →
+  `MiniMax-M3.1-Flash`. (Updated 2026-12-06 — MiniMax-M4 shipped 2026-12-03
+  and is the fleet's opus equivalent, so M3 becomes the mid tier and
+  M3.1-Flash stays the fast tier. The operator's live slots in
+  `~/.claude/settings.json` carry that map.)
 
 ## 4.5 Requirements
 
@@ -759,7 +763,7 @@ ______________________________________________________________________
 - **2026-11-29 — the catalogue owns the `openai` provider leg.** The shipped
   `oneiric/settings/providers.yaml` must declare an `openai` provider whose
   fallback model id is **`gpt-6-luna`** — the id the provider chain uses
-  (Task 15: `minimax-anthropic:MiniMax-M3` →
+  (Task 15: `minimax-anthropic:MiniMax-M4` →
   `minimax-anthropic:MiniMax-M3.1-Flash` → `openai:gpt-6-luna`). This leg is
   **new work, not a copy-forward**: `settings/models.yaml` declares **no
   `openai` provider today** — its providers are `minimax`, `llama_server`
@@ -827,8 +831,8 @@ type paired with an upper-case key silently misses today.
 ```python
 def test_task_routing_key_matches_regardless_of_case() -> None:
     """A lowercase task type must find an upper-case catalogue key."""
-    # provider with task_routing {"CODE_GENERATION": "MiniMax-M3"};
-    # assert resolve_task_routing("code_generation") == "MiniMax-M3"
+    # provider with task_routing {"CODE_GENERATION": "MiniMax-M4"};
+    # assert resolve_task_routing("code_generation") == "MiniMax-M4"
     # and resolve_task_routing("not_a_task") is None
 ```
 
@@ -1412,9 +1416,9 @@ It never upgrades a request and never overrides an explicit model choice.
 ```python
 async def test_selector_never_overrides_the_callers_model() -> None:
     """MEDIUM and COMPLEX must return the caller's model unchanged."""
-    # build a ModelSelectionContext whose model is MiniMax-M3,
+    # build a ModelSelectionContext whose model is MiniMax-M4,
     # stub the classifier to answer MEDIUM, assert the selector returns
-    # MiniMax-M3 -- not the concise model
+    # MiniMax-M4 -- not the concise model
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1768,12 +1772,19 @@ constructor signature is invisible to it. Those are in the list below.
 
 The **code-level** sites confirmed by reading:
 
+> **M4 sweep landed 2026-12-06.** MiniMax-M4 shipped on 2026-12-03 and took
+> the deep tier fleet-wide. The model-id literals below now read
+> `MiniMax-M4`; the `MiniMax-M3` they named is the mid tier (Claude Code's
+> sonnet slot), and `MiniMax-M3.1-Flash` stays the fast tier. The rows for
+> `bifrost/verify.py` and `bifrost/complexity_report.py` keep their
+> `MiniMax-M3` literal because Task 9 deletes them.
+
 | Site | Literal | Kind |
 |---|---|---|
-| `mahavishnu/core/model_routing.py:273` | `DEFAULT_WORKER_MODEL = "MiniMax-M3"` | **the live routing module's own default** |
-| `mahavishnu/workers/cloud_worker.py:77` | `model = "MiniMax-M3"` | worker default |
-| `mahavishnu/engines/goal_team_factory.py:89` + 9 call sites | `model: str = "MiniMax-M3"` | dataclass default |
-| `mahavishnu/engines/agno_teams/config.py:96` (+ `:76`, `:148`, `:155`, `:305`, `:316`, `:328`, `:346`) | `default="MiniMax-M3"` | CLI/field default |
+| `mahavishnu/core/model_routing.py:274` | `DEFAULT_WORKER_MODEL = "MiniMax-M4"` | **the live routing module's own default** |
+| `mahavishnu/workers/cloud_worker.py:81` | `model = "MiniMax-M4"` | worker default |
+| `mahavishnu/engines/goal_team_factory.py:89` + 9 call sites | `model: str = "qwen3-8b-q4_k_m"` | dataclass default — the literal is the local Qwen id, not a MiniMax one; the earlier reading of it as `MiniMax-M3` was stale |
+| `mahavishnu/engines/agno_teams/config.py:96` (+ `:76`, `:148`, `:155`, `:305`, `:316`, `:328`, `:346`) | `default="MiniMax-M4"` | CLI/field default |
 | `mahavishnu/engines/llamaindex_adapter_impl.py:514`, `:532`, `:1728` | `llm_model="qwen3-8b-q4_k_m"` | fallback model |
 | `mahavishnu/engines/agno_adapter_impl.py:351` | `base_url or "http://localhost:8081"` | provider URL |
 | `mahavishnu/workers/cloud_worker.py:42` | `MINIMAX_OPENAI_BASE_URL = "https://api.minimax.io/v1"` | module constant |

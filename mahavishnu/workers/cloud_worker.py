@@ -76,7 +76,7 @@ class CloudWorkerConfig:
     runpod_public_endpoint_id: str = field(
         default_factory=lambda: os.getenv("RUNPOD_PUBLIC_ENDPOINT_ID", "")
     )
-    model: str = "MiniMax-M3"
+    model: str = "MiniMax-M4"
     timeout: int = 300
     temperature: float = 0.7
     max_tokens: int = 4096

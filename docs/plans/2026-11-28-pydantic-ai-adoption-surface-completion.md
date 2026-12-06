@@ -781,8 +781,8 @@ pydantic-ai's `ModelRetry` does not model. The mahavishnu adapter's own
 #### 4.4.10 The MiniMax structured-output story is narrower than §4.12 states
 
 **`minimax:` is not a pydantic-ai provider at all.**
-`infer_model('minimax:MiniMax-M3')` raises
-`UserError: Unknown model: minimax:MiniMax-M3`. The fleet therefore routes
+`infer_model('minimax:MiniMax-M4')` raises
+`UserError: Unknown model: minimax:MiniMax-M4`. The fleet therefore routes
 MiniMax as `openai:` with `OPENAI_BASE_URL` set — which
 `mahavishnu/cli/demo_cli.py:1491-1503` already does, with a comment at
 `:1484-1486` saying pydantic-ai "doesn't have a first-class 'minimax'
@@ -790,7 +790,7 @@ provider". `ModelConfig.to_model_string()` (`:106-117`) falls through to
 `f"{prefix}:{model_name}"` (`:117`) for unmapped providers, so the adapter
 would produce that invalid string.
 
-Against the **OpenAI** profile, `openai_model_profile('MiniMax-M3')` returns
+Against the **OpenAI** profile, `openai_model_profile('MiniMax-M4')` returns
 `supports_json_schema_output: True`, and `output_type=` resolves through
 `AutoOutputSchema` to the profile's `default_structured_output_mode`, which
 defaults to **`'tool'`** (`pydantic_ai/profiles/__init__.py:607`). So the
@@ -1202,7 +1202,9 @@ is a natural `task_ref`.
 
 **Not the model.** Claude Code's model slots were mapped onto MiniMax by
 `CC_MODEL_SLOTS` (`mahavishnu/bifrost/models.py:73-77` — opus and sonnet →
-`MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`); that module is deleted with the
+`MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`; updated 2026-12-06 to opus →
+`MiniMax-M4`, sonnet → `MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`); that
+module is deleted with the
 gateway (2026-11-27), and the native routing service's harness descriptor
 takes the seat — it writes the base URL and the three model slots (Task 16 of
 `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`).
@@ -2422,7 +2424,7 @@ The one genuinely type-agnostic public function is
 (`_context_window.py:45`). Its string path has **no runtime `pydantic_ai`
 import** (`AbstractModel` is `TYPE_CHECKING`-only, `:18-19`); its only
 runtime dependency is `genai_prices` (`:59`). Verified live:
-`resolve_context_window('minimax:MiniMax-M3')` → `1000000`.
+`resolve_context_window('minimax:MiniMax-M4')` → `1000000`.
 
 `compact_now(strategy, messages, *, model, ...)`
 (`_manual.py:51-62`) is the standalone entry point — but it still takes a

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS distilled_workflows (
     evidence_count INTEGER NOT NULL DEFAULT 0,
     source_session_ids VARCHAR, -- JSON array of session_ids
     importance_score REAL NOT NULL CHECK (importance_score >= {IMPORTANCE_FLOOR} AND importance_score <= 1.0),
-    model TEXT NOT NULL, -- 'heuristic' | 'MiniMax-M3' | free-form LLM name
+    model TEXT NOT NULL, -- 'heuristic' | 'MiniMax-M4' | free-form LLM name
     distill_run_id TEXT, -- groups candidates from one distillation pass
     distilled_sha256 TEXT, -- SHA of python_module_path at distillation time
     reviewer_edits_json TEXT, -- JSON diff vs distilled_sha256 (Phase C)

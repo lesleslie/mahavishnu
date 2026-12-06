@@ -28,7 +28,7 @@ observability:
 # agno:
 #   llm:
 #     provider: minimax  # anthropic, openai, minimax, llama_server
-#     model_id: MiniMax-M3
+#     model_id: MiniMax-M4
 #     # api_key read from MAHAVISHNU_AGNO__LLM__API_KEY
 #     base_url: "http://localhost:8081"  # for llama_server
 #   memory:

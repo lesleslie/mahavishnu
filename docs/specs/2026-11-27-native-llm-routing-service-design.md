@@ -417,7 +417,7 @@ look like it had one opinion instead of two.
 ```
 SelectModel(selector=jev_tier_selector)
 ModelFallback(
-    'minimax-anthropic:MiniMax-M3',
+    'minimax-anthropic:MiniMax-M4',
     'minimax-anthropic:MiniMax-M3.1-Flash',
     'openai:gpt-6-luna',
 )
@@ -429,7 +429,7 @@ already attempted in a step is skipped, so a fallback list may safely name the
 primary.
 
 **The fallback chain may not cross surfaces.** Bifrost's chain is
-`minimax-anthropic/MiniMax-M3` → `minimax-anthropic/MiniMax-M3.1-Flash` →
+`minimax-anthropic/MiniMax-M4` → `minimax-anthropic/MiniMax-M3.1-Flash` →
 `openai/gpt-6-luna`, and the rule's own text says the chain "must not reach
 for 'minimax-openai': the Anthropic ingress bridges every request to the
 'responses' request type, which the chat-completions-only 'minimax-openai'
@@ -458,8 +458,8 @@ diffed is worth more than one that has to be re-derived:
 |---|---|---|---|
 | 3 | Simple Tasks → Concise Model | route header is `anthropic_native` **and** tier is SIMPLE | `minimax-anthropic/MiniMax-M3.1-Flash` |
 | 5 | Anthropic-Native Claude Code Route | route header is `anthropic_native` | `minimax-anthropic` — provider only, keeps the caller's model |
-| 10 | Think Tasks | task is `think` | `minimax-openai/MiniMax-M3` |
-| 20 | Long Context Tasks | task is `long_context` | `minimax-openai/MiniMax-M3` |
+| 10 | Think Tasks | task is `think` | `minimax-openai/MiniMax-M4` |
+| 20 | Long Context Tasks | task is `long_context` | `minimax-openai/MiniMax-M4` |
 | 30 | Web Search Tasks | task is `web_search` | `minimax-openai/MiniMax-M3.1-Flash` |
 | 40 | Vision Tasks | task is `image` | `minimax-openai/MiniMax-M3.1-Flash` |
 | 50 | Background Tasks | task is `background`, `cheap` or `high_throughput` | `minimax-openai/MiniMax-M3.1-Flash` |
@@ -547,6 +547,23 @@ falls through to the default. Making the catalogue live for three consumers
 makes that bug live too.
 
 ### Model-id handling
+
+> **Updated 2026-12-06 — the deep model is MiniMax-M4.** MiniMax shipped M4 on
+> 2026-12-03 (2.74T total / 66B active MoE, 1M context, 262k max output,
+> multimodal input, tool calling, always-on reasoning with a live
+> `reasoning_effort` dial). It is the fleet's opus equivalent, so the slot map
+> is now **opus → `MiniMax-M4`, sonnet → `MiniMax-M3`, haiku →
+> `MiniMax-M3.1-Flash`** — M3 becomes the mid tier and M3.1-Flash stays the
+> fast tier. Every `MiniMax-M3` in the design targets below (the
+> `ModelFallback` chain, the rule table) is updated to `MiniMax-M4`; the
+> *observations* of current code keep the ids those code sites still carry,
+> because those sites are this plan's work, not its premise.
+>
+> Two facts the catalogue has to carry. M4 emits real Anthropic `thinking`
+> blocks on the Anthropic-native surface, where M3 emits text only. And M4
+> **honours** `reasoning_effort` where M3 accepts and ignores it — M4's
+> omitted-field default is `max`, the most expensive tier, so the catalogue
+> needs a pinned effort for M4 rather than an implicit one.
 
 The aliasing is **mostly not the gateway's job**, and a design that assumed
 otherwise would build the wrong thing.

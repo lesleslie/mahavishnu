@@ -12,7 +12,7 @@
 # `docs/plans/2026-11-05-yaml-backed-model-routing.md`.
 #
 # Provider chain (built in code, NOT in this file):
-#   1. minimax  - MiniMax M3 (primary cloud, API key required)
+#   1. minimax  - MiniMax M4 (primary cloud, API key required)
 #   2. llama_server - llama.cpp server (local, no auth) -- DISABLED 2026-11-22
 # The chain itself is `fallback_order` in `mahavishnu/workers/cloud_worker.py`;
 # the loader below only supplies the per-category model ids and the thinking-depth
@@ -28,9 +28,15 @@
 # =============================================================================
 
 # MiniMax - Primary cloud provider (API key required)
+# Updated: 2026-12-06 - M4 promoted to the deep tier. MiniMax-M4 shipped on
+# 2026-12-03 (2.74T total / 66B active MoE, 1M context, 262k max output,
+# multimodal input, tool calling, always-on reasoning with a live
+# reasoning_effort dial). It is the fleet's "opus equivalent": the deep
+# correctness-sensitive categories route to it, and MiniMax-M3.1-Flash stays
+# the fast tier.
 # Updated: 2026-10-29 - M2.7 retired from the fallback chain. MiniMax closes
 # M2.7/M2.5 to new users on 2026-10-19 and retires them on 2026-11-18, so the
-# cloud chain is now M3 / M3.1-Flash only. llama_server is the last resort.
+# cloud chain is now M4 / M3 / M3.1-Flash only. llama_server is the last resort.
 minimax:
   enabled: true
   require_auth: true
@@ -41,25 +47,25 @@ minimax:
   timeout: 30
   max_retries: 2
   task_routing:
-    CODE_GENERATION: "MiniMax-M3"
-    CODE_REVIEW: "MiniMax-M3"
-    DEBUGGING: "MiniMax-M3"
-    REFACTORING: "MiniMax-M3"
-    TESTING: "MiniMax-M3"
-    REASONING: "MiniMax-M3"
-    ANALYSIS: "MiniMax-M3"
-    DOCUMENTATION: "MiniMax-M3"
+    CODE_GENERATION: "MiniMax-M4"
+    CODE_REVIEW: "MiniMax-M4"
+    DEBUGGING: "MiniMax-M4"
+    REFACTORING: "MiniMax-M4"
+    TESTING: "MiniMax-M4"
+    REASONING: "MiniMax-M4"
+    ANALYSIS: "MiniMax-M4"
+    DOCUMENTATION: "MiniMax-M4"
     # Latency-sensitive bucket routes to MiniMax-M3.1-Flash (added 2026-10-19;
     # fast preview model with 1M context + multimodal input; verified on the
-    # MiniMax API). The other 10 categories stay on the stable MiniMax-M3.
+    # MiniMax API). The other 10 categories stay on the deep model below.
     SWARM: "MiniMax-M3.1-Flash"
     QUICK: "MiniMax-M3.1-Flash"
     AGENT_LOOP: "MiniMax-M3.1-Flash"
     CREATIVE: "MiniMax-M3.1-Flash"
     GENERAL: "MiniMax-M3.1-Flash"
-    VISION: "MiniMax-M3"
-    ML_INFERENCE: "MiniMax-M3"
-    EMBEDDING: "MiniMax-M3"
+    VISION: "MiniMax-M4"
+    ML_INFERENCE: "MiniMax-M4"
+    EMBEDDING: "MiniMax-M4"
     # Fallback mappings. These are operator-facing meta-keys, not
     # TaskCategory members -- the built-in DEFAULT_MINIMAX_ROUTING does not
     # carry them, and the loader ignores any key that names no category.
@@ -67,17 +73,26 @@ minimax:
     #   FALLBACK_HIGHSPEED -> the fast model
     # The last resort is the local llama_server provider; see fallback_chain
     # at the bottom of this file.
-    FALLBACK: "MiniMax-M3"
+    FALLBACK: "MiniMax-M4"
     FALLBACK_HIGHSPEED: "MiniMax-M3.1-Flash"
   # Per-model thinking depth, keyed by the *resolved* model id -- the model
   # the provider picks after task_routing above. Edit it here and the policy
   # applies on the next worker start; no code change.
   #
   # "adaptive" sends no effort field at all and lets the model choose its own
-  # depth. MiniMax-M3 accepts and ignores `reasoning_effort`, so "adaptive"
-  # is the honest setting for it. MiniMax-M3.1-Flash honors the field and
-  # otherwise defaults to "max" -- the deepest, slowest tier -- so it is
-  # pinned to "low" here for the latency-sensitive bucket.
+  # depth. MiniMax-M4 honours the field and otherwise defaults to "max" --
+  # the deepest, slowest, most expensive tier -- so "adaptive" would silently
+  # buy the most expensive setting. It is pinned to "high" instead: measured
+  # 2026-12-06, low -> max moves MiniMax's internal coding pass rate by 18.3
+  # points for 1.5x the output tokens, so "high" keeps most of the depth at
+  # a bounded cost. "low" is the cost-lean alternative -- a third-party review
+  # found low passing the same 83 hidden tests as max for 72% fewer output
+  # tokens.
+  #
+  # MiniMax-M3 accepts `reasoning_effort` and ignores it (no effort dial on
+  # that model), so "adaptive" is the honest setting for it. MiniMax-M3.1-Flash
+  # honours the field and otherwise defaults to "max" -- the deepest, slowest
+  # tier -- so it is pinned to "low" here for the latency-sensitive bucket.
   #
   # A model id that is missing from this map is a configuration miss: the
   # provider logs a warning and falls back to that model's provider default.
@@ -85,8 +100,10 @@ minimax:
   #
   # Allowed levels: adaptive, low, medium, high, xhigh, max. There is no
   # "off" -- thinking is never disabled; MiniMax-M3.1-Flash answers 400 for a
-  # disable request.
+  # disable request. Note that "adaptive" is a local sentinel, not a wire
+  # value: MiniMax accepts only low, medium, high, xhigh, max.
   reasoning_effort:
+    "MiniMax-M4": "high"
     "MiniMax-M3": "adaptive"
     "MiniMax-M3.1-Flash": "low"
 

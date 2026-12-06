@@ -281,7 +281,7 @@ class LLMProviderFactory:
 
         The configured provider keeps whatever the operator pinned. A
         *fallback* uses its own default, because model ids are
-        provider-scoped — ``MiniMax-M3`` is meaningless to llama-server and
+        provider-scoped — ``MiniMax-M4`` is meaningless to llama-server and
         the MiniMax API rejects unknown model names outright.
 
         A gateway-routed provider prefers the gateway's own catalogue id
@@ -697,7 +697,7 @@ class LLMProviderFactory:
           is passed).
 
         Args:
-            model_id: MiniMax model identifier (e.g., 'MiniMax-M3'). Note: 'MiniMax-M3-highspeed' is not a valid model name on minimax's API — use 'MiniMax-M3' or 'MiniMax-M3.1-Flash' instead.
+            model_id: MiniMax model identifier (e.g., 'MiniMax-M4'). Note: 'MiniMax-M3-highspeed' is not a valid model name on minimax's API — use 'MiniMax-M4', 'MiniMax-M3' or 'MiniMax-M3.1-Flash' instead.
             endpoint: Resolved endpoint and credential.
 
         Returns:

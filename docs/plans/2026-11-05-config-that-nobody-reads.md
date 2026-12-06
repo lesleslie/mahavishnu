@@ -214,7 +214,7 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
 | `caller_quota.default` / `.window_seconds` | `mahavishnu.yaml:472-473` (`100`/`3600`) | `pools/manager.py:107-111` (`60`/`60`) | 60× disagreement; YAML ignored |
 | `task_orphan_sweeper.*` (5 keys) | `mahavishnu.yaml:704-708` | `mcp/sweepers/task_orphan_sweeper.py:97-103` | exact duplicates; YAML ignored |
 | `pools.default_writable_root` | `mahavishnu.yaml:162` | `pools/mahavishnu_pool.py:150-185` | the YAML name is not the field the code reads (`writable_root`), and `PoolConfig` forbids extra |
-| `agno_teams` team definitions | `settings/agno_teams/*.yaml` (model `MiniMax-M3`) | `engines/agno_teams/config.py:287-373` (model `claude-sonnet-4-6`) | two divergent copies of the same teams; neither is used in production |
+| `agno_teams` team definitions | `settings/agno_teams/*.yaml` (model `MiniMax-M4`) | `engines/agno_teams/config.py:287-373` (model `claude-sonnet-4-6`) | two divergent copies of the same teams; neither is used in production |
 | `embeddings.{provider,model,batch_size,enable_cache}` | `settings/embeddings.yaml:35,45,52,53` | `core/embeddings_oneiric.py:48-80` | two copies; the YAML one is unreachable |
 | `runpod_pool.{default_gpu,default_workers,default_endpoint_name,default_dependencies}` | `mahavishnu.yaml:167-173` | — | the values exist nowhere in Python |
 

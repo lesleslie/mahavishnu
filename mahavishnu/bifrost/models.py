@@ -61,17 +61,21 @@ VIRTUAL_KEY_ENV = "BIFROST_VIRTUAL_KEY"
 #:
 #: The gateway's alias table maps ``claude-*-5-5`` onto MiniMax, so a
 #: Claude id is a request the GATEWAY understands and the upstream does
-#: not: MiniMax's own endpoint knows ``MiniMax-M3`` and
+#: not: MiniMax's own endpoint knows ``MiniMax-M4``, ``MiniMax-M3`` and
 #: ``MiniMax-M3.1-Flash`` and nothing else. Point the harness back at
 #: the upstream with a Claude id still in place and every request is
 #: refused.
 #:
 #: The slot ids are kept distinct because they are not interchangeable:
-#: the gateway serves ``MiniMax-M3`` for the opus and sonnet slots and
-#: ``MiniMax-M3.1-Flash`` for the haiku slot, so a haiku slot pointed at
-#: ``MiniMax-M3`` would move the fast slot onto the heavy model.
+#: the fleet serves ``MiniMax-M4`` for the opus slot, ``MiniMax-M3`` for the
+#: sonnet slot and ``MiniMax-M3.1-Flash`` for the haiku slot, so a haiku slot
+#: pointed at ``MiniMax-M4`` would move the fast slot onto the heavy model.
+#: (Updated 2026-12-06 — MiniMax-M4 shipped 2026-12-03 and took the opus
+#: slot; M3 became the mid tier. This map is what the harness writes into
+#: ``~/.claude/settings.json``, so leaving it on M3 would revert the
+#: operator's slot on the next harness write.)
 CC_MODEL_SLOTS: dict[str, str] = {
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M3",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
 }

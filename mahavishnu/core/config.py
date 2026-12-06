@@ -138,7 +138,7 @@ class LLMProvider(StrEnum):
 
 #: Default model identifier per LLM provider.
 #:
-#: ``AgnoLLMConfig.model_id`` is *provider-scoped*: ``MiniMax-M3`` is
+#: ``AgnoLLMConfig.model_id`` is *provider-scoped*: ``MiniMax-M4`` is
 #: meaningless to llama-server and the local Qwen id is meaningless to the
 #: MiniMax API (its endpoint rejects unknown model names). A single shared
 #: default therefore cannot serve a provider chain, so the default is
@@ -159,7 +159,7 @@ class LLMProvider(StrEnum):
 #: provider defaults; a gateway-routed request substitutes
 #: :data:`GATEWAY_ANTHROPIC_MODEL_ID` or the gateway's own id.
 PROVIDER_DEFAULT_MODEL: dict[LLMProvider, str] = {
-    LLMProvider.MINIMAX: "MiniMax-M3",
+    LLMProvider.MINIMAX: "MiniMax-M4",
     LLMProvider.ANTHROPIC: "claude-sonnet-5-5",
     LLMProvider.OPENAI: "gpt-5.4",
     LLMProvider.LLAMA_SERVER: "qwen3-8b-q4_k_m",
