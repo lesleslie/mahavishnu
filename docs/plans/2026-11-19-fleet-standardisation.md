@@ -688,8 +688,10 @@ spans.
 
 ### 3.2 Oneiric — the foundation
 
-**Two blockers sit in front of everything else here**, and neither is
-about embeddings.
+**Two blockers sat in front of everything else here**, and neither was
+about embeddings. Both are closed now — but one of them is closed only
+in oneiric's local `main` and in no release, which is its own kind of
+blocker for an installed fleet.
 
 #### Integration Contract
 
@@ -701,7 +703,9 @@ about embeddings.
 
 - **Demonstrable by**: `use("vector", provider="pgvector")` and
   `use("embedding", provider="openai")` both return an adapter instead of
-  raising `LifecycleError`.
+  raising `LifecycleError` — against a oneiric that carries the settings
+  resolver, which today means oneiric's local `main` and not the released
+  0.39.2 (see BLOCKER 1).
 
 - **Rollback signal**: `LifecycleError: Swap failed for adapter:vector` —
   the settings argument was not threaded through the factory.
@@ -713,20 +717,55 @@ about embeddings.
 - **Fulfils**: `REQ-FLEETSTD-003`, `REQ-FLEETSTD-004`,
   `REQ-FLEETSTD-005`.
 
-- [ ] **BLOCKER 1 — the embedding and pgvector adapters cannot be
-  instantiated through the registry.**
-  `oneiric/core/lifecycle.py:327-334` calls `factory()` with no
-  arguments; `PgvectorAdapter.__init__` (`pgvector.py:85`) and
+- [x] **BLOCKER 1 — the embedding and pgvector adapters could not be
+  instantiated through the registry.** — **fixed 2026-12-06, in oneiric's
+  local `main` and in no release.**
+  `oneiric/core/lifecycle.py` called `factory()` with no arguments;
+  `PgvectorAdapter.__init__` (`pgvector.py:85`) and
   `OpenAIEmbeddingAdapter.__init__` (`openai.py:61`) both require
-  `settings` positionally. Live: `use("vector", provider="pgvector")`
-  → `LifecycleError: Swap failed for adapter:vector (pgvector)`;
-  `use("embedding", provider="openai")` → the same. The settings model
-  is already declared on `AdapterMetadata`
-  (`settings_model=PgvectorSettings`) and `DomainBridge.get_settings()`
-  already builds it (`domains/base.py:65-70`) — the wiring just never
-  reaches the constructor. **Until this is fixed, no component can get
-  the fleet's vector adapter or its embedding adapter through the
-  registry.**
+  `settings` positionally, so `use("vector", provider="pgvector")` and
+  `use("embedding", provider="openai")` both raised
+  `LifecycleError: Swap failed for adapter:...`.
+
+  The repair is a **per-domain settings resolver**, not a special case
+  for two adapters. `LifecycleManager` holds one resolver per domain,
+  and each domain bridge registers its own, so every activation that
+  goes through a bridge threads that domain's configuration into the
+  factory. The lifecycle then inspects the factory's own signature: a
+  factory that declares a `settings` parameter receives it, and a
+  factory that declares none is constructed with no arguments exactly
+  as before. **The mechanism is additive**, which is what lets it apply
+  to every adapter rather than to the two that were broken. A lifecycle
+  with no resolver registered for the domain falls back to the old
+  behaviour rather than guessing.
+
+  **A settings model is imported by path, so it is allowlisted like a
+  factory.** A remote manifest can declare `settings_model`, so
+  `oneiric/core/security.py` grew the import guard the factory import
+  already had, and `resolve_settings_model` returns `None` for a path
+  outside the allowlist — the raw configuration mapping is used instead
+  of a model, and no arbitrary module is imported.
+
+  The invariant: **a provider's settings reach the factory that
+  constructs it, and the handle reports the same settings object the
+  factory received.** A guard test drives the two real adapters through
+  the bridge with their health probes stubbed — no live OpenAI
+  credential, no live Postgres — and adds a generic stub (the
+  mechanism is not a special case), a zero-argument factory (it is
+  additive), a declared `settings_model` (it is honoured), and a
+  declared model outside the allowlist (it is refused).
+
+  **What is still owed: a release.** The repair is merged in oneiric's
+  local `main` (`a86014a`, `7f980f3`), and in no release. `origin/main`
+  and the newest tag, `v0.39.2`, both predate it, and
+  `v0.39.2:oneiric/core/lifecycle.py` carries no `_settings_resolvers`.
+  Mahavishnu resolves `oneiric` 0.39.2 from PyPI rather than from a
+  local checkout (`uv.lock`), so an installed fleet still gets a
+  `LifecycleManager` that calls `factory()` with no arguments, and
+  `use("vector", provider="pgvector")` still raises the `LifecycleError`
+  above. The release and the pin bump are the operator's; until both
+  land, the demonstrable-by above holds against oneiric's own tree and
+  not against the installed dependency.
 
 - [x] ~~**BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
   Bifrost.** `adapters/embedding/openai.py:98-106` passes no
@@ -1160,7 +1199,7 @@ sometimes engages — it is what the running server uses.
   (`:706`) is set only by tests. The bridge's `errors_total` and
   `publish_failures_total` are a permanent no-op.
 
-- [ ] Delete the dead `HNSWIndexConfig` (`core/config.py:989-1032`), the
+- [ ] Delete the dead `HNSWIndexConfig` (`core/config.py:1001-1044`), the
   third pgvector implementation in `core/vector_search.py`, and the
   0-byte `scripts/setup_otel_storage.sh` (referenced by three docs).
 
@@ -1792,7 +1831,7 @@ for the same thing.
 | File | Shared with | Resolution |
 |---|---|---|
 | `mahavishnu/core/embeddings_oneiric.py` | `2026-11-05-config-that-nobody-reads.md` (REQ-DEAD-003), `2026-11-22-fleet-green-baseline-repair.md` | **Resolved here.** REQ-DEAD-003 leaves the file open — "delete the file and its mentions, *or* wire the loader" — and names the wiring condition as fixing the top-level-vs-nested shape mismatch at `embeddings_oneiric.py:96-99`. This plan wires it: it fixes that mismatch, and fixes `load()` replacing rather than merging (`:173`) and its CWD-relative paths (`:168-171`). REQ-DEAD-003's embeddings item is satisfied by this plan. The baseline repair only *reads* the file (`:262`). |
-| `mahavishnu/core/config.py` | `2026-11-01-control-plane-consolidation.md` (Phase 2's `pydantic_ai_enabled`, Phase 3's `AdapterRegistryConfig` removal) | Different targets in the same file. This plan deletes `HNSWIndexConfig` (`core/config.py:989-1032`) and the embeddings config; consolidation touches the eval field, the worker-registry schema and the adapter-registry block. No conflict. |
+| `mahavishnu/core/config.py` | `2026-11-01-control-plane-consolidation.md` (Phase 2's `pydantic_ai_enabled`, Phase 3's `AdapterRegistryConfig` removal) | Different targets in the same file. This plan deletes `HNSWIndexConfig` (`core/config.py:1001-1044`) and the embeddings config; consolidation touches the eval field, the worker-registry schema and the adapter-registry block. No conflict. |
 | `mahavishnu/core/observability.py` | `2026-11-02-worker-tool-output-compaction.md`, `2026-11-22-pytest-otel-integration.md`, `2026-11-07-archived-requirements-registry.md`, `2026-11-28-pydantic-ai-adoption-surface-completion.md` | This plan only *reads* `observability.py:296-299` — the global tracer it names as the reason the mcp-common attributes must go on the middleware's own span. No edit. |
 | `mahavishnu/mcp/server_core.py` | `2026-11-01-control-plane-consolidation.md`, `2026-10-30-task-workflow-backlink.md`, `2026-11-07-mcp-tool-disambiguation.md`, `2026-11-21-fleet-session-start-status-banners.md` | This plan does not edit it. It names `server_core.py:258-262` as the *consumer* whose call the mcp-common telemetry change enriches. |
 | `oneiric/adapters/llm/bifrost.py` | `2026-11-23-oneiric-adapter-naming-convention.md`, `2026-11-28-native-llm-routing-service-implementation.md` | Already resolved by both: the routing plan deletes the module (2026-11-29) and the naming-convention plan records that the `bifrost` entry is dropped rather than renamed. Nothing for this plan to do. |

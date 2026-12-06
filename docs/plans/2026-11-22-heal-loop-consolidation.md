@@ -50,7 +50,7 @@ removed. The heal loop records what it healed.
 
 | Entry point | Reads from | Heals | State |
 |---|---|---|---|
-| `mahavishnu_heal_workflows` (MCP tool, `mcp/server_core.py:1288`) | FAILED workflows from `workflow_state_manager` | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** |
+| `mahavishnu_heal_workflows` (MCP tool, `mcp/server_core.py:1329`) | FAILED workflows from `workflow_state_manager` | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** |
 | `mahavishnu workflows heal` (CLI, `_main_cli.py:204` → `:394`) | PENDING tasks from a **fresh local** `DeadLetterQueue()` | — | **always empty** |
 | `mahavishnu/core/self_heal/` (the protocol package) | — | — | **unwired** |
 

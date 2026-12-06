@@ -50,17 +50,29 @@ to disagree again.
 
 ### 4.1 Two different health stories
 
-`mahavishnu_pool_health` (`mahavishnu/mcp/tools/pool_tools.py:1579-1589`):
+`mahavishnu_pool_health` (`mahavishnu/mcp/tools/pool_tools.py:1666-1698`):
 
 ```python
 @mcp.tool()
 async def mahavishnu_pool_health() -> dict[str, Any]:
-    """Get health status of all pools."""
+    """Get health status of all pools.
+
+    Returns the pool manager's health document unchanged -- its
+    ``status``, ``pools_active`` and ``pools`` keys keep their
+    meaning and their values -- plus a banner-ready ``pool_summary``
+    derived from the same live pool rows.
+    ...
+    """
     try:
-        return await pool_manager.health_check()
+        health = await pool_manager.health_check()
 ```
 
-`pool_manager.health_check()` (`mahavishnu/pools/manager.py:1994-2023`)
+The tool has since grown a `pool_summary` of its own — the banner-ready
+per-pool rollup the session-start banner formats — and the HTTP body
+below has no counterpart for it. The two surfaces have drifted further
+apart, not less.
+
+`pool_manager.health_check()` (`mahavishnu/pools/manager.py:2128-2158`)
 returns:
 
 ```python
@@ -153,7 +165,7 @@ aggregator carries.
 2. Include the resolved state in each entry of `pools_info`, and derive
    `overall_status` from the per-pool states rather than only from the
    `failed`/`unhealthy` string today
-   (`mahavishnu/pools/manager.py:2009-2019`).
+   (`mahavishnu/pools/manager.py:2144-2153`).
 3. Stamp `REQ-POOLHEALTH-002`.
 
 **Exit criteria:** `pool_manager.health_check()` returns a feed state for
@@ -162,7 +174,7 @@ every pool, and a pool whose worker is unreachable reports `degraded` or
 
 #### Integration Contract — `PoolManager.health_check`
 
-- **Triggered from**: `mahavishnu_pool_health` (`mcp/tools/pool_tools.py:1581`),
+- **Triggered from**: `mahavishnu_pool_health` (`mcp/tools/pool_tools.py:1667`),
   `mahavishnu_pool_list` and `mahavishnu_pool_monitor`; and the pool
   health feed that `collect_component_checks` reads.
 - **Returns to / updates**: the `pools` list and the `status` key of the

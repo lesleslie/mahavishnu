@@ -338,7 +338,7 @@ names carry. Verified against the 180 served names in
   not. The row's *mapping* was right, its *spelling* was not — the
   served MCP name is `mcp__mahavishnu__mahavishnu_pool_route_execute`.
 - `mahavishnu_plan_list` **is served** — registered at
-  `mahavishnu/mcp/tools/plan_tools.py:84` and present at
+  `mahavishnu/mcp/tools/plan_tools.py:200` and present at
   `mahavishnu/mcp/tool_versions.py:224`. The row previously read *no
   such tool*, which was false: the tool exists, and the stale reference
   `mcp__mahavishnu__plan_list` drops the same `mahavishnu_` prefix. The
@@ -656,7 +656,7 @@ operator's. `REQ-MCPTD-004` and `REQ-MCPTD-006` are implemented but
    description still comes from `health/__init__.py`.
 
 6. **Reconcile `discover_tools`.** Mahavishnu's own `discover_tools`
-   (`mahavishnu/mcp/server_core.py:1611`, params `capability` + `query`)
+   (`mahavishnu/mcp/server_core.py:1656`, params `capability` + `query`)
    differs from mcp-common's baseline `discover_tools` (param `query`).
 
    > **Superseded 2026-11-28.** The original instruction — "keep
