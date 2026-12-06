@@ -89,8 +89,7 @@ requirements:
 > loader's debug trace no longer appears on stderr at all.
 >
 > **Diagnostics name a class, never the server's text.** A probe reports
-> `ok`, `http <status>`, `timeout`, `refused`, `malformed body`, `cut off
-> by the deadline`, or `unrecognised status`. The server's own error text
+> `ok`, `http <status>`, `timeout`, `refused`, `malformed body`, `cut off by the deadline`, or `unrecognised status`. The server's own error text
 > is read to classify the failure and then discarded, so no
 > server-supplied string reaches stderr.
 >
