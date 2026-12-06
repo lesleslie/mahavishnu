@@ -17,11 +17,11 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 137
+- Corpus documents: 138
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the score is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 92 (closed status: 83, kind out of scope: 6, role out of scope: 3)
 - Needs evidence: 0
-- Ranked plans: 45
+- Ranked plans: 46
 - Bundles: 3
 
 ## How to read this index
@@ -87,9 +87,10 @@ The **Bundles** table has a Confidence column too, and it means something else: 
 | 40 | [Pytest runs emit OpenTelemetry spans into the Bodai substrate](2026-11-22-pytest-otel-integration.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 41 | [Contract requirement linkage — every phase says what it delivers](2026-11-29-contract-requirement-linkage.md) | draft | single-repo implementation | local worker + repo checkout | bundle-e73c7baf5511 | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | bundle:bundle-e73c7baf5511, priority:low |
 | 42 | [Readability and Technical Depth Metric Re-specification](2026-12-05-readability-and-depth-metric-respecification.md) | draft | single-repo implementation | local worker + repo checkout | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 43 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 44 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 45 | [Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good](2026-11-20-fleet-memory-retrieval-quality.md) | draft | single-repo implementation | local worker + repo checkout | bundle-e73c7baf5511 | 0.455 | 0.250 (rule — 2 pending blockers) | [dependency-respecting] blocked by 2 pending plans: Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended, Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline — it cannot start until they ship; Priority: low | blocked_by:[Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline](2026-11-22-fleet-green-baseline-repair.md), blocked_by:[Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended](2026-11-19-fleet-standardisation.md), blocker:pending:docs/plans/2026-11-19-fleet-standardisation.md, blocker:pending:docs/plans/2026-11-22-fleet-green-baseline-repair.md, bundle:bundle-e73c7baf5511, priority:low |
+| 43 | [Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs](2026-12-06-pydantic-ai-component-adoption.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | blocker:missing:docs/decisions/2026-12-06-pydantic-ai-posture.md, priority:low |
+| 44 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 45 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 46 | [Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good](2026-11-20-fleet-memory-retrieval-quality.md) | draft | single-repo implementation | local worker + repo checkout | bundle-e73c7baf5511 | 0.455 | 0.250 (rule — 2 pending blockers) | [dependency-respecting] blocked by 2 pending plans: Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended, Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline — it cannot start until they ship; Priority: low | blocked_by:[Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline](2026-11-22-fleet-green-baseline-repair.md), blocked_by:[Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended](2026-11-19-fleet-standardisation.md), blocker:pending:docs/plans/2026-11-19-fleet-standardisation.md, blocker:pending:docs/plans/2026-11-22-fleet-green-baseline-repair.md, bundle:bundle-e73c7baf5511, priority:low |
 
 ## Bundles
 

@@ -139,6 +139,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | `draft` | `canonical` | `decision` | `pydantic-ai-adoption` | 2026-12-06-pydantic-ai-posture.md |
 | [`docs/decisions/2026-12-04-verified-identity-channel.md`](../../docs/decisions/2026-12-04-verified-identity-channel.md) | 2026-12-04 | `active` | `canonical` | `decision` | `mcp-auth-identity` | The MCP Identity Channel Must Be Verified, Not Claimed |
 | [`docs/decisions/2026-11-30-cross-harness-alias-scope.md`](../../docs/decisions/2026-11-30-cross-harness-alias-scope.md) | 2026-11-30 | `active` | `canonical` | `decision` | `cross-harness-alias-scope` | Cross-Harness Alias Scope |
 | [`docs/decisions/2026-11-29-execution-index-gate-enforcement.md`](../../docs/decisions/2026-11-29-execution-index-gate-enforcement.md) | 2026-11-29 | `active` | `canonical` | `decision` | `merge-gate` | Execution Index Gate Enforcement |
@@ -321,6 +322,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `draft` | `implementation` |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-06 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `active` | `implementation` |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
@@ -514,12 +516,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (86 entries)
+### `decision` (87 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | 2026-12-06-pydantic-ai-posture.md |
 | [`docs/decisions/2026-12-04-verified-identity-channel.md`](../../docs/decisions/2026-12-04-verified-identity-channel.md) | 2026-12-04 | The MCP Identity Channel Must Be Verified, Not Claimed |
 | [`docs/decisions/2026-11-30-cross-harness-alias-scope.md`](../../docs/decisions/2026-11-30-cross-harness-alias-scope.md) | 2026-11-30 | Cross-Harness Alias Scope |
 | [`docs/decisions/2026-11-29-execution-index-gate-enforcement.md`](../../docs/decisions/2026-11-29-execution-index-gate-enforcement.md) | 2026-11-29 | Execution Index Gate Enforcement |
@@ -607,7 +610,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (166 entries)
+### `plan` (167 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -619,10 +622,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 78 | 4 | 2 | 30 | **118** |
-| `implementation` | 7 | 23 | 7 | 6 | 37 | **80** |
+| `canonical` | 5 | 78 | 4 | 2 | 30 | **119** |
+| `implementation` | 8 | 23 | 7 | 6 | 37 | **81** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **101** | **12** | **8** | **129** | **261** |
+| **Total** | **13** | **101** | **12** | **8** | **129** | **263** |
