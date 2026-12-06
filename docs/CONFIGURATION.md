@@ -508,6 +508,44 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 
 Each dependency has `host: str` (`localhost`), `port: int` (`8080`), `required: bool` (`True`), `timeout_seconds: int` (`30`), and `use_tls: bool` (`False`). The committed YAML registers Session-Buddy, Akosha, Crackerjack, and Crow MCP with their service-specific ports and required flags. (the standalone MCP server was retired 2026-09-20; its role is now handled by Oneiric.)
 
+### `services.*` — fleet health endpoints
+
+**`services`**:
+
+- `endpoints` — `dict[str, ServiceEndpointConfig]`, default the five fleet components; the health endpoints the ecosystem status report probes.
+
+Each endpoint has `url: str` (the component's **base url**), `required: bool` (`False`), and `timeout_s: float` (`5.0`).
+
+The urls are **base urls, not MCP urls**. The status report appends `/health`
+to each of them and GETs it, so `http://localhost:8678` is right and
+`http://localhost:8678/mcp` would probe `/mcp/health` and 404 — a component
+that is up would be reported as unhealthy. The `pools.*` block's
+`session_buddy_url` and `akosha_url` are MCP urls and cannot be used here.
+
+```yaml
+services:
+  endpoints:
+    session-buddy:
+      url: "http://localhost:8678"
+      required: true
+      timeout_s: 5
+```
+
+The public YAML key is `services`, but Oneiric declares that key for its own
+registry schema, so it never reaches the settings model through the ordinary
+path. The Python model uses the non-colliding internal field `fleet_services`
+(`MahavishnuSettings.fleet_services`), and the loader copies Oneiric's
+`services` layer extras onto it — the explicit alias mapping. A component that
+is not configured does not appear in the report; a component that is
+configured but does not answer is reported as unreachable, with the reason.
+
+Env-var override format: `MAHAVISHNU_SERVICES__ENDPOINTS__<NAME>__URL`
+(double-underscore prefix per Oneiric's `SettingsConfigDict(env_prefix="MAHAVISHNU_", env_nested_delimiter="__")`).
+The `MAHAVISHNU_FLEET_SERVICES__…` spelling works too — the loader folds it
+into the same shape — but `SERVICES` is the spelling to write: it is the
+public key, and it is what the documented precedence (defaults → YAML → env
+vars) is defined against.
+
 ### `persistence.*`, `verification.*`, `caller_quota.*`, and `feature_flags.*`
 
 These are storage- and workflow-control YAML compatibility blocks. The values below are the committed YAML defaults; `MahavishnuSettings` currently permits extra YAML keys for them.

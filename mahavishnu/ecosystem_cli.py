@@ -374,9 +374,12 @@ def _do_list_ports(type_filter: str | None, status: str | None) -> None:
 
 async def _generate_status_report() -> EcosystemStatusReport:
     """Async helper: generate the ecosystem status report."""
-    from mahavishnu.core.ecosystem_status import EcosystemStatusService
+    from mahavishnu.core.ecosystem_status import (
+        EcosystemStatusService,
+        build_service_configs,
+    )
 
-    service = EcosystemStatusService()
+    service = EcosystemStatusService(service_configs=build_service_configs())
     return await service.generate_report()
 
 

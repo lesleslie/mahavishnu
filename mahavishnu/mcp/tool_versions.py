@@ -141,7 +141,7 @@ TOOL_VERSIONS: dict[str, str] = {
     # Documentation indexing
     "mahavishnu_index_documentation": "1.0.0",
     # Ecosystem status tools (ecosystem_tools.py) -- Control Plane Phase 3
-    "mahavishnu_ecosystem_status": "1.0.0",
+    "mahavishnu_ecosystem_status": "1.1.0",
     "mahavishnu_ecosystem_capabilities": "1.0.0",
     "mahavishnu_ecosystem_routing_readiness": "1.0.0",
     # Workflow outcome tools (workflow_tools.py)

@@ -174,11 +174,19 @@ def _patch_report(
 async def test_get_report_returns_none_when_settings_instantiation_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When ``MahavishnuSettings()`` raises, ``_get_report`` returns ``None``."""
-    from mahavishnu.core import config as core_config
+    """When the service configs cannot be built, ``_get_report`` returns ``None``.
+
+    The TUI reads the shared builder now, so the settings are loaded
+    there rather than in the handler. The contract is the same: a
+    configuration that cannot be read leaves the dashboard without a
+    report instead of raising out of the refresh.
+    """
+    from mahavishnu.core import ecosystem_status as core_ecosystem
 
     monkeypatch.setattr(
-        core_config, "MahavishnuSettings", MagicMock(side_effect=Exception("boom"))
+        core_ecosystem,
+        "build_service_configs",
+        MagicMock(side_effect=Exception("boom")),
     )
 
     from mahavishnu.tui.app import _get_report
@@ -190,16 +198,16 @@ async def test_get_report_returns_none_when_settings_instantiation_fails(
 async def test_get_report_builds_service_configs_from_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Both session_buddy_url AND akosha_url get pushed into service_configs."""
-    from mahavishnu.core import config as core_config
+    """The service configs come from the shared builder, and only from it.
+
+    The TUI used to hand-build a partial dict from ``session_buddy_url``
+    and ``akosha_url`` — two attributes the settings model never had.
+    Every call site now reads the same ``services:`` config block
+    through ``build_service_configs``.
+    """
     from mahavishnu.core import context as core_context
     from mahavishnu.core import ecosystem_status as core_ecosystem
 
-    settings = MagicMock()
-    settings.session_buddy_url = "http://sb.example/mcp"
-    settings.akosha_url = "http://ak.example/mcp"
-    settings.oneiric_mcp = None
-    monkeypatch.setattr(core_config, "MahavishnuSettings", lambda: settings)
     monkeypatch.setattr(core_context, "get_app_from_context", lambda: None)
 
     captured: dict[str, Any] = {}
@@ -213,6 +221,14 @@ async def test_get_report_builds_service_configs_from_settings(
         return inst
 
     monkeypatch.setattr(core_ecosystem, "EcosystemStatusService", _fake_service)
+    monkeypatch.setattr(
+        core_ecosystem,
+        "build_service_configs",
+        lambda: {
+            "session-buddy": {"url": "http://sb.example", "required": True},
+            "akosha": {"url": "http://ak.example", "required": False},
+        },
+    )
 
     from mahavishnu.tui.app import _get_report
 
@@ -222,24 +238,57 @@ async def test_get_report_builds_service_configs_from_settings(
     cfg = captured["service_configs"]
     assert cfg is not None
     assert "session-buddy" in cfg and "akosha" in cfg
-    assert cfg["session-buddy"]["url"] == "http://sb.example/mcp"
-    assert cfg["akosha"]["url"] == "http://ak.example/mcp"
+    assert cfg["session-buddy"]["url"] == "http://sb.example"
+    assert cfg["akosha"]["url"] == "http://ak.example"
 
 
 @pytest.mark.unit
-async def test_get_report_picks_up_oneiric_mcp_for_mcp(
+async def test_get_report_does_not_depend_on_missing_settings_attributes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``oneiric_mcp.url`` populates the mcp service config."""
-    from mahavishnu.core import config as core_config
+    """The report is built, not swallowed by a missing attribute.
+
+    ``settings.session_buddy_url`` and ``settings.akosha_url`` never
+    existed on the settings model; the ``AttributeError`` was caught by
+    the handler's broad catch and the TUI showed "unknown" for every
+    component. The configs come from the shared builder now, so the
+    report survives.
+    """
     from mahavishnu.core import context as core_context
     from mahavishnu.core import ecosystem_status as core_ecosystem
 
-    settings = MagicMock()
-    settings.session_buddy_url = None
-    settings.akosha_url = None
-    settings.oneiric_mcp = MagicMock(url="http://mcp.example/mcp", base_url=None)
-    monkeypatch.setattr(core_config, "MahavishnuSettings", lambda: settings)
+    monkeypatch.setattr(core_context, "get_app_from_context", lambda: None)
+    sentinel = MagicMock()
+
+    class _Service:
+        def __init__(self, **kwargs: Any) -> None:
+            self.kwargs = kwargs
+
+        async def generate_report(self) -> Any:
+            return sentinel
+
+    monkeypatch.setattr(core_ecosystem, "EcosystemStatusService", _Service)
+    monkeypatch.setattr(
+        core_ecosystem,
+        "build_service_configs",
+        lambda: {"fleet": {"url": "http://fleet.example", "required": False}},
+    )
+
+    from mahavishnu.tui.app import _get_report
+
+    result = await _get_report()
+
+    assert result is sentinel
+
+
+@pytest.mark.unit
+async def test_get_report_passes_a_configured_mcp_service_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A component named ``mcp`` reaches the report through the config."""
+    from mahavishnu.core import context as core_context
+    from mahavishnu.core import ecosystem_status as core_ecosystem
+
     monkeypatch.setattr(core_context, "get_app_from_context", lambda: None)
 
     captured: dict[str, Any] = {}
@@ -251,6 +300,11 @@ async def test_get_report_picks_up_oneiric_mcp_for_mcp(
         return inst
 
     monkeypatch.setattr(core_ecosystem, "EcosystemStatusService", _fake_service)
+    monkeypatch.setattr(
+        core_ecosystem,
+        "build_service_configs",
+        lambda: {"mcp": {"url": "http://mcp.example", "required": False}},
+    )
 
     from mahavishnu.tui.app import _get_report
 
@@ -259,19 +313,18 @@ async def test_get_report_picks_up_oneiric_mcp_for_mcp(
 
 
 @pytest.mark.unit
-async def test_get_report_falls_back_to_oneiric_mcp_base_url(
+async def test_get_report_does_not_add_an_mcp_service_of_its_own(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``oneiric_mcp.base_url`` is used when ``.url`` is missing."""
-    from mahavishnu.core import config as core_config
+    """The ``services:`` block is the only source of service configs.
+
+    The TUI used to read ``oneiric_mcp.url``/``base_url`` and add an
+    ``mcp`` entry by hand. It reads the shared builder now, so a
+    component that is not configured does not appear.
+    """
     from mahavishnu.core import context as core_context
     from mahavishnu.core import ecosystem_status as core_ecosystem
 
-    settings = MagicMock()
-    settings.session_buddy_url = None
-    settings.akosha_url = None
-    settings.oneiric_mcp = MagicMock(url=None, base_url="http://mcp.example/mcp")
-    monkeypatch.setattr(core_config, "MahavishnuSettings", lambda: settings)
     monkeypatch.setattr(core_context, "get_app_from_context", lambda: None)
 
     captured: dict[str, Any] = {}
@@ -283,11 +336,16 @@ async def test_get_report_falls_back_to_oneiric_mcp_base_url(
         return inst
 
     monkeypatch.setattr(core_ecosystem, "EcosystemStatusService", _fake_service)
+    monkeypatch.setattr(
+        core_ecosystem,
+        "build_service_configs",
+        lambda: {"session-buddy": {"url": "http://sb.example", "required": True}},
+    )
 
     from mahavishnu.tui.app import _get_report
 
     await _get_report()
-    assert "mcp" in (captured["service_configs"] or {})
+    assert "mcp" not in (captured["service_configs"] or {})
 
 
 @pytest.mark.unit

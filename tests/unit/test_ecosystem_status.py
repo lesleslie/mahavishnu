@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 
@@ -385,6 +386,11 @@ class TestEcosystemStatusServiceCollectionBranches:
         )
 
         class FakeResponse:
+            # A real response carries the HTTP status code; a response
+            # without one is not evidence of health, so the fake has to
+            # carry it for the probe to read the body as healthy.
+            status_code = 200
+
             def json(self):
                 return {"status": "healthy", "latency_ms": 42}
 
@@ -755,7 +761,7 @@ async def test_collect_capabilities_with_adapter():
     from mahavishnu.core.ecosystem_status import CanonicalStatus, EcosystemStatusService
 
     class FakeAdapter:
-        capabilities = ["rag", "vector_search"]
+        capabilities: ClassVar[list[str]] = ["rag", "vector_search"]
 
         async def get_health(self):
             return {"status": "healthy"}

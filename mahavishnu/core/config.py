@@ -23,7 +23,15 @@ from oneiric.adapters.observability.settings import (
     OTelStorageSettings as _OneiricOTelStorageSettings,
 )
 from oneiric.core.substrate_settings import SubstrateSettings
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..terminal.config import TerminalSettings
@@ -3036,6 +3044,151 @@ class TaskOrphanSweeperSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# ============================================================================
+# Fleet health endpoints (public YAML key: ``services``)
+# ============================================================================
+#
+# The public YAML key is ``services:``, which Oneiric already declares for
+# its own registry schema. The block therefore never reaches
+# ``MahavishnuSettings`` through the ordinary extras path; ``get_settings``
+# copies Oneiric's ``services`` layer extras onto the internal field below
+# (the explicit alias mapping the plan's risk table calls for).
+
+
+class ServiceEndpointConfig(BaseModel):
+    """One fleet component's health endpoint.
+
+    ``url`` is the component's BASE url (``http://localhost:8678``), not its
+    MCP url (``http://localhost:8678/mcp``): the ecosystem status report
+    appends ``/health`` and GETs it, so an MCP url would probe
+    ``/mcp/health`` and 404.
+    """
+
+    url: str = Field(
+        default="",
+        description="Base url of the component's HTTP server (no /mcp, no /health).",
+    )
+    required: bool = Field(
+        default=False,
+        description="A required component that cannot be reached degrades the fleet.",
+    )
+    timeout_s: float = Field(
+        default=5.0,
+        gt=0,
+        description="Seconds the health probe may take before it is a timeout.",
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class FleetServicesConfig(BaseModel):
+    """Health endpoints for the fleet components this process reports on."""
+
+    endpoints: dict[str, ServiceEndpointConfig] = Field(
+        default_factory=dict,
+        description="Fleet component name -> the endpoint its health is read from.",
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_unusable_endpoints(cls, data: Any) -> Any:
+        """Repair the shape the env overlay produces, and drop what it cannot.
+
+        Two jobs, one place:
+
+        - The env overlay splits an env var's leaf only once, so
+          ``MAHAVISHNU_FLEET_SERVICES__ENDPOINTS__probe__URL`` arrives
+          as ``{"endpoints__probe__url": "http://..."}``. The strict
+          model rejects that shape, and the rejection escapes the
+          loader, so the leaf is folded into ``endpoints.<name>.<field>``
+          here. Both spellings then configure the same endpoint.
+        - An operator typo must not take the whole settings load down
+          with it: the loader falls back to an env-only configuration
+          when a sub-config raises, which would silently drop every
+          other YAML value as well. Unknown keys are dropped, and an
+          endpoint that still does not validate is skipped with a
+          warning.
+
+        An endpoint without a url is kept in the settings, but the
+        builder leaves it out of the report: a component with no
+        endpoint is not a component whose health can be read.
+        """
+        if not isinstance(data, dict):
+            return data
+        endpoints = data.get("endpoints")
+        endpoint_map: dict[str, Any] = (
+            dict(endpoints) if isinstance(endpoints, dict) else {}
+        )
+        for key, value in data.items():
+            if key == "endpoints":
+                continue
+            parts = key.lower().split("__")
+            if len(parts) == 3 and parts[0] == "endpoints":
+                endpoint = endpoint_map.setdefault(parts[1], {})
+                if isinstance(endpoint, dict):
+                    endpoint[parts[2]] = value
+                continue
+            logger.warning("fleet_services: ignoring unknown key %r", key)
+        usable: dict[str, Any] = {}
+        for name, raw in endpoint_map.items():
+            if isinstance(raw, ServiceEndpointConfig):
+                usable[name] = raw
+                continue
+            if not isinstance(raw, dict):
+                logger.warning("fleet_services: endpoint %r is not a mapping", name)
+                continue
+            cleaned = _filter_subconfig_keys(raw, ServiceEndpointConfig)
+            try:
+                usable[name] = ServiceEndpointConfig.model_validate(cleaned)
+            except ValidationError:
+                logger.warning("fleet_services: endpoint %r is invalid", name)
+        return {"endpoints": usable}
+
+
+#: The fleet's health endpoints as BASE urls. Mirrors the ``services:``
+#: block in ``settings/mahavishnu.yaml``; the drift guard in
+#: ``tests/unit/test_ecosystem_status_services.py`` keeps the two in step.
+DEFAULT_FLEET_SERVICES: dict[str, dict[str, Any]] = {
+    "mahavishnu": {
+        "url": "http://localhost:8680",
+        "required": False,
+        "timeout_s": 5.0,
+    },
+    "session-buddy": {
+        "url": "http://localhost:8678",
+        "required": True,
+        "timeout_s": 5.0,
+    },
+    "akosha": {
+        "url": "http://localhost:8682",
+        "required": False,
+        "timeout_s": 5.0,
+    },
+    "crackerjack": {
+        "url": "http://localhost:8676",
+        "required": False,
+        "timeout_s": 5.0,
+    },
+    "oneiric": {
+        "url": "http://localhost:8681",
+        "required": False,
+        "timeout_s": 5.0,
+    },
+}
+
+
+def default_fleet_services() -> FleetServicesConfig:
+    """Build the default fleet endpoints (fresh instances on every call)."""
+    return FleetServicesConfig(
+        endpoints={
+            name: ServiceEndpointConfig(**endpoint)
+            for name, endpoint in DEFAULT_FLEET_SERVICES.items()
+        }
+    )
+
+
 class MahavishnuSettings(BaseSettings):
     """Mahavishnu configuration extending MCPServerSettings.
 
@@ -3525,6 +3678,16 @@ class MahavishnuSettings(BaseSettings):
         description="Health check and dependency waiting configuration",
     )
 
+    # Fleet health endpoints. The public YAML key is ``services``; the
+    # internal field carries a different name because Oneiric declares
+    # ``services`` for its own registry schema. The alias makes both
+    # spellings populate this one field.
+    fleet_services: FleetServicesConfig = Field(
+        default_factory=default_fleet_services,
+        validation_alias=AliasChoices("services", "fleet_services"),
+        description="Health endpoints of the fleet components the status report probes",
+    )
+
     # Integration feature flags
     integrations: IntegrationConfig = Field(
         default_factory=IntegrationConfig,
@@ -3720,6 +3883,25 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
                 ):
                     merged[k] = v
 
+            # 2026-12-05: the public ``services:`` YAML block (the fleet's
+            # health endpoints) lands in Oneiric's own ``services`` layer,
+            # because Oneiric declares that field for its registry schema.
+            # It is therefore invisible to the extras path above and to
+            # the shared-declared path (which skips every field Oneiric
+            # declares). Copy the operator's part of that layer - its
+            # extras - onto Mahavishnu's own internal field. This is the
+            # explicit alias mapping the plan's risk table asks for: the
+            # public key stays ``services``, the internal field is
+            # ``fleet_services``.
+            service_extras = (
+                getattr(
+                    getattr(oneiric_obj, "services", None), "__pydantic_extra__", None
+                )
+                or {}
+            )
+            if service_extras:
+                merged["fleet_services"] = dict(service_extras)
+
             # Per-subconfig key filter: drop keys not declared on the
             # target Pydantic model. The outer `k in MahavishnuSettings
             # .model_fields` filter only checks the top-level field is
@@ -3906,6 +4088,7 @@ load_settings = get_settings
 # ============================================================================
 
 __all__ = [
+    "DEFAULT_FLEET_SERVICES",
     "AdapterConfig",
     "AdapterRegistryConfig",
     "AgnoAdapterConfig",
@@ -3919,6 +4102,7 @@ __all__ = [
     "DLQConfig",
     "DependencyConfig",
     "FallbackStrategy",
+    "FleetServicesConfig",
     "GoalParsingConfig",
     "GoalTeamsConfig",
     "GoalTeamsFeatureFlags",
@@ -3943,11 +4127,13 @@ __all__ = [
     "PrefectConfig",
     "QualityControlConfig",
     "ResilienceConfig",
+    "ServiceEndpointConfig",
     "SessionBuddyPollingConfig",
     "SessionConfig",
     "SubscriptionAuthConfig",
     "WebhookIntakeSettings",
     "WorkerConfig",
+    "default_fleet_services",
     "get_settings",
     "reset_settings",
     "set_settings",

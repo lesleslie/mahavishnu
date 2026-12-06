@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from mahavishnu.core.ecosystem_status import DEFAULT_SECTION_TIMEOUT_MS
+
 if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
 
@@ -43,7 +45,7 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def mahavishnu_ecosystem_status(
         sections: list[str] | None = None,
-        timeout_per_section_ms: int = 5000,
+        timeout_per_section_ms: int = DEFAULT_SECTION_TIMEOUT_MS,
     ) -> dict[str, Any]:
         """Get canonical ecosystem health status across all services and adapters.
 
@@ -60,14 +62,32 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
                       canonical ``available_sections`` list, so the caller
                       can correct itself.
             timeout_per_section_ms: Per-section collection timeout in
-                                    milliseconds.
+                                    milliseconds. A section that overruns
+                                    becomes an error entry rather than a
+                                    hang. The default (15 s) exceeds the
+                                    slowest configured probe (5 s), so the
+                                    services map is still returned whole.
+                                    A caller that passes a smaller budget
+                                    gets a smaller one: each probe is
+                                    then capped at the budget less a
+                                    margin, and the configured per-endpoint
+                                    ``timeout_s`` is honoured only when
+                                    the budget allows it. A component
+                                    that does not fit the budget is
+                                    reported as a timeout -- with an
+                                    error that says the budget ran out,
+                                    not that the component was slow.
         """
         from mahavishnu.core.context import get_app_from_context
-        from mahavishnu.core.ecosystem_status import EcosystemStatusService
+        from mahavishnu.core.ecosystem_status import (
+            EcosystemStatusService,
+            build_service_configs,
+        )
 
         app = get_app_from_context()
         service = EcosystemStatusService(
             section_timeout_ms=timeout_per_section_ms,
+            service_configs=build_service_configs(),
             recovery_provider=app
             if app and hasattr(app, "get_recovery_summary")
             else None,
@@ -111,13 +131,17 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
                         case-insensitive).
         """
         from mahavishnu.core.context import get_app_from_context
-        from mahavishnu.core.ecosystem_status import EcosystemStatusService
+        from mahavishnu.core.ecosystem_status import (
+            EcosystemStatusService,
+            build_service_configs,
+        )
 
         app = get_app_from_context()
         service = EcosystemStatusService(
+            service_configs=build_service_configs(),
             recovery_provider=app
             if app and hasattr(app, "get_recovery_summary")
-            else None
+            else None,
         )
         report = await service.generate_report()
         caps = report.capabilities
@@ -142,13 +166,17 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
                         (e.g. AI_TASK, CODE_GENERATION).
         """
         from mahavishnu.core.context import get_app_from_context
-        from mahavishnu.core.ecosystem_status import EcosystemStatusService
+        from mahavishnu.core.ecosystem_status import (
+            EcosystemStatusService,
+            build_service_configs,
+        )
 
         app = get_app_from_context()
         service = EcosystemStatusService(
+            service_configs=build_service_configs(),
             recovery_provider=app
             if app and hasattr(app, "get_recovery_summary")
-            else None
+            else None,
         )
         report = await service.generate_report()
 

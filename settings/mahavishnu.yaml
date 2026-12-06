@@ -559,6 +559,38 @@ health:
       timeout_seconds: 10
       use_tls: false
 
+# Fleet health endpoints read by the ecosystem status report
+# (`mahavishnu_ecosystem_status`). These are BASE urls: the report
+# appends `/health` to each of them and GETs it. An MCP url
+# (`http://localhost:8678/mcp`) would probe `/mcp/health` and 404, which
+# reads as "unhealthy" for a component that is up.
+#
+# Public YAML key: `services`. The Python model uses a non-colliding
+# internal field (`fleet_services`) — Oneiric declares `services` for its
+# own registry schema — and the loader maps this block onto it.
+services:
+  endpoints:
+    mahavishnu:
+      url: "http://localhost:8680"
+      required: false  # This process; its own health is reported, not gated on
+      timeout_s: 5
+    session-buddy:
+      url: "http://localhost:8678"
+      required: true  # The memory backbone; the fleet is degraded without it
+      timeout_s: 5
+    akosha:
+      url: "http://localhost:8682"
+      required: false  # Optional intelligence layer
+      timeout_s: 5
+    crackerjack:
+      url: "http://localhost:8676"
+      required: false  # Optional quality layer
+      timeout_s: 5
+    oneiric:
+      url: "http://localhost:8681"
+      required: false  # Optional foundation layer
+      timeout_s: 5
+
 # Ultracode Phase 1 — adversarial diverse-refuter verification gate.
 # See: docs/plans/2026-07-11-ultracode-integration-wiring.md §Phase 1
 # Persists verdict records to MCP under `verification/{proposal_id}/`.

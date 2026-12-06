@@ -70,35 +70,15 @@ _COCKPIT_FILES = (
 
 async def _get_report() -> EcosystemStatusReport | None:
     try:
-        from mahavishnu.core.config import MahavishnuSettings
         from mahavishnu.core.context import get_app_from_context
-        from mahavishnu.core.ecosystem_status import EcosystemStatusService
+        from mahavishnu.core.ecosystem_status import (
+            EcosystemStatusService,
+            build_service_configs,
+        )
 
-        settings = MahavishnuSettings()
-        service_configs: dict[str, dict[str, Any]] = {}
-        for name, url in {
-            "session-buddy": settings.session_buddy_url,  # ty: ignore[missing-attribute]
-            "akosha": settings.akosha_url,  # ty: ignore[missing-attribute]
-        }.items():
-            if url:
-                service_configs[name] = {"url": url, "required": False, "timeout_s": 3}
-
-        try:
-            oneiric = getattr(settings, "oneiric_mcp", None)
-            if oneiric:
-                mcp_url = getattr(oneiric, "url", None) or getattr(
-                    oneiric, "base_url", None
-                )
-                if mcp_url:
-                    service_configs["mcp"] = {
-                        "url": mcp_url,
-                        "required": False,
-                        "timeout_s": 3,
-                    }
-        except (
-            Exception  # noqa: BLE001
-        ) as e:  # TUI handler — broad catch is the documented contract
-            _tui_log.debug("Service config skipped: %s", e)
+        # The same source every other call site reads: the ``services:``
+        # config block, whose urls are the fleet's BASE urls.
+        service_configs = build_service_configs()
 
         app = get_app_from_context()
         return await EcosystemStatusService(

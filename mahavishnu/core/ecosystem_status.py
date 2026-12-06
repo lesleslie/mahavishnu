@@ -7,11 +7,17 @@ import collections
 from datetime import UTC, datetime
 from enum import StrEnum
 import logging
+import socket
 import time
-from typing import Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 import uuid
 
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
+    from mahavishnu.core.config import MahavishnuSettings
 
 logger = logging.getLogger(__name__)
 
@@ -315,6 +321,19 @@ class SectionError(BaseModel):
     original_exception: str | None = None
 
 
+class SectionCutOffError(Exception):
+    """A section was cut off by its deadline, with what it had found.
+
+    The partial result travels with the exception: a section that ran
+    out of time still has the components that did report, and losing
+    them would be worse than reporting them late.
+    """
+
+    def __init__(self, message: str, partial: Any = None) -> None:
+        super().__init__(message)
+        self.partial = partial
+
+
 class ServiceStatus(BaseModel):
     """Health status for a single ecosystem dependency."""
 
@@ -327,6 +346,8 @@ class ServiceStatus(BaseModel):
     required: bool = False
     degradation_mode: str | None = None
     latency_ms: float | None = None
+    version: str | None = None
+    reachable: bool = True
     error: str | None = None
 
 
@@ -416,6 +437,41 @@ class EcosystemStatusReport(BaseModel):
     errors: list[SectionError] = Field(default_factory=list)
 
 
+def build_service_configs(
+    settings: MahavishnuSettings | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Build the ``service_configs`` mapping from the configured fleet.
+
+    One source of truth for every :class:`EcosystemStatusService` call
+    site: the ``services:`` block in ``settings/mahavishnu.yaml`` holds
+    the fleet's BASE urls, and the status report appends ``/health`` to
+    each of them. An endpoint that carries no url is left out — a
+    component that was never configured must not appear in the report.
+
+    # req: REQ-FLEETHOOK-003
+    """
+    from mahavishnu.core.config import get_settings
+
+    resolved = settings if settings is not None else get_settings()
+    configs: dict[str, dict[str, Any]] = {}
+    for name, endpoint in resolved.fleet_services.endpoints.items():
+        if not endpoint.url:
+            continue
+        configs[name] = {
+            "url": endpoint.url,
+            "required": endpoint.required,
+            "timeout_s": endpoint.timeout_s,
+        }
+    return configs
+
+
+#: The default budget for one report section, in milliseconds.
+#: It must exceed the slowest configured probe -- the fleet's endpoints
+#: allow 5 s each -- or the section is cut off before it can report
+#: what it found.
+DEFAULT_SECTION_TIMEOUT_MS = 15000
+
+
 class EcosystemStatusService:
     """Read-only aggregator for ecosystem status.
 
@@ -429,7 +485,7 @@ class EcosystemStatusService:
 
     def __init__(
         self,
-        section_timeout_ms: int = 5000,
+        section_timeout_ms: int = DEFAULT_SECTION_TIMEOUT_MS,
         staleness_threshold_seconds: float = 300.0,
         adapters: dict[str, Any] | None = None,
         alert_provider: AlertProvider | None = None,
@@ -456,14 +512,17 @@ class EcosystemStatusService:
         start = time.monotonic()
         generated_at = datetime.now(UTC)
 
-        # Collect sections concurrently
+        # Collect sections concurrently, each within its own budget. The
+        # services section bounds itself: it publishes each probe's
+        # result as it completes, so its deadline can cut the wait
+        # without cutting the map.
         section_results = await asyncio.gather(
             self._collect_services(),
-            self._collect_adapters(),
-            self._collect_workflows(),
-            self._collect_recovery(),
-            self._collect_alerts(),
-            self._collect_capabilities(),
+            self._within_budget(self._collect_adapters()),
+            self._within_budget(self._collect_workflows()),
+            self._within_budget(self._collect_recovery()),
+            self._within_budget(self._collect_alerts()),
+            self._within_budget(self._collect_capabilities()),
             return_exceptions=True,
         )
 
@@ -492,6 +551,11 @@ class EcosystemStatusService:
                         original_exception=type(result).__name__,
                     )
                 )
+                partial = getattr(result, "partial", None)
+                if name == "services" and isinstance(partial, dict):
+                    # The section was cut off, but it had already
+                    # published the components that did report.
+                    services = cast("dict[str, ServiceStatus]", partial)
             elif name == "services":
                 services = cast("dict[str, ServiceStatus]", result)
             elif name == "adapters":
@@ -506,12 +570,7 @@ class EcosystemStatusService:
                 capabilities = cast("dict[str, CapabilityStatus]", result)
 
         # Compute overall status
-        all_statuses = list(services.values()) if services else []
-        overall = (
-            aggregate_statuses([s.status for s in all_statuses])
-            if all_statuses
-            else CanonicalStatus.UNKNOWN
-        )
+        overall = self._overall_service_status(services)
 
         # Apply staleness detection
         services = cast("dict[str, ServiceStatus]", self._detect_staleness(services))
@@ -537,43 +596,292 @@ class EcosystemStatusService:
             errors=errors,
         )
 
+    async def _within_budget(self, section: Awaitable[Any]) -> Any:
+        """Bound one section by the section budget.
+
+        A section that overruns becomes an error entry, not a hang: the
+        report says which section did not answer instead of waiting for
+        it forever.
+        """
+        try:
+            return await asyncio.wait_for(section, self.section_timeout_ms / 1000)
+        except TimeoutError:
+            raise TimeoutError(
+                f"section exceeded its {self.section_timeout_ms}ms budget"
+            ) from None
+
+    def _probe_limits(self, configured_s: float) -> tuple[float, bool]:
+        """The effective probe timeout, and whether the budget clamped it.
+
+        The configured timeout is honoured whenever the budget allows
+        it: only a margin is reserved, so a component that answers
+        inside its own timeout is never reported as unreachable because
+        the budget was smaller.
+
+        The margin has to dominate the transport's warm-up: the first
+        request in a process overshoots its own timeout by a couple of
+        hundred milliseconds, and that overshoot happens outside the
+        per-operation timeout. A margin smaller than it would let the
+        section's own deadline fire before the probe reported, and the
+        section would lose its map. The margin is capped at half the
+        budget so a small budget still fits a probe.
+        """
+        budget_s = self.section_timeout_ms / 1000
+        margin_s = min(max(1.0, budget_s * 0.05), budget_s * 0.5)
+        effective_s = max(0.001, min(configured_s, budget_s - margin_s))
+        return effective_s, effective_s < configured_s
+
     async def _collect_services(self) -> dict[str, ServiceStatus]:
         """Collect service health from configured dependencies.
 
-        Checks each configured service URL via HTTP GET with timeout.
-        Falls back to UNKNOWN for unreachable services.
+        The probes run concurrently and publish their result as it
+        completes, so a section that is cut off by its deadline still
+        returns the components that did report -- and an entry for every
+        component that did not, naming the budget that cut it off. The
+        map is never empty because one probe overran, and no component
+        is ever missing from it without a reason.
+        """
+        if not self._service_configs:
+            return {}
+        names = list(self._service_configs)
+        results: dict[str, ServiceStatus] = {}
+
+        async def _probe_and_publish(name: str) -> None:
+            try:
+                results[name] = await self._probe_service(
+                    name, self._service_configs[name]
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - one component's failure is that component's verdict
+                results[name] = self._probe_failed(name, exc)
+
+        probes = [asyncio.create_task(_probe_and_publish(name)) for name in names]
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*probes), self.section_timeout_ms / 1000
+            )
+        except TimeoutError:
+            for name in names:
+                if name not in results:
+                    results[name] = self._cut_off(name)
+            raise SectionCutOffError(
+                f"section exceeded its {self.section_timeout_ms}ms budget",
+                results,
+            ) from None
+        return results
+
+    def _cut_off(self, name: str) -> ServiceStatus:
+        """A component that did not report before the section's deadline."""
+        cfg = self._service_configs.get(name, {})
+        return ServiceStatus(
+            status=CanonicalStatus.UNKNOWN,
+            required=bool(cfg.get("required", False)),
+            reachable=False,
+            error=f"cut off by the section budget of {self.section_timeout_ms}ms",
+            last_check=datetime.now(UTC),
+        )
+
+    def _probe_failed(self, name: str, exc: BaseException) -> ServiceStatus:
+        """One probe that raised: that component is down, the rest are not."""
+        cfg = self._service_configs.get(name, {})
+        required = bool(cfg.get("required", False))
+        logger.warning("fleet service %r probe raised", name, exc_info=exc)
+        return ServiceStatus(
+            status=CanonicalStatus.UNKNOWN,
+            required=required,
+            reachable=False,
+            error=f"probe failed: {exc}",
+            last_check=datetime.now(UTC),
+        )
+
+    async def _probe_service(self, name: str, cfg: dict[str, Any]) -> ServiceStatus:
+        """Probe one service's ``/health`` endpoint.
+
+        ``reachable`` is a transport fact: the endpoint answered. Only
+        a transport failure -- a timeout, a refused connection, a name
+        that does not resolve -- leaves it False.
         """
         import httpx2 as httpx
 
-        services: dict[str, ServiceStatus] = {}
-        for name, cfg in self._service_configs.items():
-            url = cfg.get("url", "")
-            required = cfg.get("required", False)
-            if not url:
-                services[name] = ServiceStatus(
-                    status=CanonicalStatus.DISABLED,
-                    required=required,
+        url = str(cfg.get("url", ""))
+        required = bool(cfg.get("required", False))
+        if not url:
+            # The shared builder never produces an endpoint without a
+            # url; a directly-constructed config may, and then the
+            # component is configured but not probeable.
+            return ServiceStatus(
+                status=CanonicalStatus.DISABLED,
+                required=required,
+                reachable=False,
+            )
+        timeout_s, budget_clamped = self._probe_limits(float(cfg.get("timeout_s", 5)))
+        try:
+            async with httpx.AsyncClient(timeout=timeout_s) as client:
+                resp = await client.get(f"{url.rstrip('/')}/health")
+        except httpx.TimeoutException:
+            if budget_clamped:
+                # The budget ran out before the component's own timeout
+                # did: that is the caller's budget, not a slow
+                # component, and the text has to say which it was.
+                return self._unreachable(
+                    name,
+                    required,
+                    f"timeout: section budget of {self.section_timeout_ms}ms reached",
                 )
+            return self._unreachable(name, required, f"timeout after {timeout_s:g}s")
+        except httpx.ConnectError as exc:
+            return self._unreachable(name, required, self._connection_reason(exc))
+        except Exception:  # health probe over HTTP may fail any library error; report the failure  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            logger.warning("fleet service %r probe failed", name, exc_info=True)
+            return self._unreachable(name, required, "probe failed")
+        return self._service_status(name, required, resp)
+
+    @staticmethod
+    def _connection_reason(exc: BaseException) -> str:
+        """Say whether the connection was refused or the name did not resolve.
+
+        httpx raises ``ConnectError`` for both, and the distinction is
+        only in the chain underneath it: a name that does not resolve
+        ends in ``socket.gaierror``, a refused connection in
+        ``ConnectionRefusedError``.
+        """
+        stack: list[BaseException] = [exc]
+        visited: set[int] = set()
+        while stack:
+            current = stack.pop()
+            if id(current) in visited:
                 continue
-            try:
-                timeout_s = cfg.get("timeout_s", 3)
-                async with httpx.AsyncClient(timeout=timeout_s) as client:
-                    resp = await client.get(f"{url.rstrip('/')}/health")
-                    body = resp.json()
-                    raw_status = body.get("status", "unknown")
-                    services[name] = ServiceStatus(
-                        status=normalize_status(raw_status),
-                        last_check=datetime.now(UTC),
-                        required=required,
-                        latency_ms=body.get("latency_ms"),
-                    )
-            except Exception:  # health probe over HTTP may fail any library error; report UNKNOWN  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-                services[name] = ServiceStatus(
-                    status=CanonicalStatus.UNKNOWN,
-                    required=required,
-                    last_check=datetime.now(UTC),
-                )
-        return services
+            visited.add(id(current))
+            if isinstance(current, socket.gaierror):
+                return "host not found"
+            for linked in (current.__cause__, current.__context__):
+                if linked is not None:
+                    stack.append(linked)
+        return "connection refused"
+
+    @staticmethod
+    def _http_status(resp: Any) -> int | None:
+        """The HTTP status code of a response, or None if it has none.
+
+        A response that carries no usable status code is not an error:
+        the body's status is used instead. A cast that raised here
+        would cost every other component its health.
+        """
+        code = getattr(resp, "status_code", None)
+        return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+    def _service_status(self, name: str, required: bool, resp: Any) -> ServiceStatus:
+        """Turn a health response into a service status.
+
+        The HTTP status code is a floor, never a ceiling: a 5xx answer
+        can never read ``ok``, whatever the body claims, and a 2xx
+        answer keeps the status the body reports.
+        """
+        http_status = self._http_status(resp)
+        code_text = "unknown" if http_status is None else str(http_status)
+        try:
+            body = resp.json()
+        except Exception:  # a health endpoint that answers with something else is not a health document  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            return self._unreadable(
+                name, required, f"unrecognised response: HTTP {code_text}, not JSON"
+            )
+        if not isinstance(body, dict) or "status" not in body:
+            return self._unreadable(
+                name, required, f"unrecognised response: HTTP {code_text}, no status"
+            )
+        raw_status = body.get("status")
+        status = normalize_status(str(raw_status))
+        error = None
+        if http_status is None:
+            # The HTTP layer exists to be able to overrule the body.
+            # When it is silent there is no evidence of health either,
+            # so the component cannot read ok -- but the endpoint did
+            # answer, so it is reachable.
+            if status in (CanonicalStatus.OK, CanonicalStatus.UNKNOWN):
+                status = CanonicalStatus.DEGRADED
+            error = "no HTTP status code; the body's status was used"
+        elif http_status >= 400:
+            # The status code is a floor: a server error cannot read as
+            # ok, and it is more precise than "unknown" — the component
+            # answered, it answered badly.
+            if status in (CanonicalStatus.OK, CanonicalStatus.UNKNOWN):
+                status = CanonicalStatus.DEGRADED
+            error = f"HTTP {http_status}"
+        elif status == CanonicalStatus.UNKNOWN:
+            error = f"unrecognised status: {raw_status!r}"
+        version = body.get("version")
+        latency_ms = body.get("latency_ms")
+        if not isinstance(latency_ms, (int, float)):
+            latency_ms = None
+        if error:
+            logger.debug("fleet service %r reports %s", name, error)
+        return ServiceStatus(
+            status=status,
+            required=required,
+            reachable=True,
+            version=str(version) if version is not None else None,
+            latency_ms=latency_ms,
+            error=error,
+            last_check=datetime.now(UTC),
+        )
+
+    def _unreadable(self, name: str, required: bool, reason: str) -> ServiceStatus:
+        """The endpoint answered, but the answer was not a health document.
+
+        The component is up — it answered. It is not reporting health,
+        so its status is degraded rather than ok, and the reason says
+        why the answer could not be read.
+        """
+        logger.debug("fleet service %r answered with %s", name, reason)
+        return ServiceStatus(
+            status=CanonicalStatus.DEGRADED,
+            required=required,
+            reachable=True,
+            error=reason,
+            last_check=datetime.now(UTC),
+        )
+
+    def _unreachable(self, name: str, required: bool, reason: str) -> ServiceStatus:
+        """A service that did not answer, with the reason it did not."""
+        logger.debug("fleet service %r unreachable: %s", name, reason)
+        return ServiceStatus(
+            status=CanonicalStatus.UNKNOWN,
+            required=required,
+            reachable=False,
+            error=reason,
+            last_check=datetime.now(UTC),
+        )
+
+    @staticmethod
+    def _overall_service_status(services: dict[str, ServiceStatus]) -> CanonicalStatus:
+        """Overall status across the probed services.
+
+        A service that did not answer counts as a failure, not as a
+        footnote: a required component that is unreachable makes the
+        fleet unhealthy, an optional one degrades it. Neither may read
+        as "ok". A disabled service is not counted, and a reachable
+        service whose status is outside the canonical vocabulary (a
+        component that is still warming up) does not drag the fleet down.
+        """
+        active = [
+            service
+            for service in services.values()
+            if service.status != CanonicalStatus.DISABLED
+        ]
+        if not active:
+            return CanonicalStatus.UNKNOWN
+        required = [
+            CanonicalStatus.UNHEALTHY if not service.reachable else service.status
+            for service in active
+            if service.required
+        ]
+        optional = [
+            CanonicalStatus.DEGRADED if not service.reachable else service.status
+            for service in active
+            if not service.required
+        ]
+        return aggregate_with_optional(required, optional)
 
     async def _collect_adapters(self) -> dict[str, AdapterStatus]:
         """Collect adapter inventory and health from registered adapters."""

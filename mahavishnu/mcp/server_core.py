@@ -1351,12 +1351,16 @@ class FastMCPServer:
             Side effect: none.
             """
             try:
-                from ..core.ecosystem_status import EcosystemStatusService
+                from ..core.ecosystem_status import (
+                    EcosystemStatusService,
+                    build_service_configs,
+                )
 
                 service = EcosystemStatusService(
+                    service_configs=build_service_configs(),
                     recovery_provider=(
                         self.app if hasattr(self.app, "get_recovery_summary") else None
-                    )
+                    ),
                 )
                 report = await service.generate_report()
                 return {
