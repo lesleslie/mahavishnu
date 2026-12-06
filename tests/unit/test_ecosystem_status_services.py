@@ -227,6 +227,28 @@ class TestServicesConfig:
         # report rather than probing a made-up path.
         assert endpoints["broken"].url == ""
 
+    def test_an_endpoint_the_probe_cannot_fetch_is_dropped(self) -> None:
+        """A url the probe cannot fetch is refused, and the load survives.
+
+        The probe speaks HTTP: it GETs ``<url>/health``. A scheme it does
+        not speak, a url with no host, and a url carrying credentials are
+        all refused at construction, so none of them can reach the probe.
+        """
+        settings = MahavishnuSettings(
+            services={
+                "endpoints": {
+                    "wrong-scheme": {"url": "ftp://host:21"},
+                    "no-host": {"url": "http://"},
+                    "credentials": {"url": "http://user:pass@host:1234"},
+                    "fine": {"url": "http://host:1234"},
+                }
+            }
+        )
+        endpoints = settings.fleet_services.endpoints
+        assert "fine" in endpoints
+        for name in ("wrong-scheme", "no-host", "credentials"):
+            assert name not in endpoints, name
+
 
 class TestSharedBuilder:
     """``build_service_configs`` is the one source of the service configs."""
@@ -833,3 +855,71 @@ class TestConcurrentProbes:
         # Five sequential 0.4s probes would cost 2s; running them at the
         # same time costs about one probe.
         assert elapsed < 1.0, f"the probes did not run concurrently ({elapsed:.2f}s)"
+
+
+class TestTheProbeFetchesOnlyTheConfiguredUrl:
+    """The probe fetches one configured url, and nothing else.
+
+    The url is the operator's own configuration -- the committed
+    ``services:`` block, the gitignored local one, or the process's
+    environment -- and nothing that arrives at request time reaches it.
+    That is the whole trust model: there is no untrusted input path, so
+    the probe fetches what the operator wrote rather than from an
+    allowlist of addresses (every fleet component runs on loopback by
+    design).
+    """
+
+    async def test_a_redirect_is_not_followed(self) -> None:
+        """A redirect must not turn the probe into a fetch of another address.
+
+        This needs a real client: a fake cannot follow or refuse to
+        follow, so it cannot tell the two behaviours apart.
+        """
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        hits: list[str] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                hits.append(self.path)
+                if self.path.endswith("/health"):
+                    self.send_response(302)
+                    self.send_header("Location", "/target")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = b'{"status": "healthy"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            report = await EcosystemStatusService(
+                service_configs={
+                    "redirecting": {
+                        "url": f"http://127.0.0.1:{port}",
+                        "required": False,
+                        "timeout_s": 5,
+                    }
+                }
+            ).generate_report()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        assert "/target" not in hits, "the probe followed a redirect"
+        entry = report.services["redirecting"]
+        # The 302 was read as a response, not as a health document: the
+        # component did not report healthy, because it never got to.
+        assert entry.status is not CanonicalStatus.OK
+        assert entry.error, "the redirect was reported without a reason"

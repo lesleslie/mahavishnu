@@ -18,6 +18,7 @@ import logging
 import os
 from pathlib import Path
 from typing import Any, Literal, get_args
+from urllib.parse import urlsplit
 
 from oneiric.adapters.observability.settings import (
     OTelStorageSettings as _OneiricOTelStorageSettings,
@@ -3055,6 +3056,38 @@ class TaskOrphanSweeperSettings(BaseModel):
 # (the explicit alias mapping the plan's risk table calls for).
 
 
+def _is_probeable_url(url: str) -> bool:
+    """Whether the health probe may fetch this url.
+
+    The probe GETs ``<url>/health`` over HTTP, so three things disqualify
+    a url:
+
+    - a scheme other than ``http``/``https``. The probe speaks HTTP;
+      ``file://`` and friends are not things it can fetch, and accepting
+      them would only move the failure to probe time.
+    - no host. ``http://`` alone is not a place to fetch from.
+    - embedded credentials (``http://user:pass@host``). The probe would
+      send them, and a settings file is the wrong place for a secret.
+
+    This is a shape check, not an allowlist of hosts, and the difference
+    matters. The url comes from the operator's own configuration -- the
+    committed ``services:`` block, the gitignored local one, or the
+    process's environment -- and nothing that arrives at request time
+    reaches it: no tool takes a url, and no tool writes the block. An
+    allowlist would have to name every fleet component's address, and
+    every one of them runs on loopback by design.
+    """
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if not parsed.hostname:
+        return False
+    return not (parsed.username or parsed.password)
+
+
 class ServiceEndpointConfig(BaseModel):
     """One fleet component's health endpoint.
 
@@ -3079,6 +3112,21 @@ class ServiceEndpointConfig(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("url")
+    @classmethod
+    def _must_be_a_probeable_url(cls, value: str) -> str:
+        """Hold the invariant on the model, so every path to it holds it.
+
+        An endpoint the probe cannot fetch is invalid, and an invalid
+        endpoint is dropped by the loader with a warning -- a typo in one
+        endpoint cannot take the whole settings load down.
+        """
+        if value and not _is_probeable_url(value):
+            raise ValueError(
+                "url must be an http(s) url with a host and no embedded credentials"
+            )
+        return value
 
 
 class FleetServicesConfig(BaseModel):

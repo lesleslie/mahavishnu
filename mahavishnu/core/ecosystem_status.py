@@ -717,7 +717,16 @@ class EcosystemStatusService:
             )
         timeout_s, budget_clamped = self._probe_limits(float(cfg.get("timeout_s", 5)))
         try:
-            async with httpx.AsyncClient(timeout=timeout_s) as client:
+            # ``follow_redirects=False`` is httpx's default, but it is
+            # stated here on purpose: the probe fetches ONE configured url,
+            # and a redirect would turn that into a fetch of an address
+            # nobody configured. The url itself is the operator's own
+            # configuration -- the committed ``services:`` block, the
+            # gitignored local one, or the process's environment -- and
+            # nothing that arrives at request time reaches it.
+            async with httpx.AsyncClient(
+                timeout=timeout_s, follow_redirects=False
+            ) as client:
                 resp = await client.get(f"{url.rstrip('/')}/health")
         except httpx.TimeoutException:
             if budget_clamped:
