@@ -21,7 +21,10 @@ related:
 **Date:** 2026-12-06
 **Status:** draft. No phase is authorised. The plan is written against the
 decision record it implements, and that record became `status: active` on
-6 December 2026, which fires Phase 1's trigger.
+6 December 2026, which fires Phase 1's trigger. The four choices the record
+left open were answered the same day: the floor is `~=2.79`, Phase 4 deletes
+`base.py` and `security.py` with the providers, Phase 6 deletes the fixer,
+and each requirement id is minted with its phase.
 **Spec:** `docs/decisions/2026-12-06-pydantic-ai-posture.md`. This plan argues
 from it; an executor reads both.
 
@@ -30,8 +33,10 @@ removes a silent failure, the record stops contradicting the tree, and the
 Oneiric seams a bridge or a tool loop would need exist with an owner.
 
 **Architecture:** three repositories change, none of them mahavishnu's
-runtime. Session-Buddy gets one `Agent` with a typed output in place of a
-three-provider cascade that does not route and swallows every failure, and
+runtime, and mahavishnu's only change is one dependency clause in its `ai`
+group, which the operator owns. Session-Buddy gets one `Agent` with a typed
+output in place of a three-provider cascade that does not route and swallows
+every failure, and
 loses a legacy provider package nothing instantiates. Crackerjack decides
 whether its AI fixer is worth keeping, without touching the provider table its
 CLI needs. Oneiric gets additive changes that import no Pydantic AI, because
@@ -44,7 +49,7 @@ decision's rule 6 says bounded edits belong inside the plan that owns them,
 which is why Phase 1 exists and why it is the only phase that touches the
 umbrella plan; the other five are new cross-repo work with no carrier.
 
-**Tech stack:** `pydantic-ai-slim` at the fleet's floor;
+**Tech stack:** `pydantic-ai-slim~=2.79`, the fleet's floor;
 `pydantic_ai.Agent`; `pydantic_ai.capabilities.ModelFallback` and
 `pydantic_ai.capabilities.RetryOnModelErrors`; `pydantic_ai.UsageLimits`;
 `pydantic_ai.models.test.TestModel` and
@@ -55,11 +60,13 @@ every repository.
 
 - Python 3.14: `requires-python = ">=3.14"` in session-buddy, crackerjack and
   akosha.
-- One fleet floor for `pydantic-ai-slim`, chosen by the operator before
-  Phase 3 starts, written as a `~=` clause in each repository that takes it.
-  Mahavishnu's `ai` group declares only `>=2.55.0` (`pyproject.toml:359`) and
-  its lock resolves 2.77.0. Nothing enforces agreement between repositories,
-  which is why the floor is chosen once.
+- One fleet floor for `pydantic-ai-slim`: `~=2.79`, chosen by the operator on
+  6 December 2026 (decision record rule 3) and written into each repository
+  that takes it. Mahavishnu's `ai` group still declares `>=2.55.0`
+  (`pyproject.toml:359`) and its lock resolves 2.77.0 (`uv.lock:4923-4924`),
+  which is below the floor; changing that clause and moving the lock are the
+  operator's, not a phase's. Nothing enforces agreement between repositories,
+  which is why the floor is written once and by hand.
 - No Pydantic AI or harness import in any code path reachable from Oneiric's
   public surface (ADR 0001 Rule 2,
   `oneiric/docs/adr/0001-deployability-discipline.md:65-73`).
@@ -72,8 +79,9 @@ every repository.
   `session-buddy>=0.38.1` floor (`pyproject.toml:318`) are the operator's. No
   phase here publishes or bumps. Oneiric's seams reach a consumer only by
   release plus a pin bump.
-- Requirement ids are minted with the marker that implements them, and minting
-  is the operator's call. None is declared in this plan's frontmatter.
+- Requirement ids are minted with the marker that implements them. The
+  operator chose on 6 December 2026 to declare each id in this plan's
+  frontmatter in the same commit as its marker, so none is declared yet.
 - The routing plan is concurrently rewriting `session_buddy/llm_providers.py`
   and Session-Buddy's embedding declaration (its Task 19). Phase 2 reads that
   module and Phase 3 bypasses it; check its state before starting either.
@@ -338,7 +346,8 @@ Verified against the tree on 6 December 2026:
 - `resolve_context_window` is a **harness** symbol
   (`pydantic_ai_harness/compaction/_context_window.py:45`), not a pydantic-ai
   core one. The umbrella plan cites it correctly; the fleet has no harness
-  installed, so the row is not actionable until the floor is decided.
+  installed, so the row is not actionable until a repository takes the
+  harness.
 - `ConversationSearch` is an `AbstractCapability` over `ModelMessage` lists
   (`pydantic_ai_harness/conversation_search/_capability.py:50`, with
   `HistorySource.run_history -> list[ModelMessage]`). It is not a library that
@@ -357,9 +366,12 @@ Six ids are reserved, one per phase in document order:
 `REQ-PYAICOMP-001` to `REQ-PYAICOMP-006`. **None is declared in the
 frontmatter**, for the reason the umbrella plan gives: an id is minted with
 the marker that implements it (`# req: REQ-...`, `# implements: REQ-...`, or
-`@pytest.mark.req([...])`), and minting is the operator's call. A declared id
-whose marker has not landed is reported `unstamped`, and an id implemented in
-this repository without a declaration is reported as an orphan.
+`@pytest.mark.req([...])`), and the operator chose on 6 December 2026 to mint
+each of the six in the same commit as its marker: the `requirements:` key is
+added to this plan's frontmatter one id at a time, as each phase lands. A
+declared id whose marker has not landed is reported `unstamped`, and an id
+implemented in this repository without a declaration is reported as an
+orphan.
 
 Five of the six phases land in a sibling repository. When they are minted they
 need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
@@ -374,10 +386,10 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 |---|---|---|---|---|
 | 1 | mahavishnu (docs) | ready | nothing; the record is active | the record keeps contradicting the tree |
 | 2 | session-buddy | ready | nothing; it is a measurement | the false `llm_provider` label keeps being written |
-| 3 | session-buddy | gated | Phase 2's finding, and the operator's floor | a silent schema failure stays silent |
-| 4 | session-buddy | ready | the operator's sub-decision on scope | dead code keeps advertising a provider path |
+| 3 | session-buddy | gated | Phase 2's finding; the floor is `~=2.79` | a silent schema failure stays silent |
+| 4 | session-buddy | ready | nothing; the extension is confirmed | dead code keeps advertising a provider path |
 | 5 | oneiric | partly gated | item 3 on its first consumer | the seams stay unspecified |
-| 6 | crackerjack | ready | the operator's choice | 733 lines stay reachable from one prompt |
+| 6 | crackerjack | ready | nothing; the fixer is deleted | 733 lines stay reachable from one prompt |
 
 Three rules govern the sequence. Phase 2 precedes Phase 3 because the cascade
 does not route, so the replacement is a correction as well as a swap and the
@@ -420,7 +432,8 @@ has an answer.
 4. **D14.** In §6.3's D14 row (`:4495`) and §6.2's row (`:4470`) record that
    the rows are right about the three provider modules, name the three modules
    they do not mention (`models.py`, live; `base.py`; `security.py`), and
-   point at Phase 4's sub-decision.
+   point at Phase 4, where the operator confirmed on 6 December 2026 that
+   `base.py` and `security.py` go and `models.py` stays.
 5. **Phase N's status.** Align §6.1 with §5 and §6.3 (item 1 covers the
    substantive half).
 6. **§6.2 rows.** Update the output-validation row (`:4450`) to name Phase 3
@@ -549,10 +562,9 @@ that served.
 
 **Tasks:**
 
-1. Add `pydantic-ai-slim` to Session-Buddy's dependency groups at the fleet's
-   floor, with the extras the configured model needs. **Gate**: the operator's
-   floor (decision record rule 3). Do not let this repository resolve its own
-   version.
+1. Add `pydantic-ai-slim~=2.79` to Session-Buddy's dependency groups, with the
+   extras the configured model needs (decision record rule 3). Do not let this
+   repository resolve its own version. Record the version the lock resolves.
 2. Build the agent in `extraction_model.py` (see Interfaces), including the
    lazy-import seam. Use the default tool-based output mode, never
    `NativeOutput`; the MiniMax output-mode question belongs to the umbrella
@@ -584,11 +596,18 @@ that served.
     model; a malformed output raises `UnexpectedModelBehavior` after the
     output budget; `mode="pattern"` returns `"pattern"`; a fallback storm
     hits `total_tokens_limit`; the timeout fires.
+11. Re-check the API at the resolved version. `ModelFallback`,
+    `RetryOnModelErrors`, `UsageLimits(total_tokens_limit=..., cost_limit=...)`,
+    `TestModel` and `FunctionModel` were read in the installed 2.77.0 sources;
+    this repository will resolve 2.79.0 or newer. Confirm each import and each
+    signature at the version the lock resolves, before the agent is written,
+    and record the result in the exit note.
 
 **Exit criteria:** no catch-all remains in
 `EntityExtractionEngine.extract_entities`; a schema failure reaches a caller
 that handles it; `tests/unit/test_entity_extractor_fallback.py`'s `"pattern"`
-assertion passes through `mode`, not through a catch-all; the guard passes.
+assertion passes through `mode`, not through a catch-all; the guard passes;
+the API check at the resolved version is recorded.
 
 #### Integration Contract
 
@@ -611,8 +630,9 @@ assertion passes through `mode`, not through a catch-all; the guard passes.
 
 ### Phase 4: Delete the legacy provider layer
 
-**Goal:** D14 option (a) for the three provider modules, and a recorded
-sub-decision on the two modules D14 does not name.
+**Goal:** D14 option (a) for the three provider modules, and the extension
+to `base.py` and `security.py` that the operator confirmed on 6 December
+2026.
 
 **Files:**
 
@@ -635,10 +655,10 @@ sub-decision on the two modules D14 does not name.
 
 **Tasks:**
 
-1. **Sub-decision.** D14's rows name the three provider modules. This phase
-   also deletes `base.py` and `security.py`, which no row mentions. The
-   operator confirms or declines the extension; if declined, the phase deletes
-   only `providers/` and the plan records the remainder as unphased.
+1. **Sub-decision, answered.** D14's rows name the three provider modules.
+   This phase also deletes `base.py` and `security.py`, which no row mentions.
+   The operator confirmed the extension on 6 December 2026, so the phase
+   deletes all five and keeps `models.py`.
 2. Confirm `LLMEntityExtractor` has no in-module caller, then delete it with
    its tests.
 3. Delete the modules and the package's re-exports of them.
@@ -658,11 +678,18 @@ only `models.py` and an `__init__` that exports it.
   the test files.
 - **Demonstrable by**: both of these returning nothing, from
   `/Users/les/Projects/session-buddy`:
-  `rg -n '^\s*(from|import)\s+session_buddy\.llm(\.(base|providers|security))?\b' session_buddy tests`
+  `rg -n '^\s*(from|import)\s+session_buddy\.llm(\.(base|providers|security))?(\s|$)' session_buddy tests`
   and
   `rg -n 'session_buddy\.llm\.(base|providers|security)' session_buddy tests`.
-  The second covers the comments and any re-export; it matches two lines
-  today, so it discriminates.
+  The first ends the module path at a token boundary, so it does not match
+  `session_buddy.llm.models`, which production imports at `llm_providers.py:14`
+  and this phase keeps. It does match a bare `from session_buddy.llm import …`,
+  which after this phase is legal only for the models; nothing does that today,
+  and a future file should import from `session_buddy.llm.models` directly.
+  The second covers imports, re-exports and comments. Today the first matches
+  9 lines in 7 files and the second 115 lines in 14 files; after the deletion
+  the only survivors are the two stale comments and the three imports in
+  `llm/__init__.py`, and this phase edits all five, so the end state is zero.
 - **Rollback signal**: an import error at Session-Buddy's MCP server start, or
   either feature probe changing value
   (`session_buddy/core/features.py:142`,
@@ -747,8 +774,8 @@ test reaches, without breaking the provider table the CLI needs.
 
 **Tasks:**
 
-1. The operator chooses. **(a) Delete the fixer, keep the provider table**
-   (recommended): delete `base.py` and `unified.py`, remove `get_code_fixer`
+1. **The operator chose (a) on 6 December 2026: delete the fixer, keep the
+   provider table.** Delete `base.py` and `unified.py`, remove `get_code_fixer`
    and its `BaseCodeFixer` import from `registry.py`, remove
    `_offer_connection_test` and its call site, delete
    `tests/adapters/test_ai_adapter.py` and `tests/adapters/test_provider_chain.py`,
@@ -757,9 +784,14 @@ test reaches, without breaking the provider table the CLI needs.
    `Agent`: not in this plan. It re-implements the dangerous-pattern and AST
    security checks, and it needs its own plan; the trigger is an AI-fix stage
    being wanted.
-2. Record the choice in this phase's exit note.
+2. Removing `_offer_connection_test` removes Crackerjack's only provider
+   connection test, because the test is a `fix_code_issue` call on a
+   three-line file. The operator accepted that with the choice. If a
+   connection test is wanted later, it is a direct request to the provider and
+   its own small change.
+3. Record the choice in this phase's exit note.
 
-**Exit criteria:** under (a), both guards below pass.
+**Exit criteria:** both guards below pass.
 
 #### Integration Contract
 
@@ -807,10 +839,11 @@ test reaches, without breaking the provider table the CLI needs.
 | mahavishnu | `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | seven corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-11-27-native-llm-routing-service.md` | two corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-12-06-pydantic-ai-posture.md` | `status: active`, set by the operator on 6 December 2026 |
+| mahavishnu | `pyproject.toml:359`, `uv.lock` | `ai` group's `pydantic-ai-slim` clause to `~=2.79`, and the lock moved up (the operator's, not a phase's) |
 | session-buddy | `session_buddy/memory/extraction_model.py` | new: the model and agent seam (Phase 3) |
 | session-buddy | `session_buddy/memory/entity_extractor.py` | typed `Agent`, explicit offline path, no outer catch-all, no `assert`, two log lines (Phases 2, 3, 4) |
 | session-buddy | `session_buddy/settings.py` | `EntityExtractionConfig.mode` (Phase 3) |
-| session-buddy | `session_buddy/pyproject.toml` | `pydantic-ai-slim` at the floor (Phase 3) |
+| session-buddy | `session_buddy/pyproject.toml` | `pydantic-ai-slim~=2.79` (Phase 3) |
 | session-buddy | `session_buddy/mcp/tools/advanced/entity_extraction_tools.py`, `session_buddy/app_monitor.py` | handle the raise (Phase 3) |
 | session-buddy | `session_buddy/llm/` | delete `base.py`, `security.py`, `providers/`; keep `models.py` (Phase 4) |
 | session-buddy | `session_buddy/llm_providers.py:575` | stale comment (Phase 4) |
@@ -825,11 +858,12 @@ Every command runs from the directory named in its first column.
 | Check | Command | Expected | Evidence |
 |---|---|---|---|
 | Frontmatter schema (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/audit_doc_frontmatter.py` | exit 0 | this plan's and the decision record's frontmatter |
+| Fleet floor (`/Users/les/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | one line, `~=2.79`, in the `ai` group; `uv.lock` resolves 2.79.0 | rule 3; the operator's edit, so it is red until they make it |
 | Plan index in sync (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/regenerate_plan_index.py --check` | exit 0, once this plan is tracked | `docs/plans/PLAN_INDEX.md` |
 | Umbrella corrections (`/Users/les/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches; six today | Phase 1 |
 | Extraction measurement (`/Users/les/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome` | green | Phase 2 |
 | Extraction tests (`/Users/les/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q` | green, including the anti-regression test | Phase 3 |
-| Deletion sweeps (`/Users/les/Projects/session-buddy`) | the two `rg` commands in Phase 4's Demonstrable by | no matches; the second matches two lines today | Phase 4 |
+| Deletion sweeps (`/Users/les/Projects/session-buddy`) | the two `rg` commands in Phase 4's Demonstrable by | no matches; the first matches 9 lines and the second 115 today | Phase 4 |
 | Oneiric seams (`/Users/les/Projects/oneiric`) | `.venv/bin/python -m pytest tests/unit/test_adapter_metadata.py -q` | green, with the catalogue guard | Phase 5 |
 | Oneiric first-call cost (`/Users/les/Projects/oneiric`) | `.venv/bin/python -c "import time; from oneiric.adapters.bootstrap import builtin_adapter_metadata as b; t=time.perf_counter(); b(); print(time.perf_counter()-t)"` | below the pre-change figure recorded in the same command | Phase 5, item 1 |
 | Crackerjack guards (`/Users/les/Projects/crackerjack`) | the two commands in Phase 6's Demonstrable by | no matches, and exit 0 | Phase 6 |
@@ -838,13 +872,13 @@ Every command runs from the directory named in its first column.
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| The operator declines the floor, so Phase 3 cannot start | medium | Phase 4 needs no dependency and still lands; the decision record says so |
+| Mahavishnu's lock stays at 2.77.0 while the floor is `~=2.79`, so the fleet carries two versions | certain until the operator moves it | the clause and the lock move are the operator's; Phase 3 records the version its own lock resolves, and the decision record names the gap |
 | A schema failure that used to be silent now reaches a caller | high, by design | Phase 3 task 8 makes both callers handle it; the MCP tool returns an envelope and the app_monitor task gets a done-callback |
 | A fallback storm costs more than the token limit bounds | medium | `UsageLimits` carries `cost_limit` as well as `total_tokens_limit`; note that `request_limit` does not count fallback attempts and `RetryOnModelErrors` gives each model `max_attempts=3` |
 | A hung provider call has no wallclock bound | medium | Phase 3 task 4 keeps `asyncio.wait_for(..., timeout=self.timeout_s)` |
-| Two resolutions of `pydantic-ai-slim` in the fleet | medium | the floor is a gate, not a preference; nothing enforces it, which is why it is chosen once |
+| A minor floor drifts when 2.80.0 ships: a slim-only repository moves on a lock refresh, a harness repository stays at 2.79.0 | certain, by the choice of a minor floor | none; this is what `~=2.79` accepts. On 6 December 2026, 2.79.0 is the newest 2.x, so every repository resolves the harness's pin |
 | Oneiric work collides with the routing plan's Session-Buddy step or with another session's Fleet Standardisation work | medium | Phase 5 names the files it touches and the collisions it does not; check before starting |
-| Deleting the legacy provider layer removes a re-entry point if Oneiric's transport stops sufficing | low | D14's option (b) argument is recorded; the operator chooses |
+| Deleting the legacy provider layer removes a re-entry point if Oneiric's transport stops sufficing | low | D14's option (b) argument is recorded; the operator confirmed the deletion on 6 December 2026 |
 | Deleting Crackerjack's whole `adapters/ai/` package breaks `--select-provider` | high if the phase is read carelessly | Phase 6 keeps the provider table and its second guard imports the handler |
 | Phase 1 rewrites history in a 4,851-line plan | low | the task says correct the present tense only, keep the dated measurements, and leave the Pax `0.77.0` alone |
 | The six-way routing duplication stays unmeasured | certain, by choice | recorded in the decision record's Consequences; the routing plan is where it belongs |

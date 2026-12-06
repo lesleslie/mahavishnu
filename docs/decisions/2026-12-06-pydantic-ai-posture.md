@@ -130,21 +130,38 @@ this as "Prefect COMPOSE", and Phase E already names `PrefectDurability`
 among the durable engines and already records the gotcha that
 `agent.override(capabilities=...)` silently drops it.
 
-### 3. The Harness pin is a gate, and the mechanism is a floor, not an exact pin
+### 3. The Harness pin is a gate, and the floor is `~=2.79`
 
 `pydantic-ai-harness` 0.79.0 pins `pydantic-ai-slim==2.79.0` exactly. The
 fleet resolves 2.77.0, and `pyproject.toml:359` declares only a floor,
 `pydantic-ai-slim[mcp,openai,anthropic,google,groq]>=2.55.0`. Nothing
-harness-backed starts before the operator chooses the fleet's version.
+harness-backed starts before a repository can reach 2.79.0.
 
 Adding Pydantic AI to a second repository would let that repository resolve
 its own version. The house rule for stable dependencies is a compatible
 release clause, so the mechanism is a `~=` floor chosen once and written into
-each repository that takes `pydantic-ai-slim`. A repository that also takes
-the harness inherits the harness's exact pin, and that is the conflict the
-operator has to resolve. **Nothing enforces agreement between repositories**:
-each has its own lock, and the fleet already resolves Oneiric independently
-per repository. The floor is a convention, and it is the operator's to set.
+each repository that takes `pydantic-ai-slim`. **Nothing enforces agreement
+between repositories**: each has its own lock, and the fleet already resolves
+Oneiric independently per repository. The floor is a convention, and the
+operator set it on 6 December 2026 at `~=2.79`: a minor floor, so any 2.x
+from 2.79.0 up is allowed and 3.0 is not.
+
+Two consequences follow, and both are the operator's to act on:
+
+- **Mahavishnu's lock is below the floor.** `uv.lock` resolves
+  `pydantic-ai-slim` 2.77.0 (`uv.lock:4923-4924`), so the `ai` group's clause
+  has to become `~=2.79` and the lock has to move up. A pin change and a lock
+  move are the operator's, not a phase's.
+- **The API checks were made at 2.77.0.** `ModelFallback`,
+  `RetryOnModelErrors`, `UsageLimits`, `TestModel` and `FunctionModel` were
+  read in the installed 2.77.0 sources. The component plan's Phase 3 repeats
+  those checks at the version its own lock resolves.
+
+On 6 December 2026, 2.79.0 is the newest 2.x on PyPI, so `~=2.79` resolves to
+the harness's pin in every repository today. That coincidence ends when
+2.80.0 ships: a repository that takes only the slim package moves on a lock
+refresh, while a repository that takes the harness stays at 2.79.0. That is
+the drift a minor floor accepts.
 
 ### 4. Oneiric adapters as Pax plugins: a candidate with a trigger
 
@@ -290,8 +307,9 @@ it, not in a new one:
    and are right that nothing but tests instantiates them. `models.py` is a
    fourth module, live in production
    (`session_buddy/llm_providers.py:14`); `base.py` and `security.py` are a
-   fifth and sixth that no row mentions. Extending the deletion to them is a
-   separate decision for the operator.
+   fifth and sixth that no row mentions. The operator confirmed the extension
+   on 6 December 2026: `base.py` and `security.py` go with the three provider
+   modules, and `models.py` stays. The component plan's Phase 4 carries it.
 4. **Phase N's status disagrees with itself.** §6.1 lists N as waiting on
    nothing, while §5 and §6.3 say it waits on D3.
 5. **The routing decision record is stale too.**
@@ -311,11 +329,15 @@ The component plan's Phase 1 owns landing these.
 ### 8. Minting requirement ids and publishing are the operator's
 
 The umbrella plan's discipline stands: an id is minted with the marker that
-implements it, and minting is the operator's call. So is publishing
-session-buddy and bumping mahavishnu's `session-buddy>=0.38.1` floor
-(`pyproject.toml:318`). No phase here publishes or bumps, and Oneiric's seams
-reach a consumer only by release plus a pin bump, which the routing plan
-records as the critical path
+implements it, and minting is the operator's call. On 6 December 2026 the
+operator chose the timing for this plan's six ids: each is declared in the
+plan's frontmatter in the same commit as the marker that implements it, so
+the plan declares none until its phase lands.
+
+Publishing is the operator's too: publishing session-buddy and bumping
+mahavishnu's `session-buddy>=0.38.1` floor (`pyproject.toml:318`). No phase
+here publishes or bumps, and Oneiric's seams reach a consumer only by release
+plus a pin bump, which the routing plan records as the critical path
 (`docs/plans/2026-11-28-native-llm-routing-service-implementation.md:2315`).
 
 ### Revisit triggers
@@ -324,7 +346,7 @@ records as the critical path
 |---|---|
 | 1 (Agno) | The Harness pin lands, a team-surface replacement exists, and the routing service owns model selection. Then D3 (c) becomes a scoping question rather than a rejection. |
 | 2 (Prefect) | The first Pydantic AI agent that runs inside a fleet-owned `@flow`. |
-| 3 (pin) | The operator picks the floor. |
+| 3 (pin) | The harness's pin moves off the 2.79 line, or mahavishnu's lock is not moved up to it. |
 | 4 (Pax bridge) | Phase C adopts Pax. |
 | 5 (replace list) | A framework release that adds vector similarity, or a fleet component that stops needing a governed store. |
 | 6 (width) | The fleet-standardisation plan lands 1024 and the routing plan's Task 19 declares it in one place. |
@@ -339,8 +361,9 @@ records as the critical path
   skipping the pilot, and it is why the routing plan, not Phase N, is where it
   should be measured.
 - **The first Pydantic AI code in a sibling repository is Session-Buddy's
-  extractor**, and it is gated on a measurement and on the floor. Nothing else
-  in session-buddy, crackerjack or akosha changes.
+  extractor**, and it is gated on Phase 2's measurement. The floor is set;
+  what remains is mahavishnu's own lock moving up to it. Nothing else in
+  session-buddy, crackerjack or akosha changes.
 - **The umbrella plan gains a disposition, not a new phase, for Agno.** Phase
   N stays in the document as the record of what a pilot would have measured.
 - **Oneiric's additive seams** are recommended and carried by the component
@@ -357,11 +380,12 @@ records as the critical path
 
 ## Status
 
-Active. The operator set this status on 6 December 2026. The eight rules
-stand as recorded, and the four choices the record leaves open are still
-open: the floor value for rule 3, the D14 scope extension (rule 7, item 3),
-Crackerjack's fixer (the component plan's Phase 6), and minting the six
-requirement ids (rule 8).
+Active. The operator set this status on 6 December 2026 and answered the four
+choices the same day: the floor is `~=2.79` (rule 3), D14's deletion extends
+to `base.py` and `security.py` (rule 7, item 3), Crackerjack's fixer is
+deleted and its provider table kept (the component plan's Phase 6), and the
+six requirement ids are minted with their phases (rule 8). What is still the
+operator's is the mahavishnu lock move rule 3 implies, and publishing.
 
 Four independent reviewers checked this record and the plan against the
 trees. Their findings are folded in, including the ones that corrected this
@@ -371,7 +395,6 @@ record's own earlier claims: the `pyproject.toml` line number, the size of
 rather than a missing core one.
 
 Rule 1 answers D3 as (b). If that answer is ever revisited, rule 1 and the
-Agno rows of the component plan change, and nothing else here does. If the
-operator declines the floor (rule 3), Phase 3 of the component plan does not
-start, and Phase 4 (the deletion) still can, because it needs no new
-dependency.
+Agno rows of the component plan change, and nothing else here does. Phase 4
+(the deletion) needs no Pydantic AI, so it waits on neither Phase 3 nor the
+lock move rule 3 implies.
