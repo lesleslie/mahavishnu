@@ -1285,7 +1285,60 @@ by another session at the time:
 | akosha | The pgvector plan and spec pin `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; both documents must change together or they contradict each other |
 | crackerjack | `services/ai/embeddings.py` pads/truncates to a constant instead of `self.config.embedding_dimension`; `tests/unit/services/test_vector_store.py:37` passes an inert `dimension=1536` kwarg that pins nothing |
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
-| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:264` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **withdrawn 2026-11-29**: both files and the plist are deleted with the gateway (Task 9 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`, Task 10 for the plist). There is nothing left to repair in them |
+| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:265` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **partly withdrawn 2026-11-29, corrected 2026-12-06**: the plist and `config/bifrost/README.md` are gone, nothing listens on 8471 and `ai.bifrost.gateway` is not loaded (Tasks 9 and 10 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`) — but `config.template.json` is **still tracked on `main`**, so the `:265` finding is live, not withdrawn |
+
+**Scheduled** — the rows with no branch behind them are tasks now, not
+findings on a list. Each states the defect as verified against the source
+on 2026-12-06, and what closing it looks like. The akosha row is not
+repeated: it is carried by the branch `fix/pgvector-fleet-width`, which
+changes the plan and the spec together, as that row requires.
+
+- [ ] **crackerjack — the fallback embedder shapes vectors to a literal
+  `384`, and the configured width never shapes anything.**
+  `crackerjack/services/ai/embeddings.py:100-111` derives its vector from a
+  SHA-256 digest, pads with `while len(embedding) < 384`, and returns
+  `embedding[:384]`. `SemanticConfig`
+  (`crackerjack/models/semantic_models.py:168`) does define
+  `embedding_dimension: int = Field(default=384, ge=128, le=1024)`, and
+  `config.embedding_dimension` *is* read — but only to be reported, at
+  `crackerjack/mcp/tools/semantic_tools.py:82` and `:245`. Three further
+  literal 384s sit at `semantic_tools.py:566` and
+  `cli/semantic_handlers.py:39,100`. The fixture's `dimension=1536`
+  (`tests/unit/services/test_vector_store.py:37`) names a field
+  `SemanticConfig` does not have, so Pydantic's default `extra="ignore"`
+  drops it; 1536 would fall outside the real field's `le=1024` regardless.
+  Done when the fallback emits `self.config.embedding_dimension` values
+  and a test fails if it does not. Repo: crackerjack; gate
+  `crackerjack run -v -f` in that repo's worktree.
+
+- [ ] **oneiric — `docs/analysis/EMBEDDING_ADAPTERS.md` documents a knob
+  that does nothing.** `normalize_embeddings` appears nowhere under
+  `oneiric/oneiric/`, yet the document passes it to
+  `OpenAIEmbeddingSettings` at `:117` and `:345`. The call does not fail:
+  `EmbeddingBaseSettings.model_config` sets `extra="allow"`
+  (`oneiric/adapters/embedding/embedding_interface.py:73-78`), so the
+  argument is accepted, stored, and never read. `VectorNormalization` is
+  real (`embedding_interface.py:43`) but no settings field takes it, so
+  `normalization=VectorNormalization.L2` at `:346` is inert the same way;
+  `sentence_transformers` at `:380` is not a registered provider — zero
+  hits under `oneiric/oneiric/`. Done when every argument and provider the
+  document names resolves against the code, and a check fails when one
+  does not. Repo: oneiric; gate that repo's own `crackerjack run -v -f`.
+
+- [ ] **mahavishnu — `config/bifrost/config.template.json` outlived the
+  gateway it configures.** Nothing listens on 8471 and the launchd job is
+  unloaded, yet the template is still tracked, and the route at `:265`
+  still says "the fallback stays on the Anthropic-native provider" while
+  its own `fallbacks` array at `:267-270` also names `openai/gpt-6-luna`.
+  The file cannot simply be deleted with the rest of the gateway's
+  configuration: `tests/unit/test_bifrost_provider_prompt_cache.py:54`
+  and `tests/unit/test_bifrost_semantic_cache_config.py:70` read it, and
+  the latter documents a `mahavishnu bifrost` path that re-seeds it into
+  `~/.config/bifrost/config.json`. Done when the route's description
+  matches its own array and the document says what the template is for now
+  that no gateway reads it — or when the file and its readers go
+  together. Repo: mahavishnu; gate `crackerjack run -v -f` in that repo's
+  worktree.
 
 ### 4.34 The two final fixes are committed and verified
 
