@@ -37,7 +37,8 @@
     },
     "mahavishnu": {
       "type": "http",
-      "url": "http://localhost:8680/mcp"
+      "url": "http://localhost:8680/mcp",
+      "timeout": 900000
     },
     "minimax-coding-plan": {
       "args": [
