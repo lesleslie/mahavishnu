@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
-import uuid
 from pathlib import Path
+import sys
+from typing import ClassVar
+import uuid
 
 import httpx
 import pytest
@@ -66,11 +67,11 @@ def test_invoke_bootstrap_sends_jsonrpc_envelope(
 ) -> None:
     """Verify the wire shape is JSON-RPC 2.0 tools/call, NOT /tools/<name>."""
     mod = _load_module()
-    captured: dict[str, object] = {}
+    captured: dict[str, object] = {"urls": [], "bodies": []}
 
     class _FakeResponse:
         status_code = 200
-        headers = {"mcp-session-id": "sess-1"}
+        headers: ClassVar[dict[str, str]] = {"mcp-session-id": "sess-1"}
 
         def __init__(self, payload: dict[str, object]) -> None:
             self._payload = payload
@@ -80,8 +81,8 @@ def test_invoke_bootstrap_sends_jsonrpc_envelope(
             return self._payload
 
     def _fake_post(self: object, url: str, **kwargs: object) -> _FakeResponse:
-        captured["url"] = url
-        captured["body"] = kwargs.get("json")
+        captured["urls"].append(url)
+        captured["bodies"].append(kwargs.get("json"))
         method = (kwargs.get("json") or {}).get("method")
         if method == "initialize":
             return _FakeResponse({"jsonrpc": "2.0", "id": "1", "result": {}})
@@ -96,16 +97,21 @@ def test_invoke_bootstrap_sends_jsonrpc_envelope(
         )
 
     monkeypatch.setattr(httpx.Client, "post", _fake_post)
-    out = mod._invoke_bootstrap()
-    assert out == {"status": "spawned", "pool_id": "abc"}
+    session = mod._run_mcp_session("http://localhost:8680/mcp")
+    assert session.bootstrap == {"status": "spawned", "pool_id": "abc"}
     # The wire target is /mcp (NOT /tools/pool_bootstrap)
-    assert captured["url"] == "http://localhost:8680/mcp"
+    urls = captured["urls"]
+    assert urls
+    assert all(url == "http://localhost:8680/mcp" for url in urls)
     # The body is JSON-RPC 2.0
-    body = captured["body"]
-    assert isinstance(body, dict)
-    assert body["jsonrpc"] == "2.0"
-    assert body["method"] == "tools/call"
-    assert body["params"]["name"] == "mahavishnu_pool_bootstrap"
+    bodies = captured["bodies"]
+    assert bodies
+    for body in bodies:
+        assert isinstance(body, dict)
+        assert body["jsonrpc"] == "2.0"
+    calls = [body for body in bodies if body["method"] == "tools/call"]
+    names = [body["params"]["name"] for body in calls]
+    assert "mahavishnu_pool_bootstrap" in names
 
 
 def test_invoke_bootstrap_returns_none_on_connection_error(
@@ -118,5 +124,5 @@ def test_invoke_bootstrap_returns_none_on_connection_error(
         raise httpx.ConnectError("refused")
 
     monkeypatch.setattr(httpx.Client, "post", _raise)
-    out = mod._invoke_bootstrap()
-    assert out is None
+    session = mod._run_mcp_session("http://localhost:8680/mcp")
+    assert session.bootstrap is None
