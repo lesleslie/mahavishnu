@@ -540,7 +540,8 @@ is not configured does not appear in the report; a component that is
 configured but does not answer is reported as unreachable, with the reason.
 
 Env-var override format: `MAHAVISHNU_SERVICES__ENDPOINTS__<NAME>__URL`
-(double-underscore prefix per Oneiric's `SettingsConfigDict(env_prefix="MAHAVISHNU_", env_nested_delimiter="__")`).
+(double-underscore delimiter, per `MahavishnuSettings.model_config`:
+`env_prefix="MAHAVISHNU_"`, `env_nested_delimiter="__"`).
 The `MAHAVISHNU_FLEET_SERVICES__…` spelling works too — the loader folds it
 into the same shape — but `SERVICES` is the spelling to write: it is the
 public key, and it is what the documented precedence (defaults → YAML → env

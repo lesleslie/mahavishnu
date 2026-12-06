@@ -184,6 +184,23 @@ def load_config() -> MahavishnuSettings:
             for k, v in settings_obj.model_dump().items()
             if k in MahavishnuSettings.model_fields and v is not None
         }
+        # The public ``services:`` block (the fleet's health endpoints) lands
+        # in Oneiric's own ``services`` layer, because Oneiric declares that
+        # field for its registry schema. The filter above keeps only names
+        # ``MahavishnuSettings`` declares, and the field is named
+        # ``fleet_services``, so the operator's block never reaches the model
+        # through this path. Copy that layer's extras -- the operator's part
+        # of it -- onto the internal field, exactly as ``get_settings`` does.
+        # Without this, ``app.config`` carries the model default while the
+        # report (which reads ``get_settings``) carries the operator's block.
+        service_extras = (
+            getattr(
+                getattr(settings_obj, "services", None), "__pydantic_extra__", None
+            )
+            or {}
+        )
+        if service_extras:
+            merged["fleet_services"] = dict(service_extras)
         relevant_data = _filter_to_model(merged, MahavishnuSettings)
         _merge_env_overlay(relevant_data, _mahavishnu_env_overlay())
         return MahavishnuSettings(**relevant_data)

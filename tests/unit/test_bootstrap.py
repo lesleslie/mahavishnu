@@ -200,6 +200,48 @@ class TestLoadConfig:
         assert result is not None
         assert hasattr(result, "repos_path")
 
+    def test_the_services_block_reaches_the_bootstrap_config(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The operator's ``services:`` block must reach ``app.config``.
+
+        The public YAML key is ``services`` -- Oneiric declares that name for
+        its own registry schema -- so the loader's name filter drops it, and
+        ``app.config`` would carry the model default while the report (which
+        reads ``get_settings``) carries the operator's block. The two have to
+        agree, or one of them is lying to whoever reads it.
+        """
+        from oneiric.core import config as oneiric_config
+
+        extras = {"endpoints": {"probe": {"url": "http://probe.invalid:9999"}}}
+
+        class _Services:
+            def __init__(self) -> None:
+                self.__pydantic_extra__ = extras
+
+        class _FakeSettings:
+            def __init__(self) -> None:
+                self.services = _Services()
+
+            def model_dump(self) -> dict[str, object]:
+                return {"services": dict(extras), "server_name": "test"}
+
+        monkeypatch.setattr(
+            oneiric_config,
+            "load_settings",
+            lambda **_kwargs: _FakeSettings(),
+        )
+        monkeypatch.setattr(bootstrap, "_mahavishnu_env_overlay", lambda: {})
+
+        cfg = load_config()
+
+        assert "probe" in cfg.fleet_services.endpoints, (
+            "the operator's services block was dropped by the loader"
+        )
+        assert (
+            cfg.fleet_services.endpoints["probe"].url == "http://probe.invalid:9999"
+        )
+
     def test_load_config_raises_on_invalid_config(self, monkeypatch):
         """Wraps exceptions in ConfigurationError."""
         import mahavishnu.core.config as config_module
