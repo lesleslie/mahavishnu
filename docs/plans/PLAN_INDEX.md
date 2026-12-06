@@ -321,9 +321,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-06 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `active` | `implementation` |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-05 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-01-corpus-candidate-harvest.md`](2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | Gather The Documents; Let A Human Label Them |
 | [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `active` | `implementation` |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
 | [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `active` | `implementation` |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
@@ -492,8 +492,8 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-06 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-05 | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
 | [`docs/followups/README.md`](../../docs/followups/README.md) | 2026-07-16 | `docs/followups/` index |

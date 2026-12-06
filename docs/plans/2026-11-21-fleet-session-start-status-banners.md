@@ -37,34 +37,39 @@ requirements:
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status: partial** (verified 2026-12-05). Phase 2's pool-health half is
-> complete and **landed in `main`** by the squash-merge of
-> `feat/pool-health-summary` (subject: `merge: feat/pool-health-summary -> main`).
-> Phase 2's `services:` half has not landed:
-> `mahavishnu_ecosystem_status` still returns `"services": {}`, because no
-> construction site passes `service_configs` to `EcosystemStatusService` -- five
-> of the six never passed it, and the sixth (`mahavishnu/tui/app.py:104`) reads
-> two attributes that do not exist (`settings.session_buddy_url`,
-> `settings.akosha_url`; they live on `settings.pools`) under two
-> `# ty: ignore[missing-attribute]` suppressions. Phases 1, 3 and 4 have not
-> started either. Phase 1's `sb_*.py` lifecycle hook scripts are not in
-> `session-buddy/.claude/hooks/`. Phase 3's `session_start_status.py` exists
+> **Status: partial** (verified 2026-12-05). Phase 2 is complete and
+> **landed in `main`** by the squash-merge of
+> `feat/pool-health-summary` (subject: `merge: feat/pool-health-summary -> main`)
+> and of `feat/fleet-health-services` (subject:
+> `merge: feat/fleet-health-services -> main`). Phases 1, 3 and 4 have not
+> started. Phase 1's `sb_*.py` lifecycle hook scripts are not in
+> `session-buddy/.claude/hooks/`; Phase 3's `session_start_status.py` exists
 > but is not registered in `~/.claude/settings.local.json`, and
-> `mahavishnu-pool-bootstrap.py` carries no banner code. Phase 4's
-> `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py` do
-> not exist.
+> `mahavishnu-pool-bootstrap.py` carries no banner code; Phase 4's
+> `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py`
+> do not exist.
 >
-> **The requirements audit is red because of this, not because of a defect.**
-> Stamping REQ-FLEETHOOK-002 made this plan "referenced", and a referenced
-> plan is audited against all of its declared requirements. A requirement that
-> delegates to a SIBLING repo is exempt; one that declares
-> `implementation_repo: mahavishnu` claims the implementation lives in THIS
-> repo, so the audit requires it to exist here. REQ-FLEETHOOK-003 does not exist
-> yet, so `scripts/audit_requirements.py` exits 1 with it as an orphan, and the
-> two repository tests that assert a clean audit are red. The audit's rule is
-> that a started plan delivers all of its local requirements -- and Phase 2 is
-> one phase with one exit criterion, so it landed in halves. The plan's §6
-> already names every file the remaining half touches.
+> **What Phase 2 delivers.** `mahavishnu_ecosystem_status` now returns one
+> entry per configured fleet component, each carrying its status, its version,
+> whether it was reachable and, when it could not be read as health, the
+> reason. The probes run concurrently, so the section costs the slowest
+> probe rather than the sum of every timeout, and every section is bounded
+> by the caller's budget. The urls are base urls: the report appends
+> `/health` to each of them, so an MCP url would probe `/mcp/health` and
+> 404 — which reads as "unhealthy" for a component that is up.
+> `mahavishnu_pool_health` carries a `pool_summary` beside the pool rows it
+> already had: the count and, per pool, the name, the state and the worker
+> counts. Both are structured data for a banner to render, not rendered text.
+>
+> **Two contract changes beyond this plan's file list.** The report's
+> top-level `status` now separates a required component from an optional
+> one: a required component that cannot be reached makes the fleet
+> `unhealthy`, an optional one `degraded`. Before, the worst status won
+> regardless, so an optional component that was down left the fleet reading
+> `ok`. And `mahavishnu_ecosystem_status`'s `timeout_per_section_ms` now
+> bounds the work it promises to bound: before, the parameter was accepted
+> and ignored, and the section took as long as its slowest probe. Both are
+> recorded here because §6 does not mention them.
 
 **Goal:** A Claude Code session starts with a truthful Session-Buddy line in every repository, and a Mahavishnu session adds a truthful fleet line with component health and pool counts without blocking the first prompt.
 
@@ -126,8 +131,8 @@ Success is measured by: the banners appear in a real interactive session, the va
 
 - The Session-Buddy hook scripts in `~/.claude/scripts/` call unprefixed tool names and swallow MCP errors, so they can appear successful while doing nothing.
 - `session_buddy/core/memory_health.py` still needs the live analyzer path / connection fix so the reflection-health tools report the actual store, not a dead fallback.
-- `mahavishnu/core/ecosystem_status.py` currently reports an empty `services` map because the service-config source is missing and the probes run sequentially.
-- `mahavishnu_pool_health` already has the raw pool data, but the banner needs a stable summary shape and a version bump once the response grows.
+- **Resolved 2026-12-05 (Phase 2).** `mahavishnu/core/ecosystem_status.py` reported an empty `services` map because the service-config source was missing and the probes ran sequentially. It now reports one entry per configured component, with concurrent probes and a per-section budget.
+- **Resolved 2026-12-05 (Phase 2).** `mahavishnu_pool_health` had the raw pool data but no stable summary shape. It now carries a `pool_summary` — the count, and per pool the name, the state and the worker counts — and its version is 1.1.0.
 - No hook anywhere emits `systemMessage` yet, so the banner channel is still greenfield.
 
 ## 4.5 Requirements
@@ -217,14 +222,16 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - `session-buddy/plugins/session-buddy/scripts/session_start_status.py` — the canonical Session-Buddy banner script.
 - `~/.claude/settings.local.json` — add the Session-Buddy banner registration (single surface only).
 - `settings/mahavishnu.yaml` — add the public `services:` block.
+- `docs/CONFIGURATION.md` — document the public `services:` group in the configuration block reference, including its env-var override spelling.
 - `mahavishnu/core/config.py` — add the internal config field and alias mapping for `services`.
-- `mahavishnu/core/ecosystem_status.py` — add `version`, `reachable`, `error`, concurrent probes, and the shared config builder.
+- `mahavishnu/core/bootstrap.py` — carry the operator's `services:` block into `app.config` the way `get_settings` does, so the app's config and the report agree.
+- `mahavishnu/core/ecosystem_status.py` — add `version` and `reachable` (`error` already existed), concurrent probes, the shared config builder, and the per-section budget the probes honour.
 - `mahavishnu/mcp/tools/ecosystem_tools.py` — pass the service-config source through to `EcosystemStatusService`.
 - `mahavishnu/mcp/server_core.py` — pass the service-config source through to `EcosystemStatusService`.
 - `mahavishnu/ecosystem_cli.py` — pass the service-config source through to `EcosystemStatusService`.
 - `mahavishnu/tui/app.py` — read the same service-config source instead of hand-building a partial dict.
 - `mahavishnu/mcp/tools/pool_tools.py` — extend `mahavishnu_pool_health` with the banner-ready pool summary.
-- `mahavishnu/mcp/tool_versions.py` — bump `mahavishnu_pool_health` for the new response shape.
+- `mahavishnu/mcp/tool_versions.py` — bump `mahavishnu_pool_health` and `mahavishnu_ecosystem_status` for the new response shapes.
 - `mahavishnu/.claude/hooks/mahavishnu-pool-bootstrap.py` — add the fleet banner sibling key to the existing hook.
 - `mahavishnu/.claude/settings.json` — widen the existing matcher to the five-source form.
 - `bodai/config/ecosystem.yaml` — add the hook registry and the missing `oneiric` component entry.
