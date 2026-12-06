@@ -163,7 +163,15 @@ def upstream_model(virtual_key: str) -> str:
     is loaded -- and a slow upstream must not stall the suite. A model
     that cannot answer the probe within ``PROBE_TIMEOUT`` is skipped in
     favour of the next candidate.
+
+    A gateway that is not listening at all raises ``ConnectionError``
+    rather than timing out, and that is the same condition from the
+    test's point of view: the gateway cannot serve this model. Catching
+    the whole ``RequestException`` family turns an unreachable gateway
+    into a skip that names the cause, instead of an error at fixture
+    setup that reads like a repository defect.
     """
+    unreachable: list[str] = []
     for model in CANDIDATE_MODELS:
         try:
             body = _post_chat(
@@ -173,7 +181,8 @@ def upstream_model(virtual_key: str) -> str:
                 "probe-model-select",
                 timeout=PROBE_TIMEOUT,
             )
-        except requests.exceptions.Timeout:
+        except requests.exceptions.RequestException as exc:
+            unreachable.append(f"{model}: {type(exc).__name__}")
             continue
         if body.get("status") == 200 and "choices" in body.get("payload", {}):
             return model
@@ -181,6 +190,7 @@ def upstream_model(virtual_key: str) -> str:
         "no candidate upstream model responded within "
         f"{PROBE_TIMEOUT}s through the Bifrost gateway; "
         f"tried {list(CANDIDATE_MODELS)}"
+        + (f"; last failures: {unreachable[-1]}" if unreachable else "")
     )
 
 

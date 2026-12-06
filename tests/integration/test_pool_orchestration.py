@@ -132,7 +132,13 @@ class TestPoolRouting:
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_least_loaded_routing(self):
-        """Test LEAST_LOADED pool selector routes to pool with fewest workers."""
+        """LEAST_LOADED routes to the pool carrying the fewest tasks.
+
+        Load is the work a pool is running right now, not the number of
+        workers it has. The worker counts here are ordered to disagree
+        with the load, so a selector that measured size would pick
+        ``pool0`` and this test would fail.
+        """
         with patch("mahavishnu.core.app.TerminalManager"):
             app = MahavishnuApp()
 
@@ -145,8 +151,9 @@ class TestPoolRouting:
                 message_bus=message_bus,
             )
 
-            # Create pools with different worker counts
-            worker_counts = [5, 2, 8]  # pool1 has least workers
+            # Pools with different worker counts AND different loads.
+            worker_counts = [2, 8, 5]  # pool0 has the fewest workers
+            inflight_counts = [3, 0, 1]  # pool1 is carrying the least work
             for i, count in enumerate(worker_counts):
                 mock_pool = MagicMock()
                 mock_pool.pool_id = f"pool{i}"
@@ -158,6 +165,8 @@ class TestPoolRouting:
 
                 mock_pool.execute_task = mock_execute
                 app.pool_manager._pools[f"pool{i}"] = mock_pool
+                for _ in range(inflight_counts[i]):
+                    app.pool_manager._mark_pool_busy(f"pool{i}", 60.0)
 
             # Route with least_loaded strategy
             result = await app.pool_manager.route_task(
@@ -165,7 +174,8 @@ class TestPoolRouting:
                 pool_selector=PoolSelector.LEAST_LOADED,
             )
 
-            # Should route to pool1 (2 workers)
+            # Should route to pool1 -- the pool carrying no task at all,
+            # though it is the largest of the three.
             assert result["pool_id"] == "pool1"
 
     @pytest.mark.asyncio

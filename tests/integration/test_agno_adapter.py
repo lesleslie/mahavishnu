@@ -70,11 +70,14 @@ async def test_agno_adapter_with_anthropic_llm():
 
     adapter = AgnoAdapter(config)
 
-    # Without an API key the chain degrades to the local llama-server
-    # rather than failing outright.
+    # Without an API key the chain has nothing to fall back to and says
+    # so. It used to degrade to the local llama-server, but that
+    # fallback is empty on purpose in this deployment (the cloud-only
+    # chain), and the local llama-server is disabled outright, so a
+    # missing credential is a hard error naming the variable to set.
     with patch.dict(os.environ, {}, clear=True):
-        model = adapter._get_llm()
-        assert model is not None
+        with pytest.raises(ConfigurationError, match="ANTHROPIC_API_KEY"):
+            adapter._get_llm()
 
     # With API key, should try to import
     with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}):
@@ -111,11 +114,14 @@ async def test_agno_adapter_with_openai_llm():
 
     adapter = AgnoAdapter(config)
 
-    # Without an API key the chain degrades to the local llama-server
-    # rather than failing outright.
+    # Without an API key the chain has nothing to fall back to and says
+    # so. It used to degrade to the local llama-server, but that
+    # fallback is empty on purpose in this deployment (the cloud-only
+    # chain), and the local llama-server is disabled outright, so a
+    # missing credential is a hard error naming the variable to set.
     with patch.dict(os.environ, {}, clear=True):
-        model = adapter._get_llm()
-        assert model is not None
+        with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+            adapter._get_llm()
 
     # With API key, should try to import
     with patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}):

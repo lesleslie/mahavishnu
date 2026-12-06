@@ -815,12 +815,14 @@ exclusive lock:
 |---|---|---|---|
 | mcp-common | red, 4 failed | **green**, 2042 passed, 0 failed | — |
 | crackerjack | red, 3 failed | red, **1 failed** | `test_performance_thresholds` — a timing-ratio assertion that passes in isolation; the leg ran at machine load 34 |
-| mahavishnu | red, 2 failed | red, **3 failed** | all three are another session's in-flight registry work, not this plan's |
+| mahavishnu | red, 2 failed | **green** | unit **0 failed**, integration **0 failed** (§4.35, §4.36) |
 
-The mahavishnu result needs the attribution spelled out, because the
-count went *up*. Its two failures from the previous leg — the TUI race
-(§4.19) and the Bifrost semantic-cache assertion (§4.25) — are both
-gone. The three that replaced them are:
+The mahavishnu row changed twice before it changed to green, and
+both of the earlier readings were honest at the time. Its two failures
+from the first leg — the TUI race (§4.19) and the Bifrost semantic-cache
+assertion (§4.25) — were gone by the second leg, and the three that
+replaced them were another session's in-flight registry work, not this
+plan's:
 
 | Failure | Belongs to |
 |---|---|
@@ -831,7 +833,9 @@ gone. The three that replaced them are:
 The citation drift was checked against this plan's own file: it is not
 in the violations list. Every one of the three sits in a file that
 another session has staged, and none of them is in a file this plan
-touched.
+touched. The later legs found the sixteen of §4.35 and the fifteen of
+§4.36, and both sets were this plan's own: contracts that moved and
+tests that did not move with them.
 
 ### 4.27 Session-buddy's 193 failures were one test leaking `HOME`
 
@@ -1363,6 +1367,52 @@ was regenerated, and the diff said which number was right: the live
 surface has 180, of which `mahavishnu_plan_execution` is the one the
 fixtures were missing.
 
+### 4.36 The integration suite had the same shape, and one gate was lying
+
+Measured 2026-12-06, mahavishnu's integration suite at `c4542daa7`,
+sequentially and on a quiet machine: **6 failed, 724 passed, 39 skipped,
+11 warnings, 9 errors** in 373.35 s.
+
+Same diagnosis as §4.35, and the same shape: not one of the fifteen is a
+product defect. Each is a contract that moved and a test that did not
+move with it.
+
+| Failures | What moved | The repair |
+|---|---|---|
+| 6 errors | `test_mcp_tools.py`'s hand-built `Mock()` config left `identity.mode` unset, and an unset identity mode is **refused** rather than guessed at — a bare `Mock()` reads as a Mock, not as "unset", so the server refused to start and every test in the file errored at fixture setup | The fixture names `MODE_CLAIMED`, the production default |
+| 3 errors | The Bifrost gateway was retired 2026-11-27 and port 8471 no longer listens, so the semantic-cache probe raised `ConnectionError` — and the fixture caught only `Timeout` | The fixture catches the whole `RequestException` family and names the last failure in the skip message. An unreachable gateway is the same condition as a slow one: the test cannot serve this model |
+| 3 failures | `test_lifespan_health_bypass.py`'s `_stub_config()` left the identity mode unset, exactly as above | The same repair, in the same shape |
+| 2 failures | The Agno fallback chain is **empty on purpose** in this cloud-only deployment (`settings/mahavishnu.yaml:64`) and the local llama-server is disabled outright, so a missing credential is a hard `ConfigurationError` naming the variable to set | The two tests expect that error. Their old expectation — "degrades to the local llama-server" — described the deployment before the cloud-only chain |
+| 1 failure | `LEAST_LOADED` routes to the pool carrying the fewest tasks **in flight**, not the fewest workers. The test's three mock pools all carried zero load, so the rotation cursor chose `pool0` | The fixture registers the three pools with different in-flight counts and orders the worker counts to **disagree** with the load — `pool0` has the fewest workers (2) and the most load (3), `pool1` the most workers (8) and no load at all — so a selector that measured size would pick `pool0` and the test would fail |
+
+After: **736 passed, 42 skipped, 13 warnings, 0 failed, 0 errors** in
+318.61 s.
+
+**And one gate that was passing by accident, which the worktree
+exposed.** The doc-drift gate is green in the main checkout and was red
+in a worktree — not because the tree changed, but because the checkout
+lied. The gate's baseline was recorded against a tree where a stale
+bytecode directory — the `__pycache__` of a package deleted on
+2026-10-25 — made three references resolve that do not resolve in a
+clean clone:
+
+- the bare-directory form of that package, which the baseline had never
+  recorded because it never failed locally;
+- a prose mention of the git HEAD file, in a document that *rejected*
+  reading it as an approach;
+- the repository's git-hooks directory, which exists in a checkout and
+  not in a worktree.
+
+All three are now recorded in `docs/audit-inventory/doc-drift-baseline.json`
+— the gate's own ratchet for known findings. The gate now reports the
+same thing in a checkout, a clean clone and a worktree.
+
+**The lesson is the plan's own.** §4.35 needed a *measurement* to settle
+a count that was wrong in two directions at once. This needed one too:
+the suite was green in the main checkout and red in a worktree, and
+"the worktree is wrong" and "the checkout is lucky" were both available
+explanations until the failing references were read one by one.
+
 ## 4.5 Requirements
 
 | ID | Requirement |
@@ -1546,8 +1596,8 @@ new warning class is introduced.
   workflow-state properties onto the canonical `StateManager`
 - [x] `mahavishnu/tests/unit/test_bifrost_config_store_contention.py` —
   relative timestamps instead of hardcoded dates that had expired
-- [ ] `mahavishnu/tests/` — remaining service-dependent integration tests,
-  audited per failure
+- [x] `mahavishnu/tests/` — remaining service-dependent integration tests,
+  audited per failure (§4.36)
 - [x] `session-buddy/session_buddy/memory/schema_v2.py` — recreate the three
   multi-project coordination tables the V1 promotion dropped (real product
   defect, §4.10)
@@ -1788,7 +1838,7 @@ alone.
 
 | Repo | Failures | Note |
 |---|---|---|
-| mahavishnu | **0** (was 16) | The sixteen are the 2026-12-04/05 identity work's contracts that the tests did not follow. §4.35 has each one. |
+| mahavishnu | unit **0** (was 16), integration **0** (was 15) | The unit sixteen are the 2026-12-04/05 identity work's contracts that the tests did not follow (§4.35); the integration fifteen are the same shape (§4.36). |
 | mcp-common, akosha, oneiric, crackerjack | 0 | Unchanged |
 | session-buddy | 23 → **not re-measured** | The last measurement stands; this session did not touch session-buddy. |
 
@@ -1797,13 +1847,17 @@ alone.
 | Repo | What |
 |---|---|
 | mahavishnu | The sixteen repairs of §4.35, and §4.35 itself. The captured tool fixtures were regenerated (179 → 180); the e2e-gap baseline's count was regenerated (181 → 180); four tests of the removed `mahavishnu_create_user` became one test that it is **not** served; the internal role's assertions now name three permissions; the routing-corpus fixture is relative to now. |
+| mahavishnu | The fifteen repairs of §4.36, and §4.36 itself. Two hand-built configs now name the identity mode; the Bifrost probe catches the whole `RequestException` family; the two Agno tests expect the cloud-only chain's hard error; the least-loaded fixture registers in-flight counts and orders the worker counts to disagree with them; the doc-drift baseline records three references the main checkout had been resolving by accident. |
 
 **The parallel track.** Fleet Standardisation §3.2 BLOCKER 1 ran beside this
 one: the lifecycle calls every factory with no arguments, while
 `PgvectorAdapter` and `OpenAIEmbeddingAdapter` both require `settings`
 positionally, so no component could get the fleet's vector or embedding
 adapter through the registry. It is a oneiric change and it is described
-in the fleet-standardisation plan, not here.
+in the fleet-standardisation plan, not here. **It landed** — oneiric
+`a86014a` (the registry wiring) and `7f980f3` (the import allowlist's
+module boundary) — and the fleet-standardisation plan's §3.2 now records
+it as fixed.
 
 **Next, in order**
 
@@ -1812,7 +1866,9 @@ in the fleet-standardisation plan, not here.
    same box, and two of them are the load-artifact class: they pass in
    isolation, three consecutive runs, and only fail under contention.
    REQ-GREENBASE-002 makes the isolated re-run the arbiter, and the
-   sequential run is what closes the loop.
+   sequential run is what closes the loop. **The integration suite's
+   sequential leg is done** (§4.36's before and after, both measured
+   alone on this box); the unit suite's is not.
 2. Re-measure session-buddy (one repo at a time — never two).
 3. The embedding widths are four numbers — 768 (session-buddy's stored
    width), 1024 (the fleet's stored width), 3072 (the gateway's
@@ -1820,6 +1876,7 @@ in the fleet-standardisation plan, not here.
 4. `crackerjack run -v -f` per repo for the repos that have not had it
    since this session's changes.
 5. Update §4.26's before-and-after table with the final per-repo numbers.
+   **mahavishnu's row is done**; the other repos' are not.
 
 **Gotchas for the next session**
 
@@ -1836,6 +1893,14 @@ in the fleet-standardisation plan, not here.
 - The gate churns `uv.lock` (it syncs the stale self-version). That
   churn is not yours, and the main checkout may carry another session's
   live `uv.lock` edit — do not commit it in either place.
+- **A green gate in the main checkout is not evidence about a
+  worktree.** The doc-drift gate was green locally because a stale
+  bytecode directory — the `__pycache__` of a package deleted weeks
+  earlier — was still on disk, and it made three references resolve that
+  resolve nowhere else. A worktree has no such accident, so it reports
+  what a clean clone would. Run the gate in the tree the change will be
+  reviewed in, and treat a local-only green as a question rather than a
+  result.
 
 ## References
 

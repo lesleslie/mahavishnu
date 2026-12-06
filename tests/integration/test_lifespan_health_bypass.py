@@ -83,6 +83,8 @@ _POLL_INTERVAL_SECONDS = 0.02
 
 def _stub_config() -> Mock:
     """Build the minimal config surface ``FastMCPServer.__init__`` reads."""
+    from mahavishnu.mcp.identity import MODE_CLAIMED
+
     config = Mock()
     config.server_name = "mahavishnu"
     config.max_concurrent_workflows = 10
@@ -94,6 +96,12 @@ def _stub_config() -> Mock:
     config.observability.tracing_enabled = False
     config.terminal.enabled = False
     config.terminal.adapter_preference = "mock"
+    # The identity mode has to be named. A missing or unrecognised mode
+    # is refused rather than guessed at -- answering with the more
+    # permissive one would reopen the channel the operator closed -- so
+    # a hand-built config that leaves it unset is a configuration error,
+    # not a default.
+    config.identity.mode = MODE_CLAIMED
     return config
 
 

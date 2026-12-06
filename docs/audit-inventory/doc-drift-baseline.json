@@ -3,6 +3,11 @@
     {
       "category": "missing_path",
       "document": "docs/specs/2026-09-09-jot-read-design.md",
+      "reference": ".git/HEAD"
+    },
+    {
+      "category": "missing_path",
+      "document": "docs/specs/2026-09-09-jot-read-design.md",
       "reference": "mahavishnu/jot/drain_async.py"
     },
     {
@@ -44,6 +49,11 @@
       "category": "missing_path",
       "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
       "reference": "docs/runbooks/hook-migration.md"
+    },
+    {
+      "category": "missing_path",
+      "document": "docs/specs/2026-09-14-mcp-decomposition-design.md",
+      "reference": "mahavishnu/.git/hooks/"
     },
     {
       "category": "missing_path",
@@ -189,6 +199,11 @@
       "category": "missing_path",
       "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
       "reference": "mahavishnu/llm_gateway.build_gateway_envelope()"
+    },
+    {
+      "category": "missing_path",
+      "document": "docs/specs/2026-10-15-bifrost-gateway-wiring-design.md",
+      "reference": "mahavishnu/llm_gateway/"
     },
     {
       "category": "missing_path",
