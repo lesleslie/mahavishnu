@@ -50,8 +50,16 @@ DOCSTRING_REFERENCE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Pytest-marker reference marker: ``@pytest.mark.req(["REQ-001", "REQ-002"])``.
+#
+# The ``\s*`` before the closing paren is load-bearing. Without the ``*`` the
+# pattern demands EXACTLY ONE whitespace character between the closing
+# bracket and the paren, so it matched ``["REQ-001"] )`` and rejected
+# ``["REQ-001"])`` -- the form every caller in the fleet actually writes.
+# The reference kind was therefore silently empty: the audit reported zero
+# pytest_marker references across the fleet while the markers were there.
 PYTEST_MARKER_REFERENCE_RE = re.compile(
-    r"@pytest\.mark\.req\(\s*\[(?P<ids>[^\]]*)\]\s\)",
+    r"@pytest\.mark\.req\(\s*\[(?P<ids>[^\]]*)\]\s*\)",
     re.IGNORECASE,
 )
 

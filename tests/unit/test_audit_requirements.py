@@ -159,6 +159,91 @@ def test_namespaced_declaration_without_reference_is_an_orphan(tree: Path) -> No
 
 
 @pytest.mark.unit
+def test_a_pytest_marker_reference_satisfies_a_declaration(tree: Path) -> None:
+    """``@pytest.mark.req([...])`` is a reference, exactly like ``# req:``.
+
+    The marker form is house style in this repo and in the fleet's sibling
+    repos, so a requirement implemented only behind a marker must not be
+    reported as an orphan.
+
+    The plan declares TWO requirements on purpose. A plan whose requirements
+    are all unreferenced is reported as "nothing implemented" and produces no
+    orphans at all, so a single-declaration plan would make this assertion
+    pass for the wrong reason. With two, the marked requirement must be the
+    one that is NOT reported as an orphan.
+
+    This guards the marker's own grammar. The pattern requires the closing
+    bracket to be followed by the paren with only whitespace between them;
+    written as ``\\]\\s\\)`` it demanded EXACTLY ONE whitespace character,
+    which matched ``["REQ-XYZ-001"] )`` and rejected ``["REQ-XYZ-001"])`` --
+    the form every caller actually writes. The whole reference kind was
+    therefore silently empty across the fleet. The mutation that breaks this
+    test is restoring that ``\\s``.
+    """
+    _write(
+        tree / "docs" / "plans" / "p.md",
+        _plan(
+            "p",
+            requirements=(
+                "requirements:\n"
+                "- id: REQ-XYZ-001\n  title: X\n"
+                "- id: REQ-XYZ-002\n  title: Y\n"
+            ),
+        ),
+    )
+    _write(
+        tree / "pkg" / "test_thing.py",
+        "import pytest\n\n\n"
+        '@pytest.mark.req(["REQ-XYZ-001"])\n'
+        "def test_it() -> None:\n    ...\n",
+    )
+
+    payload = _run(tree)
+    assert payload["summary"]["orphan_count"] == 1
+    assert payload["orphans"][0]["requirement_id"] == "REQ-XYZ-002"
+
+
+@pytest.mark.unit
+def test_a_pytest_marker_reference_carries_several_ids_over_several_lines(
+    tree: Path,
+) -> None:
+    """Both shapes real code uses must be recognised: a list of several IDs,
+    and a decorator wrapped across lines.
+
+    The file carries one of each form, and the plan declares three
+    requirements. The third is the only one that may be reported as an
+    orphan, so the count is 1 -- not 2, which is what a pattern that misses
+    the single-line form would produce.
+    """
+    _write(
+        tree / "docs" / "plans" / "p.md",
+        _plan(
+            "p",
+            requirements=(
+                "requirements:\n"
+                "- id: REQ-XYZ-001\n  title: X\n"
+                "- id: REQ-XYZ-002\n  title: Y\n"
+                "- id: REQ-XYZ-003\n  title: Z\n"
+            ),
+        ),
+    )
+    _write(
+        tree / "pkg" / "test_other.py",
+        "import pytest\n\n\n"
+        '@pytest.mark.req(["REQ-XYZ-001"])\n'
+        "def test_one() -> None:\n    ...\n\n\n"
+        "@pytest.mark.req(\n"
+        '    ["REQ-XYZ-002"]\n'
+        ")\n"
+        "def test_two() -> None:\n    ...\n",
+    )
+
+    payload = _run(tree)
+    assert payload["summary"]["orphan_count"] == 1
+    assert payload["orphans"][0]["requirement_id"] == "REQ-XYZ-003"
+
+
+@pytest.mark.unit
 def test_namespaced_reference_without_declaration_is_a_phantom(tree: Path) -> None:
     """A namespaced reference to an ID nothing declares is a failure."""
     _write(
