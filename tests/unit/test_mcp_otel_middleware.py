@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from mcp_common.server.telemetry import FastMCPOpenTelemetryMiddleware
 import pytest
 
+from mahavishnu.mcp.identity import MODE_CLAIMED
 from mahavishnu.mcp.server_core import FastMCPServer
 
 
@@ -51,6 +52,37 @@ class _Tracer:
         return _SpanContextManager(self.span)
 
 
+class _FakeTool:
+    """A registered tool, as the server's registry hands it back."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class _FakeServer:
+    """The server a tool name is resolved against.
+
+    The middleware emits a client-supplied tool name only after it has
+    resolved to a tool the server actually serves, so a test that
+    asserts the name on the span has to give it a server to ask.
+    """
+
+    def __init__(self, *names: str) -> None:
+        self._names = set(names)
+
+    async def get_tool(self, name: str) -> _FakeTool | None:
+        if name in self._names:
+            return _FakeTool(name)
+        return None
+
+
+class _FakeRequestContext:
+    """The request context that carries the server."""
+
+    def __init__(self, *names: str) -> None:
+        self.fastmcp = _FakeServer(*names)
+
+
 @pytest.mark.asyncio
 async def test_otel_middleware_wraps_mcp_request(
     monkeypatch: pytest.MonkeyPatch,
@@ -69,6 +101,7 @@ async def test_otel_middleware_wraps_mcp_request(
         method="tools/call",
         type="request",
         message=SimpleNamespace(name="list_repos"),
+        fastmcp_context=_FakeRequestContext("list_repos"),
     )
 
     result = await middleware.on_message(context, lambda _ctx: _success_result())
@@ -95,6 +128,7 @@ async def test_otel_middleware_records_error(monkeypatch: pytest.MonkeyPatch) ->
         method="tools/call",
         type="request",
         message=SimpleNamespace(name="broken_tool"),
+        fastmcp_context=_FakeRequestContext("broken_tool"),
     )
 
     with pytest.raises(RuntimeError, match="boom"):
@@ -114,6 +148,10 @@ def test_fastmcp_server_registers_otel_middleware(
     config = SimpleNamespace(
         server_name="Test Server",
         observability=SimpleNamespace(tracing_enabled=True),
+        # The identity mode is resolved at startup and the server
+        # refuses to start without it, so a hand-built config has to
+        # name one.
+        identity=SimpleNamespace(mode=MODE_CLAIMED),
         terminal=SimpleNamespace(
             enabled=False, adapter_preference="auto", max_concurrent_sessions=1
         ),
@@ -149,6 +187,10 @@ def test_fastmcp_server_skips_otel_middleware_when_disabled(
     config = SimpleNamespace(
         server_name="Test Server",
         observability=SimpleNamespace(tracing_enabled=False),
+        # The identity mode is resolved at startup and the server
+        # refuses to start without it, so a hand-built config has to
+        # name one.
+        identity=SimpleNamespace(mode=MODE_CLAIMED),
         terminal=SimpleNamespace(
             enabled=False, adapter_preference="auto", max_concurrent_sessions=1
         ),

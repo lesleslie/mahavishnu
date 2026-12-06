@@ -75,8 +75,20 @@ def test_mcp_common_telemetry_unchanged() -> None:
     # block. Comment-only, no behaviour change, and the change came from
     # mcp-common -- the mahavishnu-side boundary (subclass, no mcp_common
     # edit) is unchanged.
+    # Re-pinned 2026-12-06 after mcp-common's ``cad33c28`` and
+    # ``e78b293`` (the tool-call span producer, REQ-FLEETSTD-001). That
+    # work deliberately changed mcp_common: the middleware now resolves a
+    # tool name against the server's registered tools before emitting it,
+    # honours the MCP wire spelling of the error flag, and records an
+    # outcome for a cancelled call. The alternative -- a second producer
+    # in each server -- would have meant every component carrying its own
+    # copy of the same enrichment, and the receiver's contract is one
+    # shape. Cross-repo coordination and operator sign-off obtained; the
+    # release that ships it is the operator's. The mahavishnu-side
+    # boundary is unchanged: the enricher is still a local subclass, and
+    # ``tool_enrichment_enabled`` is still off.
     pinned_pre_phase1_hash = (
-        "20dd6b5c8f9b5aecde8473af6c492312af03e1d46db279ee276b7f086997b112"
+        "8793d069a853b98cf0aa49f166f3df09cf279caf2facf30ad76c4a5658d01b3f"
     )
     assert expected_hash == pinned_pre_phase1_hash, (
         f"mcp_common/server/telemetry.py sha256 changed "

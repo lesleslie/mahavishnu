@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-06
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
@@ -564,15 +564,54 @@ spans.
 
 - **Fulfils**: `REQ-FLEETSTD-001`.
 
-- [ ] **`mcp_common/server/telemetry.py:125-126`** — in the `tools/call`
+- [x] **`mcp_common/server/telemetry.py:125-126`** — in the `tools/call`
   branch, add `task_class = "mcp_tool_call"` and
   `selector = component_name`. Both values are already in hand: the
   method is `context.method`, the tool name is `component_name`.
+  — **Landed** in mcp-common `ccb7bd7c`, then hardened by `cad33c28`
+  and `e78b293`.
 
-- [ ] **`_annotate_result` (`:136-152`)** — set `outcome` from the result:
+  **The invariant: a client-supplied name is emitted only after it has
+  resolved to a tool the server actually serves.** Every other path --
+  no name, a name that could never have been a tool's (the MCP
+  specification's grammar, SEP-986, rejects a newline, a quote, a path
+  separator and an over-long name), no server to ask, a server that
+  cannot answer, a tool the server does not serve -- collapses to one
+  fixed word. So the set of values the `selector` column can hold is the
+  server's own tool list plus that word: a client cannot invent
+  per-tool buckets in the receiver's breakdown that no tool produced.
+
+- [x] **`_annotate_result` (`:136-152`)** — set `outcome` from the result:
   `"error"` when `mcp.result.error` is present, else `"success"`.
+  — **Landed, but the rule had to be corrected twice.** The wording
+  above reads `mcp.result.error`, which is set from `result.get("error")`
+  — a key a FastMCP tool result does not have: it is a `ToolResult`
+  object carrying `is_error`, or a dict carrying `isError`. As written
+  the rule reports `"success"` for every call. And the case that
+  matters most never reaches the result at all: a tool that **raises**
+  travels out through the middleware's exception handler, so
+  `_annotate_result` is never called and the span carries no outcome
+  whatsoever.
 
-- [ ] **Set the attributes on the middleware's own span**, not via
+  The outcome is now read from the MCP error flag in all three of its
+  spellings (`is_error`, `isError`, `error`), and the raising path
+  records the outcome itself. **The receiver's vocabulary is exactly
+  `{success, error}`** — `akosha/storage/span_query.py:243` filters
+  `outcome IN ('success', 'error')` — so an outcome-less row leaves the
+  failure rate's denominator without saying so. That is why a
+  cancellation counts as an error: `CancelledError` is a
+  `BaseException`, so it reached neither `except Exception` nor the
+  result, and it must still land inside the vocabulary the receiver
+  scores.
+
+  **A `status` string is NOT a failure signal.** The fleet returns
+  `"healthy"` (35×), `"completed"` (26×), `"PASS"` (12×), `"running"`
+  (8×) and `"skipped"` (4×) as ordinary successful values, so reading a
+  status string as a verdict would record every health check as a
+  failure. `status` is the server's payload vocabulary; the failure
+  signal is the MCP error flag.
+
+- [x] **Set the attributes on the middleware's own span**, not via
   `trace.get_current_span()`. The launcher installs the global tracer
   provider before any component builds, so `trace.set_tracer_provider`
   is a no-op on the launchd path
@@ -580,20 +619,42 @@ spans.
   lookup can land in the wrong provider. The middleware already has
   its span.
 
-- [ ] The receiver already promotes all three attributes into typed
+- [x] The receiver already promotes all three attributes into typed
   columns, and `spans_substrate` already indexes
   `(selector, task_class, outcome, received_at_unix_nano DESC)`.
+  — **Verified**, not assumed. The columns are `TEXT` with no
+  constraint (`akosha/tests/_support/spans_ddl.py`), and the query
+  filters `outcome IN ('success', 'error')`.
 
 - [ ] **mcp-common → release → every server picks it up.** This is the
   single change that makes `mcp_tool_call_feed` populate for
   mahavishnu, akosha, session-buddy and crackerjack at once.
+  — **The release is the operator's.** Three commits are on mcp-common's
+  local `main` (`ccb7bd7c`, `cad33c28`, `e78b293`); none is pushed.
 
-- [ ] **Mahavishnu's `tool_enrichment_enabled` must also be turned on**
-  (`mahavishnu/core/config.py:1580`) — it is the second, independent
-  gate on the producer. With mcp-common fixed, the enricher is
-  redundant for `task_class`, but leaving it off keeps the
-  `task.class` attribute (a second spelling the receiver also accepts)
-  unavailable.
+- [ ] **Mahavishnu's `tool_enrichment_enabled` must NOT be turned on
+  yet** (`mahavishnu/core/config.py:1627`) — this item's direction was
+  wrong, and the reason is the enrichment layer itself.
+  `ToolCallEnrichmentMiddleware` is a **second producer of the same
+  three attributes**, and it runs *inside* the upstream middleware's
+  span, so it **overwrites** what mcp-common just wrote:
+
+  - it sets `selector` from the **raw** `context.message.name` — the
+    client-supplied string, which the upstream now resolves against the
+    server's registered tools. Turning the flag on would put
+    client-chosen text back into the indexed column;
+  - it writes an `outcome` vocabulary of
+    `success|error|cancelled|timeout`, and the receiver's scored
+    summary counts only `success` and `error` — so `cancelled` and
+    `timeout` rows would leave the failure rate's denominator.
+
+  The enricher is redundant for `task_class` now: the receiver accepts
+  `task_class` **or** the dot-form `task.class`
+  (`akosha/ingestion/otel_ingester.py:375`), and mcp-common writes the
+  underscore form. The flag is off by default and no live setting turns
+  it on, so the path is dormant. **It needs its own work — canonical
+  name resolution and a two-value outcome — before the flag is turned
+  on.**
 
 - [ ] **Mahavishnu's `/health` needs a `data_feeds_ok` field and a
   `source` string per feed.** Both are absent from the payload
