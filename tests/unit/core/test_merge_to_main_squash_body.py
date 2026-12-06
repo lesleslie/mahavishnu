@@ -141,10 +141,12 @@ class TestSquashCommitBody:
 
         body = _squash_commit_body(worktree, "main", "feat/x")
 
-        # ``git commit -m`` cleans with ``whitespace``, which leaves
-        # comment lines alone. A body copied through ``git log`` must not
-        # lose them either — the record is the author's text, not a
-        # re-cleaned version of it.
+        # A body copied through ``git log`` must not lose them: the
+        # record is the author's text, not a re-cleaned version of it.
+        # Whether they survive the *commit* is a separate question, and
+        # ``test_the_landed_body_keeps_a_comment_line_under_cleanup_strip``
+        # answers it — the answer depends on the cleanup mode, which is
+        # why the pipeline now pins it.
         assert COMMENT_LINE in body
 
     def test_is_empty_when_the_branch_has_no_commits(
@@ -256,3 +258,28 @@ class TestTheLandedCommitCarriesTheBody:
         assert message.splitlines()[0] == "merge: feat/x -> main"
         assert "first: the width" in message
         assert "second: the gate" in message
+
+    def test_the_landed_body_keeps_a_comment_line_under_cleanup_strip(
+        self,
+        repo_with_branch: tuple[Path, Path],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A ``#`` line survives whatever cleanup the operator configured.
+
+        ``git commit -m`` cleans with ``whitespace`` by default, which
+        leaves comment lines alone. An operator who set
+        ``commit.cleanup=strip`` gets them stripped instead, and the
+        permanent record would silently lose a line the branch's author
+        wrote — so the pipeline pins the mode rather than inheriting it.
+        """
+        main_repo, worktree = repo_with_branch
+        _git(main_repo, "config", "commit.cleanup", "strip")
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.check_execution_index_current",
+            lambda _root: None,
+        )
+
+        rc, stderr = run_squash_merge(worktree, "main", "feat/x")
+
+        assert rc == 0, stderr
+        assert COMMENT_LINE in _git(main_repo, "log", "-1", "--format=%B", "main")

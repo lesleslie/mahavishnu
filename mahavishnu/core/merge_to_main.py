@@ -1300,7 +1300,10 @@ def run_squash_merge(
     # as the body.
     subject = f"merge: {branch} -> {base}"
     body = _squash_commit_body(worktree_root, base, branch)
-    commit_argv = ["git", "commit", "-m", subject]
+    # ``--cleanup=whitespace`` is pinned rather than inherited: an operator
+    # with ``commit.cleanup=strip`` would otherwise lose every ``#`` line
+    # from the body, which is the one thing this commit exists to preserve.
+    commit_argv = ["git", "commit", "--cleanup=whitespace", "-m", subject]
     if body:
         commit_argv.extend(["-m", body])
     commit_result = subprocess.run(  # nosec B603 — argv-list, no shell
