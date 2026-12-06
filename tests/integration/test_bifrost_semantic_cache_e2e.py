@@ -187,10 +187,10 @@ def upstream_model(virtual_key: str) -> str:
         if body.get("status") == 200 and "choices" in body.get("payload", {}):
             return model
     pytest.skip(
-        "no candidate upstream model responded within "
-        f"{PROBE_TIMEOUT}s through the Bifrost gateway; "
+        "no candidate upstream model answered the probe through the Bifrost "
+        f"gateway (each was given {PROBE_TIMEOUT}s); "
         f"tried {list(CANDIDATE_MODELS)}"
-        + (f"; last failures: {unreachable[-1]}" if unreachable else "")
+        + (f"; failures: {'; '.join(unreachable)}" if unreachable else "")
     )
 
 

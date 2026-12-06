@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import yaml
 
 from mahavishnu.core.adapters.base import (
     AdapterCapabilities,
@@ -355,6 +357,20 @@ class TestAgnoLLMConfigModel:
         config = ImplAgnoLLMConfig()
         assert config.fallback_providers == []
         assert config.provider != LLMProvider.LLAMA_SERVER
+
+    def test_shipped_settings_pin_an_empty_fallback_chain(self) -> None:
+        """The shipped settings file keeps the chain empty, not just the default.
+
+        The test above proves the *default*. The comments on the two
+        integration tests say so explicitly, which leaves the shipped value
+        unguarded: nothing read ``settings/mahavishnu.yaml`` and asserted what
+        this deployment actually ships, so re-adding a local fallback would
+        have turned the chain non-empty with every test still green. This one
+        reads the shipped file, so it fails the moment that happens.
+        """
+        shipped = Path(__file__).resolve().parents[2] / "settings" / "mahavishnu.yaml"
+        agno_llm = yaml.safe_load(shipped.read_text())["agno"]["llm"]
+        assert agno_llm["fallback_providers"] == []
 
     def test_custom_values(self) -> None:
         """Test custom LLM config values."""

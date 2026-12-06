@@ -436,7 +436,8 @@ fallback.)*
   > is gone; the registry-instantiation block below is not.
 
 - **Neither adapter can be instantiated through the registry.**
-  `oneiric/core/lifecycle.py:327-334` calls `factory()` with no arguments;
+  `oneiric/core/lifecycle.py:327-334` (v0.39.2) calls `factory()` with no
+  arguments;
   `PgvectorAdapter.__init__` and `OpenAIEmbeddingAdapter.__init__` both
   require `settings` positionally. Live:
   `use("vector", provider="pgvector")` → `LifecycleError: Swap failed for adapter:vector (pgvector)`; `use("embedding", provider="openai")` → the
@@ -689,8 +690,8 @@ spans.
 ### 3.2 Oneiric — the foundation
 
 **Two blockers sat in front of everything else here**, and neither was
-about embeddings. Both are closed now — but one of them is closed only
-in oneiric's local `main` and in no release, which is its own kind of
+about embeddings. Both repairs are merged — but one of them is merged
+only in oneiric's local `main` and in no release, so it is still a
 blocker for an installed fleet.
 
 #### Integration Contract
@@ -718,8 +719,8 @@ blocker for an installed fleet.
   `REQ-FLEETSTD-005`.
 
 - [x] **BLOCKER 1 — the embedding and pgvector adapters could not be
-  instantiated through the registry.** — **fixed 2026-12-06, in oneiric's
-  local `main` and in no release.**
+  instantiated through the registry.** — **the repair is merged
+  2026-12-06, in oneiric's local `main` (`a86014a`, `7f980f3`).**
   `oneiric/core/lifecycle.py` called `factory()` with no arguments;
   `PgvectorAdapter.__init__` (`pgvector.py:85`) and
   `OpenAIEmbeddingAdapter.__init__` (`openai.py:61`) both require
@@ -755,9 +756,9 @@ blocker for an installed fleet.
   additive), a declared `settings_model` (it is honoured), and a
   declared model outside the allowlist (it is refused).
 
-  **What is still owed: a release.** The repair is merged in oneiric's
-  local `main` (`a86014a`, `7f980f3`), and in no release. `origin/main`
-  and the newest tag, `v0.39.2`, both predate it, and
+- [ ] **BLOCKER 1a — the release and the pin bump.** The repair is merged
+  in oneiric's local `main` (`a86014a`, `7f980f3`), and in no release.
+  `origin/main` and the newest tag, `v0.39.2`, both predate it, and
   `v0.39.2:oneiric/core/lifecycle.py` carries no `_settings_resolvers`.
   Mahavishnu resolves `oneiric` 0.39.2 from PyPI rather than from a
   local checkout (`uv.lock`), so an installed fleet still gets a

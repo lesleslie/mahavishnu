@@ -71,10 +71,13 @@ async def test_agno_adapter_with_anthropic_llm():
     adapter = AgnoAdapter(config)
 
     # Without an API key the chain has nothing to fall back to and says
-    # so. It used to degrade to the local llama-server, but that
-    # fallback is empty on purpose in this deployment (the cloud-only
-    # chain), and the local llama-server is disabled outright, so a
-    # missing credential is a hard error naming the variable to set.
+    # so. It used to degrade to the local llama-server. The chain is
+    # empty -- ``AgnoLLMConfig.fallback_providers`` defaults to an empty
+    # list, and this cloud-only deployment sets it empty explicitly --
+    # and the local llama-server is disabled outright, so a missing
+    # credential is a hard error naming the variable to set. This test
+    # builds its config in-process and never reads the YAML, so what it
+    # proves is the default, not the shipped value.
     with patch.dict(os.environ, {}, clear=True):
         with pytest.raises(ConfigurationError, match="ANTHROPIC_API_KEY"):
             adapter._get_llm()
@@ -115,10 +118,13 @@ async def test_agno_adapter_with_openai_llm():
     adapter = AgnoAdapter(config)
 
     # Without an API key the chain has nothing to fall back to and says
-    # so. It used to degrade to the local llama-server, but that
-    # fallback is empty on purpose in this deployment (the cloud-only
-    # chain), and the local llama-server is disabled outright, so a
-    # missing credential is a hard error naming the variable to set.
+    # so. It used to degrade to the local llama-server. The chain is
+    # empty -- ``AgnoLLMConfig.fallback_providers`` defaults to an empty
+    # list, and this cloud-only deployment sets it empty explicitly --
+    # and the local llama-server is disabled outright, so a missing
+    # credential is a hard error naming the variable to set. This test
+    # builds its config in-process and never reads the YAML, so what it
+    # proves is the default, not the shipped value.
     with patch.dict(os.environ, {}, clear=True):
         with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
             adapter._get_llm()

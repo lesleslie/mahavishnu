@@ -41,6 +41,18 @@ Preconditions
     nothing about this repository's documents. Copy the file into a new
     worktree before reading a green gate there as a green gate.
 
+    The archived-document fallback resolves a reference against a sibling
+    ``.archive/`` directory, and those directories are gitignored for the
+    same reason: ``docs/plans/.archive/`` and ``docs/specs/.archive/`` hold
+    the retired plans and specs, and the repository's policy is that a
+    ``.archive/`` directory is not tracked. One archived plan predates that
+    policy and is still tracked
+    (``docs/plans/.archive/2026-07-16-native-macos-automation-backend-plan.md``),
+    so a fresh clone resolves that one and almost none of the rest, and
+    every other reference to an archived document is reported as drift. The
+    archived documents are still on the machine that retired them, so the
+    gate's verdict there says something and its verdict in a clone does not.
+
 Upstream vocabulary: google/elephant-goldfish-model (Apache-2.0), whose
 ``egm-drift-report`` skill defined the discrepancy categories this script
 realises for the deterministically-checkable subset.
