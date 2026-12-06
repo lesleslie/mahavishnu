@@ -995,6 +995,91 @@ def _trusted_repo_root(worktree_root: Path) -> Path | None:
     return TRUSTED_REPO_ROOT
 
 
+#: The squash body is passed as a single argv element, and macOS caps one
+#: argument string well below ARG_MAX. A branch whose joined messages
+#: exceed this commits with the subject alone rather than failing the
+#: merge with E2BIG after the squash is already staged.
+MAX_SQUASH_BODY_BYTES = 96 * 1024
+
+
+def _squash_commit_body(worktree_root: Path, base: str, branch: str) -> str:
+    """The squash commit's body: the branch's own commit messages.
+
+    A squash collapses the branch into a single commit, and the ephemeral
+    branch is pruned at cleanup, so the squash commit is the last place the
+    reasoning can live. Copying the branch tip's message alone would
+    attribute the whole merge to its last commit — for a four-commit branch
+    that silently drops three quarters of the record. The faithful body is
+    every **non-merge** message on ``base..branch``, oldest first, so a
+    worktree's ``Merge branch 'main' into ...`` commit contributes nothing.
+
+    The messages are the author's own text, already reviewed. Nothing here
+    is summarised or generated: no gate reads the body, so a generated
+    rationale would enter the permanent record unchecked.
+
+    Returns ``""`` when the branch carries no non-merge commits, when the
+    log cannot be read, and when the joined body would exceed
+    ``MAX_SQUASH_BODY_BYTES`` — the caller then commits with the subject
+    alone rather than failing a merge over provenance.
+
+    Nothing here raises. The body is built *after* ``git merge --squash``
+    has staged changes in the shared main checkout, so an exception
+    escaping this function would abandon a staged squash for every
+    session sharing that checkout. That covers more than an unreadable
+    ``git``: the log is decoded with ``errors="replace"``, because git
+    stores whatever bytes a message carries and a stray non-UTF-8 byte
+    would otherwise raise ``UnicodeDecodeError`` — a ``ValueError``, not
+    an ``OSError`` — after the squash is staged.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            [
+                "git",
+                "log",
+                "--format=%B%x00",
+                "--no-merges",
+                "--reverse",
+                f"{base}..{branch}",
+            ],
+            cwd=worktree_root,
+            capture_output=True,
+            text=True,
+            # git stores whatever bytes a message carries, so a stray
+            # latin-1 byte in an old commit is not hypothetical. Strict
+            # decoding would raise UnicodeDecodeError -- a ValueError,
+            # not an OSError -- and escape with the squash already staged.
+            errors="replace",
+            check=False,
+        )
+    except (OSError, ValueError) as exc:
+        print(
+            f"[merge_to_main] squash body unavailable ({exc}); "
+            "committing with the subject alone",
+            file=sys.stderr,
+        )
+        return ""
+
+    if result.returncode != 0:
+        print(
+            "[merge_to_main] squash body unavailable "
+            f"({result.stderr.strip()}); committing with the subject alone",
+            file=sys.stderr,
+        )
+        return ""
+
+    messages = [message.strip() for message in result.stdout.split("\x00")]
+    body = "\n\n".join(message for message in messages if message)
+    if len(body.encode()) > MAX_SQUASH_BODY_BYTES:
+        print(
+            f"[merge_to_main] squash body is {len(body.encode())} bytes, over "
+            f"the {MAX_SQUASH_BODY_BYTES}-byte limit; committing with the "
+            "subject alone — the reasoning stays on the branch commits",
+            file=sys.stderr,
+        )
+        return ""
+    return body
+
+
 def run_squash_merge(
     worktree_root: Path,
     base: str,
@@ -1205,10 +1290,18 @@ def run_squash_merge(
             _pop_stash_safely(main_checkout, stash_ref)
         return (EXIT_REBASE_CONFLICT, squash_result.stderr)
 
-    # Step 5: semantic commit (one line, references the branch + base).
+    # Step 5: semantic commit. The subject is the machine-readable
+    # contract — the consolidation gate's eligibility check matches
+    # ``merge: <branch> -> <base>``, and nothing reads the body — so the
+    # subject stays exactly that and the branch's own messages ride along
+    # as the body.
     subject = f"merge: {branch} -> {base}"
+    body = _squash_commit_body(worktree_root, base, branch)
+    commit_argv = ["git", "commit", "-m", subject]
+    if body:
+        commit_argv.extend(["-m", body])
     commit_result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "commit", "-m", subject],
+        commit_argv,
         cwd=main_checkout,
         capture_output=True,
         text=True,
