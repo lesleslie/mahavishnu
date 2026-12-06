@@ -139,7 +139,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | `draft` | `canonical` | `decision` | `pydantic-ai-adoption` | 2026-12-06-pydantic-ai-posture.md |
+| [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | `active` | `canonical` | `decision` | `pydantic-ai-adoption` | 2026-12-06-pydantic-ai-posture.md |
 | [`docs/decisions/2026-12-04-verified-identity-channel.md`](../../docs/decisions/2026-12-04-verified-identity-channel.md) | 2026-12-04 | `active` | `canonical` | `decision` | `mcp-auth-identity` | The MCP Identity Channel Must Be Verified, Not Claimed |
 | [`docs/decisions/2026-11-30-cross-harness-alias-scope.md`](../../docs/decisions/2026-11-30-cross-harness-alias-scope.md) | 2026-11-30 | `active` | `canonical` | `decision` | `cross-harness-alias-scope` | Cross-Harness Alias Scope |
 | [`docs/decisions/2026-11-29-execution-index-gate-enforcement.md`](../../docs/decisions/2026-11-29-execution-index-gate-enforcement.md) | 2026-11-29 | `active` | `canonical` | `decision` | `merge-gate` | Execution Index Gate Enforcement |
@@ -622,10 +622,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 78 | 4 | 2 | 30 | **119** |
+| `canonical` | 4 | 79 | 4 | 2 | 30 | **119** |
 | `implementation` | 8 | 23 | 7 | 6 | 37 | **81** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **13** | **101** | **12** | **8** | **129** | **263** |
+| **Total** | **12** | **102** | **12** | **8** | **129** | **263** |

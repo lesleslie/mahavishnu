@@ -20,7 +20,8 @@ related:
 
 **Date:** 2026-12-06
 **Status:** draft. No phase is authorised. The plan is written against the
-decision record it implements, and that record is itself `status: draft`.
+decision record it implements, and that record became `status: active` on
+6 December 2026, which fires Phase 1's trigger.
 **Spec:** `docs/decisions/2026-12-06-pydantic-ai-posture.md`. This plan argues
 from it; an executor reads both.
 
@@ -371,7 +372,7 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 
 | Phase | Repository | Status | Waits on | Cost of waiting |
 |---|---|---|---|---|
-| 1 | mahavishnu (docs) | ready | the operator ratifying the decision record | the record keeps contradicting the tree |
+| 1 | mahavishnu (docs) | ready | nothing; the record is active | the record keeps contradicting the tree |
 | 2 | session-buddy | ready | nothing; it is a measurement | the false `llm_provider` label keeps being written |
 | 3 | session-buddy | gated | Phase 2's finding, and the operator's floor | a silent schema failure stays silent |
 | 4 | session-buddy | ready | the operator's sub-decision on scope | dead code keeps advertising a provider path |
@@ -805,7 +806,7 @@ test reaches, without breaking the provider table the CLI needs.
 |---|---|---|
 | mahavishnu | `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | seven corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-11-27-native-llm-routing-service.md` | two corrections (Phase 1) |
-| mahavishnu | `docs/decisions/2026-12-06-pydantic-ai-posture.md` | `status: draft` to `active` on ratification |
+| mahavishnu | `docs/decisions/2026-12-06-pydantic-ai-posture.md` | `status: active`, set by the operator on 6 December 2026 |
 | session-buddy | `session_buddy/memory/extraction_model.py` | new: the model and agent seam (Phase 3) |
 | session-buddy | `session_buddy/memory/entity_extractor.py` | typed `Agent`, explicit offline path, no outer catch-all, no `assert`, two log lines (Phases 2, 3, 4) |
 | session-buddy | `session_buddy/settings.py` | `EntityExtractionConfig.mode` (Phase 3) |

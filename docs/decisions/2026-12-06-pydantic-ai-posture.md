@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: decision
 date: 2026-12-06
@@ -357,10 +357,11 @@ records as the critical path
 
 ## Status
 
-Draft, recorded 6 December 2026, awaiting the operator. Every rule above is a
-recommendation from the research; none has been ratified. Rules 1, 3, 5, 6
-and 8 change what the fleet builds, so they need an explicit yes. Rules 2, 4
-and 7 are records of what is true today and can be ratified as they stand.
+Active. The operator set this status on 6 December 2026. The eight rules
+stand as recorded, and the four choices the record leaves open are still
+open: the floor value for rule 3, the D14 scope extension (rule 7, item 3),
+Crackerjack's fixer (the component plan's Phase 6), and minting the six
+requirement ids (rule 8).
 
 Four independent reviewers checked this record and the plan against the
 trees. Their findings are folded in, including the ones that corrected this
@@ -369,7 +370,8 @@ record's own earlier claims: the `pyproject.toml` line number, the size of
 `budget.py`, and the fact that `resolve_context_window` is a harness symbol
 rather than a missing core one.
 
-If the operator chooses D3 (a) or (c) instead, rule 1 and the Agno rows of the
-component plan change, and nothing else here does. If the operator declines
-the floor (rule 3), Phase 3 of the component plan does not start, and Phase 4
-(the deletion) still can, because it needs no new dependency.
+Rule 1 answers D3 as (b). If that answer is ever revisited, rule 1 and the
+Agno rows of the component plan change, and nothing else here does. If the
+operator declines the floor (rule 3), Phase 3 of the component plan does not
+start, and Phase 4 (the deletion) still can, because it needs no new
+dependency.
