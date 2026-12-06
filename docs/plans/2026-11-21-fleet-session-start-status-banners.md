@@ -37,15 +37,15 @@ requirements:
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status: partial** (verified 2026-12-05). Phase 2 is complete and
+> **Status: partial** (verified 2026-12-05). Phases 2 and 3 are complete and
 > **landed in `main`** by the squash-merge of
 > `feat/pool-health-summary` (subject: `merge: feat/pool-health-summary -> main`)
 > and of `feat/fleet-health-services` (subject:
-> `merge: feat/fleet-health-services -> main`). Phases 1, 3 and 4 have not
+> `merge: feat/fleet-health-services -> main`), and then of
+> `feat/fleet-start-banner` (subject:
+> `merge: feat/fleet-start-banner -> main`). Phases 1 and 4 have not
 > started. Phase 1's `sb_*.py` lifecycle hook scripts are not in
-> `session-buddy/.claude/hooks/`; Phase 3's `session_start_status.py` exists
-> but is not registered in `~/.claude/settings.local.json`, and
-> `mahavishnu-pool-bootstrap.py` carries no banner code; Phase 4's
+> `session-buddy/.claude/hooks/`; Phase 4's
 > `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py`
 > do not exist.
 >
@@ -60,6 +60,39 @@ requirements:
 > `mahavishnu_pool_health` carries a `pool_summary` beside the pool rows it
 > already had: the count and, per pool, the name, the state and the worker
 > counts. Both are structured data for a banner to render, not rendered text.
+>
+> **What Phase 3 delivers.** Two banners, one style, both single-line. The
+> Session-Buddy banner is a user-global `SessionStart` command hook
+> registered in `~/.claude/settings.local.json` with the explicit
+> five-source matcher `startup|resume|clear|compact|fork`; it probes
+> `/health` directly under one shared 1.5s budget and prints one
+> `systemMessage` line. The Mahavishnu banner is a sibling key on the
+> existing pool-bootstrap hook's envelope: it names the fleet's state, its
+> version, the active pools and their worker counts, and each component's
+> health.
+>
+> **The vocabulary is explicit, because a banner that guesses is a banner
+> that lies.** A canonical status maps to one banner word -- `alive`,
+> `warming up`, `DEGRADED`, `partially up`, `UNREACHABLE` -- and the
+> aggregate state is read from the whole fleet, so the line changes when
+> one component degrades, becomes unreachable, or is disabled beside a
+> healthy one.
+>
+> **The fleet banner reads the server's report first and falls back to the
+> direct probe.** The two are not independent readings of the fleet: the
+> server runs the same `EcosystemStatusService` over the same `services:`
+> config block, so the cheap source is taken first and the direct probe is
+> the fallback for when the server cannot answer -- which is exactly the
+> case the direct probe exists for. Taking the server's report first
+> removes the settings load (a 2.7s-6s import) from the common path: the
+> hook's wall time falls from 6-9.5s to 1.2-3.3s, and the settings
+> loader's debug trace no longer appears on stderr at all.
+>
+> **Diagnostics name a class, never the server's text.** A probe reports
+> `ok`, `http <status>`, `timeout`, `refused`, `malformed body`, `cut off
+> by the deadline`, or `unrecognised status`. The server's own error text
+> is read to classify the failure and then discarded, so no
+> server-supplied string reaches stderr.
 >
 > **Two contract changes beyond this plan's file list.** The report's
 > top-level `status` now separates a required component from an optional
@@ -233,6 +266,7 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - `mahavishnu/mcp/tools/pool_tools.py` — extend `mahavishnu_pool_health` with the banner-ready pool summary.
 - `mahavishnu/mcp/tool_versions.py` — bump `mahavishnu_pool_health` and `mahavishnu_ecosystem_status` for the new response shapes.
 - `mahavishnu/.claude/hooks/mahavishnu-pool-bootstrap.py` — add the fleet banner sibling key to the existing hook.
+- `mahavishnu/core/fleet_banner.py` — the banner's vocabulary and renderer: the canonical-status to banner-word mapping, the aggregate state, the pool summary, and the one-line render. It lives beside the hook rather than inside it so the mapping is one testable unit and the hook stays a shell.
 - `mahavishnu/.claude/settings.json` — widen the existing matcher to the five-source form.
 - `bodai/config/ecosystem.yaml` — add the hook registry and the missing `oneiric` component entry.
 - `bodai/tests/test_hook_surface_sync.py` — the new two-way registry drift test.
