@@ -103,8 +103,7 @@ The five conditions most likely to bite, each pinned by a task:
    `LLMManager.generate` ignores `provider` and `use_fallback`
    (`session_buddy/llm_providers.py:612`, `:616`); the chain is
    `["minimax", "llama_server"]` (`:567`) with `task_routing` pinning
-   `MiniMax-M2.7` (`:547-550`). So `providers = ["openai", "anthropic",
-   "gemini"]` makes three identical calls and `llm_provider` records a name
+   `MiniMax-M2.7` (`:547-550`). So `providers = ["openai", "anthropic", "gemini"]` makes three identical calls and `llm_provider` records a name
    that did not serve. Pinned by Phase 2 tasks 2 and 5.
 3. **A schema failure is not a transport error, and a hung call is neither.**
    `ModelFallback` acts on `ModelAPIError`, `ContentFilterError` and
@@ -554,43 +553,41 @@ that served.
   `UsageLimits` with `total_tokens_limit` and `cost_limit`.
   `entity_extractor.py` imports this module lazily, so importing the extractor
   does not import Pydantic AI.
-- Produces, unchanged: `EntityExtractionEngine.extract_entities(user_input:
-  str, ai_output: str) -> EntityExtractionResult`, so
+- Produces, unchanged: `EntityExtractionEngine.extract_entities(user_input: str, ai_output: str) -> EntityExtractionResult`, so
   `extract_and_store_memory` needs no signature change.
-- Produces, new: `EntityExtractionConfig.mode: Literal["llm", "pattern"] =
-  "llm"`, the field that selects the offline path.
+- Produces, new: `EntityExtractionConfig.mode: Literal["llm", "pattern"] = "llm"`, the field that selects the offline path.
 
 **Tasks:**
 
-1. Add `pydantic-ai-slim~=2.79` to Session-Buddy's dependency groups, with the
-   extras the configured model needs (decision record rule 3). Do not let this
-   repository resolve its own version. Record the version the lock resolves.
-2. Build the agent in `extraction_model.py` (see Interfaces), including the
-   lazy-import seam. Use the default tool-based output mode, never
-   `NativeOutput`; the MiniMax output-mode question belongs to the umbrella
-   plan's Phase I. `build_extraction_model()` takes its model from the routing
-   service's seam when that lands, and until then from Oneiric's chain.
-3. Name the mechanism that governs a malformed output: the agent's `retries`
-   budget for output validation, set to 2 rather than the default 1. When it
-   is exhausted the caller sees `UnexpectedModelBehavior`, not a
-   `ValidationError`. `ModelFallback` and `RetryOnModelErrors` cover transport
-   errors only.
-4. Keep a wallclock bound: wrap `agent.run()` in
-   `asyncio.wait_for(..., timeout=self.timeout_s)`, as the cascade does today.
-5. Keep the inner retry's semantics at `:386-389` or replace them with
-   `RetryOnModelErrors`; do not delete that block, which re-raises when the
-   budget is spent. Delete the outer catch-all at `:400-402` and the `assert`
-   at `:390`.
-6. Add `EntityExtractionConfig.mode` and select `PatternBasedExtractor` from
-   it, so the offline path is configuration rather than a fallback.
-7. Record the model that served in `llm_provider`, taken from the agent
-   result. Do not copy the cascade's name.
-8. Make both callers handle the raise. The MCP tool returns a structured error
-   envelope instead of propagating. `app_monitor._fire_and_forget_extraction`
-   keeps a reference to the task and attaches a done-callback that logs the
-   exception and increments a counter.
-9. Add a guard test that `extraction_model.py` is the only module under
-   `session_buddy/memory/` that constructs an `Agent`.
+01. Add `pydantic-ai-slim~=2.79` to Session-Buddy's dependency groups, with the
+    extras the configured model needs (decision record rule 3). Do not let this
+    repository resolve its own version. Record the version the lock resolves.
+02. Build the agent in `extraction_model.py` (see Interfaces), including the
+    lazy-import seam. Use the default tool-based output mode, never
+    `NativeOutput`; the MiniMax output-mode question belongs to the umbrella
+    plan's Phase I. `build_extraction_model()` takes its model from the routing
+    service's seam when that lands, and until then from Oneiric's chain.
+03. Name the mechanism that governs a malformed output: the agent's `retries`
+    budget for output validation, set to 2 rather than the default 1. When it
+    is exhausted the caller sees `UnexpectedModelBehavior`, not a
+    `ValidationError`. `ModelFallback` and `RetryOnModelErrors` cover transport
+    errors only.
+04. Keep a wallclock bound: wrap `agent.run()` in
+    `asyncio.wait_for(..., timeout=self.timeout_s)`, as the cascade does today.
+05. Keep the inner retry's semantics at `:386-389` or replace them with
+    `RetryOnModelErrors`; do not delete that block, which re-raises when the
+    budget is spent. Delete the outer catch-all at `:400-402` and the `assert`
+    at `:390`.
+06. Add `EntityExtractionConfig.mode` and select `PatternBasedExtractor` from
+    it, so the offline path is configuration rather than a fallback.
+07. Record the model that served in `llm_provider`, taken from the agent
+    result. Do not copy the cascade's name.
+08. Make both callers handle the raise. The MCP tool returns a structured error
+    envelope instead of propagating. `app_monitor._fire_and_forget_extraction`
+    keeps a reference to the task and attaches a done-callback that logs the
+    exception and increments a counter.
+09. Add a guard test that `extraction_model.py` is the only module under
+    `session_buddy/memory/` that constructs an `Agent`.
 10. Tests, offline, with `TestModel` or `FunctionModel` through
     `agent.override(model=...)`: a valid structured output records the serving
     model; a malformed output raises `UnexpectedModelBehavior` after the
@@ -632,7 +629,7 @@ the API check at the resolved version is recorded.
 
 **Goal:** D14 option (a) for the three provider modules, and the extension
 to `base.py` and `security.py` that the operator confirmed on 6 December
-2026.
+2026\.
 
 **Files:**
 
