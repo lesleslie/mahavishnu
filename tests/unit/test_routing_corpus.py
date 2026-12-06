@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import gzip
 import json
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import sqlite3
 import sys
@@ -48,17 +48,12 @@ CREATE TABLE logs (
 )
 """
 
+
 def _timestamp(base: datetime, minutes_ago: float) -> str:
     """An ISO timestamp ``minutes_ago`` before ``base``, in the store's format."""
     return (base - timedelta(minutes=minutes_ago)).strftime(
         "%Y-%m-%d %H:%M:%S.%f+00:00"
     )
-
-
-#: How many rows the fixture store holds. The assertions that say "one
-#: record per row" count against this, and so does the window case that
-#: expects every fixture row to be inside a one-day window.
-_ROW_COUNT = 3
 
 
 #: The fixture's rows sit relative to the moment the store is written.
@@ -132,6 +127,14 @@ def _rows(base: datetime) -> tuple[tuple[object, ...], ...]:
             _timestamp(base, 10),
         ),
     )
+
+
+#: How many rows the fixture store holds. The assertions that say "one
+#: record per row" count against this, and so does the window case that
+#: expects every fixture row to be inside a one-day window. It is
+#: counted from the fixture itself, so growing the fixture does not
+#: leave a stale number behind.
+_ROW_COUNT = len(_rows(datetime.now(UTC)))
 
 
 def _make_store(path: Path) -> datetime:
