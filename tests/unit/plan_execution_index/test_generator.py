@@ -15,12 +15,11 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+import pytest
 
 from mahavishnu.plan_execution_index import api
-
-if TYPE_CHECKING:
-    import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
@@ -37,7 +36,9 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _checkout_named(directory_name: str, parent: Path) -> Path:
+def _checkout_named(
+    directory_name: str, parent: Path, *, with_manifest: bool = False
+) -> Path:
     """A copy of the repository's corpus, under a chosen directory name.
 
     The corpus and the package metadata are copied: the generator reads
@@ -67,17 +68,17 @@ def _checkout_named(directory_name: str, parent: Path) -> Path:
     for corpus_dir in ("plans", "specs", "feature-tracking"):
         shutil.copytree(REPO_ROOT / "docs" / corpus_dir, checkout / "docs" / corpus_dir)
     shutil.copyfile(REPO_ROOT / "pyproject.toml", checkout / "pyproject.toml")
-    # The ecosystem manifest, because the ranking reads it: it is what
-    # says which of the names a plan's requirements carry are
-    # repositories and which are descriptions. A checkout without it
-    # renders a different document -- a different one for a reason that
-    # has nothing to do with the checkout's name, which is exactly what
-    # this test exists to catch.
-    (checkout / "settings").mkdir()
-    shutil.copyfile(
-        REPO_ROOT / "settings" / "ecosystem.yaml",
-        checkout / "settings" / "ecosystem.yaml",
-    )
+    # The ecosystem manifest is copied only when the caller asks for it.
+    # The ranking does NOT read it -- it is git-ignored, so a count read
+    # from it would make the tracked document differ per machine. The
+    # copy is here so a test can prove exactly that: a checkout that
+    # carries the manifest and one that does not must render the same
+    # document.
+    if with_manifest:
+        manifest = REPO_ROOT / "settings" / "ecosystem.yaml"
+        if manifest.is_file():
+            (checkout / "settings").mkdir()
+            shutil.copyfile(manifest, checkout / "settings" / "ecosystem.yaml")
     remote = subprocess.run(
         ["git", "remote", "get-url", "origin"],
         cwd=REPO_ROOT,
@@ -198,6 +199,46 @@ class TestTheRepositoryName:
         assert "some-other-name" not in rendered
         # And the document is the tracked one, byte for byte.
         assert _normalize_dates(rendered) == _normalize_dates(
+            TRACKED.read_text(encoding="utf-8")
+        )
+
+
+class TestTheManifestDoesNotDecide:
+    """The tracked document must not depend on the ecosystem manifest.
+
+    The manifest is **git-ignored**, so it exists only on the machines
+    that carry it, and it names this operator's fleet -- including
+    repositories that are private. A count read from it makes the
+    document differ per machine, and the failure is silent in the way
+    that matters: the gate reports staleness, and the first reaction is
+    to regenerate -- which is exactly the operation that breaks it.
+
+    The sibling guard above pins the checkout's *name*; this one pins
+    the checkout's *manifest*. Together they say the tracked document is
+    a function of the corpus and nothing else.
+    """
+
+    def test_a_manifest_does_not_change_the_document(self, tmp_path: Path) -> None:
+        """A checkout carrying the manifest and one without render the same bytes."""
+        manifest = REPO_ROOT / "settings" / "ecosystem.yaml"
+        if not manifest.is_file():
+            pytest.skip("this machine carries no ecosystem manifest to compare against")
+
+        with_manifest = _checkout_named("with-manifest", tmp_path, with_manifest=True)
+        without = _checkout_named("without-manifest", tmp_path)
+        assert (with_manifest / "settings" / "ecosystem.yaml").is_file()
+        assert not (without / "settings").exists()
+
+        rendered = []
+        for checkout in (with_manifest, without):
+            out = tmp_path / f"{checkout.name}.md"
+            result = _run("--out", str(out), "--repo-root", str(checkout))
+            assert result.returncode == 0, result.stdout + result.stderr
+            rendered.append(out.read_text(encoding="utf-8"))
+
+        assert _normalize_dates(rendered[0]) == _normalize_dates(rendered[1])
+        # And the document without the manifest is the tracked one.
+        assert _normalize_dates(rendered[1]) == _normalize_dates(
             TRACKED.read_text(encoding="utf-8")
         )
 

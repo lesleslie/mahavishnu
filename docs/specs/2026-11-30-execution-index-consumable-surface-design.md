@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: spec
 date: 2026-11-30
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-06
 superseded_by:
 blocks_on: []
 topic: execution-index

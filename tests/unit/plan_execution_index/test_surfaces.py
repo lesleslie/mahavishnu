@@ -284,14 +284,20 @@ class TestTheRepositoryCount:
         assert requirement.needs == "local worker + repo checkout"
 
 
-class TestTheRepositoryCountIsOverRealRepositories:
-    """A name in ``implementation_repo`` is not always a repository.
+class TestEveryNameCounts:
+    """Every name in ``implementation_repo`` counts as a repository.
 
     A plan may carry a *description* in that field, deliberately, because
     naming the real repository would publish a name the plan exists to
-    withhold. The ecosystem manifest is what says which names are
-    repositories: it is tracked, so the answer is the same on every
-    machine.
+    withhold. Nothing in the corpus can tell a description from a
+    repository name, so the count treats every name as a repository: a
+    count that under-reports coordination is worse than one that
+    over-reports it.
+
+    The count deliberately does not consult the ecosystem manifest. The
+    manifest is git-ignored, so it exists only on the machines that
+    carry it, and a count read from it would make the tracked document
+    differ per machine -- the one thing a tracked index must not do.
     """
 
     _DESCRIPTION = "private-product"
@@ -307,27 +313,25 @@ class TestTheRepositoryCountIsOverRealRepositories:
             ),
         )
 
-    def test_a_description_is_not_counted_as_a_repository(self) -> None:
-        requirement = recommend_requirement(
-            self._facts(),
-            known_repos=frozenset({"mahavishnu", "fastblocks"}),
-        )
-        assert requirement.needs == "2-repo coordination + pool routing"
+    def test_a_description_counts_as_a_repository(self) -> None:
+        """A name the manifest does not know still names something to coordinate with.
 
-    def test_the_bundle_set_is_unchanged_by_the_count(self) -> None:
-        """Only the COUNT is filtered; the repo set still names the target.
+        The plan that withholds a repository's name withholds the NAME,
+        not the repository: the work still crosses a repository
+        boundary, and saying it does not would under-report it.
+        """
+        requirement = recommend_requirement(self._facts())
+        assert requirement.needs == "3-repo coordination + pool routing"
+
+    def test_the_bundle_set_still_names_the_target(self) -> None:
+        """The repo set names the target whatever the count says.
 
         A plan and its sibling both targeting the same description is a
         shared signal, and the bundle that forms on it is still true.
         """
         assert self._DESCRIPTION in implementation_repos(self._facts())
 
-    def test_an_unknown_fleet_counts_every_name(self) -> None:
-        """Unknown names must not make a plan look like it coordinates with nobody."""
-        requirement = recommend_requirement(self._facts(), known_repos=None)
-        assert requirement.needs == "3-repo coordination + pool routing"
-
-    def test_a_plan_naming_only_descriptions_is_single_repo(self) -> None:
+    def test_a_plan_naming_only_a_description_is_single_repo(self) -> None:
         facts = facts_from_record(
             _record(
                 requirements=[
@@ -335,10 +339,7 @@ class TestTheRepositoryCountIsOverRealRepositories:
                 ]
             ),
         )
-        requirement = recommend_requirement(
-            facts,
-            known_repos=frozenset({"mahavishnu", "fastblocks"}),
-        )
+        requirement = recommend_requirement(facts)
         assert requirement.surface is ExecutionSurface.SINGLE_REPO
         assert requirement.needs == "local worker + repo checkout"
 

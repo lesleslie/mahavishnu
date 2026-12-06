@@ -39,7 +39,6 @@ from mahavishnu.plan_execution_index.render import render_markdown
 from mahavishnu.plan_execution_index.repos import (
     RepoRoot,
     discover_repo_roots,
-    manifest_repo_names,
 )
 from mahavishnu.plan_execution_index.scope import (
     ScopeDecision,
@@ -89,7 +88,6 @@ __all__ = [
     "facts_from_record",
     "implementation_repos",
     "is_in_scope",
-    "manifest_repo_names",
     "normalize_status",
     "rank_plans",
     "recommend_requirement",

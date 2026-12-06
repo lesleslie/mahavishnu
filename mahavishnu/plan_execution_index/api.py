@@ -44,10 +44,7 @@ from typing import TYPE_CHECKING, Any, cast
 from mahavishnu.plan_execution_index.dependencies import Corpus, corpus_from_records
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
-from mahavishnu.plan_execution_index.repos import (
-    canonical_repo_name,
-    manifest_repo_names,
-)
+from mahavishnu.plan_execution_index.repos import canonical_repo_name
 from mahavishnu.plan_execution_index.scope import (
     CORPUS_DIR_NAMES,
     ScopeDecision,
@@ -295,8 +292,6 @@ def _build_ranks(
     facts: list[PlanFacts] = []
     unavailable: str | None = None
     unavailable_root = ""
-    known_repos: frozenset[str] | None = None
-    manifest_missing = False
 
     for name, raw_root in repo_roots:
         root = Path(raw_root)
@@ -318,22 +313,6 @@ def _build_ranks(
         by_repo[name] = records
         roots[name] = root
         facts.extend(collect_facts(root, repo_name=name, records=records))
-        names = manifest_repo_names(root)
-        if names is None:
-            # This repository carries no manifest, so its repository
-            # names are unknown -- which is not the same as "none".
-            manifest_missing = True
-        elif known_repos is None:
-            known_repos = names
-        else:
-            known_repos = known_repos | names
-
-    if manifest_missing:
-        # One repository without a manifest makes the fleet's repository
-        # names UNKNOWN, so every syntactically valid name counts. A
-        # count that under-reports coordination is worse than one that
-        # over-reports it.
-        known_repos = None
 
     if unavailable is not None:
         # The root that failed, not the first one: a caller remediating
@@ -351,7 +330,6 @@ def _build_ranks(
     index = build_index(
         facts,
         corpus=collect_corpus(by_repo, roots=roots),
-        known_repos=known_repos,
         generated_at=generated_at,
     )
 

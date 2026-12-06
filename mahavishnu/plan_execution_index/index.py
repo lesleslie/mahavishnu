@@ -81,7 +81,6 @@ def build_index(
     facts: list[PlanFacts],
     *,
     corpus: Mapping[str, BlockerTarget] | None = None,
-    known_repos: frozenset[str] | None = None,
     generated_at: str | None = None,
 ) -> ExecutionIndex:
     """Assemble the advisory index.
@@ -98,11 +97,10 @@ def build_index(
     the corpus is built from ``facts`` alone, which covers only the
     in-scope plans; the generator passes the full corpus.
 
-    ``known_repos`` is the set of repository names the ecosystem
-    manifest knows. It decides how many repositories a plan's
-    requirements count as coordinating -- see
-    :func:`~mahavishnu.plan_execution_index.surfaces.recommend_requirement`.
-    ``None`` means the names are unknown, and every name counts.
+    The index is a function of the corpus alone. It reads nothing from
+    the machine it runs on -- not the filesystem outside the corpus, and
+    not the git-ignored ecosystem manifest -- so the tracked document and
+    the callable result are the same document everywhere.
     """
     resolved_corpus = corpus if corpus is not None else _corpus_from_facts(facts)
 
@@ -133,7 +131,6 @@ def build_index(
             recommendation,
             by_id.get(recommendation.plan_id),
             blocker_signals.get(recommendation.plan_id, ()),
-            known_repos,
         )
         for recommendation in ranked
     )
@@ -166,7 +163,6 @@ def _attach_requirement(
     recommendation: PlanRecommendation,
     fact: PlanFacts | None,
     blocker_signals: tuple[str, ...] = (),
-    known_repos: frozenset[str] | None = None,
 ) -> PlanRecommendation:
     """Give the recommendation its requirement, and record what that cost.
 
@@ -202,7 +198,7 @@ def _attach_requirement(
     if fact is None:
         return recommendation
 
-    requirement = recommend_requirement(fact, known_repos=known_repos)
+    requirement = recommend_requirement(fact)
 
     signals = list(recommendation.signals)
     signals.extend(blocker_signals)

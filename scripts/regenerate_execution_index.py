@@ -32,12 +32,15 @@ otherwise be wrong:
   disk to tell a dangling reference from a superseded plan, and a
   corpus without roots cannot answer.
 - **A name in ``implementation_repo`` is not always a repository.** A
-  plan may carry a *description* there on purpose, so the coordination
-  count is over the names the **ecosystem manifest** knows. The
-  manifest is tracked, so the answer is the same on every machine --
-  and it is read from the tree being rendered, so a checkout that
-  carries it renders the same document as the checkout it was copied
-  from.
+  plan may carry a *description* there on purpose, because naming the
+  real repository would publish a name the plan exists to withhold.
+  Nothing in the corpus can tell a description from a repository name,
+  so the coordination count treats every name as a repository: a count
+  that under-reports coordination is worse than one that over-reports
+  it. The count reads nothing from the machine -- in particular not
+  from the **ecosystem manifest**, which is git-ignored, so a count read
+  from it would make this document differ per machine, and a tracked
+  index that differs per machine rots silently.
 - **The document discloses what it left out.** The counts come from the
   scope layer's own derived numbers, never from a number typed in here.
 

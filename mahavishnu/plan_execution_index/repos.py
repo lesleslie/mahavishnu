@@ -9,6 +9,16 @@ The source of truth is the ecosystem manifest (``settings/ecosystem.yaml``),
 whose ``repos:`` list gives each repository a ``name`` and an absolute
 ``path``.
 
+**The manifest is git-ignored, so it is machine-local.** It exists only
+on the machines that carry it, and it names this operator's fleet --
+including repositories that are private, and paths that belong to one
+machine. Anything derived from it is therefore different on every
+machine, which is why the **tracked** document never reads it: a tracked
+index that says a different thing on each machine rots silently, and a
+reader trusts it. The manifest's job is to say which repositories a
+FLEET view covers; that view is machine-dependent by construction and is
+refused at the tracked path.
+
 Two rules govern the result:
 
 - The manifest catalogues the fleet; it does not claim every member is
@@ -27,7 +37,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -38,19 +48,11 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 __all__ = [
-    "MANIFEST_RELATIVE_PATH",
     "RepoRoot",
     "canonical_repo_name",
     "discover_repo_roots",
-    "manifest_repo_names",
     "package_name",
 ]
-
-#: The ecosystem manifest inside a repository, relative to its root.
-#: The manifest is tracked, so the names it carries are the same on
-#: every machine that has the repository -- which is what makes a count
-#: derived from it a fact rather than an observation.
-MANIFEST_RELATIVE_PATH: Final[str] = "settings/ecosystem.yaml"
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,36 +149,6 @@ def _repo_root(entry: object, manifest: Path) -> RepoRoot | None:
     if not path.is_dir():
         return None
     return RepoRoot(name=name, path=path)
-
-
-def manifest_repo_names(repo_root: Path) -> frozenset[str] | None:
-    """The repository names the ecosystem manifest names, if it has one.
-
-    The manifest is tracked, so the set of names it carries is the same
-    on every machine that has the repository. That matters because a
-    plan's ``implementation_repo`` may name something that is **not** a
-    repository: a plan can carry a description in that field, deliberately,
-    because naming the real repository would publish a name the plan
-    exists to withhold. A name in the manifest is a repository; a name
-    that is not is a description, and it names no repository that has
-    to coordinate with anything.
-
-    ``None`` means the repository carries no manifest, or the manifest
-    cannot be read -- so the fleet's repository names are **unknown**.
-    That is different from an empty set: unknown names must not make a
-    plan look like it needs no coordination at all.
-    """
-    entries = _manifest_entries(repo_root / MANIFEST_RELATIVE_PATH)
-    if entries is None:
-        return None
-    names: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("name")
-        if isinstance(name, str) and name.strip():
-            names.add(name.strip())
-    return frozenset(names)
 
 
 def canonical_repo_name(repo_root: Path) -> str:
