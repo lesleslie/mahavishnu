@@ -194,9 +194,7 @@ def load_config() -> MahavishnuSettings:
         # Without this, ``app.config`` carries the model default while the
         # report (which reads ``get_settings``) carries the operator's block.
         service_extras = (
-            getattr(
-                getattr(settings_obj, "services", None), "__pydantic_extra__", None
-            )
+            getattr(getattr(settings_obj, "services", None), "__pydantic_extra__", None)
             or {}
         )
         if service_extras:
