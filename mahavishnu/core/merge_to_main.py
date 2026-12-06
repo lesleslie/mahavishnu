@@ -696,10 +696,13 @@ def run_crackerjack_gate(worktree_root: Path) -> tuple[int, str]:
     Any non-zero returncode blocks the merge — the call site maps that to
     ``EXIT_CRACKERJACK_FAILURE = 2``.
 
-    Returns ``(returncode, stderr_text)`` verbatim from ``subprocess.run``;
-    this wrapper does not re-interpret the result. The split form
-    (shell=False) is used so the constant's content cannot trigger shell
-    injection if it is ever extended.
+    Returns ``(returncode, output)``: the gate's **stdout followed by its
+    stderr**. Both streams are returned because crackerjack writes its
+    failure detail to stdout — a caller that kept only stderr got an exit
+    code and no diagnostic at all, which is how a gate failure became an
+    unexplained ``2``. The split form (shell=False) is used so the
+    constant's content cannot trigger shell injection if it is ever
+    extended.
     """
     full_cmd = CRACKERJACK_INVOCATION.strip().split()
     result = subprocess.run(
@@ -709,7 +712,7 @@ def run_crackerjack_gate(worktree_root: Path) -> tuple[int, str]:
         text=True,
         check=False,
     )
-    return (result.returncode, result.stderr)
+    return (result.returncode, f"{result.stdout}{result.stderr}")
 
 
 def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]:
@@ -2591,8 +2594,14 @@ def _run_crackerjack_stage(worktree_root: Path, no_crackerjack: bool) -> int | N
             file=sys.stderr,
         )
         return None
-    gate_rc, _gate_stderr = run_crackerjack_gate(worktree_root)
+    gate_rc, gate_output = run_crackerjack_gate(worktree_root)
     if gate_rc != 0:
+        print(
+            f"[merge_to_main] crackerjack gate failed (exit {gate_rc}); "
+            "its output follows",
+            file=sys.stderr,
+        )
+        print(gate_output, file=sys.stderr)
         return EXIT_CRACKERJACK_FAILURE
     return None
 

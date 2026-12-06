@@ -27,6 +27,7 @@ from mahavishnu.core.merge_to_main import (
     _list_repo_worktrees,
     _resolve_local_branch,
     _run_consolidation_gate,
+    _run_crackerjack_stage,
     aggregate_verdicts,
     parse_verdict,
     read_review_state,
@@ -325,6 +326,7 @@ def test_run_crackerjack_gate_invokes_run_v_with_fast_flag(
 
     class _Result:
         returncode = 0
+        stdout = ""
         stderr = ""
 
     def fake_run(cmd: list[str], **kwargs: object) -> _Result:
@@ -334,10 +336,10 @@ def test_run_crackerjack_gate_invokes_run_v_with_fast_flag(
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
 
-    rc, stderr = run_crackerjack_gate(tmp_path)
+    rc, output = run_crackerjack_gate(tmp_path)
 
     assert rc == 0
-    assert stderr == ""
+    assert output == ""
     # Exact subprocess call per spec REQ-013: ``crackerjack run -v -f``.
     assert captured["cmd"] == ["crackerjack", "run", "-v", "-f"]
     assert captured["kwargs"]["cwd"] == tmp_path
@@ -345,26 +347,59 @@ def test_run_crackerjack_gate_invokes_run_v_with_fast_flag(
     assert captured["kwargs"]["text"] is True
 
 
-def test_run_crackerjack_gate_propagates_returncode_and_stderr(
+def test_run_crackerjack_gate_propagates_returncode_and_both_streams(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Non-zero exit and stderr propagate to the caller; the function does not
-    re-interpret them. The merge-gate decision is made at the call site
+    """Non-zero exit and both streams propagate to the caller.
+
+    crackerjack writes its failure detail to **stdout**, so a wrapper that
+    returned only stderr left the call site holding an exit code and no
+    diagnostic. The merge-gate decision is still made at the call site
     (which maps any non-zero exit to ``EXIT_CRACKERJACK_FAILURE = 2``).
     """
 
     class _Result:
         returncode = 7
-        stderr = "ruff: 3 errors found\n"
+        stdout = "ruff: 3 errors found\n"
+        stderr = "hook failed\n"
 
     def fake_run(cmd: list[str], **kwargs: object) -> _Result:
         return _Result()
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
 
-    rc, stderr = run_crackerjack_gate(tmp_path)
+    rc, output = run_crackerjack_gate(tmp_path)
     assert rc == 7
-    assert stderr == "ruff: 3 errors found\n"
+    assert output == "ruff: 3 errors found\nhook failed\n"
+
+
+def test_gate_failure_prints_the_gate_output(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A gate failure has to say why.
+
+    The stage bound the gate's second return value to ``_gate_stderr`` and
+    dropped it, so ``EXIT_CRACKERJACK_FAILURE`` arrived with nothing to
+    read and the only way to learn the cause was to reproduce the gate by
+    hand.
+    """
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.check_execution_index_current",
+        lambda _root: None,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_crackerjack_gate",
+        lambda _root: (7, "ruff: 3 errors found\n"),
+    )
+
+    rc = _run_crackerjack_stage(tmp_path, False)
+
+    assert rc == EXIT_CRACKERJACK_FAILURE
+    err = capsys.readouterr().err
+    assert "crackerjack gate failed (exit 7)" in err
+    assert "ruff: 3 errors found" in err
 
 
 # ── run_pipeline: stage-2 verdict mapping (REQ-004) ─────────────────────
