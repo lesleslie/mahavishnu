@@ -24,10 +24,28 @@ that exists nowhere in that repo -- neither at its path nor as an
 archived copy -- is a DANGLING REFERENCE (BROKEN), which the design
 says to escalate as a defect. It is not MISSING: MISSING means
 "superseded", and a superseded plan is still a document, sitting in an
-archive directory. A target that names anything outside the plan and
-spec stores stays MISSING, because the index never claimed to cover
-those and their absence means nothing. The judgement needs the
-repository roots, so the roots travel with the corpus (:class:`Corpus`).
+archive directory. The judgement needs the repository roots, so the
+roots travel with the corpus (:class:`Corpus`).
+
+**A target that names a document the corpus never walks is not work.**
+A plan may wait on a decision record, an ADR or a schema -- a document
+that is real, that is tracked, and that is not a plan. The corpus
+walks the plan, spec and feature-tracking stores and nothing else, so
+it never held those documents, and in the mapping alone a target that
+names one looks exactly like a target that names nothing. The
+question is asked of the TARGET, not of the disk: a target outside
+the corpus's stores resolves EXTERNAL, because it is not a plan
+document and so it blocks nothing. A target that names a document
+under one of the corpus's stores that the corpus does not hold stays
+MISSING -- or BROKEN when it names a plan or spec document that
+exists nowhere, because the dangling test asks about plan and spec
+documents only.
+
+**The state is a property of the target, so the document does not
+change with the machine.** Whether a decision record is on this
+machine is the link checker's question; the index asks what a target
+NAMES. A tracked index that changed with the checkout that rendered
+it would report staleness that no corpus change caused.
 
 **The graph is closed over the ranked set.** An edge is created only when
 the blocker is itself a ranked plan. A blocker outside the ranked set is
@@ -52,7 +70,10 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Final
 
-from mahavishnu.plan_execution_index.scope import normalize_status
+from mahavishnu.plan_execution_index.scope import (
+    corpus_directory_labels,
+    normalize_status,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -61,6 +82,8 @@ if TYPE_CHECKING:
     from mahavishnu.plan_index.types import PlanRecordDict
 
 __all__ = [
+    "CORPUS_STORES",
+    "PLAN_STORES",
     "BlockerResolution",
     "BlockerState",
     "BlockerTarget",
@@ -80,13 +103,16 @@ class BlockerState(StrEnum):
     PENDING -- the target exists and has not shipped. Still waiting, so it
         blocks. A target whose status could not be resolved is PENDING too:
         we cannot prove it shipped, so it blocks.
-    MISSING -- the target does not exist. Superseded, archived or never
-        indexed; it blocks nothing.
+    MISSING -- the target names a document under one of the corpus's
+        stores that the corpus does not hold. Superseded, archived or
+        never indexed; it blocks nothing.
     BROKEN -- the target is unreadable or malformed, or it names a plan
         or spec document that exists NOWHERE -- a typo or a dangling
         reference. Escalate.
     EXTERNAL -- ``ext:<id>``, or a path that is not a plan document.
-        Normal; it blocks nothing.
+        Normal; it blocks nothing. A document the corpus never walks --
+        a decision record, an ADR -- is one of these: it is not work,
+        and the index does not claim that it is or is not on disk.
     """
 
     RESOLVED = "resolved"
@@ -156,13 +182,36 @@ _EXTERNAL_PREFIX: Final[str] = "ext:"
 # The statuses that mean the target has shipped and blocks nothing.
 _SHIPPED_STATUSES: Final[frozenset[str]] = frozenset({"shipped", "complete"})
 
-# The stores that hold plan and spec documents. A ``blocks_on`` target
-# under one of them names a document the index was in a position to
-# read, so its absence means something. A target anywhere else -- an
-# ADR, a decision, a document in another repository -- names a
-# document the index never claimed to cover, so its absence means
-# nothing and it stays MISSING.
-_PLAN_STORES: Final[tuple[str, ...]] = ("docs/plans/", "docs/specs/")
+#: The stores that hold plan and spec documents. A ``blocks_on`` target
+#: under one of them names a document the index was in a position to
+#: read, so its absence means something. This is the BROKEN vocabulary,
+#: and it is narrower than :data:`CORPUS_STORES`: the corpus also walks
+#: the feature-tracking store, and a feature record is neither a plan
+#: nor a spec document, so a target naming one is never a dangling
+#: reference.
+#:
+#: It is PUBLIC because the check that resolves blockers asks the same
+#: question -- "is this a plan document?" -- and a second copy of the
+#: list is a list that can drift from the resolver's.
+PLAN_STORES: Final[tuple[str, ...]] = ("docs/plans/", "docs/specs/")
+
+#: The stores the corpus walks, as path prefixes. A target under one of
+#: them names a document the index was in a position to read, so its
+#: absence means something -- MISSING, or BROKEN when the disk says it
+#: is nowhere. BROKEN is the narrower of the two: the dangling test
+#: asks whether the target names a plan or spec document, so a
+#: feature-tracking target that exists nowhere is MISSING. A target
+#: under none of them names a document the index never claimed to
+#: cover: a decision record, an ADR, a schema. That is not work, so it
+#: is EXTERNAL.
+#:
+#: The list is derived from the scope table's own vocabulary, so a store
+#: added to the corpus cannot leave this list behind. It is PUBLIC
+#: because a caller that builds its own corpus -- the fleet's link
+#: checker does -- must hold the same documents this vocabulary names,
+#: or the two surfaces answer a feature-tracking target differently: the
+#: index resolves it, and the checker would call it "not indexed".
+CORPUS_STORES: Final[tuple[str, ...]] = corpus_directory_labels()
 
 
 def corpus_from_records(
@@ -231,8 +280,9 @@ def resolve_blocker(
     rule, in one sentence: a target that names a plan or spec document
     of the referring repo, and that exists NOWHERE in that repo --
     neither at its path nor as an archived copy -- is a DANGLING
-    REFERENCE (BROKEN), and a target that names anything else stays
-    MISSING.
+    REFERENCE (BROKEN); a document under one of the corpus's stores that
+    the corpus does not hold is MISSING; a target naming no document in
+    any of them is EXTERNAL.
 
     The two readings need opposite handling. A superseded plan is still
     a document: it was moved into an archive directory, so the file is on
@@ -242,11 +292,23 @@ def resolve_blocker(
     defect. Reporting a typo as "superseded" tells the reader a deletion
     happened when a typo did.
 
+    **A target that names a document outside the corpus's stores is not
+    work.** A plan may wait on a decision record or an ADR: a real
+    document, tracked in the repository, and not a plan. The corpus
+    never walked those stores, so the mapping alone cannot tell "there
+    is a document there and it is not a plan" from "there is nothing
+    there". The question is asked of the TARGET: such a target
+    resolves EXTERNAL, because it is not a plan document and so it
+    blocks nothing. It is not MISSING, which would claim that nothing
+    is there -- a claim about the disk that the index does not make.
+
     The judgement needs the disk, so it needs the repository roots, and
     the roots travel with the corpus (see :class:`Corpus`). A corpus
-    without them cannot answer it, and the target stays MISSING -- the
-    safe direction: a missing blocker does not demote a dependent, and
-    the trace in the signals still records it.
+    without them cannot answer it, and a target under a corpus store
+    stays MISSING -- the safe direction: a missing blocker does not
+    demote a dependent, and the trace in the signals still records it.
+    An out-of-corpus target is EXTERNAL either way, because that
+    judgement is asked of the target and not of the disk.
 
     This is the ONE place a target path becomes a plan id. The result
     carries the id, so no consumer ever compares a path to an id.
@@ -273,6 +335,13 @@ def resolve_blocker(
                 BlockerState.BROKEN,
                 "target names a plan or spec document that exists nowhere — "
                 "a dangling reference, not a superseded plan",
+            )
+        if _names_non_plan_document(target):
+            return BlockerResolution(
+                target,
+                BlockerState.EXTERNAL,
+                "target names a document outside the plan corpus — it is not "
+                "a plan document, so it blocks nothing",
             )
         return BlockerResolution(
             target,
@@ -341,7 +410,59 @@ def _names_plan_document(target: str) -> bool:
     qualified target -- ``akosha/docs/plans/x.md`` -- does not match:
     it names a document in another repository.
     """
-    return any(target.startswith(store) for store in _PLAN_STORES)
+    return any(target.startswith(store) for store in PLAN_STORES)
+
+
+def _names_non_plan_document(target: str) -> bool:
+    """Whether the target names a document that is not a plan document.
+
+    The corpus reads the plan, spec and feature-tracking stores. A
+    target under one of them names a document the index was in a
+    position to read, so its absence means something: the resolver
+    judges it MISSING, or BROKEN when the disk says the document is
+    nowhere. BROKEN is the narrower of the two -- the dangling test
+    asks whether the target names a plan or spec document, so a
+    feature-tracking target that exists nowhere is MISSING. A target
+    under no such store names a document the index never claimed to
+    cover -- a decision record, an ADR, a schema -- and that is not
+    work. It blocks nothing, and saying so is the honest answer.
+
+    **The question is asked of the TARGET, not of the disk.** Whether a
+    decision record is on this machine is the link checker's question.
+    The index's tracked document must not change with the machine that
+    rendered it, so this asks what the target NAMES and nothing else.
+
+    The repository qualifier is removed first, because a qualified
+    target names a document in another repository and the corpus's
+    stores live under ``docs/`` in every one of them:
+    ``akosha/docs/plans/x.md`` names a plan document even though the
+    string does not begin with ``docs/plans/``.
+    """
+    path = _target_path(target)
+    return not any(path.startswith(store) for store in CORPUS_STORES)
+
+
+def _target_path(target: str) -> str:
+    """The target's path within its own repository.
+
+    A repository-qualified target names a document in another
+    repository. The corpus's stores all live under ``docs/``, so the
+    first segment is taken to be the qualifier when the rest of the
+    target begins with ``docs/``. A repo-relative target keeps its
+    path.
+
+    The rule is a convention about the string, not a fact about the
+    file system: a repo-relative path that happens to begin with a
+    directory named like a repository -- ``other/docs/plans/x.md`` --
+    is read as a qualified target. That direction is the safe one.
+    The target is then judged MISSING, and a missing blocker does not
+    demote a dependent; read the other way it would be EXTERNAL, which
+    would claim of a plan document that it is not one.
+    """
+    _, separator, tail = target.partition("/")
+    if separator and tail.startswith("docs/"):
+        return tail
+    return target
 
 
 def _document_exists(root: Path, path: str) -> bool:
@@ -368,7 +489,7 @@ def _document_exists(root: Path, path: str) -> bool:
     name = PurePosixPath(path).name
     if not name:
         return False
-    for store in _PLAN_STORES:
+    for store in PLAN_STORES:
         store_root = root / store.rstrip("/")
         if not store_root.is_dir():
             continue

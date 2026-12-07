@@ -92,7 +92,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Score** — a function of the plan's status class (through its priority) and its blocker count. It is **not** a measurement of importance, and it is not comparable across repositories.
 - **Confidence** — the probability that the recommendation is **actionable**, not a quality score of the plan. It starts at `1.000` and is **halved for each pending blocker** the plan waits on. The basis says how the number was computed — `rule` means the deterministic rules below, not a model.
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
-- **Signals** — the facts behind the row, in the vocabulary the index computes them in.
+- **Signals** — the facts behind the row, in the vocabulary the index computes them in. A `blocker:` signal names the state of a dependency: `pending` is the one that blocks, and `external` names a document the plan corpus never walked — a decision record, an ADR — which is not work and blocks nothing.
 
 The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A document from the feature-tracking store carries that store's own status, which is mapped onto this vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is scored in the `high` band. A *pending blocker* is a plan that exists and has not shipped — it blocks.
 

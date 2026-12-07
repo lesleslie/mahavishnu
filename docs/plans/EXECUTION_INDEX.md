@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-06
-last_reviewed: 2026-12-06
+date: 2026-12-07
+last_reviewed: 2026-12-07
 superseded_by:
 blocks_on: []
 topic: execution-index
@@ -35,7 +35,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Score** — a function of the plan's status class (through its priority) and its blocker count. It is **not** a measurement of importance, and it is not comparable across repositories.
 - **Confidence** — the probability that the recommendation is **actionable**, not a quality score of the plan. It starts at `1.000` and is **halved for each pending blocker** the plan waits on. The basis says how the number was computed — `rule` means the deterministic rules below, not a model.
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
-- **Signals** — the facts behind the row, in the vocabulary the index computes them in.
+- **Signals** — the facts behind the row, in the vocabulary the index computes them in. A `blocker:` signal names the state of a dependency: `pending` is the one that blocks, and `external` names a document the plan corpus never walked — a decision record, an ADR — which is not work and blocks nothing.
 
 The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A document from the feature-tracking store carries that store's own status, which is mapped onto this vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is scored in the `high` band. A *pending blocker* is a plan that exists and has not shipped — it blocks.
 
@@ -78,7 +78,7 @@ The **Bundles** table has a Confidence column too, and it means something else: 
 | 31 | [Relevance Measures Assertions, Not Glossary Phrasing](2026-12-01-relevance-copular-density.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 32 | [Technical Precision — The Mechanical Half Of Accuracy](2026-12-01-technical-precision-metric.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 33 | [The MCP identity channel reads a verified principal, not a claimed name](2026-12-05-verified-identity-channel.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
-| 34 | [Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs](2026-12-06-pydantic-ai-component-adoption.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | blocker:missing:docs/decisions/2026-12-06-pydantic-ai-posture.md, priority:medium |
+| 34 | [Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs](2026-12-06-pydantic-ai-component-adoption.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | blocker:external:docs/decisions/2026-12-06-pydantic-ai-posture.md, priority:medium |
 | 35 | [Task → Workflow Back-Link Contract (design)](../specs/2026-10-30-task-workflow-backlink-design.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 36 | [Native LLM routing service and Pydantic AI migration — design](../specs/2026-11-27-native-llm-routing-service-design.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 37 | [Tier 2 Parking Lot — Deferred ultracode Integration Ideas](../feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | deferred | feature completion | reconsider the deferral, then implement | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
