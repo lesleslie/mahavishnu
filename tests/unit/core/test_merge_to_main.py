@@ -25,6 +25,7 @@ from mahavishnu.core.merge_to_main import (
     _check_sibling_worktree_state,
     _find_main_checkout_path,
     _list_repo_worktrees,
+    _resolve_base,
     _resolve_local_branch,
     _run_consolidation_gate,
     _run_crackerjack_stage,
@@ -387,14 +388,14 @@ def test_gate_failure_prints_the_gate_output(
     """
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.check_execution_index_current",
-        lambda _root: None,
+        lambda _root, _base: None,
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate",
         lambda _root: (7, "ruff: 3 errors found\n"),
     )
 
-    rc = _run_crackerjack_stage(tmp_path, False)
+    rc = _run_crackerjack_stage(tmp_path, "main", False)
 
     assert rc == EXIT_CRACKERJACK_FAILURE
     err = capsys.readouterr().err
@@ -1255,6 +1256,33 @@ def test_consolidation_gate_accepts_a_squash_merge_commit_on_main(
 # ── landing ref: the squash must land on a real branch ────────────────
 
 
+def test_resolve_base_asks_the_candidate_repository(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The base is resolved in the repository the work lives in.
+
+    The merge MCP tool passes a worktree_root that is not the server's
+    cwd, so a base resolved from the cwd names a branch of the wrong
+    repository -- and the applicability probe, which reads that
+    branch's ref, would be asking about a ref that does not exist
+    there, failing closed on a merge that was fine.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _init_repo(elsewhere)
+    _git(elsewhere, "remote", "add", "origin", "https://example.invalid/x.git")
+    monkeypatch.chdir(elsewhere)
+
+    # The candidate's repository has no origin remote, so its base is
+    # the local branch -- even though the cwd's repository has one.
+    assert _resolve_base(None, repo) == "main"
+    assert _resolve_base(None, elsewhere) == "origin/main"
+
+
 def test_resolve_local_branch_maps_origin_ref_to_local_branch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1269,9 +1297,12 @@ def test_resolve_local_branch_maps_origin_ref_to_local_branch(
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_repo(repo)
-    monkeypatch.chdir(repo)
+    # The resolution follows the repository it is handed, not the
+    # process's current directory: the merge MCP tool passes a
+    # worktree_root that is not the server's cwd.
+    monkeypatch.chdir(tmp_path)
 
-    assert _resolve_local_branch("origin/main") == "main"
+    assert _resolve_local_branch("origin/main", repo) == "main"
 
 
 def test_resolve_local_branch_keeps_ref_without_local_counterpart(
@@ -1282,9 +1313,12 @@ def test_resolve_local_branch_keeps_ref_without_local_counterpart(
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_repo(repo)
-    monkeypatch.chdir(repo)
+    # The resolution follows the repository it is handed, not the
+    # process's current directory: the merge MCP tool passes a
+    # worktree_root that is not the server's cwd.
+    monkeypatch.chdir(tmp_path)
 
-    assert _resolve_local_branch("origin/release-9") == "origin/release-9"
+    assert _resolve_local_branch("origin/release-9", repo) == "origin/release-9"
 
 
 def test_resolve_local_branch_keeps_local_branch_unchanged(
@@ -1295,9 +1329,12 @@ def test_resolve_local_branch_keeps_local_branch_unchanged(
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_repo(repo)
-    monkeypatch.chdir(repo)
+    # The resolution follows the repository it is handed, not the
+    # process's current directory: the merge MCP tool passes a
+    # worktree_root that is not the server's cwd.
+    monkeypatch.chdir(tmp_path)
 
-    assert _resolve_local_branch("main") == "main"
+    assert _resolve_local_branch("main", repo) == "main"
 
 
 def test_list_repo_worktrees_finds_siblings_excluding_self(

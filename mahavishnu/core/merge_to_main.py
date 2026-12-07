@@ -169,12 +169,26 @@ EXECUTION_INDEX_CHECK: Path = Path("scripts") / "regenerate_execution_index.py"
 #: The tracked document the check compares against, relative to the root.
 EXECUTION_INDEX_DOCUMENT: Path = Path("docs") / "plans" / "EXECUTION_INDEX.md"
 
-#: Seconds the execution-index check may take before the merge gives up
-#: on it. The check is a single subprocess that renders the corpus; it
-#: measures at roughly ten to fifteen seconds on this machine, most of
-#: it spent importing the generator's own dependencies. The ceiling
-#: keeps a wedged generator from hanging the merge pipeline forever.
+#: Seconds the *generator* subprocess may take before the merge gives
+#: up on it. The generator renders the corpus; it measures at roughly
+#: ten to fifteen seconds on this machine, most of it spent importing
+#: the generator's own dependencies. The ceiling keeps a wedged
+#: generator from hanging the merge pipeline forever.
+#:
+#: This bounds **that one subprocess** and nothing else. The check as a
+#: whole makes up to three subprocess calls (two applicability probes
+#: and the generator), so a ceiling shared by all three turned a
+#: 300-second wedge into a 900-second one -- twice over, since the
+#: check runs once before the rebase and once after it.
 EXECUTION_INDEX_CHECK_TIMEOUT: int = 300
+
+#: Seconds an applicability *probe* may take before the check gives up
+#: on it. A probe is ``git ls-tree`` reading one path; it measures at
+#: roughly 17 ms on this machine. The ceiling is deliberately an order
+#: of magnitude tighter than
+#: :data:`EXECUTION_INDEX_CHECK_TIMEOUT`: it exists to stop a wedged
+#: git from holding the merge open, not to measure the probe.
+EXECUTION_INDEX_PROBE_TIMEOUT: int = 30
 
 #: The repository root of the checkout running the pipeline. This is a
 #: *fallback* for the trusted root, and it is only right when the
@@ -776,13 +790,157 @@ def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]
     return divergent
 
 
-def check_execution_index_current(worktree_root: Path) -> str | None:
+def _tracks_execution_index(root: Path, ref: str) -> bool | None:
+    """Whether ``ref`` in ``root`` tracks the index.
+
+    Returns ``True`` when it does, ``False`` when it does not, and ``None``
+    when that **cannot be established** -- a root that is not a readable
+    git repository, a wedged git, or a git that is not installed all
+    answer ``None``, not ``False``. The two are not the same answer:
+    "this repository tracks no index" means there is nothing to judge,
+    while "I could not read the repository" means the check cannot run,
+    and a check that cannot run is not a check that passed.
+
+    ``git ls-tree --name-only`` is what makes the three answers
+    distinguishable, and the choice is deliberate. ``git cat-file -e
+    <ref>:<path>`` exits **128** for a path that is simply absent -- the
+    same code it exits with for a missing directory or a path that is not
+    a repository -- so it cannot tell "no index" from "unreadable root",
+    and collapsing the two would turn a fail-closed check into a
+    fail-open one. ``ls-tree`` exits ``0`` for both a present and an
+    absent path, printing the path only when it is present, and reserves
+    a non-zero exit for a root that cannot be read at all.
+
+    It reads the object database and writes nothing, so this stays
+    read-only like the rest of the check.
+
+    The pathspec carries the ``:(top)`` magic prefix, which makes it
+    relative to the **top of the repository** rather than to the
+    current directory inside it. A plain path is interpreted relative
+    to the cwd, so a root that is a subdirectory of its repository
+    would look for the document *inside that subdirectory*, find
+    nothing, and exit 0 -- a silent "tracks nothing" where the answer
+    should have been "tracks it".
+
+    ``--full-name`` is a separate thing: it makes the *output*
+    root-relative, where a plain path would print it relative to the
+    cwd. It does not change how the pathspec is matched.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-tree",
+                "--name-only",
+                "--full-name",
+                ref,
+                "--",
+                f":(top){EXECUTION_INDEX_DOCUMENT.as_posix()}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=EXECUTION_INDEX_PROBE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError:
+        # git is not installed, or the root cannot be reached at all.
+        return None
+    if result.returncode != 0:
+        return None
+    return bool(result.stdout.strip())
+
+
+def _target_ref(base: str) -> str:
+    """The ref of ``base`` inside the repository being merged into.
+
+    ``base`` is the branch the squash lands on, resolved by
+    :func:`_resolve_base` and :func:`_resolve_local_branch`. A local
+    branch name names ``refs/heads/<name>``; a remote-tracking ref
+    names ``refs/remotes/<name>``, which is what it resolves to when
+    the repository carries the branch only as ``origin/<name>``.
+
+    The ref is spelled out in full rather than handed to ``ls-tree``
+    as a bare name because a bare name is ambiguous: ``main`` could
+    mean the local branch or, once a remote is involved, the
+    remote-tracking one. The anti-skip property of the probe depends
+    on naming the ref exactly, so the spelling is not left to git's
+    disambiguation rules.
+
+    Only ``origin/`` is recognised as a remote-tracking prefix, which
+    is the convention :func:`_resolve_local_branch` already uses: the
+    pipeline resolves a base to a local branch name, and the only
+    remote-tracking ref it produces is ``origin/<name>``. An override
+    naming some other remote is not a value the pipeline produces,
+    and is read here as a local branch name -- which is what stage 4
+    would do with it too.
+    """
+    if base.startswith("origin/"):
+        return f"refs/remotes/{base}"
+    return f"refs/heads/{base}"
+
+
+def _repository_tracks_execution_index(root: Path, base: str) -> bool | None:
+    """Whether ``root``'s repository tracks the index on the merge target.
+
+    Applicability is a question about **the repository being merged
+    into**, so it is asked of the candidate's own repository -- not of the
+    trusted root, which may be a different repository entirely. The
+    trusted root is the checkout holding ``main`` (the mahavishnu
+    checkout, when the pipeline runs inside mahavishnu), and its
+    ``main`` does track the index. Asking applicability there answers
+    "tracks it" for every repository, so the skip would never fire and a
+    repository that tracks nothing still could not merge.
+
+    The ref is the **merge target**, not the working ``HEAD``. A
+    checkout is not guaranteed to be sitting on the target branch: it
+    can be on another branch, or on a target that predates the index
+    entirely, and both are documented states of this pipeline. Reading
+    ``HEAD`` there answers "no index", the check skips, and a stale
+    candidate index is published unjudged with output identical to a
+    real pass.
+
+    The target is also not necessarily ``main``. The base is operator
+    overridable (``--from``, and the merge MCP tool's ``base``
+    parameter), and a merge into a trunk named something else is judged
+    against that trunk -- asking about ``main`` there answers about a
+    branch the merge never touches.
+
+    A candidate branch cannot move the target ref -- it is a different
+    ref, and the ephemeral branch never becomes the target -- so
+    asking here is not asking the contestant.
+    """
+    return _tracks_execution_index(root, _target_ref(base))
+
+
+def _candidate_tracks_execution_index(worktree_root: Path) -> bool | None:
+    """Whether the candidate branch tracks the index.
+
+    Asked so that a branch *introducing* the first index into a
+    repository that has none does not skip: applicability is only
+    "nothing to judge" when neither side tracks the document. A
+    candidate that adds one reaches the trusted-generator requirement
+    instead, which is the right answer -- introducing an index means
+    vendoring the generator that renders it.
+    """
+    return _tracks_execution_index(worktree_root, "HEAD")
+
+
+def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
     """Check that the tracked execution index matches the corpus.
 
     ``docs/plans/EXECUTION_INDEX.md`` is a tracked document that
     describes the plan corpus. It is advisory, so nothing breaks when it
     drifts -- which is exactly why it needs a gate: a stale advisory
     index is worse than none, because a reader trusts it.
+
+    ``base`` is the branch the squash lands on -- the merge target. It
+    decides which ref the applicability probe reads, so the check
+    judges the trunk this merge is actually going into rather than a
+    trunk named ``main`` that the merge may never touch.
 
     **The generator that runs is the trusted one.** The merge pipeline
     takes an agent-authored branch and merges it, so the candidate tree
@@ -827,16 +985,36 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
     rather than a return code because the caller prints it verbatim and
     the operator needs the remediation, not just a number.
 
-    **It never returns "could not tell" as anything but a failure.**
-    A check that cannot run is not a check that passed: the only way
-    this returns ``None`` is by having compared the tracked document
-    with a fresh rendering of the corpus and found them equal.
+    **Applicability is decided by the repository, not by the branch.**
+    A repository that tracks no execution index has no document whose
+    drift this check could detect, so there is nothing to judge and the
+    check returns ``None``. That is a definite answer about the
+    repository, not a "could not tell" about the candidate: it is asked
+    of the candidate's own repository on the merge target's ref -- a ref
+    the ephemeral branch cannot move -- so a branch cannot make the
+    check skip by deleting its own tracked index. It is deliberately
+    *not* asked of the trusted root, which may be a different repository
+    entirely. Five of the six core repos (akosha, crackerjack,
+    session-buddy, oneiric, mcp-common) carry plan corpora but no tracked
+    index, so before this rule they could not be merged through the
+    pipeline at all: the check failed on a missing trusted generator that
+    no such repository is expected to have.
 
-    **Fail closed inside a checkout.** When the tree is a git checkout
-    of this repository, a missing or divergent generator is a failure,
-    not a skip: a gate that quietly passes when its check cannot run is
-    not a gate. Outside a checkout there is no tracked index and no
-    corpus, so there is nothing to check and the check is skipped.
+    **It never returns "could not tell" as anything but a failure.**
+    A check that cannot run is not a check that passed: this returns
+    ``None`` only by having compared the tracked document with a fresh
+    rendering of the corpus and found them equal, or by having
+    established that the repository tracks no such document.
+
+    **Fail closed inside a checkout that tracks an index.** When the
+    tree is a git checkout whose merge target tracks an execution
+    index, a missing or divergent generator is a failure, not a skip: a
+    gate that quietly passes when its check cannot run is not a gate.
+    Outside a checkout there is no tracked index and no corpus, so
+    there is nothing to check and the check is skipped. So is a
+    checkout whose merge target tracks no index at all, because there
+    is no document there whose drift could be detected. That skip says
+    so on stderr, so it is never mistaken for a pass.
     ``.git`` is created by ``git worktree add`` and is not a tracked
     file, so a branch cannot delete it to slip past the gate.
     """
@@ -852,6 +1030,63 @@ def check_execution_index_current(worktree_root: Path) -> str | None:
             "knows is the tree under judgement, so the candidate would "
             "be refereeing its own index, and the check cannot run"
         )
+
+    target_ref = _target_ref(base)
+    tracked = _repository_tracks_execution_index(worktree_root, base)
+    if tracked is None:
+        # Could not tell, which is a failure and not a skip. The usual
+        # causes are a root that is not a git repository, a wedged or
+        # absent git, and a repository with no such ref -- a different
+        # default branch, or the target carried only as origin/<name>.
+        # None of those is "known to track nothing", and answering
+        # "nothing to judge" there would let an unreadable or misnamed
+        # merge target pass silently.
+        return (
+            "execution index: whether "
+            f"{worktree_root} tracks {EXECUTION_INDEX_DOCUMENT.as_posix()} "
+            f"on {target_ref} could not be established -- the ref may be "
+            "missing (a different default branch, or the target carried "
+            "only as origin/<name>), or the repository could not be read. "
+            "Either way the merge target is unknown, so the check cannot run"
+        )
+    if not tracked:
+        candidate_tracked = _candidate_tracks_execution_index(worktree_root)
+        if candidate_tracked is None:
+            return (
+                f"execution index: {target_ref} in "
+                f"{worktree_root} does not track "
+                f"{EXECUTION_INDEX_DOCUMENT.as_posix()}, and whether the "
+                "candidate tracks it could not be established either, so "
+                "the check cannot run"
+            )
+        if not candidate_tracked:
+            # Nothing to judge: neither the merge target nor the candidate
+            # tracks an execution index, so there is no document whose
+            # drift this check could detect. This is the same "nothing to
+            # judge" answer the not-a-checkout case gives, not a "could
+            # not tell".
+            #
+            # The anti-skip property comes from the **ref**, not from the
+            # trusted root: applicability is asked of the merge target's
+            # ref in the candidate's own repository, and an ephemeral
+            # branch cannot move that ref, so a branch cannot make this
+            # check skip by deleting its own tracked index. Keying on the
+            # trusted root instead would be the original cross-repo bug --
+            # mahavishnu's main tracks the index, so no repository that
+            # tracks nothing would ever skip.
+            #
+            # The skip says so on stderr. Returning ``None`` for both
+            # "equal" and "not applicable" would otherwise leave an
+            # operator debugging a stale index unable to tell whether the
+            # gate ran at all.
+            print(
+                f"[merge_to_main] execution index: neither {target_ref} "
+                f"nor the candidate in {worktree_root} tracks "
+                f"{EXECUTION_INDEX_DOCUMENT.as_posix()} -- nothing to "
+                "judge, skipping",
+                file=sys.stderr,
+            )
+            return None
 
     trusted_script = trusted_root / EXECUTION_INDEX_CHECK
     if not trusted_script.is_file():
@@ -1163,7 +1398,7 @@ def run_squash_merge(
     # cannot run is a failure, not a pass. The check is what stands
     # between a stale document and ``main``, and a second opinion that
     # quietly withholds itself is not a second opinion.
-    index_failure = check_execution_index_current(worktree_root)
+    index_failure = check_execution_index_current(worktree_root, base)
     if index_failure is not None:
         return (EXIT_REBASE_CONFLICT, index_failure)
 
@@ -2384,18 +2619,34 @@ def _run_cleanup(worktree_root: Path) -> tuple[int, str]:
     return (cleanup_result.returncode, cleanup_result.stderr)
 
 
-def _resolve_base(base_override: str | None) -> str:
+def _resolve_base(base_override: str | None, worktree_root: Path) -> str:
     """Resolve the merge base: explicit override, else ``origin/main``, else ``main``.
 
     Mirrors the spec §4.4 default: ``origin/main`` if the remote
     exists, else ``main`` (the local ref). Called once at the top of
     ``run_pipeline`` so the same value threads through stage 4
     (rebase target) without re-querying the remote.
+
+    The remote is asked of ``worktree_root`` -- the repository the work
+    lives in -- and not of the process's current directory. The base
+    names a ref of that repository, and the applicability probe reads
+    that ref from the same repository; a base resolved somewhere else
+    would name a branch the candidate's repository may not have, and
+    the probe would then read a ref that is not the merge target.
+
+    Args:
+        base_override: An explicit base, used verbatim when given.
+        worktree_root: The repository the work lives in, and the one
+            whose remote decides the default.
+
+    Returns:
+        The base ref to merge onto.
     """
     if base_override is not None:
         return base_override
     remote_result = subprocess.run(  # nosec B603 — argv-list, no shell
         ["git", "remote", "get-url", "origin"],
+        cwd=worktree_root,
         capture_output=True,
         text=True,
         check=False,
@@ -2405,7 +2656,7 @@ def _resolve_base(base_override: str | None) -> str:
     return "main"
 
 
-def _resolve_local_branch(base: str) -> str:
+def _resolve_local_branch(base: str, worktree_root: Path) -> str:
     """Resolve a base ref to the local branch that will carry the squash.
 
     ``git checkout origin/main`` leaves a **detached HEAD**: the
@@ -2427,6 +2678,8 @@ def _resolve_local_branch(base: str) -> str:
 
     Args:
         base: The base ref to resolve.
+        worktree_root: The repository the work lives in, and the one
+            whose refs decide whether the base names a local branch.
 
     Returns:
         The local branch to use as the merge base, when one exists.
@@ -2436,6 +2689,7 @@ def _resolve_local_branch(base: str) -> str:
     local_name = base[len("origin/") :]
     show_ref_result = subprocess.run(  # nosec B603 — argv-list, no shell
         ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{local_name}"],
+        cwd=worktree_root,
         capture_output=True,
         text=True,
         check=False,
@@ -2559,7 +2813,11 @@ def _run_review_stage(
     return None
 
 
-def _run_crackerjack_stage(worktree_root: Path, no_crackerjack: bool) -> int | None:
+def _run_crackerjack_stage(
+    worktree_root: Path,
+    base: str,
+    no_crackerjack: bool,
+) -> int | None:
     """Stage 3 — quality gate (REQ-013, plus the execution-index gate).
 
     Two checks, in this order:
@@ -2577,10 +2835,13 @@ def _run_crackerjack_stage(worktree_root: Path, no_crackerjack: bool) -> int | N
     read-only document-drift check that costs one subprocess. A
     stale tracked document is what this stage exists to prevent.
 
+    ``base`` is the merge target, and the index check reads it to
+    decide which ref the applicability probe asks about.
+
     Returns the exit code when the gate failed, or ``None`` when the
     pipeline may continue.
     """
-    index_failure = check_execution_index_current(worktree_root)
+    index_failure = check_execution_index_current(worktree_root, base)
     if index_failure is not None:
         print(f"[merge_to_main] {index_failure}", file=sys.stderr)
         return EXIT_CRACKERJACK_FAILURE
@@ -2810,13 +3071,13 @@ def run_pipeline_detailed(
     push stage did (``"ok"``, ``"no_remote"``, ``"skipped"``,
     ``"diverged"``), and whether the worktree was pruned.
     """
-    base = _resolve_base(base)
+    base = _resolve_base(base, worktree_root)
     # The base must name a real local branch: stage 4 checks it out in
     # the main checkout to land the squash-merge, and `git checkout
     # origin/main` would leave a detached HEAD — the commit would land
     # on a floating ref, `main` would never move, and stage 5 would
     # push a `main` that does not contain the work.
-    base = _resolve_local_branch(base)
+    base = _resolve_local_branch(base, worktree_root)
     branch = _resolve_branch(worktree_root, branch)
 
     # Stage 2 — ensemble review (REQ-004).
@@ -2825,7 +3086,7 @@ def run_pipeline_detailed(
         return _pipeline_outcome(review_rc)
 
     # Stage 3 — crackerjack gate (REQ-013).
-    crackerjack_rc = _run_crackerjack_stage(worktree_root, no_crackerjack)
+    crackerjack_rc = _run_crackerjack_stage(worktree_root, base, no_crackerjack)
     if crackerjack_rc is not None:
         return _pipeline_outcome(crackerjack_rc)
 

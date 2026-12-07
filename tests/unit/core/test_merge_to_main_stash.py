@@ -215,7 +215,7 @@ class TestTheStashIsOnlyRecordedWhenOneWasCreated:
         # modelled.
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main.check_execution_index_current",
-            lambda _root: None,
+            lambda _root, _base: None,
         )
 
         rc, stderr = run_squash_merge(worktree, "main", "feat/x")

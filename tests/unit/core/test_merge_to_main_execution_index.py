@@ -35,12 +35,18 @@ import pytest
 
 from mahavishnu.core.merge_to_main import (
     EXECUTION_INDEX_CHECK,
+    EXECUTION_INDEX_CHECK_TIMEOUT,
     EXECUTION_INDEX_DOCUMENT,
+    EXECUTION_INDEX_PROBE_TIMEOUT,
     EXIT_CRACKERJACK_FAILURE,
     GENERATOR_INPUT_DIRS,
     GENERATOR_INPUT_FILES,
     TRUSTED_REPO_ROOT,
+    _candidate_tracks_execution_index,
+    _repository_tracks_execution_index,
     _run_crackerjack_stage,
+    _target_ref,
+    _tracks_execution_index,
     _trusted_repo_root,
     check_execution_index_current,
     run_squash_merge,
@@ -116,6 +122,74 @@ class _Captured:
         self.stderr = ""
 
 
+def _tracked_probe() -> _Captured:
+    """An applicability probe answering "this repository tracks the index"."""
+    result = _Captured(returncode=0)
+    result.stdout = f"{EXECUTION_INDEX_DOCUMENT.as_posix()}\n"
+    return result
+
+
+def _untracked_probe() -> _Captured:
+    """An applicability probe answering "this repository tracks no index".
+
+    ``ls-tree`` exits 0 for an absent path and prints nothing, so empty
+    stdout *is* the answer. A non-zero exit would mean something else
+    entirely -- that the root could not be read -- which must fail the
+    check rather than skip it.
+    """
+    return _Captured(returncode=0)
+
+
+def _is_applicability_probe(cmd: list[str]) -> bool:
+    """The applicability probe, by shape *and* by ref.
+
+    Matching any ``ls-tree`` would let a probe pointed at the wrong ref
+    pass these tests unnoticed, and the ref is exactly what carries the
+    anti-skip property: it must name a branch of the repository, so
+    that the candidate's ephemeral branch cannot move it. The target's
+    name is not fixed -- the merge base is operator-overridable -- so
+    the ref is matched by what it *is*, not by what it spells today.
+    """
+    if list(cmd)[:2] != ["git", "-C"] or "ls-tree" not in cmd:
+        return False
+    return "HEAD" in cmd or any(
+        ref.startswith(("refs/heads/", "refs/remotes/")) for ref in cmd
+    )
+
+
+def _patch_applicable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settle applicability, so a test can reach the branch it is about.
+
+    Throwaway trees here carry a plain ``.git`` directory, which a real
+    git probe cannot answer at all -- so without this the check fails
+    closed on applicability and never reaches the generator, divergence or
+    trust-boundary behaviour these tests exist to pin.
+    """
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._repository_tracks_execution_index",
+        lambda _root, _base: True,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._candidate_tracks_execution_index",
+        lambda _root: True,
+    )
+
+
+def _stale_generator_in_an_applicable_repo(
+    cmd: list[str], *args: object, **kwargs: object
+) -> _Captured:
+    """A generator reporting staleness, in a repository that applies.
+
+    The applicability probe and the generator invocation are two
+    different subprocesses. A fake that answers "stale" to everything
+    would also answer "this repository tracks no index", and the check
+    would skip rather than judge -- so the probe is answered separately.
+    """
+    if _is_applicability_probe(cmd):
+        return _tracked_probe()
+    return _Captured(returncode=1)
+
+
 # --------------------------------------------------------------------------
 # The trust boundary
 # --------------------------------------------------------------------------
@@ -143,11 +217,17 @@ def test_the_candidate_script_is_never_executed(
         # subprocess is still forbidden.
         if list(cmd)[:3] == ["git", "worktree", "list"]:
             return _Captured()
+        # The applicability probe asks git whether refs/heads/main in the
+        # candidate's own repository tracks the index. It is a fixed-argv
+        # tree read against a ref the branch cannot move, so it cannot
+        # execute candidate code either.
+        if _is_applicability_probe(cmd):
+            return _tracked_probe()
         raise AssertionError(f"the gate ran a subprocess: {cmd!r}")
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _explode)
 
-    reason = check_execution_index_current(tree)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert not (tree / "scripts" / "executed").exists()
     assert not (tree / "executed").exists()
@@ -164,6 +244,8 @@ def test_the_invocation_uses_the_trusted_generator(
     def _fake_run(cmd: list[str], **kwargs: object) -> _Captured:
         captured["cmd"] = cmd
         captured["kwargs"] = kwargs
+        if _is_applicability_probe(cmd):
+            return _tracked_probe()
         return _Captured()
 
     monkeypatch.setattr(
@@ -172,7 +254,7 @@ def test_the_invocation_uses_the_trusted_generator(
     )
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
 
-    assert check_execution_index_current(tree) is None
+    assert check_execution_index_current(tree, "main") is None
 
     cmd = captured["cmd"]
     kwargs = captured["kwargs"]
@@ -191,24 +273,30 @@ def test_the_invocation_uses_the_trusted_generator(
     assert kwargs["cwd"] == TRUSTED_REPO_ROOT
 
 
-def test_a_changed_generator_blocks_the_merge(tmp_path: Path) -> None:
+def test_a_changed_generator_blocks_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The trusted generator cannot referee a branch that changed it.
 
     The two would answer the question differently, so a difference would
     be called "staleness" when it is not. The merge fails loudly instead
     of the check quietly stopping.
     """
+    _patch_applicable(monkeypatch)
     tree = _make_tree(tmp_path, exit_code=0)
-    reason = check_execution_index_current(tree)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "changes the generator" in reason
     assert EXECUTION_INDEX_CHECK.as_posix() in reason
 
 
-def test_a_removed_generator_blocks_the_merge(tmp_path: Path) -> None:
+def test_a_removed_generator_blocks_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_applicable(monkeypatch)
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
-    reason = check_execution_index_current(tree)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "changes the generator" in reason
 
@@ -216,20 +304,31 @@ def test_a_removed_generator_blocks_the_merge(tmp_path: Path) -> None:
 def test_a_missing_trusted_generator_is_a_misconfiguration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Never fall back to the candidate's copy."""
+    """Never fall back to the candidate's copy.
+
+    The trusted root has to be a real repository that tracks the index on
+    ``refs/heads/main`` and ships no generator. A root that cannot be read
+    at all now stops earlier, at the applicability probe, so pointing this
+    test at a nonexistent path would leave the branch it names -- the
+    trust boundary itself -- with nothing that fails if it regresses.
+    """
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
-    monkeypatch.setattr(
-        "mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", tmp_path / "nowhere"
-    )
-    reason = check_execution_index_current(tree)
+    trusted = _make_real_repo(tmp_path / "trusted", track_index=True)
+    assert not (trusted / EXECUTION_INDEX_CHECK).exists()
+
+    _patch_applicable(monkeypatch)
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.TRUSTED_REPO_ROOT", trusted)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "trusted generator" in reason
     assert "cannot run" in reason
 
 
 @pytest.mark.slow
-def test_the_candidate_package_is_never_imported(tmp_path: Path) -> None:
+def test_the_candidate_package_is_never_imported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """End to end: the candidate tree is data, and only data.
 
     The candidate tree carries a ``mahavishnu`` package that raises on
@@ -237,6 +336,7 @@ def test_the_candidate_package_is_never_imported(tmp_path: Path) -> None:
     would surface in the check's output. It does not, so the trusted
     package was the one that ran.
     """
+    _patch_applicable(monkeypatch)
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
     _copy_generator_inputs(tree)
@@ -258,7 +358,7 @@ def test_the_candidate_package_is_never_imported(tmp_path: Path) -> None:
     )
     (plans / "EXECUTION_INDEX.md").write_text("# not the generated index\n")
 
-    reason = check_execution_index_current(tree)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "THE CANDIDATE PACKAGE WAS IMPORTED" not in reason
     # The trusted generator ran and reached a verdict about the index.
@@ -274,7 +374,7 @@ def test_a_path_that_is_not_a_checkout_is_skipped(tmp_path: Path) -> None:
     """No checkout means no tracked index and no corpus: nothing to judge."""
     tree = tmp_path / "not-a-checkout"
     tree.mkdir()
-    assert check_execution_index_current(tree) is None
+    assert check_execution_index_current(tree, "main") is None
 
 
 def test_a_stale_index_names_the_remediation(
@@ -289,9 +389,9 @@ def test_a_stale_index_names_the_remediation(
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.subprocess.run",
-        lambda *args, **kwargs: _Captured(returncode=1),
+        _stale_generator_in_an_applicable_repo,
     )
-    reason = check_execution_index_current(tree)
+    reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "python scripts/regenerate_execution_index.py" in reason
 
@@ -313,13 +413,13 @@ def test_the_stage_fails_when_the_index_is_stale(
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.subprocess.run",
-        lambda *args, **kwargs: _Captured(returncode=1),
+        _stale_generator_in_an_applicable_repo,
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate",
         lambda *args, **kwargs: (0, ""),
     )
-    assert _run_crackerjack_stage(tree, no_crackerjack=False) == (
+    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) == (
         EXIT_CRACKERJACK_FAILURE
     )
 
@@ -329,19 +429,32 @@ def test_the_stage_proceeds_when_the_index_is_current(
 ) -> None:
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
+    ran: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if _is_applicability_probe(cmd):
+            return _tracked_probe()
+        ran.append(list(cmd))
+        return _Captured(returncode=0)
+
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main._generator_divergence",
         lambda *args, **kwargs: [],
     )
-    monkeypatch.setattr(
-        "mahavishnu.core.merge_to_main.subprocess.run",
-        lambda *args, **kwargs: _Captured(returncode=0),
-    )
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate",
         lambda *args, **kwargs: (0, ""),
     )
-    assert _run_crackerjack_stage(tree, no_crackerjack=False) is None
+    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) is None
+    # Without this the test passes vacuously: a fake that answers every
+    # subprocess with exit 0 and empty stdout also answers "this
+    # repository tracks no index", so the check would skip and the stage
+    # would proceed without the generator ever running -- and would do the
+    # same if the generator reported the index stale.
+    assert any(len(c) > 2 and c[0] == sys.executable for c in ran), (
+        "the index check skipped instead of judging"
+    )
 
 
 def test_the_index_check_is_not_bypassed_by_no_crackerjack(
@@ -355,7 +468,7 @@ def test_the_index_check_is_not_bypassed_by_no_crackerjack(
     """
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
-    assert _run_crackerjack_stage(tree, no_crackerjack=True) == (
+    assert _run_crackerjack_stage(tree, "main", no_crackerjack=True) == (
         EXIT_CRACKERJACK_FAILURE
     )
 
@@ -383,12 +496,12 @@ def test_the_index_check_runs_before_the_crackerjack_gate(
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.subprocess.run",
-        lambda *args, **kwargs: _Captured(returncode=1),
+        _stale_generator_in_an_applicable_repo,
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate", _fake_gate
     )
-    assert _run_crackerjack_stage(tree, no_crackerjack=False) == (
+    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) == (
         EXIT_CRACKERJACK_FAILURE
     )
     assert called == [], "the crackerjack gate ran before the index check"
@@ -415,7 +528,7 @@ def test_the_check_agrees_with_the_generator_it_wraps() -> None:
     session regenerates it, and a test that pinned either answer would
     break when it did.
     """
-    reason = check_execution_index_current(TRUSTED_REPO_ROOT)
+    reason = check_execution_index_current(TRUSTED_REPO_ROOT, "main")
     result = subprocess.run(
         [
             sys.executable,
@@ -504,7 +617,7 @@ class TestTheRecheckAfterTheRebase:
         tree.mkdir()
         seen: dict[str, object] = {}
 
-        def _check(root: Path) -> str | None:
+        def _check(root: Path, base: str) -> str | None:
             seen["root"] = root
             return "execution index: the tracked index is stale"
 
@@ -547,10 +660,638 @@ class TestTheRecheckAfterTheRebase:
         )
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main.check_execution_index_current",
-            lambda _root: "execution index: the check cannot run",
+            lambda _root, _base: "execution index: the check cannot run",
         )
 
         returncode, stderr = run_squash_merge(tree, "main", "feature")
 
         assert returncode != 0
         assert "cannot run" in stderr
+
+
+# --------------------------------------------------------------------------
+# Applicability: a repository that tracks no index has nothing to judge
+# --------------------------------------------------------------------------
+
+
+def _make_real_repo(root: Path, *, track_index: bool) -> Path:
+    """A real git repository, optionally with the index committed."""
+    repo = root / ("tracked" if track_index else "untracked")
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    if track_index:
+        document = repo / EXECUTION_INDEX_DOCUMENT
+        document.parent.mkdir(parents=True, exist_ok=True)
+        document.write_text("# index\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ],
+        check=True,
+    )
+    return repo
+
+
+def test_this_repository_tracks_the_index() -> None:
+    """The suite's own applicability must never silently flip to "skip".
+
+    Every other test in this file resolves its trusted root to the real
+    checkout. If that checkout ever stopped tracking the index, the
+    applicability gate would answer "nothing to judge" everywhere and this
+    file would report green while checking nothing at all.
+    """
+    assert _repository_tracks_execution_index(TRUSTED_REPO_ROOT, "main") is True
+
+
+def test_applicability_reads_the_committed_index(tmp_path: Path) -> None:
+    """A repository tracks the index or it does not; no third answer."""
+    assert _repository_tracks_execution_index(
+        _make_real_repo(tmp_path, track_index=True), "main"
+    )
+    assert not _repository_tracks_execution_index(
+        _make_real_repo(tmp_path, track_index=False), "main"
+    )
+
+
+def test_a_repository_without_a_tracked_index_has_nothing_to_judge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repo with no tracked index skips, and runs no generator at all.
+
+    This is what unblocks akosha, crackerjack, session-buddy, oneiric and
+    mcp-common: they carry plan corpora but no tracked index, so before
+    this rule the check failed on a trusted generator that none of them is
+    expected to have.
+    """
+    tree = _make_tree(tmp_path, exit_code=1)
+
+    def _explode(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        if _is_applicability_probe(cmd):
+            return _untracked_probe()
+        raise AssertionError(f"the gate ran a subprocess: {cmd!r}")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _explode)
+
+    assert check_execution_index_current(tree, "main") is None
+
+
+def test_a_candidate_cannot_skip_the_check_by_omitting_its_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A candidate with no index of its own does not get to skip the check.
+
+    The candidate here has no tracked document at all. If applicability
+    were read from the candidate's own ``HEAD`` alone, the check would
+    skip and a branch could walk past it by deleting the document. It must
+    still run and judge.
+
+    This fakes the probes rather than using real repositories; the
+    keying property itself is pinned against real repositories by
+    test_a_repository_tracking_nothing_skips_even_when_the_trusted_root_
+    tracks_it and its mirror.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    captured: dict[str, object] = {}
+
+    def _fake_run(cmd: list[str], **kwargs: object) -> _Captured:
+        captured["cmd"] = cmd
+        if _is_applicability_probe(cmd):
+            # The merge target tracks the index; the candidate's HEAD
+            # does not. Answering "tracked" to both would leave the
+            # candidate probe unreached, and the test would still pass
+            # with applicability keyed to the candidate -- which is
+            # exactly the defect it exists to catch.
+            if "HEAD" in cmd:
+                return _untracked_probe()
+            return _tracked_probe()
+        return _Captured()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._generator_divergence",
+        lambda *args, **kwargs: [],
+    )
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    assert check_execution_index_current(tree, "main") is None
+
+    cmd = captured["cmd"]
+    assert isinstance(cmd, list)
+    assert cmd[2] == str(TRUSTED_REPO_ROOT / EXECUTION_INDEX_CHECK)
+
+
+def test_an_unreadable_repository_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repository that cannot be read is a failure, never "nothing to judge".
+
+    The probe exits non-zero for a missing directory, a path that is not a
+    repository, a wedged git, an absent git, and a repository with no
+    local ``refs/heads/main`` alike. All of them mean the same thing --
+    the answer could not be established -- and the docstring calls that
+    branch load-bearing, so it needs a test that fails if it ever starts
+    skipping.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        return _Captured(returncode=128)
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    reason = check_execution_index_current(tree, "main")
+
+    assert reason is not None
+    assert "could not be established" in reason
+    assert "cannot run" in reason
+
+
+def test_a_candidate_introducing_the_first_index_does_not_skip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A branch adding the first index must be judged, not waved through.
+
+    Applicability is "nothing to judge" only when *neither* side tracks the
+    document. A repository whose ``main`` has no index but whose candidate
+    introduces one is not that case: it reaches the trusted-generator
+    requirement instead.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    ran: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        ran.append(list(cmd))
+        return _Captured()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._repository_tracks_execution_index",
+        lambda _root, _base: False,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._candidate_tracks_execution_index",
+        lambda _root: True,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._generator_divergence",
+        lambda *args, **kwargs: [],
+    )
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    assert check_execution_index_current(tree, "main") is None
+    assert any(len(c) > 2 and c[0] == sys.executable for c in ran), (
+        "the check skipped a candidate that introduces the first index"
+    )
+
+
+def test_the_skip_is_announced_on_stderr(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A skip must be distinguishable from a pass.
+
+    Both return ``None``. Without a line on stderr an operator debugging a
+    stale index cannot tell whether the gate ran at all.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        if _is_applicability_probe(cmd):
+            return _untracked_probe()
+        raise AssertionError(f"unexpected subprocess: {cmd!r}")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    assert check_execution_index_current(tree, "main") is None
+    assert "nothing to judge" in capsys.readouterr().err
+
+
+def test_applicability_reads_main_not_the_checked_out_branch(tmp_path: Path) -> None:
+    """The guard that would fail if the probe went back to reading HEAD.
+
+    Every other real-repo test has HEAD and ``refs/heads/main`` agreeing,
+    so a probe reading HEAD would pass the suite while a checkout sitting
+    on another branch answered "no index" and the check skipped. This is
+    that state: ``main`` carries the index, HEAD is on a branch that does
+    not.
+    """
+    repo = _make_real_repo(tmp_path, track_index=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-q", "-b", "other"], check=True
+    )
+    (repo / EXECUTION_INDEX_DOCUMENT).unlink()
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "drop the index on this branch only",
+        ],
+        check=True,
+    )
+
+    assert _repository_tracks_execution_index(repo, "main") is True
+    # The candidate probe does read HEAD, and here HEAD genuinely lacks it.
+    assert _candidate_tracks_execution_index(repo) is False
+
+
+def test_a_wedged_or_absent_git_cannot_tell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A timeout and an absent git both fail closed, never skip.
+
+    Both arms return ``None`` from the probe. Returning ``False`` there
+    instead would skip silently, so neither arm may go untested.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+
+    def _timeout(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        raise subprocess.TimeoutExpired(cmd, 300)
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _timeout)
+    reason = check_execution_index_current(tree, "main")
+    assert reason is not None
+    assert "could not be established" in reason
+
+    def _absent(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        raise OSError("git is not installed")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _absent)
+    reason = check_execution_index_current(tree, "main")
+    assert reason is not None
+    assert "could not be established" in reason
+
+
+def test_an_unreadable_candidate_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second probe's cannot-tell arm, with the first answering "no index".
+
+    The other fail-closed test answers 128 to both probes and stops at the
+    first branch, so this one reaches the candidate arm specifically.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    probes = {"n": 0}
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if list(cmd)[:3] == ["git", "worktree", "list"]:
+            return _Captured()
+        probes["n"] += 1
+        if probes["n"] == 1:
+            return _untracked_probe()
+        return _Captured(returncode=128)
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    reason = check_execution_index_current(tree, "main")
+
+    assert reason is not None
+    assert "candidate" in reason
+    assert "could not be established" in reason
+
+
+def test_a_repository_tracking_nothing_skips_even_when_the_trusted_root_tracks_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The assertion that catches a re-key to the trusted root.
+
+    Re-keying applicability to the trusted root is the original cross-repo
+    bug, and inside mahavishnu it is invisible because mahavishnu's main
+    tracks the index. Here the trusted root tracks it and the candidate's
+    repository does not: the check must skip, and a probe reading the
+    trusted root would judge instead.
+    """
+    candidate = _make_real_repo(tmp_path / "candidate", track_index=False)
+    trusted = _make_real_repo(tmp_path / "trusted", track_index=True)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._trusted_repo_root", lambda _root: trusted
+    )
+
+    assert check_execution_index_current(candidate, "main") is None
+
+
+def test_a_repository_tracking_the_index_is_judged_even_when_the_trusted_root_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mirror of the test above, so neither keying passes by accident.
+
+    A probe keyed on the trusted root would answer "nothing to judge"
+    here and skip a repository that does track an index.
+
+    The candidate's ``HEAD`` deliberately sits on a branch *without* the
+    document. With ``HEAD`` carrying it, the candidate probe would rescue
+    a trusted-root-keyed probe and this test would pass under the bug --
+    which is exactly what it did when first written.
+    """
+    candidate = _make_real_repo(tmp_path / "candidate", track_index=True)
+    subprocess.run(
+        ["git", "-C", str(candidate), "checkout", "-q", "-b", "other"], check=True
+    )
+    (candidate / EXECUTION_INDEX_DOCUMENT).unlink()
+    subprocess.run(["git", "-C", str(candidate), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(candidate),
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "drop the index on this branch only",
+        ],
+        check=True,
+    )
+    trusted = _make_real_repo(tmp_path / "trusted", track_index=False)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._trusted_repo_root", lambda _root: trusted
+    )
+
+    reason = check_execution_index_current(candidate, "main")
+
+    assert reason is not None
+
+
+# --------------------------------------------------------------------------
+# The merge target
+# --------------------------------------------------------------------------
+
+
+def test_the_target_ref_names_the_branch_the_merge_lands_on() -> None:
+    """The merge target's ref, spelled out in full.
+
+    The probe's anti-skip property rests on naming a branch of the
+    repository the candidate cannot move. A bare name leaves that to
+    git's own disambiguation rules, so the ref is spelled out -- and
+    a remote-tracking base names the remote-tracking ref, not a local
+    branch that may not exist.
+    """
+    assert _target_ref("main") == "refs/heads/main"
+    assert _target_ref("release/2.0") == "refs/heads/release/2.0"
+    assert _target_ref("origin/main") == "refs/remotes/origin/main"
+
+
+def _repo_with_a_second_tracked_branch(tmp_path: Path) -> Path:
+    """A repository whose ``main`` tracks no index, but ``release/2.0`` does.
+
+    The merge base is operator-overridable, so the trunk a merge lands
+    on need not be ``main``. This is the state that a probe hardcoded
+    to ``refs/heads/main`` cannot see: one branch tracks the index and
+    the other does not.
+    """
+    repo = _make_real_repo(tmp_path, track_index=False)
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-q", "-b", "release/2.0"], check=True
+    )
+    document = repo / EXECUTION_INDEX_DOCUMENT
+    document.parent.mkdir(parents=True, exist_ok=True)
+    document.write_text("# index\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "track the index on this branch only",
+        ],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "main"], check=True)
+    return repo
+
+
+def test_the_applicability_probe_reads_the_merge_target(tmp_path: Path) -> None:
+    """A trunk named something else is judged against that trunk.
+
+    Hardcoding ``refs/heads/main`` made a merge into any other trunk
+    answer about a branch the merge never touches. A trunk that tracks
+    the index then reads as tracking nothing, and the check skips on a
+    repository that has a document to judge.
+    """
+    repo = _repo_with_a_second_tracked_branch(tmp_path)
+
+    assert _repository_tracks_execution_index(repo, "release/2.0") is True
+    assert _repository_tracks_execution_index(repo, "main") is False
+
+
+def test_a_merge_into_a_non_main_target_is_judged_not_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check runs against the trunk the merge lands on.
+
+    The skip is for a repository that tracks no index. A repository
+    whose *target* tracks one must be judged even when the branch
+    named ``main`` tracks none -- otherwise a merge into that trunk
+    publishes a stale index with the output of a skip.
+    """
+    repo = _repo_with_a_second_tracked_branch(tmp_path)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._generator_divergence",
+        lambda *args, **kwargs: [],
+    )
+
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        """Answer the probe by the ref it names, and the generator as stale.
+
+        The target branch tracks the index and the candidate's HEAD
+        does not, so the ref is what decides whether the check judges
+        or skips.
+        """
+        if _is_applicability_probe(cmd):
+            if "refs/heads/release/2.0" in cmd:
+                return _tracked_probe()
+            return _untracked_probe()
+        return _Captured(returncode=1)
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    reason = check_execution_index_current(repo, "release/2.0")
+
+    assert reason is not None
+    assert "python scripts/regenerate_execution_index.py" in reason
+    # The same tree judged against a target that tracks nothing has
+    # nothing to judge, and says so rather than failing.
+    assert check_execution_index_current(repo, "main") is None
+
+
+def test_a_target_carried_only_as_a_remote_ref_is_readable(tmp_path: Path) -> None:
+    """A repository that carries the target only as ``origin/<name>``.
+
+    ``refs/heads/<name>`` does not exist there, so a probe naming it
+    cannot tell "this target tracks nothing" from "I cannot read this
+    target" -- and the merge is blocked with "could not be
+    established" on a repository that simply carries the branch
+    remotely. The remote-tracking ref names the same branch and is
+    readable.
+    """
+    repo = _make_real_repo(tmp_path, track_index=True)
+    sha = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "main"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", "spare"], check=True)
+    subprocess.run(["git", "-C", str(repo), "branch", "-D", "main"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "update-ref", "refs/remotes/origin/main", sha],
+        check=True,
+    )
+
+    assert _repository_tracks_execution_index(repo, "origin/main") is True
+    # The local branch is gone, so a probe naming it cannot tell --
+    # which is a failure, not a skip.
+    assert _repository_tracks_execution_index(repo, "main") is None
+
+
+def test_the_probe_uses_a_tighter_ceiling_than_the_generator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A metadata probe is not a corpus render.
+
+    The check makes up to three subprocess calls. Giving the probes
+    the generator's ceiling turned a 300-second wedge into a
+    900-second one -- twice over, because the check runs once before
+    the rebase and once after it. The probe reads one path; it needs a
+    ceiling, but not the generator's.
+    """
+    seen: list[int | None] = []
+
+    def _fake_run(
+        cmd: list[str], *args: object, **kwargs: object
+    ) -> _Captured:
+        seen.append(kwargs.get("timeout"))
+        return _Captured(returncode=0)
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", _fake_run)
+
+    _tracks_execution_index(tmp_path, "refs/heads/main")
+
+    assert seen == [EXECUTION_INDEX_PROBE_TIMEOUT]
+    assert EXECUTION_INDEX_PROBE_TIMEOUT < EXECUTION_INDEX_CHECK_TIMEOUT
+
+
+def test_the_probe_reads_the_document_from_the_repository_root(
+    tmp_path: Path,
+) -> None:
+    """The pathspec is relative to the top of the repository.
+
+    A plain pathspec is relative to the current directory inside the
+    repository, so a root that is a subdirectory would look for the
+    document *inside that subdirectory*, find nothing, and exit 0 --
+    a silent "tracks nothing" where the answer was "tracks it". The
+    ``:(top)`` prefix makes the pathspec root-relative, so the answer
+    does not depend on where the probe was pointed.
+    """
+    repo = _make_real_repo(tmp_path, track_index=True)
+    subdirectory = repo / "docs"
+    assert subdirectory.is_dir()
+
+    assert _tracks_execution_index(repo, "refs/heads/main") is True
+    assert _tracks_execution_index(subdirectory, "refs/heads/main") is True
+
+
+def test_the_stage_judges_the_base_it_was_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The base the stage is handed is the base the check judges.
+
+    The review that found the hardcoded ``refs/heads/main`` was a
+    threading defect: the check was handed no base at all. A guard that
+    the base reaches the check pins that, so re-keying the check to a
+    fixed ref again would fail here.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    seen: dict[str, str] = {}
+
+    def _check(root: Path, base: str) -> str | None:
+        seen["base"] = base
+        return None
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.check_execution_index_current",
+        _check,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.subprocess.run",
+        lambda *args, **kwargs: _Captured(returncode=0),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state", lambda _root: {}
+    )
+
+    run_squash_merge(tree, "release/2.0", "feature")
+
+    assert seen["base"] == "release/2.0"
+
+
+def test_the_gate_stage_judges_the_base_it_was_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same threading, through the gate stage."""
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    seen: dict[str, str] = {}
+
+    def _check(root: Path, base: str) -> str | None:
+        seen["base"] = base
+        return None
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.check_execution_index_current",
+        _check,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_crackerjack_gate",
+        lambda *args, **kwargs: (0, ""),
+    )
+
+    _run_crackerjack_stage(tree, "release/2.0", no_crackerjack=False)
+
+    assert seen["base"] == "release/2.0"

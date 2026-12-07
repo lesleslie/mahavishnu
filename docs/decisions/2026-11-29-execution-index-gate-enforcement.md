@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-06
 superseded_by:
 topic: merge-gate
 title: "The tracked execution index is checked by a merge stage, and §4 is enforced by a baselined audit"
@@ -172,21 +172,55 @@ the index check is a read-only document-drift check that costs one
 subprocess, and a stale tracked document is what stage 3 exists to
 prevent.
 
-Inside a git checkout the check **fails closed**: a missing or divergent
-generator is reported, not skipped. `.git` is created by
-`git worktree add` and is not a tracked file, so a branch cannot delete
-it to slip past the gate. Outside a checkout there is no tracked index
-and no corpus, so the check is skipped.
+Inside a git checkout whose **merge target tracks an execution index**,
+the check **fails closed**: a missing or divergent generator is
+reported, not skipped. `.git` is created by `git worktree add` and is
+not a tracked file, so a branch cannot delete it to slip past the gate.
+Outside a checkout there is no tracked index and no corpus, so the
+check is skipped.
 
-**Measured cost.** The check is one subprocess. On this machine it takes
-roughly 10–15 seconds, not the ~1 second a quick estimate suggests. The
-cost is not in the check: it is in the generator's import graph —
+**Amendment (2026-12-06).** The rule above originally read "inside a
+git checkout the check fails closed", with the skip reserved for a tree
+that is not a checkout at all. That was wrong for a repository that
+*is* a checkout but tracks no index: five of the six core repos
+(akosha, crackerjack, session-buddy, oneiric, mcp-common) carry plan
+corpora and no tracked index, so for them the check failed on a
+missing trusted generator that no such repository is expected to have,
+and they could not be merged through the pipeline at all. The rule is
+now that a repository whose merge target tracks no index has **nothing
+to judge** — there is no document there whose drift the check could
+detect — and the check skips, saying so on stderr so the skip is never
+mistaken for a pass. A repository whose target *does* track an index is
+judged, and fails closed. The skip is a definite answer about the
+repository, not a "could not tell": it is asked of the merge target's
+own ref, which the candidate's ephemeral branch cannot move, so a
+branch cannot make the check skip by deleting its own tracked index.
+
+**Which ref is asked.** The merge target is the branch the squash
+lands on, resolved from the operator's `--from` override (and the merge
+MCP tool's `base` parameter), not a hardcoded `main`: a merge into a
+trunk named something else is judged against that trunk. The ref is
+read from the candidate's own repository, never from the trusted root,
+which may be a different repository entirely.
+
+**Measured cost.** The check is one generator subprocess plus, since
+2026-12-06, up to two metadata probes (`git ls-tree` reading one path,
+roughly 17 ms each) that decide whether the generator runs at all. The
+generator is what costs: on this machine it takes roughly 10–15
+seconds, not the ~1 second a quick estimate suggests. The cost is not
+in the check: it is in the generator's import graph —
 `mahavishnu/plan_execution_index/surfaces.py` imports
 `mahavishnu.pools`, which pulls in `mahavishnu/core/eval/_registry.py`
 and `oneiric.plugins` — about 7 of those seconds. Reducing it means
 changing that import chain, which is outside the scope of this decision.
 Fifteen seconds is still well under the five minutes of the suite it
 replaces on the merge path.
+
+The probes carry their own, much tighter, ceiling: they read one path,
+so 30 seconds is generous, and giving them the generator's 300-second
+ceiling would have turned a 300-second wedge into a 900-second one —
+twice over, since the check runs once before the rebase and once
+after it.
 
 ### 2. §4 is enforced by a baselined audit script, not by a hard gate
 
@@ -243,6 +277,13 @@ sweep of §5, not this script.
 
 Active. The merge stage and the baselined audit both shipped on
 2026-11-29.
+
+Amended on 2026-12-06: §1c now distinguishes a repository whose merge
+target tracks no execution index (skipped — nothing to judge) from one
+whose target does (judged, failing closed), and records that the target
+is the resolved merge base rather than a hardcoded `main`. The change
+is carried by the `fix/execution-index-cross-repo` branch, which is
+what unblocks the five core repos that track no index.
 
 The index itself was stale when this decision was taken — audit finding
 #2 records 31 ranked plans against a corpus of 32, and a missing row for

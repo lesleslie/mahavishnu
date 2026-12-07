@@ -247,7 +247,7 @@ class TestTheLandedCommitCarriesTheBody:
         # check fails closed, so it is stubbed here rather than modelled.
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main.check_execution_index_current",
-            lambda _root: None,
+            lambda _root, _base: None,
         )
 
         rc, stderr = run_squash_merge(worktree, "main", "feat/x")
@@ -276,7 +276,7 @@ class TestTheLandedCommitCarriesTheBody:
         _git(main_repo, "config", "commit.cleanup", "strip")
         monkeypatch.setattr(
             "mahavishnu.core.merge_to_main.check_execution_index_current",
-            lambda _root: None,
+            lambda _root, _base: None,
         )
 
         rc, stderr = run_squash_merge(worktree, "main", "feat/x")
