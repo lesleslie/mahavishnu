@@ -322,7 +322,9 @@ class TestTheShippedClosureIsConsistent:
 
 
 class TestTheNameMatching:
-    """The declared-name lookup must not answer about a sibling package."""
+    """The helpers' own guarantees: exact name matching, a loud failure
+    for an undeclared or unparsable requirement, and a message that names
+    the declaration it searched."""
 
     def test_a_sibling_package_keeps_its_own_name(self) -> None:
         """The package name must not be read as a prefix of a longer name.
@@ -409,9 +411,9 @@ class TestTheNameMatching:
         """Each live lookup must pass its own declaration label.
 
         The helper's message format is pinned above; this pins that the
-        production call sites supply the label rather than falling back
-        to the default. A copy-paste slip would otherwise mislabel the
-        operator's message with every guard still green.
+        production call sites supply the label themselves. `source` is
+        required, so a caller that forgot to label its lookup fails at
+        the call site rather than quietly mislabelling the message.
 
         `_pyproject` is stubbed with the two declarations empty, so the
         lookups fail and the test does not depend on what the tree
