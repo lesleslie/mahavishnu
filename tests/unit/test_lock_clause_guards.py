@@ -16,10 +16,22 @@ They deliberately do not pin fastmcp's exact version. A lower bound is
 the house style in ``test_fastmcp_version.py``, so that a routine upgrade
 does not break the suite; an exact pin here would turn every
 ``uv lock --upgrade`` into a test failure. What these pin is the
-relationship the lock move rests on: the clause is the floor, the lock
-delivers it for the whole closure, the resolved fastmcp satisfies the
-main declaration, the fastmcp and fastmcp-slim pair resolves together,
-and the class-4 carve-out reads the same in both files.
+relationship the lock move rests on:
+
+- the ``ai`` group's clause is rule 3's floor -- it admits 2.79.0 and
+  excludes both 3.0 and 2.78.0, so a clause of ``>=2.55`` cannot pass;
+- the lock delivers that floor, for the slim package and for the graph it
+  pins exactly;
+- the resolved fastmcp satisfies the main declaration and clears the
+  advisory floor (4.1.2 -- the declared pin admits 4.1.0 and 4.1.1, which
+  carry both advisories the fastmcp carve-out names);
+- the resolved fastmcp stays **below** 4.2.6, the release that carries
+  the kept-alive stdio leak the upstream cap exists to prevent;
+- fastmcp and fastmcp-slim resolve to the same version, because fastmcp
+  pins its slim package exactly;
+- the class-4 carve-out reads the same in both files, is not stamped with
+  the repo's "no limit" sentinel, and has not expired -- a stamp in the
+  past means the entries freeze the package instead of exempting it.
 """
 
 from __future__ import annotations
@@ -95,11 +107,26 @@ def _specifier(requirement: str) -> str:
     return _REQUIREMENT_NAME.sub("", requirement, count=1).strip()
 
 
+def _requirement_name(requirement: str) -> str:
+    """Return the package name of a PEP 508 requirement.
+
+    ``fastmcp>=4.1.0,<5`` yields ``fastmcp``, and
+    ``pydantic-ai-slim[mcp,openai]~=2.79`` yields ``pydantic-ai-slim``.
+
+    The name is compared exactly, never by prefix: a guard that matched
+    ``fastmcp-slim`` when it meant ``fastmcp`` would assert about the
+    wrong package and still pass.
+    """
+    match = _REQUIREMENT_NAME.match(requirement)
+    assert match is not None, f"unparsable requirement: {requirement!r}"
+    return match.group(0).split("[", 1)[0]
+
+
 def _declared_ai_clause() -> str:
     """Return the `ai` group's declared specifier for pydantic-ai-slim."""
     groups = cast("dict[str, list[str]]", _pyproject()["dependency-groups"])
     for requirement in groups.get("ai", []):
-        if requirement.startswith("pydantic-ai-slim"):
+        if _requirement_name(requirement) == "pydantic-ai-slim":
             return _specifier(requirement)
     pytest.fail("No pydantic-ai-slim requirement in the `ai` dependency group")
 
@@ -108,7 +135,7 @@ def _declared_pin(package: str) -> str:
     """Return the declared specifier for a main project dependency."""
     project = cast("dict[str, object]", _pyproject()["project"])
     for requirement in cast("list[str]", project["dependencies"]):
-        if requirement.startswith(package):
+        if _requirement_name(requirement) == package:
             return _specifier(requirement)
     pytest.fail(f"No {package} requirement in [project].dependencies")
 
