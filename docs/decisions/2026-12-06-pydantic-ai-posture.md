@@ -216,7 +216,7 @@ the closure **plus the cooldown's seven days**:
 | Resolution | Needs | Eligible from | What a lock refresh takes |
 |---|---|---|---|
 | 2.77.0 | slim 2.77.0, graph 2.77.0 | 2026-12-05T00:01:35Z | the version the tree already resolves |
-| 2.78.0 | slim 2.78.0, graph 2.78.0 | 2026-12-09T17:49:47Z | inadmissible under `~=2.79` |
+| 2.78.0 | slim 2.78.0, graph 2.78.0 | 2026-12-09T17:49:47Z | inadmissible under `~=2.79`; admissible under the tree's current `>=2.55.0`, and the refresh that takes it also takes fastmcp to 4.2.5 |
 | 2.79.0 | slim 2.79.0, graph 2.79.0 | 2026-12-11T21:58:48Z | 2.79.0 — the version the **installed** harness (0.79.0) pins |
 | 2.80.0 | slim 2.80.0, graph 2.80.0 | 2026-12-16T01:14:36Z | 2.80.0 — the version the **published** harness (0.80.0) pins |
 
@@ -241,15 +241,34 @@ entries name — `GHSA-7xgj-8392-5q4r` and `GHSA-vqqp-x5qm-5qp4` are both
 fixed in 4.1.2, and 4.2.5 is above that — and 4.2.5 satisfies this
 repository's own floor (`fastmcp>=4.1.0,<5`).
 
-**The coupling is worth stating, because it disables an emergency path.**
-Those two entries exist for one reason: a fix that lands inside the
-cooldown window must be adoptable immediately, or `uv lock --upgrade` keeps
-the vulnerable version instead of erroring. While the `<4.2.6` cap holds,
-the carve-out cannot admit any fastmcp at or above 4.2.6 — so for fastmcp
-that emergency path is off. A future fastmcp advisory is remedied by moving
-`pydantic-ai-slim` (or by dropping the `mcp` extra), not by the carve-out.
+**The coupling is worth stating, because it puts a second gate in front of
+the emergency path.** Those two entries exist for one reason: a fix that
+lands inside the cooldown window must be adoptable immediately, or
+`uv lock --upgrade` keeps the vulnerable version instead of erroring. They
+waive the window for fastmcp unconditionally, and that waiver is live —
+the lock holds fastmcp 4.2.7, uploaded inside the window. So the cooldown
+is not the obstacle for fastmcp, and the emergency path is not off by it.
+While the `<4.2.6` cap holds, what stands in the way is the cap, which
+excludes the fastmcp releases at or above 4.2.6 — the ones those entries
+exist to admit. (Nothing binds today: the tree is on 2.77.0, whose extra
+allowed `<5`.)
+
+A future fastmcp advisory is therefore remedied by moving
+`pydantic-ai-slim` (or by dropping the `mcp` extra) — or, when no
+pydantic-ai-slim release lifts the cap, by this repository's own
+`[tool.uv] override-dependencies`, which this repository already uses to
+hold `websockets>=17.1,<18.0` against prefect's cap. The specifiers have
+to be written out, because an override stands in place of the declared
+requirement: `fastmcp>=4.2.6,<5` and `fastmcp-slim[client,server]>=4.2.6,<5`
+— both ceilings kept, and the `server` extra too, because `fastmcp` 4.2.7
+requires `fastmcp-slim[client,server]==4.2.7` exactly, and that pin is
+what carries the extras the current lock declares for neither the
+repository nor pydantic-ai-slim. Overriding `fastmcp-slim` alone already
+relaxes `fastmcp`'s exact pin; overriding `fastmcp` as well is what keeps
+the pair on one release.
+
 The floor and the cap are coupled, and the coupling is invisible until a
-fix is needed inside the window.
+fix is needed.
 
 **What 4.2.5 gives up, checked against the packages.** `http_app`'s
 `max_request_body_size` — the request-body bound — is in 4.2.7 and absent
@@ -261,7 +280,8 @@ result, so a truncated response can exceed `max_size` where 4.2.7 does not.
 The `network.transport` and `network.protocol.*` span attributes are in
 4.2.5 already and are not lost. No call in this repository passes the
 parameter today, so nothing in the tree breaks under 4.2.5 — but the bound
-is gone, and a server that wanted one could not have it.
+is gone, nothing in fastmcp replaces it, and a server that wanted one could
+not have it.
 
 The `ai` group's clause and the lock land together: a clause at `~=2.79`
 with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the constraint
