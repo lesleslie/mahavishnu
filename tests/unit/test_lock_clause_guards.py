@@ -58,6 +58,15 @@ FLOOR_EXCLUDES_PREDECESSOR = "2.78.0"
 #: that can see a downgrade.
 ADVISORY_FLOOR = "4.1.2"
 
+#: The first fastmcp release that carries the kept-alive stdio leak: from
+#: 4.2.6 a `Client`'s sampling, elicitation and roots callbacks hold the
+#: client, so a kept-alive stdio connection keeps its transport alive and
+#: the server never stops once the toolset is dropped
+#: (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717). pydantic-ai
+#: caps `fastmcp-slim[client]<4.2.6` for exactly this reason, and 4.2.7
+#: still has it. The resolved fastmcp must stay below it.
+LEAK_CEILING = "4.2.6"
+
 #: The two packages of the resolution's closure that the class-4 carve-out
 #: names. A resolution is gated by its whole closure, so both are exempt.
 CARVEOUT_PACKAGES = ("pydantic-ai-slim", "pydantic-graph")
@@ -208,6 +217,34 @@ class TestTheShippedClosureIsConsistent:
         assert resolved >= Version(ADVISORY_FLOOR), (
             f"uv.lock resolves fastmcp {resolved}; both advisories the "
             f"fastmcp carve-out names are fixed in {ADVISORY_FLOOR}"
+        )
+
+    def test_the_locked_fastmcp_stays_below_the_leak_ceiling(self) -> None:
+        """The resolved fastmcp must stay below the release that leaks.
+
+        From 4.2.6 a `Client`'s sampling, elicitation and roots callbacks
+        hold the client, so a kept-alive stdio connection keeps its
+        transport alive and the server never stops once the toolset is
+        dropped (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717).
+        pydantic-ai caps `fastmcp-slim[client]<4.2.6` for exactly this
+        reason, and the decision record makes that ceiling load-bearing:
+        the override it describes reinstates the leak.
+
+        Nothing else here would notice. The declared pin admits 4.2.6 and
+        4.2.7, so once the class-4 carve-out is deleted a routine
+        `uv lock --upgrade` taking a pydantic-ai-slim release that lifts
+        the cap would move the production closure -- `uv sync --no-dev`,
+        what the MCP server runs on -- to a leaking pair with every other
+        guard in this file still green.
+        """
+        resolved = Version(_locked_version("fastmcp"))
+        assert resolved < Version(LEAK_CEILING), (
+            f"uv.lock resolves fastmcp {resolved}, which is at or above "
+            f"{LEAK_CEILING} -- the release that carries the kept-alive "
+            "stdio server-process leak. Either upstream has fixed it (raise "
+            "this ceiling and record why) or the cap lifted (then the leak "
+            "is back in the shipped closure, which is a decision, not a "
+            "default)"
         )
 
     def test_the_fastmcp_pair_resolves_together(self) -> None:

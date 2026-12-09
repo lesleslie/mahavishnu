@@ -307,8 +307,11 @@ fix is needed.
 and absent from 4.2.5; this repository's `http_app` wrapper
 (`mahavishnu/mcp/bootstrap.py`) forwards every argument, so a bound it
 passed would have nowhere to go. 4.2.5's response limiting byte-slices the
-text minus a fixed 50-byte overhead instead of measuring the serialized
-result, so a truncated response can exceed `max_size` where 4.2.7 does not.
+text to `max_size` minus the suffix bytes minus a fixed 50-byte estimate of
+the JSON wrapper, while 4.2.7 measures the serialized result and keeps the
+longest prefix that fits. The estimate is the weaker measure: JSON
+escaping and a `meta` payload both push the real result past `max_size`
+where 4.2.7's measurement would not.
 The `network.transport` and `network.protocol.*` span attributes are in
 4.2.5 already and are not lost. No call in this repository passes the
 parameter, so the tree does not break under 4.2.5 — but fastmcp's knob is
