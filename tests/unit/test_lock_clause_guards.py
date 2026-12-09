@@ -118,26 +118,35 @@ def _requirement_name(requirement: str) -> str:
     wrong package and still pass.
     """
     match = _REQUIREMENT_NAME.match(requirement)
-    assert match is not None, f"unparsable requirement: {requirement!r}"
+    if match is None:
+        pytest.fail(f"Unparsable requirement: {requirement!r}")
     return match.group(0).split("[", 1)[0]
+
+
+def _declared_specifier(requirements: list[str], package: str) -> str:
+    """Return the specifier a requirement list declares for a package.
+
+    The name is compared exactly, never by prefix: a list holding both
+    `fastmcp-slim` and `fastmcp` would, under prefix matching, answer
+    with whichever came first -- and a guard that checked the wrong
+    package would still pass.
+    """
+    for requirement in requirements:
+        if _requirement_name(requirement) == package:
+            return _specifier(requirement)
+    pytest.fail(f"No {package} requirement in the declared list")
 
 
 def _declared_ai_clause() -> str:
     """Return the `ai` group's declared specifier for pydantic-ai-slim."""
     groups = cast("dict[str, list[str]]", _pyproject()["dependency-groups"])
-    for requirement in groups.get("ai", []):
-        if _requirement_name(requirement) == "pydantic-ai-slim":
-            return _specifier(requirement)
-    pytest.fail("No pydantic-ai-slim requirement in the `ai` dependency group")
+    return _declared_specifier(groups.get("ai", []), "pydantic-ai-slim")
 
 
 def _declared_pin(package: str) -> str:
     """Return the declared specifier for a main project dependency."""
     project = cast("dict[str, object]", _pyproject()["project"])
-    for requirement in cast("list[str]", project["dependencies"]):
-        if _requirement_name(requirement) == package:
-            return _specifier(requirement)
-    pytest.fail(f"No {package} requirement in [project].dependencies")
+    return _declared_specifier(cast("list[str]", project["dependencies"]), package)
 
 
 def _locked_version(package: str) -> str:
@@ -288,6 +297,47 @@ class TestTheShippedClosureIsConsistent:
             f"uv.lock resolves fastmcp {fastmcp} and fastmcp-slim {slim}; "
             "fastmcp pins its slim package exactly, so the pair must agree"
         )
+
+
+class TestTheNameMatching:
+    """The declared-name lookup must not answer about a sibling package."""
+
+    def test_a_sibling_package_keeps_its_own_name(self) -> None:
+        """The package name must not be read as a prefix of a longer name.
+
+        The tree has no colliding sibling today, so without this the
+        exactness could be reverted to prefix matching and every other
+        guard in this file would stay green.
+        """
+        assert _requirement_name("fastmcp>=4.1.0,<5") == "fastmcp"
+        assert _requirement_name("fastmcp-slim>=4.1.0,<5") == "fastmcp-slim"
+        assert (
+            _requirement_name("pydantic-ai-slim[mcp,openai]~=2.79")
+            == "pydantic-ai-slim"
+        )
+
+    def test_a_sibling_package_is_not_matched_by_prefix(self) -> None:
+        """A longer name that starts with the wanted one must not match.
+
+        With both declared and the longer one first, prefix matching
+        answers with the wrong package's specifier -- and every other
+        guard in this file stays green, because the tree has no such
+        collision today.
+        """
+        declared = ["fastmcp-slim[client]>=4.0.0,<5", "fastmcp>=4.1.0,<5"]
+        assert _declared_specifier(declared, "fastmcp") == ">=4.1.0,<5"
+        assert _declared_specifier(declared, "fastmcp-slim") == ">=4.0.0,<5"
+
+    def test_an_undeclared_package_fails_loudly(self) -> None:
+        """A name absent from the declared list must not resolve.
+
+        The list here is local on purpose. The tree declares no sibling
+        today, so asserting against the live pyproject would fail for a
+        non-defect reason the day it gained one -- and the property
+        under test is the lookup's, not the tree's.
+        """
+        with pytest.raises(pytest.fail.Exception):
+            _declared_specifier(["fastmcp>=4.1.0,<5"], "fastmcp-slim")
 
 
 class TestTheClass4Carveout:
