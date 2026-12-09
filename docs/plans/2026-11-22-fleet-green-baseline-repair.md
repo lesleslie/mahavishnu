@@ -1274,6 +1274,7 @@ finding whose "fix" was a compatibility shim the operator does not want.
 | mahavishnu | The integration fixture reads the live SQLite store instead of the seed; the sweep's `prefixes` default resolves the live namespace instead of the static constant; `live_config` no longer degrades silently; `resolve_vector_store_addr`'s docstring names the seed it actually reads |
 | mcp-common | `TreeSitterParser.parse_file` catches worker-spawn failures at the submission boundary and falls back from the process pool to threads; the regression test covers both `BrokenProcessPool` and the bare `FileNotFoundError` produced when a child cannot enter a deleted working directory |
 | session-buddy | An empty sibling repository is reported with an empty work list rather than retried and recorded as a failure; the existing transient-retry path remains intact |
+| crackerjack | The fallback embedder shapes its vector to `self.config.embedding_dimension` instead of a constant; `get_model_info`, the index-size estimate and the CLI's display row read the configured width too; the vector-store fixture names the real field (`embedding_dimension=768`) and a test asserts it — **applied 2026-12-09** |
 
 **Not yet applied** — the findings in these repos are real and
 confirmed, but the session had no budget left to apply and verify them,
@@ -1283,7 +1284,6 @@ by another session at the time:
 | Repo | Finding |
 |---|---|
 | akosha | The pgvector plan and spec pin `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; both documents must change together or they contradict each other |
-| crackerjack | `services/ai/embeddings.py` pads/truncates to a constant instead of `self.config.embedding_dimension`; `tests/unit/services/test_vector_store.py:37` passes an inert `dimension=1536` kwarg that pins nothing |
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
 | mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:265` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **partly withdrawn 2026-11-29, corrected 2026-12-06**: the plist and `config/bifrost/README.md` are gone, nothing listens on 8471 and `ai.bifrost.gateway` is not loaded (Tasks 9 and 10 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`) — but `config.template.json` is **still tracked on `main`**, so the `:265` finding is live, not withdrawn |
 
@@ -1293,31 +1293,68 @@ on 2026-12-06, and what closing it looks like. The akosha row is not
 repeated: it is carried by the branch `fix/pgvector-fleet-width`, which
 changes the plan and the spec together, as that row requires.
 
-- [ ] **crackerjack — the fallback embedder shapes vectors to a literal
+- [x] **crackerjack — the fallback embedder shapes vectors to a literal
   `384`, and the configured width never shapes anything.**
-  `crackerjack/services/ai/embeddings.py:100-111` derives its vector from a
-  SHA-256 digest, pads with `while len(embedding) < 384`, and returns
-  `embedding[:384]`. `SemanticConfig`
+  **Closed 2026-12-09** by `crackerjack`'s `fix/fallback-embedder-width`
+  branch (squashed to that repo's `main`); the CLI's display row's guard
+  came with `test/cli-semantic-dimension-row`, squashed there too. The
+  fallback now pads and truncates to `self.config.embedding_dimension`
+  instead of a literal `384`, `get_model_info` reports the configured
+  width, the index-size estimate is sized from it, and the CLI's
+  hard-coded display row reads it.
+  `tests/unit/services/ai/test_ai_embeddings.py::TestConfiguredDimension`
+  fails if the width stops shaping anything — verified by restoring the
+  literals in `embeddings.py`, which fails six of that class's cases: the
+  four widths 128, 512, 768 and 1024, the batch, and the model-info
+  report (restoring only the fallback's two fails the first five of them).
+  The index-size estimate and the CLI's display row each have a guard of
+  their own — `test_get_stats_index_size_uses_configured_dimension` and
+  `test_the_dimension_row_reads_the_configured_width`.
+  The fixture that named a field `SemanticConfig` does not have
+  (`dimension=1536`, dropped by Pydantic's `extra="ignore"`) now names a
+  real one (`embedding_dimension=768`);
+  `test_mock_config_pins_embedding_dimension` asserts the field is set,
+  and `test_get_stats_index_size_uses_configured_dimension` asserts that
+  width differs from the literal it guards.
+  **What this row did not own.** The width is still 384, and five
+  literal 384s remain beyond the field's own default —
+  `mcp/tools/semantic_tools.py:566` and
+  `cli/semantic_handlers.py:39,100,189,257`, each paired with
+  `sentence-transformers/all-MiniLM-L6-v2`, whose native width is 384 —
+  plus `models/semantic_models.py:169` (the default itself). Raising
+  them to the fleet width, raising the bound, and the leaf dimension
+  constant that would carry it, are owned by
+  `docs/plans/2026-11-19-fleet-standardisation.md` §3.6
+  (REQ-FLEETSTD-013): "Widen every 384 literal to the fleet constant",
+  "Raise the `embedding_dimension` bound", and "Create the leaf
+  dimension constant". The fleet width is **1024** (operator decision,
+  2026-11-20), and the bound is not that: §3.6 raises it from
+  `le=1024` to `le=4096`, and moves the default to the fleet constant.
+  This row is closed; that one is not.
+  The finding as recorded on 2026-12-06, with the counts corrected on
+  2026-12-09: `crackerjack/services/ai/embeddings.py:100-111`
+  derived its vector from a SHA-256 digest, padded with
+  `while len(embedding) < 384`, and returned `embedding[:384]`.
+  `SemanticConfig`
   (`crackerjack/models/semantic_models.py:168`) does define
   `embedding_dimension: int = Field(default=384, ge=128, le=1024)`, and
-  `config.embedding_dimension` *is* read — but only to be reported, at
+  `config.embedding_dimension` *was* read — but only to be reported, at
   `crackerjack/mcp/tools/semantic_tools.py:82` and `:245`. Beyond the field's
-  own default there are **ten** literal 384s in production: the fallback's
+  own default there were **ten** literal 384s in production: the fallback's
   own `embeddings.py:108,111`, plus `embeddings.py:290`,
   `services/vector_store.py:488` (the index-size estimate),
   `mcp/tools/semantic_tools.py:566` and
   `cli/semantic_handlers.py:39,100,189,211,257` (`:211` is a hard-coded
   display value). The fixture's `dimension=1536`
-  (`tests/unit/services/test_vector_store.py:37`) names a field
+  (`tests/unit/services/test_vector_store.py:37`) named a field
   `SemanticConfig` does not have, so Pydantic's default `extra="ignore"`
-  drops it; 1536 would fall outside the real field's `le=1024` regardless.
+  dropped it; 1536 would fall outside the real field's `le=1024` regardless.
   Done when the fallback emits vectors of the configured width — the digest
   supplies 32 hex pairs × 8 = **256** values (`embeddings.py:100-106`), so a
   width above 256 is zero-padded and a width below it is truncated — and a
   test fails if it does not. **This row's criterion is the fallback's own
-  width.** The other literal 384s — the index-size estimate and the CLI's
-  display row among them, the two surfaces an operator reads to learn the
-  real width — are owned by
+  width**, and the closure reached the index-size estimate and the CLI's
+  display row with it. The literal widths it did not reach are owned by
   `docs/plans/2026-11-19-fleet-standardisation.md` §3.6 (REQ-FLEETSTD-013),
   which widens every 384 literal to the fleet constant. Repo: crackerjack; gate
   `crackerjack run -v -f` in that repo's worktree.
