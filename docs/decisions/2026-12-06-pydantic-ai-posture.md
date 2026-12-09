@@ -189,20 +189,29 @@ permits it.
 **The lock is gated by the repository's own dependency cooldown.** `[tool.uv]`
 sets `exclude-newer = "7 days"`, which admits only packages uploaded before
 the cutoff, and the cutoff is now minus seven days. The clause in the tree is
-still `>=2.55.0`, and under that clause the lock resolves 2.77.0 as it always
-has. With the operator's floor applied instead, the resolver reported on
-2026-12-09 that only `pydantic-ai-slim<=2.77.0` is available and that
-`mahavishnu:ai`'s requirement of `>=2.79,<3.dev0` is therefore
+still `>=2.55.0`, and under that clause the lock resolves 2.77.0 — though
+that is not a fixed answer either: the table's moments say when each
+version becomes admissible, and a refresh after one of them takes that
+version. With the operator's floor applied instead, the resolver reported on
+2026-12-09 that `mahavishnu:ai`'s requirement of `>=2.79,<3.dev0` is
 unsatisfiable — uv renders `~=2.79` as `>=2.79,<3.dev0`. The failure is not
 staleness; it is an empty solution space, and no argument about the lock
-being "behind" changes it.
+being "behind" changes it. The enumeration of what *is* available is the part
+of that output that expires — it moves as the window moves — so the fact to
+carry is the conclusion: `>=2.79` cannot be satisfied until the cutoff
+reaches 2.79.0, and every release is admissible seven days after its
+upload — unless it is carved out of the cooldown, which is the whole
+point of the carve-out table and the only way to land early.
 
-**A resolution is gated by its whole dependency closure, and the closure is
-two packages.** `pydantic-ai-slim` 2.79.0 and 2.80.0 each pin
-`pydantic-graph` to the same version, and the graph is uploaded a few
-seconds after the slim package — 21:58:48Z against 21:58:44Z for 2.79.0, and
-01:14:36Z against 01:14:31Z for 2.80.0. So the cutoff has to reach the
-graph's timestamp, not the slim package's:
+**A resolution is gated by its whole dependency closure, and for the extras
+this repository requests the closure is two packages.** `pydantic-ai-slim`
+2.79.0 and 2.80.0 each pin `pydantic-graph` to the same version, and the
+graph is uploaded a few seconds after the slim package — 21:58:48Z against
+21:58:44Z for 2.79.0, and 01:14:36Z against 01:14:31Z for 2.80.0. So the
+cutoff has to reach the graph's timestamp, not the slim package's. (The
+`evals` extra adds a third exact pin, `pydantic-evals==2.80.0`; the `ai`
+group here does not request it.) Every moment below is the later upload in
+the closure **plus the cooldown's seven days**:
 
 | Resolution | Needs | Eligible from | What a lock refresh takes |
 |---|---|---|---|
@@ -211,9 +220,48 @@ graph's timestamp, not the slim package's:
 | 2.79.0 | slim 2.79.0, graph 2.79.0 | 2026-12-11T21:58:48Z | 2.79.0 — the version the **installed** harness (0.79.0) pins |
 | 2.80.0 | slim 2.80.0, graph 2.80.0 | 2026-12-16T01:14:36Z | 2.80.0 — the version the **published** harness (0.80.0) pins |
 
-The moments are exact, and a landing on the wrong side of one still resolves
-2.77.0 and still fails: a refresh on 2026-12-11 before 21:58:48Z takes
-nothing, because the cutoff has not yet reached graph 2.79.0.
+The moments are given to the second, and the cutoff must be strictly past the
+upload — the uploads carry fractions (graph 2.80.0 at 01:14:36.457409Z), so a
+landing in the same second may still be filtered. A refresh on the wrong side
+of a moment finds an empty space rather than an older version: the floor
+admits nothing, and the resolver says so.
+
+**A second gate moves fastmcp, and the floor is not its cause.** From 2.78.0
+onward `pydantic-ai-slim`'s `mcp` extra caps `fastmcp-slim[client]` at
+`<4.2.6`, where 2.77.0 allowed `<5`. The lock holds 4.2.7, so a refresh
+takes fastmcp and fastmcp-slim back to 4.2.5 — and 2.78.0 becomes
+admissible before the floor is (the table's moments say when), so a plain
+refresh under the tree's current `>=2.55.0` clause carries the same
+downgrade. The floor does not cause it; it makes it unavoidable.
+
+That is below the newest release the two carve-out entries exist to admit,
+and it makes those entries inert for the resolution: the constraint, not the
+cooldown, is what binds. It is not a reintroduction of the advisories those
+entries name — `GHSA-7xgj-8392-5q4r` and `GHSA-vqqp-x5qm-5qp4` are both
+fixed in 4.1.2, and 4.2.5 is above that — and 4.2.5 satisfies this
+repository's own floor (`fastmcp>=4.1.0,<5`).
+
+**The coupling is worth stating, because it disables an emergency path.**
+Those two entries exist for one reason: a fix that lands inside the
+cooldown window must be adoptable immediately, or `uv lock --upgrade` keeps
+the vulnerable version instead of erroring. While the `<4.2.6` cap holds,
+the carve-out cannot admit any fastmcp at or above 4.2.6 — so for fastmcp
+that emergency path is off. A future fastmcp advisory is remedied by moving
+`pydantic-ai-slim` (or by dropping the `mcp` extra), not by the carve-out.
+The floor and the cap are coupled, and the coupling is invisible until a
+fix is needed inside the window.
+
+**What 4.2.5 gives up, checked against the packages.** `http_app`'s
+`max_request_body_size` — the request-body bound — is in 4.2.7 and absent
+from 4.2.5; this repository's `http_app` wrapper
+(`mahavishnu/mcp/bootstrap.py`) forwards every argument, so a bound it
+passed would have nowhere to go. 4.2.5's response limiting byte-slices the
+text minus a fixed 50-byte overhead instead of measuring the serialized
+result, so a truncated response can exceed `max_size` where 4.2.7 does not.
+The `network.transport` and `network.protocol.*` span attributes are in
+4.2.5 already and are not lost. No call in this repository passes the
+parameter today, so nothing in the tree breaks under 4.2.5 — but the bound
+is gone, and a server that wanted one could not have it.
 
 The `ai` group's clause and the lock land together: a clause at `~=2.79`
 with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the constraint

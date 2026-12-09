@@ -65,8 +65,15 @@ every repository.
   that takes it. Mahavishnu's `ai` group still declares `>=2.55.0`
   (`pyproject.toml:359`) and its lock resolves 2.77.0 (`uv.lock:4923-4924`),
   which is below the floor; changing that clause and moving the lock are the
-  operator's, not a phase's. Nothing enforces agreement between repositories,
-  which is why the floor is written once and by hand.
+  operator's, not a phase's. **The clause and the lock land in the same
+  change** — a clause at `~=2.79` with a lock at 2.77.0 makes `uv lock` and
+  `uv sync` fail — **and, on the default path, neither lands before the
+  repository's own seven-day dependency cooldown admits the resolution**:
+  2.79.0 from 2026-12-11T21:58:48Z, 2.80.0 from 2026-12-16T01:14:36Z. The
+  exception is the decision record's carve-out path — exempting the
+  packages from the cooldown lands 2.80.0 seven days early, and the
+  operator owns that call. Nothing enforces agreement between
+  repositories, which is why the floor is written once and by hand.
 - No Pydantic AI or harness import in any code path reachable from Oneiric's
   public surface (ADR 0001 Rule 2,
   `oneiric/docs/adr/0001-deployability-discipline.md:65-73`).
@@ -116,7 +123,10 @@ The five conditions most likely to bite, each pinned by a task:
    creates a task nobody awaits (`session_buddy/app_monitor.py:363`), so an
    exception inside it is never retrieved. Pinned by Phase 3 task 8.
 5. **Two resolutions of `pydantic-ai-slim`.** Pinned by the global constraint
-   and the decision record's rule 3.
+   and the decision record's rule 3, which is where the two rules that
+   govern the move live: the clause and the lock land together, and on the
+   default path neither lands before the cooldown admits the resolution —
+   the carve-out is the record's exception, not a third rule.
 
 ## 1. Outcome
 
@@ -836,7 +846,7 @@ test reaches, without breaking the provider table the CLI needs.
 | mahavishnu | `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | seven corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-11-27-native-llm-routing-service.md` | two corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-12-06-pydantic-ai-posture.md` | `status: active`, set by the operator on 6 December 2026 |
-| mahavishnu | `pyproject.toml:359`, `uv.lock` | `ai` group's `pydantic-ai-slim` clause to `~=2.79`, and the lock moved up (the operator's, not a phase's) |
+| mahavishnu | `pyproject.toml:359`, `uv.lock` | `ai` group's `pydantic-ai-slim` clause to `~=2.79`, and the lock moved up (the operator's, not a phase's). **The clause and the lock land in the same change**: a clause at `~=2.79` with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the clause cannot land ahead of the resolution it demands |
 | session-buddy | `session_buddy/memory/extraction_model.py` | new: the model and agent seam (Phase 3) |
 | session-buddy | `session_buddy/memory/entity_extractor.py` | typed `Agent`, explicit offline path, no outer catch-all, no `assert`, two log lines (Phases 2, 3, 4) |
 | session-buddy | `session_buddy/settings.py` | `EntityExtractionConfig.mode` (Phase 3) |
@@ -869,11 +879,12 @@ Every command runs from the directory named in its first column.
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Mahavishnu's lock stays at 2.77.0 while the floor is `~=2.79`, so the fleet carries two versions | certain until the operator moves it | the clause and the lock move are the operator's; Phase 3 records the version its own lock resolves, and the decision record names the gap |
+| Mahavishnu's lock stays at 2.77.0 while the floor is `~=2.79`, so the fleet carries two versions | certain until the operator moves it | the clause and the lock move are the operator's; Phase 3 records the version its own lock resolves, and the decision record names the gap and the fastmcp downgrade a refresh carries from 2.78.0 onward |
 | A schema failure that used to be silent now reaches a caller | high, by design | Phase 3 task 8 makes both callers handle it; the MCP tool returns an envelope and the app_monitor task gets a done-callback |
 | A fallback storm costs more than the token limit bounds | medium | `UsageLimits` carries `cost_limit` as well as `total_tokens_limit`; note that `request_limit` does not count fallback attempts and `RetryOnModelErrors` gives each model `max_attempts=3` |
 | A hung provider call has no wallclock bound | medium | Phase 3 task 4 keeps `asyncio.wait_for(..., timeout=self.timeout_s)` |
-| A minor floor drifts when 2.80.0 ships: a slim-only repository moves on a lock refresh, a harness repository stays at the version its own harness pins | certain, by the choice of a minor floor | none; this is what `~=2.79` accepts. On 6 December 2026, 2.79.0 was the newest 2.x and every repository resolved the harness's pin; on 9 December 2026 the harness published 0.80.0 (pinning 2.80.0) and 2.80.0 followed it. The repository's own seven-day dependency cooldown still governs when a lock may take it: 2.79.0 is admissible from 2026-12-11T21:58:48Z and 2.80.0 from 2026-12-16T01:14:36Z, and until then the floor is unsatisfiable rather than stale |
+| The `mcp` extra's cap on fastmcp disables the carve-out's emergency path for fastmcp | certain while the cap holds, and invisible until it matters | the cap (`fastmcp-slim[client]<4.2.6`, from pydantic-ai-slim 2.78.0) means the fastmcp carve-out entries cannot admit any fastmcp at or above 4.2.6, so a fastmcp fix landing inside the cooldown window is remedied by moving pydantic-ai-slim or by dropping the `mcp` extra, not by the carve-out; the decision record names the coupling |
+| A minor floor drifts when 2.80.0 ships: a slim-only repository moves on a lock refresh, a harness repository stays at the version its own harness pins | certain, by the choice of a minor floor | none; this is what `~=2.79` accepts. On 6 December 2026, 2.79.0 was the newest 2.x, but the dependency cooldown still excluded it — it was not admissible until 2026-12-11T21:58:48Z — so no repository resolved the harness's pin then either; on 9 December 2026 the harness published 0.80.0 (pinning 2.80.0) and 2.80.0 followed it. The cooldown still governs when a lock may take either: 2.79.0 is admissible from 2026-12-11T21:58:48Z and 2.80.0 from 2026-12-16T01:14:36Z, and until then the floor is unsatisfiable rather than stale |
 | Oneiric work collides with the routing plan's Session-Buddy step or with another session's Fleet Standardisation work | medium | Phase 5 names the files it touches and the collisions it does not; check before starting |
 | Deleting the legacy provider layer removes a re-entry point if Oneiric's transport stops sufficing | low | D14's option (b) argument is recorded; the operator confirmed the deletion on 6 December 2026 |
 | Deleting Crackerjack's whole `adapters/ai/` package breaks `--select-provider` | high if the phase is read carelessly | Phase 6 keeps the provider table and its second guard imports the handler |
