@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: spec
 date: 2026-11-23
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-07
 superseded_by:
 topic: execution-index
 title: "Execution Index — Advisory ranking for active and partial plans"
@@ -267,9 +267,9 @@ case, and the one that carries the meaning:
 |---|---|---|
 | **resolved** | exists and is shipped | blocker satisfied |
 | **pending** | exists and is not shipped | **this blocks** — the dependent waits |
-| **missing** | the referenced document is gone | superseded → must not permanently demote the dependent |
+| **missing** | a document under one of the corpus's stores that the corpus does not hold | superseded → must not permanently demote the dependent |
 | **broken** | a typo or dangling reference | escalate as a defect |
-| **external** | `ext:<id>` | normal; never read as missing or broken |
+| **external** | names a document outside the plan corpus — a decision record, an ADR — or is an `ext:<id>` | not work; blocks nothing, and never read as missing or broken |
 
 Without this policy the design silently picks one by accident. The `pending`
 state is the one that carries the design's thesis: a dependency that exists
@@ -278,10 +278,35 @@ without it can only say "satisfied" or "gone", and every open dependency
 would have to be filed under one of those — which is exactly the silent
 misreading the policy exists to prevent.
 
+**The state is a property of the TARGET, not of the disk.** A target under
+one of the corpus's stores names a document the index was in a position to
+read, so its absence means something: `missing`. A target that names a
+plan or spec document of the referring repository and that exists NOWHERE
+in it — neither at its path nor as an archived copy — is `broken`, which is
+the narrower of the two, because the dangling test asks about plan and spec
+documents only. A target under none of the corpus's stores names a document
+the index never claimed to cover, and that is `external`: it is not work, so
+it blocks nothing. Calling it `missing` would publish a claim about the disk
+that the index does not make — that nothing is there, when a decision record
+may be sitting right there — and the tracked index would carry that false
+signal.
+
 This section originally read "tri-state" and listed four states, with no
 state for a target that exists and is still open. The plan
 (`docs/plans/2026-11-23-execution-index.md`) implements the
 five states above, and the two documents travel together.
+
+**Amended 2026-12-07.** The `external` row used to read "`ext:<id>`" alone,
+and `missing` read "the referenced document is gone" — which made every
+target outside the corpus's stores `missing`, including the decision records
+and ADRs that plans legitimately wait on. The corpus walks the plan, spec
+and feature-tracking stores, so the mapping could not tell "there is a
+document there and it is not a plan" from "there is nothing there". The
+table above now gives `external` that population, and `missing` its
+population: a document under one of the corpus's stores that the corpus does
+not hold. The implementation is
+`mahavishnu/plan_execution_index/dependencies.py`; the states it resolves
+are the ones this table names.
 
 ## Output shape
 

@@ -180,18 +180,23 @@ class TestFleetCheckOnASyntheticCorpus:
 
 
 class TestBrokenVersusMissing:
-    """A ``blocks_on`` target has two classes, and only one is a defect.
+    """A ``blocks_on`` target has three classes, and only one is a defect.
 
     BROKEN -- the target names a plan or spec document of the referring
     repository and that document exists nowhere in it, neither at its
     path nor as an archived copy. A typo, not a deletion. It fails the
     check.
 
-    MISSING -- everything else: a target outside the plan and spec
-    stores (an ADR, a decision), a target in another repository, a plan
-    that was superseded into an archive. A superseded plan is still a
+    MISSING -- the target names a document under one of the corpus's
+    stores that the corpus does not hold: a plan that was superseded
+    into an archive, a feature record that does not exist, a
+    target in another repository. A superseded plan is still a
     document, and its absence is not a defect. It is disclosed and it
     fails nothing.
+
+    EXTERNAL -- the target names a document the corpus never walks: an
+    ADR, a decision record. It is not work at all, so it blocks
+    nothing. It is disclosed and it fails nothing.
 
     The checker does not derive this distinction; it asks the corpus
     module's resolver, so the checker and the execution index cannot
@@ -267,10 +272,14 @@ class TestBrokenVersusMissing:
         assert "BROKEN blocks_on target" not in output, output
         assert "MISSING blocks_on target" in output, output
 
-    def test_a_target_outside_the_plan_stores_is_missing(
+    def test_a_target_outside_the_plan_stores_is_external(
         self, tmp_path: Path
     ) -> None:
-        """An ADR is not a plan document, and its absence means nothing."""
+        """An ADR is not a plan document, so it is not work and blocks nothing.
+
+        MISSING would claim that nothing is there, and that is a claim
+        about the disk that the checker does not make.
+        """
         root = tmp_path / "repo"
         _write(
             root / "docs" / "plans" / "2026-01-02-dependent.md",
@@ -281,14 +290,17 @@ class TestBrokenVersusMissing:
         assert result.returncode == 0, output
         assert "FLEET FINDINGS: 0" in output, output
         assert "BROKEN blocks_on target" not in output, output
-        assert "MISSING blocks_on target" in output, output
+        assert "MISSING blocks_on target" not in output, output
+        assert "EXTERNAL blocks_on target" in output, output
 
-    def test_the_missing_class_is_named_and_does_not_fail(self, tmp_path: Path) -> None:
-        """MISSING is disclosed, and disclosing it changes nothing.
+    def test_the_external_class_is_named_and_does_not_fail(self, tmp_path: Path) -> None:
+        """EXTERNAL is disclosed, and disclosing it changes nothing.
 
         The repo's pattern is to disclose rather than hide: a reader who
         can see which targets resolve to nothing can act on it, and a
-        reader who cannot sees a corpus that looks complete.
+        reader who cannot sees a corpus that looks complete. A decision
+        record is named so a reader can see it was not a plan the index
+        failed to find.
         """
         root = tmp_path / "repo"
         _write(
@@ -298,9 +310,32 @@ class TestBrokenVersusMissing:
         result = _run("--fleet", "--repo-root", str(root))
         output = result.stdout + result.stderr
         assert result.returncode == 0, output
-        assert "MISSING blocks_on target" in output, output
+        assert "EXTERNAL blocks_on target" in output, output
         assert "docs/adr/013-boundary.md" in output, output
         assert "FLEET FINDINGS: 0" in output, output
+
+    def test_a_feature_tracking_target_is_neither_missing_nor_external(
+        self, tmp_path: Path
+    ) -> None:
+        """The checker and the index must agree about a feature record.
+
+        The index holds the feature-tracking store, so a target naming
+        a feature record resolves there. A checker whose corpus held
+        only the plan and spec stores would call it "not indexed" -- a
+        disclosure that contradicts the document the checker checks.
+        """
+        root = tmp_path / "repo"
+        _write(
+            root / "docs" / "plans" / "2026-01-02-dependent.md",
+            "\n  - docs/feature-tracking/2026-01-01-feature.md",
+        )
+        _write(root / "docs" / "feature-tracking" / "2026-01-01-feature.md", " []")
+        result = _run("--fleet", "--repo-root", str(root))
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "FLEET FINDINGS: 0" in output, output
+        assert "MISSING blocks_on target" not in output, output
+        assert "EXTERNAL blocks_on target" not in output, output
 
     def test_a_resolved_target_is_neither_broken_nor_missing(
         self, tmp_path: Path

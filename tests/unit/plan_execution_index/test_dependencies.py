@@ -7,6 +7,13 @@ permanently blocking its dependents, and how a typo ends up silently
 ignored. These tests pin the five states, and they pin the two rules that
 make the graph usable downstream: the graph is id-space, and it is closed
 over the ranked set.
+
+Outside the corpus there are two readings, and the index asks what the
+target NAMES: a document the corpus never walked -- a decision record,
+an ADR -- is EXTERNAL, because it is not work and so it blocks
+nothing, while a document under one of the corpus's stores that the
+corpus does not hold is MISSING. Calling the first one MISSING would
+publish a falsehood about a file that exists.
 """
 
 from __future__ import annotations
@@ -264,6 +271,22 @@ class TestTheDanglingReference:
         result = resolve_blocker("docs/specs/typo.md", repo=REPO, corpus=corpus)
         assert result.state is BlockerState.BROKEN
 
+    def test_a_feature_tracking_target_that_exists_nowhere_is_missing(
+        self, tmp_path: Path
+    ) -> None:
+        """BROKEN is gated on plan and spec documents, not on the corpus.
+
+        The dangling test asks whether the target names a plan or spec
+        document -- the two kinds a plan waits on. A feature-tracking
+        document is neither, so a target naming one that exists nowhere
+        is MISSING, not a dangling reference.
+        """
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker(
+            "docs/feature-tracking/absent.md", repo=REPO, corpus=corpus
+        )
+        assert result.state is BlockerState.MISSING
+
     def test_an_archived_target_is_missing(self, tmp_path: Path) -> None:
         """A superseded plan was MOVED, so the document is still there."""
         archive = tmp_path / "docs" / "plans" / ".archive"
@@ -280,11 +303,17 @@ class TestTheDanglingReference:
         result = resolve_blocker("docs/plans/unread.md", repo=REPO, corpus=corpus)
         assert result.state is BlockerState.MISSING
 
-    def test_a_target_outside_the_plan_stores_is_missing(self, tmp_path: Path) -> None:
-        """An ADR is not a plan document, and its absence means nothing."""
+    def test_a_target_outside_the_plan_stores_is_external(
+        self, tmp_path: Path
+    ) -> None:
+        """An ADR is not a plan document, so it is not work and blocks nothing.
+
+        MISSING would claim that nothing is there, and that is a claim
+        about the disk that the index does not make.
+        """
         corpus = self._corpus_with_root(tmp_path)
         result = resolve_blocker("docs/adr/013-boundary.md", repo=REPO, corpus=corpus)
-        assert result.state is BlockerState.MISSING
+        assert result.state is BlockerState.EXTERNAL
 
     def test_a_target_in_another_repo_is_missing(self, tmp_path: Path) -> None:
         """This module cannot see another repository's disk."""
@@ -326,6 +355,83 @@ class TestTheDanglingReference:
         )
         assert result.state is BlockerState.BROKEN
         assert "repo-relative" in result.detail
+
+
+class TestTheDocumentOutsideTheCorpus:
+    """A target that names a document the corpus never walked.
+
+    A plan may wait on a decision record or an ADR: a real document,
+    tracked in the repository, and not work. The corpus walks the plan,
+    spec and feature-tracking stores and nothing else, so it never held
+    those documents -- and in the mapping alone, "there is a document
+    there and it is not a plan" and "there is nothing there at all"
+    look exactly the same. The index asks what the target NAMES, so
+    the answer is the same either way: it is not work, and it blocks
+    nothing.
+    """
+
+    def _corpus_with_root(self, tmp_path: Path) -> Corpus:
+        """A corpus whose repo root is ``tmp_path``."""
+        (tmp_path / "docs" / "plans").mkdir(parents=True, exist_ok=True)
+        return corpus_from_records(
+            {REPO: [_record("docs/plans/a.md")]},
+            roots={REPO: tmp_path},
+        )
+
+    def test_a_decision_record_is_external(self, tmp_path: Path) -> None:
+        """It is not a plan document, so it blocks nothing."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker(
+            "docs/decisions/posture.md", repo=REPO, corpus=corpus
+        )
+        assert result.state is BlockerState.EXTERNAL
+        assert "not a plan document" in result.detail
+
+    def test_a_decision_record_is_external_whether_or_not_it_is_there(
+        self, tmp_path: Path
+    ) -> None:
+        """The index asks what the target names, not what the disk holds.
+
+        Whether a decision record is on this machine is the link
+        checker's question. A tracked index that changed with the
+        checkout that rendered it would report staleness that no corpus
+        change caused.
+        """
+        decisions = tmp_path / "docs" / "decisions"
+        decisions.mkdir(parents=True)
+        (decisions / "posture.md").write_text("x", encoding="utf-8")
+        corpus = self._corpus_with_root(tmp_path)
+        present = resolve_blocker(
+            "docs/decisions/posture.md", repo=REPO, corpus=corpus
+        )
+        absent = resolve_blocker("docs/decisions/absent.md", repo=REPO, corpus=corpus)
+        assert present.state is absent.state is BlockerState.EXTERNAL
+
+    def test_an_out_of_corpus_target_blocks_nothing(self, tmp_path: Path) -> None:
+        """It is not work: no edge, and no pending blocker to halve a score."""
+        corpus = self._corpus_with_root(tmp_path)
+        target = "docs/decisions/posture.md"
+        facts = [_facts("p1", (target,))]
+        resolutions = {
+            "p1": [resolve_blocker(target, repo=REPO, corpus=corpus)],
+        }
+        assert build_dependency_graph(facts, resolutions) == {"p1": []}
+
+    def test_a_qualified_out_of_corpus_target_is_external(
+        self, tmp_path: Path
+    ) -> None:
+        """A sibling repository has the same stores, so the store decides."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker(
+            "akosha/docs/decisions/posture.md", repo=REPO, corpus=corpus
+        )
+        assert result.state is BlockerState.EXTERNAL
+
+    def test_a_qualified_plan_target_is_not_external(self, tmp_path: Path) -> None:
+        """A plan document is the corpus's business, wherever it lives."""
+        corpus = self._corpus_with_root(tmp_path)
+        result = resolve_blocker("akosha/docs/plans/x.md", repo=REPO, corpus=corpus)
+        assert result.state is BlockerState.MISSING
 
 
 class TestCorpusFromRecords:

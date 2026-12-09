@@ -10,23 +10,34 @@ Exit 0 = clean. Exit 1 = findings (for CI-style gating).
 
 ``--fleet`` adds a fleet-wide check of the ``blocks_on`` dependency graph:
 every target declared in a schema-governed doc store is resolved, and the
-resolution has two classes.
+resolution has three classes.
 
-  BROKEN  the target names a plan or spec document of the REFERRING
-          repository and that document exists nowhere in it -- neither at
-          its path nor as an archived copy. A typo, not a deletion. A
-          finding: the check fails.
-  MISSING everything else: a target outside the plan and spec stores (an
-          ADR, a decision), a target in another repository, a plan that
-          was superseded into an archive. Not a defect -- it is what a
-          moved document looks like -- so it is disclosed and it does NOT
-          fail the check.
+  BROKEN   the target names a plan or spec document of the REFERRING
+           repository and that document exists nowhere in it -- neither at
+           its path nor as an archived copy. A typo, not a deletion. A
+           finding: the check fails.
+  MISSING  the target names a document under one of the corpus's stores
+           that the corpus does not hold: a plan superseded into an
+           archive, a feature record that does not exist, a target in
+           another repository. Not a defect -- it is what a moved
+           document looks like -- so it is disclosed and it does NOT fail
+           the check.
+  EXTERNAL the target names a document the corpus never walks: an ADR, a
+           decision record. It is not work at all, so it blocks nothing.
+           Disclosed, and it does NOT fail the check.
 
-The two classes are the corpus module's own, not a second opinion of it:
+A target written in the ``ext:`` form names a tracker, not a path, so it
+is never resolved at all. The report counts those separately as
+``external``; that count is not the EXTERNAL class's population, and the
+``outside`` list is.
+
+The three classes are the corpus module's own, not a second opinion of it:
 ``mahavishnu.plan_execution_index.dependencies.resolve_blocker`` reads
 the same roots this script reads and returns the verdict the execution
 index reads, so the checker and the index cannot disagree about what a
-dangling reference is.
+dangling reference is. The corpus this script builds holds the same
+stores the index's corpus holds, so the two agree about a target that
+names a feature record as well.
 
 The two modes are additive: passing a plan still runs the three tiers
 exactly as before, and ``--fleet`` adds the link check on top.
@@ -57,6 +68,8 @@ PROJECTS_ROOT = resolve_projects_root()
 import yaml
 
 from mahavishnu.plan_execution_index.dependencies import (
+    CORPUS_STORES,
+    PLAN_STORES as _MODULE_PLAN_STORES,
     BlockerState,
     corpus_from_records,
     resolve_blocker,
@@ -106,13 +119,26 @@ SCHEMA_STORES: tuple[str, ...] = (
     "docs/initiatives/",
 )
 
-#: The stores that hold plan and spec documents -- the two the corpus
-#: module reads (its own corpus feed walks exactly these). A
-#: ``blocks_on`` target under one of them names a document the corpus
-#: was in a position to read, so its absence means something. A target
-#: anywhere else names a document the corpus never claimed to cover, so
-#: its absence means nothing and it is not a defect.
-PLAN_STORES: tuple[str, ...] = ("docs/plans/", "docs/specs/")
+#: The stores that hold plan and spec documents -- the BROKEN
+#: vocabulary, and it is narrower than :data:`CORPUS_STORES`. A
+#: ``blocks_on`` target naming a plan or spec document of the referring
+#: repository that exists NOWHERE in it is a dangling reference, and
+#: that is the only reading that escalates.
+#:
+#: A target under a corpus store the corpus does not hold is MISSING,
+#: not EXTERNAL -- including a feature record, which the corpus walks
+#: but does not carry. EXTERNAL is for a document under NO corpus
+#: store: a decision record, an ADR. It is not work, and not a defect.
+#:
+#: The list is the module's own, so the two surfaces cannot disagree
+#: about what a plan document is.
+PLAN_STORES: tuple[str, ...] = _MODULE_PLAN_STORES
+
+#: The stores one walk of a repository reads: the schema-governed
+#: stores the scan checks, and the stores the corpus holds. The two
+#: sets differ in both directions, so the union is walked once and
+#: each set picks what it needs from the result.
+_WALKED_STORES: tuple[str, ...] = tuple(dict.fromkeys((*SCHEMA_STORES, *CORPUS_STORES)))
 
 #: Directory names that hold superseded history. A document under one of
 #: them still records the links it recorded while it was live; those links
@@ -140,9 +166,17 @@ class FleetReport:
 
     ``findings`` are the defects: a BROKEN target, or a document whose
     frontmatter cannot be read. They fail the check. ``missing`` are
-    the targets that resolve to nothing the corpus covers -- a
-    superseded plan, an ADR, a cross-repo reference. They are disclosed
-    and they fail nothing.
+    the targets that name nothing at all -- a superseded plan, a
+    cross-repo reference -- and ``outside`` are the targets that name a
+    document the plan corpus never walks: a decision record, an ADR.
+    Both are disclosed and both fail nothing, because neither is a
+    defect; they are two readings of the same harmless fact, and the
+    report says which is which.
+
+    ``external`` is a count, and it counts a third thing: the targets
+    written in the ``ext:`` form, which name a tracker rather than a
+    path and are never resolved. It is not the EXTERNAL state's
+    population -- ``outside`` is.
     """
 
     documents: int
@@ -150,6 +184,7 @@ class FleetReport:
     external: int
     findings: tuple[str, ...]
     missing: tuple[str, ...]
+    outside: tuple[str, ...]
 
 
 def line_of(text: str, idx: int) -> int:
@@ -482,16 +517,24 @@ def _record(path: str, *, repo: str) -> PlanRecordDict:
     return cast("PlanRecordDict", record)
 
 
-def _corpus_for(root: Path, plan_documents: list[Path]) -> Corpus:
-    """The corpus of one repository: the plan and spec documents it holds.
+def _corpus_for(root: Path, corpus_documents: list[Path]) -> Corpus:
+    """The corpus of one repository: the documents it holds.
 
     The corpus is what the resolver reads FIRST: a target that names a
     document the corpus holds is resolved, and a target that names none
     is judged against the disk.
 
-    Only the plan and spec stores are in it -- the two the corpus
-    module reads -- because a target outside them names a document the
-    corpus never claimed to cover, and its absence means nothing.
+    It holds the documents of the stores the corpus module walks --
+    :data:`CORPUS_STORES` -- so this checker and the execution index
+    answer the same question about the same target. The store decides
+    what that means: a target outside those stores is EXTERNAL, and one
+    inside them is MISSING or BROKEN.
+
+    A narrower corpus would not be merely incomplete; it would answer
+    wrongly. Without the feature-tracking store, a target naming a
+    feature record would read MISSING here -- "not indexed" -- while the
+    index, which holds that record, resolves it. The checker's report
+    would contradict the document it checks.
 
     The roots travel with the corpus, because the resolver cannot tell a
     dangling reference from a superseded document without the disk. One
@@ -501,7 +544,8 @@ def _corpus_for(root: Path, plan_documents: list[Path]) -> Corpus:
     """
     name = root.name
     records = [
-        _record(path.relative_to(root).as_posix(), repo=name) for path in plan_documents
+        _record(path.relative_to(root).as_posix(), repo=name)
+        for path in corpus_documents
     ]
     return corpus_from_records({name: records}, roots={name: root})
 
@@ -535,10 +579,18 @@ def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
     resolution state -- the three things a reader needs to fix it. A
     target that resolves to nothing the corpus covers is a MISSING
     notice, not a finding: a superseded plan is still a document, and
-    its absence is not a defect.
+    its absence is not a defect. A target that names a document the
+    corpus never walks -- a decision record, an ADR -- is an EXTERNAL
+    notice, and it fails nothing either: it is not work.
+
+    The two notice kinds are disclosed separately because they are
+    different facts: "the corpus does not hold this plan document" and
+    "this target does not name a plan document at all" are not the same
+    sentence.
     """
     findings: list[str] = []
     notices: list[str] = []
+    outside: list[str] = []
     documents = 0
     entries = 0
     external = 0
@@ -547,13 +599,20 @@ def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
             continue
         # One walk per store, and the corpus is built from the same
         # walk the scan reads: a document the corpus does not hold is a
-        # document the scan did not read either.
+        # document the scan did not read either. The corpus holds the
+        # stores the corpus module walks -- the plan, spec and
+        # feature-tracking stores -- while the scan reads the
+        # schema-governed stores. The two sets differ in both
+        # directions, and the corpus is the one that has to match the
+        # index's: a corpus without the feature-tracking store would
+        # call a feature record "not indexed" while the index, which
+        # holds it, resolves it.
         documents_by_store = {
-            store: _store_documents(root, store) for store in SCHEMA_STORES
+            store: _store_documents(root, store) for store in _WALKED_STORES
         }
         corpus = _corpus_for(
             root,
-            [path for store in PLAN_STORES for path in documents_by_store[store]],
+            [path for store in CORPUS_STORES for path in documents_by_store[store]],
         )
         for store in SCHEMA_STORES:
             for path in documents_by_store[store]:
@@ -585,12 +644,19 @@ def scan_fleet_links(repo_roots: list[Path]) -> FleetReport:
                             f"{rel}: MISSING blocks_on target — superseded, "
                             f"archived, or not indexed: {target}"
                         )
+                    elif resolution.state is BlockerState.EXTERNAL:
+                        outside.append(
+                            f"{rel}: EXTERNAL blocks_on target — a document outside "
+                            f"the plan corpus, so it is not work and blocks "
+                            f"nothing: {target}"
+                        )
     return FleetReport(
         documents=documents,
         entries=entries,
         external=external,
         findings=tuple(findings),
         missing=tuple(notices),
+        outside=tuple(outside),
     )
 
 
@@ -621,6 +687,14 @@ def _report_fleet(repo_roots: list[Path]) -> int:
             "superseded, archived, or not indexed; disclosed, not findings:"
         )
         for notice in report.missing:
+            print(f"  {notice}")
+    if report.outside:
+        print(
+            f"\nEXTERNAL blocks_on targets ({len(report.outside)}) — targets "
+            "outside the plan corpus: they are not work, so they block "
+            "nothing; disclosed, not findings:"
+        )
+        for notice in report.outside:
             print(f"  {notice}")
     print(f"\nFLEET FINDINGS: {len(report.findings)}")
     return len(report.findings)
