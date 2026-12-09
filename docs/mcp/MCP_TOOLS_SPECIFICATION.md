@@ -1503,7 +1503,7 @@ error, it means "no activity to show right now".
 
 **Signature:** `async def mahavishnu_merge_to_main(worktree_root: str, branch: str | None, no_cleanup: bool, base: str | None, user_id: str | None)`
 
-**Source:** `mahavishnu/mcp/tools/merge_tools.py:373`
+**Source:** `mahavishnu/mcp/tools/merge_tools.py:383`
 
 **Description:** Run the trunk-based merge cycle for one worktree, minus
 the push.
@@ -1538,10 +1538,13 @@ Returns the pipeline's exit code, each stage's outcome, and whether the
 push was skipped. `exit_code` is 0 on success, 1-5 for the pipeline's
 own failures (1 review, 2 crackerjack, 3 rebase conflict, 4 push
 divergence, 5 cleanup), and -1 when the pipeline raised — the message is
-in `error`. A stage an earlier failure kept from running reports
-`"not_reached"`, the push reports `"skipped"` on every path, and the
-consolidation gate reports `"held_back"` when it held the push back
-(which still exits 0, because the squash landed).
+in `error`. `error` also carries the reason a stage-3 or stage-4
+failure stopped the pipeline (a stale execution index, a base that is
+not a branch, a conflict), because the exit code says which stage
+failed and nothing about why. A stage an earlier failure kept from
+running reports `"not_reached"`, the push reports `"skipped"` on every
+path, and the consolidation gate reports `"held_back"` when it held the
+push back (which still exits 0, because the squash landed).
 
 **Auth:** requires `user_id` with `EXECUTE_MERGE_PIPELINE` permission.
 The identity is caller-supplied, so this permission documents the

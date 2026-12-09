@@ -296,6 +296,11 @@ async def run_merge_cycle(
 
     exit_code = outcome["exit_code"]
     held_back = outcome["consolidation_held_back"]
+    # The reason the pipeline stopped, when it stopped with a failure.
+    # Without it the caller sees "squash_merge failed" and nothing else,
+    # which is the same answer it gets for a rebase conflict -- and the
+    # two need different things from the operator.
+    reason = outcome.get("reason")
 
     if exit_code != 0 and exit_code not in _EXIT_TO_FAILED_STAGE:
         # The pipeline's exit codes are a closed set (0-5). A code outside
@@ -344,7 +349,7 @@ async def run_merge_cycle(
         "consolidation_held_back": held_back,
         "worktree_root": str(root),
         "branch": branch,
-        "error": None,
+        "error": reason,
     }
 
 
@@ -419,7 +424,11 @@ def register_merge_tools(
             push was skipped. ``exit_code`` is 0 on success, 1-5 for the
             pipeline's own failures (1 review, 2 crackerjack, 3 rebase
             conflict, 4 push divergence, 5 cleanup), and -1 when the
-            pipeline raised — the message is in ``error``.
+            pipeline raised — the message is in ``error``. ``error`` also
+            carries the reason a stage-3 or stage-4 failure stopped the
+            pipeline (a stale execution index, a base that is not a
+            branch, a conflict): the exit code says which stage failed
+            and nothing about why.
 
             A stage an earlier failure kept from running reports
             ``"not_reached"``, the push reports ``"skipped"`` on every

@@ -44,11 +44,13 @@ from mahavishnu.core.merge_to_main import (
     TRUSTED_REPO_ROOT,
     _candidate_tracks_execution_index,
     _repository_tracks_execution_index,
+    _resolve_local_branch,
     _run_crackerjack_stage,
     _target_ref,
     _tracks_execution_index,
     _trusted_repo_root,
     check_execution_index_current,
+    run_pipeline_detailed,
     run_squash_merge,
 )
 
@@ -419,9 +421,47 @@ def test_the_stage_fails_when_the_index_is_stale(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate",
         lambda *args, **kwargs: (0, ""),
     )
-    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) == (
-        EXIT_CRACKERJACK_FAILURE
+    rc, reason = _run_crackerjack_stage(tree, "main", no_crackerjack=False)
+    assert rc == EXIT_CRACKERJACK_FAILURE
+    assert reason is not None
+    assert "execution index" in reason, (
+        "the failure reason did not travel with the exit code"
     )
+
+
+def test_the_pipeline_carries_the_index_failure_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reason travels with the outcome, not only to stderr.
+
+    The MCP surface is the caller that matters: it gets the exit code
+    and the outcome and never sees the console. A stale execution
+    index is the failure this stage exists to catch, and its reason
+    names the remediation -- so without the reason in the outcome the
+    caller sees "exit 2", which is the same answer it gets for every
+    other gate failure, and cannot tell a stale document from a lint
+    error.
+    """
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._run_review_stage",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.check_execution_index_current",
+        lambda _root, _base: (
+            "execution index: docs/plans/EXECUTION_INDEX.md is stale. "
+            "Run python scripts/regenerate_execution_index.py"
+        ),
+    )
+
+    outcome = run_pipeline_detailed(tree, base="main")
+
+    assert outcome["exit_code"] == EXIT_CRACKERJACK_FAILURE
+    assert outcome["reason"] is not None
+    assert "is stale" in outcome["reason"]
+    assert "regenerate_execution_index.py" in outcome["reason"]
 
 
 def test_the_stage_proceeds_when_the_index_is_current(
@@ -446,7 +486,10 @@ def test_the_stage_proceeds_when_the_index_is_current(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate",
         lambda *args, **kwargs: (0, ""),
     )
-    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) is None
+    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) == (
+        None,
+        None,
+    )
     # Without this the test passes vacuously: a fake that answers every
     # subprocess with exit 0 and empty stdout also answers "this
     # repository tracks no index", so the check would skip and the stage
@@ -468,9 +511,8 @@ def test_the_index_check_is_not_bypassed_by_no_crackerjack(
     """
     tree = tmp_path / "tree"
     (tree / ".git").mkdir(parents=True)
-    assert _run_crackerjack_stage(tree, "main", no_crackerjack=True) == (
-        EXIT_CRACKERJACK_FAILURE
-    )
+    rc, _reason = _run_crackerjack_stage(tree, "main", no_crackerjack=True)
+    assert rc == EXIT_CRACKERJACK_FAILURE
 
 
 def test_the_index_check_runs_before_the_crackerjack_gate(
@@ -501,9 +543,8 @@ def test_the_index_check_runs_before_the_crackerjack_gate(
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_crackerjack_gate", _fake_gate
     )
-    assert _run_crackerjack_stage(tree, "main", no_crackerjack=False) == (
-        EXIT_CRACKERJACK_FAILURE
-    )
+    rc, _reason = _run_crackerjack_stage(tree, "main", no_crackerjack=False)
+    assert rc == EXIT_CRACKERJACK_FAILURE
     assert called == [], "the crackerjack gate ran before the index check"
 
 
@@ -1067,6 +1108,97 @@ def test_the_target_ref_names_the_branch_the_merge_lands_on() -> None:
     assert _target_ref("main") == "refs/heads/main"
     assert _target_ref("release/2.0") == "refs/heads/release/2.0"
     assert _target_ref("origin/main") == "refs/remotes/origin/main"
+    # A base already spelled as a full ref is taken as it is; prefixing
+    # refs/heads/ onto it would name a ref that cannot exist.
+    assert _target_ref("refs/heads/main") == "refs/heads/main"
+    assert _target_ref("refs/remotes/origin/main") == "refs/remotes/origin/main"
+
+
+def test_the_probe_refuses_a_base_the_landing_cannot_use() -> None:
+    """A full ref that does not name a branch is not answered.
+
+    Stage 4 checks the base out **by name**. ``git checkout`` on a
+    full ref that is not a local branch -- a tag, or another remote's
+    tracking ref -- leaves HEAD detached, and the squash would land on
+    a floating ref that ``git gc`` reclaims: ``main`` would never
+    move, stage 5 would push a ``main`` without the work, and the
+    pipeline would report success.
+
+    So the probe refuses a spelling the landing cannot use. Answering
+    "cannot tell" is the loud failure; answering "this target tracks
+    nothing" would be the skip that lets the merge through.
+    """
+    assert _target_ref("refs/tags/v1") is None
+    assert _target_ref("refs/remotes/upstream/main") is None
+
+
+def test_the_probe_and_the_landing_agree_on_every_spelling(tmp_path: Path) -> None:
+    """The two consumers of the base name the same branch, or the probe refuses.
+
+    The probe reads a ref; the landing checks out a name. When the two
+    disagree about what a spelling means, the probe can answer for a
+    base the landing will mishandle -- which is how a loud failure
+    becomes a silent bad landing. Every spelling the pipeline accepts
+    is therefore either understood by both or refused by the probe.
+    """
+    repo = _make_real_repo(tmp_path, track_index=True)
+    spellings = (
+        "main",
+        "release/2.0",
+        "origin/main",
+        "refs/heads/main",
+        "refs/remotes/origin/main",
+        "refs/remotes/upstream/main",
+        "refs/tags/v1",
+    )
+    for spelling in spellings:
+        landing = _resolve_local_branch(spelling, repo)
+        # Production hands the probe the *resolved* base, so that is
+        # what the probe has to answer for.
+        probe = _target_ref(landing)
+        if probe is None:
+            # Refused: the landing is never handed a spelling the
+            # probe declined to answer for.
+            assert landing.startswith("refs/"), (
+                f"{spelling!r} resolves to {landing!r}, which the probe "
+                "refused but which is not a full ref"
+            )
+            assert not landing.startswith("refs/heads/")
+            assert not landing.startswith("refs/remotes/origin/")
+            continue
+        # Answered: the ref the probe reads must be the branch the
+        # landing checks out.
+        assert probe in {
+            f"refs/heads/{landing}",
+            f"refs/remotes/{landing}",
+        }, (
+            f"{spelling!r}: the probe reads {probe!r} but the landing "
+            f"checks out {landing!r}"
+        )
+
+
+def test_a_base_that_is_not_a_branch_stops_the_merge_rather_than_skipping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A base the probe refuses is a failure, not "nothing to judge".
+
+    The probe's refusal and the check's skip are different answers, and
+    only one of them stops the merge. Answering "nothing to judge"
+    here would let a merge onto a tag or onto another remote's tracking
+    ref through -- and the landing would then check out a full ref,
+    detach HEAD, and put the squash on a floating ref that the branch
+    never receives.
+    """
+    candidate = _make_real_repo(tmp_path / "candidate", track_index=False)
+    trusted = _make_real_repo(tmp_path / "trusted", track_index=False)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._trusted_repo_root", lambda _root: trusted
+    )
+
+    reason = check_execution_index_current(candidate, "refs/tags/v1")
+
+    assert reason is not None, "a base that is not a branch must not skip"
+    assert "does not name a branch" in reason
 
 
 def _repo_with_a_second_tracked_branch(tmp_path: Path) -> Path:
@@ -1176,7 +1308,9 @@ def test_a_target_carried_only_as_a_remote_ref_is_readable(tmp_path: Path) -> No
         text=True,
         check=True,
     ).stdout.strip()
-    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", "spare"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-q", "-b", "spare"], check=True
+    )
     subprocess.run(["git", "-C", str(repo), "branch", "-D", "main"], check=True)
     subprocess.run(
         ["git", "-C", str(repo), "update-ref", "refs/remotes/origin/main", sha],
@@ -1202,9 +1336,7 @@ def test_the_probe_uses_a_tighter_ceiling_than_the_generator(
     """
     seen: list[int | None] = []
 
-    def _fake_run(
-        cmd: list[str], *args: object, **kwargs: object
-    ) -> _Captured:
+    def _fake_run(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
         seen.append(kwargs.get("timeout"))
         return _Captured(returncode=0)
 
@@ -1295,3 +1427,56 @@ def test_the_gate_stage_judges_the_base_it_was_given(
     _run_crackerjack_stage(tree, "release/2.0", no_crackerjack=False)
 
     assert seen["base"] == "release/2.0"
+
+
+def test_a_repository_with_nothing_to_judge_needs_no_trusted_generator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing to judge means no referee is needed.
+
+    The trusted-root failure used to be raised before the applicability
+    probe, so a repository that tracks no index at all failed closed on
+    a generator it would never have run -- the very repositories this
+    work exists to unblock. Asking whether there is anything to judge
+    first makes the skip reachable.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._trusted_repo_root", lambda _root: None
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._repository_tracks_execution_index",
+        lambda _root, _base: False,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._candidate_tracks_execution_index",
+        lambda _root: False,
+    )
+
+    assert check_execution_index_current(tree, "main") is None
+
+
+def test_a_repository_with_an_index_still_needs_a_trusted_generator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The self-referee guard survives the reorder.
+
+    A repository that tracks an index needs someone else to judge it.
+    With no trusted root the candidate would be refereeing its own
+    index -- and that still fails closed.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._trusted_repo_root", lambda _root: None
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._repository_tracks_execution_index",
+        lambda _root, _base: True,
+    )
+
+    reason = check_execution_index_current(tree, "main")
+
+    assert reason is not None
+    assert "no trusted generator" in reason

@@ -247,6 +247,134 @@ class TestTheFailureReasonSurvives:
         envelope = json.dumps({"status": "completed", "output": "the verdict"})
         assert _pool_failure_message(envelope) is None
 
+    def test_a_refusal_carries_the_pools_own_retry_advice(self) -> None:
+        """The pool says when to come back; the note has to say so too.
+
+        The pool answers a refusal with ``retry_after_seconds`` -- the
+        seconds until its window opens -- and its own contract says the
+        caller consumes that value to back off. Dropping it leaves the
+        caller re-asking in the same saturated window, which is how a
+        rate-limited reviewer became a blocked merge.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 30,
+                "limit": "caller_kind=claude_code",
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        assert "[retry_after=30]" in message
+
+    def test_the_retry_advice_survives_the_dispatch_failure_note(self) -> None:
+        """The marker has to reach the note the pipeline reads.
+
+        The pipeline's retry reads the marker's number out of the note,
+        so the advice has to survive the whole path: the pool's
+        envelope, the failure message, and the verdict block.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 17,
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        note = f"{DISPATCH_FAILED_PREFIX}{message}"
+        parsed = parse_verdict(f"<verdict>decision: block note: {note}</verdict>")
+        assert "[retry_after=17]" in parsed["note"]
+
+    def test_a_float_retry_advice_is_not_dropped(self) -> None:
+        """The concurrency gate's advice is a float, not an int.
+
+        Reading it as an int drops the advice exactly where it is most
+        needed, and a dropped advice means the retry lands in the same
+        saturated window and is refused the same way.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 1.0,
+                "limit": "task_category=CODE_REVIEW",
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        assert "[retry_after=1]" in message
+
+    def test_the_refusal_names_the_limit_that_refused(self) -> None:
+        """Which limit refused is the difference between two remedies.
+
+        The quota says "come back when the window opens"; the
+        concurrency gate says something else is already running. The
+        pool names the limit, so the operator is told rather than left
+        guessing which one is saturated.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 42,
+                "limit": "caller_kind=claude_code",
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        assert "caller_kind=claude_code" in message
+
+    def test_the_retry_advice_survives_a_truncated_note(self) -> None:
+        """The note is truncated from the tail, so the marker has to lead.
+
+        A pool error long enough to hit the note's cap would cut a
+        marker written at the end, and a cut marker is no advice at
+        all: the retry would fire immediately, in the saturated window
+        it was just refused from.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 30,
+                "error": "x" * (MAX_NOTE_LENGTH + 200),
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        note = f"{DISPATCH_FAILED_PREFIX}{message}"
+        parsed = parse_verdict(f"<verdict>decision: block note: {note}</verdict>")
+        assert "[retry_after=30]" in parsed["note"]
+
+    def test_a_numeric_limit_is_carried(self) -> None:
+        """The concurrency gate's limit is a number, not a descriptor.
+
+        The quota names itself ("caller_kind=..."); the gate reports the
+        cap it reached, which is an int. Reading the limit as a string
+        drops the gate's, and the gate's is the one that says the gate
+        refused rather than the quota.
+        """
+        envelope = json.dumps(
+            {
+                "status": "rate_limited",
+                "retry_after_seconds": 1.0,
+                "limit": 8,
+            }
+        )
+
+        message = _pool_failure_message(envelope)
+
+        assert message is not None
+        assert "limit: 8" in message
+
     def test_the_envelope_is_checked_before_the_output_is_reduced(self) -> None:
         """The status is in the envelope; the output has no status."""
         envelope = json.dumps(

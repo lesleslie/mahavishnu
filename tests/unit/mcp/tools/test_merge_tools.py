@@ -58,6 +58,7 @@ def _outcome(
     held_back: bool = False,
     push_result: str = "skipped",
     cleanup_performed: bool = True,
+    reason: str | None = None,
 ) -> dict[str, Any]:
     """Build the pipeline outcome the tool consumes."""
     return {
@@ -65,6 +66,7 @@ def _outcome(
         "consolidation_held_back": held_back,
         "push_result": push_result,
         "cleanup_performed": cleanup_performed,
+        "reason": reason,
     }
 
 
@@ -148,6 +150,64 @@ async def test_merge_to_main_propagates_exit_code(
 
     assert result["exit_code"] == EXIT_CRACKERJACK_FAILURE
     assert result["error"] is None
+
+
+@pytest.mark.asyncio
+async def test_merge_to_main_reports_why_the_pipeline_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The reason the pipeline stopped reaches the caller.
+
+    The exit code says which stage failed and nothing about why. A
+    stage-4 refusal is something the operator has to act on -- a base
+    that is not a branch, a conflict, a dirty shared checkout -- and
+    without the reason the caller cannot tell it apart from any other
+    squash-merge failure.
+    """
+    _spy_pipeline(
+        monkeypatch,
+        _outcome(
+            EXIT_REBASE_CONFLICT,
+            reason="the merge base 'refs/tags/v1' does not leave the checkout on a branch",
+        ),
+    )
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    assert result["exit_code"] == EXIT_REBASE_CONFLICT
+    assert "does not leave the checkout on a branch" in (result["error"] or "")
+
+
+@pytest.mark.asyncio
+async def test_merge_to_main_reports_why_the_quality_gate_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A stage-3 refusal carries its reason to the caller too.
+
+    The stale execution index is the failure the merge stage exists to
+    catch, and the caller is an MCP client that sees the exit code and
+    nothing else. Without the reason the client sees "exit 2", which is
+    the same answer it gets for a lint error -- and it cannot tell a
+    stale document from a style violation.
+    """
+    _spy_pipeline(
+        monkeypatch,
+        _outcome(
+            EXIT_CRACKERJACK_FAILURE,
+            reason=(
+                "execution index: docs/plans/EXECUTION_INDEX.md is stale. "
+                "Run python scripts/regenerate_execution_index.py"
+            ),
+        ),
+    )
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    assert result["exit_code"] == EXIT_CRACKERJACK_FAILURE
+    assert "is stale" in (result["error"] or "")
+    assert "regenerate_execution_index.py" in (result["error"] or "")
 
 
 @pytest.mark.asyncio

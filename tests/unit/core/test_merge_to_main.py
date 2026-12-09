@@ -24,6 +24,7 @@ from mahavishnu.core.merge_to_main import (
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
     _find_main_checkout_path,
+    _head_attachment,
     _list_repo_worktrees,
     _resolve_base,
     _resolve_local_branch,
@@ -395,9 +396,12 @@ def test_gate_failure_prints_the_gate_output(
         lambda _root: (7, "ruff: 3 errors found\n"),
     )
 
-    rc = _run_crackerjack_stage(tmp_path, "main", False)
+    rc, reason = _run_crackerjack_stage(tmp_path, "main", False)
 
     assert rc == EXIT_CRACKERJACK_FAILURE
+    assert reason is not None
+    assert "crackerjack quality gate failed" in reason
+    assert "ruff: 3 errors found" in reason
     err = capsys.readouterr().err
     assert "crackerjack gate failed (exit 7)" in err
     assert "ruff: 3 errors found" in err
@@ -1393,16 +1397,309 @@ def test_list_repo_worktrees_returns_empty_for_worktree_outside_base(
 # to the main checkout, where ``main`` is checked out as a real branch.
 
 
+def test_run_squash_merge_refuses_a_checkout_that_detached_head(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A base that is not a branch must not put the squash on a floating ref.
+
+    ``git checkout`` on a full ref that is not a local branch -- a tag,
+    or another remote's tracking ref -- leaves HEAD detached. The
+    squash would then land on a floating ref that ``git gc`` reclaims:
+    ``main`` would never move, stage 5 would push a ``main`` without
+    the work, and the pipeline would report success with the work lost.
+
+    So the landing **verifies** its own result rather than trusting
+    the spelling, puts the shared checkout back on the branch it was
+    on, and refuses the merge.
+    """
+    worktree = tmp_path / "worktree"
+    main_checkout = tmp_path / "main"
+    worktree.mkdir()
+    main_checkout.mkdir()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state",
+        lambda *a, **kw: {},
+    )
+
+    calls: list[list[str]] = []
+    symbolic_ref_calls = 0
+
+    def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
+        nonlocal symbolic_ref_calls
+        calls.append(cmd)
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            # The first query is before the checkout, the second after.
+            # The checkout detaches HEAD, so the second answers
+            # "detached": exit 1, no output.
+            symbolic_ref_calls += 1
+            if symbolic_ref_calls == 1:
+                return _FakeProc(returncode=0, stdout="main\n", stderr="")
+            return _FakeProc(returncode=1, stdout="", stderr="")
+        return _FakeProc(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda worktree_root: main_checkout,
+    )
+
+    rc, stderr = run_squash_merge(worktree, "refs/tags/v1", "feature-x")
+
+    assert rc == EXIT_REBASE_CONFLICT, f"expected the merge to be refused, got {rc}"
+    assert "does not leave the checkout on a branch" in stderr
+
+    # The advice must not send the operator back to a spelling that
+    # detaches: `git checkout origin/main` detaches HEAD whenever the
+    # repository has no local `main` for git to resolve it to.
+    assert "Pass a branch that exists locally" in stderr
+    assert "'origin/main' detaches HEAD too" in stderr
+
+    # Nothing was committed: a squash on a floating ref is the failure.
+    assert not any(c[:2] == ["git", "commit"] for c in calls)
+
+    # The shared checkout was put back on the branch it was on, so the
+    # next session does not find a detached HEAD in it.
+    assert ["git", "checkout", "main"] in calls
+
+
+def test_run_squash_merge_refuses_a_checkout_on_another_branch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Attached is not the same as attached to the base.
+
+    The landing proves that its checkout left HEAD on *a* branch, which
+    rules out the floating-ref squash. It does not, on its own, say
+    which branch: a checkout that landed on some other branch would
+    put the squash on the wrong branch -- the pipeline reporting
+    success, and the work landing where nobody asked for it.
+    """
+    worktree = tmp_path / "worktree"
+    main_checkout = tmp_path / "main"
+    worktree.mkdir()
+    main_checkout.mkdir()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state",
+        lambda *a, **kw: {},
+    )
+
+    calls: list[list[str]] = []
+    symbolic_ref_calls = 0
+
+    def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
+        nonlocal symbolic_ref_calls
+        calls.append(cmd)
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            # The first query is before the checkout, the second after.
+            # The checkout left HEAD on a branch -- but not the base.
+            symbolic_ref_calls += 1
+            if symbolic_ref_calls == 1:
+                return _FakeProc(returncode=0, stdout="main\n", stderr="")
+            return _FakeProc(returncode=0, stdout="other\n", stderr="")
+        return _FakeProc(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda worktree_root: main_checkout,
+    )
+
+    rc, stderr = run_squash_merge(worktree, "main", "feature-x")
+
+    assert rc == EXIT_REBASE_CONFLICT, f"expected the merge to be refused, got {rc}"
+    assert "left the checkout on 'other' instead of the base" in stderr
+
+    # Nothing was committed: a squash on the wrong branch is the failure.
+    assert not any(c[:2] == ["git", "commit"] for c in calls)
+
+    # The shared checkout was put back on the branch it was on.
+    assert ["git", "checkout", "main"] in calls
+
+
+def test_run_squash_merge_reports_a_failed_restore_of_the_shared_checkout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A restore that fails must be reported, not swallowed.
+
+    The restore exists to put the shared checkout back on its branch
+    after a detached checkout. If it fails, the checkout is left
+    detached -- the exact state the check exists to prevent -- and the
+    next session inherits it. Silence would make that invisible.
+    """
+    worktree = tmp_path / "worktree"
+    main_checkout = tmp_path / "main"
+    worktree.mkdir()
+    main_checkout.mkdir()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state",
+        lambda *a, **kw: {},
+    )
+
+    calls: list[list[str]] = []
+    symbolic_ref_calls = 0
+
+    def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
+        nonlocal symbolic_ref_calls
+        calls.append(cmd)
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            symbolic_ref_calls += 1
+            if symbolic_ref_calls == 1:
+                return _FakeProc(returncode=0, stdout="main\n", stderr="")
+            return _FakeProc(returncode=1, stdout="", stderr="")
+        if cmd[:2] == ["git", "checkout"] and cmd[2] == "main":
+            # Restoring the original branch fails.
+            return _FakeProc(returncode=1, stdout="", stderr="could not switch back\n")
+        return _FakeProc(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda worktree_root: main_checkout,
+    )
+
+    rc, _stderr = run_squash_merge(worktree, "refs/tags/v1", "feature-x")
+
+    assert rc == EXIT_REBASE_CONFLICT
+    assert "left on a detached HEAD" in capsys.readouterr().err
+
+
+def test_run_squash_merge_does_not_claim_a_detachment_it_could_not_establish(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """ "Cannot tell" must not be reported as "detached".
+
+    The attachment probe answers three different things: the branch,
+    "detached", and "could not tell" -- a wedged git, a timeout, a root
+    that is not a repository. The last one is not a fact about the
+    checkout, so the refusal must not assert it. And when the checkout's
+    state cannot be established, the branch it was on is unknown, so
+    it cannot be put back -- which has to be said rather than left
+    implicit.
+    """
+    worktree = tmp_path / "worktree"
+    main_checkout = tmp_path / "main"
+    worktree.mkdir()
+    main_checkout.mkdir()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state",
+        lambda *a, **kw: {},
+    )
+
+    def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            # Not a repository: exit 128, with an error.
+            return _FakeProc(
+                returncode=128,
+                stdout="",
+                stderr="fatal: not a git repository\n",
+            )
+        return _FakeProc(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda worktree_root: main_checkout,
+    )
+
+    rc, stderr = run_squash_merge(worktree, "refs/tags/v1", "feature-x")
+
+    assert rc == EXIT_REBASE_CONFLICT
+    assert "could not be established" in stderr
+    assert "detached HEAD" not in stderr, (
+        "the refusal asserted a detachment it could not establish"
+    )
+    assert "could not be established before the merge" in capsys.readouterr().err, (
+        "the shared checkout was not put back, and nothing said so"
+    )
+
+
+def test_run_squash_merge_restores_a_dirty_shared_checkout_when_it_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A refusal must give the shared checkout's dirty tree back.
+
+    The refusal path stashes the shared checkout's dirty tree like any
+    other stage-4 outcome, so it has to restore it. The detached test
+    above uses a clean tree, so it never exercises the restore.
+    """
+    worktree = tmp_path / "worktree"
+    main_checkout = tmp_path / "main"
+    worktree.mkdir()
+    main_checkout.mkdir()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.read_review_state",
+        lambda *a, **kw: {},
+    )
+
+    calls: list[list[str]] = []
+    stash_sha = "a" * 40
+    pushed_message: str | None = None
+    symbolic_ref_calls = 0
+
+    def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
+        nonlocal pushed_message, symbolic_ref_calls
+        calls.append(cmd)
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            # Attached before the checkout, detached after it.
+            symbolic_ref_calls += 1
+            if symbolic_ref_calls == 1:
+                return _FakeProc(returncode=0, stdout="main\n", stderr="")
+            return _FakeProc(returncode=1, stdout="", stderr="")
+        if cmd[:3] == ["git", "status", "--porcelain"]:
+            # Dirty tree.
+            return _FakeProc(returncode=0, stdout="M  dirty.txt\n", stderr="")
+        if cmd[:3] == ["git", "stash", "push"]:
+            pushed_message = cmd[cmd.index("-m") + 1]
+            return _FakeProc(returncode=0, stdout="", stderr="")
+        if cmd[:3] == ["git", "stash", "list"]:
+            assert pushed_message is not None, (
+                "stash list was queried before the stash was pushed"
+            )
+            return _FakeProc(
+                returncode=0,
+                stdout=f"stash@{{0}} {stash_sha} On main: {pushed_message}\n",
+                stderr="",
+            )
+        return _FakeProc(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda worktree_root: main_checkout,
+    )
+
+    rc, _stderr = run_squash_merge(worktree, "refs/tags/v1", "feature-x")
+
+    assert rc == EXIT_REBASE_CONFLICT
+    assert any(c[:3] == ["git", "stash", "push"] for c in calls), (
+        "the dirty tree was never captured"
+    )
+    assert any(c[:3] == ["git", "stash", "apply"] for c in calls), (
+        "the dirty tree was never restored"
+    )
+
+
 def test_run_squash_merge_lands_commit_on_main_checkout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Stages 3-5 (checkout, merge --squash, commit) run in main checkout.
 
     Without this, ``run_squash_merge`` does everything in
-    ``worktree_root``. With ``base=origin/main`` (the default), the
-    worktree's ``git checkout origin/main`` is a detached HEAD — the
-    squash commit lands there and is GC'd on cleanup. The pipeline
-    returns exit 0 but main is never updated.
+    ``worktree_root``. The base that reaches this stage is the local
+    branch the squash lands on: the pipeline resolves ``origin/main``
+    to ``main`` before it gets here, because ``git checkout
+    origin/main`` is a detached HEAD — the squash commit would land
+    there and be GC'd on cleanup, and the pipeline would return exit 0
+    with main never updated.
     """
     worktree = tmp_path / "worktree"
     main_checkout = tmp_path / "main"
@@ -1421,6 +1718,11 @@ def test_run_squash_merge_lands_commit_on_main_checkout(
 
     def fake_run(cmd: list[str], **kwargs: object) -> _FakeProc:
         calls.append((cmd, kwargs))
+        # ``git symbolic-ref --quiet --short HEAD`` — HEAD is attached
+        # to a branch, so the landing is on a branch and not a floating
+        # ref.
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            return _FakeProc(returncode=0, stdout="main\n", stderr="")
         return _FakeProc(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
@@ -1431,7 +1733,7 @@ def test_run_squash_merge_lands_commit_on_main_checkout(
         lambda worktree_root: main_checkout,
     )
 
-    rc, _stderr = run_squash_merge(worktree, "origin/main", "feature-x")
+    rc, _stderr = run_squash_merge(worktree, "main", "feature-x")
 
     assert rc == 0
 
@@ -1441,12 +1743,12 @@ def test_run_squash_merge_lands_commit_on_main_checkout(
         by_argv[tuple(cmd)] = kwargs
 
     # The rebase (step 1) still happens in the worktree.
-    rebase = by_argv.get(("git", "rebase", "origin/main"))
+    rebase = by_argv.get(("git", "rebase", "main"))
     assert rebase is not None, "rebase step missing"
     assert rebase["cwd"] == worktree
 
     # The checkout (step 3) now happens in the main checkout.
-    checkout = by_argv.get(("git", "checkout", "origin/main"))
+    checkout = by_argv.get(("git", "checkout", "main"))
     assert checkout is not None, "checkout step missing"
     assert checkout["cwd"] == main_checkout, (
         f"checkout must run in main checkout, got cwd={checkout['cwd']!r}"
@@ -1459,7 +1761,7 @@ def test_run_squash_merge_lands_commit_on_main_checkout(
         f"merge --squash must run in main checkout, got cwd={squash['cwd']!r}"
     )
 
-    # Commit argv is ``["git", "commit", "-m", "merge: feature-x -> origin/main"]``
+    # Commit argv is ``["git", "commit", "-m", "merge: feature-x -> main"]``
     commit_calls = [
         (cmd, kw)
         for cmd, kw in calls
@@ -1537,6 +1839,10 @@ def test_run_squash_merge_captures_dirty_tree_in_main_checkout(
                 stdout=f"stash@{{0}} {stash_sha} On main: {pushed_message}\n",
                 stderr="",
             )
+        # ``git symbolic-ref --quiet --short HEAD`` — HEAD is attached
+        # to a branch.
+        elif cmd[:2] == ["git", "symbolic-ref"]:
+            proc = _FakeProc(returncode=0, stdout="main\n", stderr="")
         else:
             proc = _FakeProc(returncode=0, stdout="", stderr="")
         calls.append((cmd, kwargs))
@@ -1544,7 +1850,7 @@ def test_run_squash_merge_captures_dirty_tree_in_main_checkout(
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
 
-    rc, _stderr = run_squash_merge(worktree, "origin/main", "feature-x")
+    rc, _stderr = run_squash_merge(worktree, "main", "feature-x")
     assert rc == 0
 
     # Find the stash-push, stash-apply, and commit calls (by argv
@@ -1583,8 +1889,14 @@ def test_run_squash_merge_captures_dirty_tree_in_main_checkout(
         f"stash apply cwd must be main_checkout, got {stash_apply_kwargs['cwd']!r}"
     )
     apply_argv = next(c for c, _ in calls if c[:3] == ["git", "stash", "apply"])
-    assert apply_argv[3] == stash_sha, (
-        f"stash apply must address the entry by SHA; got {apply_argv[3]!r}"
+    # The entry is addressed by its SHA and never by a positional
+    # ``stash@{n}``: the stack is shared with every other session, so a
+    # position would name whatever happens to be on top.
+    assert stash_sha in apply_argv, (
+        f"stash apply must address the entry by SHA; got {apply_argv!r}"
+    )
+    assert not any(arg.startswith("stash@{") for arg in apply_argv), (
+        f"stash apply must not address the entry by position; got {apply_argv!r}"
     )
     assert not any(
         c[:2] == ["git", "stash"] and len(c) == 3 and c[2] == "pop" for c, _ in calls
@@ -1650,11 +1962,14 @@ def test_run_squash_merge_skips_stash_when_main_clean(
         if cmd[:3] == ["git", "status", "--porcelain"]:
             # Empty stdout = clean tree
             return _FakeProc(returncode=0, stdout="", stderr="")
+        if cmd[:2] == ["git", "symbolic-ref"]:
+            # HEAD is attached to a branch.
+            return _FakeProc(returncode=0, stdout="main\n", stderr="")
         return _FakeProc(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
 
-    rc, _stderr = run_squash_merge(worktree, "origin/main", "feature-x")
+    rc, _stderr = run_squash_merge(worktree, "main", "feature-x")
     assert rc == 0
 
     # No stash push, no stash pop should have fired.
@@ -1708,6 +2023,9 @@ def test_run_squash_merge_preserves_stash_on_commit_failure(
                 stdout="",
                 stderr="commit blocked by pre-commit hook\n",
             )
+        elif cmd[:2] == ["git", "symbolic-ref"]:
+            # HEAD is attached to a branch.
+            proc = _FakeProc(returncode=0, stdout="main\n", stderr="")
         else:
             proc = _FakeProc(returncode=0, stdout="", stderr="")
         call_sequence.append((cmd, proc))
@@ -1715,7 +2033,7 @@ def test_run_squash_merge_preserves_stash_on_commit_failure(
 
     monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
 
-    rc, stderr = run_squash_merge(worktree, "origin/main", "feature-x")
+    rc, stderr = run_squash_merge(worktree, "main", "feature-x")
     assert rc == 1, f"expected commit-failure rc=1, got {rc}"
     assert "commit blocked" in stderr
 
@@ -1915,3 +2233,178 @@ def test_run_pipeline_reports_a_missing_main_checkout_as_a_review_failure(
     # The exit code alone does not identify the branch: the review
     # fails for several reasons. The diagnostic names this one.
     assert "cannot locate the main checkout" in capsys.readouterr().err
+
+
+def test_the_pipeline_hands_the_base_to_both_stages(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The resolved base reaches the stages, not a fixed ``main``.
+
+    The stage-level guards stop one hop short of the pipeline itself:
+    nothing pinned the hop from the resolved base into the two stage
+    call sites, so hardcoding ``"main"`` there would have left the
+    suite green while the pipeline judged the wrong trunk.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {"agent": "performance-review-specialist", "decision": "pass", "note": "ok"},
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    seen: dict[str, str] = {}
+
+    def _check(root: Path, base: str) -> str | None:
+        seen["check"] = base
+        return None
+
+    def _squash(root: Path, base: str, branch: str) -> tuple[int, str]:
+        seen["squash"] = base
+        return (0, "")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.check_execution_index_current",
+        _check,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_squash_merge",
+        _squash,
+    )
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="release/2.0")
+
+    assert rc == EXIT_OK
+    assert seen["check"] == "release/2.0"
+    assert seen["squash"] == "release/2.0"
+
+
+def test_resolve_local_branch_normalises_a_full_ref(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A base spelled as a full ref resolves to the branch it names.
+
+    Stage 4 checks the base out **by name** in the main checkout, and
+    ``git checkout refs/heads/main`` leaves a DETACHED HEAD -- the
+    squash lands on a floating ref, ``main`` never moves, and stage 5
+    pushes a ``main`` that does not contain the work, while the
+    pipeline reports success. Normalising here keeps every consumer in
+    agreement about what the base is.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    monkeypatch.chdir(tmp_path)
+
+    assert _resolve_local_branch("refs/heads/main", repo) == "main"
+    assert _resolve_local_branch("refs/remotes/origin/main", repo) == "main"
+    assert _resolve_local_branch("origin/main", repo) == "main"
+    assert _resolve_local_branch("main", repo) == "main"
+
+
+def test_the_pipeline_normalises_a_full_ref_base(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A full-ref base reaches the stages as the branch it names.
+
+    The spellings are interchangeable to the operator, so the pipeline
+    has to agree on one of them before stage 4 checks the base out.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {"agent": "performance-review-specialist", "decision": "pass", "note": "ok"},
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    seen: dict[str, str] = {}
+
+    def _squash(root: Path, base: str, branch: str) -> tuple[int, str]:
+        seen["squash"] = base
+        return (0, "")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_squash_merge",
+        _squash,
+    )
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="refs/heads/release/2.0")
+
+    assert rc == EXIT_OK
+    # Not "main": a guard that names the trunk this pipeline happens to
+    # use cannot tell a normalisation from a hardcoded answer.
+    assert seen["squash"] == "release/2.0"
+
+
+class TestTheAttachmentProbeAgainstRealGit:
+    """The probe's contract, pinned against git rather than a fake.
+
+    The landing's central guard -- stage 4 verifying that its checkout
+    left HEAD attached -- is exercised by the mock-based tests, and a
+    mock cannot pin the probe's *contract*: drop ``--short`` from the
+    argv and git prints ``refs/heads/main``, the branch is non-empty,
+    the refusal never fires, and the squash lands on a floating ref.
+    Every mock-based test still passes, because the fake answers any
+    argv with the same string.
+
+    So the contract is pinned here, against git itself.
+    """
+
+    def test_it_names_the_branch_when_head_is_attached(self, tmp_path: Path) -> None:
+        _init_repo(tmp_path)
+
+        state = _head_attachment(tmp_path)
+
+        assert state.branch == "main"
+        assert state.detached is False
+
+    def test_it_reports_a_detached_head(self, tmp_path: Path) -> None:
+        """A tag is not a branch, and checking one out detaches HEAD."""
+        _init_repo(tmp_path)
+        _git(tmp_path, "tag", "v1")
+        _git(tmp_path, "checkout", "v1")
+
+        state = _head_attachment(tmp_path)
+
+        assert state.branch is None
+        assert state.detached is True
+
+    def test_it_cannot_tell_in_a_directory_that_is_not_a_repository(
+        self, tmp_path: Path
+    ) -> None:
+        state = _head_attachment(tmp_path)
+
+        assert state.branch is None
+        assert state.detached is False
+
+    def test_short_is_what_makes_the_answer_a_branch_name(self, tmp_path: Path) -> None:
+        """Without ``--short`` git answers with a ref, not a branch name.
+
+        ``refs/heads/main`` is not a name the landing can check out, and
+        a probe that returned it would read as "attached to a branch"
+        when it is really answering with a ref.
+        """
+        _init_repo(tmp_path)
+
+        assert _git(tmp_path, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/main"
+        assert _git(tmp_path, "symbolic-ref", "--quiet", "--short", "HEAD") == "main"
+
+    def test_checking_out_a_remote_tracking_ref_detaches_head(
+        self, tmp_path: Path
+    ) -> None:
+        """``origin/main`` is not a branch name, and checking it detaches.
+
+        git's DWIM attaches a local branch only for a **short** name:
+        ``git checkout main`` creates one, while ``git checkout
+        origin/main`` names the remote-tracking ref outright and leaves
+        HEAD detached. The refusal message says so, and this pins the
+        fact it rests on.
+        """
+        _init_repo(tmp_path)
+        _git(tmp_path, "checkout", "-q", "--detach")
+        _git(tmp_path, "branch", "-D", "main")
+
+        _git(tmp_path, "checkout", "origin/main")
+
+        state = _head_attachment(tmp_path)
+        assert state.detached is True

@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-11-29
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-07
 superseded_by:
 topic: merge-gate
 title: "The tracked execution index is checked by a merge stage, and §4 is enforced by a baselined audit"
@@ -169,8 +169,8 @@ Three more properties the placement is responsible for:
 `--no-crackerjack` does **not** bypass the index check. That flag is
 about the code-quality gate tier (`2026-10-14-fast-hooks-vs-comprehensive.md`);
 the index check is a read-only document-drift check that costs one
-subprocess, and a stale tracked document is what stage 3 exists to
-prevent.
+generator subprocess plus a few read-only git probes, and a stale
+tracked document is what stage 3 exists to prevent.
 
 Inside a git checkout whose **merge target tracks an execution index**,
 the check **fails closed**: a missing or divergent generator is
@@ -196,6 +196,20 @@ repository, not a "could not tell": it is asked of the merge target's
 own ref, which the candidate's ephemeral branch cannot move, so a
 branch cannot make the check skip by deleting its own tracked index.
 
+**Neither side tracking it is what makes the skip reachable.** The
+skip needs the merge target to track no index *and* the candidate to
+track none either, and the candidate is consulted for exactly that: a
+branch that introduces the first execution index into a repository that
+has none is **judged**, not skipped, because introducing an index
+means vendoring the generator that renders it. So "the repository
+tracks no index" is not by itself a licence to skip — it is a licence
+to skip once the candidate has been asked and has nothing either.
+(Amendment, 2026-12-09: the paragraph above originally stated the skip
+as the merge target's alone, which re-opened the gap §1b exists to
+close — a branch introducing the first index into an index-free
+repository would have been skipped, and the index would have landed
+unchecked.)
+
 **Which ref is asked.** The merge target is the branch the squash
 lands on, resolved from the operator's `--from` override (and the merge
 MCP tool's `base` parameter), not a hardcoded `main`: a merge into a
@@ -203,9 +217,27 @@ trunk named something else is judged against that trunk. The ref is
 read from the candidate's own repository, never from the trusted root,
 which may be a different repository entirely.
 
+**A base that does not name a branch is refused.** Stage 4 checks the
+merge target out **by name**, so the base has to name a branch. `git checkout` on a full ref that is not a local branch — a tag, or another
+remote's tracking ref — leaves HEAD detached, and the squash would then
+land on a floating ref that `git gc` reclaims: `main` would never move,
+the push would ship a `main` without the work, and the pipeline would
+report success. So the probe **refuses** a spelling the landing cannot
+use — it answers "cannot tell", which fails the merge rather than
+skipping it — and the landing **verifies** that its own checkout left
+HEAD attached. Two consumers of one spelling have to agree about what
+it means; a spelling one of them accepts and the other does not is how
+a loud failure becomes a silent bad landing.
+
 **Measured cost.** The check is one generator subprocess plus, since
-2026-12-06, up to two metadata probes (`git ls-tree` reading one path,
-roughly 17 ms each) that decide whether the generator runs at all. The
+2026-12-06, up to three read-only git probes that decide whether the
+generator runs at all: a `git worktree list` lookup for the trusted
+root, and up to two `git ls-tree` applicability probes reading one path
+each (roughly 17 ms). The
+merge costs two more read-only probes of its own, outside the check:
+stage 4 asks `git symbolic-ref` before and after the checkout into the
+shared main checkout, to confirm that the checkout left HEAD attached to
+a branch rather than detaching it onto a floating ref. The
 generator is what costs: on this machine it takes roughly 10–15
 seconds, not the ~1 second a quick estimate suggests. The cost is not
 in the check: it is in the generator's import graph —
@@ -220,7 +252,9 @@ The probes carry their own, much tighter, ceiling: they read one path,
 so 30 seconds is generous, and giving them the generator's 300-second
 ceiling would have turned a 300-second wedge into a 900-second one —
 twice over, since the check runs once before the rebase and once
-after it.
+after it. Stage 4's attachment probes carry the same 30-second ceiling,
+for the same reason. A probe that cannot answer is treated as a
+refusal to proceed, never as a reason to carry on.
 
 ### 2. §4 is enforced by a baselined audit script, not by a hard gate
 
@@ -281,9 +315,34 @@ Active. The merge stage and the baselined audit both shipped on
 Amended on 2026-12-06: §1c now distinguishes a repository whose merge
 target tracks no execution index (skipped — nothing to judge) from one
 whose target does (judged, failing closed), and records that the target
-is the resolved merge base rather than a hardcoded `main`. The change
-is carried by the `fix/execution-index-cross-repo` branch, which is
-what unblocks the five core repos that track no index.
+is the resolved merge base rather than a hardcoded `main`. That change
+landed on 2026-12-07 as the squash `00ca4038f` of
+`fix/execution-index-cross-repo`, and is what unblocks the five core
+repos that track no index.
+
+Amended on 2026-12-07: a merge base that does not name a branch is
+refused by the probe and verified by the landing. The earlier amendment
+made the probe accept any full-ref spelling, while the landing
+understood only `refs/heads/*` and `refs/remotes/origin/*` — so a base
+spelled `refs/remotes/<other-remote>/<name>` or `refs/tags/<tag>` was
+answered by the probe but landed as a detached HEAD, which is the silent
+bad landing this decision exists to prevent. The probe now refuses a
+spelling the landing cannot use, and the landing verifies that its own
+checkout left HEAD attached. Carried by `fix/execution-index-followups`.
+
+Amended on 2026-12-09: the skip rule now reads as §1c states it — the
+skip needs the merge target to track no index *and* the candidate to
+track none either, so a branch introducing the first index into an
+index-free repository is judged rather than skipped — and the landing
+verifies that its checkout left HEAD attached **to the base**, not
+merely attached to some branch. The stage-3 failure's reason now
+travels with the pipeline outcome, so the MCP surface can say *why* a
+merge was refused and not only which stage refused it. The stash
+restore now reports what it actually did, and keeps the stash entry
+when the operator's staged work could not be restored rather than
+dropping the only copy of it — including when the check that asks
+cannot answer, which is not the same answer as "there was nothing to
+lose". Carried by `fix/execution-index-followups`.
 
 The index itself was stale when this decision was taken — audit finding
 #2 records 31 ranked plans against a corpus of 32, and a missing row for

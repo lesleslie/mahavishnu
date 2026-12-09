@@ -33,6 +33,7 @@ from mahavishnu.core.merge_review_dispatcher import (
 )
 from mahavishnu.core.merge_to_main import (
     EXIT_OK,
+    MAX_RETRY_WAIT_SECONDS,
     _default_dispatcher,
     _format_verdicts,
     _write_merge_log,
@@ -167,6 +168,131 @@ class TestTheVerdictsAreReported:
             ]
         )
         assert "did not finish within the dispatch timeout" in text
+
+
+class TestARefusedReviewWaitsForThePoolsWindow:
+    """A retry that fires immediately is the same request, not a retry.
+
+    The pool answers a refusal with ``retry_after_seconds`` -- the
+    seconds until its window opens -- and its own contract says the
+    caller consumes that value to back off. Without the wait the retry
+    lands in the same saturated window and is refused the same way,
+    which is how a rate-limited reviewer became a blocked merge.
+    """
+
+    @staticmethod
+    def _dispatcher(calls: list[str], advice: str):
+        counts: dict[str, int] = {}
+
+        def dispatcher(agent: str, prompt: str) -> str:
+            calls.append(agent)
+            counts[agent] = counts.get(agent, 0) + 1
+            # Only one reviewer is refused, so the wait this test
+            # measures is that reviewer's alone: the other two answer
+            # at once and never wait.
+            if agent == "python-pro" and counts[agent] == 1:
+                return (
+                    "<verdict>decision: block note: the dispatch failed: "
+                    f"the pool reported status 'rate_limited' {advice}"
+                    "</verdict>"
+                )
+            return "<verdict>decision: pass note: ok</verdict>"
+
+        return dispatcher
+
+    def test_the_retry_waits_for_the_pools_advice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        waits: list[float] = []
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
+        calls: list[str] = []
+
+        results = run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            self._dispatcher(calls, "[retry_after=30]"),
+        )
+
+        assert calls.count("python-pro") == 2
+        assert waits == [30.0], "the retry did not wait for the pool's window"
+        assert results[0]["decision"] == "pass"
+
+    def test_a_refusal_without_advice_does_not_wait(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nothing to wait for means nothing to wait for.
+
+        Waiting an arbitrary interval would only make the pipeline
+        slower without making the next attempt more likely to succeed.
+        """
+        waits: list[float] = []
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
+        calls: list[str] = []
+
+        run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            self._dispatcher(calls, ""),
+        )
+
+        assert waits == [], "a refusal with no advice must not add a wait"
+
+    def test_an_advice_beyond_the_cap_blocks_instead_of_retrying_early(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A wait this pipeline will not take means the merge waits.
+
+        Truncating the pool's advice to the cap would fire the retry
+        inside the saturated window the pool just named, and be
+        refused the same way. The honest report is "come back at T" --
+        and the caller is told T.
+        """
+        waits: list[float] = []
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
+        calls: list[str] = []
+
+        assert MAX_RETRY_WAIT_SECONDS < 99999, "the cap moved"
+
+        results = run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            self._dispatcher(calls, "[retry_after=99999]"),
+        )
+
+        assert waits == [], "the pipeline waited past its own cap"
+        assert calls.count("python-pro") == 1, "it retried inside the window"
+        reported = capsys.readouterr().err
+        assert "come back in 99999s" in reported
+        assert results[0]["decision"] == "block"
+
+    def test_a_fractional_advice_is_read_exactly(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A pattern that read only the integer part would shorten the wait.
+
+        The pool's advice is a float on one of its two refusal paths,
+        so the marker can carry a fraction. Reading only the integer
+        part would turn 1.5 seconds into 1 -- a wait shorter than the
+        one the pool asked for, in the window where being early is
+        exactly what fails.
+        """
+        waits: list[float] = []
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
+        calls: list[str] = []
+
+        run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            self._dispatcher(calls, "[retry_after=1.5]"),
+        )
+
+        assert waits == [1.5]
 
 
 class TestAReviewThatCouldNotBeReadIsRetried:

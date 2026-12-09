@@ -17,7 +17,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from mahavishnu.core.merge_to_main import (
+    GIT_PROBE_TIMEOUT,
     _find_stash_entry,
+    _git_output_lines,
     _pop_stash_safely,
     run_squash_merge,
 )
@@ -133,6 +135,247 @@ class TestPopStashSafely:
 
         assert (repo / "tracked.txt").read_text() == "ours\n"
         assert _git(repo, "stash", "list", "--format=%gs").strip() == ""
+
+    def test_restores_the_index_state_not_only_the_worktree(self, repo: Path) -> None:
+        """Staged work must come back staged.
+
+        A plain ``git stash apply`` brings the changes back as unstaged
+        modifications, so work another session had staged would lose
+        its staging: the content survives, the index state does not,
+        and nothing says so. The main checkout is shared, so that is a
+        silent change to someone else's work.
+        """
+        (repo / "tracked.txt").write_text("staged\n")
+        _git(repo, "add", "tracked.txt")
+        _git(repo, "stash", "push", "-m", OURS)
+
+        _pop_stash_safely(repo, OURS)
+
+        assert "tracked.txt" in _git(repo, "diff", "--cached", "--name-only"), (
+            "the staged change came back unstaged"
+        )
+        assert _git(repo, "diff", "--name-only").strip() == "", (
+            "the change came back as a worktree-only modification"
+        )
+
+    def test_says_the_staged_state_was_not_restored_when_it_was_not(
+        self,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A refused index restore must not claim the content came back.
+
+        The fallback can succeed having restored nothing at all: when
+        the stash's worktree state matches what the merge left behind,
+        git reports "Already up to date" and exits 0. The operator's
+        staged change is then not merely unstaged -- it is missing, and
+        the stash entry is the only copy of it. So the entry is kept,
+        and the message says what actually happened.
+
+        Only the applies are faked here; the stash itself is a real
+        one, because which entry the pipeline restores is git's own
+        business -- and so is which paths it had staged.
+        """
+        (repo / "tracked.txt").write_text("staged\n")
+        _git(repo, "add", "tracked.txt")
+        _git(repo, "stash", "push", "-m", OURS)
+        real_run = subprocess.run
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:3] == ["git", "stash", "apply"]:
+                if "--index" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, "", "refused")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return real_run(cmd, **kwargs)
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+
+        _pop_stash_safely(repo, OURS)
+
+        reported = capsys.readouterr().err
+        assert "was NOT restored" in reported
+        assert "tracked.txt" in reported
+        # The entry is the only copy of the operator's staged work, so
+        # the restore must not take it off the stack.
+        assert OURS in _git(repo, "stash", "list", "--format=%gs")
+
+    def test_says_nothing_when_the_staged_state_survived(
+        self,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A warning that is not true is worse than no warning.
+
+        The fallback may bring the staged state back after all. Then
+        there is nothing to announce, and the entry can go: the
+        operator's work is fully restored.
+        """
+        (repo / "tracked.txt").write_text("staged\n")
+        _git(repo, "add", "tracked.txt")
+        _git(repo, "stash", "push", "-m", OURS)
+        real_run = subprocess.run
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:3] == ["git", "stash", "apply"]:
+                if "--index" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, "", "refused")
+                # The fallback brings the staged state back after all.
+                restored = real_run(
+                    ["git", "stash", "apply", "--index", cmd[-1]], **kwargs
+                )
+                return subprocess.CompletedProcess(
+                    cmd, 0, restored.stdout, restored.stderr
+                )
+            return real_run(cmd, **kwargs)
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+
+        _pop_stash_safely(repo, OURS)
+
+        reported = capsys.readouterr().err
+        assert "was NOT restored" not in reported
+        # Fully restored: the entry has served its purpose.
+        assert OURS not in _git(repo, "stash", "list", "--format=%gs")
+
+
+class TestTheGitProbeThatAnswersWithLines:
+    """A probe that cannot answer must not be read as an answer.
+
+    The staged-state check asks git two questions: which paths the
+    stash had staged, and which paths are staged now. A probe that
+    fails has to answer "cannot tell" -- not "nothing there" -- because
+    the caller reads "nothing there" as "nothing to lose", and drops
+    the entry that may hold the only copy of another session's staged
+    work.
+    """
+
+    def test_it_returns_the_lines_a_successful_probe_printed(self, repo: Path) -> None:
+        _git(repo, "commit", "--allow-empty", "-qm", "second")
+
+        assert _git_output_lines(repo, ["log", "--format=%s"]) == [
+            "second",
+            "base",
+        ]
+
+    def test_a_failed_probe_reads_as_cannot_tell(self, repo: Path) -> None:
+        assert _git_output_lines(repo, ["cat-file", "-p", "deadbeef"]) is None
+
+    def test_a_probe_that_cannot_start_reads_as_cannot_tell(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def explode(cmd, **kwargs):
+            raise OSError("git is not installed")
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", explode)
+
+        assert _git_output_lines(repo, ["log"]) is None
+
+    def test_a_probe_that_times_out_reads_as_cannot_tell(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A wedged git must not hold the merge open."""
+
+        def wedge(cmd, **kwargs):
+            raise subprocess.TimeoutExpired(cmd, GIT_PROBE_TIMEOUT)
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", wedge)
+
+        assert _git_output_lines(repo, ["log"]) is None
+
+    def test_the_probe_is_given_a_ceiling(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The ceiling is what makes the timeout reachable.
+
+        Without it there is no timeout to expire, and the "cannot tell"
+        answer above would be reachable only through a failure.
+        """
+        seen: dict[str, object] = {}
+
+        def fake_run(cmd, **kwargs):
+            seen.update(kwargs)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+
+        _git_output_lines(repo, ["log"])
+
+        assert seen.get("timeout") == GIT_PROBE_TIMEOUT
+
+
+class TestAProbeThatCannotAnswer:
+    """An unreadable probe must keep the entry, not drop it."""
+
+    def test_it_keeps_the_entry_and_says_so(
+        self,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The fail-open shape: an unreadable probe read as "nothing".
+
+        When the probe cannot say what the stash had staged, the
+        caller must not conclude that nothing was staged -- that is the
+        reading that drops the only copy of the operator's staged
+        work. The entry stays, and the operator is told why.
+        """
+        (repo / "tracked.txt").write_text("staged\n")
+        _git(repo, "add", "tracked.txt")
+        _git(repo, "stash", "push", "-m", OURS)
+        real_run = subprocess.run
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:3] == ["git", "stash", "apply"]:
+                if "--index" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, "", "refused")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            if cmd[:2] == ["git", "diff"]:
+                # The probe that cannot answer.
+                return subprocess.CompletedProcess(cmd, 128, "", "fatal: bad revision")
+            return real_run(cmd, **kwargs)
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+
+        _pop_stash_safely(repo, OURS)
+
+        reported = capsys.readouterr().err
+        assert "could not be established" in reported
+        assert OURS in _git(repo, "stash", "list", "--format=%gs")
+
+
+class TestAStashWithNothingStaged:
+    """Nothing staged means there is no staged state to lose."""
+
+    def test_it_announces_nothing_and_drops_the_entry(
+        self,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The warning is about the *staged* state.
+
+        A stash that never had any staged work cannot have lost any,
+        so it must not produce the warning -- and the entry can go,
+        because there is nothing in it that needs keeping.
+        """
+        _stash(repo, OURS, "ours\n")
+        real_run = subprocess.run
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:3] == ["git", "stash", "apply"]:
+                if "--index" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, "", "refused")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return real_run(cmd, **kwargs)
+
+        monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", fake_run)
+
+        _pop_stash_safely(repo, OURS)
+
+        assert "was NOT restored" not in capsys.readouterr().err
+        assert OURS not in _git(repo, "stash", "list", "--format=%gs")
 
 
 @pytest.fixture

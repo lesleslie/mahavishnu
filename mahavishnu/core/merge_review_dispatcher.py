@@ -40,7 +40,7 @@ import logging
 import os
 import re
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import merge_to_main
 
@@ -564,13 +564,39 @@ _TASK_SHAPE_REMEDY: str = (
 )
 
 
-def _pool_envelope(payload: Any) -> tuple[str, str] | None:
-    """The ``(status, error)`` pair from a pool response envelope.
+class _PoolEnvelope(NamedTuple):
+    """What the pool's answer says, beyond the reviewer's output.
+
+    The envelope is the pool's own report: the ``status`` of the run,
+    the ``error`` it failed with, the ``retry_after`` advice that
+    comes with a refusal, and the ``limit`` that refused. The last two
+    are the pool telling the caller what to do next, and they are
+    dropped by every consumer that reads only the status -- which is
+    how a refusal came to read as "the pool reported status
+    'rate_limited'" and nothing more.
+    """
+
+    status: str
+    error: str
+    retry_after_seconds: float | None
+    limit: str | None
+
+
+def _pool_envelope(payload: Any) -> _PoolEnvelope | None:
+    """The envelope of a pool response.
 
     The envelope is the pool's answer -- ``{"status": ..., "output":
     ..., "error": ...}`` -- or an MCP wrapper nesting it under
     ``"result"``. Returns ``None`` when the payload carries no status,
     which means it is not an envelope at all.
+
+    ``retry_after_seconds`` is the pool's own advice on when to come
+    back: it answers a refusal with the seconds until its window
+    opens, and it says so precisely because the caller is expected to
+    wait for it. It is a **float** on the concurrency-gate path
+    (``1.0``) and an int on the quota path, so it is read as a number
+    rather than as an int -- reading it as an int drops the advice
+    exactly where it is most needed.
     """
     if isinstance(payload, str):
         stripped = payload.strip()
@@ -589,7 +615,16 @@ def _pool_envelope(payload: Any) -> tuple[str, str] | None:
             return _pool_envelope(nested)
         return None
     error = payload.get("error")
-    return status, error.strip() if isinstance(error, str) else ""
+    retry_after = payload.get("retry_after_seconds")
+    limit = payload.get("limit")
+    return _PoolEnvelope(
+        status=status,
+        error=error.strip() if isinstance(error, str) else "",
+        retry_after_seconds=(
+            float(retry_after) if isinstance(retry_after, (int, float)) else None
+        ),
+        limit=str(limit) if isinstance(limit, (int, str)) else None,
+    )
 
 
 def _pool_failure_message(payload: Any) -> str | None:
@@ -610,18 +645,49 @@ def _pool_failure_message(payload: Any) -> str | None:
     envelope = _pool_envelope(payload)
     if envelope is None:
         return None
-    status, error = envelope
-    if status == POOL_COMPLETED_STATUS:
+    if envelope.status == POOL_COMPLETED_STATUS:
         return None
-    message = error
+    message = envelope.error
     if not message:
-        if status == "timeout":
+        if envelope.status == "timeout":
             message = "the reviewer did not finish within the dispatch timeout"
         else:
-            message = f"the pool reported status {status!r}"
+            message = f"the pool reported status {envelope.status!r}"
     if POOL_TASK_SHAPE_ERROR in message:
         return f"{message} — {_TASK_SHAPE_REMEDY}"
-    return message
+    return _with_the_pools_advice(envelope, message)
+
+
+def _with_the_pools_advice(envelope: _PoolEnvelope, message: str) -> str:
+    """Put the pool's advice at the **head** of the message.
+
+    The note a dispatch failure produces is capped at
+    ``MAX_NOTE_LENGTH`` and truncated from the **tail**, so whatever
+    has to survive has to be at the front: a marker at the end of a
+    long pool error is cut off, and a cut-off marker is no advice at
+    all -- the retry falls straight back to firing immediately, in the
+    saturated window it was just refused from.
+
+    The limit rides with it for the same reason. Which limit refused
+    is the difference between "come back when the window opens" and
+    "this cap is reached"; the pool named it, so the operator is told
+    rather than left guessing which one is saturated.
+
+    A whole number is written without its ``.0``: the pool answers in
+    seconds, and "17" reads as seventeen seconds where "17.0" reads
+    as a float that happens to be seventeen.
+    """
+    prefix = ""
+    if envelope.retry_after_seconds is not None:
+        seconds = envelope.retry_after_seconds
+        spelled = int(seconds) if seconds.is_integer() else seconds
+        marker = merge_to_main.RETRY_AFTER_MARKER_TEMPLATE.format(seconds=spelled)
+        prefix = f"{marker} "
+    if envelope.limit:
+        prefix = f"{prefix}(limit: {envelope.limit}) "
+    if not prefix:
+        return message
+    return f"{prefix}{message}"
 
 
 def _worktree_context(payload: Any) -> dict[str, Any] | None:

@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import time
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,6 +65,38 @@ DISPATCH_FAILED_PREFIX: str = "the dispatch failed: "
 #: :data:`DISPATCH_FAILED_PREFIX` (``permanently`` against a colon), so
 #: the two are distinguishable by prefix alone.
 DISPATCH_FAILED_PERMANENT_PREFIX: str = "the dispatch failed permanently: "
+
+#: The marker the dispatcher writes when the pool refused the task and
+#: said when to come back.
+#:
+#: The pool answers a refusal with ``retry_after_seconds`` -- the
+#: seconds until its window opens -- and its own contract says the
+#: caller consumes that value to back off. A retry that fires
+#: immediately is the same request in the same saturated window, so it
+#: fails the same way: without the wait it is not a retry at all.
+#:
+#: It is a marker rather than prose because the verdict block is a
+#: string channel, and a number read back out of prose is a number
+#: that can be misread. It lives here because this is where the parser
+#: reads it -- the dispatcher writes it, this module reads it.
+RETRY_AFTER_MARKER_TEMPLATE: str = "[retry_after={seconds}]"
+
+#: Reads the marker back. The template above and this pattern must
+#: agree, so the pattern is written in the template's own shape. The
+#: number may be fractional: the pool's advice is a float on one of
+#: its two refusal paths, and a pattern that read only the integer
+#: part would quietly shorten the wait it was told to take.
+RETRY_AFTER_MARKER_RE: re.Pattern[str] = re.compile(r"\[retry_after=(\d+(?:\.\d+)?)\]")
+
+#: The longest the pipeline waits for the pool to make room before it
+#: tries a reviewer again.
+#:
+#: The pool's advice is bounded by its own window, so this cap only
+#: bites when the pool asks for longer than the review budget can
+#: absorb. It is a ceiling, not a policy: a shorter wait would not
+#: help, and an unbounded one would turn a refused reviewer into a
+#: hung merge.
+MAX_RETRY_WAIT_SECONDS: float = 120.0
 
 #: A decision word carrying this separator is the PROMPT's contract — the
 #: alternatives joined by a pipe — copied back by a reviewer that repeated
@@ -189,6 +221,14 @@ EXECUTION_INDEX_CHECK_TIMEOUT: int = 300
 #: :data:`EXECUTION_INDEX_CHECK_TIMEOUT`: it exists to stop a wedged
 #: git from holding the merge open, not to measure the probe.
 EXECUTION_INDEX_PROBE_TIMEOUT: int = 30
+
+#: Seconds any other short read-only git probe may take before it is
+#: given up on. The same reasoning as
+#: :data:`EXECUTION_INDEX_PROBE_TIMEOUT`: a probe reads one thing, so a
+#: wedged git must not hold the merge open. A probe that times out
+#: answers "cannot tell", and every caller treats that as a refusal to
+#: proceed rather than as a reason to carry on.
+GIT_PROBE_TIMEOUT: int = 30
 
 #: The repository root of the checkout running the pipeline. This is a
 #: *fallback* for the trusted root, and it is only right when the
@@ -571,6 +611,26 @@ def _is_retryable(note: str) -> bool:
     )
 
 
+def _retry_wait_seconds(note: str) -> float:
+    """The pool's own advice on when to come back, in seconds.
+
+    The pool answers a refusal with the seconds until its window
+    opens, and its own contract says the caller consumes that value to
+    back off. A retry that fires immediately is the same request in the
+    same saturated window, so it fails the same way -- the retry has
+    to wait for the window the pool named, or it is not a retry at all.
+
+    Returns ``0.0`` when the pool gave no advice: there is nothing to
+    wait for, and waiting an arbitrary interval would only make the
+    pipeline slower without making the next attempt more likely to
+    succeed. The pool treats ``0`` as no-hint too, so the two agree.
+    """
+    match = RETRY_AFTER_MARKER_RE.search(note)
+    if match is None:
+        return 0.0
+    return float(match.group(1))
+
+
 AGENT_POOL: list[str] = [
     "performance-review-specialist",
     "test-coverage-review-specialist",
@@ -647,6 +707,27 @@ def run_review(
                     f"verdict ({verdict['note']}); retrying",
                     file=sys.stderr,
                 )
+                wait = _retry_wait_seconds(verdict["note"])
+                if wait > MAX_RETRY_WAIT_SECONDS:
+                    # The pool asked for a wait this pipeline will not
+                    # take. Retrying inside the saturated window would
+                    # be refused the same way, so the merge says when
+                    # to come back instead of pretending it tried.
+                    print(
+                        f"[merge_to_main] the pool asked to come back in "
+                        f"{wait:.0f}s, which is beyond the "
+                        f"{MAX_RETRY_WAIT_SECONDS:.0f}s this pipeline "
+                        "waits; the merge is blocked until then",
+                        file=sys.stderr,
+                    )
+                    break
+                if wait > 0:
+                    print(
+                        f"[merge_to_main] waiting {wait:.0f}s for the pool's "
+                        "window to open before retrying",
+                        file=sys.stderr,
+                    )
+                    time.sleep(wait)
                 attempt_prompt = prompt
                 for marker, hint in _RETRY_HINTS.items():
                     if marker in verdict["note"]:
@@ -854,7 +935,7 @@ def _tracks_execution_index(root: Path, ref: str) -> bool | None:
     return bool(result.stdout.strip())
 
 
-def _target_ref(base: str) -> str:
+def _target_ref(base: str) -> str | None:
     """The ref of ``base`` inside the repository being merged into.
 
     ``base`` is the branch the squash lands on, resolved by
@@ -874,10 +955,42 @@ def _target_ref(base: str) -> str:
     is the convention :func:`_resolve_local_branch` already uses: the
     pipeline resolves a base to a local branch name, and the only
     remote-tracking ref it produces is ``origin/<name>``. An override
-    naming some other remote is not a value the pipeline produces,
-    and is read here as a local branch name -- which is what stage 4
-    would do with it too.
+    naming some other remote is not a value the pipeline produces, so
+    a spelling that would name it is refused rather than read as a
+    local branch name -- which is what stage 4 would do with it too,
+    and which leaves HEAD detached.
+
+    A base already spelled as a full ref is taken as it is when it
+    names a branch the merge can land on -- ``refs/heads/<name>`` or
+    ``refs/remotes/origin/<name>``. Prefixing ``refs/heads/`` onto
+    ``refs/heads/main`` would name a ref that cannot exist, and the
+    probe would answer "cannot tell" -- a failure with a misleading
+    reason for a ref that is perfectly readable.
+
+    A full ref that does **not** name such a branch -- a tag, or
+    another remote's tracking ref -- is answered ``None`` instead.
+    The reason is that stage 4 checks the base out **by name**, and
+    ``git checkout`` on a full ref that is not a local branch leaves
+    HEAD detached: the squash would land on a floating ref that
+    ``git gc`` reclaims, ``main`` would never move, stage 5 would push
+    a ``main`` without the work, and the pipeline would report success.
+    The probe and the landing have to agree about what the base names,
+    so a spelling the landing cannot use is one the probe refuses to
+    answer.
+
+    In the pipeline the ``refs/heads/`` and ``refs/remotes/origin/``
+    cases are a defence rather than a live path:
+    :func:`_resolve_local_branch` normalises both to a branch name
+    first.
     """
+    if base.startswith("refs/heads/"):
+        return base
+    if base.startswith("refs/remotes/origin/"):
+        return base
+    if base.startswith("refs/"):
+        # A tag, or a remote-tracking ref of a remote other than
+        # origin: neither names a branch the landing can use.
+        return None
     if base.startswith("origin/"):
         return f"refs/remotes/{base}"
     return f"refs/heads/{base}"
@@ -913,7 +1026,14 @@ def _repository_tracks_execution_index(root: Path, base: str) -> bool | None:
     ref, and the ephemeral branch never becomes the target -- so
     asking here is not asking the contestant.
     """
-    return _tracks_execution_index(root, _target_ref(base))
+    ref = _target_ref(base)
+    if ref is None:
+        # The base does not name a branch the landing can use, so the
+        # probe has no ref to read. "Cannot tell" is the honest answer
+        # here, and it is the answer that stops the merge: the landing
+        # would check out a full ref and detach HEAD.
+        return None
+    return _tracks_execution_index(root, ref)
 
 
 def _candidate_tracks_execution_index(worktree_root: Path) -> bool | None:
@@ -1000,6 +1120,16 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
     pipeline at all: the check failed on a missing trusted generator that
     no such repository is expected to have.
 
+    **Neither side tracking it is what makes the skip reachable.** The
+    skip needs the merge target to track no index *and* the candidate
+    to track none either, and the candidate is consulted for exactly
+    that: a branch that introduces the first execution index into a
+    repository that has none is **judged**, not skipped, because
+    introducing an index means vendoring the generator that renders it.
+    So "the repository tracks no index" is not by itself a licence to
+    skip -- it is a licence to skip once the candidate has been asked
+    and has nothing either.
+
     **It never returns "could not tell" as anything but a failure.**
     A check that cannot run is not a check that passed: this returns
     ``None`` only by having compared the tracked document with a fresh
@@ -1012,9 +1142,10 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
     gate that quietly passes when its check cannot run is not a gate.
     Outside a checkout there is no tracked index and no corpus, so
     there is nothing to check and the check is skipped. So is a
-    checkout whose merge target tracks no index at all, because there
-    is no document there whose drift could be detected. That skip says
-    so on stderr, so it is never mistaken for a pass.
+    checkout where **neither** the merge target nor the candidate
+    tracks an index, because there is no document there whose drift
+    could be detected. That skip says so on stderr, so it is never
+    mistaken for a pass.
     ``.git`` is created by ``git worktree add`` and is not a tracked
     file, so a branch cannot delete it to slip past the gate.
     """
@@ -1022,16 +1153,8 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
         # Not a checkout: no tracked index, no corpus, nothing to judge.
         return None
 
-    trusted_root = _trusted_repo_root(worktree_root)
-    if trusted_root is None:
-        return (
-            "execution index: no trusted generator could be established "
-            f"for {worktree_root} -- the only checkout this pipeline "
-            "knows is the tree under judgement, so the candidate would "
-            "be refereeing its own index, and the check cannot run"
-        )
-
     target_ref = _target_ref(base)
+
     tracked = _repository_tracks_execution_index(worktree_root, base)
     if tracked is None:
         # Could not tell, which is a failure and not a skip. The usual
@@ -1041,6 +1164,13 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
         # None of those is "known to track nothing", and answering
         # "nothing to judge" there would let an unreadable or misnamed
         # merge target pass silently.
+        if target_ref is None:
+            return (
+                f"execution index: the merge base {base!r} does not name a "
+                "branch the merge can land on -- a tag, or a remote-tracking "
+                "ref of a remote other than origin -- so the check cannot "
+                "run"
+            )
         return (
             "execution index: whether "
             f"{worktree_root} tracks {EXECUTION_INDEX_DOCUMENT.as_posix()} "
@@ -1087,6 +1217,21 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
                 file=sys.stderr,
             )
             return None
+
+    # A trusted generator is needed only now. A repository that tracks
+    # no index has nothing to judge, so the question of who may judge
+    # it does not arise -- asking it first made a repository with
+    # nothing to judge fail closed on a generator it would never have
+    # run. A repository that *does* track one reaches this line with
+    # the self-referee guard still in force.
+    trusted_root = _trusted_repo_root(worktree_root)
+    if trusted_root is None:
+        return (
+            "execution index: no trusted generator could be established "
+            f"for {worktree_root} -- the only checkout this pipeline "
+            "knows is the tree under judgement, so the candidate would "
+            "be refereeing its own index, and the check cannot run"
+        )
 
     trusted_script = trusted_root / EXECUTION_INDEX_CHECK
     if not trusted_script.is_file():
@@ -1318,6 +1463,67 @@ def _squash_commit_body(worktree_root: Path, base: str, branch: str) -> str:
     return body
 
 
+class _HeadAttachment(NamedTuple):
+    """Whether a checkout's HEAD is attached to a branch, and to which one.
+
+    ``detached`` is True only when HEAD is *known* to be detached. It is
+    False both when HEAD is attached and when the question could not be
+    answered -- a wedged git, a timeout, a root that is not a
+    repository. The two are different: "detached" is a fact about the
+    checkout, while "cannot tell" means the check could not run, and a
+    caller that reports a cause must not claim one it does not have.
+    """
+
+    branch: str | None
+    detached: bool
+
+
+#: HEAD is attached to no branch and no branch could be named.
+_UNKNOWN_HEAD = _HeadAttachment(branch=None, detached=False)
+
+
+def _head_attachment(root: Path) -> _HeadAttachment:
+    """Whether ``root``'s HEAD is attached to a branch, and to which one.
+
+    ``git symbolic-ref --quiet --short HEAD`` exits 0 and prints the
+    short branch name when HEAD is a symbolic ref -- that is, when it
+    is *attached* to a branch. It exits **1** with no output when HEAD
+    is detached at a commit, and **128** with an error when the root is
+    not a repository at all. Those are three different answers, and the
+    middle one is the fact the squash must never meet: a detached HEAD
+    means the commit would sit on a floating ref that ``git gc``
+    reclaims, so the branch that was supposed to receive it would never
+    move.
+
+    A probe that cannot answer returns the "cannot tell" state, and
+    every caller treats that as a refusal to proceed -- never as a
+    reason to carry on.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_PROBE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return _UNKNOWN_HEAD
+    except OSError:
+        return _UNKNOWN_HEAD
+    if result.returncode == 0:
+        name = result.stdout.strip()
+        if name:
+            return _HeadAttachment(branch=name, detached=False)
+        return _UNKNOWN_HEAD
+    if result.returncode == 1:
+        # git says nothing under --quiet when HEAD is not a symbolic
+        # ref, so exit 1 with no output means detached.
+        return _HeadAttachment(branch=None, detached=True)
+    return _UNKNOWN_HEAD
+
+
 def run_squash_merge(
     worktree_root: Path,
     base: str,
@@ -1340,8 +1546,20 @@ def run_squash_merge(
        worktree is a detached HEAD, so the squash commit was a
        floating ref GC'd on cleanup. The base is resolved to a local
        branch by ``_resolve_local_branch`` before it reaches this
-       step, so the checkout always lands on a real branch — the same
-       one the branch was replayed onto.
+       step.
+    3a. **Verify that the checkout landed on the base.** The
+       resolution above is a promise about what *should* happen; this
+       step is the check that it did. ``git symbolic-ref --quiet
+       --short HEAD`` names the branch the checkout is attached to,
+       and a merge that is not attached to the base is refused.
+       ``git checkout`` can leave HEAD detached — ``origin/main`` does
+       — and the squash would then land on a floating ref the branch
+       never receives, with the pipeline reporting success. A checkout
+       that landed on some *other* branch is refused for the same
+       reason: the squash would land on the wrong branch. When the
+       merge is refused, the shared checkout is put back on the branch
+       it was on before, so the next session does not find it
+       detached.
     4. ``git merge --squash <branch>`` in the main checkout (stages
        changes, does NOT auto-commit).
     5. Semantic commit (``merge: <branch> → <base>``) in the main
@@ -1360,10 +1578,12 @@ def run_squash_merge(
       ``feedback-squash-merge-pollutes-parent-index`` failure mode —
       observed 2026-10-16 in mcp-common: 24 unintended files,
       6,535 lines).
-    - **Step 6** (after step 5): ``git stash pop`` restores the
-      captured state. Only fires on commit success; if the commit
-      fails, the stash is preserved so the user can inspect it via
-      ``git stash list`` and recover manually.
+    - **Step 6** (after step 5): the captured state is restored from
+      the stash **by identity**, not by position — the shared stack
+      may hold another session's entry on top, and a bare ``git stash
+      pop`` would take that one instead. Only fires on commit success;
+      if the commit fails, the stash is preserved so the user can
+      inspect it via ``git stash list`` and recover manually.
 
     Returns ``(returncode, stderr)`` verbatim. The call site maps any
     non-zero returncode to ``EXIT_REBASE_CONFLICT = 3``. The rebase
@@ -1391,8 +1611,10 @@ def run_squash_merge(
     # land. The pre-merge check judged the PRE-rebase tree; a rebase can
     # graft in corpus documents the check never saw, and the document
     # that lands beside them is then stale. The check is read-only and
-    # costs one subprocess, so it runs again over the tree that is
-    # about to become ``main``.
+    # costs one generator subprocess plus up to three read-only git
+    # probes -- a worktree lookup for the trusted root, and two
+    # applicability probes -- so it runs
+    # again over the tree that is about to become ``main``.
     #
     # It fails closed, like every other run of it: a re-check that
     # cannot run is a failure, not a pass. The check is what stands
@@ -1503,6 +1725,20 @@ def run_squash_merge(
             )
 
     # Step 3: switch the main checkout onto the base branch.
+    #
+    # The base is checked out **by name**, so it has to name a branch.
+    # ``git checkout`` on a full ref that is not a local branch -- a
+    # tag, or another remote's tracking ref -- leaves HEAD detached,
+    # and the squash would then land on a floating ref that ``git gc``
+    # reclaims: ``main`` would never move, stage 5 would push a
+    # ``main`` without the work, and the pipeline would report
+    # success with the work lost.
+    #
+    # So the checkout is **verified**, not trusted. The probe's
+    # refusal of such a spelling (see :func:`_target_ref`) covers the
+    # judged path, but the skip path never asks the probe anything, so
+    # the landing has to check its own result.
+    original_head = _head_attachment(main_checkout)
     checkout_result = subprocess.run(  # nosec B603 — argv-list, no shell
         ["git", "checkout", base],
         cwd=main_checkout,
@@ -1514,6 +1750,79 @@ def run_squash_merge(
         if stash_ref is not None:
             _pop_stash_safely(main_checkout, stash_ref)
         return (EXIT_REBASE_CONFLICT, checkout_result.stderr)
+
+    landed_head = _head_attachment(main_checkout)
+    if landed_head.branch != base:
+        # The checkout succeeded but did not leave the checkout on the
+        # base: the base named something that is not a branch, or the
+        # checkout landed on a different one. Put the shared checkout
+        # back where it was, so the next session does not find a
+        # detached HEAD in it, and refuse the merge rather than land on
+        # a floating ref.
+        if original_head.branch is not None:
+            restore_result = subprocess.run(  # nosec B603 — argv-list, no shell
+                ["git", "checkout", original_head.branch],
+                cwd=main_checkout,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if restore_result.returncode != 0:
+                print(
+                    f"[merge_to_main] warning: the main_checkout was left on "
+                    f"a detached HEAD because restoring "
+                    f"{original_head.branch!r} failed: "
+                    f"{restore_result.stderr.strip()!r}. Check it out by hand "
+                    "before the next merge.",
+                    file=sys.stderr,
+                )
+        elif original_head.detached:
+            print(
+                f"[merge_to_main] warning: the main_checkout was already on a "
+                "detached HEAD before the merge, and checking out "
+                f"{base!r} left it detached. It was left where it was.",
+                file=sys.stderr,
+            )
+        else:
+            # The checkout's state could not be established, so the
+            # branch it was on is unknown and it cannot be restored.
+            # That is worth saying: the checkout may still be detached.
+            print(
+                f"[merge_to_main] warning: the main_checkout's HEAD could not "
+                f"be established before the merge, so checking out {base!r} "
+                "could not be undone. Check that it is on a branch before the "
+                "next merge.",
+                file=sys.stderr,
+            )
+        if stash_ref is not None:
+            _pop_stash_safely(main_checkout, stash_ref)
+        if landed_head.branch is not None:
+            reason = (
+                f"the merge base {base!r} left the checkout on "
+                f"{landed_head.branch!r} instead of the base, so "
+                "the squash would have landed on the wrong branch"
+            )
+        elif landed_head.detached:
+            reason = (
+                f"the merge base {base!r} does not leave the checkout on a "
+                "branch: checking it out detached HEAD, so the squash would "
+                "have landed on a floating ref that the branch would never "
+                "receive. Pass a branch that exists locally (for example "
+                "'main'), or create it first with `git branch <name> "
+                "<remote>/<name>` -- checking out a remote-tracking ref such "
+                "as 'origin/main' detaches HEAD too"
+            )
+        else:
+            reason = (
+                f"the merge base {base!r} left the checkout on no branch, or "
+                "whether it did could not be established, so the squash "
+                "could not be landed safely. Pass a branch that exists "
+                "locally (for example 'main')"
+            )
+        return (
+            EXIT_REBASE_CONFLICT,
+            reason,
+        )
 
     # Step 4: stage the squash-merge (does NOT auto-commit).
     squash_result = subprocess.run(  # nosec B603 — argv-list, no shell
@@ -1597,6 +1906,74 @@ def _find_stash_entry(main_checkout: Path, message: str) -> tuple[str, str] | No
     return None
 
 
+def _git_output_lines(repo_root: Path, args: list[str]) -> list[str] | None:
+    """Return a git command's stdout as a list of non-empty lines.
+
+    ``None`` means the probe **could not answer** -- git failed, could
+    not start, or did not answer within
+    :data:`GIT_PROBE_TIMEOUT`. An empty list means git answered and
+    printed nothing, which is an answer.
+
+    The distinction is the whole point. A caller that reads "cannot
+    tell" as "nothing there" turns an unreadable probe into a
+    destructive one: the stash entry holding the only copy of another
+    session's staged work gets dropped because the probe could not say
+    whether it was still needed.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", *args],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_PROBE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def _staged_paths_lost(main_checkout: Path, sha: str) -> list[str] | None:
+    """The paths the stash had staged that are not staged now.
+
+    A stash commit carries the operator's staged state in its second
+    parent: the index commit. The paths that differ between the
+    stash's base tree and that index tree are the paths that were
+    staged when the stash was taken.
+
+    Comparing them with the paths staged in the checkout *now* answers
+    the question the operator actually has -- "is my staged work still
+    staged?" -- without asking git to explain itself in prose, which
+    would be both localised and version-dependent.
+
+    Returns the lost paths, an empty list when everything the stash
+    had staged is staged again (or when the stash had nothing staged:
+    there was no staged state to lose), and ``None`` when a probe
+    could not answer -- which is *not* the same answer, and a caller
+    that treats it as one drops the only copy of the staged work.
+    """
+    stash_paths = _git_output_lines(
+        main_checkout, ["diff", "--name-only", f"{sha}^1", f"{sha}^2"]
+    )
+    if stash_paths is None:
+        # The probe could not say what the stash had staged. That is
+        # not "it had nothing staged": the difference is the only
+        # copy of the operator's staged work.
+        return None
+    if not stash_paths:
+        return []
+    now_staged = _git_output_lines(main_checkout, ["diff", "--cached", "--name-only"])
+    if now_staged is None:
+        return None
+    staged_now = set(now_staged)
+    return [path for path in stash_paths if path not in staged_now]
+
+
 def _pop_stash_safely(main_checkout: Path, stash_ref: str) -> None:
     """Restore the stash entry this pipeline created, and drop it.
 
@@ -1622,6 +1999,19 @@ def _pop_stash_safely(main_checkout: Path, stash_ref: str) -> None:
     entire merge pipeline just because the user's pre-existing
     work overlapped with the new commit — the commit has already
     landed on ``main`` and is the source of truth going forward.
+
+    The restore carries the **index** state as well as the worktree,
+    because a plain ``git stash apply`` brings staged work back
+    unstaged. That silently changes another session's work: the content
+    survives, the staging does not, and nothing says so.
+
+    When the index-bearing apply is refused and the plain fallback
+    succeeds, the staged state is **asked about** rather than assumed:
+    the fallback may have brought the changes back unstaged, or it may
+    have restored nothing at all. In the second case the staged work is
+    still only in the stash, so the entry is **kept** -- dropping it
+    would leave the operator's staged work with no discoverable copy --
+    and the operator is told how to recover it.
     """
     entry = _find_stash_entry(main_checkout, stash_ref)
     if entry is None:
@@ -1635,13 +2025,86 @@ def _pop_stash_safely(main_checkout: Path, stash_ref: str) -> None:
         return
     sha, _ref = entry
 
-    apply_result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "stash", "apply", sha],
+    # Restore the index state as well as the worktree. A plain
+    # ``git stash apply`` brings the changes back as **unstaged**
+    # modifications, so work another session had staged would come back
+    # with its content intact and its staging gone -- a silent change
+    # to someone else's work that nothing announces. ``--index``
+    # restores both.
+    #
+    # ``--index`` refuses to apply at all when the stash conflicts with
+    # the worktree, so the plain apply is kept as the fallback: it
+    # produces the conflict markers the operator resolves, exactly as
+    # before.
+    #
+    # The refusal does **not** always leave the worktree untouched.
+    # ``git stash apply --index`` can fail *after* it has applied the
+    # tracked changes -- the "could not restore untracked files from
+    # stash" path, which is reachable because the pipeline stashes with
+    # ``--include-untracked`` -- so the fallback may run on a worktree
+    # that is already modified. That is bounded rather than safe: the
+    # fallback either restores the content (and the staged state is
+    # then checked for, below) or fails, in which case the entry stays
+    # in the stack and the operator's work is still there to recover.
+    index_apply = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "stash", "apply", "--index", sha],
         cwd=main_checkout,
         capture_output=True,
         text=True,
         check=False,
     )
+    if index_apply.returncode != 0:
+        apply_result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "stash", "apply", sha],
+            cwd=main_checkout,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if apply_result.returncode == 0:
+            # The fallback restored the worktree. It does not restore
+            # the *staged* state -- a plain apply brings changes back
+            # as unstaged modifications -- so whether the staging
+            # survived is asked rather than assumed, because the two
+            # answers need opposite treatment.
+            #
+            # The answer is not always "the staging was lost". A plain
+            # apply can also succeed having restored nothing: when the
+            # stash's worktree state matches what the merge left
+            # behind, git reports "Already up to date" and exits 0
+            # without changing anything. The operator's staged change
+            # is then still missing -- not restored unstaged, but not
+            # restored at all -- and the entry is the only copy of it.
+            lost = _staged_paths_lost(main_checkout, sha)
+            if lost is None:
+                # "Cannot tell" is not "nothing to lose". The probe
+                # could not say whether the staged state came back, so
+                # the entry stays: it may be the only copy of the
+                # operator's staged work, and nothing has said
+                # otherwise.
+                print(
+                    f"[merge_to_main] warning: the main_checkout's dirty "
+                    f"tree was restored from stash {sha[:12]}, but whether "
+                    "the staged state was restored could not be "
+                    "established. The entry is left in the stack, because "
+                    "it may be the only copy of the staged work.",
+                    file=sys.stderr,
+                )
+                return
+            if lost:
+                print(
+                    f"[merge_to_main] warning: the main_checkout's dirty "
+                    f"tree was restored from stash {sha[:12]}, but the "
+                    f"staged state of {len(lost)} path(s) was NOT "
+                    f"restored: {', '.join(lost)}. The entry is left in "
+                    "the stack, because it is the only copy of that "
+                    f"staged work; recover it with `git stash apply "
+                    f"--index {sha[:12]}` and drop the entry afterwards.",
+                    file=sys.stderr,
+                )
+                return
+    else:
+        apply_result = index_apply
     if apply_result.returncode != 0:
         print(
             f"[merge_to_main] warning: restoring the main_checkout "
@@ -1956,7 +2419,12 @@ def _parse_guard_failures(stdout: str) -> list[str]:
 
 
 def _git_output(repo_root: Path, args: list[str]) -> str | None:
-    """Return a git command's stripped stdout, or ``None`` if it failed."""
+    """Return a git command's stripped stdout, or ``None`` if it failed.
+
+    ``None`` is also the answer for a probe that ran out of time: a
+    wedged git must not hold the merge open, and a probe that cannot
+    answer is a refusal to proceed, not a reason to carry on.
+    """
     try:
         result = subprocess.run(  # nosec B603 — argv-list, no shell
             ["git", *args],
@@ -1964,7 +2432,10 @@ def _git_output(repo_root: Path, args: list[str]) -> str | None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=GIT_PROBE_TIMEOUT,
         )
+    except subprocess.TimeoutExpired:
+        return None
     except OSError:
         return None
     if result.returncode != 0:
@@ -2672,6 +3143,17 @@ def _resolve_local_branch(base: str, worktree_root: Path) -> str:
     ``origin/main`` while landing on local ``main`` would sweep the
     trunk's unpushed commits into the squash.
 
+    A base spelled as a full ref is normalised to the branch it names,
+    because stage 4 checks it out **by name** in the main checkout and
+    ``git checkout refs/heads/main`` leaves a detached HEAD exactly as
+    ``git checkout origin/main`` does -- the squash would land on a
+    floating ref, ``main`` would never move, and stage 5 would push a
+    ``main`` that does not contain the work, while the pipeline
+    reported success. Normalising here rather than in each consumer is
+    what keeps them in agreement: a spelling one consumer accepts and
+    another does not is how a loud failure turns into a silent bad
+    landing.
+
     A base that is already a local branch is returned unchanged, and a
     remote-tracking ref with no local counterpart is returned unchanged
     (there is no local branch to land on).
@@ -2684,6 +3166,10 @@ def _resolve_local_branch(base: str, worktree_root: Path) -> str:
     Returns:
         The local branch to use as the merge base, when one exists.
     """
+    if base.startswith("refs/heads/"):
+        return base[len("refs/heads/") :]
+    if base.startswith("refs/remotes/origin/"):
+        base = f"origin/{base[len('refs/remotes/origin/') :]}"
     if not base.startswith("origin/"):
         return base
     local_name = base[len("origin/") :]
@@ -2817,7 +3303,7 @@ def _run_crackerjack_stage(
     worktree_root: Path,
     base: str,
     no_crackerjack: bool,
-) -> int | None:
+) -> tuple[int | None, str | None]:
     """Stage 3 — quality gate (REQ-013, plus the execution-index gate).
 
     Two checks, in this order:
@@ -2832,19 +3318,28 @@ def _run_crackerjack_stage(
 
     The index check is *not* bypassed by ``--no-crackerjack``: that
     flag is about the code-quality gate, and the index check is a
-    read-only document-drift check that costs one subprocess. A
+    read-only document-drift check that costs one generator subprocess
+    plus up to three read-only git probes. A
     stale tracked document is what this stage exists to prevent.
 
     ``base`` is the merge target, and the index check reads it to
     decide which ref the applicability probe asks about.
 
-    Returns the exit code when the gate failed, or ``None`` when the
-    pipeline may continue.
+    Returns ``(exit_code, reason)`` -- the exit code when the gate
+    failed, or ``None`` when the pipeline may continue, together with
+    the reason it failed.
+
+    **The reason is carried, not only printed.** A caller that cannot
+    see stderr -- the MCP surface -- would otherwise get "exit 2" and
+    nothing else, which is the same answer it gets for every other
+    stage-3 failure. The execution-index failure is the one this stage
+    exists for, and its reason names the remediation, so it is the one
+    most worth carrying to the operator.
     """
     index_failure = check_execution_index_current(worktree_root, base)
     if index_failure is not None:
         print(f"[merge_to_main] {index_failure}", file=sys.stderr)
-        return EXIT_CRACKERJACK_FAILURE
+        return EXIT_CRACKERJACK_FAILURE, index_failure
 
     if no_crackerjack:
         # Explicit operator opt-out (fail-loud bypass per
@@ -2857,7 +3352,7 @@ def _run_crackerjack_stage(
             "the execution-index check still ran",
             file=sys.stderr,
         )
-        return None
+        return None, None
     gate_rc, gate_output = run_crackerjack_gate(worktree_root)
     if gate_rc != 0:
         print(
@@ -2866,8 +3361,24 @@ def _run_crackerjack_stage(
             file=sys.stderr,
         )
         print(gate_output, file=sys.stderr)
-        return EXIT_CRACKERJACK_FAILURE
-    return None
+        return EXIT_CRACKERJACK_FAILURE, _crackerjack_failure_reason(
+            gate_rc, gate_output
+        )
+    return None, None
+
+
+def _crackerjack_failure_reason(gate_rc: int, gate_output: str) -> str:
+    """One line naming why the quality gate failed.
+
+    The gate's own output is printed in full to stderr, where it
+    belongs; what travels to a caller that cannot read stderr is one
+    line that says which check failed and what it said.
+    """
+    reason = f"the crackerjack quality gate failed (exit {gate_rc})"
+    detail = _one_line_reason(gate_output)
+    if detail:
+        reason = f"{reason}: {detail}"
+    return reason
 
 
 def _run_consolidation_stage(
@@ -3011,6 +3522,23 @@ class PipelineOutcome(TypedDict):
     consolidation_held_back: bool
     push_result: str
     cleanup_performed: bool
+    reason: str | None
+    """Why the pipeline stopped, when it stopped with a failure.
+
+    The exit code says *which* stage failed; it cannot say why. A
+    stage-4 refusal in particular is something the operator has to act
+    on — a base that is not a branch, a conflict, a dirty shared
+    checkout — and "exit 3" alone says none of that. The reason is
+    printed on the CLI, and carried here so the MCP surface can report
+    it too.
+
+    Carried for the two stages whose failure is the operator's to act
+    on: stage 3 (the execution-index check, whose reason names the
+    remediation, and the quality gate) and stage 4 (the landing).
+    ``None`` for the stages that deliver their own diagnostics
+    elsewhere — stage 2's verdicts ride the review note, and stages 5
+    and 6 print their own.
+    """
 
 
 def _pipeline_outcome(
@@ -3019,6 +3547,7 @@ def _pipeline_outcome(
     held_back: bool = False,
     push_result: str = "not_reached",
     cleanup_performed: bool = False,
+    reason: str | None = None,
 ) -> PipelineOutcome:
     """Build a :class:`PipelineOutcome` for one pipeline exit."""
     return {
@@ -3026,6 +3555,7 @@ def _pipeline_outcome(
         "consolidation_held_back": held_back,
         "push_result": push_result,
         "cleanup_performed": cleanup_performed,
+        "reason": reason,
     }
 
 
@@ -3086,9 +3616,16 @@ def run_pipeline_detailed(
         return _pipeline_outcome(review_rc)
 
     # Stage 3 — crackerjack gate (REQ-013).
-    crackerjack_rc = _run_crackerjack_stage(worktree_root, base, no_crackerjack)
+    crackerjack_rc, crackerjack_reason = _run_crackerjack_stage(
+        worktree_root, base, no_crackerjack
+    )
     if crackerjack_rc is not None:
-        return _pipeline_outcome(crackerjack_rc)
+        # The reason travels with the outcome, not only to stderr: the
+        # MCP surface cannot read stderr, and "exit 2" on its own says
+        # nothing about which check refused the merge. The
+        # execution-index failure is the one this stage exists for, and
+        # its reason names the remediation.
+        return _pipeline_outcome(crackerjack_rc, reason=crackerjack_reason)
 
     # The authority the surface check judges against: the tip of the
     # protected branch as it stands *before* this pipeline's squash
@@ -3097,10 +3634,18 @@ def run_pipeline_detailed(
     authority = _git_output(worktree_root, ["rev-parse", base])
 
     # Stage 4 — squash-merge (spec §4.5).
-    squash_rc, _squash_stderr = run_squash_merge(worktree_root, base, branch)
+    squash_rc, squash_stderr = run_squash_merge(worktree_root, base, branch)
     if squash_rc != 0:
         # EXIT_REBASE_CONFLICT typically
-        return _pipeline_outcome(squash_rc)
+        #
+        # The reason is printed, not just returned: the stage-4 failure
+        # is the one an operator has to act on (a base that is not a
+        # branch, a conflict, a dirty shared checkout), and the exit
+        # code alone says none of that. Stage 3 carries its reason the
+        # same way.
+        if squash_stderr:
+            print(f"[merge_to_main] {squash_stderr}", file=sys.stderr)
+        return _pipeline_outcome(squash_rc, reason=squash_stderr or None)
 
     # Stage 4.5 — pre-push consolidation gate (per new decision doc).
     # Held back = sticky-failure marker, stage 6 skipped, EXIT_OK.
