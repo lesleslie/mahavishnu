@@ -1301,14 +1301,25 @@ changes the plan and the spec together, as that row requires.
   (`crackerjack/models/semantic_models.py:168`) does define
   `embedding_dimension: int = Field(default=384, ge=128, le=1024)`, and
   `config.embedding_dimension` *is* read — but only to be reported, at
-  `crackerjack/mcp/tools/semantic_tools.py:82` and `:245`. Three further
-  literal 384s sit at `semantic_tools.py:566` and
-  `cli/semantic_handlers.py:39,100`. The fixture's `dimension=1536`
+  `crackerjack/mcp/tools/semantic_tools.py:82` and `:245`. Beyond the field's
+  own default there are **ten** literal 384s in production: the fallback's
+  own `embeddings.py:108,111`, plus `embeddings.py:290`,
+  `services/vector_store.py:488` (the index-size estimate),
+  `mcp/tools/semantic_tools.py:566` and
+  `cli/semantic_handlers.py:39,100,189,211,257` (`:211` is a hard-coded
+  display value). The fixture's `dimension=1536`
   (`tests/unit/services/test_vector_store.py:37`) names a field
   `SemanticConfig` does not have, so Pydantic's default `extra="ignore"`
   drops it; 1536 would fall outside the real field's `le=1024` regardless.
-  Done when the fallback emits `self.config.embedding_dimension` values
-  and a test fails if it does not. Repo: crackerjack; gate
+  Done when the fallback emits vectors of the configured width — the digest
+  supplies 32 hex pairs × 8 = **256** values (`embeddings.py:100-106`), so a
+  width above 256 is zero-padded and a width below it is truncated — and a
+  test fails if it does not. **This row's criterion is the fallback's own
+  width.** The other literal 384s — the index-size estimate and the CLI's
+  display row among them, the two surfaces an operator reads to learn the
+  real width — are owned by
+  `docs/plans/2026-11-19-fleet-standardisation.md` §3.6 (REQ-FLEETSTD-013),
+  which widens every 384 literal to the fleet constant. Repo: crackerjack; gate
   `crackerjack run -v -f` in that repo's worktree.
 
 - [ ] **oneiric — `docs/analysis/EMBEDDING_ADAPTERS.md` documents a knob
@@ -1322,8 +1333,10 @@ changes the plan and the spec together, as that row requires.
   `normalization=VectorNormalization.L2` at `:346` is inert the same way;
   `sentence_transformers` at `:380` is not a registered provider — zero
   hits under `oneiric/oneiric/`. Done when every argument and provider the
-  document names resolves against the code, and a check fails when one
-  does not. Repo: oneiric; gate that repo's own `crackerjack run -v -f`.
+  document names resolves against the code, and a test in that repo asserts
+  it — so a future documented-but-absent knob fails the suite rather than
+  passing silently under `extra="allow"`. Repo: oneiric; gate that repo's
+  own `crackerjack run -v -f`.
 
 - [ ] **mahavishnu — `config/bifrost/config.template.json` outlived the
   gateway it configures.** Nothing listens on 8471 and the launchd job is
@@ -1331,14 +1344,24 @@ changes the plan and the spec together, as that row requires.
   still says "the fallback stays on the Anthropic-native provider" while
   its own `fallbacks` array at `:267-270` also names `openai/gpt-6-luna`.
   The file cannot simply be deleted with the rest of the gateway's
-  configuration: `tests/unit/test_bifrost_provider_prompt_cache.py:54`
-  and `tests/unit/test_bifrost_semantic_cache_config.py:70` read it, and
-  the latter documents a `mahavishnu bifrost` path that re-seeds it into
-  `~/.config/bifrost/config.json`. Done when the route's description
-  matches its own array and the document says what the template is for now
-  that no gateway reads it — or when the file and its readers go
-  together. Repo: mahavishnu; gate `crackerjack run -v -f` in that repo's
-  worktree.
+  configuration: it is a **production input**, not a fixture. Two production
+  modules copy it — `mahavishnu/bifrost/gateway.py:448-449`
+  (`shutil.copy(TEMPLATE_CONFIG, TARGET_CONFIG)`) and
+  `mahavishnu/bifrost/lifecycle.py:292`
+  (`shutil.copy(SOURCE_CONFIG, TARGET_CONFIG)`, the path that re-seeds it
+  into `~/.config/bifrost/config.json`) — and **six** test modules read its
+  content: `test_bifrost_config_template.py:180,805`,
+  `test_bifrost_provider_prompt_cache.py:73`,
+  `test_bifrost_semantic_cache_config.py:98`, `test_bifrost_toggles.py:1215`,
+  `test_doc_claims.py:159` and `test_bifrost_gateway_secrets.py:100`. Three
+  further references only *name* the path and would survive a deletion:
+  `mahavishnu/core/config.py:155,173` (`#:` comments),
+  `test_bifrost_lifecycle.py:425` (asserts `TEMPLATE_CONFIG.name` and
+  `.parent.name`) and `test_phase_f_migration.py:28` (a docstring). Done when
+  the route's description matches its own array and the document says what
+  the template is for now that no gateway reads it — or when the file, both
+  production copiers and all six content readers go together. Repo:
+  mahavishnu; gate `crackerjack run -v -f` in that repo's worktree.
 
 ### 4.34 The two final fixes are committed and verified
 
