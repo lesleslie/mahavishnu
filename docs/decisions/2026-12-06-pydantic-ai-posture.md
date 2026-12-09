@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-06
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-09
 topic: pydantic-ai-adoption
 title: "Pydantic AI posture: Agno stays, Prefect durability waits, and what may be replaced"
 related:
@@ -44,6 +44,10 @@ venv; it exists only in the `clai` uv-tool venv, at 2.79.0.
 
 **What was not done.** Nothing was executed. No smoke test, no test suite, no
 install. Every claim below is a read of source or configuration.
+
+*That describes the record as it was written on 6 December 2026. Rule 3's
+2026-12-09 amendment is the one part of this document that is not a read of
+source: it names the resolver run and the PyPI queries it made.*
 
 **What is already settled and is not reopened here.** Option D routing
 (`SelectModel` behind a Oneiric-owned gateway, Bifrost deleted); the memory
@@ -158,10 +162,79 @@ Two consequences follow, and both are the operator's to act on:
   those checks at the version its own lock resolves.
 
 On 6 December 2026, 2.79.0 is the newest 2.x on PyPI, so `~=2.79` resolves to
-the harness's pin in every repository today. That coincidence ends when
-2.80.0 ships: a repository that takes only the slim package moves on a lock
-refresh, while a repository that takes the harness stays at 2.79.0. That is
+the harness's pin in every repository — where the dependency cooldown admits
+it. That coincidence ends when 2.80.0 ships: a repository that takes only the
+slim package moves on a lock refresh, while a repository that takes the
+harness stays at the version its own harness pins — 2.79.0 for harness
+0.79.0, and 2.80.0 for harness 0.80.0 once that release is adopted. That is
 the drift a minor floor accepts.
+
+**Amended 2026-12-09 — rule 3's revisit trigger fired.** `pydantic-ai-harness`
+0.80.0 was published at 01:14:27Z and pins `pydantic-ai-slim==2.80.0`;
+`pydantic-ai-slim` 2.80.0 was published four seconds later, at 01:14:31Z. The
+harness's pin has moved off the 2.79 line, which is one of the two ways this
+rule's trigger can fire.
+
+*This amendment is not a read of source. It queried PyPI's JSON API for the
+release timestamps and the harness's pins, and it ran the resolver once with
+the operator's floor applied — the clause below says what that run reported,
+and the measurements are attributed to the clause they were taken with.*
+
+**The floor does not change.** `~=2.79` is `>=2.79,<3.0`, so it admits every
+2.x from 2.79.0 up, 2.80.0 included; the rule's purpose — a repository that
+can reach the version the harness pins — is met by the floor as it stands.
+What changed is the version a lock refresh resolves, not the clause that
+permits it.
+
+**The lock is gated by the repository's own dependency cooldown.** `[tool.uv]`
+sets `exclude-newer = "7 days"`, which admits only packages uploaded before
+the cutoff, and the cutoff is now minus seven days. The clause in the tree is
+still `>=2.55.0`, and under that clause the lock resolves 2.77.0 as it always
+has. With the operator's floor applied instead, the resolver reported on
+2026-12-09 that only `pydantic-ai-slim<=2.77.0` is available and that
+`mahavishnu:ai`'s requirement of `>=2.79,<3.dev0` is therefore
+unsatisfiable — uv renders `~=2.79` as `>=2.79,<3.dev0`. The failure is not
+staleness; it is an empty solution space, and no argument about the lock
+being "behind" changes it.
+
+**A resolution is gated by its whole dependency closure, and the closure is
+two packages.** `pydantic-ai-slim` 2.79.0 and 2.80.0 each pin
+`pydantic-graph` to the same version, and the graph is uploaded a few
+seconds after the slim package — 21:58:48Z against 21:58:44Z for 2.79.0, and
+01:14:36Z against 01:14:31Z for 2.80.0. So the cutoff has to reach the
+graph's timestamp, not the slim package's:
+
+| Resolution | Needs | Eligible from | What a lock refresh takes |
+|---|---|---|---|
+| 2.77.0 | slim 2.77.0, graph 2.77.0 | 2026-12-05T00:01:35Z | the version the tree already resolves |
+| 2.78.0 | slim 2.78.0, graph 2.78.0 | 2026-12-09T17:49:47Z | inadmissible under `~=2.79` |
+| 2.79.0 | slim 2.79.0, graph 2.79.0 | 2026-12-11T21:58:48Z | 2.79.0 — the version the **installed** harness (0.79.0) pins |
+| 2.80.0 | slim 2.80.0, graph 2.80.0 | 2026-12-16T01:14:36Z | 2.80.0 — the version the **published** harness (0.80.0) pins |
+
+The moments are exact, and a landing on the wrong side of one still resolves
+2.77.0 and still fails: a refresh on 2026-12-11 before 21:58:48Z takes
+nothing, because the cutoff has not yet reached graph 2.79.0.
+
+The `ai` group's clause and the lock land together: a clause at `~=2.79`
+with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the constraint
+cannot land ahead of the resolution it demands.
+
+**The operator's choice is whether to land before the cooldown opens.**
+`[tool.uv.exclude-newer-package]` is the repo's existing carve-out table,
+with three documented classes — the Bodai ecosystem, CVE fixes, and dev-tool
+pinning. A fourth entry does not fit any of them, so the operator's action
+is to say which class carries it and why. Exempting `pydantic-ai-slim`
+**and `pydantic-graph`** buys the 2.80.0 resolution seven days early;
+exempting only the slim package does not, because a resolution needs its
+whole closure — 2.80.0's graph is still inside the window, so the refresh
+either lands on 2.79.0 while the operator believes they took 2.80.0, or
+leaves the space empty. Two facts bear on the choice. The tool venv is not
+subject to the repository's cooldown, so the fleet's own harness install is
+not waiting on it; and the cooldown's purpose is to give a fresh release a
+week of scrutiny before any repository adopts it, which 2.80.0 has not had.
+Landing on or after 2026-12-11T21:58:48Z instead takes 2.79.0 and needs no
+exemption; landing on or after 2026-12-16T01:14:36Z takes 2.80.0 and needs
+none either.
 
 ### 4. Oneiric adapters as Pax plugins: a candidate with a trigger
 
@@ -386,6 +459,16 @@ to `base.py` and `security.py` (rule 7, item 3), Crackerjack's fixer is
 deleted and its provider table kept (the component plan's Phase 6), and the
 six requirement ids are minted with their phases (rule 8). What is still the
 operator's is the mahavishnu lock move rule 3 implies, and publishing.
+
+The lock move is unchanged in what it requires and blocked in when it can
+happen. The floor is still `~=2.79`, and it still admits the harness's
+current pin (rule 3's amendment, 2026-12-09). The lock is gated by the
+repository's seven-day dependency cooldown: the clause and the resolution
+land together, on or after 2026-12-11T21:58:48Z for 2.79.0 or
+2026-12-16T01:14:36Z for 2.80.0. Landing earlier means exempting
+`pydantic-ai-slim` **and** `pydantic-graph` from the cooldown, because a
+resolution needs its whole closure; exempting the slim package alone does
+not take 2.80.0.
 
 Four independent reviewers checked this record and the plan against the
 trees. Their findings are folded in, including the ones that corrected this
