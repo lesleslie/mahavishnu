@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-06
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-09
 superseded_by:
 blocks_on:
   - docs/decisions/2026-12-06-pydantic-ai-posture.md
@@ -62,18 +62,21 @@ every repository.
   akosha.
 - One fleet floor for `pydantic-ai-slim`: `~=2.79`, chosen by the operator on
   6 December 2026 (decision record rule 3) and written into each repository
-  that takes it. Mahavishnu's `ai` group still declares `>=2.55.0`
-  (`pyproject.toml:359`) and its lock resolves 2.77.0 (`uv.lock:4923-4924`),
-  which is below the floor; changing that clause and moving the lock are the
-  operator's, not a phase's. **The clause and the lock land in the same
-  change** — a clause at `~=2.79` with a lock at 2.77.0 makes `uv lock` and
-  `uv sync` fail — **and, on the default path, neither lands before the
-  repository's own seven-day dependency cooldown admits the resolution**:
-  2.79.0 from 2026-12-11T21:58:48Z, 2.80.0 from 2026-12-16T01:14:36Z. The
-  exception is the decision record's carve-out path — exempting the
-  packages from the cooldown lands 2.80.0 seven days early, and the
-  operator owns that call. Nothing enforces agreement between
-  repositories, which is why the floor is written once and by hand.
+  that takes it. Mahavishnu's `ai` group used to declare `>=2.55.0` with a
+  lock at 2.77.0, below the floor; changing that clause and moving the lock
+  were the operator's, not a phase's, and the operator moved them on
+  2026-12-09. The clause now reads `~=2.79` (`pyproject.toml:392`) and the
+  lock resolves 2.80.0 (`uv.lock:4942-4943`). **The clause and the lock
+  landed in the same change** — a clause at `~=2.79` with a lock at 2.77.0
+  makes `uv lock` and `uv sync` fail — and the lock took 2.80.0 by carving
+  both packages of the resolution's closure out of the repository's
+  seven-day dependency cooldown, seven days before that cooldown would have
+  admitted the release. The decision record names the fastmcp downgrade the
+  `mcp` extra's cap carries — it reaches every install, because uv resolves
+  one version per package for the whole lock — and the `authlib` 1.9.11 that
+  downgrade adds to the production closure, because both are costs the
+  operator took knowingly. Nothing enforces agreement between repositories,
+  which is why the floor is written once and by hand.
 - No Pydantic AI or harness import in any code path reachable from Oneiric's
   public surface (ADR 0001 Rule 2,
   `oneiric/docs/adr/0001-deployability-discipline.md:65-73`).
@@ -123,10 +126,11 @@ The five conditions most likely to bite, each pinned by a task:
    creates a task nobody awaits (`session_buddy/app_monitor.py:363`), so an
    exception inside it is never retrieved. Pinned by Phase 3 task 8.
 5. **Two resolutions of `pydantic-ai-slim`.** Pinned by the global constraint
-   and the decision record's rule 3, which is where the two rules that
-   govern the move live: the clause and the lock land together, and on the
-   default path neither lands before the cooldown admits the resolution —
-   the carve-out is the record's exception, not a third rule.
+   and the decision record's rule 3, which is where the rules that governed
+   the move live: the clause and the lock land together, and the resolution
+   is gated by the repository's own dependency cooldown unless the packages
+   are carved out of it. Mahavishnu's move took the carve-out path on
+   2026-12-09.
 
 ## 1. Outcome
 
@@ -172,11 +176,18 @@ When this plan ships:
 
 | Package | Where | Version |
 |---|---|---|
-| `pydantic-ai-slim` | mahavishnu venv | 2.77.0 |
-| `pydantic-graph` | mahavishnu venv | 2.77.0 |
+| `pydantic-ai-slim` | mahavishnu lock | 2.80.0 |
+| `pydantic-graph` | mahavishnu lock | 2.80.0 |
 | `pydantic_evals` | no fleet repository venv | present only in the `clai` uv-tool venv, at 2.79.0 |
 | `pydantic_ai_harness` | Pax uv-tool venv only | 0.79.0, pins `pydantic-ai-slim==2.79.0` |
 | `agno` | mahavishnu venv | 3.2.1 |
+
+**The lock and the venv are two facts, and here they differ.** The lock
+resolves `pydantic-ai-slim` 2.80.0 and `pydantic-graph` 2.80.0 from the
+2026-12-09 lock move; mahavishnu's checkout venv still holds 2.77.0 and
+fastmcp 4.2.7 until the next `uv sync`. The lock is what ships; the venv is
+what a checkout has installed. Where this table is about the lock, it says
+so — a row that names a venv is an installed measurement.
 
 `pydantic_ai_harness` is not declared in mahavishnu's `pyproject.toml`.
 Session-Buddy, Crackerjack and Akosha import neither `pydantic_ai` nor the
@@ -331,11 +342,13 @@ Verified against the tree on 6 December 2026:
    claim is at `:825`, `:1781` and `:4003`; the `acp` extra is cited at
    `:4047`, `:4483` and `:4726`. No `pydantic-ai-harness` line exists in the
    file; the `ai` group declares
-   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]>=2.55.0` at `:359`.
+   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79` at `:392`.
 2. **The version table is stale.** §4.1 (`:148-157`) says the machine resolves
    2.71.0, which appears 22 times, and that harness 0.77.0 pins 2.77.0. The
-   venv resolves 2.77.0 and harness 0.79.0 pins 2.79.0. `0.77.0` at `:3217` is
-   a Pax version and must not be touched.
+   lock resolves 2.80.0 — mahavishnu's checkout venv holds 2.77.0 until the
+   next `uv sync` — the published harness 0.80.0 pins 2.80.0, and the
+   installed harness tool venv still holds 0.79.0 and 2.79.0. `0.77.0` at
+   `:3217` is a Pax version and must not be touched.
 3. **D14's scope is narrower than the deletion proposed here** (§4.3).
 4. **Phase N's status disagrees with itself.** §6.1's table (`:3178`) lists N
    as waiting on nothing, while §5 (`:3093`) and §6.3 (`:4484`) say it waits
@@ -349,6 +362,16 @@ Verified against the tree on 6 December 2026:
    per-agent scratch notebook is still listed in §6.2 with no carrier.
 7. **§6.2's output-validation row** names `entity_extractor.py` as a call site
    with no carrier; Phase 3 gives the Session-Buddy half one.
+8. **The class-4 carve-out is a ceiling until it is deleted.** The two
+   entries in `[tool.uv.exclude-newer-package]` are stamped
+   `2026-12-16T01:14:36Z`, and while they stand no `pydantic-ai-slim` or
+   `pydantic-graph` release published after that instant is eligible — the
+   two packages stay frozen at 2.80.0, and a fix landing in either stays
+   unreachable exactly as fastmcp's already is. Delete the two entries on
+   or after that date; the plain seven-day cooldown then admits 2.80.0
+   unaided, and every later release is scrutinised for a week again.
+   **Dated: 2026-12-16.** The decision record's rule-3 amendment carries
+   the same date and the reason the stamp is bounded rather than open.
 
 ### 4.8 What is not adoptable
 
@@ -429,14 +452,15 @@ has an answer.
    becomes. In §5 (`:3093`) drop N from the list of phases waiting on a
    decision. In Phase N's body (`:3832-3866`) add a disposition line.
 2. **Versions.** Add a dated "current versions" note at the head of §4.1
-   stating that the venv resolves 2.77.0 and that harness 0.79.0 pins 2.79.0.
+   stating that the lock resolves 2.80.0, that the installed harness 0.79.0
+   pins 2.79.0, and that the published harness 0.80.0 pins 2.80.0.
    Correct only the sentences that state the present. **Do not rewrite the
    historical measurements**, and do not touch `0.77.0` at `:3217`, which is a
    Pax version.
 3. **The six `pyproject.toml:159` references.** Replace each with the verified
    state: line 158 is `"watchfiles>=1.3.0"`, line 159 is the closing bracket,
    no `pydantic-ai-harness` line exists, and the `ai` group declares the slim
-   floor at `:359`. The three that cite `:159` for the `acp` extra should say
+   floor at `:392`. The three that cite `:159` for the `acp` extra should say
    the extra is not declared anywhere.
 4. **D14.** In §6.3's D14 row (`:4495`) and §6.2's row (`:4470`) record that
    the rows are right about the three provider modules, name the three modules
@@ -450,8 +474,8 @@ has an answer.
    add the verified fact that our Prefect engine runs no model, tool or MCP
    call. Do not add a duplicate row for either.
 7. **The routing decision record.** `:180` says the installed slim is 2.68.0;
-   it is 2.77.0. `:54` describes `text-embedding-3-large` at 768 dimensions;
-   the 20 November decision sets 1024.
+   the lock resolves 2.80.0. `:54` describes `text-embedding-3-large` at 768
+   dimensions; the 20 November decision sets 1024.
 8. **The Pax decision's owed edits.** Record the state: no `pax` value in
    `mahavishnu/bodai_hook_bridge.py`, and the scratch notebook still has no
    carrier. Either land them or name an owner.
@@ -606,7 +630,7 @@ that served.
 11. Re-check the API at the resolved version. `ModelFallback`,
     `RetryOnModelErrors`, `UsageLimits(total_tokens_limit=..., cost_limit=...)`,
     `TestModel` and `FunctionModel` were read in the installed 2.77.0 sources;
-    this repository will resolve 2.79.0 or newer. Confirm each import and each
+    this repository now resolves 2.80.0. Confirm each import and each
     signature at the version the lock resolves, before the agent is written,
     and record the result in the exit note.
 
@@ -846,7 +870,7 @@ test reaches, without breaking the provider table the CLI needs.
 | mahavishnu | `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | seven corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-11-27-native-llm-routing-service.md` | two corrections (Phase 1) |
 | mahavishnu | `docs/decisions/2026-12-06-pydantic-ai-posture.md` | `status: active`, set by the operator on 6 December 2026 |
-| mahavishnu | `pyproject.toml:359`, `uv.lock` | `ai` group's `pydantic-ai-slim` clause to `~=2.79`, and the lock moved up (the operator's, not a phase's). **The clause and the lock land in the same change**: a clause at `~=2.79` with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the clause cannot land ahead of the resolution it demands |
+| mahavishnu | `pyproject.toml:392`, `uv.lock` | `ai` group's `pydantic-ai-slim` clause at `~=2.79`, and the lock moved up to 2.80.0 (the operator's, not a phase's; done 2026-12-09). **The clause and the lock landed in the same change**: a clause at `~=2.79` with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the clause cannot land ahead of the resolution it demands |
 | session-buddy | `session_buddy/memory/extraction_model.py` | new: the model and agent seam (Phase 3) |
 | session-buddy | `session_buddy/memory/entity_extractor.py` | typed `Agent`, explicit offline path, no outer catch-all, no `assert`, two log lines (Phases 2, 3, 4) |
 | session-buddy | `session_buddy/settings.py` | `EntityExtractionConfig.mode` (Phase 3) |
@@ -865,7 +889,7 @@ Every command runs from the directory named in its first column.
 | Check | Command | Expected | Evidence |
 |---|---|---|---|
 | Frontmatter schema (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/audit_doc_frontmatter.py` | exit 0 | this plan's and the decision record's frontmatter |
-| Fleet floor (`/Users/les/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` — the other match is a comment; `uv.lock` resolves 2.79.0 once the cooldown admits it, and 2.80.0 from 2026-12-16T01:14:36Z | rule 3; the operator's edit, so it is red until they make it |
+| Fleet floor (`/Users/les/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` at `:392` — the other matches are comments, except `:1168`, which is the live `exclude-newer` value for the same package; `uv.lock` resolves 2.80.0 | rule 3; the operator's edit, made on 2026-12-09 |
 | Plan index in sync (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/regenerate_plan_index.py --check` | exit 0, once this plan is tracked | `docs/plans/PLAN_INDEX.md` |
 | Umbrella corrections (`/Users/les/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches; six today | Phase 1 |
 | Extraction measurement (`/Users/les/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome` | green | Phase 2 |
@@ -879,12 +903,12 @@ Every command runs from the directory named in its first column.
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Mahavishnu's lock stays at 2.77.0 while the floor is `~=2.79`, so the fleet carries two versions | certain until the operator moves it | the clause and the lock move are the operator's; Phase 3 records the version its own lock resolves, and the decision record names the gap and the fastmcp downgrade a refresh carries from 2.78.0 onward |
+| The fleet carries two resolutions of `pydantic-ai-slim` while repositories adopt the floor at different times | certain until every repository has moved | the clause and the lock move are the operator's, per repository; mahavishnu moved on 2026-12-09, and Phase 3 records the version its own lock resolves |
 | A schema failure that used to be silent now reaches a caller | high, by design | Phase 3 task 8 makes both callers handle it; the MCP tool returns an envelope and the app_monitor task gets a done-callback |
 | A fallback storm costs more than the token limit bounds | medium | `UsageLimits` carries `cost_limit` as well as `total_tokens_limit`; note that `request_limit` does not count fallback attempts and `RetryOnModelErrors` gives each model `max_attempts=3` |
 | A hung provider call has no wallclock bound | medium | Phase 3 task 4 keeps `asyncio.wait_for(..., timeout=self.timeout_s)` |
-| The `mcp` extra's cap on fastmcp puts a second gate in front of the carve-out's emergency path for fastmcp | certain while the cap holds, and invisible until it matters | the cap (`fastmcp-slim[client]<4.2.6`, from pydantic-ai-slim 2.78.0) excludes the fastmcp releases at or above 4.2.6 — the ones the carve-out exists to admit — while the carve-out waives the cooldown unconditionally and is live, so the cap is the obstacle, not the window; nothing binds while the tree is on 2.77.0, whose extra allowed `<5`. A fastmcp fix is remedied by moving pydantic-ai-slim, by dropping the `mcp` extra, or by this repository's own `[tool.uv] override-dependencies`, which this repository already uses to hold `websockets>=17.1,<18.0` against prefect's cap — the specifiers must be written out, because an override stands in place of the declared requirement: `fastmcp>=4.2.6,<5` and `fastmcp-slim[client,server]>=4.2.6,<5`, both ceilings kept and the `server` extra too, because `fastmcp` 4.2.7 requires `fastmcp-slim[client,server]==4.2.7` exactly; the decision record names the coupling |
-| A minor floor drifts when 2.80.0 ships: a slim-only repository moves on a lock refresh, a harness repository stays at the version its own harness pins | certain, by the choice of a minor floor | none; this is what `~=2.79` accepts. On 6 December 2026, 2.79.0 was the newest 2.x, but the dependency cooldown still excluded it — it was not admissible until 2026-12-11T21:58:48Z — so no repository resolved the harness's pin then either; on 9 December 2026 the harness published 0.80.0 (pinning 2.80.0) and 2.80.0 followed it. The cooldown still governs when a lock may take either: 2.79.0 is admissible from 2026-12-11T21:58:48Z and 2.80.0 from 2026-12-16T01:14:36Z, and until then the floor is unsatisfiable rather than stale |
+| The `mcp` extra's cap on fastmcp puts a second gate in front of the carve-out's emergency path for fastmcp | certain while the cap holds, and invisible until it matters | the cap (`fastmcp-slim[client]<4.2.6`, from pydantic-ai-slim 2.78.0) excludes the fastmcp releases at or above 4.2.6 — the ones the carve-out exists to admit — and the cap is what binds now: the lock holds fastmcp 4.2.5, published outside the window, so the fastmcp carve-out is inert and the cap, not the window, is the obstacle. uv resolves one version per package for the whole lock, so the cap decides the version every install takes — including `uv sync --no-dev`, which is what the MCP server runs on — and the lock gains `authlib` 1.9.11 in the process. A fastmcp fix is remedied by moving pydantic-ai-slim, or by this repository's own `[tool.uv] override-dependencies` (dropping the `mcp` extra is a third way, but it is a code change: the adapter imports `pydantic_ai.mcp.MCPToolset`), which this repository already uses to hold `websockets>=17.1,<18.0` against prefect's cap — the specifiers must be written out, because an override stands in place of the declared requirement: `fastmcp>=4.2.6,<5` and `fastmcp-slim[client,server]>=4.2.6,<5`, both ceilings kept and the `server` extra too, because `fastmcp` 4.2.5 requires `fastmcp-slim[client,server]==4.2.5` exactly; the decision record names the coupling |
+| A minor floor drifts when a new 2.x ships: a slim-only repository moves on a lock refresh, a harness repository stays at the version its own harness pins | certain, by the choice of a minor floor | none; this is what `~=2.79` accepts. On 6 December 2026, 2.79.0 was the newest 2.x, but the dependency cooldown still excluded it — it was not admissible until 2026-12-11T21:58:48Z — so no repository resolved the harness's pin then either; on 9 December 2026 the harness published 0.80.0 (pinning 2.80.0) and 2.80.0 followed it. The cooldown still governs when a lock may take either: 2.79.0 is admissible from 2026-12-11T21:58:48Z and 2.80.0 from 2026-12-16T01:14:36Z. Mahavishnu took 2.80.0 on 2026-12-09 under the operator's authorisation, carved out of the cooldown; without that carve-out the floor would have been unsatisfiable until 2026-12-16T01:14:36Z rather than stale |
 | Oneiric work collides with the routing plan's Session-Buddy step or with another session's Fleet Standardisation work | medium | Phase 5 names the files it touches and the collisions it does not; check before starting |
 | Deleting the legacy provider layer removes a re-entry point if Oneiric's transport stops sufficing | low | D14's option (b) argument is recorded; the operator confirmed the deletion on 6 December 2026 |
 | Deleting Crackerjack's whole `adapters/ai/` package breaks `--select-provider` | high if the phase is read carelessly | Phase 6 keeps the provider table and its second guard imports the handler |

@@ -1,0 +1,278 @@
+"""Guards that the lock carries the floor the decision record ratified.
+
+Rule 3 of `docs/decisions/2026-12-06-pydantic-ai-posture.md` sets the
+fleet's `pydantic-ai-slim` floor at `~=2.79`, and the 2026-12-09 lock move
+made the lock resolve 2.80.0. Nothing in the tree enforced either. The
+clause is hand-written, `uv lock --check` proves the lock matches the
+clause rather than that the clause is the floor, and
+`tests/unit/test_fastmcp_version.py` asserts a lower bound on fastmcp --
+`>= 3.4` -- which 4.2.7 and 4.2.5 both satisfy, so it cannot see the
+downgrade that the `mcp` extra's cap forced on the MAIN dependency.
+
+These guards read the declared clause and the resolved lock, so the floor
+and the shipped closure are observable rather than assumed.
+
+They deliberately do not pin fastmcp's exact version. A lower bound is
+the house style in ``test_fastmcp_version.py``, so that a routine upgrade
+does not break the suite; an exact pin here would turn every
+``uv lock --upgrade`` into a test failure. What these pin is the
+relationship the lock move rests on: the clause is the floor, the lock
+delivers it for the whole closure, the resolved fastmcp satisfies the
+main declaration, the fastmcp and fastmcp-slim pair resolves together,
+and the class-4 carve-out reads the same in both files.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+import re
+import tomllib
+from typing import cast
+
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
+UV_LOCK_PATH = REPO_ROOT / "uv.lock"
+
+#: The name (and optional extras) of a PEP 508 requirement, so the version
+#: specifier can be read off the end of it.
+_REQUIREMENT_NAME = re.compile(r"^[A-Za-z0-9._-]+(\[[^\]]*\])?")
+
+#: Rule 3's floor, as the decision record states it: a minor floor, so
+#: 2.79.0 is admissible and 3.0 is not.
+FLOOR_ADMITS = "2.79.0"
+FLOOR_EXCLUDES = "3.0.0"
+
+#: The release before the floor, which a minor floor must exclude. A clause
+#: of `>=2.55` admits 2.79.0 and excludes 3.0 too, so admitting the floor
+#: and excluding 3.0 are not enough on their own.
+FLOOR_EXCLUDES_PREDECESSOR = "2.78.0"
+
+#: The release that fixes both advisories the fastmcp carve-out names --
+#: GHSA-7xgj-8392-5q4r and GHSA-vqqp-x5qm-5qp4. The declared pin admits
+#: 4.1.0 and 4.1.1, which carry them, so the pin alone is not a floor
+#: that can see a downgrade.
+ADVISORY_FLOOR = "4.1.2"
+
+#: The two packages of the resolution's closure that the class-4 carve-out
+#: names. A resolution is gated by its whole closure, so both are exempt.
+CARVEOUT_PACKAGES = ("pydantic-ai-slim", "pydantic-graph")
+
+#: The stamp this repo's carve-out table uses to mean "no limit". Class 4
+#: exists for one adoption, so it must not carry it.
+UNBOUNDED_STAMP = "2099-12-31T23:59:59Z"
+
+
+def _pyproject() -> dict[str, object]:
+    """Return the parsed pyproject.toml."""
+    return tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+
+
+def _uv_lock() -> dict[str, object]:
+    """Return the parsed uv.lock."""
+    return tomllib.loads(UV_LOCK_PATH.read_text(encoding="utf-8"))
+
+
+def _specifier(requirement: str) -> str:
+    """Return the version specifier of a PEP 508 requirement.
+
+    ``pydantic-ai-slim[mcp,openai]~=2.79`` yields ``~=2.79``, and
+    ``fastmcp>=4.1.0,<5`` yields ``>=4.1.0,<5``.
+    """
+    return _REQUIREMENT_NAME.sub("", requirement, count=1).strip()
+
+
+def _declared_ai_clause() -> str:
+    """Return the `ai` group's declared specifier for pydantic-ai-slim."""
+    groups = cast("dict[str, list[str]]", _pyproject()["dependency-groups"])
+    for requirement in groups.get("ai", []):
+        if requirement.startswith("pydantic-ai-slim"):
+            return _specifier(requirement)
+    pytest.fail("No pydantic-ai-slim requirement in the `ai` dependency group")
+
+
+def _declared_pin(package: str) -> str:
+    """Return the declared specifier for a main project dependency."""
+    project = cast("dict[str, object]", _pyproject()["project"])
+    for requirement in cast("list[str]", project["dependencies"]):
+        if requirement.startswith(package):
+            return _specifier(requirement)
+    pytest.fail(f"No {package} requirement in [project].dependencies")
+
+
+def _locked_version(package: str) -> str:
+    """Return the version uv.lock resolved for a package."""
+    entries = cast("list[dict[str, object]]", _uv_lock()["package"])
+    for entry in entries:
+        if entry["name"] == package:
+            return cast("str", entry["version"])
+    pytest.fail(f"No {package} entry in uv.lock")
+
+
+def _carveout_tables() -> tuple[dict[str, str], dict[str, str]]:
+    """Return the carve-out tables from pyproject.toml and from uv.lock."""
+    tool = cast("dict[str, object]", _pyproject()["tool"])
+    uv = cast("dict[str, object]", tool["uv"])
+    options = cast("dict[str, object]", _uv_lock()["options"])
+    declared = cast("dict[str, str]", uv["exclude-newer-package"])
+    locked = cast("dict[str, str]", options["exclude-newer-package"])
+    return declared, locked
+
+
+def _parse_stamp(stamp: str) -> datetime:
+    """Return the instant an ``exclude-newer`` stamp names."""
+    return datetime.fromisoformat(stamp)
+
+
+class TestTheFloorIsEnforced:
+    """The ratified floor must be in the clause, and the lock must deliver it."""
+
+    def test_the_clause_is_the_ratified_floor(self) -> None:
+        """The `ai` group must declare a minor floor at 2.79.
+
+        Rule 3 chose `~=2.79` over `>=2.79`: the floor must admit the
+        version the harness pins and must exclude 3.0, which the harness
+        cannot use.
+        """
+        clause = _declared_ai_clause()
+        specifier = SpecifierSet(clause)
+        assert specifier.contains(FLOOR_ADMITS), (
+            f"the `ai` group's clause '{clause}' does not admit "
+            f"{FLOOR_ADMITS}; rule 3's floor requires it to"
+        )
+        assert not specifier.contains(FLOOR_EXCLUDES), (
+            f"the `ai` group's clause '{clause}' admits {FLOOR_EXCLUDES}; "
+            "rule 3's floor is a minor floor and must not"
+        )
+        assert not specifier.contains(FLOOR_EXCLUDES_PREDECESSOR), (
+            f"the `ai` group's clause '{clause}' admits "
+            f"{FLOOR_EXCLUDES_PREDECESSOR}; rule 3's floor is a minor floor "
+            "at 2.79, so it must exclude the release before it"
+        )
+
+    def test_the_lock_delivers_the_floor(self) -> None:
+        """The locked pydantic-ai-slim must satisfy the declared clause."""
+        clause = _declared_ai_clause()
+        resolved = Version(_locked_version("pydantic-ai-slim"))
+        assert SpecifierSet(clause).contains(resolved, prereleases=True), (
+            f"uv.lock resolves pydantic-ai-slim {resolved}, which the `ai` "
+            f"group's clause '{clause}' does not admit"
+        )
+
+    def test_the_closure_delivers_the_floor_too(self) -> None:
+        """The graph the slim package pins exactly must deliver it as well.
+
+        A resolution is gated by its whole closure: pydantic-ai-slim pins
+        pydantic-graph to the same version, so the graph carries the floor
+        for both.
+        """
+        clause = _declared_ai_clause()
+        resolved = Version(_locked_version("pydantic-graph"))
+        assert SpecifierSet(clause).contains(resolved, prereleases=True), (
+            f"uv.lock resolves pydantic-graph {resolved}, which the `ai` "
+            f"group's clause '{clause}' does not admit"
+        )
+
+
+class TestTheShippedClosureIsConsistent:
+    """The production closure the lock moves must satisfy its declaration."""
+
+    def test_the_locked_fastmcp_satisfies_its_declared_pin(self) -> None:
+        """The locked fastmcp must satisfy the main dependency's pin.
+
+        `fastmcp` is a main dependency, so the version the lock resolves is
+        the version the shipped MCP server runs on.
+        """
+        pin = _declared_pin("fastmcp")
+        resolved = Version(_locked_version("fastmcp"))
+        assert SpecifierSet(pin).contains(resolved, prereleases=True), (
+            f"uv.lock resolves fastmcp {resolved}, which the declared pin "
+            f"'{pin}' does not admit"
+        )
+
+    def test_the_locked_fastmcp_clears_the_advisory_floor(self) -> None:
+        """The resolved fastmcp must be at or above the advisory fix.
+
+        The declared pin (`fastmcp>=4.1.0,<5`) admits 4.1.0 and 4.1.1, and
+        both of those carry GHSA-7xgj-8392-5q4r and GHSA-vqqp-x5qm-5qp4.
+        The advisories are fixed in 4.1.2, which is the floor the sibling
+        repository uses for the same two. Without this assertion a lock at
+        fastmcp 4.1.0 would pass every other guard in this file -- and the
+        change that moves fastmcp in the shipped closure is this one.
+        """
+        resolved = Version(_locked_version("fastmcp"))
+        assert resolved >= Version(ADVISORY_FLOOR), (
+            f"uv.lock resolves fastmcp {resolved}; both advisories the "
+            f"fastmcp carve-out names are fixed in {ADVISORY_FLOOR}"
+        )
+
+    def test_the_fastmcp_pair_resolves_together(self) -> None:
+        """fastmcp and fastmcp-slim must resolve to the same version.
+
+        fastmcp pins its slim package exactly, so the pair moves as one.
+        The decision record's override specifiers exist to keep that
+        relationship while lifting the version, and this is the assertion
+        that keeps it observable.
+        """
+        fastmcp = _locked_version("fastmcp")
+        slim = _locked_version("fastmcp-slim")
+        assert fastmcp == slim, (
+            f"uv.lock resolves fastmcp {fastmcp} and fastmcp-slim {slim}; "
+            "fastmcp pins its slim package exactly, so the pair must agree"
+        )
+
+
+class TestTheClass4Carveout:
+    """The class-4 carve-out is bounded, and both files must say so."""
+
+    def test_the_carveout_is_bounded_and_reads_the_same_in_both_files(self) -> None:
+        """While the class-4 entries stand they must be bounded and identical.
+
+        `exclude-newer-package` is a ceiling, not a window: an unbounded
+        stamp would make every future release of these two packages
+        admissible the day it is published, with no scrutiny at all.
+        Once the entries are deleted -- the obligation the decision record
+        dates 2026-12-16 -- the carve-out is gone and this passes.
+        """
+        declared, locked = _carveout_tables()
+        for package in CARVEOUT_PACKAGES:
+            if package not in declared:
+                assert package not in locked, (
+                    f"{package} is carved out in uv.lock but not in "
+                    "pyproject.toml; the two must agree"
+                )
+                continue
+            assert declared[package] == locked[package], (
+                f"{package} is carved out at {declared[package]} in "
+                f"pyproject.toml and {locked[package]} in uv.lock"
+            )
+            assert declared[package] != UNBOUNDED_STAMP, (
+                f"{package}'s carve-out is stamped {UNBOUNDED_STAMP}, which "
+                "means no limit; class 4 exists for one adoption and must "
+                "stay bounded"
+            )
+
+    def test_an_expired_carveout_has_been_deleted(self) -> None:
+        """A carve-out whose stamp has passed must be gone.
+
+        `exclude-newer-package` is a ceiling, so once its stamp is in the
+        past the entry freezes the package at whatever it resolved to.
+        The decision record dates the class-4 deletion 2026-12-16; this
+        is what makes that date an obligation rather than a note.
+        """
+        declared, _ = _carveout_tables()
+        now = datetime.now(UTC)
+        for package in CARVEOUT_PACKAGES:
+            stamp = declared.get(package)
+            if stamp is None:
+                continue
+            assert _parse_stamp(stamp) > now, (
+                f"{package}'s carve-out expired at {stamp}; delete the entry "
+                "-- the plain seven-day cooldown now admits the release "
+                "unaided, and while the entry stands the package is frozen "
+                "at the version it resolved to"
+            )

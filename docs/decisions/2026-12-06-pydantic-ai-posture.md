@@ -33,8 +33,8 @@ This record answers all three as decisions. The implementation work the
 answers authorise is carried by
 `docs/plans/2026-12-06-pydantic-ai-component-adoption.md`.
 
-**What was read.** The installed sources, not blog posts: `pydantic-ai-slim`
-2.77.0 in mahavishnu's venv (`pydantic_ai_slim-2.77.0.dist-info`,
+**What was read.** The installed sources, not blog posts: on 6 December 2026,
+`pydantic-ai-slim` 2.77.0 in mahavishnu's venv (`pydantic_ai_slim-2.77.0.dist-info`,
 `pydantic_graph-2.77.0.dist-info`), and `pydantic-ai-pax` 0.79.0 with
 `pydantic-ai-harness` 0.79.0 in the Pax uv-tool venv. Then a file and line
 read of mahavishnu, mcp-common, oneiric, akosha, session-buddy and crackerjack.
@@ -118,7 +118,7 @@ tasks, so a retried flow run reuses completed task results instead of calling
 the model again. Each kind of task takes a `TaskConfig` with retries, retry
 delays and a timeout. Outside a flow it is transparent. Importing it needs the
 `prefect` extra on `pydantic-ai-slim`, which mahavishnu's `ai` group does not
-declare (`pyproject.toml:359`); mahavishnu depends on prefect directly, so it
+declare (`pyproject.toml:392`); mahavishnu depends on prefect directly, so it
 resolves there, but a repository that does not would have to add the extra.
 
 What it is not: it creates no deployment, no schedule, no work pool, no
@@ -136,10 +136,12 @@ among the durable engines and already records the gotcha that
 
 ### 3. The Harness pin is a gate, and the floor is `~=2.79`
 
-`pydantic-ai-harness` 0.79.0 pins `pydantic-ai-slim==2.79.0` exactly. The
-fleet resolves 2.77.0, and `pyproject.toml:359` declares only a floor,
-`pydantic-ai-slim[mcp,openai,anthropic,google,groq]>=2.55.0`. Nothing
-harness-backed starts before a repository can reach 2.79.0.
+`pydantic-ai-harness` 0.79.0 pins `pydantic-ai-slim==2.79.0` exactly, and
+the published harness 0.80.0 pins `==2.80.0`. Mahavishnu declares the floor
+`pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79`
+(`pyproject.toml:392`) and its lock resolves 2.80.0 (`uv.lock:4942-4943`) —
+the published harness's pin. Nothing harness-backed waits on the floor: a
+repository on the clause can reach the version its own harness pins.
 
 Adding Pydantic AI to a second repository would let that repository resolve
 its own version. The house rule for stable dependencies is a compatible
@@ -152,10 +154,10 @@ from 2.79.0 up is allowed and 3.0 is not.
 
 Two consequences follow, and both are the operator's to act on:
 
-- **Mahavishnu's lock is below the floor.** `uv.lock` resolves
-  `pydantic-ai-slim` 2.77.0 (`uv.lock:4923-4924`), so the `ai` group's clause
-  has to become `~=2.79` and the lock has to move up. A pin change and a lock
-  move are the operator's, not a phase's.
+- **Mahavishnu's lock moved up to the floor on 2026-12-09.** `uv.lock`
+  resolves `pydantic-ai-slim` 2.80.0 (`uv.lock:4942-4943`) and the `ai`
+  group's clause reads `~=2.79` (`pyproject.toml:392`). A pin change and a
+  lock move are the operator's, not a phase's.
 - **The API checks were made at 2.77.0.** `ModelFallback`,
   `RetryOnModelErrors`, `UsageLimits`, `TestModel` and `FunctionModel` were
   read in the installed 2.77.0 sources. The component plan's Phase 3 repeats
@@ -188,20 +190,20 @@ permits it.
 
 **The lock is gated by the repository's own dependency cooldown.** `[tool.uv]`
 sets `exclude-newer = "7 days"`, which admits only packages uploaded before
-the cutoff, and the cutoff is now minus seven days. The clause in the tree is
-still `>=2.55.0`, and under that clause the lock resolves 2.77.0 — though
-that is not a fixed answer either: the table's moments say when each
-version becomes admissible, and a refresh after one of them takes that
-version. With the operator's floor applied instead, the resolver reported on
-2026-12-09 that `mahavishnu:ai`'s requirement of `>=2.79,<3.dev0` is
-unsatisfiable — uv renders `~=2.79` as `>=2.79,<3.dev0`. The failure is not
-staleness; it is an empty solution space, and no argument about the lock
-being "behind" changes it. The enumeration of what *is* available is the part
-of that output that expires — it moves as the window moves — so the fact to
-carry is the conclusion: `>=2.79` cannot be satisfied until the cutoff
-reaches 2.79.0, and every release is admissible seven days after its
-upload — unless it is carved out of the cooldown, which is the whole
-point of the carve-out table and the only way to land early.
+the cutoff, and the cutoff is now minus seven days. A version becomes
+admissible once the cutoff reaches its upload, and the cutoff moves — so a
+resolution is not a fixed answer: the table's moments say when each version
+becomes admissible, and a refresh after one of them takes that version. With
+the operator's floor applied, the resolver reported on 2026-12-09 that
+`mahavishnu:ai`'s requirement of `>=2.79,<3.dev0` is unsatisfiable — uv
+renders `~=2.79` as `>=2.79,<3.dev0`. The failure is not staleness; it is
+an empty solution space, and no argument about the lock being "behind"
+changes it. The enumeration of what *is* available is the part of that
+output that expires — it moves as the window moves — so the fact to carry
+is the conclusion: the floor cannot be satisfied until the cutoff reaches
+a version it admits, and every release is admissible seven days after its
+upload — unless it is carved out of the cooldown, which is the whole point
+of the carve-out table and the only way to land early.
 
 **A resolution is gated by its whole dependency closure, and for the extras
 this repository requests the closure is two packages.** `pydantic-ai-slim`
@@ -215,8 +217,8 @@ the closure **plus the cooldown's seven days**:
 
 | Resolution | Needs | Eligible from | What a lock refresh takes |
 |---|---|---|---|
-| 2.77.0 | slim 2.77.0, graph 2.77.0 | 2026-12-05T00:01:35Z | the version the tree already resolves |
-| 2.78.0 | slim 2.78.0, graph 2.78.0 | 2026-12-09T17:49:47Z | inadmissible under `~=2.79`; admissible under the tree's current `>=2.55.0`, and the refresh that takes it also takes fastmcp to 4.2.5 |
+| 2.77.0 | slim 2.77.0, graph 2.77.0 | 2026-12-05T00:01:35Z | the version the tree resolved before the lock move |
+| 2.78.0 | slim 2.78.0, graph 2.78.0 | 2026-12-09T17:49:47Z | inadmissible under the floor the tree now carries, `~=2.79`; the refresh that would take it also takes fastmcp to 4.2.5 |
 | 2.79.0 | slim 2.79.0, graph 2.79.0 | 2026-12-11T21:58:48Z | 2.79.0 — the version the **installed** harness (0.79.0) pins |
 | 2.80.0 | slim 2.80.0, graph 2.80.0 | 2026-12-16T01:14:36Z | 2.80.0 — the version the **published** harness (0.80.0) pins |
 
@@ -228,13 +230,41 @@ admits nothing, and the resolver says so.
 
 **A second gate moves fastmcp, and the floor is not its cause.** From 2.78.0
 onward `pydantic-ai-slim`'s `mcp` extra caps `fastmcp-slim[client]` at
-`<4.2.6`, where 2.77.0 allowed `<5`. The lock holds 4.2.7, so a refresh
-takes fastmcp and fastmcp-slim back to 4.2.5 — and 2.78.0 becomes
-admissible before the floor is (the table's moments say when), so a plain
-refresh under the tree's current `>=2.55.0` clause carries the same
-downgrade. The floor does not cause it; it makes it unavoidable.
+`<4.2.6`, where 2.77.0 allowed `<5`. The lock now holds fastmcp and
+fastmcp-slim 4.2.5 (`uv.lock:1564-1565` and `uv.lock:1576-1577`), and it
+holds them because the cap excludes every release at or above 4.2.6. The
+floor does not cause the downgrade; it makes it unavoidable, and the lock
+records it.
 
-That is below the newest release the two carve-out entries exist to admit,
+**The cap is a compat pin, and it is about a leak.** It is not a publish
+lag: fastmcp-slim 4.2.6 was published on 2026-11-25, eight days before
+pydantic-ai-slim 2.78.0 (2026-12-02), and the cap is still there in
+2.80.0, so upstream excludes 4.2.6 and later deliberately. Upstream says
+why, in the comment on the cap itself: from 4.2.6 a `Client`'s sampling,
+elicitation and roots callbacks hold the client, so a kept-alive stdio
+connection keeps its transport alive and the server never stops once the
+toolset is dropped (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717;
+the cap's PR is #15177 and lifting it is tracked in #15175). An
+`MCPToolset` with a sampling model, a sampling handler, an elicitation
+handler or roots over stdio therefore leaks its server process and its
+connection task, and 4.2.7 still has it.
+
+The leak's trigger is not armed in this repository as it stands. The
+adapter builds its toolsets over stdio with no sampling model, sampling
+handler, elicitation handler or roots
+(`mahavishnu/adapters/ai/pydantic_ai_adapter.py:922`), and it holds them
+in a dict (`:930`) that no teardown path drops today. It is one
+configuration change away, though, which is why the remedy below is not
+free.
+
+**The downgrade is not confined to the optional group.** uv resolves one
+version per package for the whole lock, so the `ai` group's cap decides the
+version of `fastmcp` that every install takes — including
+`uv sync --no-dev`, which is what the MCP server runs on. `fastmcp` is a
+main dependency (`pyproject.toml:83`), so the production stack moves with
+it. That is also why the lock gains a package (below).
+
+4.2.5 is below the newest release the two carve-out entries exist to admit,
 and it makes those entries inert for the resolution: the constraint, not the
 cooldown, is what binds. It is not a reintroduction of the advisories those
 entries name — `GHSA-7xgj-8392-5q4r` and `GHSA-vqqp-x5qm-5qp4` are both
@@ -245,49 +275,90 @@ repository's own floor (`fastmcp>=4.1.0,<5`).
 the emergency path.** Those two entries exist for one reason: a fix that
 lands inside the cooldown window must be adoptable immediately, or
 `uv lock --upgrade` keeps the vulnerable version instead of erroring. They
-waive the window for fastmcp unconditionally, and that waiver is live —
-the lock holds fastmcp 4.2.7, uploaded inside the window. So the cooldown
-is not the obstacle for fastmcp, and the emergency path is not off by it.
-While the `<4.2.6` cap holds, what stands in the way is the cap, which
-excludes the fastmcp releases at or above 4.2.6 — the ones those entries
-exist to admit. (Nothing binds today: the tree is on 2.77.0, whose extra
-allowed `<5`.)
+waive the window for fastmcp unconditionally — and that waiver is inert
+here, because the lock holds fastmcp 4.2.5, which was published outside the
+window, so nothing is being held inside it. What stands in the way of the
+emergency path is the cap: `fastmcp-slim[client]<4.2.6` excludes every
+fastmcp release at or above 4.2.6 — the ones those entries exist to admit.
 
 A future fastmcp advisory is therefore remedied by moving
-`pydantic-ai-slim` (or by dropping the `mcp` extra) — or, when no
-pydantic-ai-slim release lifts the cap, by this repository's own
-`[tool.uv] override-dependencies`, which this repository already uses to
-hold `websockets>=17.1,<18.0` against prefect's cap. The specifiers have
-to be written out, because an override stands in place of the declared
-requirement: `fastmcp>=4.2.6,<5` and `fastmcp-slim[client,server]>=4.2.6,<5`
-— both ceilings kept, and the `server` extra too, because `fastmcp` 4.2.7
-requires `fastmcp-slim[client,server]==4.2.7` exactly, and that pin is
-what carries the extras the current lock declares for neither the
-repository nor pydantic-ai-slim. Overriding `fastmcp-slim` alone already
-relaxes `fastmcp`'s exact pin; overriding `fastmcp` as well is what keeps
-the pair on one release.
+`pydantic-ai-slim` — the remedy that does not trade one hazard for
+another. (Dropping the `mcp` extra is a code change rather than a free
+exit: `mahavishnu/adapters/ai/pydantic_ai_adapter.py:915` imports
+`pydantic_ai.mcp.MCPToolset`.) This repository's own
+`[tool.uv] override-dependencies`, which it already uses to hold
+`websockets>=17.1,<18.0` against prefect's cap, is the last resort, and
+it is not free: `fastmcp>=4.2.6,<5` with
+`fastmcp-slim[client,server]>=4.2.6,<5` reinstates exactly the kept-alive
+stdio leak the cap exists to prevent, in exchange for the advisory. Both
+ceilings have to be kept and the `server` extra too, because `fastmcp`
+pins `fastmcp-slim[client,server]` at its own version exactly; overwriting
+`fastmcp-slim` alone relaxes `fastmcp`'s exact pin, and newest-preference
+then lands the pair on the same release, while the `fastmcp` override is
+what keeps `fastmcp` itself from landing below 4.2.6. Taking it means
+accepting a server-process leak in exchange for a patched advisory, and
+that is the operator's call, not a default.
 
 The floor and the cap are coupled, and the coupling is invisible until a
 fix is needed.
 
-**What 4.2.5 gives up, checked against the packages.** `http_app`'s
-`max_request_body_size` — the request-body bound — is in 4.2.7 and absent
-from 4.2.5; this repository's `http_app` wrapper
+**What 4.2.5 gives up, and what it adds, checked against the packages.**
+`http_app`'s `max_request_body_size` — the request-body bound — is in 4.2.7
+and absent from 4.2.5; this repository's `http_app` wrapper
 (`mahavishnu/mcp/bootstrap.py`) forwards every argument, so a bound it
 passed would have nowhere to go. 4.2.5's response limiting byte-slices the
 text minus a fixed 50-byte overhead instead of measuring the serialized
 result, so a truncated response can exceed `max_size` where 4.2.7 does not.
 The `network.transport` and `network.protocol.*` span attributes are in
 4.2.5 already and are not lost. No call in this repository passes the
-parameter today, so nothing in the tree breaks under 4.2.5 — but the bound
-is gone, nothing in fastmcp replaces it, and a server that wanted one could
-not have it.
+parameter, so the tree does not break under 4.2.5 — but fastmcp's knob is
+gone, and nothing in fastmcp replaces it. The MCP SDK still enforces a
+bound of its own: `DEFAULT_MAX_REQUEST_BODY_SIZE` is 4 MiB
+(`mcp/server/transport_security.py:15`), and that is what a request body is
+measured against now. A server that wanted a different one could not set
+it.
 
-The `ai` group's clause and the lock land together: a clause at `~=2.79`
+**What the comparison was, and what it was not.** It was a source-level
+read of the two packages against the APIs this repository uses, plus a
+symbol-existence check — not a behavioural test of the two releases
+against each other. The two releases differ across 58 modules, including
+`server/http.py` and `server/middleware/response_limiting.py` (the two
+named above) and seven modules under `server/auth/`, where 4.2.7 changes
+OAuth response-parameter de-duplication (RFC 6749 §3.1) and drops
+`authlib` from the OAuth proxy. That surface is inert here: nothing in
+mahavishnu or mcp-common imports `fastmcp.server.auth`, and the module
+mcp-common does import — `fastmcp.server.dependencies` — is identical in
+both releases, as are `server/context.py` and
+`server/middleware/__init__.py`. `server/middleware.py` does differ, but
+every symbol this repository imports from it exists in 4.2.5. The claim
+being made is that this repository's use of fastmcp is intact under 4.2.5,
+not that the two releases are equivalent.
+
+**4.2.5 also adds a package, and that one reaches the shipped server.**
+`fastmcp-slim` 4.2.5's `client` and `server` extras pull `authlib` 1.9.11
+(`uv.lock:569-570`), which 4.2.7 did not. The chain is the `mcp` extra's:
+`pydantic-ai-slim[mcp]` requires `fastmcp-slim[client]`, and fastmcp-slim
+4.2.5's `client` extra requires `authlib>=1.9.5`. Upstream's own release
+note for 4.2.6 says why it is no longer there — authlib is no longer
+installed with fastmcp, because the client and server no longer use it, so
+code that imports authlib directly must declare it as its own dependency.
+Downgrading to 4.2.5 brings the declaration back. `authlib` is the only
+package the lock gains — `cryptography` and `joserfc`, authlib's own
+dependencies, were already in it — and it lands in the production closure
+rather than in the optional group's, because `fastmcp` is a main dependency
+(`pyproject.toml:83`) and uv resolves one version per package for the whole
+lock. A new authentication library in the MCP server's runtime is a
+supply-chain addition, and it is taken knowingly. `osv-scanner scan source -L uv.lock` reports no issues for the lock, `authlib` included: the
+one advisory it finds is PYSEC-2026-2447, which this repository already
+filters in `osv-scanner.toml` with a stated reason and which predates
+this change.
+
+The `ai` group's clause and the lock land together — a clause at `~=2.79`
 with a lock at 2.77.0 makes `uv lock` and `uv sync` fail, so the constraint
-cannot land ahead of the resolution it demands.
+cannot land ahead of the resolution it demands — and they landed together on
+2026-12-09.
 
-**The operator's choice is whether to land before the cooldown opens.**
+**The operator's choice was whether to land before the cooldown opened.**
 `[tool.uv.exclude-newer-package]` is the repo's existing carve-out table,
 with three documented classes — the Bodai ecosystem, CVE fixes, and dev-tool
 pinning. A fourth entry does not fit any of them, so the operator's action
@@ -303,6 +374,35 @@ week of scrutiny before any repository adopts it, which 2.80.0 has not had.
 Landing on or after 2026-12-11T21:58:48Z instead takes 2.79.0 and needs no
 exemption; landing on or after 2026-12-16T01:14:36Z takes 2.80.0 and needs
 none either.
+
+**Landed 2026-12-09.** The operator authorised the adoption of the newest
+release on 2026-12-09, and `pydantic-ai-slim` 2.80.0 with
+`pydantic-graph` 2.80.0 landed in `uv.lock` the same day — seven days
+before the cooldown would have admitted them, and four hours after they
+were published. Both packages are carved out of the cooldown
+(`[tool.uv.exclude-newer-package]`, class 4), because a resolution is
+gated by its whole closure and exempting only the slim package would have
+left 2.80.0 unreachable.
+
+**The carve-out is bounded, and the bound is also a ceiling.** The two
+entries are stamped `2026-12-16T01:14:36Z` — the instant the plain seven-day
+cooldown would have admitted 2.80.0 — not `2099-12-31`, which would have
+made every future release of these two packages admissible the day it is
+published, with no scrutiny window at all. Classes 1-3 can carry an open
+stamp because same-day access is their steady state; this class exists for
+one adoption. The bound has a cost of its own, and it is the one to watch:
+while the two entries stand they are a ceiling, so no `pydantic-ai-slim` or
+`pydantic-graph` release published after 2026-12-16T01:14:36Z is eligible
+and the plain cooldown does not resume by itself. Deleting the two entries
+on or after that instant restores the seven-day window, and by then the
+cooldown admits 2.80.0 unaided.
+
+The lock move rule 3 asks for is now satisfied: the `ai` group's clause
+reads `~=2.79` and the lock resolves 2.80.0, the version the published
+harness pins. The moments in the table above are what the cooldown would
+have allowed, and the cost the carve-out took is the fastmcp downgrade
+the cap carries and the package that downgrade adds — recorded there, and
+taken knowingly.
 
 ### 4. Oneiric adapters as Pax plugins: a candidate with a trigger
 
@@ -438,11 +538,14 @@ it, not in a new one:
    `pydantic-ai-harness` line exists in the file. The umbrella repeats the
    claim at `:825`, `:1781` and `:4003`, and cites `:159` for the `acp` extra
    at `:4047`, `:4483` and `:4726`. The `ai` group declares
-   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]>=2.55.0` at `:359`.
+   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79` at `:392`.
 2. **The version table is stale.** §4.1 says the machine resolves 2.71.0 (22
-   mentions) and that harness 0.77.0 pins 2.77.0. The venv resolves 2.77.0 and
-   harness 0.79.0 pins 2.79.0. The historical measurements should stay; the
-   sentences that state the present should not.
+   mentions) and that harness 0.77.0 pins 2.77.0. The lock resolves 2.80.0 —
+   mahavishnu's checkout venv holds 2.77.0 until the next `uv sync` — the
+   published harness 0.80.0 pins 2.80.0, and the installed
+   harness tool venv still holds 0.79.0 and 2.79.0. The historical
+   measurements should stay; the sentences that state the present should
+   not.
 3. **D14's scope is narrower than the deletion the component plan proposes.**
    D14's row (`:4495`) and §6.2's row (`:4470`) name the three provider modules
    and are right that nothing but tests instantiates them. `models.py` is a
@@ -525,25 +628,25 @@ Active. The operator set this status on 6 December 2026 and answered the four
 choices the same day: the floor is `~=2.79` (rule 3), D14's deletion extends
 to `base.py` and `security.py` (rule 7, item 3), Crackerjack's fixer is
 deleted and its provider table kept (the component plan's Phase 6), and the
-six requirement ids are minted with their phases (rule 8). What is still the
-operator's is the mahavishnu lock move rule 3 implies, and publishing.
+six requirement ids are minted with their phases (rule 8). The mahavishnu
+lock move rule 3 implies landed on 2026-12-09, on the operator's
+authorisation; what is still the operator's is publishing.
 
-The lock move is unchanged in what it requires and blocked in when it can
-happen. The floor is still `~=2.79`, and it still admits the harness's
-current pin (rule 3's amendment, 2026-12-09). The lock is gated by the
-repository's seven-day dependency cooldown: the clause and the resolution
-land together, on or after 2026-12-11T21:58:48Z for 2.79.0 or
-2026-12-16T01:14:36Z for 2.80.0. Landing earlier means exempting
-`pydantic-ai-slim` **and** `pydantic-graph` from the cooldown, because a
-resolution needs its whole closure; exempting the slim package alone does
-not take 2.80.0.
+That lock move is recorded in rule 3's amendment of 2026-12-09: the floor
+is `~=2.79`, the lock resolves 2.80.0 — the version the published harness
+pins — and it got there seven days before the repository's own dependency
+cooldown would have admitted the release, by carving out both packages of
+the resolution's closure. The cost it took is recorded beside it: the
+`mcp` extra's cap moves fastmcp from 4.2.7 back to 4.2.5 — the lock's one
+resolution, so it reaches every install — and that downgrade adds
+`authlib` 1.9.11 to the shipped closure.
 
-Four independent reviewers checked this record and the plan against the
-trees. Their findings are folded in, including the ones that corrected this
-record's own earlier claims: the `pyproject.toml` line number, the size of
-`core/eval/`, the location of `parse_verdict`, the existence of a token cap in
-`budget.py`, and the fact that `resolve_context_window` is a harness symbol
-rather than a missing core one.
+Independent reviewers have checked this record and the plan against the
+trees, over several rounds. Their findings are folded in, including the
+ones that corrected this record's own earlier claims: the `pyproject.toml`
+line number, the size of `core/eval/`, the location of `parse_verdict`, the
+existence of a token cap in `budget.py`, and the fact that
+`resolve_context_window` is a harness symbol rather than a missing core one.
 
 Rule 1 answers D3 as (b). If that answer is ever revisited, rule 1 and the
 Agno rows of the component plan change, and nothing else here does. Phase 4
