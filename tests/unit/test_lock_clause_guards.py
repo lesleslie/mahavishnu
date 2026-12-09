@@ -32,6 +32,14 @@ relationship the lock move rests on:
 - the class-4 carve-out reads the same in both files, is not stamped with
   the repo's "no limit" sentinel, and has not expired -- a stamp in the
   past means the entries freeze the package instead of exempting it.
+
+The helpers those checks rest on have their own guarantees, which one
+class pins: a declared package is matched by its exact name, so a sibling
+that starts with the same characters cannot answer for it; a name the
+searched list does not declare fails loudly rather than quietly borrowing
+a neighbour's specifier; a requirement the name pattern cannot read fails
+loudly too; a loud failure names the declaration it searched; and each
+live lookup supplies its own declaration label.
 """
 
 from __future__ import annotations
@@ -39,6 +47,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 import re
+import sys
 import tomllib
 from typing import cast
 
@@ -123,30 +132,43 @@ def _requirement_name(requirement: str) -> str:
     return match.group(0).split("[", 1)[0]
 
 
-def _declared_specifier(requirements: list[str], package: str) -> str:
+def _declared_specifier(requirements: list[str], package: str, source: str) -> str:
     """Return the specifier a requirement list declares for a package.
 
     The name is compared exactly, never by prefix: a list holding both
     `fastmcp-slim` and `fastmcp` would, under prefix matching, answer
     with whichever came first -- and a guard that checked the wrong
     package would still pass.
+
+    ``source`` is required, and it names the list in the failure
+    message, so a loud failure says which declaration was searched. It
+    has no default: a caller that forgot to label its lookup would
+    otherwise fail with a message that names no declaration at all.
     """
     for requirement in requirements:
         if _requirement_name(requirement) == package:
             return _specifier(requirement)
-    pytest.fail(f"No {package} requirement in the declared list")
+    pytest.fail(f"No {package} requirement in {source}")
 
 
 def _declared_ai_clause() -> str:
     """Return the `ai` group's declared specifier for pydantic-ai-slim."""
     groups = cast("dict[str, list[str]]", _pyproject()["dependency-groups"])
-    return _declared_specifier(groups.get("ai", []), "pydantic-ai-slim")
+    return _declared_specifier(
+        groups.get("ai", []),
+        "pydantic-ai-slim",
+        "the `ai` dependency group",
+    )
 
 
 def _declared_pin(package: str) -> str:
     """Return the declared specifier for a main project dependency."""
     project = cast("dict[str, object]", _pyproject()["project"])
-    return _declared_specifier(cast("list[str]", project["dependencies"]), package)
+    return _declared_specifier(
+        cast("list[str]", project["dependencies"]),
+        package,
+        "[project].dependencies",
+    )
 
 
 def _locked_version(package: str) -> str:
@@ -325,8 +347,14 @@ class TestTheNameMatching:
         collision today.
         """
         declared = ["fastmcp-slim[client]>=4.0.0,<5", "fastmcp>=4.1.0,<5"]
-        assert _declared_specifier(declared, "fastmcp") == ">=4.1.0,<5"
-        assert _declared_specifier(declared, "fastmcp-slim") == ">=4.0.0,<5"
+        assert (
+            _declared_specifier(declared, "fastmcp", "[project].dependencies")
+            == ">=4.1.0,<5"
+        )
+        assert (
+            _declared_specifier(declared, "fastmcp-slim", "[project].dependencies")
+            == ">=4.0.0,<5"
+        )
 
     def test_an_undeclared_package_fails_loudly(self) -> None:
         """A name absent from the declared list must not resolve.
@@ -337,7 +365,73 @@ class TestTheNameMatching:
         under test is the lookup's, not the tree's.
         """
         with pytest.raises(pytest.fail.Exception):
-            _declared_specifier(["fastmcp>=4.1.0,<5"], "fastmcp-slim")
+            _declared_specifier(
+                ["fastmcp>=4.1.0,<5"], "fastmcp-slim", "[project].dependencies"
+            )
+
+    def test_an_unparsable_requirement_fails_loudly(self) -> None:
+        """A requirement the name pattern cannot read must fail loudly.
+
+        Without the branch the helper would raise AttributeError on the
+        None match -- louder, but not one that says which requirement
+        it could not read. The message must name the requirement, so the
+        match pins the value and not just the prefix.
+        """
+        with pytest.raises(
+            pytest.fail.Exception, match=r"Unparsable requirement: '==2\.0'"
+        ):
+            _requirement_name("==2.0")
+
+    def test_the_failure_message_names_the_list_it_searched(self) -> None:
+        """A loud failure must say which declaration was searched.
+
+        The context is the point of the message: without it a reader has
+        to guess which list the lookup walked. The `source` argument is
+        the only thing that carries it, so it is pinned here.
+
+        Both lookups use a local list, for the reason the sibling test
+        gives: the property under test is the message's, not the tree's.
+        """
+        with pytest.raises(
+            pytest.fail.Exception,
+            match=r"No fastmcp-slim requirement in \[project\]\.dependencies",
+        ):
+            _declared_specifier([], "fastmcp-slim", "[project].dependencies")
+        with pytest.raises(
+            pytest.fail.Exception,
+            match=r"No pydantic-ai-slim requirement in the `ai` dependency group",
+        ):
+            _declared_specifier([], "pydantic-ai-slim", "the `ai` dependency group")
+
+    def test_the_production_lookups_supply_their_own_source(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Each live lookup must pass its own declaration label.
+
+        The helper's message format is pinned above; this pins that the
+        production call sites supply the label rather than falling back
+        to the default. A copy-paste slip would otherwise mislabel the
+        operator's message with every guard still green.
+
+        `_pyproject` is stubbed with the two declarations empty, so the
+        lookups fail and the test does not depend on what the tree
+        happens to declare.
+        """
+        stubbed: dict[str, object] = {
+            "project": {"dependencies": []},
+            "dependency-groups": {"ai": []},
+        }
+        monkeypatch.setattr(sys.modules[__name__], "_pyproject", lambda: stubbed)
+        with pytest.raises(
+            pytest.fail.Exception,
+            match=r"No fastmcp-slim requirement in \[project\]\.dependencies",
+        ):
+            _declared_pin("fastmcp-slim")
+        with pytest.raises(
+            pytest.fail.Exception,
+            match=r"No pydantic-ai-slim requirement in the `ai` dependency group",
+        ):
+            _declared_ai_clause()
 
 
 class TestTheClass4Carveout:
