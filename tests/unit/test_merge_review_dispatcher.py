@@ -408,7 +408,7 @@ class _FakeClient:
 
 class TestTheDispatchReportsWhyItFailed:
     @pytest.mark.asyncio
-    async def test_a_timed_out_review_blocks_with_the_reason(
+    async def test_a_timed_out_review_reports_the_reason(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         envelope = json.dumps(

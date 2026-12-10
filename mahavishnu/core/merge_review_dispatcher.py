@@ -729,7 +729,7 @@ def _worktree_context(payload: Any) -> dict[str, Any] | None:
 #: A reply carrying this prefix is not a reviewer's answer: the
 #: dispatch itself failed, so there is no verdict to read. It is
 #: retried exactly like an unreadable verdict — a server that could
-#: not be reached is worth one more try — and the reason travels with
+#: not be reached is worth another try — and the reason travels with
 #: it so the operator is told what actually happened.
 #:
 #: It lives in ``merge_to_main`` because that is where the parser
@@ -769,7 +769,7 @@ def _dispatch_failure_prefix(message: str) -> str:
     attempts, so the failure is permanent and the review is not
     retried. Every other failure — a worker that died, a run that timed
     out, a server that could not be reached — is transient and worth
-    one more try.
+    another try.
     """
     if POOL_TASK_SHAPE_ERROR in message:
         return DISPATCH_FAILED_PERMANENT_PREFIX
@@ -917,7 +917,7 @@ async def dispatch_review_async(
         # The reason travels with the failure. The note carries the
         # dispatch-failure prefix, so the parser reads this as a
         # dispatch failure — and retries it, because a server that
-        # could not be reached is worth one more try — instead of as a
+        # could not be reached is worth another try — instead of as a
         # reply with no verdict in it. Returning bare prose here lost
         # the exception entirely: the parser reported "malformed" and
         # the operator was told nothing about what had gone wrong.
@@ -969,7 +969,7 @@ async def dispatch_review_async(
         # that does not change between attempts, so it carries the
         # permanent prefix and is not retried. Every other pool
         # failure -- a worker that died, a run that timed out -- is
-        # transient and worth one more try.
+        # transient and worth another try.
         prefix = _dispatch_failure_prefix(failure)
         return (
             f"<verdict>decision: block note: {prefix}"

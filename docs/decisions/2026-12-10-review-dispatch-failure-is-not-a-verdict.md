@@ -77,10 +77,16 @@ The consequences:
   be located, and no pool could be provisioned that can isolate the
   review -- return the unavailable code too. No reviewer was asked, so
   neither can be reported as a rejection.
-- The review exit carries a **reason** into the pipeline outcome. The
-  guidance is printed to stderr, and the MCP merge tool cannot read
+- The review exit carries a **reason** into the pipeline outcome, and
+  the reason carries the per-reviewer verdicts and their notes. The
+  verdicts are printed on stderr, and the MCP merge tool cannot read
   stderr: a surface that reports stage attribution would otherwise say
-  the same thing about a saturated pool as about a rejection.
+  the same thing about a saturated pool as about a rejection -- and an
+  operator told "the ensemble did not complete" needs to see each
+  reviewer's decision and, for one that failed, the cause its note
+  holds. The reason does not claim which reviewers answered: an
+  `error` verdict is the pipeline's own word, and a reviewer recorded
+  as `error` never answered at all.
 - `EXIT_REVIEW_UNAVAILABLE` is registered on the MCP merge tool
   (`_EXIT_TO_FAILED_STAGE` -> `"review"`). A code the tool does not
   recognise takes its "not one of the pipeline's own codes" branch,
@@ -96,7 +102,18 @@ The consequences:
   attempt budget is for the failures that come back in seconds; the
   stage budget is for the one that hangs until the dispatch timeout.
   The per-dispatch timeout is capped at the stage's remaining budget,
-  so a hung dispatch cannot outlast the stage that asked for it.
+  so a hung dispatch cannot outlast the stage that asked for it -- but
+  it is never below `REVIEW_MIN_DISPATCH_SECONDS` (10s), because a
+  dispatch that cannot be given a meaningful timeout is not worth its
+  pool slot or its isolated worktree.
+- No dispatch is made at all once less than
+  `REVIEW_MIN_DISPATCH_SECONDS` of the stage's budget remains. The
+  failure then stands with a note that says so, rather than with the
+  empty parse's claim that a reviewer replied and said nothing.
+- The retry's backoff is clamped to the stage's remaining budget
+  less the minimum dispatch window, so a wait cannot carry the merge
+  past the time it set for itself and cannot spend the window the
+  next dispatch needs.
 
 **Why the merge still stops on an error.** The quorum rule ("≥2 of 3
 `pass` → proceed") reads as though a failed third review should not
@@ -118,8 +135,13 @@ reports move.
 Active — canonical. The contract lives in
 `mahavishnu/core/merge_to_main.py` (`DECISION_ERROR`,
 `aggregate_verdicts`, `parse_verdict`, `REVIEW_RETRY_ATTEMPTS`,
-`REVIEW_RETRY_BACKOFF_SECONDS`, `EXIT_REVIEW_UNAVAILABLE`) and is
-pinned by `tests/unit/core/test_merge_to_main_dispatch_failure.py`.
+`REVIEW_RETRY_BACKOFF_SECONDS`, `REVIEW_STAGE_TIMEOUT_SECONDS`,
+`REVIEW_MIN_DISPATCH_SECONDS`, `EXIT_REVIEW_UNAVAILABLE`) and is
+pinned by `tests/unit/core/test_merge_to_main_dispatch_failure.py` and
+its `_round6`, `_round8` and `_round9` companions, together with
+`tests/unit/core/test_merge_to_main.py` (which pins the reason that
+travels with the exit code) and
+`tests/unit/mcp/tools/test_merge_tools.py`.
 
 Related: `2026-10-03-trunk-based-agent-review.md` (the ensemble and
 its rule order), `2026-10-03-mainautopush.md` (the merge workflow this

@@ -64,7 +64,7 @@ VERDICT_RE = re.compile(
 #: A note carrying this prefix is not a reviewer's answer: the
 #: dispatch itself failed, so there is no verdict about the code to
 #: read. It is retried exactly like an unreadable verdict — a server
-#: that could not be reached is worth one more try — and the reason
+#: that could not be reached is worth another try — and the reason
 #: travels with it so the operator is told what actually happened.
 #:
 #: It lives here because it is a PARSER contract, not a dispatcher's
@@ -107,6 +107,14 @@ RETRY_AFTER_MARKER_TEMPLATE: str = "[retry_after={seconds}]"
 #: part would quietly shorten the wait it was told to take.
 RETRY_AFTER_MARKER_RE: re.Pattern[str] = re.compile(r"\[retry_after=(\d+(?:\.\d+)?)\]")
 
+#: How much of a reviewer's note the stage-2 reason carries. The
+#: reason travels with the exit code to every surface, so it has to be
+#: bounded; the note is kept because for an errored reviewer it holds
+#: the cause. The bound is applied by ``sanitize_note``, which masks
+#: credential-shaped substrings and strips control characters on the
+#: way through.
+REASON_NOTE_LIMIT: int = 200
+
 #: The longest the pool's own advice may be before the pipeline stops
 #: and says when to come back.
 #:
@@ -127,6 +135,14 @@ MAX_RETRY_WAIT_SECONDS: float = 120.0
 #: attempts. It is the old worst case, so the wider attempt budget does
 #: not make the slow path slower.
 REVIEW_STAGE_TIMEOUT_SECONDS: float = 2 * 3600.0
+
+#: The least budget a dispatch is worth making with, in seconds.
+#:
+#: The fastest useful dispatch is a refusal: a saturated pool answers
+#: in about three seconds. A dispatch with less than that cannot clear
+#: a window, and it would spend a pool slot and an isolated worktree
+#: to fail against a window that has already closed.
+REVIEW_MIN_DISPATCH_SECONDS: float = 10.0
 
 #: How many times a reviewer is dispatched before its failure stands.
 #:
@@ -208,8 +224,9 @@ EXIT_CLEANUP_FAILURE = 5
 #: The ensemble review could not be completed -- a reviewer was never
 #: reached, or its reply could not be read. Distinct from
 #: ``EXIT_REVIEW_FAILURE``, which means the review completed and the
-#: change was not approved. The change was not rejected here; it was
-#: never judged, and the remedy is to run the review again.
+#: change was not approved. The reason that travels with this code
+#: carries the per-reviewer verdicts; this code says only that the
+#: ensemble is incomplete, and the remedy is to run the review again.
 EXIT_REVIEW_UNAVAILABLE = 6
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
@@ -652,7 +669,7 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
 
 # In-repo generalist pool per spec §4.4 (verified 2026-10-03). The random
 # generalist is drawn uniformly from this list; each invocation re-shuffles.
-#: A review that produced no answer is worth one more try: the
+#: A review that produced no answer is worth another try: the
 #: reply could not be read, or the dispatch itself failed. Both mean
 #: the review did not happen, which is not the same as a reviewer
 #: that had no opinion.
@@ -755,8 +772,10 @@ def run_review(
     just no longer decided by a dropped connection, and it says which
     of the two happened.
 
-    ``deadline`` bounds the stage's wall clock: once it passes, no
-    further attempt is made. The attempt budget and the stage budget
+    ``deadline`` bounds the stage's wall clock: once less than
+    ``REVIEW_MIN_DISPATCH_SECONDS`` remains, no further attempt is
+    made, because a dispatch that cannot be given a meaningful timeout
+    is not worth its pool slot. The attempt budget and the stage budget
     answer different questions -- the first is about how many times to
     ask, the second about how long the merge may spend asking -- and
     only the second keeps a hung dispatch from turning into a
@@ -778,18 +797,19 @@ def run_review(
         # concurrent dispatches, so it must not be rebound here.
         attempt_prompt = prompt
         for attempt in range(1, max(1, attempts) + 1):
-            if deadline is not None and time.monotonic() >= deadline:
-                # The stage's budget is spent. Another attempt would
-                # run the merge past the budget it set for itself, so
-                # the failure stands -- and the note says so, because
-                # the empty parse would otherwise claim that a reviewer
-                # replied and said nothing, which is a cause the
-                # operator never had.
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining < REVIEW_MIN_DISPATCH_SECONDS:
+                # The stage's budget is spent, or too nearly spent for a
+                # dispatch to be worth its pool slot and its isolated
+                # worktree. The failure stands -- and the note says so,
+                # because the empty parse would otherwise claim that a
+                # reviewer replied and said nothing, which is a cause
+                # the operator never had.
                 verdict = {
                     "decision": DECISION_ERROR,
                     "note": (
-                        "the ensemble review's time budget ran out before "
-                        "this reviewer could be dispatched"
+                        "the ensemble review had too little time left to "
+                        "dispatch this reviewer"
                     ),
                 }
                 break
@@ -818,8 +838,9 @@ def run_review(
                     print(
                         f"[merge_to_main] the pool asked to come back in "
                         f"{advice:.0f}s, which is beyond the "
-                        f"{MAX_RETRY_WAIT_SECONDS:.0f}s this pipeline "
-                        "waits; the merge is blocked until then",
+                        f"{MAX_RETRY_WAIT_SECONDS:.0f}s this pipeline will "
+                        "wait for the pool's advice; the review could not "
+                        "be completed, so the merge stops until then",
                         file=sys.stderr,
                     )
                     break
@@ -831,6 +852,19 @@ def run_review(
                 # adds no wait there -- but the later attempts are still
                 # spaced, which is where the wider budget earns itself.
                 wait = advice + REVIEW_RETRY_BACKOFF_SECONDS * (attempt - 1)
+                if deadline is not None:
+                    # A backoff that outlasts the stage's budget spends
+                    # the budget on waiting rather than on reviewing --
+                    # and it must leave the minimum dispatch window
+                    # behind, or the sleep burns the whole budget and the
+                    # dispatch it was waiting for is then skipped.
+                    wait = min(
+                        wait,
+                        max(
+                            0.0,
+                            deadline - time.monotonic() - REVIEW_MIN_DISPATCH_SECONDS,
+                        ),
+                    )
                 if wait > 0:
                     print(
                         f"[merge_to_main] waiting {wait:.0f}s for the pool's "
@@ -3127,15 +3161,27 @@ def _default_dispatcher(
     through.
 
     ``deadline`` caps this dispatch at the stage's remaining budget, so
-    a dispatch that hangs cannot outlast the stage that asked for it.
+    a dispatch that hangs cannot outlast the stage that asked for it --
+    subject to the floor: the timeout is never below
+    ``REVIEW_MIN_DISPATCH_SECONDS``, because a dispatch that cannot be
+    given a meaningful timeout is not worth making. The floor is a
+    lower bound the retry loop already guarantees: it makes no dispatch
+    at all once less than the floor remains, so the timeout this
+    forwards is the stage's remaining budget in practice.
     """
     from .merge_review_dispatcher import REVIEW_DISPATCH_TIMEOUT, dispatch_review
 
     timeout = REVIEW_DISPATCH_TIMEOUT
     if deadline is not None:
         # The stage's remaining budget caps this dispatch, so a dispatch
-        # that hangs cannot outlast the stage that asked for it.
-        timeout = max(1.0, min(timeout, deadline - time.monotonic()))
+        # that hangs cannot outlast the stage that asked for it. The
+        # floor is the stage's own minimum useful window: the retry
+        # loop does not dispatch at all below it, so a dispatch here
+        # always has enough budget to be worth making.
+        timeout = max(
+            REVIEW_MIN_DISPATCH_SECONDS,
+            min(timeout, deadline - time.monotonic()),
+        )
     return dispatch_review(agent, prompt, worktree=worktree, timeout=timeout)
 
 
@@ -3444,10 +3490,33 @@ def _run_review_stage(
     verdict = aggregate_verdicts(verdicts)
     print(_format_verdicts(verdicts), file=sys.stderr)
     if verdict == DECISION_ERROR:
+        # The per-reviewer verdicts are printed to stderr, and the MCP
+        # surface cannot read stderr -- so the reason carries them.
+        #
+        # It does not claim which of them answered. An `error` verdict
+        # is the pipeline's own word, not a reviewer's, and a reason
+        # that says "the reviewers that did answer said: python-pro:
+        # error" tells the reader the opposite of the truth when none
+        # of them answered. Each verdict carries its note, because for
+        # an errored reviewer the note is the cause -- "the pool
+        # reported status 'rate_limited'" -- and that is the part worth
+        # carrying.
+        parts: list[str] = []
+        for verdict in verdicts:
+            # Sanitised here as well as upstream. The note arrives
+            # already sanitised -- parse_verdict runs every note
+            # through sanitize_note -- but the reason travels to
+            # surfaces this function does not control, and a guarantee
+            # that lives in a caller's promise is invisible here.
+            # sanitize_note is idempotent, so this costs nothing, and
+            # it brings the credential masking, the control-character
+            # stripping and the length bound with it.
+            note = sanitize_note(str(verdict.get("note", "")), limit=REASON_NOTE_LIMIT)
+            entry = f"{verdict.get('agent', 'a reviewer')}: {verdict['decision']}"
+            parts.append(f"{entry} ({note})" if note else entry)
         reason = (
-            "the ensemble review could not be completed: a reviewer was "
-            "never reached or its reply could not be read. The change was "
-            "not rejected; run the review again."
+            "the ensemble review did not complete. The per-reviewer "
+            f"verdicts were: {'; '.join(parts)}. Run the review again."
         )
         print(f"[merge_to_main] {reason}", file=sys.stderr)
         return EXIT_REVIEW_UNAVAILABLE, reason
@@ -3689,12 +3758,13 @@ class PipelineOutcome(TypedDict):
     printed on the CLI, and carried here so the MCP surface can report
     it too.
 
-    Carried for the two stages whose failure is the operator's to act
-    on: stage 3 (the execution-index check, whose reason names the
-    remediation, and the quality gate) and stage 4 (the landing).
-    ``None`` for the stages that deliver their own diagnostics
-    elsewhere — stage 2's verdicts ride the review note, and stages 5
-    and 6 print their own.
+    Carried for the stages whose failure is the operator's to act on:
+    stage 2 (the ensemble review — the reason says whether the review
+    was rejected or never arrived, and carries the verdicts the
+    reviewers who did answer gave), stage 3 (the execution-index check,
+    whose reason names the remediation, and the quality gate) and stage 4
+    (the landing). ``None`` for the stages that deliver their own
+    diagnostics elsewhere — stages 5 and 6 print their own.
     """
 
 

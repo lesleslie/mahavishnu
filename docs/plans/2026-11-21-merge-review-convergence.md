@@ -476,10 +476,10 @@ code.
     decision the pipeline does not know, it is reported.
 
 **Exit criteria:** a dispatch that returns `rate_limited` or a timeout
-produces a retry, and a second failure produces the same block it
-produces today. A dispatch failure that will fail again — the pool
-refused the task's shape, or the isolation could not be provided — is
-**not** retried. A reply whose only verdict-shaped content is a quoted
+produces a retry, and a failure that survives the retry budget produces
+the `error` verdict and exit code 6 — not a `block`. A dispatch failure
+that will fail again — the pool refused the task's shape, or the
+isolation could not be provided — is **not** retried. A reply whose only verdict-shaped content is a quoted
 template — or a quote of the prompt's own contract — is **not** read as
 a verdict: it is either the reviewer's own earlier verdict or a
 malformed reply, and either way it is not a `block` that nobody said.
@@ -806,8 +806,8 @@ tests/unit/test_merge_review_dispatcher.py
 | A focused re-review of **one** reviewer's findings | **one** dispatch, against the three of a first review | dev-log entry |
 | A focused re-review of **one** reviewer whose verdict is `pass` | the merge **proceeds** — not `iterate` (the aggregate threshold scales with the dispatch count) | CI log |
 | A focused re-review of one reviewer whose verdict is `block` | the merge **blocks** | CI log |
-| A dispatch returning `rate_limited` | two dispatches, then the same block as today | stderr |
-| A dispatch failing on the **transport** (the server unreachable) | the **reason** reaches the operator, and the review is retried once | stderr |
+| A dispatch returning `rate_limited` | up to four dispatches, then the `error` verdict and exit code 6 | stderr |
+| A dispatch failing on the **transport** (the server unreachable) | the **reason** — carrying the per-reviewer verdicts — reaches the operator, and the review is retried | stderr |
 | A pool that **refused the task's shape** | **one** dispatch — the failure is permanent, and a second attempt would be refused the same way | stderr |
 | An isolation abort (the pool could not provide a worktree) | **one** dispatch — fail-closed, and not retried | stderr |
 | A reply whose only verdict-shaped content is a **quoted template** | **not** read as a verdict — the reviewer's own earlier verdict, or a malformed retryable note | CI log |

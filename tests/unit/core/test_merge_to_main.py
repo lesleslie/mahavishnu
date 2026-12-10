@@ -36,6 +36,7 @@ from mahavishnu.core.merge_to_main import (
     read_review_state,
     run_crackerjack_gate,
     run_pipeline,
+    run_pipeline_detailed,
     run_review,
     run_squash_merge,
     write_review_state,
@@ -594,6 +595,124 @@ def test_run_pipeline_iterates_when_no_progress(
     rc = run_pipeline(tmp_path, branch="feat-test", base="main")
     assert rc == EXIT_REVIEW_FAILURE
     assert crackerjack_called == [], "stage 3 must not run after iterate verdict"
+
+
+def test_the_pipeline_carries_the_reviewers_that_did_answer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The reason carries the verdicts, because nothing else does.
+
+    The MCP surface gets the exit code and the outcome and never sees
+    the console. The per-reviewer verdicts are printed to stderr, so a
+    reason that points at "the review note above" points at content the
+    caller does not have -- and the one thing an operator needs when
+    the ensemble did not complete is what the reviewers who did answer
+    said.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "error",
+            "note": "the dispatch failed",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_REVIEW_UNAVAILABLE
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "python-pro: pass" in reason
+    assert "critical-audit-specialist: pass" in reason
+    assert "performance-review-specialist: error" in reason
+    # The errored reviewer's note is the cause, and it travels too.
+    assert "the dispatch failed" in reason
+    # And the reason does not claim which reviewers answered: an `error`
+    # is the pipeline's own word, and the reviewer it belongs to never
+    # answered at all.
+    assert "did answer" not in reason
+
+
+def test_the_reason_does_not_carry_a_credential(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The reason carries notes, so it must not carry a secret.
+
+    The note travels with the exit code to every surface that reads
+    the outcome, including ones this code does not control. A reviewer
+    that copies a secret out of the diff under review would otherwise
+    land it in a result somebody pastes into an issue.
+    """
+    secret = "the build failed with ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": secret},
+        {
+            "agent": "critical-audit-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" not in reason
+    assert "<redacted>" in reason
+
+
+def test_the_reason_does_not_claim_answers_that_never_came(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """When no reviewer answered, the reason does not say that three did.
+
+    The verdicts are listed either way -- an operator needs to see
+    that each of the three failed and why -- but the wording must not
+    turn the pipeline's own `error` marker into a reviewer's answer.
+    """
+    verdicts = [
+        {
+            "agent": "python-pro",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
+        {
+            "agent": "critical-audit-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
+        {
+            "agent": "performance-review-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_REVIEW_UNAVAILABLE
+    reason = outcome["reason"]
+    assert reason is not None
+    assert reason.count(": error") == 3
+    assert "rate_limited" in reason
+    assert "did answer" not in reason
 
 
 def test_run_pipeline_blocks_on_any_block_verdict(

@@ -320,7 +320,15 @@ class TestAReviewThatCouldNotBeReadIsRetried:
         assert results[0]["decision"] == "pass"
         assert results[0]["note"] == "ok"
 
-    def test_a_second_malformed_reply_blocks(self) -> None:
+    def test_a_second_malformed_reply_stops_the_merge(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The retry's backoff is stubbed: the test is about what the
+        # merge does with an unreadable review, not about how long the
+        # pipeline waits between attempts.
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.time.sleep", lambda _seconds: None
+        )
         calls: list[str] = []
 
         def dispatcher(agent: str, prompt: str) -> str:

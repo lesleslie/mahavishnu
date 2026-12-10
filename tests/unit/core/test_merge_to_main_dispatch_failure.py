@@ -13,13 +13,16 @@ distinction rare rather than routine.
 
 from __future__ import annotations
 
-import pytest
+from typing import TYPE_CHECKING
 
 from mahavishnu.core import merge_to_main
 from mahavishnu.core.merge_to_main import (
     DISPATCH_FAILED_PERMANENT_PREFIX,
     DISPATCH_FAILED_PREFIX,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 #: The three reviewers the ensemble dispatches to.
 _POOL = ["performance-review-specialist"]

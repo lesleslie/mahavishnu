@@ -9,7 +9,7 @@ advice got no window at all on the later attempts.
 
 from __future__ import annotations
 
-import pytest
+from typing import TYPE_CHECKING
 
 from mahavishnu.core import merge_to_main
 from mahavishnu.core.merge_to_main import (
@@ -20,6 +20,10 @@ from mahavishnu.core.merge_to_main import (
     REVIEW_RETRY_BACKOFF_SECONDS,
     run_review,
 )
+from mahavishnu.mcp.tools import merge_tools
+
+if TYPE_CHECKING:
+    import pytest
 
 _POOL = ["performance-review-specialist"]
 
@@ -44,8 +48,6 @@ class TestTheExitCodeIsKnownToTheMcpSurface:
         every stage as completed and the failing stage as unknown --
         for exactly the case this exit code exists to make legible.
         """
-        from mahavishnu.mcp.tools import merge_tools
-
         assert merge_tools._EXIT_TO_FAILED_STAGE[EXIT_REVIEW_UNAVAILABLE] == "review"
 
 
@@ -160,7 +162,7 @@ class TestTheStageIsBounded:
         # The note says the budget ran out. The empty parse would have
         # claimed that a reviewer replied and said nothing, which is a
         # cause the operator never had.
-        assert all("time budget ran out" in r["note"] for r in results)
+        assert all("too little time left" in r["note"] for r in results)
 
     def test_the_stage_budget_bounds_the_total(self) -> None:
         """The stage's budget is the old worst case, not twice it.

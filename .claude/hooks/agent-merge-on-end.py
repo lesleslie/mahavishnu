@@ -217,7 +217,14 @@ def run_hook(
       skips mirrors ``worktree-session-isolation.py`` so a SessionEnd
       failure here cannot block Claude Code shutdown.
     - non-zero — subprocess invocation return code (1=review, 2=gate,
-      3=rebase, 4=push, 5=cleanup per spec §4.1 Outputs). Propagated
+      3=rebase, 4=push, 5=cleanup, 6=review unavailable). Codes 0-5 are
+      the spec §4.1 Outputs; code 6 comes from
+      ``docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md``,
+      which separates "the review completed and did not approve" from
+      "the review never arrived". Codes 1 and 6 are both the review stage and are
+      deliberately distinct: 1 means the review completed and did not
+      approve the change, 6 means the review never arrived — no
+      reviewer was asked, or a reply could not be read. Propagated
       verbatim so Claude Code surfaces the failure as a post-session
       summary (per spec §4.2 "Rollback signal").
 

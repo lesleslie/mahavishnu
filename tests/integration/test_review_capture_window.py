@@ -7,9 +7,10 @@ the verdict is parsed out of what the capture returned.
 
 The pane is 24 rows. A reply longer than that used to arrive with its
 opening cut off, which reads as a malformed verdict -- and a
-malformed verdict is a fail-loud ``block``. So a review that ran
-perfectly well gated the merge as a block, with no indication that
-anything was cut.
+malformed verdict is a fail-loud ``error`` (the review did not happen;
+see ``docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md``).
+So a review that ran perfectly well gated the merge, with no
+indication that anything was cut.
 
 The test drives a real tmux pane and the real capture path, so it
 fails for the reason a reviewer would have failed.
