@@ -107,13 +107,6 @@ RETRY_AFTER_MARKER_TEMPLATE: str = "[retry_after={seconds}]"
 #: part would quietly shorten the wait it was told to take.
 RETRY_AFTER_MARKER_RE: re.Pattern[str] = re.compile(r"\[retry_after=(\d+(?:\.\d+)?)\]")
 
-#: How much of a reviewer's note the stage-2 reason carries. The
-#: reason travels with the exit code to every surface, so it has to be
-#: bounded; the note is kept because for an errored reviewer it holds
-#: the cause. The bound is applied by ``sanitize_note``, which masks
-#: credential-shaped substrings and strips control characters on the
-#: way through.
-REASON_NOTE_LIMIT: int = 200
 
 #: The longest the pool's own advice may be before the pipeline stops
 #: and says when to come back.
@@ -478,6 +471,20 @@ _CREDENTIAL_RE = re.compile(
 #: cost is the length of the stderr line it allows, and that is the
 #: whole of it.
 MAX_NOTE_LENGTH: int = 1_200
+
+#: How much of a reviewer's note the stage-2 reason carries.
+#:
+#: The same cap the stderr path applies, so the MCP surface carries
+#: exactly what the console carries. A shorter limit here was a
+#: false economy: the reason exists to deliver the finding, and an
+#: operator who cannot read stderr was getting 200 characters of a
+#: note the console shows in full.
+#:
+#: The bound is applied by ``sanitize_note``, which masks
+#: credential-shaped substrings and strips control characters on the
+#: way through. The total length of the reason scales with the number
+#: of reviewers, so it is this per note and not a separate ceiling.
+REASON_NOTE_LIMIT: int = MAX_NOTE_LENGTH
 
 
 def sanitize_note(note: str, *, limit: int = MAX_NOTE_LENGTH) -> str:
@@ -3379,9 +3386,15 @@ def _resolve_branch(worktree_root: Path, branch_override: str | None) -> str:
 def _summarise_verdicts(verdicts: list[dict[str, str]]) -> str:
     """The per-reviewer verdicts, one clause each, for an outcome.
 
-    Bounded, because the summary travels with the exit code to every
-    surface that reads the outcome -- including ones this code does not
-    control. Each verdict's note is sanitised here as well as upstream:
+    Each verdict's NOTE is bounded -- by ``REASON_NOTE_LIMIT``, the
+    same cap the stderr path applies -- because the summary travels
+    with the exit code to every surface that reads the outcome,
+    including ones this code does not control. The summary as a whole
+    scales with the number of reviewers, so there is no separate
+    ceiling on it; the ensemble dispatches three, and three notes at
+    the cap is the whole of it.
+
+    Each verdict's note is sanitised here as well as upstream:
     the note arrives already sanitised (parse_verdict runs every note
     through sanitize_note), but a guarantee that lives in a caller's
     promise is invisible here, and sanitize_note is cheap enough to

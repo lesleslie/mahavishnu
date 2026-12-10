@@ -21,6 +21,8 @@ from mahavishnu.core.merge_to_main import (
     EXIT_REBASE_CONFLICT,
     EXIT_REVIEW_FAILURE,
     EXIT_REVIEW_UNAVAILABLE,
+    MAX_NOTE_LENGTH,
+    REASON_NOTE_LIMIT,
     REVIEW_STATE_SCHEMA_VERSION,
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
@@ -681,17 +683,24 @@ def test_a_rejected_merge_also_carries_the_verdicts(
 def test_a_long_note_cannot_flood_the_outcome(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The reason is bounded, whatever a reviewer's note says.
+    """The outcome is bounded, whatever a reviewer's notes say.
 
     The reason travels with the exit code to every surface that reads
-    the outcome, so a note cannot be allowed to make it unbounded.
+    the outcome, so no note may make it unbounded. The bound is the
+    per-note cap the stderr path applies, once per reviewer.
+
+    The fixture is the REJECTED path on purpose: a single verdict
+    with decision 'error' aggregates to the incomplete review, so a
+    test built from one would pin the old path and a regression that
+    unbound only the rejected path would pass.
     """
     verdicts = [
         {
-            "agent": "python-pro",
-            "decision": "error",
+            "agent": f"reviewer-{index}",
+            "decision": "block",
             "note": "x" * 5000,
-        },
+        }
+        for index in range(3)
     ]
     _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
     monkeypatch.setattr(
@@ -701,10 +710,19 @@ def test_a_long_note_cannot_flood_the_outcome(
 
     outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
 
+    # The MCP surface carries what the console carries, so the note cap
+    # is the stderr path's own. A shorter cap here truncates the very
+    # finding the reason exists to deliver, to an operator who cannot
+    # read stderr.
+    assert REASON_NOTE_LIMIT == MAX_NOTE_LENGTH
+
+    assert outcome["exit_code"] == EXIT_REVIEW_FAILURE
     reason = outcome["reason"]
     assert reason is not None
-    assert "x" * 500 not in reason
-    assert len(reason) < 600
+    assert "x" * (REASON_NOTE_LIMIT + 1) not in reason
+    # Three reviewers, three notes at the cap, and the prose around
+    # them -- the whole of it.
+    assert len(reason) < 3 * (REASON_NOTE_LIMIT + 128)
 
 
 def test_the_reason_does_not_carry_a_credential(
