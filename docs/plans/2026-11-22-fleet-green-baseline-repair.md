@@ -1275,6 +1275,7 @@ finding whose "fix" was a compatibility shim the operator does not want.
 | mcp-common | `TreeSitterParser.parse_file` catches worker-spawn failures at the submission boundary and falls back from the process pool to threads; the regression test covers both `BrokenProcessPool` and the bare `FileNotFoundError` produced when a child cannot enter a deleted working directory |
 | session-buddy | An empty sibling repository is reported with an empty work list rather than retried and recorded as a failure; the existing transient-retry path remains intact |
 | crackerjack | The fallback embedder shapes its vector to `self.config.embedding_dimension` instead of a constant; `get_model_info`, the index-size estimate and the CLI's display row read the configured width too; the vector-store fixture names the real field (`embedding_dimension=768`) and a test asserts it — **applied 2026-12-09** |
+| akosha | The pgvector plan and spec pinned `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; they now name the fleet's model (`text-embedding-3-large`) and width (**1024**, a documented MRL width of 3-large, not its native 3072), and the two documents agree — closed by `fix/pgvector-round3`, which changes the plan and the spec together, as that row requires — **applied 2026-12-10** |
 
 **Not yet applied** — the findings in these repos are real and
 confirmed, but the session had no budget left to apply and verify them,
@@ -1283,15 +1284,15 @@ by another session at the time:
 
 | Repo | Finding |
 |---|---|
-| akosha | The pgvector plan and spec pin `FLEET_EMBEDDING_MODEL` / `FLEET_EMBEDDING_DIM` to the retired model and width; both documents must change together or they contradict each other |
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
 | mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:265` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **partly withdrawn 2026-11-29, corrected 2026-12-06**: the plist and `config/bifrost/README.md` are gone, nothing listens on 8471 and `ai.bifrost.gateway` is not loaded (Tasks 9 and 10 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`) — but `config.template.json` is **still tracked on `main`**, so the `:265` finding is live, not withdrawn |
 
 **Scheduled** — the rows with no branch behind them are tasks now, not
 findings on a list. Each states the defect as verified against the source
 on 2026-12-06, and what closing it looks like. The akosha row is not
-repeated: it is carried by the branch `fix/pgvector-fleet-width`, which
-changes the plan and the spec together, as that row requires.
+repeated: it was closed by the branch `fix/pgvector-round3`, which changes
+the plan and the spec together, as that row requires, and it sits in the
+"Applied" table above.
 
 - [x] **crackerjack — the fallback embedder shapes vectors to a literal
   `384`, and the configured width never shapes anything.**
