@@ -1285,7 +1285,7 @@ by another session at the time:
 | Repo | Finding |
 |---|---|
 | oneiric | `docs/analysis/EMBEDDING_ADAPTERS.md` documents `normalize_embeddings` arguments the adapter does not accept, and shows a `sentence_transformers` swap where the example is an `openai` one |
-| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:265` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **partly withdrawn 2026-11-29, corrected 2026-12-06**: the plist and `config/bifrost/README.md` are gone, nothing listens on 8471 and `ai.bifrost.gateway` is not loaded (Tasks 9 and 10 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`) — but `config.template.json` is **still tracked on `main`**, so the `:265` finding is live, not withdrawn |
+| mahavishnu | `config/bifrost/README.md` links an archived runbook as if it were live, and re-lists a `qwen3.5` model a commit deliberately settled; `config/bifrost/config.template.json:265` describes a fallback the template does not implement; the launchd plist leaves the gateway's runtime unbound — **partly withdrawn 2026-11-29, corrected 2026-12-06, and corrected again 2026-12-10**: `config/bifrost/README.md` is gone and nothing listens on 8471 and `ai.bifrost.gateway` is not loaded (Tasks 9 and 10 of `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`) — but both `config/launchd/ai.bifrost.gateway.plist` and `config/launchd/ai.bifrost.cache-sweep.plist` are **still tracked on `main`**, so the finding is live, and `config.template.json` is still tracked too, so the `:265` finding is live as well |
 
 **Scheduled** — the rows with no branch behind them are tasks now, not
 findings on a list. Each states the defect as verified against the source
@@ -1905,8 +1905,8 @@ alone.
 
 **Next, in order**
 
-1. Apply the confirmed-but-unapplied audit findings in akosha, crackerjack
-   and oneiric (§4.33), and the three mahavishnu ones — after the other
+1. Apply the confirmed-but-unapplied audit findings in oneiric (§4.33),
+   and the three mahavishnu ones — after the other
    session releases those files.
 2. Re-measure session-buddy (one repo at a time — never two). The last
    full run was 74 minutes because a workflow was running alongside it;
