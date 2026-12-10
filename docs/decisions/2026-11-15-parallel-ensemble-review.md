@@ -176,10 +176,13 @@ into its own worktree — and that isolation is verified, not assumed.**
   the worktree does not remove that branch — so every isolated dispatch
   leaked a branch, and three concurrent reviewers leaked three per
   merge. `on_completion="discard"` now deletes the branch too.
-- The retry-on-unreadable-verdict behaviour is untouched: a reviewer
-  whose reply could not be read is still retried once, and a second
-  failure still blocks. Concurrency did not weaken the gate; it changed
-  how long the gate takes.
+- The retry-on-unreadable-verdict behaviour is unchanged in shape: a
+  reviewer whose reply could not be read is retried, and a failure that
+  survives the retry budget still blocks. The budget widened from two
+  attempts to four in 2026-12-10, and the failure is now recorded as
+  the `error` verdict rather than as a `block` — see
+  `2026-12-10-review-dispatch-failure-is-not-a-verdict.md`. Concurrency
+  did not weaken the gate; it changed how long the gate takes.
 
 ## Consequences
 

@@ -132,7 +132,7 @@ class TestIsolationIsVerified:
         )
 
         verdict = parse_verdict(reply)
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "isolation was requested" in verdict["note"]
 
     @pytest.mark.asyncio
@@ -153,7 +153,7 @@ class TestIsolationIsVerified:
         )
 
         verdict = parse_verdict(reply)
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "isolation was requested" in verdict["note"]
 
     @pytest.mark.asyncio
@@ -244,7 +244,7 @@ class TestAFailedDispatchReportsItsOwnReason:
         )
 
         verdict = parse_verdict(reply)
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "No pool available" in verdict["note"]
         assert "isolation was requested" not in verdict["note"]
 
@@ -266,7 +266,7 @@ class TestAFailedDispatchReportsItsOwnReason:
         )
 
         verdict = parse_verdict(reply)
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "would have shared" not in verdict["note"]
 
 

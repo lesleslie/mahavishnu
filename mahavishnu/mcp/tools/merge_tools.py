@@ -87,6 +87,7 @@ from mahavishnu.core.merge_to_main import (
     EXIT_PUSH_DIVERGENCE,
     EXIT_REBASE_CONFLICT,
     EXIT_REVIEW_FAILURE,
+    EXIT_REVIEW_UNAVAILABLE,
 )
 from mahavishnu.core.merge_to_main import run_pipeline_detailed as _run_pipeline
 from mahavishnu.core.permissions import Permission
@@ -110,6 +111,7 @@ _STAGES: tuple[str, ...] = (
 #: Which stage each non-zero exit code means.
 _EXIT_TO_FAILED_STAGE: dict[int, str] = {
     EXIT_REVIEW_FAILURE: "review",
+    EXIT_REVIEW_UNAVAILABLE: "review",
     EXIT_CRACKERJACK_FAILURE: "crackerjack_gate",
     EXIT_REBASE_CONFLICT: "squash_merge",
     EXIT_PUSH_DIVERGENCE: "push",
@@ -117,7 +119,7 @@ _EXIT_TO_FAILED_STAGE: dict[int, str] = {
 }
 
 #: Exit code the tool reports when the pipeline raised rather than
-#: returning a code. The pipeline's own codes are 0-5.
+#: returning a code. The pipeline's own codes are 0-6.
 _EXIT_PIPELINE_RAISED = -1
 
 
@@ -303,7 +305,7 @@ async def run_merge_cycle(
     reason = outcome.get("reason")
 
     if exit_code != 0 and exit_code not in _EXIT_TO_FAILED_STAGE:
-        # The pipeline's exit codes are a closed set (0-5). A code outside
+        # The pipeline's exit codes are a closed set (0-6). A code outside
         # it means the pipeline was swapped for something this tool does
         # not understand, so the failing stage cannot be localised. Say
         # that rather than label every stage "completed".

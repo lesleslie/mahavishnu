@@ -425,7 +425,7 @@ class TestTheDispatchReportsWhyItFailed:
         )
         reply = await dispatch_review_async("python-pro", "review this")
         verdict = parse_verdict(reply)
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "completion marker" in verdict["note"]
 
     @pytest.mark.asyncio
@@ -475,7 +475,7 @@ class TestTheDispatchFailureKeepsItsReason:
         reply = await dispatch_review_async("python-pro", "review this")
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "connection refused" in verdict["note"]
         assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
         # A server that could not be reached is worth one more try.
@@ -501,7 +501,7 @@ class TestTheDispatchFailureKeepsItsReason:
         reply = await dispatch_review_async("python-pro", "review this")
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert POOL_TASK_SHAPE_ERROR in verdict["note"]
         assert verdict["note"].startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
         # The pool refused the prompt's shape. A second dispatch would
@@ -528,7 +528,7 @@ class TestTheDispatchFailureKeepsItsReason:
         reply = await dispatch_review_async("python-pro", "review this")
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "the worker died" in verdict["note"]
         assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
         assert _is_retryable(verdict["note"]) is True
@@ -561,7 +561,7 @@ class TestTheDispatchFailureKeepsItsReason:
         reply = await dispatch_review_async("python-pro", "review this")
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "nothing to change" in verdict["note"]
         assert "<verdict>" not in verdict["note"]
         assert "[verdict]" in verdict["note"]
@@ -804,7 +804,7 @@ class TestTheReviewPrompt:
 
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "more than one verdict block" in verdict["note"]
         assert "the capture still cuts the reply" not in verdict["note"]
 
@@ -840,7 +840,7 @@ class TestTheReviewPrompt:
 
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert "unknown decision" in verdict["note"]
 
     def test_the_prompt_bounds_the_reply_to_the_capture_window(self) -> None:

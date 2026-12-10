@@ -609,3 +609,49 @@ def test_a_developer_principal_holds_the_merge_permission() -> None:
 
     developer = rbac.roles["developer"]
     assert Permission.EXECUTE_MERGE_PIPELINE in developer.permissions
+
+
+@pytest.mark.asyncio
+async def test_an_unavailable_review_is_reported_as_a_review_stage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A review that could not be completed is a review-stage failure.
+
+    The exit code is new, and a code the tool does not recognise takes
+    its "not one of the pipeline's own codes" branch: every stage is
+    reported completed and the failing stage as unknown. That is the
+    wrong answer for exactly the case the code exists to make legible.
+    """
+    from mahavishnu.core.merge_to_main import EXIT_REVIEW_UNAVAILABLE
+
+    _spy_pipeline(monkeypatch, _outcome(EXIT_REVIEW_UNAVAILABLE))
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    outcomes = {entry["stage"]: entry["outcome"] for entry in result["stages"]}
+    assert result["exit_code"] == EXIT_REVIEW_UNAVAILABLE
+    assert outcomes["review"] == "failed"
+    assert outcomes["crackerjack_gate"] == "not_reached"
+
+
+@pytest.mark.asyncio
+async def test_an_unavailable_review_carries_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The reason for the stop reaches this surface.
+
+    The guidance is on stderr, which a tool result cannot carry. The
+    caller of the MCP tool reads the result, so the reason has to be
+    in the result or the tool says the same thing as every other
+    failure.
+    """
+    from mahavishnu.core.merge_to_main import EXIT_REVIEW_UNAVAILABLE
+
+    reason = "the ensemble review could not be completed"
+    _spy_pipeline(monkeypatch, _outcome(EXIT_REVIEW_UNAVAILABLE, reason=reason))
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    assert result["error"] == reason

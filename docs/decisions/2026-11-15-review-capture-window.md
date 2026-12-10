@@ -20,7 +20,8 @@ a tmux pane, polls that pane until the CLI's completion marker appears,
 and parses the verdict out of **what the capture returned**. The capture
 is therefore load-bearing for the merge: a reply that arrives truncated
 carries no readable verdict, and an unreadable verdict is a fail-loud
-`block`.
+`error` (the review did not happen) — see
+`2026-12-10-review-dispatch-failure-is-not-a-verdict.md`.
 
 Two things about the capture were wrong, and they had to be fixed
 together.

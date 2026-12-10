@@ -1535,13 +1535,17 @@ documents the capability rather than authorising it, and a parameter any
 caller could flip would not be a mitigation.
 
 Returns the pipeline's exit code, each stage's outcome, and whether the
-push was skipped. `exit_code` is 0 on success, 1-5 for the pipeline's
+push was skipped. `exit_code` is 0 on success, 1-6 for the pipeline's
 own failures (1 review, 2 crackerjack, 3 rebase conflict, 4 push
-divergence, 5 cleanup), and -1 when the pipeline raised — the message is
-in `error`. `error` also carries the reason a stage-3 or stage-4
-failure stopped the pipeline (a stale execution index, a base that is
+divergence, 5 cleanup, 6 review unavailable), and -1 when the pipeline
+raised — the message is in `error`. `error` also carries the reason a
+stage-2, stage-3 or stage-4 failure stopped the pipeline (a review
+that could not be completed, a stale execution index, a base that is
 not a branch, a conflict), because the exit code says which stage
-failed and nothing about why. A stage an earlier failure kept from
+failed and nothing about why. Code 6 means the ensemble review could
+not be completed — no reviewer was asked, or a reply could not be read
+— and it is distinct from code 1, which means the review completed and
+did not approve. A stage an earlier failure kept from
 running reports `"not_reached"`, the push reports `"skipped"` on every
 path, and the consolidation gate reports `"held_back"` when it held the
 push back (which still exits 0, because the squash landed).

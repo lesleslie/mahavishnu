@@ -20,6 +20,7 @@ from mahavishnu.core.merge_to_main import (
     EXIT_OK,
     EXIT_REBASE_CONFLICT,
     EXIT_REVIEW_FAILURE,
+    EXIT_REVIEW_UNAVAILABLE,
     REVIEW_STATE_SCHEMA_VERSION,
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
@@ -104,19 +105,30 @@ def test_parse_verdict_block_decision() -> None:
     assert "Security" in result["note"]
 
 
-def test_parse_verdict_missing_block_returns_block() -> None:
-    """Missing <verdict> block returns block decision (fail-loud per spec §4.4)."""
+def test_parse_verdict_missing_block_returns_error() -> None:
+    """Missing <verdict> block is an error: the review did not happen.
+
+    It used to be a ``block``, which said a reviewer rejected the
+    change when nobody was asked. The merge still does not proceed --
+    but the reason is now the right one, and the pipeline's exit code
+    tells the operator which kind of failure it was.
+    """
     response = "No verdict marker here, just prose with no closing tag."
     result = parse_verdict(response)
-    assert result["decision"] == "block"
+    assert result["decision"] == "error"
     assert "malformed" in result["note"].lower()
 
 
-def test_parse_verdict_invalid_decision_returns_block() -> None:
-    """<verdict> block with unknown decision value returns block (fail-loud)."""
+def test_parse_verdict_invalid_decision_returns_error() -> None:
+    """A decision word the pipeline does not know is unreadable, not a block.
+
+    The reviewer answered, but not in a way that can be read as an
+    answer. That is an incomplete review, which is what ``error``
+    says; calling it a ``block`` would report a rejection nobody made.
+    """
     response = "<verdict>\n  decision: maybe\n  note: not sure\n</verdict>\n"
     result = parse_verdict(response)
-    assert result["decision"] == "block"
+    assert result["decision"] == "error"
     assert "malformed" in result["note"].lower()
 
 
@@ -611,6 +623,40 @@ def test_run_pipeline_blocks_on_any_block_verdict(
     assert crackerjack_called == [], "stage 3 must not run after block verdict"
 
 
+def test_run_pipeline_reports_an_unavailable_review_with_its_own_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A review that could not be completed has its own exit code.
+
+    Two reviewers passed and the third was never reached, so the
+    ensemble did not complete. The pipeline stops -- the merge does not
+    proceed -- but it says which kind of failure it was: the code was
+    never rejected, and a re-run is the remedy. A rejection and an
+    unreachable reviewer must not look the same to whoever reads the
+    exit code.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+
+    crackerjack_called: list[bool] = []
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_crackerjack_gate",
+        lambda *a, **kw: (crackerjack_called.append(True) or 0, ""),
+    )
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="main")
+    assert rc == EXIT_REVIEW_UNAVAILABLE
+    assert crackerjack_called == [], "stage 3 must not run after an unavailable review"
+
+
 def test_run_pipeline_review_none_skips_stage_two(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -701,8 +747,10 @@ def test_run_pipeline_isolates_the_reviewers_on_the_branch_under_review(
         prompt: str,
         *,
         worktree: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> str:
         seen["worktree"] = worktree
+        seen["timeout"] = timeout
         return "<verdict>decision: pass note: ok</verdict>"
 
     monkeypatch.setattr(
@@ -2197,18 +2245,22 @@ def test_run_pipeline_stops_when_the_review_pool_cannot_be_provisioned(
 
     rc = run_pipeline(tmp_path, branch="feat-test", base="main")
 
-    assert rc == EXIT_REVIEW_FAILURE
+    # The review never ran, so the code says that. The review-failure
+    # code means the review completed and did not approve.
+    assert rc == EXIT_REVIEW_UNAVAILABLE
     assert dispatched == [], "the review must not be dispatched"
 
 
-def test_run_pipeline_reports_a_missing_main_checkout_as_a_review_failure(
+def test_run_pipeline_reports_a_missing_main_checkout_as_an_unavailable_review(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Stage 2 could not run, so it is a review failure.
+    """Stage 2 could not run, so it is an unavailable review.
 
     The rebase-conflict code means "stage 4 could not land the merge",
     and reporting that here sent the operator looking for a conflict
-    that does not exist.
+    that does not exist. The review-failure code is no better: it
+    means the review completed and did not approve, and no reviewer
+    was asked. The unavailable code says the review never happened.
     """
     # The stub comes FIRST: it patches ``_find_main_checkout_path`` to
     # return a Path, and ``monkeypatch.setattr`` is last-write-wins. With
@@ -2228,7 +2280,7 @@ def test_run_pipeline_reports_a_missing_main_checkout_as_a_review_failure(
 
     rc = run_pipeline(tmp_path, branch="feat-test", base="main")
 
-    assert rc == EXIT_REVIEW_FAILURE
+    assert rc == EXIT_REVIEW_UNAVAILABLE
     assert rc != EXIT_REBASE_CONFLICT
     # The exit code alone does not identify the branch: the review
     # fails for several reasons. The diagnostic names this one.

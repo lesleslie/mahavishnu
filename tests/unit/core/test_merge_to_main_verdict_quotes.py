@@ -80,7 +80,7 @@ def test_a_quoted_template_alone_is_not_a_verdict() -> None:
     """A reply that is only a quote is malformed, not a block."""
     verdict = parse_verdict(f"Here is the template:\n{TEMPLATE_QUOTE}\n")
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert verdict["note"].startswith("malformed:")
     assert "only quoted verdict templates" in verdict["note"]
 
@@ -89,7 +89,7 @@ def test_the_second_template_is_also_recognised() -> None:
     """The other template in the same function is a quote too."""
     verdict = parse_verdict(f"the code says:\n{TEMPLATE_QUOTE_2}\n")
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "only quoted verdict templates" in verdict["note"]
 
 
@@ -97,7 +97,7 @@ def test_the_contracts_own_quote_is_not_a_verdict() -> None:
     """Quoting the prompt's contract is a quote, not an unknown decision."""
     verdict = parse_verdict(f"I was told to reply like this:\n{CONTRACT_QUOTE}\n")
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert verdict["note"].startswith("malformed:")
     assert "unknown decision" not in verdict["note"]
 
@@ -137,7 +137,7 @@ def test_an_unknown_decision_is_still_fail_loud() -> None:
         "<verdict>decision: looks_fine note: everything reads well</verdict>"
     )
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "unknown decision" in verdict["note"]
 
 
@@ -168,7 +168,7 @@ def test_the_note_is_still_capped() -> None:
     assert verdict["note"].endswith("...")
 
 
-def test_the_dispatchers_own_failure_is_read_as_a_block_with_its_reason() -> None:
+def test_the_dispatchers_own_failure_is_read_as_an_error_with_its_reason() -> None:
     """The dispatcher's failure report is a block that names the failure.
 
     The pool-failure branch synthesises a verdict of its own, and its
@@ -185,7 +185,7 @@ def test_the_dispatchers_own_failure_is_read_as_a_block_with_its_reason() -> Non
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     # The reason survives, and the prefix keeps it retryable: a
     # dispatch that failed says nothing about the code.
     assert "the worker died" in verdict["note"]
@@ -228,12 +228,12 @@ def test_a_reviewer_who_quotes_the_isolation_template_is_refused() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
 
-def test_a_permanent_failure_is_read_as_a_block_with_its_reason() -> None:
+def test_a_permanent_failure_is_read_as_an_error_with_its_reason() -> None:
     """A permanent dispatch failure says so, and keeps its reason.
 
     The permanent prefix is the same contract as the transient one: the
@@ -250,7 +250,7 @@ def test_a_permanent_failure_is_read_as_a_block_with_its_reason() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert verdict["note"].startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
     assert "the pool refused the task shape" in verdict["note"]
 
@@ -283,7 +283,7 @@ def test_two_candidate_verdicts_are_ambiguous() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "more than one verdict block" in verdict["note"]
     # Fail-loud, and worth one more attempt: the reviewer can answer
     # unambiguously next time.
@@ -307,7 +307,7 @@ def test_a_quoted_block_with_a_prose_note_does_not_win() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
@@ -336,7 +336,7 @@ def test_a_standalone_quote_does_not_win_over_an_embedded_verdict() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
@@ -384,6 +384,6 @@ def test_a_block_inside_a_quoted_literal_is_refused_not_read() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "block"
+    assert verdict["decision"] == "error"
     assert "more than one verdict block" in verdict["note"]
     assert "the capture still cuts the reply" not in verdict["note"]

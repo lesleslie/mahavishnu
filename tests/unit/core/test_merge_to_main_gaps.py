@@ -34,6 +34,7 @@ from mahavishnu.core.merge_review_dispatcher import (
 from mahavishnu.core.merge_to_main import (
     EXIT_OK,
     MAX_RETRY_WAIT_SECONDS,
+    REVIEW_RETRY_ATTEMPTS,
     _default_dispatcher,
     _format_verdicts,
     _write_merge_log,
@@ -239,7 +240,7 @@ class TestARefusedReviewWaitsForThePoolsWindow:
 
         assert waits == [], "a refusal with no advice must not add a wait"
 
-    def test_an_advice_beyond_the_cap_blocks_instead_of_retrying_early(
+    def test_an_advice_beyond_the_cap_stops_the_merge_instead_of_retrying_early(
         self,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
@@ -268,7 +269,7 @@ class TestARefusedReviewWaitsForThePoolsWindow:
         assert calls.count("python-pro") == 1, "it retried inside the window"
         reported = capsys.readouterr().err
         assert "come back in 99999s" in reported
-        assert results[0]["decision"] == "block"
+        assert results[0]["decision"] == "error"
 
     def test_a_fractional_advice_is_read_exactly(
         self, monkeypatch: pytest.MonkeyPatch
@@ -327,10 +328,11 @@ class TestAReviewThatCouldNotBeReadIsRetried:
             return "the reviewer never answered"
 
         results = run_review("python-pro", ["generalist"], "prompt", dispatcher)
-        # Three reviewers, each retried once -- and the merge still
-        # blocks, because a review that cannot be read is a block.
-        assert len(calls) == 6
-        assert all(r["decision"] == "block" for r in results)
+        # Three reviewers, each retried until the budget ran out -- and
+        # the merge still stops, because a review that cannot be read
+        # never arrived.
+        assert len(calls) == 3 * REVIEW_RETRY_ATTEMPTS
+        assert all(r["decision"] == "error" for r in results)
 
     def test_a_readable_review_is_not_retried(self) -> None:
         calls: list[str] = []
@@ -437,10 +439,12 @@ class TestDispatcher:
             prompt: str,
             *,
             worktree: dict[str, Any] | None = None,
+            timeout: float | None = None,
         ) -> str:
             seen["agent"] = agent
             seen["prompt"] = prompt
             seen["worktree"] = worktree
+            seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"
 
         monkeypatch.setattr(
@@ -468,8 +472,10 @@ class TestDispatcher:
             prompt: str,
             *,
             worktree: dict[str, Any] | None = None,
+            timeout: float | None = None,
         ) -> str:
             seen["worktree"] = worktree
+            seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"
 
         monkeypatch.setattr(
@@ -502,7 +508,7 @@ class TestDispatcher:
         )
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "block"
+        assert verdict["decision"] == "error"
         assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
         assert "failed" in verdict["note"]
 

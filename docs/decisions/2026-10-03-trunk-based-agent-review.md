@@ -54,7 +54,7 @@ Stage summary (per spec §Workflow):
 | Stage | Owner | Action | Gate |
 |---|---|---|---|
 | 1. Worktree | AI worker | Ephemeral branch inside session worktree (or `git worktree add` if auto-worktree off) | Path outside repo, unique branch |
-| 2. Review | AI ensemble | 2 specialists + 1 random generalist; iterate on `needs_adjustment` | `block` from any agent blocks; else 2/3 `pass` proceeds |
+| 2. Review | AI ensemble | 2 specialists + 1 random generalist; iterate on `needs_adjustment` | `block` from any agent blocks; an `error` (the review never arrived) blocks too; else 2/3 `pass` proceeds |
 | 3. Quality gate | AI worker | `crackerjack run -v -f` | non-zero exit blocks merge |
 | 4. Squash-merge | AI worker | `git rebase <base>` → re-verify base SHA → `git merge --squash <branch>` → semantic `git commit` | Rebase clean; pre-merge `git status` clean |
 | 4.5. Consolidation gate | AI worker | check co-located worktrees + pending-commit eligibility (per `docs/decisions/2026-10-13-prepushconsolidationgate.md`) | Held back = write sticky-failure marker, skip stage 6, defer push (EXIT_OK); re-evaluates on next SessionEnd in any co-located worktree |

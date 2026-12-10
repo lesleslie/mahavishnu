@@ -31,8 +31,27 @@ from .paths import get_worktree_base_path
 REVIEW_STATE_SCHEMA_VERSION: int = 1
 REVIEW_STATE_FILENAME: str = ".review-state.json"
 
-# Valid verdict decisions per spec §4.4. Anything else => block (fail-loud).
+# The reviewer's verdict vocabulary, per spec §4.4. A decision word
+# outside it is not a verdict the pipeline can act on, so the reply is
+# read as an error -- the review did not happen -- rather than as a
+# rejection the reviewer never made.
 VALID_DECISIONS: frozenset[str] = frozenset({"pass", "needs_adjustment", "block"})
+
+#: The verdict the pipeline records when **the review did not happen**.
+#:
+#: It is not a word a reviewer can write: ``VALID_DECISIONS`` is the
+#: reviewer's vocabulary and this is not part of it. It is what the
+#: pipeline records for itself -- a dispatch the pool refused, a reply
+#: it could not read, a decision word it does not know.
+#:
+#: It exists because those cases used to be recorded as ``block``, and
+#: ``block`` means "a reviewer objected to this change". A saturated
+#: worker pool looked exactly like a reviewer rejecting the diff, and
+#: the merge stopped on a verdict nobody wrote. The two are different
+#: claims about the code, and the pipeline now keeps them apart: an
+#: ``error`` says the review never arrived, and the remedy is to run
+#: it again.
+DECISION_ERROR: str = "error"
 
 # Parses `<verdict>decision: <word> note: <text></verdict>`. The note group
 # is optional; surrounding whitespace and case are tolerated so a slightly
@@ -59,7 +78,7 @@ DISPATCH_FAILED_PREFIX: str = "the dispatch failed: "
 #: does not change between attempts: the pool refused the task's
 #: shape, or it cannot honour the isolation the review asked for. It
 #: is still not a reviewer's answer — so :func:`parse_verdict` reads it
-#: as a ``block`` whose note names the failure — but it is NOT retried,
+#: as an ``error`` whose note names the failure — but it is NOT retried,
 #: because a second dispatch would spend a full review cycle to learn
 #: the same thing. The word differs from
 #: :data:`DISPATCH_FAILED_PREFIX` (``permanently`` against a colon), so
@@ -88,15 +107,49 @@ RETRY_AFTER_MARKER_TEMPLATE: str = "[retry_after={seconds}]"
 #: part would quietly shorten the wait it was told to take.
 RETRY_AFTER_MARKER_RE: re.Pattern[str] = re.compile(r"\[retry_after=(\d+(?:\.\d+)?)\]")
 
-#: The longest the pipeline waits for the pool to make room before it
-#: tries a reviewer again.
+#: The longest the pool's own advice may be before the pipeline stops
+#: and says when to come back.
 #:
-#: The pool's advice is bounded by its own window, so this cap only
-#: bites when the pool asks for longer than the review budget can
-#: absorb. It is a ceiling, not a policy: a shorter wait would not
-#: help, and an unbounded one would turn a refused reviewer into a
-#: hung merge.
+#: The pool's advice is bounded by this. The backoff the pipeline adds
+#: on top of that advice is bounded by its own term, so the total wait
+#: is this plus that. It is a ceiling, not a policy: a shorter wait
+#: would not help, and an unbounded one would turn a refused reviewer
+#: into a hung merge.
 MAX_RETRY_WAIT_SECONDS: float = 120.0
+
+#: The ensemble stage's wall-clock budget, in seconds.
+#:
+#: The attempt budget exists for the failures that come back in
+#: seconds -- a saturated pool refuses a task immediately, and four
+#: attempts at a one-second cadence clear it. The slow failure, the one
+#: that hangs until the dispatch timeout, is what this is for: the
+#: stage gives up at its budget instead of running four hours of
+#: attempts. It is the old worst case, so the wider attempt budget does
+#: not make the slow path slower.
+REVIEW_STAGE_TIMEOUT_SECONDS: float = 2 * 3600.0
+
+#: How many times a reviewer is dispatched before its failure stands.
+#:
+#: Two was not enough: a pool that was refusing for a minute refused
+#: the second attempt too, because the retry landed in the same
+#: saturated window. A wider budget gives the window a chance to open
+#: between attempts.
+REVIEW_RETRY_ATTEMPTS: int = 4
+
+#: How much longer each retry waits than the one before it, in seconds.
+#:
+#: The pool's advice is honoured exactly on the FIRST retry: it names
+#: the moment its window opens, and a caller that waits longer than
+#: that is ignoring the only information the pool has. But the window
+#: is shared with every other caller, and the caller that follows can
+#: take the slot again before the retry arrives -- so each retry after
+#: that waits a little longer than the one before it.
+#:
+#: A refusal that carried no advice adds no wait on the FIRST retry:
+#: the pool did not say it was saturated, so there is nothing to wait for.
+#: The later attempts are still spaced, which is where the wider attempt
+#: budget earns itself.
+REVIEW_RETRY_BACKOFF_SECONDS: float = 5.0
 
 #: A decision word carrying this separator is the PROMPT's contract — the
 #: alternatives joined by a pipe — copied back by a reviewer that repeated
@@ -152,6 +205,12 @@ EXIT_CRACKERJACK_FAILURE = 2
 EXIT_REBASE_CONFLICT = 3
 EXIT_PUSH_DIVERGENCE = 4
 EXIT_CLEANUP_FAILURE = 5
+#: The ensemble review could not be completed -- a reviewer was never
+#: reached, or its reply could not be read. Distinct from
+#: ``EXIT_REVIEW_FAILURE``, which means the review completed and the
+#: change was not approved. The change was not rejected here; it was
+#: never judged, and the remedy is to run the review again.
+EXIT_REVIEW_UNAVAILABLE = 6
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
 #: the consolidation gate's eligibility range is anchored here rather
@@ -436,10 +495,11 @@ def sanitize_note(note: str, *, limit: int = MAX_NOTE_LENGTH) -> str:
 def parse_verdict(agent_text: str) -> dict[str, str]:
     """Parse `<verdict>decision: ...</verdict>` block from agent output.
 
-    Per spec §4.4: missing or malformed block returns decision='block'
-    (fail-loud) so the merge gates on the parser. The 'note' field carries
-    either the agent's explanation (on success) or a 'malformed: ...'
-    string describing what was wrong (on failure).
+    Per spec §4.4 the review gates on the parser: a reply that cannot be
+    read returns the error verdict (fail-loud), so the merge stops without
+    claiming that a reviewer objected. The 'note' field carries either
+    the agent's explanation (on success) or a 'malformed: ...' string
+    describing what was wrong (on failure).
 
     The agent's explanation is model-authored free text, so it is
     sanitized on the way in -- this is the only point where a note
@@ -499,12 +559,15 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     line of code.
 
     A note carrying ``DISPATCH_FAILED_PREFIX`` is the DISPATCHER's
-    failure report rather than a reviewer's answer, and it is read as
-    the block it is -- a ``block`` whose note names the failure. The
-    prefix is what makes the difference visible to the operator and to
+    failure report rather than a reviewer's answer, so it is read as
+    the error it is -- the review did not happen. The dispatcher
+    synthesises its failure reports as ``decision: block`` because the
+    block is the fail-loud spelling it had; the prefix is what tells
+    the two apart, and the parser demotes it. The prefix also makes
+    the difference visible to the operator and to
     :func:`_is_retryable`, which retries it: a dispatch that failed
-    says nothing about the code. A dispatch that failed *permanently*
-    carries the sibling prefix and is not retried.
+    says nothing about the code. A dispatch that failed
+    *permanently* carries the sibling prefix and is not retried.
     """
     matches = list(VERDICT_RE.finditer(agent_text))
     # req: REQ-MERGEREV-006
@@ -525,14 +588,14 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     if not blocks:
         if matches:
             return {
-                "decision": "block",
+                "decision": DECISION_ERROR,
                 "note": (
                     "malformed: the reply carried only quoted verdict templates, "
                     "no verdict of the reviewer's own"
                 ),
             }
         return {
-            "decision": "block",
+            "decision": DECISION_ERROR,
             "note": "malformed: <verdict> block not found in agent response",
         }
     last_decision, _last_note, last_known = blocks[-1]
@@ -547,7 +610,7 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
         # poison it: a reviewer whose last block is fine has answered,
         # whatever it quoted earlier.
         return {
-            "decision": "block",
+            "decision": DECISION_ERROR,
             "note": f"malformed: unknown decision {last_decision!r}",
         }
     reviewer_verdicts: list[tuple[str, str]] = [
@@ -570,14 +633,21 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
         # cannot separate the two, so the reply is refused and the
         # reviewer is asked again.
         return {
-            "decision": "block",
+            "decision": DECISION_ERROR,
             "note": (
                 "malformed: the reply carried more than one verdict block, "
                 "so the reviewer's own cannot be identified"
             ),
         }
     decision_raw, note_raw = reviewer_verdicts[0]
-    return {"decision": decision_raw, "note": sanitize_note(note_raw)}
+    note = sanitize_note(note_raw)
+    if note.startswith((DISPATCH_FAILED_PREFIX, DISPATCH_FAILED_PERMANENT_PREFIX)):
+        # The dispatcher synthesises this block when the pool refuses the
+        # task. It says the dispatch failed, not that a reviewer
+        # objected -- so the review did not happen, and it is recorded
+        # as the error rather than as the block it is spelled as.
+        return {"decision": DECISION_ERROR, "note": note}
+    return {"decision": decision_raw, "note": note}
 
 
 # In-repo generalist pool per spec §4.4 (verified 2026-10-03). The random
@@ -594,10 +664,10 @@ def _is_retryable(note: str) -> bool:
 
     Two ways a review fails to arrive: the reply could not be read
     (``malformed: ...``), or the dispatch itself failed
-    (``the dispatch failed: ...``). Both are retried once, because a
-    server that could not be reached and a reviewer whose reply was
-    cut off are both worth another try — and a second failure still
-    blocks, so the gate is not weakened.
+    (``the dispatch failed: ...``). Both are retried, because a server
+    that could not be reached and a reviewer whose reply was cut off
+    are both worth another try — and a failure that survives the retry
+    budget still stops the merge, so the gate is not weakened.
 
     A dispatch that failed **permanently** is not retried: the pool
     refused the task's shape, or it cannot honour the isolation the
@@ -653,7 +723,8 @@ def run_review(
     prompt: str,
     dispatcher: Callable[[str, str], str],
     *,
-    attempts: int = 2,
+    attempts: int = REVIEW_RETRY_ATTEMPTS,
+    deadline: float | None = None,
 ) -> list[dict[str, str]]:
     """Run a 3-agent ensemble review (REQ-004, spec §4.4).
 
@@ -672,20 +743,30 @@ def run_review(
     share one.
 
     Each agent's response is parsed via ``parse_verdict``; missing or
-    malformed verdict blocks already fail-loud to ``decision='block'``.
+    malformed verdict blocks already fail-loud to ``decision='error'``,
+    which stops the merge without claiming a reviewer objected.
 
-    A reviewer whose reply could not be *read* is retried once. A
-    review that never arrived is not a review that had no opinion: the
-    MCP server restarting mid-dispatch and the reviewer's CLI being
+    A reviewer whose reply could not be *read* is retried. A review
+    that never arrived is not a review that had no opinion: the MCP
+    server restarting mid-dispatch and the reviewer's CLI being
     interrupted both read exactly like a reviewer with no opinion, and
-    both are worth one more attempt. A second failure still blocks, so
-    the gate is not weakened -- it is just no longer decided by a
-    dropped connection.
+    both are worth another attempt. A failure that survives the retry
+    budget still stops the merge, so the gate is not weakened -- it is
+    just no longer decided by a dropped connection, and it says which
+    of the two happened.
+
+    ``deadline`` bounds the stage's wall clock: once it passes, no
+    further attempt is made. The attempt budget and the stage budget
+    answer different questions -- the first is about how many times to
+    ask, the second about how long the merge may spend asking -- and
+    only the second keeps a hung dispatch from turning into a
+    multi-hour merge.
 
     Returns a list of three ``{'agent', 'decision', 'note'}`` dicts in
     dispatch order, each carrying the wall-clock seconds that reviewer's
     dispatch took. The caller is responsible for applying the verdict
-    rule order (any block → block; ≥2 pass → proceed; else iterate).
+    rule order (any block → block; any error → error; ≥2 pass →
+    proceed; else iterate).
     """
     generalist = random.choice(generalist_pool)
     selected = (domain_specialist, _CODE_QUALITY_AGENT, generalist)
@@ -697,6 +778,21 @@ def run_review(
         # concurrent dispatches, so it must not be rebound here.
         attempt_prompt = prompt
         for attempt in range(1, max(1, attempts) + 1):
+            if deadline is not None and time.monotonic() >= deadline:
+                # The stage's budget is spent. Another attempt would
+                # run the merge past the budget it set for itself, so
+                # the failure stands -- and the note says so, because
+                # the empty parse would otherwise claim that a reviewer
+                # replied and said nothing, which is a cause the
+                # operator never had.
+                verdict = {
+                    "decision": DECISION_ERROR,
+                    "note": (
+                        "the ensemble review's time budget ran out before "
+                        "this reviewer could be dispatched"
+                    ),
+                }
+                break
             response = dispatcher(agent, attempt_prompt)
             verdict = parse_verdict(response)
             if not _is_retryable(verdict["note"]):
@@ -707,20 +803,34 @@ def run_review(
                     f"verdict ({verdict['note']}); retrying",
                     file=sys.stderr,
                 )
-                wait = _retry_wait_seconds(verdict["note"])
-                if wait > MAX_RETRY_WAIT_SECONDS:
+                # The pool's advice is judged on its own, and the
+                # backoff this pipeline adds on top of it is a separate
+                # term. Adding the backoff first applied the cap to a
+                # figure the pool never gave: an advice of 118 seconds
+                # inflated to 123 tripped the 120-second cap and
+                # collapsed the attempt budget back to two dispatches.
+                advice = _retry_wait_seconds(verdict["note"])
+                if advice > MAX_RETRY_WAIT_SECONDS:
                     # The pool asked for a wait this pipeline will not
                     # take. Retrying inside the saturated window would
                     # be refused the same way, so the merge says when
                     # to come back instead of pretending it tried.
                     print(
                         f"[merge_to_main] the pool asked to come back in "
-                        f"{wait:.0f}s, which is beyond the "
+                        f"{advice:.0f}s, which is beyond the "
                         f"{MAX_RETRY_WAIT_SECONDS:.0f}s this pipeline "
                         "waits; the merge is blocked until then",
                         file=sys.stderr,
                     )
                     break
+                # The first retry waits exactly what the pool asked for;
+                # each one after it waits a little longer, because the
+                # window the pool named is shared and the next caller
+                # can take the slot again. The backoff term is zero on
+                # the first retry, so a refusal that carried no advice
+                # adds no wait there -- but the later attempts are still
+                # spaced, which is where the wider budget earns itself.
+                wait = advice + REVIEW_RETRY_BACKOFF_SECONDS * (attempt - 1)
                 if wait > 0:
                     print(
                         f"[merge_to_main] waiting {wait:.0f}s for the pool's "
@@ -769,17 +879,24 @@ def _format_verdicts(verdicts: list[dict[str, str]]) -> str:
 def aggregate_verdicts(verdicts: list[dict[str, str]]) -> str:
     """Apply the spec §4.4 verdict rule order (priority high to low).
 
-    Returns one of: "proceed", "iterate", "block".
+    Returns one of: "proceed", "iterate", "block", "error".
     """
     decisions = [v["decision"] for v in verdicts]
     # Rule 1: any block → block (highest priority)
     if "block" in decisions:
         return "block"
-    # Rule 2: ≥2 pass → proceed
+    # Rule 2: an error → error. The ensemble did not complete, so the
+    # merge does not proceed -- but the reason is that a reviewer was
+    # never reached, not that the change was rejected. The two are
+    # different claims about the code, and the pipeline's exit code
+    # tells them apart.
+    if DECISION_ERROR in decisions:
+        return DECISION_ERROR
+    # Rule 3: ≥2 pass → proceed
     pass_count = decisions.count("pass")
     if pass_count >= 2:
         return "proceed"
-    # Rule 3: otherwise → iterate
+    # Rule 4: otherwise → iterate
     return "iterate"
 
 
@@ -2989,6 +3106,7 @@ def _default_dispatcher(
     prompt: str,
     *,
     worktree: dict[str, Any] | None = None,
+    deadline: float | None = None,
 ) -> str:
     """Default stage-2 dispatcher.
 
@@ -3004,13 +3122,21 @@ def _default_dispatcher(
     disturbed another reviewer's work.
 
     Fail-loud: a dispatch failure returns a reply carrying no parseable
-    verdict, which :func:`parse_verdict` maps to ``decision="block"``. A
+    verdict, which :func:`parse_verdict` maps to the error verdict. A
     merge whose reviewers could not be reached is aborted, not waved
     through.
-    """
-    from .merge_review_dispatcher import dispatch_review
 
-    return dispatch_review(agent, prompt, worktree=worktree)
+    ``deadline`` caps this dispatch at the stage's remaining budget, so
+    a dispatch that hangs cannot outlast the stage that asked for it.
+    """
+    from .merge_review_dispatcher import REVIEW_DISPATCH_TIMEOUT, dispatch_review
+
+    timeout = REVIEW_DISPATCH_TIMEOUT
+    if deadline is not None:
+        # The stage's remaining budget caps this dispatch, so a dispatch
+        # that hangs cannot outlast the stage that asked for it.
+        timeout = max(1.0, min(timeout, deadline - time.monotonic()))
+    return dispatch_review(agent, prompt, worktree=worktree, timeout=timeout)
 
 
 def _one_line_reason(stderr: str | None) -> str | None:
@@ -3209,18 +3335,20 @@ def _run_review_stage(
     branch: str,
     base: str,
     review_mode: str,
-) -> int | None:
+) -> tuple[int | None, str | None]:
     """Stage 2 — ensemble review (REQ-004).
 
     Returns the exit code when the stage failed, or ``None`` when the
-    pipeline may continue.
+    pipeline may continue, together with the reason for the failure.
+    The reason travels in the outcome because the surface that reports
+    it cannot read stderr.
 
     ``review_mode == "none"`` skips the stage entirely (user
     responsibility; explicit opt-in required per the slash-command
     contract).
     """
     if review_mode == "none":
-        return None
+        return None, None
 
     from .merge_review_dispatcher import build_review_prompt, ensure_review_pool
 
@@ -3241,11 +3369,18 @@ def _run_review_stage(
             "branch belongs to",
             file=sys.stderr,
         )
-        # Stage 2 could not run, so this is a review failure. The
-        # rebase-conflict code means "stage 4 could not land the
-        # merge", and reporting that here sent the operator
-        # looking for a conflict that does not exist.
-        return EXIT_REVIEW_FAILURE
+        # Stage 2 could not run, so this is a review that was never
+        # had. The rebase-conflict code means "stage 4 could not land
+        # the merge", and reporting that here sent the operator looking
+        # for a conflict that does not exist. The unavailable code says
+        # the review did not happen, which is what happened.
+        return (
+            EXIT_REVIEW_UNAVAILABLE,
+            (
+                "the main checkout of the repository under review could not "
+                "be located, so the review was not dispatched"
+            ),
+        )
 
     prompt = build_review_prompt(branch, base, worktree_root, repo_root)
     # The three reviewers run concurrently, so each gets its own
@@ -3285,18 +3420,40 @@ def _run_review_stage(
             "isolate the review; the review was not dispatched",
             file=sys.stderr,
         )
-        return EXIT_REVIEW_FAILURE
+        return (
+            EXIT_REVIEW_UNAVAILABLE,
+            (
+                "no pool could be provisioned that can isolate the review, "
+                "so no reviewer was dispatched"
+            ),
+        )
+    # The stage's wall clock is bounded, so the wider attempt budget
+    # cannot turn a hung dispatch into a multi-hour merge.
+    stage_deadline = time.monotonic() + REVIEW_STAGE_TIMEOUT_SECONDS
     verdicts = run_review(
         domain_specialist="python-pro",
         generalist_pool=AGENT_POOL,
         prompt=prompt,
-        dispatcher=partial(_default_dispatcher, worktree=worktree_options),
+        dispatcher=partial(
+            _default_dispatcher,
+            worktree=worktree_options,
+            deadline=stage_deadline,
+        ),
+        deadline=stage_deadline,
     )
     verdict = aggregate_verdicts(verdicts)
     print(_format_verdicts(verdicts), file=sys.stderr)
+    if verdict == DECISION_ERROR:
+        reason = (
+            "the ensemble review could not be completed: a reviewer was "
+            "never reached or its reply could not be read. The change was "
+            "not rejected; run the review again."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_UNAVAILABLE, reason
     if verdict in {"iterate", "block"}:
-        return EXIT_REVIEW_FAILURE
-    return None
+        return EXIT_REVIEW_FAILURE, "the ensemble review did not approve the change"
+    return None, None
 
 
 def _run_crackerjack_stage(
@@ -3585,6 +3742,8 @@ def run_pipeline_detailed(
     - ``EXIT_REBASE_CONFLICT = 3`` — stage 4 rebase / squash failed.
     - ``EXIT_PUSH_DIVERGENCE = 4`` — ``git push origin main`` non-FF.
     - ``EXIT_CLEANUP_FAILURE = 5`` — ``prune-merged`` refused.
+    - ``EXIT_REVIEW_UNAVAILABLE = 6`` — the ensemble review could not be
+      completed; no reviewer was asked, or a reply could not be read.
 
     ``review_mode`` selects the stage-2 behavior:
 
@@ -3611,9 +3770,11 @@ def run_pipeline_detailed(
     branch = _resolve_branch(worktree_root, branch)
 
     # Stage 2 — ensemble review (REQ-004).
-    review_rc = _run_review_stage(worktree_root, branch, base, review_mode)
+    review_rc, review_reason = _run_review_stage(
+        worktree_root, branch, base, review_mode
+    )
     if review_rc is not None:
-        return _pipeline_outcome(review_rc)
+        return _pipeline_outcome(review_rc, reason=review_reason)
 
     # Stage 3 — crackerjack gate (REQ-013).
     crackerjack_rc, crackerjack_reason = _run_crackerjack_stage(

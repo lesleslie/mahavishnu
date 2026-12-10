@@ -882,8 +882,9 @@ async def dispatch_review_async(
     Fail-loud: any transport, protocol, or server error returns a
     reply carrying the dispatch-failure prefix, which the caller's
     verdict parser reads as a dispatch failure rather than as a
-    reviewer's answer — and turns into ``decision="block"`` with the
-    reason attached.
+    reviewer's answer — and turns into the error verdict, with the
+    reason attached. The error says the review did not happen, which
+    is a different claim about the code from a rejection.
     """
     url = mcp_url or resolve_mcp_url()
     routed_prompt = (
