@@ -38,13 +38,15 @@ class pins: a declared package is matched by its exact name, so a sibling
 that starts with the same characters cannot answer for it; a name the
 searched list does not declare fails loudly rather than quietly borrowing
 a neighbour's specifier; a requirement the name pattern cannot read fails
-loudly too; a loud failure names the declaration it searched; and each
-live lookup supplies its own declaration label.
+loudly too; a loud failure names the declaration it searched; that label
+cannot be omitted; and each live lookup supplies its own declaration
+label.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import inspect
 from pathlib import Path
 import re
 import sys
@@ -323,8 +325,8 @@ class TestTheShippedClosureIsConsistent:
 
 class TestTheNameMatching:
     """The helpers' own guarantees: exact name matching, a loud failure
-    for an undeclared or unparsable requirement, and a message that names
-    the declaration it searched."""
+    for an undeclared or unparsable requirement, a message that names
+    the declaration it searched, and a label that cannot be omitted."""
 
     def test_a_sibling_package_keeps_its_own_name(self) -> None:
         """The package name must not be read as a prefix of a longer name.
@@ -404,6 +406,26 @@ class TestTheNameMatching:
             match=r"No pydantic-ai-slim requirement in the `ai` dependency group",
         ):
             _declared_specifier([], "pydantic-ai-slim", "the `ai` dependency group")
+
+    def test_the_source_label_cannot_be_omitted(self) -> None:
+        """The `source` label must have no default.
+
+        The helper's message names the declaration it searched, and its
+        docstring says the label is required. A default would make both
+        quietly untrue: a caller that forgot the label would get a
+        message naming no declaration at all, and every other guard in
+        this file would stay green, because nothing else here can see a
+        default.
+
+        The signature is asserted directly for that reason. The second
+        assertion is the same guarantee from the caller's side: omitting
+        the label fails at the call site rather than mislabelling the
+        message.
+        """
+        parameter = inspect.signature(_declared_specifier).parameters["source"]
+        assert parameter.default is inspect.Parameter.empty
+        with pytest.raises(TypeError):
+            _declared_specifier([], "fastmcp-slim")  # ty: ignore[missing-argument]
 
     def test_the_production_lookups_supply_their_own_source(
         self, monkeypatch: pytest.MonkeyPatch
