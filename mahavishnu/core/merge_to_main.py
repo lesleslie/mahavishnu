@@ -224,9 +224,9 @@ EXIT_CLEANUP_FAILURE = 5
 #: The ensemble review could not be completed -- a reviewer was never
 #: reached, or its reply could not be read. Distinct from
 #: ``EXIT_REVIEW_FAILURE``, which means the review completed and the
-#: change was not approved. The reason that travels with this code
-#: carries the per-reviewer verdicts; this code says only that the
-#: ensemble is incomplete, and the remedy is to run the review again.
+#: change was not approved. Both carry a reason with the per-reviewer
+#: verdicts; this one says only that the ensemble is incomplete, and
+#: the remedy is to run the review again.
 EXIT_REVIEW_UNAVAILABLE = 6
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
@@ -3162,12 +3162,12 @@ def _default_dispatcher(
 
     ``deadline`` caps this dispatch at the stage's remaining budget, so
     a dispatch that hangs cannot outlast the stage that asked for it --
-    subject to the floor: the timeout is never below
-    ``REVIEW_MIN_DISPATCH_SECONDS``, because a dispatch that cannot be
-    given a meaningful timeout is not worth making. The floor is a
-    lower bound the retry loop already guarantees: it makes no dispatch
-    at all once less than the floor remains, so the timeout this
-    forwards is the stage's remaining budget in practice.
+    approximately: the floor means a dispatch begun with less than
+    ``REVIEW_MIN_DISPATCH_SECONDS`` left is given that much anyway, so
+    it can overrun the deadline by up to the floor. The floor is the
+    price of the retry loop's rule that a dispatch is not made at all
+    once less than the floor remains: a dispatch that cannot be given
+    a meaningful timeout is not worth making.
     """
     from .merge_review_dispatcher import REVIEW_DISPATCH_TIMEOUT, dispatch_review
 
@@ -3376,6 +3376,25 @@ def _resolve_branch(worktree_root: Path, branch_override: str | None) -> str:
     return branch_result.stdout.strip() or "main"
 
 
+def _summarise_verdicts(verdicts: list[dict[str, str]]) -> str:
+    """The per-reviewer verdicts, one clause each, for an outcome.
+
+    Bounded, because the summary travels with the exit code to every
+    surface that reads the outcome -- including ones this code does not
+    control. Each verdict's note is sanitised here as well as upstream:
+    the note arrives already sanitised (parse_verdict runs every note
+    through sanitize_note), but a guarantee that lives in a caller's
+    promise is invisible here, and sanitize_note is cheap enough to
+    apply twice.
+    """
+    parts: list[str] = []
+    for entry in verdicts:
+        note = sanitize_note(str(entry.get("note", "")), limit=REASON_NOTE_LIMIT)
+        clause = f"{entry.get('agent', 'a reviewer')}: {entry['decision']}"
+        parts.append(f"{clause} ({note})" if note else clause)
+    return "; ".join(parts)
+
+
 def _run_review_stage(
     worktree_root: Path,
     branch: str,
@@ -3489,39 +3508,31 @@ def _run_review_stage(
     )
     verdict = aggregate_verdicts(verdicts)
     print(_format_verdicts(verdicts), file=sys.stderr)
+    # The per-reviewer verdicts are printed to stderr, and the MCP
+    # surface cannot read stderr -- so the reason carries them. Both
+    # outcomes carry them: an operator whose merge was rejected needs
+    # the finding at least as much as one whose review never arrived.
+    #
+    # The summary does not claim which reviewers answered. An `error`
+    # verdict is the pipeline's own word, not a reviewer's, and a
+    # reason that says "the reviewers that did answer said:
+    # python-pro: error" tells the reader the opposite of the truth
+    # when none of them answered.
+    summary = _summarise_verdicts(verdicts)
     if verdict == DECISION_ERROR:
-        # The per-reviewer verdicts are printed to stderr, and the MCP
-        # surface cannot read stderr -- so the reason carries them.
-        #
-        # It does not claim which of them answered. An `error` verdict
-        # is the pipeline's own word, not a reviewer's, and a reason
-        # that says "the reviewers that did answer said: python-pro:
-        # error" tells the reader the opposite of the truth when none
-        # of them answered. Each verdict carries its note, because for
-        # an errored reviewer the note is the cause -- "the pool
-        # reported status 'rate_limited'" -- and that is the part worth
-        # carrying.
-        parts: list[str] = []
-        for verdict in verdicts:
-            # Sanitised here as well as upstream. The note arrives
-            # already sanitised -- parse_verdict runs every note
-            # through sanitize_note -- but the reason travels to
-            # surfaces this function does not control, and a guarantee
-            # that lives in a caller's promise is invisible here.
-            # sanitize_note is idempotent, so this costs nothing, and
-            # it brings the credential masking, the control-character
-            # stripping and the length bound with it.
-            note = sanitize_note(str(verdict.get("note", "")), limit=REASON_NOTE_LIMIT)
-            entry = f"{verdict.get('agent', 'a reviewer')}: {verdict['decision']}"
-            parts.append(f"{entry} ({note})" if note else entry)
         reason = (
             "the ensemble review did not complete. The per-reviewer "
-            f"verdicts were: {'; '.join(parts)}. Run the review again."
+            f"verdicts were: {summary}. Run the review again."
         )
         print(f"[merge_to_main] {reason}", file=sys.stderr)
         return EXIT_REVIEW_UNAVAILABLE, reason
     if verdict in {"iterate", "block"}:
-        return EXIT_REVIEW_FAILURE, "the ensemble review did not approve the change"
+        reason = (
+            "the ensemble review did not approve the change. The "
+            f"per-reviewer verdicts were: {summary}."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_FAILURE, reason
     return None, None
 
 
@@ -3760,11 +3771,11 @@ class PipelineOutcome(TypedDict):
 
     Carried for the stages whose failure is the operator's to act on:
     stage 2 (the ensemble review — the reason says whether the review
-    was rejected or never arrived, and carries the verdicts the
-    reviewers who did answer gave), stage 3 (the execution-index check,
-    whose reason names the remediation, and the quality gate) and stage 4
-    (the landing). ``None`` for the stages that deliver their own
-    diagnostics elsewhere — stages 5 and 6 print their own.
+    was rejected or never arrived, and carries the per-reviewer
+    verdicts), stage 3 (the execution-index check, whose reason names
+    the remediation, and the quality gate) and stage 4 (the landing).
+    ``None`` for the stages that deliver their own diagnostics
+    elsewhere — stages 5 and 6 print their own.
     """
 
 

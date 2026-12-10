@@ -640,6 +640,73 @@ def test_the_pipeline_carries_the_reviewers_that_did_answer(
     assert "did answer" not in reason
 
 
+def test_a_rejected_merge_also_carries_the_verdicts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A rejected merge's operator gets the finding, not just the fact.
+
+    The exit code says the review did not approve; the reason says
+    what each reviewer said -- which is where the finding is, and the
+    case where it matters most. Only the incomplete-review path
+    carried the verdicts, which left the rejected path with nothing
+    but a sentence.
+    """
+    verdicts = [
+        {
+            "agent": "python-pro",
+            "decision": "needs_adjustment",
+            "note": "add a type hint to the public function",
+        },
+        {
+            "agent": "critical-audit-specialist",
+            "decision": "block",
+            "note": "the auth path is unsafe",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_REVIEW_FAILURE
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "add a type hint to the public function" in reason
+    assert "the auth path is unsafe" in reason
+
+
+def test_a_long_note_cannot_flood_the_outcome(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The reason is bounded, whatever a reviewer's note says.
+
+    The reason travels with the exit code to every surface that reads
+    the outcome, so a note cannot be allowed to make it unbounded.
+    """
+    verdicts = [
+        {
+            "agent": "python-pro",
+            "decision": "error",
+            "note": "x" * 5000,
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "x" * 500 not in reason
+    assert len(reason) < 600
+
+
 def test_the_reason_does_not_carry_a_credential(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -86,7 +86,10 @@ The consequences:
   reviewer's decision and, for one that failed, the cause its note
   holds. The reason does not claim which reviewers answered: an
   `error` verdict is the pipeline's own word, and a reviewer recorded
-  as `error` never answered at all.
+  as `error` never answered at all. Both the rejected path and the
+  incomplete path carry the verdicts: an operator whose merge was
+  rejected needs the finding at least as much as one whose review
+  never arrived.
 - `EXIT_REVIEW_UNAVAILABLE` is registered on the MCP merge tool
   (`_EXIT_TO_FAILED_STAGE` -> `"review"`). A code the tool does not
   recognise takes its "not one of the pipeline's own codes" branch,
