@@ -31,7 +31,7 @@ mahavishnu_adapter_executions_total{server="mahavishnu",adapter="agno",status="t
 """
 
     def fake_urlopen(
-        url: str, timeout: float = 2.0
+        url: str, timeout: float = 2.0, *, addresses: tuple[str, ...] = ()
     ):  # pragma: no cover - signature shim
         return _FakeResponse(payload)
 
@@ -61,7 +61,7 @@ mahavishnu_workflows_total{adapter="llamaindex",task_type="rag_query",status="fa
 """
 
     def fake_urlopen(
-        url: str, timeout: float = 2.0
+        url: str, timeout: float = 2.0, *, addresses: tuple[str, ...] = ()
     ):  # pragma: no cover - signature shim
         return _FakeResponse(payload)
 

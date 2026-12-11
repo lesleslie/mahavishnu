@@ -8,7 +8,11 @@ Covers:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import ssl
+import threading
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
@@ -20,6 +24,9 @@ from mahavishnu.cli.metrics_cli import (
     _fetch_prometheus_body,
     _load_engine_metrics_from_prometheus,
     _NoRedirectHandler,
+    _open_url,
+    _PinnedHTTPConnection,
+    _PinnedHTTPSConnection,
     _resolve_mcp_url,
     _resolve_postgres_dsn,
     add_metrics_commands,
@@ -607,7 +614,9 @@ class TestOverrideUrlGuard:
         mock = _mock_urlopen("body")
         with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock) as opened:
             assert _fetch_prometheus_body(_LOCAL_METRICS_URL) == "body"
-        opened.assert_called_once_with(_LOCAL_METRICS_URL, 2.0)
+        opened.assert_called_once_with(
+            _LOCAL_METRICS_URL, 2.0, addresses=("127.0.0.1",)
+        )
 
     def test_redirects_are_not_followed(self) -> None:
         """The opener's redirect handler refuses every redirect."""
@@ -636,3 +645,156 @@ class TestOverrideUrlGuard:
         monkeypatch.delenv("MAHAVISHNU_MCP_URL", raising=False)
         monkeypatch.chdir(tmp_path)
         assert _resolve_mcp_url(None) == "http://localhost:8680/mcp"
+
+
+# ---------------------------------------------------------------------------
+# Pinned fetch
+# ---------------------------------------------------------------------------
+
+
+class _EchoHostHandler(BaseHTTPRequestHandler):
+    """Answer every GET with the Host header the request carried."""
+
+    def do_GET(self) -> None:  # BaseHTTPRequestHandler's API
+        body = f"Host: {self.headers['Host']}".encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        """Keep the test output quiet."""
+
+
+def _serve(
+    ssl_context: ssl.SSLContext | None = None,
+) -> tuple[ThreadingHTTPServer, int]:
+    """Serve :class:`_EchoHostHandler` on a loopback port in a daemon thread."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _EchoHostHandler)
+    if ssl_context is not None:
+        server.socket = ssl_context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
+
+
+def _self_signed_localhost(tmp_path: Path) -> tuple[str, str]:
+    """Write a self-signed certificate for ``localhost``; return (cert, key)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
+        )
+        .sign(key, hashes.SHA256())
+    )
+    cert_path = tmp_path / "localhost-cert.pem"
+    key_path = tmp_path / "localhost-key.pem"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.TraditionalOpenSSL,
+            serialization.NoEncryption(),
+        )
+    )
+    return str(cert_path), str(key_path)
+
+
+class TestPinnedFetch:
+    """The fetch dials the approved addresses and keeps the original host."""
+
+    def test_http_connection_dials_the_pinned_address(self) -> None:
+        """The socket goes to the pinned address, not to the host name."""
+        with patch("mahavishnu.cli.metrics_cli.socket.create_connection") as dial:
+            conn = _PinnedHTTPConnection(
+                "prometheus.example.com", addresses=("93.184.216.34",), timeout=2.0
+            )
+            conn.connect()
+        dial.assert_called_once_with(("93.184.216.34", 80), 2.0, None)
+
+    def test_connection_tries_the_next_address_on_failure(self) -> None:
+        """A refused address falls through to the next approved one."""
+        with patch(
+            "mahavishnu.cli.metrics_cli.socket.create_connection",
+            side_effect=[OSError("refused"), "socket"],
+        ) as dial:
+            conn = _PinnedHTTPConnection(
+                "prometheus.example.com",
+                addresses=("203.0.113.1", "93.184.216.34"),
+                timeout=2.0,
+            )
+            conn.connect()
+        assert conn.sock == "socket"
+        assert dial.call_count == 2
+
+    def test_https_wraps_the_socket_for_the_original_host(self) -> None:
+        """TLS names the original host: SNI and the certificate check use it."""
+        context = MagicMock()
+        with patch(
+            "mahavishnu.cli.metrics_cli.socket.create_connection", return_value="raw"
+        ) as dial:
+            conn = _PinnedHTTPSConnection(
+                "prometheus.example.com",
+                addresses=("93.184.216.34",),
+                timeout=2.0,
+                context=context,
+            )
+            conn.connect()
+        dial.assert_called_once_with(("93.184.216.34", 443), 2.0, None)
+        context.wrap_socket.assert_called_once_with(
+            "raw", server_hostname="prometheus.example.com"
+        )
+
+    def test_http_fetch_keeps_the_host_header(self) -> None:
+        """End to end over http: the server sees the name, not the address."""
+        server, port = _serve()
+        try:
+            with _open_url(
+                f"http://localhost:{port}/metrics", 2.0, addresses=("127.0.0.1",)
+            ) as response:
+                body = response.read().decode()
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert body == f"Host: localhost:{port}"
+
+    def test_https_fetch_verifies_the_certificate_for_the_host(
+        self, tmp_path: Path
+    ) -> None:
+        """End to end over https: the certificate is checked for the host name.
+
+        The certificate names ``localhost`` only, and the socket is dialled
+        at ``127.0.0.1``. A fetch that verified the address instead of the
+        host would fail the handshake.
+        """
+        pytest.importorskip("cryptography")
+        cert_path, key_path = _self_signed_localhost(tmp_path)
+        server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server_context.load_cert_chain(cert_path, key_path)
+        server, port = _serve(server_context)
+        try:
+            client_context = ssl.create_default_context(cafile=cert_path)
+            with _open_url(
+                f"https://localhost:{port}/metrics",
+                2.0,
+                addresses=("127.0.0.1",),
+                context=client_context,
+            ) as response:
+                body = response.read().decode()
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert body == f"Host: localhost:{port}"

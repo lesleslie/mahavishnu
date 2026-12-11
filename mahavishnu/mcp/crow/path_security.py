@@ -10,6 +10,8 @@ Two helpers:
   blocks any address falling within the reserved private/loopback/link-local
   ranges enumerated in ``_PRIVATE_NETS``. Catches the IPv4-mapped IPv6
   bypass (``::ffff:127.0.0.1``) via ``_is_blocked`` coercion.
+- ``resolve_public_addresses(url)`` — the same policy, returning the
+  approved addresses so a caller can pin its connection to them.
 
 Used by every tool that touches the filesystem or the network.
 """
@@ -85,8 +87,14 @@ def _is_blocked(ip: ipaddress._BaseAddress) -> bool:
     return any(ip in net for net in _PRIVATE_NETS)
 
 
-def validate_url(url: str) -> None:
-    """Validate that ``url`` is a public http/https endpoint.
+def resolve_public_addresses(url: str) -> list[str]:
+    """Resolve ``url`` once and return its addresses if every one is public.
+
+    Same policy as :func:`validate_url`, which now calls this. The
+    addresses come back in resolver order, de-duplicated, so a caller that
+    fetches the URL can dial one of them instead of resolving the name a
+    second time. That second lookup is what lets a rebinding DNS name pass
+    validation and then point the connection at a blocked address.
 
     Raises:
         ValueError: non-http scheme, missing scheme, or DNS failure.
@@ -100,9 +108,23 @@ def validate_url(url: str) -> None:
         addrs = socket.getaddrinfo(hostname, None)
     except socket.gaierror as exc:
         raise ValueError(f"DNS resolution failed for {hostname!r}: {exc}") from exc
+    approved: list[str] = []
     for _, _, _, _, sockaddr in addrs:
         ip = ipaddress.ip_address(sockaddr[0])
         if _is_blocked(ip):
             raise PermissionError(
                 f"URL resolves to private/reserved address {ip} — blocked (SSRF)"
             )
+        if sockaddr[0] not in approved:
+            approved.append(sockaddr[0])
+    return approved
+
+
+def validate_url(url: str) -> None:
+    """Validate that ``url`` is a public http/https endpoint.
+
+    Raises:
+        ValueError: non-http scheme, missing scheme, or DNS failure.
+        PermissionError: any resolved address falls in _PRIVATE_NETS.
+    """
+    resolve_public_addresses(url)

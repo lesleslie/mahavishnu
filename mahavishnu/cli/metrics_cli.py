@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+import http.client
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 from urllib.parse import urlparse
@@ -26,7 +28,11 @@ import typer
 
 from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
-from mahavishnu.mcp.crow.path_security import validate_url
+from mahavishnu.mcp.crow.path_security import resolve_public_addresses
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    import ssl
 
 # Create metrics app
 metrics_app = typer.Typer(
@@ -165,7 +171,8 @@ _EXPECTED_ADAPTERS = ("prefect", "agno", "llamaindex")
 
 #: The loopback endpoint ``metrics engines`` reads unless ``--metrics-url``
 #: overrides it. It is the one URL fetched without the public-URL check.
-_LOCAL_METRICS_URL = "http://127.0.0.1:8680/metrics"
+_LOCAL_METRICS_HOST = "127.0.0.1"
+_LOCAL_METRICS_URL = f"http://{_LOCAL_METRICS_HOST}:8680/metrics"
 
 
 class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
@@ -175,20 +182,115 @@ class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
         return None
 
 
-def _open_url(url: str, timeout: float) -> Any:
-    """Open ``url`` with redirects disabled."""
-    opener = urllib_request.build_opener(_NoRedirectHandler())
+def _dial(
+    addresses: Sequence[str],
+    port: int,
+    timeout: float | None,
+    source_address: Any,
+) -> socket.socket:
+    """Connect to the first of ``addresses`` that accepts the connection."""
+    last_error: OSError | None = None
+    for address in addresses:
+        try:
+            return socket.create_connection((address, port), timeout, source_address)
+        except OSError as exc:
+            last_error = exc
+    raise last_error or OSError("no address to connect to")
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTP connection that dials ``addresses`` instead of resolving ``host``.
+
+    ``host`` still names the server in the ``Host`` header; only the socket
+    is dialled at a pinned address, so the name is not looked up again.
+    """
+
+    def __init__(self, host: str, *, addresses: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(host, **kwargs)
+        self._addresses = tuple(addresses)
+
+    def connect(self) -> None:
+        self.sock = _dial(self._addresses, self.port, self.timeout, self.source_address)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection dialled at ``addresses`` with TLS still naming ``host``.
+
+    SNI is sent for, and the certificate is verified against, the original
+    hostname; only the socket is dialled at a pinned address.
+    """
+
+    def __init__(self, host: str, *, addresses: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(host, **kwargs)
+        self._addresses = tuple(addresses)
+
+    def connect(self) -> None:
+        raw = _dial(self._addresses, self.port, self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib_request.HTTPHandler):
+    """Open http requests with :class:`_PinnedHTTPConnection`."""
+
+    def __init__(self, addresses: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._addresses = addresses
+
+    def http_open(self, req: urllib_request.Request) -> Any:
+        return self.do_open(_PinnedHTTPConnection, req, addresses=self._addresses)
+
+
+class _PinnedHTTPSHandler(urllib_request.HTTPSHandler):
+    """Open https requests with :class:`_PinnedHTTPSConnection`."""
+
+    def __init__(self, addresses: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._addresses = addresses
+
+    def https_open(self, req: urllib_request.Request) -> Any:
+        return self.do_open(
+            _PinnedHTTPSConnection,
+            req,
+            context=self._context,
+            addresses=self._addresses,
+        )
+
+
+def _open_url(
+    url: str,
+    timeout: float,
+    *,
+    addresses: Sequence[str],
+    context: ssl.SSLContext | None = None,
+) -> Any:
+    """Open ``url`` by dialling ``addresses`` only.
+
+    ``addresses`` are the addresses ``url`` was already resolved to, so the
+    connection cannot land where a second lookup points. The original host
+    is still sent in the ``Host`` header and, for https, in TLS SNI and
+    certificate verification. Redirects and environment proxies are not
+    used, because both would resolve the name again.
+    """
+    handler: urllib_request.BaseHandler
+    if urlparse(url).scheme == "https":
+        handler = _PinnedHTTPSHandler(addresses, context=context)
+    else:
+        handler = _PinnedHTTPHandler(addresses)
+    opener = urllib_request.build_opener(
+        urllib_request.ProxyHandler({}), _NoRedirectHandler(), handler
+    )
     return opener.open(url, timeout=timeout)  # nosec  # nosemgrep: dynamic-urllib-use-detected
 
 
-def _validate_override_url(url: str, source: str) -> None:
+def _validate_override_url(url: str, source: str) -> tuple[str, ...]:
     """Reject an operator-supplied URL that is not a public http(s) endpoint.
 
     ``source`` names the input (``--metrics-url``, ``--mcp-url`` or
-    ``MAHAVISHNU_MCP_URL``) so the error says which one to fix. The check
-    resolves DNS and refuses loopback, private, link-local, multicast and
-    other reserved addresses, which keeps a command-line argument from
-    reaching an internal service or a cloud metadata endpoint.
+    ``MAHAVISHNU_MCP_URL``) so the error says which one to fix. The name is
+    resolved once and every address it resolved to must be public, which
+    keeps a command-line argument from reaching an internal service or a
+    cloud metadata endpoint. The approved addresses are returned so a
+    caller that fetches the URL can dial them without a second lookup.
 
     Raises:
         typer.BadParameter: If the URL is not a public http(s) URL.
@@ -197,7 +299,7 @@ def _validate_override_url(url: str, source: str) -> None:
     if parsed.username is not None or parsed.password is not None:
         raise typer.BadParameter(f"{source} must not carry a username or password")
     try:
-        validate_url(url)
+        return tuple(resolve_public_addresses(url))
     except (ValueError, PermissionError) as exc:
         raise typer.BadParameter(
             f"{source} is not a public http(s) URL: {exc}"
@@ -208,18 +310,22 @@ def _fetch_prometheus_body(metrics_url: str) -> str:
     """Fetch the raw Prometheus exposition text body from ``metrics_url``.
 
     ``metrics_url`` is the ``--metrics-url`` value. Its default is
-    mahavishnu's own loopback endpoint and is fetched as is; any other
-    value is an override and must be a public http(s) URL. Redirects are
-    not followed, so the URL that was checked is the one that is fetched.
+    mahavishnu's own loopback endpoint and is dialled at that address as
+    is; any other value is an override and must be a public http(s) URL.
+    The name is resolved once, every address it resolved to is checked,
+    and the connection dials one of those addresses, so the URL cannot be
+    pointed at a blocked address after the check.
 
     Raises:
         RuntimeError: If the URL cannot be reached (URLError).
         typer.BadParameter: If the URL is an override that is not public.
     """
-    if metrics_url != _LOCAL_METRICS_URL:
-        _validate_override_url(metrics_url, "--metrics-url")
+    if metrics_url == _LOCAL_METRICS_URL:
+        addresses: tuple[str, ...] = (_LOCAL_METRICS_HOST,)
+    else:
+        addresses = _validate_override_url(metrics_url, "--metrics-url")
     try:
-        with _open_url(metrics_url, 2.0) as response:
+        with _open_url(metrics_url, 2.0, addresses=addresses) as response:
             return response.read().decode("utf-8", errors="replace")
     except urllib_error.URLError as exc:
         raise RuntimeError(

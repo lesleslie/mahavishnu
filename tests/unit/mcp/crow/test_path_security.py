@@ -10,7 +10,11 @@ import os
 
 import pytest
 
-from mahavishnu.mcp.crow.path_security import resolve_workspace_path, validate_url
+from mahavishnu.mcp.crow.path_security import (
+    resolve_public_addresses,
+    resolve_workspace_path,
+    validate_url,
+)
 
 # ---- workspace containment ---------------------------------------------------
 
@@ -131,3 +135,35 @@ def test_validate_url_blocks_any_of_multiple_resolved_addrs(monkeypatch):
     )
     with pytest.raises(PermissionError, match="SSRF"):
         validate_url("http://attacker.example.com/")
+
+
+# ---- SSRF: the approved addresses, for callers that pin their connection --
+
+
+def test_resolve_public_addresses_returns_approved_addresses(monkeypatch):
+    """The approved addresses come back in resolver order, de-duplicated."""
+    monkeypatch.setattr(
+        "socket.getaddrinfo",
+        lambda *_a, **_k: [
+            (None, None, None, None, ("93.184.216.34", 0)),
+            (None, None, None, None, ("93.184.216.34", 0)),
+            (None, None, None, None, ("2606:2800:220:1:248:1893:25c8:1946", 0)),
+        ],
+    )
+    assert resolve_public_addresses("https://example.com/page") == [
+        "93.184.216.34",
+        "2606:2800:220:1:248:1893:25c8:1946",
+    ]
+
+
+def test_resolve_public_addresses_blocks_a_private_address(monkeypatch):
+    """One private address among the answers blocks the whole URL."""
+    monkeypatch.setattr(
+        "socket.getaddrinfo",
+        lambda *_a, **_k: [
+            (None, None, None, None, ("8.8.8.8", 0)),
+            (None, None, None, None, ("10.0.0.1", 0)),
+        ],
+    )
+    with pytest.raises(PermissionError, match="SSRF"):
+        resolve_public_addresses("http://attacker.example.com/")
