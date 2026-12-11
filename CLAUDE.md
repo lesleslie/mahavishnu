@@ -973,7 +973,7 @@ Default command sequence:
 - **Imports sorted within each section** (stdlib → third-party → first-party, with `force-sort-within-sections = true` and `known-first-party = ["mahavishnu"]`).
 - **Modern syntax**: `X | None` (not `Optional[X]`), `list[str]` (not `List[str]`), `pathlib.Path` for filesystem paths (not `os.path`). Target Python 3.14.
 - **Function arguments with default `None`** must be typed `X | None = None`. `def f(x: int = None)` is an implicit Optional and fails the type check.
-- **No `assert` in production code** (`mahavishnu/**`). Use the `mahavishnu/core/errors.py` exception hierarchy. Enforced by bandit B101.
+- **No `assert` in production code** (`mahavishnu/**`). Use the `mahavishnu/core/errors.py` exception hierarchy. Reported by bandit B101 when `bandit -r mahavishnu/` is run; the Crackerjack gate does not run bandit.
 - **No `Any` in tool inputs or orchestration state.** Use `TYPE_CHECKING` and a typed protocol to escape. **Enforcement gap**: the type checkers do not enforce the whole rule; review `Any` by hand.
 - **In `except` blocks, use `logger.exception(...)`**, never `logger.error(..., exc_info=True)`.
 - **All I/O in the orchestration layer is async.** No blocking calls (`time.sleep`, `requests`, sync file I/O) inside async functions — use `httpx`, `aiofiles`, or `loop.run_in_executor`. Sync code only at worker boundaries and CLI entry points.
