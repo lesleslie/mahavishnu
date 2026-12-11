@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from urllib import request as urllib_request
-
+from mahavishnu.cli import metrics_cli
 from mahavishnu.cli.metrics_cli import _load_engine_metrics_from_prometheus
 
 
@@ -36,7 +35,7 @@ mahavishnu_adapter_executions_total{server="mahavishnu",adapter="agno",status="t
     ):  # pragma: no cover - signature shim
         return _FakeResponse(payload)
 
-    monkeypatch.setattr(urllib_request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(metrics_cli, "_open_url", fake_urlopen)
     metrics = _load_engine_metrics_from_prometheus("http://127.0.0.1:8680/metrics")
 
     assert metrics["prefect"]["selected"] == 2
@@ -66,7 +65,7 @@ mahavishnu_workflows_total{adapter="llamaindex",task_type="rag_query",status="fa
     ):  # pragma: no cover - signature shim
         return _FakeResponse(payload)
 
-    monkeypatch.setattr(urllib_request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(metrics_cli, "_open_url", fake_urlopen)
     metrics = _load_engine_metrics_from_prometheus("http://127.0.0.1:8680/metrics")
 
     assert metrics["llamaindex"]["executions"] == 7

@@ -184,9 +184,12 @@ def test_bodai_helpers_and_loaders() -> None:
 
 
 def test_mcp_helpers_and_renderers() -> None:
-    assert m._resolve_mcp_url("http://x/") == "http://x"
-    with patch.dict("os.environ", {"MAHAVISHNU_MCP_URL": "http://env/"}):
-        assert m._resolve_mcp_url(None) == "http://env"
+    # Precedence is checked with the public-URL guard stubbed out; the guard
+    # itself is covered in test_metrics_cli.py::TestOverrideUrlGuard.
+    with patch.object(m, "_validate_override_url"):
+        assert m._resolve_mcp_url("http://x/") == "http://x"
+        with patch.dict("os.environ", {"MAHAVISHNU_MCP_URL": "http://env/"}):
+            assert m._resolve_mcp_url(None) == "http://env"
     assert m._parse_since("all") is None and m._parse_since("30m") is not None
     with pytest.raises(typer.Exit):
         m._parse_since("bad")

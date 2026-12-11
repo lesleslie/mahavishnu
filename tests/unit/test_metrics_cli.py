@@ -16,7 +16,11 @@ import pytest
 import typer
 
 from mahavishnu.cli.metrics_cli import (
+    _LOCAL_METRICS_URL,
+    _fetch_prometheus_body,
     _load_engine_metrics_from_prometheus,
+    _NoRedirectHandler,
+    _resolve_mcp_url,
     _resolve_postgres_dsn,
     add_metrics_commands,
     metrics_app,
@@ -265,10 +269,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == 10
         assert result["agno"]["selected"] == 5
@@ -283,10 +285,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["executions"] == 8
         assert result["prefect"]["success"] == 8
@@ -307,10 +307,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["failure"] == 3
         assert result["prefect"]["executions"] == 3
@@ -332,10 +330,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["executions"] == 9
         assert result["prefect"]["success"] == 7
@@ -350,10 +346,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["executions"] == 6
         assert result["prefect"]["success"] == 0
@@ -363,10 +357,8 @@ class TestLoadEngineMetricsFromPrometheus:
         """An empty Prometheus body still returns default adapter entries."""
         mock = _mock_urlopen("")
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         for adapter in ("prefect", "agno", "llamaindex"):
             assert adapter in result
@@ -389,10 +381,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         for adapter in ("prefect", "agno", "llamaindex"):
             assert adapter in result
@@ -409,12 +399,12 @@ class TestLoadEngineMetricsFromPrometheus:
 
         with (
             patch(
-                "mahavishnu.cli.metrics_cli.urllib_request.urlopen",
+                "mahavishnu.cli.metrics_cli._open_url",
                 side_effect=urllib_error.URLError("connection refused"),
             ),
             pytest.raises(RuntimeError, match="failed to fetch Prometheus metrics"),
         ):
-            _load_engine_metrics_from_prometheus("http://localhost:9091")
+            _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
     def test_default_adapters_always_present(self) -> None:
         """prefect, agno, llamaindex are always in the result dict."""
@@ -425,10 +415,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         # custom_engine should also be present
         assert "custom_engine" in result
@@ -454,10 +442,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         # No adapter-level data should be recorded beyond defaults
         total_selected = sum(m["selected"] for m in result.values())
@@ -474,10 +460,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == 1000
 
@@ -493,10 +477,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == -1
 
@@ -509,10 +491,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == 0
 
@@ -528,10 +508,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == 8
         assert result["prefect"]["executions"] == 6
@@ -547,10 +525,8 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert result["prefect"]["selected"] == 0
         assert result["prefect"]["executions"] == 0
@@ -559,10 +535,8 @@ class TestLoadEngineMetricsFromPrometheus:
         """The return type is dict, not defaultdict."""
         mock = _mock_urlopen("")
 
-        with patch(
-            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
-        ):
-            result = _load_engine_metrics_from_prometheus("http://localhost:9091")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock):
+            result = _load_engine_metrics_from_prometheus(_LOCAL_METRICS_URL)
 
         assert isinstance(result, dict)
 
@@ -599,3 +573,66 @@ class TestAddMetricsCommands:
             "engines",
         ):
             assert expected in name_set, f"command '{expected}' not found in {name_set}"
+
+
+# ---------------------------------------------------------------------------
+# Override URL guard
+# ---------------------------------------------------------------------------
+
+
+class TestOverrideUrlGuard:
+    """``--metrics-url``, ``--mcp-url`` and ``MAHAVISHNU_MCP_URL`` must be public."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://127.0.0.1:9999/metrics",
+            "http://localhost:9091/metrics",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.5/metrics",
+            "http://[::1]/metrics",
+            "file:///etc/passwd",
+            "http://user:pass@93.184.216.34/metrics",
+        ],
+    )
+    def test_prometheus_override_to_a_non_public_url_is_refused(self, url: str) -> None:
+        """A non-public override is refused before anything is fetched."""
+        with patch("mahavishnu.cli.metrics_cli._open_url") as opened:
+            with pytest.raises(typer.BadParameter):
+                _fetch_prometheus_body(url)
+        opened.assert_not_called()
+
+    def test_default_local_url_is_fetched_without_the_check(self) -> None:
+        """The built-in loopback endpoint is the trusted path and is fetched as is."""
+        mock = _mock_urlopen("body")
+        with patch("mahavishnu.cli.metrics_cli._open_url", return_value=mock) as opened:
+            assert _fetch_prometheus_body(_LOCAL_METRICS_URL) == "body"
+        opened.assert_called_once_with(_LOCAL_METRICS_URL, 2.0)
+
+    def test_redirects_are_not_followed(self) -> None:
+        """The opener's redirect handler refuses every redirect."""
+        handler = _NoRedirectHandler()
+        assert (
+            handler.redirect_request(
+                MagicMock(), MagicMock(), 302, "Found", {}, "http://169.254.169.254/"
+            )
+            is None
+        )
+
+    def test_mcp_override_to_a_non_public_url_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``--mcp-url`` and ``MAHAVISHNU_MCP_URL`` get the same check."""
+        with pytest.raises(typer.BadParameter):
+            _resolve_mcp_url("http://169.254.169.254/")
+        monkeypatch.setenv("MAHAVISHNU_MCP_URL", "http://127.0.0.1:8680/mcp")
+        with pytest.raises(typer.BadParameter):
+            _resolve_mcp_url(None)
+
+    def test_mcp_url_falls_back_to_the_trusted_local_path(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """With no override, the settings file or the built-in default is used."""
+        monkeypatch.delenv("MAHAVISHNU_MCP_URL", raising=False)
+        monkeypatch.chdir(tmp_path)
+        assert _resolve_mcp_url(None) == "http://localhost:8680/mcp"

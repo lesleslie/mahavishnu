@@ -17,6 +17,7 @@ import sys
 from typing import Any
 from urllib import error as urllib_error
 from urllib import request as urllib_request
+from urllib.parse import urlparse
 
 from oneiric.core.logging import get_logger
 from rich.console import Console
@@ -25,6 +26,7 @@ import typer
 
 from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.mcp.crow.path_security import validate_url
 
 # Create metrics app
 metrics_app = typer.Typer(
@@ -161,16 +163,63 @@ _FAILURE_STATUSES = frozenset({"failure", "failed", "timeout", "cancelled"})
 _EXPECTED_ADAPTERS = ("prefect", "agno", "llamaindex")
 
 
+#: The loopback endpoint ``metrics engines`` reads unless ``--metrics-url``
+#: overrides it. It is the one URL fetched without the public-URL check.
+_LOCAL_METRICS_URL = "http://127.0.0.1:8680/metrics"
+
+
+class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
+    """Refuse redirects, so a checked URL cannot bounce to an unchecked one."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_url(url: str, timeout: float) -> Any:
+    """Open ``url`` with redirects disabled."""
+    opener = urllib_request.build_opener(_NoRedirectHandler())
+    return opener.open(url, timeout=timeout)  # nosec  # nosemgrep: dynamic-urllib-use-detected
+
+
+def _validate_override_url(url: str, source: str) -> None:
+    """Reject an operator-supplied URL that is not a public http(s) endpoint.
+
+    ``source`` names the input (``--metrics-url``, ``--mcp-url`` or
+    ``MAHAVISHNU_MCP_URL``) so the error says which one to fix. The check
+    resolves DNS and refuses loopback, private, link-local, multicast and
+    other reserved addresses, which keeps a command-line argument from
+    reaching an internal service or a cloud metadata endpoint.
+
+    Raises:
+        typer.BadParameter: If the URL is not a public http(s) URL.
+    """
+    parsed = urlparse(url)
+    if parsed.username is not None or parsed.password is not None:
+        raise typer.BadParameter(f"{source} must not carry a username or password")
+    try:
+        validate_url(url)
+    except (ValueError, PermissionError) as exc:
+        raise typer.BadParameter(
+            f"{source} is not a public http(s) URL: {exc}"
+        ) from exc
+
+
 def _fetch_prometheus_body(metrics_url: str) -> str:
     """Fetch the raw Prometheus exposition text body from ``metrics_url``.
 
+    ``metrics_url`` is the ``--metrics-url`` value. Its default is
+    mahavishnu's own loopback endpoint and is fetched as is; any other
+    value is an override and must be a public http(s) URL. Redirects are
+    not followed, so the URL that was checked is the one that is fetched.
+
     Raises:
         RuntimeError: If the URL cannot be reached (URLError).
+        typer.BadParameter: If the URL is an override that is not public.
     """
+    if metrics_url != _LOCAL_METRICS_URL:
+        _validate_override_url(metrics_url, "--metrics-url")
     try:
-        with urllib_request.urlopen(  # nosec  # nosemgrep: dynamic-urllib-use-detected
-            metrics_url, timeout=2.0
-        ) as response:
+        with _open_url(metrics_url, 2.0) as response:
             return response.read().decode("utf-8", errors="replace")
     except urllib_error.URLError as exc:
         raise RuntimeError(
@@ -834,9 +883,10 @@ def engine_metrics(
         help="PostgreSQL DSN for metrics schema (overrides env/settings)",
     ),
     metrics_url: str = typer.Option(
-        "http://127.0.0.1:8680/metrics",
+        _LOCAL_METRICS_URL,
         "--metrics-url",
-        help="Prometheus metrics endpoint URL (used for prometheus/auto fallback)",
+        help="Prometheus metrics endpoint URL (used for prometheus/auto fallback); "
+        "an override must be a public http(s) URL",
     ),
     days: int | None = typer.Option(
         None,
@@ -885,12 +935,21 @@ def _resolve_mcp_url(explicit_url: str | None) -> str:
     *health.dependencies.mcp* host:port pair rather than the legacy MCP URL.
     Falls back to mahavishnu's own MCP server — the substrate that hosts
     the KV tools — when no configuration is present.
+
+    The explicit ``--mcp-url`` value and ``MAHAVISHNU_MCP_URL`` are
+    overrides and must be public http(s) URLs: the client presents
+    mahavishnu's internal self-call credential to a loopback target, so an
+    override that names loopback or a private address is refused. The
+    settings file and the built-in default are the trusted local path and
+    are used as configured.
     """
     if explicit_url:
+        _validate_override_url(explicit_url, "--mcp-url")
         return explicit_url.rstrip("/")
 
     env_url = os.environ.get("MAHAVISHNU_MCP_URL")
     if env_url:
+        _validate_override_url(env_url, "MAHAVISHNU_MCP_URL")
         return env_url.rstrip("/")
 
     settings_path = Path("settings/mahavishnu.yaml")
@@ -927,10 +986,16 @@ async def _fetch_mcp_entries(
     """
     try:
         from mahavishnu.core.mcp_adapter import MCPClient
+        from mahavishnu.mcp.internal_auth import is_loopback_url
     except ImportError as exc:
         raise RuntimeError("MCPClient not importable; cannot query MCP") from exc
 
-    client = MCPClient(base_url=mcp_url, timeout=10.0, internal=True)
+    # Only a loopback target is mahavishnu's own server, the one the
+    # internal self-call credential may be presented to. A public override
+    # goes out unauthenticated.
+    client = MCPClient(
+        base_url=mcp_url, timeout=10.0, internal=is_loopback_url(mcp_url)
+    )
     try:
         pairs = await client.kv_list(prefix)
     except Exception as exc:  # CLI entry point — broad catch is the documented contract
@@ -1186,7 +1251,8 @@ def verification_metrics(
     mcp_url: str | None = typer.Option(
         None,
         "--mcp-url",
-        help="Override MCP HTTP URL (also: MAHAVISHNU_MCP_URL).",
+        help="Override MCP HTTP URL (also: MAHAVISHNU_MCP_URL); "
+        "an override must be a public http(s) URL.",
     ),
     output_format: str = typer.Option(
         "table",
@@ -1202,11 +1268,12 @@ def verification_metrics(
 
     Precedence for the MCP URL: ``--mcp-url`` > ``MAHAVISHNU_MCP_URL`` >
     ``settings/mahavishnu.yaml -> health.dependencies.mcp`` > ``localhost:8680``.
+    An override must be a public http(s) URL; the settings file and
+    ``localhost:8680`` are the trusted local path.
 
     Examples:
         mahavishnu metrics verification
         mahavishnu metrics verification --since 7d --output json
-        mahavishnu metrics verification --mcp-url http://mcp.internal:8680
     """
     effective_url = _resolve_mcp_url(mcp_url)
     cutoff = _parse_since(since)
@@ -1348,7 +1415,8 @@ def dispatch_metrics(
     mcp_url: str | None = typer.Option(
         None,
         "--mcp-url",
-        help="Override MCP HTTP URL (also: MAHAVISHNU_MCP_URL).",
+        help="Override MCP HTTP URL (also: MAHAVISHNU_MCP_URL); "
+        "an override must be a public http(s) URL.",
     ),
     output_format: str = typer.Option(
         "table",
@@ -1364,11 +1432,12 @@ def dispatch_metrics(
 
     Precedence for the MCP URL: ``--mcp-url`` > ``MAHAVISHNU_MCP_URL`` >
     ``settings/mahavishnu.yaml -> health.dependencies.mcp`` > ``localhost:8680``.
+    An override must be a public http(s) URL; the settings file and
+    ``localhost:8680`` are the trusted local path.
 
     Examples:
         mahavishnu metrics dispatch
         mahavishnu metrics dispatch --since 7d --output json
-        mahavishnu metrics dispatch --mcp-url http://mcp.internal:8680
     """
     effective_url = _resolve_mcp_url(mcp_url)
     cutoff = _parse_since(since)
