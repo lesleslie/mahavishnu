@@ -200,23 +200,19 @@ mahavishnu pool close-all
 
 ### Pool Configuration
 
-Enable pools in `settings/mahavishnu.yaml`:
+Enable pools in `settings/mahavishnu.yaml` under the `pools:` group:
 
 ```yaml
-# Pool configuration
-pools_enabled: true
-default_pool_type: "mahavishnu"
-pool_routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity
+pools:
+  enabled: true
+  default_type: "mahavishnu"
+  routing_strategy: "least_loaded"  # round_robin, least_loaded, random, affinity
 
-# Memory aggregation
-memory_aggregation_enabled: true
-memory_sync_interval: 60
-session_buddy_pool_url: "http://localhost:8678/mcp"
-akosha_url: "http://localhost:8682/mcp"
-
-# WebSocket broadcasting (real-time pool events)
-pool_websocket_enabled: true
-pool_websocket_port: 8691
+  # Memory aggregation
+  memory_aggregation_enabled: true
+  memory_sync_interval: 60
+  session_buddy_url: "http://localhost:8678/mcp"
+  akosha_url: "http://localhost:8682/mcp"
 ```
 
 ### Usage Examples
@@ -299,8 +295,9 @@ qc:
   min_score: 80
 
 # Pool management
-pools_enabled: true
-default_pool_type: "mahavishnu"  # mahavishnu, pi, session_buddy, runpod
+pools:
+  enabled: true
+  default_type: "mahavishnu"  # mahavishnu, session-buddy, runpod, pi
 
 # Content ingestion
 #
