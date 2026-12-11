@@ -94,7 +94,7 @@ def test_bifrost_dispatch_metrics_e2e(bifrost_reachable: bool) -> None:
     del bifrost_reachable  # consumed for skip-side-effect only
     from typer.testing import CliRunner
 
-    from mahavishnu.metrics_cli import metrics_app
+    from mahavishnu.cli.metrics_cli import metrics_app
 
     runner = CliRunner()
     result = runner.invoke(

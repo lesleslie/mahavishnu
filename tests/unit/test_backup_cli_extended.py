@@ -9,7 +9,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from mahavishnu import backup_cli
+from mahavishnu.cli import backup_cli
 from mahavishnu.core import app as app_module
 from mahavishnu.core import backup_recovery as backup_recovery_module
 
@@ -72,7 +72,7 @@ def backend(monkeypatch: pytest.MonkeyPatch) -> BackendState:
 
     The production module imports these classes inside each command helper, so
     the patch targets the modules that own the classes rather than
-    ``mahavishnu.backup_cli``.
+    ``mahavishnu.cli.backup_cli``.
     """
     state = BackendState()
 

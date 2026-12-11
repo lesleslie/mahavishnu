@@ -437,7 +437,7 @@ mahavishnu backup check
 
 > There is no `mahavishnu.scripts.backup_manager` module and no
 > `settings/backup.yaml`. The backup surface is the `mahavishnu backup`
-> CLI (`mahavishnu/backup_cli.py` → `mahavishnu/core/backup_recovery.py`):
+> CLI (`mahavishnu/cli/backup_cli.py` → `mahavishnu/core/backup_recovery.py`):
 > `create`, `list`, `restore`, `info`, `check`, `procedures`.
 
 **Prevention**

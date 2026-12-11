@@ -80,7 +80,7 @@ def _make_app() -> typer.Typer:
     app = typer.Typer()
     # Import inside the helper so the module-level _DEFAULT_TURBOQUANT_BITS
     # is only evaluated when a test actually exercises the CLI.
-    from mahavishnu.ingestion_cli import ingestion_app
+    from mahavishnu.cli.ingestion_cli import ingestion_app
 
     app.add_typer(ingestion_app, name="ingest")
     return app
@@ -173,7 +173,7 @@ class TestAddIngestionCommands:
         """Calling add_ingestion_commands twice (on different parents) must work."""
         app_a = typer.Typer()
         app_b = typer.Typer()
-        from mahavishnu.ingestion_cli import add_ingestion_commands
+        from mahavishnu.cli.ingestion_cli import add_ingestion_commands
 
         add_ingestion_commands()  # attaches to module-level ``_main_cli.app``
         add_ingestion_commands()  # attaching twice should be tolerated
@@ -244,11 +244,11 @@ class TestSubcommandRegistration:
 class TestIngestUrl:
     """Behavioural tests for the ``ingest url`` command."""
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_url_success(self, mock_factory):
         """A successful ingestion should print the success banner and exit 0."""
         mock_factory.return_value = _mock_ingester()
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "url", "https://example.com/post"])
         assert result.exit_code == 0
@@ -259,29 +259,29 @@ class TestIngestUrl:
         assert factory_kwargs["output_dir"] == "ingested"
         # The compressor gate should default to ``None`` when turboquant is
         # unavailable, or to the import-time bit value when it is.
-        from mahavishnu.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
+        from mahavishnu.cli.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
 
         assert factory_kwargs["turboquant_bits"] == _DEFAULT_TURBOQUANT_BITS
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_url_failure_exits_nonzero(self, mock_factory):
         """A failed ingestion should print the failure banner and exit 1."""
         mock_factory.return_value = _mock_ingester(
             result_dict=_ingest_result(success=False)
         )
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "url", "https://example.com/post"])
         assert result.exit_code == 1
         assert "Failed to ingest" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_url_provider_openai_maps_to_enum(self, mock_factory):
         """--provider openai should map to the OPENAI enum on the factory."""
         from mahavishnu.core.embeddings import EmbeddingProvider
 
         mock_factory.return_value = _mock_ingester()
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             runner.invoke(
                 app,
@@ -315,13 +315,13 @@ class TestIngestFile:
         assert result.exit_code == 1
         assert "File not found" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_file_success(self, mock_factory, tmp_path):
         """An existing file should be ingested and exit 0 on success."""
         real_file = tmp_path / "doc.txt"
         real_file.write_text("hello world", encoding="utf-8")
         mock_factory.return_value = _mock_ingester()
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "file", str(real_file)])
         assert result.exit_code == 0
@@ -352,7 +352,7 @@ class TestIngestBatch:
         assert result.exit_code == 1
         assert "No URLs found" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_batch_all_success_exits_zero(self, mock_factory, tmp_path):
         """All-success batch should report summary and exit 0."""
         urls_file = tmp_path / "urls.txt"
@@ -363,7 +363,7 @@ class TestIngestBatch:
             return_value=[_ingest_result(success=True), _ingest_result(success=True)]
         )
         mock_factory.return_value = ingester
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(
                 app, ["ingest", "batch", str(urls_file), "--parallel", "2"]
@@ -372,7 +372,7 @@ class TestIngestBatch:
         assert "Batch ingestion complete" in result.output
         assert "Success: 2" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_batch_partial_failure_exits_nonzero(self, mock_factory, tmp_path):
         """A mix of success/failure results should exit 1 and list failures."""
         urls_file = tmp_path / "urls.txt"
@@ -387,14 +387,14 @@ class TestIngestBatch:
         )
         mock_factory.return_value = ingester
 
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "batch", str(urls_file)])
         assert result.exit_code == 1
         assert "Failed: 1" in result.output
         assert "Failed URLs" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_batch_reports_the_quality_drift(self, mock_factory, tmp_path):
         """The summary says how the quality of the batch moved.
 
@@ -419,7 +419,7 @@ class TestIngestBatch:
         )
         mock_factory.return_value = ingester
 
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "batch", str(urls_file)])
 
@@ -428,7 +428,7 @@ class TestIngestBatch:
         assert "Documents: 2" in result.output
         assert "Mean: 0.720" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_batch_reports_drift_against_a_baseline(self, mock_factory, tmp_path):
         """A baseline turns the drift into a verdict the operator sees."""
         urls_file = tmp_path / "urls.txt"
@@ -455,7 +455,7 @@ class TestIngestBatch:
         )
         mock_factory.return_value = ingester
 
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(
                 app, ["ingest", "batch", str(urls_file), "--baseline-mean", "1.0"]
@@ -474,13 +474,13 @@ class TestIngestBatch:
 class TestIngestStats:
     """Behavioural tests for the ``ingest stats`` command."""
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_stats_output_when_output_dir_exists(self, mock_factory, tmp_path):
         """Stats should print provider, chunk size, and file count."""
         ingester = _mock_ingester()
         ingester._output_dir = tmp_path  # exists, but is empty
         mock_factory.return_value = ingester
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "stats"])
         assert result.exit_code == 0
@@ -488,14 +488,14 @@ class TestIngestStats:
         assert "Chunk size: 1000" in result.output
         assert "Ingested files: 0" in result.output
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_stats_warns_when_output_dir_missing(self, mock_factory, tmp_path):
         """Stats should print a yellow warning when the output dir is absent."""
         missing_dir = tmp_path / "no-such-dir"
         ingester = _mock_ingester()
         ingester._output_dir = missing_dir
         mock_factory.return_value = ingester
-        with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
             app = _make_app()
             result = runner.invoke(app, ["ingest", "stats"])
         assert result.exit_code == 0
@@ -512,34 +512,38 @@ class TestTurboquantGate:
 
     def test_default_turboquant_bits_value(self):
         """The module-level flag should be either ``None`` or ``3``/``4``."""
-        from mahavishnu.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
+        from mahavishnu.cli.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
 
         assert _DEFAULT_TURBOQUANT_BITS in (None, 3, 4)
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_disabled_gate_uses_none(self, mock_factory):
         """When the flag is None, the factory should receive ``turboquant_bits=None``."""
-        with patch("mahavishnu.ingestion_cli._DEFAULT_TURBOQUANT_BITS", None):
+        with patch("mahavishnu.cli.ingestion_cli._DEFAULT_TURBOQUANT_BITS", None):
             mock_factory.return_value = _mock_ingester()
-            with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            with patch(
+                "mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync
+            ):
                 app = _make_app()
                 runner.invoke(app, ["ingest", "url", "https://example.com/x"])
         assert mock_factory.call_args.kwargs["turboquant_bits"] is None
 
-    @patch("mahavishnu.ingestion_cli.create_content_ingester")
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_enabled_gate_forwards_bit_count(self, mock_factory):
         """When the flag is an int, the factory should receive the same int."""
-        with patch("mahavishnu.ingestion_cli._DEFAULT_TURBOQUANT_BITS", 4):
+        with patch("mahavishnu.cli.ingestion_cli._DEFAULT_TURBOQUANT_BITS", 4):
             mock_factory.return_value = _mock_ingester()
-            with patch("mahavishnu.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            with patch(
+                "mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync
+            ):
                 app = _make_app()
                 runner.invoke(app, ["ingest", "url", "https://example.com/x"])
         assert mock_factory.call_args.kwargs["turboquant_bits"] == 4
 
     def test_turboquant_module_flag_state(self):
         """The import-time flag should track the underlying module constant."""
+        from mahavishnu.cli.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
         from mahavishnu.ingesters.turboquant_compressor import TURBOQUANT_AVAILABLE
-        from mahavishnu.ingestion_cli import _DEFAULT_TURBOQUANT_BITS
 
         if TURBOQUANT_AVAILABLE:
             assert _DEFAULT_TURBOQUANT_BITS is not None

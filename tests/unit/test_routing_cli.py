@@ -26,7 +26,7 @@ _RichConsole.__init__ = _patched_console_init
 
 from typer.testing import CliRunner
 
-from mahavishnu.routing_cli import add_routing_commands, routing_app
+from mahavishnu.cli.routing_cli import add_routing_commands, routing_app
 
 runner = CliRunner()
 
@@ -342,7 +342,7 @@ class TestRoutingAppRegistration:
         """The module-level console should be a Rich Console instance."""
         from rich.console import Console
 
-        from mahavishnu.routing_cli import console
+        from mahavishnu.cli.routing_cli import console
 
         assert isinstance(console, Console)
 

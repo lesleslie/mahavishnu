@@ -52,7 +52,8 @@ mahavishnu/
 ├── core/
 │   ├── ecosystem.py          # Config loader and manager
 │   └── ...
-└── ecosystem_cli.py           # CLI commands
+└── cli/
+    └── ecosystem_cli.py       # CLI commands
 ```
 
 ### Relationship to the retired repos.yaml

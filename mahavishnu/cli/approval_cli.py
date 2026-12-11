@@ -8,7 +8,7 @@ Substrate: this reader is the one call site that runs **outside** the
 server process — a CLI invocation is its own process, and the approval
 records live in the server's process-local store. So it reads them
 through the server's public KV surface over HTTP, the same way
-:mod:`mahavishnu.metrics_cli` reads the substrate. The in-process
+:mod:`mahavishnu.cli.metrics_cli` reads the substrate. The in-process
 facade (:mod:`mahavishnu.core.substrate`) would answer from the CLI's
 own — empty — store.
 

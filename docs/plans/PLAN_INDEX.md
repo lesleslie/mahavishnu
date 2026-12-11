@@ -323,7 +323,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `active` | `implementation` |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
+| [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `complete` | `implementation` |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-11 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
@@ -626,9 +626,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 4 | 80 | 4 | 2 | 30 | **120** |
-| `implementation` | 7 | 25 | 7 | 6 | 37 | **82** |
+| `implementation` | 7 | 24 | 7 | 6 | 38 | **82** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **105** | **12** | **8** | **129** | **265** |
+| **Total** | **11** | **104** | **12** | **8** | **130** | **265** |

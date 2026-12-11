@@ -17,7 +17,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from mahavishnu.production_cli import add_production_commands
+from mahavishnu.cli.production_cli import add_production_commands
 
 runner = CliRunner()
 

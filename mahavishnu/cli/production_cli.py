@@ -7,7 +7,7 @@ from mahavishnu.core.async_patterns import run_sync
 
 def add_production_commands(app: typer.Typer) -> None:
     """Add production readiness commands to the main CLI app."""
-    from .core.production_readiness import (
+    from ..core.production_readiness import (
         IntegrationTestSuite,
         PerformanceBenchmark,
         ProductionReadinessChecker,
@@ -26,7 +26,7 @@ def add_production_commands(app: typer.Typer) -> None:
         """Run production readiness checks."""
 
         async def _check() -> None:
-            from .core.app import MahavishnuApp
+            from ..core.app import MahavishnuApp
 
             maha_app = MahavishnuApp()
             checker = ProductionReadinessChecker(maha_app)
@@ -48,7 +48,7 @@ def add_production_commands(app: typer.Typer) -> None:
         """Run integration tests."""
 
         async def _test() -> None:
-            from .core.app import MahavishnuApp
+            from ..core.app import MahavishnuApp
 
             maha_app = MahavishnuApp()
             tests = IntegrationTestSuite(maha_app)
@@ -70,7 +70,7 @@ def add_production_commands(app: typer.Typer) -> None:
         """Run performance benchmarks."""
 
         async def _benchmark() -> None:
-            from .core.app import MahavishnuApp
+            from ..core.app import MahavishnuApp
 
             maha_app = MahavishnuApp()
             benchmarks = PerformanceBenchmark(maha_app)
@@ -92,7 +92,7 @@ def add_production_commands(app: typer.Typer) -> None:
         """Run complete production readiness suite."""
 
         async def _suite() -> None:
-            from .core.app import MahavishnuApp
+            from ..core.app import MahavishnuApp
 
             maha_app = MahavishnuApp()
             results = await run_production_readiness_suite(maha_app)

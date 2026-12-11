@@ -896,18 +896,18 @@ background-safe), not by a module in this repo.
 
 ### CLI Sub-commands
 
-The CLI is split between the package root (cross-cutting subsystems) and `mahavishnu/cli/` (workflow + scaffolding helpers). Entry point: `mahavishnu/_main_cli.py` (the `mahavishnu` console script in `pyproject.toml` points at `mahavishnu._main_cli:app`).
+Every subcommand module lives in `mahavishnu/cli/`. Entry point: `mahavishnu/_main_cli.py`, the only CLI module left at the package root (the `mahavishnu` console script in `pyproject.toml` points at `mahavishnu._main_cli:app`).
 
-#### Package-root CLIs (cross-cutting subsystems)
+#### `mahavishnu/cli/` (cross-cutting subsystems)
 
-- **Backup CLI**: `mahavishnu/backup_cli.py` - Backup/recovery commands
-- **Coordination CLI**: `mahavishnu/coordination_cli.py` - Issues/todos/dependencies. This is the **only** path for cross-repo coordination; there is no MCP tool surface for it.
-- **Ecosystem CLI**: `mahavishnu/ecosystem_cli.py` - Repository management
-- **Ingestion CLI**: `mahavishnu/ingestion_cli.py` - Content ingestion
-- **Metrics CLI**: `mahavishnu/metrics_cli.py` - Observability metrics
-- **Monitoring CLI**: `mahavishnu/monitoring_cli.py` - Health monitoring
-- **Production CLI**: `mahavishnu/production_cli.py` - Production readiness
-- **Quality CLI**: `mahavishnu/quality_cli.py` - Quality evaluation
+- **Backup CLI**: `mahavishnu/cli/backup_cli.py` - Backup/recovery commands
+- **Coordination CLI**: `mahavishnu/cli/coordination_cli.py` - Issues/todos/dependencies. This is the **only** path for cross-repo coordination; there is no MCP tool surface for it.
+- **Ecosystem CLI**: `mahavishnu/cli/ecosystem_cli.py` - Repository management
+- **Ingestion CLI**: `mahavishnu/cli/ingestion_cli.py` - Content ingestion
+- **Metrics CLI**: `mahavishnu/cli/metrics_cli.py` - Observability metrics
+- **Monitoring CLI**: `mahavishnu/cli/monitoring_cli.py` - Health monitoring
+- **Production CLI**: `mahavishnu/cli/production_cli.py` - Production readiness
+- **Quality CLI**: `mahavishnu/cli/quality_cli.py` - Quality evaluation
 
 #### `mahavishnu/cli/` (workflow + scaffolding helpers)
 
@@ -915,7 +915,6 @@ The CLI is split between the package root (cross-cutting subsystems) and `mahavi
 - **Docs CLI**: `mahavishnu/cli/docs_cli.py` - Local docs server / generation helpers
 - **Help CLI**: `mahavishnu/cli/help_cli.py` - Self-documenting help output
 - **Index CLI**: `mahavishnu/cli/index_cli.py` - Index/reindex commands
-- **Monitoring CLI** (cli-local): `mahavishnu/cli/monitoring_cli.py` - CLI-side monitoring helpers (sibling of the package-root `monitoring_cli.py`)
 - **Pre-commit CLI**: `mahavishnu/cli/precommit_cli.py` - Pre-commit hook helpers
 - **Rollback CLI**: `mahavishnu/cli/rollback_cli.py` - Rollback / revert commands
 - **Scaffold CLI**: `mahavishnu/cli/scaffold_cli.py` - Project scaffolding

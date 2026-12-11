@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
-from mahavishnu.quality_cli import add_quality_commands, quality_app
+from mahavishnu.cli.quality_cli import add_quality_commands, quality_app
 
 runner = CliRunner()
 
@@ -188,14 +188,14 @@ class TestQualityFix:
         assert "Quality fix for /tmp/code" in result.output
 
     def test_auto_flag(self):
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "--auto"])
         assert result.exit_code == 0
         assert "Auto-fixing issues" in result.output
         assert mock_run.call_count == 3
 
     def test_auto_short_flag(self):
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "-a"])
         assert result.exit_code == 0
         assert "Auto-fixing issues" in result.output
@@ -203,7 +203,7 @@ class TestQualityFix:
 
     def test_no_auto_no_subprocess_calls(self):
         """Without --auto, no subprocess calls should be made."""
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix"])
         assert result.exit_code == 0
         assert "Auto-fixing issues" not in result.output
@@ -211,7 +211,7 @@ class TestQualityFix:
 
     def test_auto_invokes_three_ruff_subcommands(self):
         """Auto-fix should run ruff check --fix, ruff format, and ruff check."""
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "--auto"])
         assert result.exit_code == 0
         # Collect the first positional arg of each call
@@ -223,7 +223,7 @@ class TestQualityFix:
 
     def test_auto_passes_path_to_subprocess(self):
         """Auto-fix should pass the path argument through to each subprocess call."""
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "/tmp/code", "--auto"])
         assert result.exit_code == 0
         # Each call's last positional arg should be the path
@@ -232,7 +232,7 @@ class TestQualityFix:
 
     def test_auto_check_false_on_subprocess(self):
         """Auto-fix subprocess calls should not raise on non-zero exit codes."""
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "--auto"])
         assert result.exit_code == 0
         for call in mock_run.call_args_list:
@@ -240,7 +240,7 @@ class TestQualityFix:
 
     def test_fix_unicode_path_with_auto(self):
         """Auto-fix should work with a unicode path argument."""
-        with patch("mahavishnu.quality_cli.subprocess.run") as mock_run:
+        with patch("mahavishnu.cli.quality_cli.subprocess.run") as mock_run:
             result = runner.invoke(quality_app, ["fix", "テスト", "--auto"])
         assert result.exit_code == 0
         assert "Quality fix for テスト" in result.output
@@ -248,7 +248,7 @@ class TestQualityFix:
 
     def test_fix_output_order(self):
         """Auto-fix output should appear between start and finish lines."""
-        with patch("mahavishnu.quality_cli.subprocess.run"):
+        with patch("mahavishnu.cli.quality_cli.subprocess.run"):
             result = runner.invoke(quality_app, ["fix", "--auto"])
         assert result.exit_code == 0
         start = result.output.find("Quality fix for")

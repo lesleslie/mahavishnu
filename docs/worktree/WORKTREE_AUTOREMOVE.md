@@ -320,7 +320,7 @@ reason. Common issues:
 - `textual` is not installed in the venv →
   `uv pip install "textual>=8.2.7"`
 - The entry point can't import → check
-  `uv run python3 -c "from mahavishnu.worktree_cli import worktree_app"` works
+  `uv run python3 -c "from mahavishnu.cli.worktree_cli import worktree_app"` works
 
 ### Phase 2: Per-repo dry-run
 
@@ -457,6 +457,6 @@ offer it.
   rule and its 2026-11-21 amendments)
 - **Plan**: `docs/plans/2026-11-21-prune-squash-merged-detection.md`
 - **Core module**: `mahavishnu/core/worktree_prune_merged.py`
-- **CLI**: `mahavishnu/worktree_cli.py` (`prune-merged_worktrees`)
+- **CLI**: `mahavishnu/cli/worktree_cli.py` (`prune-merged_worktrees`)
 - **General worktree docs**: `./WORKTREE_MANAGEMENT.md`
 - **Audit log**: `~/.local/state/mahavishnu/audit.log`

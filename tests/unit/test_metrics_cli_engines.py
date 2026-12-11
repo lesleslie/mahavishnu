@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib import request as urllib_request
 
-from mahavishnu.metrics_cli import _load_engine_metrics_from_prometheus
+from mahavishnu.cli.metrics_cli import _load_engine_metrics_from_prometheus
 
 
 class _FakeResponse:

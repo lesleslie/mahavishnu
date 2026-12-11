@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for ``mahavishnu.monitoring_cli``.
+"""Unit tests for ``mahavishnu.cli.monitoring_cli``.
 
 These tests focus on the *registration surface* of
 ``add_monitoring_commands``: the function must attach a ``monitor`` sub-typer
@@ -17,7 +17,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from mahavishnu.monitoring_cli import add_monitoring_commands
+from mahavishnu.cli.monitoring_cli import add_monitoring_commands
 
 
 @pytest.fixture(autouse=True)

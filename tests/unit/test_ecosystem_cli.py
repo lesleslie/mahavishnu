@@ -1,4 +1,4 @@
-"""Unit tests for mahavishnu.ecosystem_cli."""
+"""Unit tests for mahavishnu.cli.ecosystem_cli."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 import typer
 from typer.testing import CliRunner
 
+from mahavishnu.cli.ecosystem_cli import add_ecosystem_commands
 from mahavishnu.core.errors import ConfigurationError
-from mahavishnu.ecosystem_cli import add_ecosystem_commands
 
 runner = CliRunner()
 
@@ -215,7 +215,7 @@ class TestAddEcosystemCommands:
 
 
 class TestValidateCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_valid_config_no_errors(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         loader.validate_mcp_servers.return_value = {"errors": [], "warnings": []}
@@ -226,7 +226,7 @@ class TestValidateCommand:
         assert result.exit_code == 0
         assert "valid" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_valid_config_with_warnings(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         loader.validate_mcp_servers.return_value = {
@@ -241,7 +241,7 @@ class TestValidateCommand:
         assert "warnings" in result.output.lower()
         assert "no health check" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_invalid_config_with_errors(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         loader.validate_mcp_servers.return_value = {
@@ -255,7 +255,7 @@ class TestValidateCommand:
         assert result.exit_code == 1
         assert "missing required field" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_invalid_config_with_errors_and_warnings(
         self, mock_get_loader: MagicMock
     ) -> None:
@@ -272,7 +272,7 @@ class TestValidateCommand:
         assert "bad config" in result.output.lower()
         assert "deprecation notice" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("config file missing")
 
@@ -289,7 +289,7 @@ class TestValidateCommand:
 
 
 class TestListCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_all_servers(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="alpha", category="core"),
@@ -303,7 +303,7 @@ class TestListCommand:
         assert "alpha" in result.output
         assert "beta" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_with_category_filter(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="alpha", category="core"),
@@ -317,7 +317,7 @@ class TestListCommand:
         assert "alpha" in result.output
         assert "beta" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_with_status_filter(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="alpha", status="enabled"),
@@ -331,7 +331,7 @@ class TestListCommand:
         assert "alpha" in result.output
         assert "beta" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_groups_by_category(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="a-server", category="core"),
@@ -348,7 +348,7 @@ class TestListCommand:
         # Category header should show count
         assert "2 servers" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_shows_port_or_stdio(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="with-port", port=8680),
@@ -362,7 +362,7 @@ class TestListCommand:
         assert ":8680" in result.output
         assert "stdio" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("bad config")
 
@@ -371,7 +371,7 @@ class TestListCommand:
         assert result.exit_code == 1
         assert "configuration error" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_short_category_flag(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="alpha", category="core"),
@@ -385,7 +385,7 @@ class TestListCommand:
         assert "beta" in result.output
         assert "alpha" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_short_status_flag(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="alpha", status="enabled"),
@@ -406,7 +406,7 @@ class TestListCommand:
 
 
 class TestAuditCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_specific_server(self, mock_get_loader: MagicMock) -> None:
         audit_data = {"last_validated": "2026-04-01", "last_tested": "2026-04-15"}
         servers = [
@@ -424,7 +424,7 @@ class TestAuditCommand:
         assert "last_validated" in result.output
         assert "2026-04-01" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_all_servers(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="server-a"),
@@ -438,7 +438,7 @@ class TestAuditCommand:
         assert "server-a" in result.output
         assert "server-b" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_server_not_found(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="exists"),
@@ -451,7 +451,7 @@ class TestAuditCommand:
         assert "server not found" in result.output.lower()
         assert "nonexistent" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_shows_port_when_present(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="with-port", port=8680),
@@ -464,7 +464,7 @@ class TestAuditCommand:
         assert "Port:" in result.output
         assert "8680" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_omits_port_when_none(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(name="no-port", port=None),
@@ -476,7 +476,7 @@ class TestAuditCommand:
         assert result.exit_code == 0
         assert "Port:" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_audit_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("load failure")
 
@@ -492,7 +492,7 @@ class TestAuditCommand:
 
 
 class TestUrlsCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_urls_server_with_all_fields(self, mock_get_loader: MagicMock) -> None:
         extra_urls = {
             "issues": "https://github.com/foo/issues",
@@ -519,7 +519,7 @@ class TestUrlsCommand:
         assert "issues" in result.output
         assert "wiki" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_urls_server_not_found(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.return_value = _build_mock_loader(mcp_servers=[])
 
@@ -528,7 +528,7 @@ class TestUrlsCommand:
         assert result.exit_code == 1
         assert "server not found" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_urls_server_no_urls_configured(self, mock_get_loader: MagicMock) -> None:
         servers = [
             _make_mock_mcp_server(
@@ -546,7 +546,7 @@ class TestUrlsCommand:
         assert result.exit_code == 0
         assert "no urls configured" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_urls_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("bad config")
 
@@ -562,7 +562,7 @@ class TestUrlsCommand:
 
 
 class TestRepoUrlsCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_repo_urls_found(self, mock_get_loader: MagicMock) -> None:
         extra_urls = {"releases": "https://github.com/foo/releases"}
         repos = [
@@ -585,7 +585,7 @@ class TestRepoUrlsCommand:
         assert "Documentation:" in result.output
         assert "releases" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_repo_urls_not_found(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.return_value = _build_mock_loader(repos=[])
 
@@ -594,7 +594,7 @@ class TestRepoUrlsCommand:
         assert result.exit_code == 1
         assert "repository not found" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_repo_urls_no_urls_configured(self, mock_get_loader: MagicMock) -> None:
         repos = [
             _make_mock_repo(
@@ -612,7 +612,7 @@ class TestRepoUrlsCommand:
         assert result.exit_code == 0
         assert "no urls configured" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_repo_urls_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("load failure")
 
@@ -628,7 +628,7 @@ class TestRepoUrlsCommand:
 
 
 class TestListLspCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_all_lsp_servers(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", language="python"),
@@ -644,7 +644,7 @@ class TestListLspCommand:
         assert "pylsp" in result.output
         assert "typescript-language-server" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_with_language_filter(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", language="python"),
@@ -658,7 +658,7 @@ class TestListLspCommand:
         assert "pylsp" in result.output
         assert "gopls" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_with_enabled_filter(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", enabled=True),
@@ -672,7 +672,7 @@ class TestListLspCommand:
         assert "pylsp" in result.output
         assert "old-lsp" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_with_disabled_filter(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", enabled=True),
@@ -686,7 +686,7 @@ class TestListLspCommand:
         assert "old-lsp" in result.output
         assert "pylsp" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_groups_by_language(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", language="python"),
@@ -702,7 +702,7 @@ class TestListLspCommand:
         assert "GO" in result.output
         assert "2 servers" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_short_language_flag(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", language="python"),
@@ -716,7 +716,7 @@ class TestListLspCommand:
         assert "gopls" in result.output
         assert "pylsp" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_list_lsp_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("bad config")
 
@@ -732,7 +732,7 @@ class TestListLspCommand:
 
 
 class TestLspInfoCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_specific_server(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(
@@ -752,7 +752,7 @@ class TestLspInfoCommand:
         assert "Repository:" in result.output
         assert "Documentation:" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_all_servers(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp", language="python"),
@@ -766,7 +766,7 @@ class TestLspInfoCommand:
         assert "pylsp" in result.output
         assert "gopls" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_not_found(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="pylsp"),
@@ -778,7 +778,7 @@ class TestLspInfoCommand:
         assert result.exit_code == 1
         assert "lsp server not found" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_shows_status(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(name="enabled-lsp", enabled=True),
@@ -792,7 +792,7 @@ class TestLspInfoCommand:
         assert "enabled" in result.output
         assert "disabled" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_with_additional_urls(self, mock_get_loader: MagicMock) -> None:
         extra_urls = {"changelog": "https://github.com/foo/changelog"}
         lsp_servers = [
@@ -806,7 +806,7 @@ class TestLspInfoCommand:
         assert "Additional URLs:" in result.output
         assert "changelog" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_with_audit(self, mock_get_loader: MagicMock) -> None:
         audit_data = {"last_validated": "2026-04-01"}
         lsp_servers = [
@@ -820,7 +820,7 @@ class TestLspInfoCommand:
         assert "Audit History:" in result.output
         assert "last_validated" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_config_defaults(self, mock_get_loader: MagicMock) -> None:
         lsp_servers = [
             _make_mock_lsp_server(
@@ -836,7 +836,7 @@ class TestLspInfoCommand:
         assert result.exit_code == 0
         assert "N/A" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_lsp_info_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("bad config")
 
@@ -852,7 +852,7 @@ class TestLspInfoCommand:
 
 
 class TestPortsCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_lists_all(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, service="mahavishnu"),
@@ -868,7 +868,7 @@ class TestPortsCommand:
         assert "mahavishnu" in result.output
         assert "excalidraw" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_with_type_filter(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, type="MCP"),
@@ -882,7 +882,7 @@ class TestPortsCommand:
         assert "8680" in result.output
         assert "3032" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_with_status_filter(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, status="enabled"),
@@ -897,7 +897,7 @@ class TestPortsCommand:
         assert "mahavishnu" in result.output
         assert "Total: 1 ports" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_empty_results(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.return_value = _build_mock_loader(portmap=[])
 
@@ -906,7 +906,7 @@ class TestPortsCommand:
         assert result.exit_code == 0
         assert "no port mappings found" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_filter_yields_empty(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, type="MCP"),
@@ -918,7 +918,7 @@ class TestPortsCommand:
         assert result.exit_code == 0
         assert "no port mappings found" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_shows_summary(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, status="enabled"),
@@ -934,7 +934,7 @@ class TestPortsCommand:
         assert "Enabled: 2" in result.output
         assert "Disabled: 1" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_infrastructure_grouping(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, service="mahavishnu"),
@@ -948,7 +948,7 @@ class TestPortsCommand:
         assert "INFRASTRUCTURE" in result.output
         assert "TOOLS" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_short_type_flag(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, type="MCP"),
@@ -962,7 +962,7 @@ class TestPortsCommand:
         assert "3032" in result.output
         assert "8680" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_short_status_flag(self, mock_get_loader: MagicMock) -> None:
         portmap = [
             _make_mock_portmap_entry(port=8680, status="enabled"),
@@ -976,7 +976,7 @@ class TestPortsCommand:
         assert "9999" in result.output
         assert "8680" not in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_ports_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("bad config")
 
@@ -992,7 +992,7 @@ class TestPortsCommand:
 
 
 class TestUpdateAuditCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_successful_update(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         mock_get_loader.return_value = loader
@@ -1012,7 +1012,7 @@ class TestUpdateAuditCommand:
         )
         loader.save.assert_called_once()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_successful_update_with_notes(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         mock_get_loader.return_value = loader
@@ -1036,7 +1036,7 @@ class TestUpdateAuditCommand:
             "session-buddy", "last_tested", "2026-04-24", "All checks passed"
         )
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_successful_update_short_notes_flag(
         self, mock_get_loader: MagicMock
     ) -> None:
@@ -1060,7 +1060,7 @@ class TestUpdateAuditCommand:
             "session-buddy", "last_tested", "2026-04-24", "Quick note"
         )
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("config error")
 
@@ -1080,7 +1080,7 @@ class TestUpdateAuditCommand:
 
 
 class TestGenerateClaudeConfigCommand:
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_dry_run(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         loader.generate_claude_mcp_config.return_value = {
@@ -1096,7 +1096,7 @@ class TestGenerateClaudeConfigCommand:
         assert "session-buddy" in result.output
         assert "crackerjack" in result.output
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_dry_run_short_flag(self, mock_get_loader: MagicMock) -> None:
         loader = _build_mock_loader()
         loader.generate_claude_mcp_config.return_value = {}
@@ -1107,7 +1107,7 @@ class TestGenerateClaudeConfigCommand:
         assert result.exit_code == 0
         assert "dry run" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_configuration_error(self, mock_get_loader: MagicMock) -> None:
         mock_get_loader.side_effect = ConfigurationError("config load error")
 
@@ -1116,7 +1116,7 @@ class TestGenerateClaudeConfigCommand:
         assert result.exit_code == 1
         assert "configuration error" in result.output.lower()
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_writes_to_file(self, mock_get_loader: MagicMock, tmp_path) -> None:
         loader = _build_mock_loader()
         loader.generate_claude_mcp_config.return_value = {
@@ -1141,7 +1141,7 @@ class TestGenerateClaudeConfigCommand:
         assert "mcpServers" in written
         assert "test-server" in written["mcpServers"]
 
-    @patch("mahavishnu.ecosystem_cli.get_ecosystem_loader")
+    @patch("mahavishnu.cli.ecosystem_cli.get_ecosystem_loader")
     def test_creates_new_file_if_missing(
         self, mock_get_loader: MagicMock, tmp_path
     ) -> None:

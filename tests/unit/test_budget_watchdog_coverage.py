@@ -238,7 +238,7 @@ class TestBackupCLICommands:
     def test_do_backup_list_no_backups(self) -> None:
         from unittest.mock import AsyncMock, MagicMock
 
-        from mahavishnu import backup_cli
+        from mahavishnu.cli import backup_cli
 
         fake_app = MagicMock(name="MahavishnuApp")
         fake_manager = MagicMock(name="BackupManager")
@@ -268,7 +268,7 @@ class TestBackupCLICommands:
     def test_do_backup_restore_failure_exits_nonzero(self) -> None:
         from typer import Exit as TyperExit
 
-        from mahavishnu import backup_cli
+        from mahavishnu.cli import backup_cli
 
         fake_manager = MagicMock(name="BackupManager")
         fake_manager.restore_backup = AsyncMock(return_value=False)

@@ -1,7 +1,7 @@
 """Identify and remove merged worktrees across the configured repos.
 
 Companion to docs/decisions/worktree-autoremove-policy.md. The
-``WorktreePruner`` here is the *engine*; the CLI in ``worktree_cli.py``
+``WorktreePruner`` here is the *engine*; the CLI in ``cli/worktree_cli.py``
 is the *trigger*.
 
 Public API:

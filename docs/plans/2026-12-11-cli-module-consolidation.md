@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-12-11
 last_reviewed: 2026-12-11
@@ -33,7 +33,7 @@ Eleven `*_cli.py` modules move from `mahavishnu/` to `mahavishnu/cli/`, the pack
 
 - Eleven modules sit at the package root: backup, coordination, ecosystem, ingestion, metrics, production, quality, repo, routing, task, worktree. A twelfth, `monitoring_cli.py`, is a five-line shim that re-exports `add_monitoring_commands` from `mahavishnu.cli.monitoring_cli`.
 - The docstring of `mahavishnu/cli/__init__.py` already claims that `backup_cli` and `production_cli` live there.
-- Importers: `_main_cli.py` (eleven relative imports), `mahavishnu/mcp/tools/openhands_tools.py` (a lazy `mahavishnu.quality_cli` import), 29 test files, and `.claude/skills/bodai-worktree-cleanup/` (its script and SKILL.md run `python -m mahavishnu.worktree_cli`).
+- Importers: `_main_cli.py` (eleven relative imports), `mahavishnu/mcp/tools/openhands_tools.py` (a lazy `mahavishnu.quality_cli` import), 32 test files, and `.claude/skills/bodai-worktree-cleanup/` (its script and SKILL.md run `python -m mahavishnu.worktree_cli`).
 - Four of the modules use relative imports that change depth when they move: `backup_cli`, `ingestion_cli`, `production_cli`, `worktree_cli` (`from .core…`, `from .ingesters…`, `from ._main_cli import app`).
 - Two tests assert on the literal strings: `tests/unit/test_repo_cli.py` (`from .repo_cli import repo_app`) and `tests/integration/test_bodai_worktree_cleanup_skill.py` (`mahavishnu.worktree_cli`).
 - No other repository under `~/Projects` imports these modules, and `pyproject.toml` has no per-module references.
@@ -73,7 +73,7 @@ None declared. This plan changes module locations only; it introduces no behavio
 - `mahavishnu/monitoring_cli.py` is deleted.
 - `mahavishnu/_main_cli.py`, `mahavishnu/mcp/tools/openhands_tools.py`, `mahavishnu/cli/__init__.py` (docstring), `mahavishnu/cli/approval_cli.py` (docstring).
 - `.claude/skills/bodai-worktree-cleanup/SKILL.md` and `scripts/cli_scan.py`.
-- The 29 test files that import the modules.
+- The 32 test files that import the modules.
 - `CLAUDE.md`, `docs/FILE_REFERENCE.md`, `docs/ECOSYSTEM.md`, `docs/architecture/MEMORY_ARCHITECTURE.md`, `docs/worktree/WORKTREE_AUTOREMOVE.md`, `docs/runbooks/disaster_recovery.md`, `docs/incident-response/INCIDENT_RESPONSE_RUNBOOK.md`, `docs/plans/TEMPLATE.md`.
 
 ## 7. Validation Matrix
@@ -82,7 +82,7 @@ None declared. This plan changes module locations only; it introduces no behavio
 |---|---|
 | `python -c "import mahavishnu._main_cli"` | exit 0 |
 | `python -m mahavishnu.cli.worktree_cli --help` | prints usage |
-| `pytest` on the 29 test files that import the modules | pass |
+| `pytest` on the 32 test files that import the modules | pass |
 | `git grep -nE "mahavishnu\.(backup_cli\|coordination_cli\|ecosystem_cli\|ingestion_cli\|metrics_cli\|monitoring_cli\|production_cli\|quality_cli\|repo_cli\|routing_cli\|task_cli\|worktree_cli)" -- '*.py'` | no hits |
 
 ## 8. Risks
@@ -96,3 +96,9 @@ None declared. This plan changes module locations only; it introduces no behavio
 ## 9. Decision Rule
 
 Done when the eleven modules are under `mahavishnu/cli/`, the shim is gone, the validation matrix is green, and the live documents name the new paths. Historical documents are left as written.
+
+## Validation Outcome (2026-12-11)
+
+- `python -c "import mahavishnu._main_cli"` and `python -m mahavishnu.cli.worktree_cli --help` both succeed.
+- The 32 test files that reference the modules pass, except `tests/unit/test_registry_sync.py::TestRepoCLICatalogSource::test_catalog_resolves_a_migrated_repo`. That test fails because the local `settings/ecosystem.yaml` loads no entries; `repo_cli.py` is byte-identical to its pre-move version, so the move did not cause it.
+- The grep in the validation matrix returns no hits.

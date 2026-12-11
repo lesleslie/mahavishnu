@@ -34,7 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SKILLS_DIR = REPO_ROOT / ".claude/skills"
 MAHAVISHNU_FIXTURE = REPO_ROOT / "tests/fixtures/full/tool_names.json"
 SURFACE_FIXTURE = REPO_ROOT / "tests/fixtures/mcp_surface/tools_list.json"
-COORDINATION_CLI = REPO_ROOT / "mahavishnu/coordination_cli.py"
+COORDINATION_CLI = REPO_ROOT / "mahavishnu/cli/coordination_cli.py"
 
 # The fleet's servers, and the checked-in snapshot of their ``tools/list``.
 # This snapshot covers all five fleet servers in every clone, so the guard

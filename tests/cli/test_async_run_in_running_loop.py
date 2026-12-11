@@ -40,7 +40,7 @@ import typer
 from typer.testing import CliRunner
 
 from mahavishnu._main_cli import app
-from mahavishnu.backup_cli import add_backup_commands
+from mahavishnu.cli.backup_cli import add_backup_commands
 from mahavishnu.core.async_patterns import run_sync
 
 runner = CliRunner()

@@ -12,17 +12,17 @@ import yaml
 
 from mahavishnu.core.async_patterns import run_sync
 
-from .core.app import MahavishnuApp
-from .core.config import MahavishnuSettings
-from .core.worktree_prune_merged import (
+from ..core.app import MahavishnuApp
+from ..core.config import MahavishnuSettings
+from ..core.worktree_prune_merged import (
     WorktreePruner,
     WorktreePruneResult,
     classify_merge_status,
     find_merged_worktrees,
     owning_repo_path,
 )
-from .core.worktree_scan import scan_worktrees_with_status
-from .core.worktree_session_registry import SessionWorktreeRegistry
+from ..core.worktree_scan import scan_worktrees_with_status
+from ..core.worktree_session_registry import SessionWorktreeRegistry
 
 __all__ = [
     "WorktreePruneResult",

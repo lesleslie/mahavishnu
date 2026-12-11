@@ -41,7 +41,7 @@ operator can decide what to remove — the skill itself does NOT auto-remove.
 
 ```bash
 # Direct CLI invocation
-python -m mahavishnu.worktree_cli scan --repo=ALL --format=text
+python -m mahavishnu.cli.worktree_cli scan --repo=ALL --format=text
 
 # Or via the Bash-friendly wrapper (recommended for skill invocations)
 python ~/Projects/mahavishnu/.claude/skills/bodai-worktree-cleanup/scripts/cli_scan.py --repo=ALL --format=text
@@ -100,4 +100,4 @@ or `python.*mahavishnu` — PID recycling is real).
 - Origin plan (archived): `docs/plans/.archive/2026-09-07-worktree-cleanup.md`
 - Implementation:
   - `mahavishnu/core/worktree_scan.py` (classifier)
-  - `mahavishnu/worktree_cli.py` (CLI)
+  - `mahavishnu/cli/worktree_cli.py` (CLI)

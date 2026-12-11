@@ -27,11 +27,11 @@ from unittest.mock import AsyncMock
 import pytest
 from typer.testing import CliRunner
 
+from mahavishnu.cli.metrics_cli import metrics_app
 from mahavishnu.core.events.bodai_subscriber import subscribe_to_bodai_events
 from mahavishnu.core.events.canonical import decode_oneiric_envelope
 from mahavishnu.core.events.contract import create_event_envelope
 from mahavishnu.core.events.transport import RedisEventTransport
-from mahavishnu.metrics_cli import metrics_app
 
 if TYPE_CHECKING:
     from pathlib import Path

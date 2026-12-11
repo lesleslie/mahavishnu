@@ -51,7 +51,7 @@ def test_scan_text_format(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             str(repo),
@@ -104,7 +104,7 @@ def test_scan_json_format(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             str(repo),
@@ -161,7 +161,7 @@ def test_nonexistent_path_exits_1_with_stderr(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             "ALL",
@@ -193,7 +193,7 @@ def test_all_repos_nonexistent_exits_1(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             "ALL",
@@ -229,7 +229,7 @@ def test_repo_all_format_text_smoke(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             "ALL",
@@ -272,7 +272,7 @@ def test_driver_failure_exits_1(tmp_path: Path) -> None:
             [
                 sys.executable,
                 "-m",
-                "mahavishnu.worktree_cli",
+                "mahavishnu.cli.worktree_cli",
                 "scan",
                 "--repo",
                 str(tmp_path),

@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from click.testing import CliRunner
 
-from mahavishnu.task_cli import (
+from mahavishnu.cli.task_cli import (
     complete_priority,
     complete_repository,
     complete_status,
@@ -850,7 +850,7 @@ class TestCLIErrorHandling:
 
     def test_create_handles_exception(self) -> None:
         with patch(
-            "mahavishnu.task_cli.run_sync",
+            "mahavishnu.cli.task_cli.run_sync",
             side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(
@@ -866,7 +866,7 @@ class TestCLIErrorHandling:
 
     def test_list_handles_exception(self) -> None:
         with patch(
-            "mahavishnu.task_cli.run_sync",
+            "mahavishnu.cli.task_cli.run_sync",
             side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["list"])
@@ -874,7 +874,7 @@ class TestCLIErrorHandling:
 
     def test_update_handles_exception(self) -> None:
         with patch(
-            "mahavishnu.task_cli.run_sync",
+            "mahavishnu.cli.task_cli.run_sync",
             side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(
@@ -884,7 +884,7 @@ class TestCLIErrorHandling:
 
     def test_delete_handles_exception(self) -> None:
         with patch(
-            "mahavishnu.task_cli.run_sync",
+            "mahavishnu.cli.task_cli.run_sync",
             side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["delete", "task-abc123", "-f"])
@@ -892,7 +892,7 @@ class TestCLIErrorHandling:
 
     def test_status_handles_exception(self) -> None:
         with patch(
-            "mahavishnu.task_cli.run_sync",
+            "mahavishnu.cli.task_cli.run_sync",
             side_effect=_fail_on_run_sync,
         ):
             result = runner.invoke(task_group, ["status", "task-abc123", "completed"])
@@ -923,7 +923,7 @@ class TestCLIErrorHandling:
             captured.append(coro)
             return _fail_on_run_sync(coro)
 
-        with patch("mahavishnu.task_cli.run_sync", side_effect=_capture):
+        with patch("mahavishnu.cli.task_cli.run_sync", side_effect=_capture):
             result = runner.invoke(
                 task_group,
                 ["create", "Fix", "-r", "mahavishnu"],

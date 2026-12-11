@@ -1,13 +1,10 @@
 """CLI subpackage for Mahavishnu.
 
-This package contains modular CLI components:
-- help_cli: Comprehensive help system with command reference
-- backup_cli: Backup and recovery commands
-- monitoring_cli: Monitoring and health check commands
-- production_cli: Production readiness commands
-- team_cli: Goal-driven team management commands
-- events: Event schema validation and export commands
-- docs_cli: Ecosystem docs audit commands
+This package holds every CLI subcommand module: the cross-cutting subsystems
+(backup_cli, coordination_cli, ecosystem_cli, ingestion_cli, metrics_cli,
+monitoring_cli, production_cli, quality_cli, repo_cli, routing_cli, task_cli,
+worktree_cli) and the workflow and scaffolding helpers (help_cli, team_cli,
+events, docs_cli, and the rest).
 
 Note: The main CLI app is defined in mahavishnu/_main_cli.py (separate module).
 """

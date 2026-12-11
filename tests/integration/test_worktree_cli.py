@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from typer.testing import CliRunner
 
-from mahavishnu.worktree_cli import worktree_app
+from mahavishnu.cli.worktree_cli import worktree_app
 
 
 class TestWorktreeCLI:
@@ -42,7 +42,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -73,7 +73,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -107,7 +107,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -156,7 +156,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -201,7 +201,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -240,7 +240,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -291,7 +291,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -331,7 +331,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -351,7 +351,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -378,7 +378,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -413,7 +413,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -443,7 +443,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),
@@ -469,7 +469,7 @@ class TestWorktreeCLI:
         )
 
         with patch(
-            "mahavishnu.worktree_cli.MahavishnuApp.load",
+            "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
             return_value=MagicMock(
                 worktree_coordinator=mock_coordinator,
                 initialize_worktree_coordinator=AsyncMock(),

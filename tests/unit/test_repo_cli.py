@@ -1,4 +1,4 @@
-"""Tests for mahavishnu.repo_cli (Plan 3 Tier 1 — repo diff + repo pr create)."""
+"""Tests for mahavishnu.cli.repo_cli (Plan 3 Tier 1 — repo diff + repo pr create)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mahavishnu import repo_cli
-from mahavishnu.repo_cli import create_pr, diff_repo
+from mahavishnu.cli import repo_cli
+from mahavishnu.cli.repo_cli import create_pr, diff_repo
 from scripts.bodai_paths import resolve_projects_root
 
 #: The projects root -- the directory that holds the fleet checkouts.
@@ -29,7 +29,7 @@ def _populate_catalog() -> None:
 
 def test_diff_repo_runs_git_diff() -> None:
     """diff_repo should invoke `git diff main..HEAD` inside the repo."""
-    with patch("mahavishnu.repo_cli.subprocess.run") as mock_run:
+    with patch("mahavishnu.cli.repo_cli.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(stdout="diff --git a/x b/x", returncode=0)
         diff_repo(KNOWN_REPO_PATH, ref1="main", ref2="HEAD")
         mock_run.assert_called_once()
@@ -42,7 +42,7 @@ def test_diff_repo_runs_git_diff() -> None:
 
 def test_diff_repo_defaults_main_vs_head() -> None:
     """diff_repo should default to `git diff HEAD..main` when no refs given."""
-    with patch("mahavishnu.repo_cli.subprocess.run") as mock_run:
+    with patch("mahavishnu.cli.repo_cli.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(stdout="", returncode=0)
         diff_repo(KNOWN_REPO_PATH)
         mock_run.assert_called_once()
@@ -54,7 +54,7 @@ def test_diff_repo_defaults_main_vs_head() -> None:
 
 def test_create_pr_invokes_gh() -> None:
     """create_pr should invoke `gh pr create` inside the repo."""
-    with patch("mahavishnu.repo_cli.subprocess.run") as mock_run:
+    with patch("mahavishnu.cli.repo_cli.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(
             stdout="https://github.com/x/y/pull/1\n", returncode=0
         )
@@ -74,9 +74,10 @@ def test_path_not_in_catalog_raises() -> None:
 
 def test_cli_registers_repo_subcommand() -> None:
     """The main CLI should register the `repo` subcommand (Plan 3 Tier 1)."""
-    main_cli_path = Path(repo_cli.__file__).resolve().parent / "_main_cli.py"
+    # repo_cli lives in mahavishnu/cli/; the entry point stays one level up.
+    main_cli_path = Path(repo_cli.__file__).resolve().parent.parent / "_main_cli.py"
     main_src = main_cli_path.read_text()
-    assert "from .repo_cli import repo_app" in main_src, (
+    assert "from .cli.repo_cli import repo_app" in main_src, (
         "_main_cli.py must import the `repo_app` typer sub-app"
     )
     assert 'app.add_typer(repo_app, name="repo")' in main_src, (

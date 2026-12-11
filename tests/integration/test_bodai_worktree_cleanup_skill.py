@@ -90,8 +90,8 @@ def test_wrapper_script_invokes_scan_module() -> None:
     if not WRAPPER.exists():
         pytest.skip(f"wrapper missing: {WRAPPER}")
     body = WRAPPER.read_text()
-    assert "mahavishnu.worktree_cli" in body, (
-        "Wrapper does not invoke mahavishnu.worktree_cli; skill is broken."
+    assert "mahavishnu.cli.worktree_cli" in body, (
+        "Wrapper does not invoke mahavishnu.cli.worktree_cli; skill is broken."
     )
     assert "scan" in body, "Wrapper does not call scan; skill is broken."
 

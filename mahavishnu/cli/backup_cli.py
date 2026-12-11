@@ -11,8 +11,8 @@ from mahavishnu.core.async_patterns import run_sync
 
 def _do_backup_create(backup_type: str) -> None:
     """Create a new backup."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import BackupManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import BackupManager
 
     async def _create() -> None:
         maha_app = MahavishnuApp()
@@ -36,8 +36,8 @@ def _do_backup_create(backup_type: str) -> None:
 
 def _do_backup_list() -> None:
     """List all available backups."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import BackupManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import BackupManager
 
     async def _list() -> None:
         maha_app = MahavishnuApp()
@@ -61,8 +61,8 @@ def _do_backup_list() -> None:
 
 def _do_backup_restore(backup_id: str) -> None:
     """Restore from a backup."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import BackupManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import BackupManager
 
     async def _restore() -> None:
         maha_app = MahavishnuApp()
@@ -88,8 +88,8 @@ def _do_backup_restore(backup_id: str) -> None:
 
 def _do_backup_info(backup_id: str) -> None:
     """Show information about a specific backup."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import BackupManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import BackupManager
 
     async def _info() -> None:
         maha_app = MahavishnuApp()
@@ -125,8 +125,8 @@ def _do_backup_info(backup_id: str) -> None:
 
 def _do_backup_check() -> None:
     """Run disaster recovery check."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import DisasterRecoveryManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import DisasterRecoveryManager
 
     async def _check() -> None:
         maha_app = MahavishnuApp()
@@ -145,8 +145,8 @@ def _do_backup_check() -> None:
 
 def _do_backup_procedures() -> None:
     """Show disaster recovery procedures."""
-    from .core.app import MahavishnuApp
-    from .core.backup_recovery import DisasterRecoveryManager
+    from ..core.app import MahavishnuApp
+    from ..core.backup_recovery import DisasterRecoveryManager
 
     async def _procedures() -> None:
         maha_app = MahavishnuApp()

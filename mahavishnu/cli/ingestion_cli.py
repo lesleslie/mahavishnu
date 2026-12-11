@@ -16,12 +16,12 @@ import typer
 
 from mahavishnu.core.async_patterns import run_sync
 
-from .core.embeddings import EmbeddingProvider
-from .ingesters.content_ingester import create_content_ingester
-from .ingesters.turboquant_compressor import TURBOQUANT_AVAILABLE
+from ..core.embeddings import EmbeddingProvider
+from ..ingesters.content_ingester import create_content_ingester
+from ..ingesters.turboquant_compressor import TURBOQUANT_AVAILABLE
 
 # Evaluated once at import time. Tests that need to override this must patch
-# `mahavishnu.ingestion_cli._DEFAULT_TURBOQUANT_BITS` directly (not the source flag).
+# `mahavishnu.cli.ingestion_cli._DEFAULT_TURBOQUANT_BITS` directly (not the source flag).
 _DEFAULT_TURBOQUANT_BITS: int | None = 4 if TURBOQUANT_AVAILABLE else None
 
 logger = structlog.get_logger()
@@ -405,7 +405,7 @@ def add_ingestion_commands() -> None:
     Call this from main cli.py to register ingestion commands.
     """
     # Import main app
-    from ._main_cli import app
+    from .._main_cli import app
 
     # Add ingestion app as sub-command
     app.add_typer(ingestion_app, name="ingest")

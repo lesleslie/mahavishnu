@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
-from mahavishnu.worktree_cli import worktree_app
+from mahavishnu.cli.worktree_cli import worktree_app
 
 runner = CliRunner()
 
@@ -74,7 +74,7 @@ def _make_app(coordinator=None):
 
 @pytest.fixture
 def mock_app():
-    with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+    with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
         MockApp.load.return_value = _make_app()
         yield MockApp
 
@@ -662,37 +662,37 @@ class TestAppLoadException:
     """Tests for exception handling when MahavishnuApp.load fails."""
 
     def test_create_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["create", "repo", "branch"])
             assert result.exit_code != 0
 
     def test_remove_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["remove", "repo", "/tmp/wt"])
             assert result.exit_code != 0
 
     def test_list_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["list"])
             assert result.exit_code != 0
 
     def test_prune_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["prune", "repo"])
             assert result.exit_code != 0
 
     def test_safety_status_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["safety-status", "repo", "/tmp/wt"])
             assert result.exit_code != 0
 
     def test_provider_health_app_load_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             MockApp.load.side_effect = RuntimeError("config missing")
             result = runner.invoke(worktree_app, ["provider-health"])
             assert result.exit_code != 0
@@ -702,7 +702,7 @@ class TestInitializeCoordinatorRaises:
     """Tests for exception handling when initialize_worktree_coordinator fails."""
 
     def test_create_init_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             app = MockApp.load.return_value
             app.initialize_worktree_coordinator = AsyncMock(
                 side_effect=RuntimeError("init failed")
@@ -711,7 +711,7 @@ class TestInitializeCoordinatorRaises:
             assert result.exit_code != 0
 
     def test_list_init_raises(self):
-        with patch("mahavishnu.worktree_cli.MahavishnuApp") as MockApp:
+        with patch("mahavishnu.cli.worktree_cli.MahavishnuApp") as MockApp:
             app = MockApp.load.return_value
             app.initialize_worktree_coordinator = AsyncMock(
                 side_effect=RuntimeError("init failed")
@@ -724,7 +724,7 @@ class TestScanResolveReposPath:
     """The worktree scan resolves exactly one manifest path."""
 
     def test_returns_canonical_path_when_it_exists(self, tmp_path, monkeypatch):
-        from mahavishnu import worktree_cli
+        from mahavishnu.cli import worktree_cli
 
         primary = tmp_path / "ecosystem.yaml"
         primary.write_text("repos: []\n")
@@ -744,7 +744,7 @@ class TestScanResolveReposPath:
         A machine holding only the legacy manifest gets the "missing" report,
         not a silent scan against a deprecated file.
         """
-        from mahavishnu import worktree_cli
+        from mahavishnu.cli import worktree_cli
 
         legacy = tmp_path / "settings" / "repos.yaml"
         legacy.parent.mkdir()

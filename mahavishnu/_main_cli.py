@@ -11,7 +11,7 @@ import uuid
 import typer
 
 # Import backup and recovery CLI
-from .backup_cli import add_backup_commands
+from .cli.backup_cli import add_backup_commands
 from .cli.base import MahavishnuCLI
 
 # Import configuration validation CLI
@@ -20,8 +20,14 @@ from .cli.config_validator import (
     add_config_validation_commands,
 )
 
+# Import coordination CLI
+from .cli.coordination_cli import add_coordination_commands, add_repo_commands
+
 # Import docs audit CLI
 from .cli.docs_cli import add_docs_commands
+
+# Import ecosystem management CLI
+from .cli.ecosystem_cli import add_ecosystem_commands
 
 # Import model-evaluation CLI
 from .cli.eval_cli import add_eval_commands
@@ -32,11 +38,29 @@ from .cli.events import add_events_commands
 # Import code indexing CLI
 from .cli.index_cli import add_index_commands
 
+# Import content ingestion CLI
+from .cli.ingestion_cli import add_ingestion_commands
+
+# Import metrics CLI
+from .cli.metrics_cli import add_metrics_commands
+
+# Import monitoring CLI
+from .cli.monitoring_cli import add_monitoring_commands
+
 # Import precommitment CLI (Spec #2)
 from .cli.precommit_cli import precommit_app as precommit_app_obj
 
+# Import production readiness CLI
+from .cli.production_cli import add_production_commands
+
+# Import quality evaluation CLI
+from .cli.quality_cli import add_quality_commands
+
 # Import rollback CLI (audit H8: SLOs/rollback for Plan 1 + Plan 5)
 from .cli.rollback_cli import add_rollback_commands
+
+# Import adaptive routing CLI
+from .cli.routing_cli import add_routing_commands
 
 # Import scaffold CLI
 from .cli.scaffold_cli import app as scaffold_app
@@ -50,35 +74,14 @@ from .cli.sop_cli import add_sop_commands
 # Import team CLI
 from .cli.team_cli import add_team_commands
 
-# Import coordination CLI
-from .coordination_cli import add_coordination_commands, add_repo_commands
+# Import worktree management CLI
+from .cli.worktree_cli import worktree_app
 from .core.app import MahavishnuApp
 from .core.async_patterns import run_sync
 from .core.health import HealthResponse, HealthStatus, ReadyResponse
 from .core.metrics_schema import TaskType
 from .core.subscription_auth import MultiAuthHandler
 from .core.task_envelope import TaskControlParams, TaskEnvelope, TaskParams
-
-# Import ecosystem management CLI
-from .ecosystem_cli import add_ecosystem_commands
-
-# Import content ingestion CLI
-from .ingestion_cli import add_ingestion_commands
-
-# Import metrics CLI
-from .metrics_cli import add_metrics_commands
-
-# Import monitoring CLI
-from .monitoring_cli import add_monitoring_commands
-
-# Import production readiness CLI
-from .production_cli import add_production_commands
-
-# Import quality evaluation CLI
-from .quality_cli import add_quality_commands
-
-# Import adaptive routing CLI
-from .routing_cli import add_routing_commands
 
 # Import worker capability diagnostics (Task 10)
 from .workers.capabilities import (
@@ -92,9 +95,6 @@ from .workers.registry import (
     WorkerCategory,
     pool_capable_worker_types,
 )
-
-# Import worktree management CLI
-from .worktree_cli import worktree_app
 
 # Import comprehensive help system
 # NOTE: help_cli uses Click which is incompatible with Typer's add_typer()
@@ -1552,7 +1552,7 @@ add_rollback_commands(app)
 app.add_typer(scaffold_app, name="scaffold")
 
 # Repo diff / PR create (Plan 3 Tier 1)
-from .repo_cli import repo_app
+from .cli.repo_cli import repo_app
 
 app.add_typer(repo_app, name="repo")
 

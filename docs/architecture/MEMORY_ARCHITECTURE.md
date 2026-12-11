@@ -97,7 +97,7 @@ on it.
 | **Oneiric settings (layered)** | `oneiric://defaults` → `${REPO}/settings/mahavishnu.yaml` → `${REPO}/settings/local.yaml` → env vars `MAHAVISHNU_*` | Pydantic `MahavishnuSettings` (nested BaseModels with `extra="forbid"`) | All tool profiles, pool types, LLM routing, WebSocket ports, terminal adapters |
 | **Async dispatch dead-letter** | `~/.mahavishnu/async-dead-letter/{safewid}.json` (per the `~/.mahavishnu/` legacy layout, separate from the XDG state dir) | JSON `{workflow_id, prompt, caller_kind, error, failed_at}` | Dead-letter for `dispatch_to_pool` async path when the Mahavishnu KV put for terminal state fails |
 | **Bodai subscriber state** | `~/.mahavishnu/bodai-event-queue.json` + `~/.mahavishnu/bodai-subscriber-state.json` | JSON arrays of envelopes + offsets | Local event-queue for offline-tolerant Bodai EventBridge publishing (`mahavishnu/core/events/bodai_subscriber.py`) |
-| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/backup_cli.py` | Snapshot of `workflow-results/*`, OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
+| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/cli/backup_cli.py` | Snapshot of `workflow-results/*`, OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
 | **Worker spawn templates** | In-process `WorkerRegistry` (`mahavishnu/workers/registry.py`); settings layered via `oneiric://workers` | Python `WorkerTemplate` objects (`command_template`, `env`, `runtime_kind`) | Used by `WorkerManager.spawn` and the durable fast-path allowlist (`_DURABLE_WORKER_TYPES`) |
 
 ### Schema map
@@ -279,7 +279,7 @@ The legacy `~/.mahavishnu/*` layout (`async-dead-letter/`,
 `bodai-subscriber-state.json`, `fallback-queue/`) is **separate** from the
 XDG state dir — see `mahavishnu/core/verification.py:557`
 (`DEAD_LETTER_DIR = Path.home() / ".mahavishnu" / "verification-dead-letter"`)
-and `mahavishnu/metrics_cli.py:851`. Operators migrating from old installs
+and `mahavishnu/cli/metrics_cli.py:851`. Operators migrating from old installs
 should run `python -m mahavishnu.scripts.migrate_legacy_data` to copy.
 
 ### Settings layered resolution
@@ -1182,7 +1182,7 @@ registered. Downstream consumers must migrate to their replacements
 
 ### Backup cadence
 
-`mahavishnu/backup_cli.py` and `mahavishnu/core/backup_recovery.py` define
+`mahavishnu/cli/backup_cli.py` and `mahavishnu/core/backup_recovery.py` define
 the production defaults (mirrors the legacy persistence library's backup policy for consistency):
 
 - Full backup daily at `0 2 * * *` (cron; 02:00 daily)
@@ -1194,7 +1194,7 @@ the production defaults (mirrors the legacy persistence library's backup policy 
 - Storage targets: S3 / GCS / Azure / local (`mahavishnu/core/backup_recovery.py`)
 
 The `mahavishnu backup list` MCP tool enumerates the backup catalog; the
-CLI under `mahavishnu/backup_cli.py` is the canonical entrypoint.
+CLI under `mahavishnu/cli/backup_cli.py` is the canonical entrypoint.
 
 ### Performance characteristics
 
@@ -1258,7 +1258,7 @@ CLI under `mahavishnu/backup_cli.py` is the canonical entrypoint.
 ### Backup and migration
 
 - Daily snapshot: `mahavishnu backup create --type=full` (CLI under
-  `mahavishnu/backup_cli.py`); schedule via cron per `BACKUP_POLICY.md`.
+  `mahavishnu/cli/backup_cli.py`); schedule via cron per `BACKUP_POLICY.md`.
 - Cross-component migration: the legacy persistence library's `migrate` CLI
   (uses `migrations/runner.py`);
   see `bodai/docs/memory/MIGRATION_GUIDE.md` for the global flow.

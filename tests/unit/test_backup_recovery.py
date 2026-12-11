@@ -533,7 +533,7 @@ def test_the_backup_info_command_refuses_an_invalid_id_without_a_traceback():
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.backup_cli import add_backup_commands
+    from mahavishnu.cli.backup_cli import add_backup_commands
 
     backup_app = typer.Typer()
     add_backup_commands(backup_app)

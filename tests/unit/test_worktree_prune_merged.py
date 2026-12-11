@@ -589,11 +589,11 @@ def cli_candidate(path: Path, nickname: str = "fake") -> WorktreePruneCandidate:
 
 def patch_cli_app(monkeypatch: pytest.MonkeyPatch, app: CliApp) -> None:
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.MahavishnuApp.load",
+        "mahavishnu.cli.worktree_cli.MahavishnuApp.load",
         classmethod(lambda cls: app),
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.SessionWorktreeRegistry",
+        "mahavishnu.cli.worktree_cli.SessionWorktreeRegistry",
         lambda: type("Registry", (), {"list_active": lambda self, state=None: []})(),
     )
 
@@ -603,13 +603,13 @@ def test_cli_prune_merged_lists_candidates(
 ) -> None:
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [cli_candidate(tmp_path / "wt")],
     )
     result = CliRunner().invoke(
@@ -631,7 +631,7 @@ def test_cli_prune_merged_path_restricts_the_sweep_to_one_worktree(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
@@ -643,11 +643,11 @@ def test_cli_prune_merged_path_restricts_the_sweep_to_one_worktree(
     # the owner is asked of git -- these are mock paths, so the answer
     # is stubbed.
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: repo.path.resolve(),
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [
             c
             for c in (cli_candidate(wanted), cli_candidate(other))
@@ -677,7 +677,7 @@ def test_cli_prune_merged_scans_only_the_repository_that_owns_the_worktree(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     owner = CliRepo(tmp_path / "owner", "owner")
     other = CliRepo(tmp_path / "other", "other")
@@ -687,12 +687,12 @@ def test_cli_prune_merged_scans_only_the_repository_that_owns_the_worktree(
     wanted = tmp_path / "wt"
     wanted.mkdir(exist_ok=True)  # a real worktree exists on disk
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: owner.path.resolve(),
     )
     scanned: list[str] = []
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: scanned.append(kw["repo_nickname"]) or [],
     )
 
@@ -715,17 +715,17 @@ def test_cli_prune_merged_fails_when_no_repository_owns_the_path(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: None,
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [],
     )
 
@@ -748,17 +748,17 @@ def test_cli_prune_merged_fails_when_the_owner_is_not_configured(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: (tmp_path / "unconfigured").resolve(),
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [],
     )
 
@@ -785,13 +785,13 @@ def test_cli_prune_merged_fails_when_the_owners_scan_raises(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: repo.path.resolve(),
     )
 
@@ -799,7 +799,7 @@ def test_cli_prune_merged_fails_when_the_owners_scan_raises(
         raise RuntimeError("git exploded")
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         explode,
     )
 
@@ -823,13 +823,13 @@ def test_cli_prune_merged_fails_when_the_owners_scan_raises_under_json(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: repo.path.resolve(),
     )
 
@@ -837,7 +837,7 @@ def test_cli_prune_merged_fails_when_the_owners_scan_raises_under_json(
         raise RuntimeError("git exploded")
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         explode,
     )
 
@@ -862,7 +862,7 @@ def test_cli_prune_merged_keeps_a_fleet_sweep_lenient(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repos = [CliRepo(tmp_path / "one", "one"), CliRepo(tmp_path / "two", "two")]
     for repo in repos:
@@ -878,7 +878,7 @@ def test_cli_prune_merged_keeps_a_fleet_sweep_lenient(
         return []
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         scan,
     )
 
@@ -900,7 +900,7 @@ def test_cli_prune_merged_reports_a_fleet_scan_failure_under_json(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repos = [CliRepo(tmp_path / "one", "one"), CliRepo(tmp_path / "two", "two")]
     for repo in repos:
@@ -913,7 +913,7 @@ def test_cli_prune_merged_reports_a_fleet_scan_failure_under_json(
         return []
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         scan,
     )
 
@@ -935,7 +935,7 @@ def test_cli_prune_merged_succeeds_when_the_worktree_is_already_gone(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
@@ -946,7 +946,7 @@ def test_cli_prune_merged_succeeds_when_the_worktree_is_already_gone(
         raise AssertionError("a missing path must not be scanned")
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         explode,
     )
 
@@ -999,13 +999,13 @@ def test_cli_prune_merged_fails_when_git_cannot_list(
     """Under ``--path`` a git failure reaches the operator with its reason."""
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: repo.path.resolve(),
     )
 
@@ -1013,7 +1013,7 @@ def test_cli_prune_merged_fails_when_git_cannot_list(
         raise WorktreeScanError("cannot list the worktrees of /tmp/repo: fatal")
 
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         explode,
     )
 
@@ -1037,7 +1037,7 @@ def test_cli_prune_merged_fails_when_the_named_worktree_was_not_removed(
     """
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
@@ -1046,11 +1046,11 @@ def test_cli_prune_merged_fails_when_the_named_worktree_was_not_removed(
     wanted.mkdir(exist_ok=True)  # a real worktree exists on disk
     wanted.mkdir(exist_ok=True)
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.owning_repo_path",
+        "mahavishnu.cli.worktree_cli.owning_repo_path",
         lambda _path: repo.path.resolve(),
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [],
     )
 
@@ -1074,14 +1074,14 @@ def test_cli_prune_merged_threads_resolved_nickname(
 ) -> None:
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "alias")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     calls: list[str] = []
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: calls.append(kw["repo_nickname"]) or [],
     )
     result = CliRunner().invoke(
@@ -1096,7 +1096,7 @@ def test_cli_prune_merged_without_repo_iterates_all_nicknames(
 ) -> None:
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repos = [CliRepo(tmp_path / "one", "one"), CliRepo(tmp_path / "two", "two")]
     for repo in repos:
@@ -1104,7 +1104,7 @@ def test_cli_prune_merged_without_repo_iterates_all_nicknames(
     patch_cli_app(monkeypatch, CliApp(repos))
     calls: list[str] = []
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: calls.append(kw["repo_nickname"]) or [],
     )
     result = CliRunner().invoke(worktree_app, ["prune-merged", "--dry-run"])
@@ -1119,13 +1119,13 @@ def test_cli_prune_merged_json_is_single_document(
 
     from typer.testing import CliRunner
 
-    from mahavishnu.worktree_cli import worktree_app
+    from mahavishnu.cli.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees",
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees",
         lambda *a, **kw: [cli_candidate(tmp_path / "wt")],
     )
     payload = json.loads(
@@ -1139,18 +1139,18 @@ def test_cli_prune_merged_partial_failure_exits_one(
 ) -> None:
     from typer.testing import CliRunner
 
+    from mahavishnu.cli.worktree_cli import worktree_app
     from mahavishnu.core.worktree_prune_merged import WorktreePruneResult
-    from mahavishnu.worktree_cli import worktree_app
 
     repo = CliRepo(tmp_path / "repo", "fake")
     repo.path.mkdir()
     patch_cli_app(monkeypatch, CliApp([repo]))
     candidates = [cli_candidate(tmp_path / "one"), cli_candidate(tmp_path / "two")]
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.find_merged_worktrees", lambda *a, **kw: candidates
+        "mahavishnu.cli.worktree_cli.find_merged_worktrees", lambda *a, **kw: candidates
     )
     monkeypatch.setattr(
-        "mahavishnu.worktree_cli.WorktreePruner.remove",
+        "mahavishnu.cli.worktree_cli.WorktreePruner.remove",
         lambda self, cs, **kw: __import__("asyncio").sleep(
             0,
             result=[

@@ -47,15 +47,15 @@
 
 ## CLI Sub-commands
 
-- `mahavishnu/backup_cli.py` — Backup/recovery commands
-- `mahavishnu/coordination_cli.py` — Issues/todos/dependencies
-- `mahavishnu/ecosystem_cli.py` — Repository management
-- `mahavishnu/ingestion_cli.py` — Content ingestion
-- `mahavishnu/metrics_cli.py` — Observability metrics
-- `mahavishnu/monitoring_cli.py` — Health monitoring
-- `mahavishnu/production_cli.py` — Production readiness
-- `mahavishnu/quality_cli.py` — Quality evaluation
-- `mahavishnu/routing_cli.py` — Adaptive routing system
+- `mahavishnu/cli/backup_cli.py` — Backup/recovery commands
+- `mahavishnu/cli/coordination_cli.py` — Issues/todos/dependencies
+- `mahavishnu/cli/ecosystem_cli.py` — Repository management
+- `mahavishnu/cli/ingestion_cli.py` — Content ingestion
+- `mahavishnu/cli/metrics_cli.py` — Observability metrics
+- `mahavishnu/cli/monitoring_cli.py` — Health monitoring
+- `mahavishnu/cli/production_cli.py` — Production readiness
+- `mahavishnu/cli/quality_cli.py` — Quality evaluation
+- `mahavishnu/cli/routing_cli.py` — Adaptive routing system
 
 ## Routing System
 

@@ -24,7 +24,7 @@ def test_real_repo_scan_yields_non_empty_report() -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             "ALL",
@@ -70,7 +70,7 @@ def test_corrupt_manifest_exits_2(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "mahavishnu.worktree_cli",
+            "mahavishnu.cli.worktree_cli",
             "scan",
             "--repo",
             str(tmp_path),

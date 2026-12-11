@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import typer
 
-import mahavishnu.metrics_cli as m
+import mahavishnu.cli.metrics_cli as m
 
 
 def test_postgres_loader_maps_rows_and_closes() -> None:
@@ -148,7 +148,7 @@ def test_engine_helpers_and_paths() -> None:
         {"x": {"selected": 1, "executions": 2, "success": 1, "failure": 1}}
     )
     assert rows[0]["success_rate_pct"] == 50.0
-    with patch("mahavishnu.metrics_cli.console.print_json") as out:
+    with patch("mahavishnu.cli.metrics_cli.console.print_json") as out:
         m._render_engine_output(rows, "json", "prometheus", "url", None, ["warn"])
         out.assert_called_once()
     m._render_engine_output(rows, "table", "prometheus", "url", None, [])
@@ -174,7 +174,7 @@ def test_bodai_helpers_and_loaders() -> None:
     """Removed: the bodai event-bridge helpers (``_load_bodai_queue``,
     ``_load_bodai_state``, ``_parse_bodai_timestamp``, ``_component_counts``,
     ``_component_last_seen``, ``_render_recent_event``, ``_render_filter_note``)
-    no longer exist in ``mahavishnu/metrics_cli.py``. The pre-event-bridge
+    no longer exist in ``mahavishnu/cli/metrics_cli.py``. The pre-event-bridge
     migration prototype they targeted was deleted and no production code path
     reproduces them. Skipped here so the rest of the file stays green; if a
     successor surface is reintroduced, this test should be restored against

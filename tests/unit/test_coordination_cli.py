@@ -172,7 +172,7 @@ def _make_dep(
 def _make_app() -> typer.Typer:
     """Create a parent Typer app with coordination commands registered."""
     app = typer.Typer()
-    from mahavishnu.coordination_cli import add_coordination_commands
+    from mahavishnu.cli.coordination_cli import add_coordination_commands
 
     add_coordination_commands(app)
     return app
@@ -196,7 +196,7 @@ class TestAddCoordinationCommands:
         """The registered coord app should be a Typer instance."""
         import typer
 
-        from mahavishnu.coordination_cli import coord_app
+        from mahavishnu.cli.coordination_cli import coord_app
 
         assert isinstance(coord_app, typer.Typer)
 
@@ -209,7 +209,7 @@ class TestAddCoordinationCommands:
 class TestListIssues:
     """Tests for the 'list-issues' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_no_filters(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -225,7 +225,7 @@ class TestListIssues:
             status=None, priority=None, repo=None, assignee=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_with_status_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -238,7 +238,7 @@ class TestListIssues:
         assert "in_progress" in result.output
         mock_mgr.list_issues.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_with_priority_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -251,7 +251,7 @@ class TestListIssues:
             status=None, priority="high", repo=None, assignee=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_with_repo_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -264,7 +264,7 @@ class TestListIssues:
             status=None, priority=None, repo="mahavishnu", assignee=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_with_assignee_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -277,7 +277,7 @@ class TestListIssues:
             status=None, priority=None, repo=None, assignee="bob"
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_empty_results(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = []
@@ -286,14 +286,14 @@ class TestListIssues:
         assert result.exit_code == 0
         assert "No issues found" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_invalid_status(self, MockMgr):
         app = _make_app()
         result = runner.invoke(app, ["coord", "list-issues", "--status", "bogus"])
         assert result.exit_code == 1
         assert "Invalid status" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_issues_truncates_repos(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_issues.return_value = [
@@ -312,7 +312,7 @@ class TestListIssues:
 class TestShowIssue:
     """Tests for the 'show-issue' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_issue_found(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_issue.return_value = _make_issue(
@@ -334,7 +334,7 @@ class TestShowIssue:
         assert "key: value" in result.output
         mock_mgr.get_issue.assert_called_once_with("ISSUE-001")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_issue_not_found(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_issue.return_value = None
@@ -347,7 +347,7 @@ class TestShowIssue:
 class TestCreateIssue:
     """Tests for the 'create-issue' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_create_issue_success(self, MockMgr):
         mock_mgr = MockMgr.return_value
         # The command delegates ID allocation to the manager.
@@ -375,7 +375,7 @@ class TestCreateIssue:
         mock_mgr.create_issue.assert_called_once()
         mock_mgr.save.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_create_issue_invalid_priority(self, MockMgr):
         app = _make_app()
         result = runner.invoke(
@@ -400,7 +400,7 @@ class TestCreateIssue:
 class TestUpdateIssue:
     """Tests for the 'update-issue' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_status(self, MockMgr):
         mock_mgr = MockMgr.return_value
         app = _make_app()
@@ -415,7 +415,7 @@ class TestUpdateIssue:
         )
         mock_mgr.save.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_priority(self, MockMgr):
         mock_mgr = MockMgr.return_value
         app = _make_app()
@@ -430,7 +430,7 @@ class TestUpdateIssue:
         )
         mock_mgr.save.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_invalid_status(self, MockMgr):
         app = _make_app()
         result = runner.invoke(
@@ -440,7 +440,7 @@ class TestUpdateIssue:
         assert result.exit_code == 1
         assert "Invalid status" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_no_updates(self, MockMgr):
         mock_mgr = MockMgr.return_value
         app = _make_app()
@@ -453,7 +453,7 @@ class TestUpdateIssue:
         mock_mgr.update_issue.assert_not_called()
         mock_mgr.save.assert_not_called()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_not_found(self, MockMgr):
         """A missing issue reports cleanly instead of raising."""
         mock_mgr = MockMgr.return_value
@@ -471,7 +471,7 @@ class TestUpdateIssue:
 class TestCloseIssue:
     """Tests for the 'close-issue' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_close_issue_success(self, MockMgr):
         mock_mgr = MockMgr.return_value
         app = _make_app()
@@ -481,7 +481,7 @@ class TestCloseIssue:
         mock_mgr.update_issue.assert_called_once_with("ISSUE-001", {"status": "closed"})
         mock_mgr.save.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_close_issue_not_found(self, MockMgr):
         """A missing issue reports cleanly instead of raising."""
         mock_mgr = MockMgr.return_value
@@ -502,7 +502,7 @@ class TestCloseIssue:
 class TestListTodos:
     """Tests for the 'list-todos' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_no_filters(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_todos.return_value = [
@@ -517,7 +517,7 @@ class TestListTodos:
             status=None, repo=None, assignee=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_with_status_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_todos.return_value = [
@@ -529,7 +529,7 @@ class TestListTodos:
         assert "in_progre" in result.output
         mock_mgr.list_todos.assert_called_once()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_with_repo_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_todos.return_value = [
@@ -542,7 +542,7 @@ class TestListTodos:
             status=None, repo="mahavishnu", assignee=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_with_assignee_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_todos.return_value = [
@@ -555,7 +555,7 @@ class TestListTodos:
             status=None, repo=None, assignee="carol"
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_empty_results(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_todos.return_value = []
@@ -564,7 +564,7 @@ class TestListTodos:
         assert result.exit_code == 0
         assert "No todos found" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_todos_invalid_status(self, MockMgr):
         app = _make_app()
         result = runner.invoke(app, ["coord", "list-todos", "--status", "invalid"])
@@ -575,7 +575,7 @@ class TestListTodos:
 class TestShowTodo:
     """Tests for the 'show-todo' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_todo_found(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_todo.return_value = _make_todo(
@@ -601,7 +601,7 @@ class TestShowTodo:
         assert "Criterion 2" in result.output
         mock_mgr.get_todo.assert_called_once_with("TODO-001")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_todo_not_found(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_todo.return_value = None
@@ -614,7 +614,7 @@ class TestShowTodo:
 class TestCreateTodo:
     """Tests for the 'create-todo' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_create_todo_success(self, MockMgr):
         mock_mgr = MockMgr.return_value
         # The command delegates ID allocation to the manager.
@@ -647,7 +647,7 @@ class TestCreateTodo:
         # Verify the todo was appended to _coordination
         assert len(mock_mgr._coordination["todos"]) == 1
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_create_todo_invalid_priority(self, MockMgr):
         app = _make_app()
         result = runner.invoke(
@@ -674,7 +674,7 @@ class TestCreateTodo:
 class TestCompleteTodo:
     """Tests for the 'complete-todo' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_complete_todo_success(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr._coordination = {
@@ -694,7 +694,7 @@ class TestCompleteTodo:
         # Verify status was updated in _coordination
         assert mock_mgr._coordination["todos"][0]["status"] == "completed"
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_complete_todo_not_found(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr._coordination = {"todos": []}
@@ -704,7 +704,7 @@ class TestCompleteTodo:
         assert "not found" in result.output
         mock_mgr.save.assert_not_called()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_complete_todo_no_todos_key(self, MockMgr):
         """complete-todo should work even when _coordination has no 'todos' key."""
         mock_mgr = MockMgr.return_value
@@ -723,7 +723,7 @@ class TestCompleteTodo:
 class TestListPlans:
     """Tests for the 'list-plans' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_plans_no_filters(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = [
@@ -736,7 +736,7 @@ class TestListPlans:
         assert "Roadmap Q1" in result.output
         mock_mgr.list_plans.assert_called_once_with(status=None, repo=None)
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_plans_with_status_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = [
@@ -747,7 +747,7 @@ class TestListPlans:
         assert result.exit_code == 0
         mock_mgr.list_plans.assert_called_once_with(status="active", repo=None)
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_plans_with_repo_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = [
@@ -758,7 +758,7 @@ class TestListPlans:
         assert result.exit_code == 0
         mock_mgr.list_plans.assert_called_once_with(status=None, repo="mahavishnu")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_plans_empty_results(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = []
@@ -767,7 +767,7 @@ class TestListPlans:
         assert result.exit_code == 0
         assert "No plans found" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_plans_truncates_repos(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = [
@@ -790,7 +790,7 @@ class TestListPlans:
 class TestListDeps:
     """Tests for the 'list-deps' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_deps_no_filters(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_dependencies.return_value = [
@@ -803,7 +803,7 @@ class TestListDeps:
         assert "fastblocks" in result.output
         mock_mgr.list_dependencies.assert_called_once_with(consumer=None, provider=None)
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_deps_with_consumer_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_dependencies.return_value = [
@@ -816,7 +816,7 @@ class TestListDeps:
             consumer="mahavishnu", provider=None
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_deps_with_provider_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_dependencies.return_value = [
@@ -829,7 +829,7 @@ class TestListDeps:
             consumer=None, provider="oneiric"
         )
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_deps_empty_results(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.list_dependencies.return_value = []
@@ -838,7 +838,7 @@ class TestListDeps:
         assert result.exit_code == 0
         assert "No dependencies found" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_list_deps_unsatisfied_status_color(self, MockMgr):
         """Unsatisfied dependencies should appear in red styling."""
         mock_mgr = MockMgr.return_value
@@ -854,7 +854,7 @@ class TestListDeps:
 class TestCheckDeps:
     """Tests for the 'check-deps' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_check_deps_results_display(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.check_dependencies.return_value = {
@@ -891,7 +891,7 @@ class TestCheckDeps:
         assert "fastblocks" in result.output
         assert "mcp" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_check_deps_with_consumer_filter(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.check_dependencies.return_value = {
@@ -906,7 +906,7 @@ class TestCheckDeps:
         assert result.exit_code == 0
         mock_mgr.check_dependencies.assert_called_once_with(consumer="mahavishnu")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_check_deps_with_deprecated(self, MockMgr):
         """Deprecated count should be displayed when present."""
         mock_mgr = MockMgr.return_value
@@ -923,7 +923,7 @@ class TestCheckDeps:
         assert result.exit_code == 0
         assert "Deprecated: 1" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_check_deps_no_deprecated_key(self, MockMgr):
         """Should not crash when 'deprecated' key is absent."""
         mock_mgr = MockMgr.return_value
@@ -947,7 +947,7 @@ class TestCheckDeps:
 class TestRepoStatus:
     """Tests for the 'status' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_status_display(self, MockMgr):
         mock_mgr = MockMgr.return_value
         issue = _make_issue(
@@ -998,7 +998,7 @@ class TestRepoStatus:
         assert "Blocking" in result.output
         mock_mgr.get_repo_status.assert_called_once_with("mahavishnu")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_status_blocked_by_display(self, MockMgr):
         mock_mgr = MockMgr.return_value
         dep = _make_dep(
@@ -1021,7 +1021,7 @@ class TestRepoStatus:
         assert "Blocked By" in result.output
         assert "missing-pkg" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_status_empty_repo(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_repo_status.return_value = {
@@ -1042,7 +1042,7 @@ class TestRepoStatus:
 class TestBlocking:
     """Tests for the 'blocking' command."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_blocking_with_issues(self, MockMgr):
         mock_mgr = MockMgr.return_value
         issue = _make_issue(
@@ -1065,7 +1065,7 @@ class TestBlocking:
         assert "ISSUE-001" in result.output
         assert "Blocking issue" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_blocking_with_deps(self, MockMgr):
         mock_mgr = MockMgr.return_value
         dep = _make_dep(
@@ -1088,7 +1088,7 @@ class TestBlocking:
         assert "Unsatisfied Dependencies" in result.output
         assert "missing-pkg" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_blocking_not_blocked(self, MockMgr):
         mock_mgr = MockMgr.return_value
         mock_mgr.get_repo_status.return_value = {
@@ -1104,7 +1104,7 @@ class TestBlocking:
         assert result.exit_code == 0
         assert "not blocked" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_blocking_with_both_issues_and_deps(self, MockMgr):
         mock_mgr = MockMgr.return_value
         issue = _make_issue(

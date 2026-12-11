@@ -167,7 +167,7 @@ for trivial scope; anything user-facing needs an automated signal.
 ### Integration Contract — Observability added
 
 *Ties wiring into the existing OTel/Metrics surface from
-`mahavishnu/ingesters/otel_ingester.py` and `mahavishnu/metrics_cli.py`.*
+`mahavishnu/ingesters/otel_ingester.py` and `mahavishnu/cli/metrics_cli.py`.*
 
 A strong answer names the specific OTel span, metric name, or structured
 log line, and the destination (e.g. `mahavishnu.workflow.duration`, span

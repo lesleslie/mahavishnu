@@ -128,7 +128,7 @@ kubectl scale deployment mahavishnu --replicas=3 -n mahavishnu
 ### Backup Restoration Procedure
 
 The backup surface is the `mahavishnu backup` CLI
-(`mahavishnu/backup_cli.py`). There is no `scripts/list_backups.sh`,
+(`mahavishnu/cli/backup_cli.py`). There is no `scripts/list_backups.sh`,
 `scripts/restore_backup.sh`, no S3 bucket and no `pg_restore` step: a
 Mahavishnu backup is a `.tar.gz` archive of the **configuration files
 and the workflow states**, not a Postgres dump.

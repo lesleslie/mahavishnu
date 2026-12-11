@@ -1,4 +1,4 @@
-"""Coverage-push tests for the 5 missed lines in mahavishnu/task_cli.py.
+"""Coverage-push tests for the 5 missed lines in mahavishnu/cli/task_cli.py.
 
 The shorthand callbacks ``tc``/``tl``/``tu``/``td``/``ts`` (defined inside
 ``register_shorthands``) were previously registered but never invoked by any
@@ -12,7 +12,7 @@ from __future__ import annotations
 import click
 from click.testing import CliRunner
 
-from mahavishnu.task_cli import register_shorthands
+from mahavishnu.cli.task_cli import register_shorthands
 
 
 def _build_group_with_shorthands() -> click.Group:

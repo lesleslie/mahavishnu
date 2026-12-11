@@ -59,7 +59,7 @@ def _make_config() -> OpenHandsConfig:
 async def _run_quality_check(output: str) -> int | None:
     """Run Crackerjack quality check on output. Returns score or None."""
     try:
-        from mahavishnu.quality_cli import run_quality_check as crackerjack_check
+        from mahavishnu.cli.quality_cli import run_quality_check as crackerjack_check
 
         score = await crackerjack_check(output)
         return score

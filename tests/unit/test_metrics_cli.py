@@ -1,4 +1,4 @@
-"""Unit tests for mahavishnu.metrics_cli.
+"""Unit tests for mahavishnu.cli.metrics_cli.
 
 Covers:
     - _resolve_postgres_dsn()  — all precedence levels and edge cases
@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import typer
 
-from mahavishnu.metrics_cli import (
+from mahavishnu.cli.metrics_cli import (
     _load_engine_metrics_from_prometheus,
     _resolve_postgres_dsn,
     add_metrics_commands,
@@ -104,7 +104,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 # Make Path("settings/mahavishnu.yaml") resolve to our temp file
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
@@ -132,7 +132,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
                 mock_path_instance.open.return_value.__enter__ = MagicMock(
@@ -152,7 +152,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = False
                 mock_path_cls.return_value = mock_path_instance
@@ -166,7 +166,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
                 # Simulate an exception when reading/parsing the file
@@ -184,7 +184,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
                 mock_path_instance.open.return_value.__enter__ = MagicMock(
@@ -207,7 +207,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
                 mock_path_instance.open.return_value.__enter__ = MagicMock(
@@ -230,7 +230,7 @@ class TestResolvePostgresDsn:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", None)
             os.environ.pop("MAHAVISHNU_POSTGRES_DSN", None)
-            with patch("mahavishnu.metrics_cli.Path") as mock_path_cls:
+            with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
                 mock_path_instance = MagicMock()
                 mock_path_instance.exists.return_value = True
                 mock_path_instance.open.return_value.__enter__ = MagicMock(
@@ -265,7 +265,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == 10
@@ -281,7 +283,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["executions"] == 8
@@ -303,7 +307,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["failure"] == 3
@@ -326,7 +332,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["executions"] == 9
@@ -342,7 +350,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["executions"] == 6
@@ -353,7 +363,9 @@ class TestLoadEngineMetricsFromPrometheus:
         """An empty Prometheus body still returns default adapter entries."""
         mock = _mock_urlopen("")
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         for adapter in ("prefect", "agno", "llamaindex"):
@@ -377,7 +389,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         for adapter in ("prefect", "agno", "llamaindex"):
@@ -395,7 +409,7 @@ class TestLoadEngineMetricsFromPrometheus:
 
         with (
             patch(
-                "mahavishnu.metrics_cli.urllib_request.urlopen",
+                "mahavishnu.cli.metrics_cli.urllib_request.urlopen",
                 side_effect=urllib_error.URLError("connection refused"),
             ),
             pytest.raises(RuntimeError, match="failed to fetch Prometheus metrics"),
@@ -411,7 +425,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         # custom_engine should also be present
@@ -438,7 +454,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         # No adapter-level data should be recorded beyond defaults
@@ -456,7 +474,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == 1000
@@ -473,7 +493,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == -1
@@ -487,7 +509,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == 0
@@ -504,7 +528,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == 8
@@ -521,7 +547,9 @@ class TestLoadEngineMetricsFromPrometheus:
         )
         mock = _mock_urlopen(body)
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert result["prefect"]["selected"] == 0
@@ -531,7 +559,9 @@ class TestLoadEngineMetricsFromPrometheus:
         """The return type is dict, not defaultdict."""
         mock = _mock_urlopen("")
 
-        with patch("mahavishnu.metrics_cli.urllib_request.urlopen", return_value=mock):
+        with patch(
+            "mahavishnu.cli.metrics_cli.urllib_request.urlopen", return_value=mock
+        ):
             result = _load_engine_metrics_from_prometheus("http://localhost:9091")
 
         assert isinstance(result, dict)

@@ -1,4 +1,4 @@
-"""Unit tests for mahavishnu.backup_cli.add_backup_commands.
+"""Unit tests for mahavishnu.cli.backup_cli.add_backup_commands.
 
 Verifies the backup CLI sub-typer is registered correctly on the parent app
 and that every subcommand is discoverable via ``--help``. Heavy modules
@@ -27,7 +27,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from mahavishnu.backup_cli import add_backup_commands
+from mahavishnu.cli.backup_cli import add_backup_commands
 
 
 @pytest.fixture(autouse=True)

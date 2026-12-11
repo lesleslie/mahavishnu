@@ -1,5 +1,5 @@
 """
-Extended CLI tests for ``mahavishnu.coordination_cli``.
+Extended CLI tests for ``mahavishnu.cli.coordination_cli``.
 
 Targets command callbacks that were not exercised by the original
 ``test_coordination_cli.py`` suite — specifically:
@@ -213,7 +213,7 @@ def _parse_iso(value: str) -> object:
 def _make_app() -> typer.Typer:
     """Build a parent Typer with both coord and repo sub-apps attached."""
     app = typer.Typer()
-    from mahavishnu.coordination_cli import (
+    from mahavishnu.cli.coordination_cli import (
         add_coordination_commands,
         add_repo_commands,
     )
@@ -239,7 +239,7 @@ class TestAddRepoCommands:
     def test_repo_app_is_typer_instance(self) -> None:
         import typer
 
-        from mahavishnu.coordination_cli import repo_app
+        from mahavishnu.cli.coordination_cli import repo_app
 
         assert isinstance(repo_app, typer.Typer)
 
@@ -252,7 +252,7 @@ class TestAddRepoCommands:
 class TestShowIssueTargetBranch:
     """``show-issue`` renders the ``Target`` line when ``issue.target`` is set."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_issue_renders_target(self, MockMgr: MagicMock) -> None:
         mock_mgr = MockMgr.return_value
         mock_mgr.get_issue.return_value = _make_issue(
@@ -267,7 +267,7 @@ class TestShowIssueTargetBranch:
         assert "Target:" in result.output
         assert "2026-12-31" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_show_issue_omits_target_when_none(self, MockMgr: MagicMock) -> None:
         mock_mgr = MockMgr.return_value
         mock_mgr.get_issue.return_value = _make_issue(
@@ -289,7 +289,7 @@ class TestShowIssueTargetBranch:
 class TestUpdateIssueInvalidPriority:
     """``update-issue`` exits 1 when given an invalid priority."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_invalid_priority(self, MockMgr: MagicMock) -> None:
         mock_mgr = MockMgr.return_value
         app = _make_app()
@@ -308,7 +308,7 @@ class TestUpdateIssueInvalidPriority:
         mock_mgr.update_issue.assert_not_called()
         mock_mgr.save.assert_not_called()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_update_issue_valid_priority_path(self, MockMgr: MagicMock) -> None:
         """Sanity check: valid priority should call update_issue + save."""
         mock_mgr = MockMgr.return_value
@@ -336,7 +336,7 @@ class TestUpdateIssueInvalidPriority:
 class TestEcosystemStatus:
     """``ecosystem-status`` renders health, plans, blockers, deps, todos."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_ecosystem_status_healthy_with_data(
         self,
         MockMgr: MagicMock,
@@ -371,7 +371,7 @@ class TestEcosystemStatus:
         assert "2/5 milestones" in result.output
         mock_mgr.get_ecosystem_status.assert_called_once_with()
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_ecosystem_status_degraded_with_blockers(
         self,
         MockMgr: MagicMock,
@@ -420,7 +420,7 @@ class TestEcosystemStatus:
 class TestRoadmap:
     """``roadmap`` renders active plans with milestone progress bars."""
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_roadmap_with_plans_and_milestones(
         self,
         MockMgr: MagicMock,
@@ -453,7 +453,7 @@ class TestRoadmap:
         # Status filter call: defaults to "active"
         mock_mgr.list_plans.assert_called_once_with(status="active")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_roadmap_with_status_filter(self, MockMgr: MagicMock) -> None:
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = []
@@ -463,7 +463,7 @@ class TestRoadmap:
         assert "No active plans found" in result.output
         mock_mgr.list_plans.assert_called_once_with(status="draft")
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_roadmap_empty_results(self, MockMgr: MagicMock) -> None:
         mock_mgr = MockMgr.return_value
         mock_mgr.list_plans.return_value = []
@@ -472,7 +472,7 @@ class TestRoadmap:
         assert result.exit_code == 0
         assert "No active plans found" in result.output
 
-    @patch("mahavishnu.coordination_cli.CoordinationManager")
+    @patch("mahavishnu.cli.coordination_cli.CoordinationManager")
     def test_roadmap_plan_without_milestones(self, MockMgr: MagicMock) -> None:
         """Plans without milestones render the dash placeholder for bar.
 
@@ -499,7 +499,7 @@ class TestRoadmap:
 #
 # These functions live inside async closures and call
 # ``asyncio.run(_list())``. We mock the repository classes in
-# ``mahavishnu.coordination_cli`` so the AsyncMock methods are returned to
+# ``mahavishnu.cli.coordination_cli`` so the AsyncMock methods are returned to
 # the closure's ``await`` expressions.
 
 
@@ -528,7 +528,7 @@ class TestRepoListTasks:
         mock_repo.list_tasks = AsyncMock(return_value=tasks)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRepository",
+            "mahavishnu.cli.coordination_cli.TaskRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -545,7 +545,7 @@ class TestRepoListTasks:
         mock_repo.list_tasks = AsyncMock(return_value=[])
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRepository",
+            "mahavishnu.cli.coordination_cli.TaskRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -559,7 +559,7 @@ class TestRepoListTasks:
         mock_repo.list_tasks = AsyncMock(return_value=[_make_task()])
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRepository",
+            "mahavishnu.cli.coordination_cli.TaskRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -609,7 +609,7 @@ class TestRepoShowTask:
         mock_repo.get_task = AsyncMock(return_value=mock_task)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRepository",
+            "mahavishnu.cli.coordination_cli.TaskRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -630,7 +630,7 @@ class TestRepoShowTask:
         mock_repo.get_task = AsyncMock(return_value=None)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRepository",
+            "mahavishnu.cli.coordination_cli.TaskRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -657,7 +657,7 @@ class TestRepoListRuns:
         mock_repo.list_runs_for_task = AsyncMock(return_value=runs)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRunRepository",
+            "mahavishnu.cli.coordination_cli.TaskRunRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -677,7 +677,7 @@ class TestRepoListRuns:
         mock_repo.list_runs_for_task = AsyncMock(return_value=[])
 
         with patch(
-            "mahavishnu.coordination_cli.TaskRunRepository",
+            "mahavishnu.cli.coordination_cli.TaskRunRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -703,7 +703,7 @@ class TestRepoListEvents:
         mock_repo.list_events = AsyncMock(return_value=events)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskEventRepository",
+            "mahavishnu.cli.coordination_cli.TaskEventRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -721,7 +721,7 @@ class TestRepoListEvents:
         mock_repo.list_events = AsyncMock(return_value=[])
 
         with patch(
-            "mahavishnu.coordination_cli.TaskEventRepository",
+            "mahavishnu.cli.coordination_cli.TaskEventRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -752,7 +752,7 @@ class TestRepoListEvents:
         mock_repo.list_events = AsyncMock(return_value=[])
 
         with patch(
-            "mahavishnu.coordination_cli.TaskEventRepository",
+            "mahavishnu.cli.coordination_cli.TaskEventRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -777,7 +777,7 @@ class TestRepoCreateEvent:
         mock_repo.record_event = AsyncMock(return_value=recorded_event)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskEventRepository",
+            "mahavishnu.cli.coordination_cli.TaskEventRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
@@ -820,7 +820,7 @@ class TestRepoCreateEvent:
         mock_repo.record_event = AsyncMock(return_value=recorded_event)
 
         with patch(
-            "mahavishnu.coordination_cli.TaskEventRepository",
+            "mahavishnu.cli.coordination_cli.TaskEventRepository",
             return_value=mock_repo,
         ):
             app = _make_app()
