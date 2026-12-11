@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#devops--infrastructure#terraform for detailed patterns.
+See ../../AGENTS.md#terraform for detailed patterns.

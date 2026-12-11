@@ -29,16 +29,16 @@ client = OpenAI(
 )
 
 resp = client.chat.completions.create(
-    model="MiniMax-M3",  # M3 only — MiniMax-M3-highspeed does not exist on minimax's API (error 2013)
+    model="MiniMax-M4",  # the model settings/models.yaml routes the category to
     messages=[{"role": "user", "content": prompt}],
     tools=tool_schemas,  # function-calling / tool use
 )
 ```
 
-The default model routing is YAML-driven (`settings/models.yaml`) and
-`TaskRouter` in `mahavishnu/workers/task_router.py` is the source of truth
-for which `TaskCategory` maps to which model. The OpenAI-compatible client
-just consumes the chosen model name.
+The default model routing is YAML-driven: `settings/models.yaml` is the
+source of truth for which `TaskCategory` maps to which model, and
+`TaskRouter` in `mahavishnu/core/model_routing.py` reads it. The
+OpenAI-compatible client just consumes the chosen model name.
 
 # Vanilla OpenAI SDK (opt-in)
 

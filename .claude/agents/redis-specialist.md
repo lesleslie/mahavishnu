@@ -6,4 +6,4 @@ description: >-
 model: haiku
 ---
 
-See ../../AGENTS.md#databases--storage#redis for detailed patterns.
+See ../../AGENTS.md#redis for detailed patterns.

@@ -30,4 +30,3 @@ Build Starlette / FastAPI ASGI apps, middleware, and WebSocket routes.
 ## Ecosystem
 
 - Starlette / FastAPI ASGI apps, middleware, WebSocket routes
-- Routing, middleware, and backpressure patterns are in the body below.

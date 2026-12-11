@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#devops--infrastructure#docker for detailed patterns.
+See ../../AGENTS.md#docker for detailed patterns.

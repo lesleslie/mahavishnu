@@ -6,4 +6,4 @@ description: >-
 model: haiku
 ---
 
-See ../../AGENTS.md#devops--infrastructure#helm for detailed patterns.
+See ../../AGENTS.md#helm for detailed patterns.

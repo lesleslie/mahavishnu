@@ -54,12 +54,12 @@ Tier C 9-30d, Tier D < 9d).
 ## Output interpretation
 
 The CLI emits one line per worktree with a tier letter. Tier assignment
-is first-match-wins (see `worktree-cleanup-policy.md` § Decision rule):
+is first-match-wins:
 
 | Tier | Meaning | What to do |
 |------|---------|------------|
 | **A-merged** | Branch fully merged into main, no dirty state | `mahavishnu worktree prune-merged` |
-| **A-merged-dirty** | Merged + uncommitted changes | `git worktree remove --force --force-reason="<reason>"` (per `worktree-autoremove-policy.md` Rule 4) |
+| **A-merged-dirty** | Merged + uncommitted changes | `git worktree remove --force --force-reason="<reason>"` |
 | **A-orphan-detached** | Detached HEAD, NOT a plan orphan | `git worktree remove`; check it is not `git bisect` first |
 | **X** | Cross-repo plan-orphan (same-date pattern in ≥ 2 repos) | Group removal across all repos; plan completed |
 | **B** | Agent-dispatch leftover (`agent-*`) | `git worktree remove --force` (after salvage per the decision doc) |
@@ -78,9 +78,8 @@ or `python.*mahavishnu` — PID recycling is real).
 
 - **The skill does NOT auto-remove anything.** The CLI is scan-and-report
   only. Removal is always an explicit operator action.
-- For full automation (SessionEnd hooks, cron), see
-  `docs/decisions/worktree-autoremove-v4-followup.md` — currently
-  deferred, gated on `RemoteWorktreeProvider` production-ready.
+- Full automation (SessionEnd hooks, cron) is deferred, gated on
+  `RemoteWorktreeProvider` production-ready.
 - **Do NOT use session-buddy's `remove_worktree` MCP tool for locked
   worktrees** (per memory `session-buddy-mcp-remove-worktree-bugs`). Use
   `git worktree remove` directly.
@@ -98,10 +97,7 @@ or `python.*mahavishnu` — PID recycling is real).
 
 ## Spec
 
-- Canonical rules: `docs/decisions/worktree-cleanup-policy.md`
-- Tier rubric and lock + live-PID semantics: same doc, § Decision rule
-  and § Lock + live-PID semantics
-- Origin plan: `docs/plans/2026-09-07-worktree-cleanup.md`
+- Origin plan (archived): `docs/plans/.archive/2026-09-07-worktree-cleanup.md`
 - Implementation:
   - `mahavishnu/core/worktree_scan.py` (classifier)
   - `mahavishnu/worktree_cli.py` (CLI)

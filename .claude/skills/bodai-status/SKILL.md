@@ -26,7 +26,7 @@ cross-component visibility, e.g.:
 - "What has Akosha or Crackerjack surfaced recently?"
 
 The skill is *not* for requests like "dispatch this to Mahavishnu" (use
-`/vishnu`) or "what is the pool status" (use the `mahavishnu-status` skill).
+the `mahavishnu` skill) or "what is the pool status" (use the `mahavishnu-status` skill).
 
 ## Behavior
 
@@ -72,8 +72,5 @@ paths for the full read-path contract.
 - MCP tool: `mcp__mahavishnu__mahavishnu_get_bodai_status` — reads the bus
   and groups the envelopes by source.
 - Bodai event subscriber: `mahavishnu/core/events/bodai_subscriber.py`
-  (Phase 6A) — consumes `bodai:events` from Oneiric EventBridge.
-  `read_bodai_events_since()` is the reader this skill's data comes from;
-  Phase 12a Task 5 made the Redis stream the single source of truth for
-  this view.
-- Plan: `docs/plans/2026-07-11-phase-6-bodai-observability.md` §Phase 6.3.
+  — consumes `bodai:events` from Oneiric EventBridge.
+  `read_bodai_events_since()` is the reader this skill's data comes from.

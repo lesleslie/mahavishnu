@@ -14,20 +14,19 @@ description: >-
 
 # Mahavishnu Orchestration (auto-trigger)
 
-When user asks Claude to route work through Mahavishnu (e.g., "use mahavishnu
-for this", "route through the orchestrator", or simply by invoking
-`mcp__mahavishnu__mahavishnu_execute_capability` directly), route `<task>` through the
-Mahavishnu capability resolver / planner rather than running it locally.
+When the user asks Claude to route work through Mahavishnu (e.g., "use mahavishnu
+for this", "route through the orchestrator"), dispatch `<task>` through Mahavishnu
+rather than running it locally.
 
 ## Behavior
 
 1. **Parse the task** from the invocation argument. If no task follows the
    command, ask the user what to route.
 
-2. **Pick the entry point based on the task:**
+2. **Pick the entry point.**
 
-   - **Capability-driven dispatch** (single, declarative entry point — preferred) →
-     Use `mcp__mahavishnu__mahavishnu_execute_capability(spec=CapabilitySpec(requires=["engine:rag-retrieve", "worker:ai-context"], prompt="..."))` for capability-driven dispatch.
+   - **Dispatch** → `mcp__mahavishnu__mahavishnu_pool_route_execute(prompt=..., pool_selector="least_loaded")`.
+   - **Plan only** → `mcp__mahavishnu__mahavishnu_execute_capability(requires=["engine:rag-retrieve", "worker:ai-context"], prompt=...)` compiles an ExecutionDAG and returns `status="planned"` with a `trace_id`. It dispatches nothing and returns no `workflow_id`.
 
 3. **Provide a clear dispatch prompt.** Refine the user's raw task into
    a prompt that includes:
@@ -37,19 +36,15 @@ Mahavishnu capability resolver / planner rather than running it locally.
    - Constraints (tests to run, files to skip, etc.)
    - Expected output
 
-4. **Surface the result** to the user, including the workflow_id when
-   applicable.
+4. **Surface the result** to the user: the dispatch result, or the plan's `status` and `trace_id` when the planner was used.
 
-5. **Fall back gracefully.** If `mcp__mahavishnu__mahavishnu_pool_health` returns
-   unhealthy (legacy pool surface) or the capability planner returns no
-   candidates, tell the user Mahavishnu is unavailable and ask whether to
-   proceed locally (with no observability) or wait.
+5. **Fall back gracefully.** If `mcp__mahavishnu__mahavishnu_pool_health` reports unhealthy, or the planner returns `status="rejected"`, tell the user Mahavishnu is unavailable and ask whether to proceed locally (with no observability) or wait.
 
 ## What this skill is NOT
 
 - This is **not** a permission to bypass the orchestrator's review. If
   the task is high-stakes (cross-repo refactor, version bump, publish),
-  the verification gate (Phase 1 of the integration plan) still runs.
+  the verification gate still runs.
 - This is **not** a replacement for CLAUDE.md's Tool Preferences. It is
   a shortcut for users who want to *force* Mahavishnu on a specific task.
 

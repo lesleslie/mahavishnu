@@ -40,7 +40,7 @@ No wildcard imports. No unused imports (creosote/vulture flag them).
 | Module-level constants | `SCREAMING_SNAKE_CASE` |
 | Type aliases | `PascalCase` |
 
-### Type Annotations (mypy strict — disallow_untyped_defs)
+### Type Annotations (ty, strict)
 
 Every function requires full annotations — no bare untyped parameters.
 
@@ -106,9 +106,9 @@ crackerjack run -v -t
 
 A passing run is the definition of done. Never commit until it reports zero failures.
 
-Use the CLI, not an MCP tool: `crackerjack_run_stage` is a stub that returns
-`success: false` and `crackerjack_execute` orphans its job id, so neither
-runs a stage. See `docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`.
+Use the CLI to run the gates. The crackerjack MCP run tools are an
+additional path over the same gates, not the gate itself. See
+`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`.
 
 ## Ecosystem
 

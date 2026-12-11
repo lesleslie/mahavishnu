@@ -52,8 +52,7 @@ that explicitly — do not invent status.
 
 ### Verification and dispatch metrics
 
-Two of the five sections the retired `commands/mahavishnu-status.md`
-rendered are backed by the Mahavishnu key-value store rather than by a
+Two of the five sections are backed by the Mahavishnu key-value store rather than by a
 dedicated status tool. Read them with the store's own MCP tool — the
 prefixes are the same ones `mahavishnu metrics verification` and
 `mahavishnu metrics dispatch` read:
@@ -116,8 +115,4 @@ paths for the full read-path contract.
   `mahavishnu_pool_health`, `mahavishnu_mcp_get_metrics`,
   `mahavishnu_kv_list`.
 - Activity surfacing hook: `.claude/hooks/bodai-activity-post-tool-use.py`
-  — surfaces per-event summaries streamed from `ws://localhost:8690`. (The
-  earlier `.claude/hooks/mahavishnu-activity-stream.py` named here was
-  deleted; `find` for it returns zero files.)
-- Plan: the ultracode integration wiring plan §Phase 5 — archived and
-  untracked, indexed by `docs/archive-index.md`.
+  — surfaces per-event summaries read from the Bodai EventBridge Redis stream.

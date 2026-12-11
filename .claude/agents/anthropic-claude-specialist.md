@@ -70,7 +70,7 @@ three ultimately call the same Anthropic API:
 
 ```python
 client.messages.create(
-    model="claude-opus-4-8",  # or whatever the routing picks
+    model="claude-opus-5-5",  # or whatever the routing picks
     system=[
         {
             "type": "text",
@@ -104,7 +104,7 @@ import anthropic
 
 client = anthropic.Anthropic()  # uses ANTHROPIC_API_KEY from env
 resp = client.messages.create(
-    model="claude-opus-4-8",
+    model="claude-opus-5-5",
     max_tokens=1024,
     messages=[{"role": "user", "content": prompt}],
 )
@@ -125,4 +125,3 @@ only when the user has a concrete reason.
 ## Ecosystem
 
 - Claude Code subscription detection, Qwen free-service fallback, custom JWT auth
-- Provider precedence and migration details are in the body below.

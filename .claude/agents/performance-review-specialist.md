@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#testing--quality#performance for detailed patterns.
+See ../../AGENTS.md#performance for detailed patterns.

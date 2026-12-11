@@ -7,4 +7,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#security--compliance#privacy for detailed patterns.
+See ../../AGENTS.md#privacy for detailed patterns.

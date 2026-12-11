@@ -60,13 +60,6 @@ is not required. See `docs/decisions/removed-scripts.md` for an example.
 3. Treat archived or backup content as non-primary context.
 4. Preserve the MCP-first structure of the repo.
 
-- **Database Excellence**: Complete coverage (PostgreSQL, MySQL, SQLite, Redis, Vector DBs)
-- **Modern Protocols**: WebSocket for real-time + gRPC for high-performance communication
-- **AI Integration**: Cutting-edge Gemini AI and vector database specialists
-- **Test Optimization**: Advanced test consolidation and refactoring capabilities
-- **Enhanced Code Examples**: C, C++, and data engineering agents include production-ready patterns
-- **Simplified Structure**: Removed marketplace dependency, cleaned documentation
-
 ## Working Style
 
 - **Primary language**: Python
@@ -75,16 +68,9 @@ is not required. See `docs/decisions/removed-scripts.md` for an example.
 
 ## Usage Guidelines
 
-- **Take the time to do things right the first time**: Quality > speed. Proper implementation prevents technical debt and future refactoring cycles.
-- **Check yourself before you wreck yourself**: Always validate your work before considering it complete. Run quality checks, verify dependencies, and ensure architectural compliance. Don't wait for quality gates to catch mistakes you could have prevented.
-- Always use the appropriate agents/tools/workflows for the job at hand
-- Always be honest with answers - do not embellish on progress
-- Always clean up after yourself
 - Always use IDE diagnostics to validate code after implementation if available
-- Query and use custom agents on a regular basis when appropriate
 - Make as few edits as possible by batching related changes together
 - Always put implementation plans in a markdown document for review and reference
-- Think when you need to think, think harder when you need to think harder
 
 ## Summary
 

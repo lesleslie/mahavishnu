@@ -286,25 +286,11 @@ After creating a todo:
 
 ## Known Gaps
 
-**There is no MCP tool surface for coordination.** The
-`mahavishnu/mcp/tools/coordination_tools.py` module that used to define 15
-`coord_*` tools was deleted on 2026-11-12. It was never registered — it
-built its own `FastMCP` instance and was never mounted, so none of its
-tools ever appeared in `tools/list` and none could be called. Do not write
-triggers, calls, or workflows against `coord_*` MCP tools; they no longer
-exist in any form.
-
-The coordination capability itself is unaffected. It lives in the
+**There is no MCP tool surface for coordination.** It lives in the
 `coordination:` block of `settings/ecosystem.yaml` and is reachable
-through the `mahavishnu coord` CLI, which drives the same
-`CoordinationManager` over the same ledger. Use the CLI.
-
-If an MCP coordination tool is ever built, it should be a small,
-properly-named read surface rather than a resurrection of the fifteen —
-the `mcp__mahavishnu__<component>_` naming convention applies
-(`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`).
-This skill's activation table and Steps 3–6 would be updated in the same
-change that registers it.
+through the `mahavishnu coord` CLI, which drives `CoordinationManager`
+over the ledger. Use the CLI; do not write triggers, calls, or workflows
+against `coord_*` MCP tools.
 
 ## Related Skills
 

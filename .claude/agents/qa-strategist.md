@@ -7,4 +7,4 @@ description: >-
 model: opus
 ---
 
-See ../../AGENTS.md#testing--quality#strategy for detailed patterns.
+See ../../AGENTS.md#strategy for detailed patterns.

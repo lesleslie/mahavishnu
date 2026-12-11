@@ -7,4 +7,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#observability--operations#incident-response for detailed patterns.
+See ../../AGENTS.md#incident-response for detailed patterns.

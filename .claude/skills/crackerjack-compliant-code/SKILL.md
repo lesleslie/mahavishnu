@@ -26,9 +26,8 @@ Before writing new code, climb and stop at the first rung that holds:
 
 1. **Does this need to exist at all?** If the task did not ask for it, do not
    build it. Extra features are not scope.
-2. **Does this repo already have it?** `mahavishnu/core/` holds 169 modules
-   and the package holds 618 — the odds a "new helper" duplicates one are
-   high. Check before you write:
+2. **Does this repo already have it?** The package is large enough that a
+   "new helper" often duplicates one. Check before you write:
    - `core/errors.py` — typed exceptions (`ValidationError`,
      `ConfigurationError`, `TaskNotFoundError`, …); use one instead of
      inventing a class or raising bare `Exception`.
@@ -113,13 +112,14 @@ Code references them via one of:
 
 Audit: `python scripts/audit_requirements.py [--json]`. Exit codes: 0 clean / 1
 orphans or phantoms / 2 missing root / 3 internal error. Enforcement is
-Crackerjack-only: `crackerjack run` runs the pytest suite, which includes
-`tests/integration/test_audit_requirements.py` asserting a clean exit. This
-repo has no provider-specific CI — do not add `.github/workflows/*`.
+Crackerjack-only: `crackerjack run -v -t` runs the pytest suite, which
+includes `tests/integration/test_audit_requirements.py` asserting a clean
+exit; the merge gate `crackerjack run -v -f` does not run tests. This repo
+has no provider-specific CI — do not add `.github/workflows/*`.
 
 ## Type checker specifics (ty, since Phase I)
 
-Crackerjack uses **ty** as the default type checker (replaces zuban).
+Crackerjack uses **ty** as the default type checker.
 Use `# ty: ignore[<code>]` to suppress specific diagnostics. **Never** use
 the bare `# type: ignore` — ty silently ignores mypy/ruff syntax.
 
@@ -129,8 +129,7 @@ the bare `# type: ignore` — ty silently ignores mypy/ruff syntax.
   Prefer `assert x is not None` or `t.cast("T", value)` at structural
   boundaries over blanket suppression.
 - `# ty: ignore[missing-attribute]` only after verifying the attribute
-  *should* exist (often a typo — see Phase I.A: 8 broken-control-flow bugs
-  found via mass-suppression audit).
+  *should* exist (often a typo).
 - `# ty: ignore[not-callable]` only if the call site cannot be None.
   Otherwise add the None-check.
 - `# ty: ignore[import-not-found]` only for TYPE_CHECKING imports; for
@@ -138,32 +137,27 @@ the bare `# type: ignore` — ty silently ignores mypy/ruff syntax.
 
 **Mass suppressions are a smell.** If you find yourself adding more than
 5 `# ty: ignore` to a single file, stop and audit: those suppressions
-probably hide a real bug that tests have been written to accommodate
-(see Phase M.A: 18 silent bug-maskers found via this pattern).
+probably hide a real bug that tests have been written to accommodate.
 
 ## Ratchet (crackerjack.tools.ty_ratchet)
 
 The crackerjack comprehensive suite runs ty with a diagnostic-count gate
 implemented at `crackerjack/tools/ty_ratchet.py`.
 
-- **Phase Q (pending)**: split into `ty_max_errors_prod` and
-  `ty_max_errors_test`. Production is tight (default 50); tests are
-  tracked but not gate-failing (default 30).
+- **Split ratchet**: `ty_max_errors_prod` and `ty_max_errors_test` are
+  separate budgets in `[tool.crackerjack]`. Production is pinned at 0, so
+  the next production diagnostic fails the gate; the test budget tracks the
+  measured count and is advisory.
 - **Audit cadence**: when test suppressions cross 50, run a suppression
   audit. Mass suppressions in tests are a bug-finding signal, not noise.
 
-## Where the value was (lessons from Phases I–N)
+## Suppression discipline
 
-- **70% of latent bugs found** were surfaced because tests had been
-  written to accommodate them. Type-check tests AND production; do not
-  limit ty to `crackerjack/`.
+- Type-check tests AND production; do not limit ty to `crackerjack/`.
+  Tests written to accommodate a bug are how latent bugs survive.
 - **Audit before counting.** Per-suppression classification matters; CI
-  counts alone don't. The split ratchet (Phase Q) gives tests room to
-  breathe; the audit cadence catches the regressions that the count
-  cannot.
+  counts alone don't. The split ratchet gives tests room to breathe; the
+  audit cadence catches the regressions that the count cannot.
 - **`Mock(spec=X)` and `SimpleNamespace`** are the highest-frequency
   sources of `invalid-argument-type` in tests. Replace with real
   dataclass instances or `t.cast("X", ...)` at the boundary.
-
-See the Crackerjack repository's *ty-ratchet-cleanup* plan (2026-06-29)
-for the full audit trail.

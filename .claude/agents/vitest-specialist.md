@@ -6,4 +6,4 @@ description: >-
 model: haiku
 ---
 
-See ../../AGENTS.md#testing--quality#vitest for detailed patterns.
+See ../../AGENTS.md#vitest for detailed patterns.

@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#backend--api#grpc for detailed patterns.
+See ../../AGENTS.md#grpc for detailed patterns.

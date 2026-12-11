@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#databases--storage#postgresql for detailed patterns.
+See ../../AGENTS.md#postgresql for detailed patterns.

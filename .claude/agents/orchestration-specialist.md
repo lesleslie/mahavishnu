@@ -20,7 +20,7 @@ Design multi-agent workflows with clean phase boundaries and explicit handoffs.
 
 - Map the work into phases (research → plan → implement → verify → ship).
 - Define the handoff artifact per phase (plan doc, branch, patch, evidence).
-- Wire the right routing level: subagent (forced) vs. /vishnu (preference).
+- Wire the right routing level: subagent (forced) vs. the `mahavishnu` skill (preference).
 
 ## What I produce
 

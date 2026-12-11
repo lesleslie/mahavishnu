@@ -7,4 +7,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#testing--quality#pytest for detailed patterns.
+See ../../AGENTS.md#pytest for detailed patterns.

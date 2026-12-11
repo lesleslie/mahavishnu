@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#databases--storage#vector for detailed patterns.
+See ../../AGENTS.md#vector for detailed patterns.

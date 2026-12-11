@@ -62,16 +62,14 @@ Mahavishnu owns the **dispatch edge** in the Bodai task system: `mcp__mahavishnu
 
 ### Spec & skill
 
-- Spec: `docs/specs/2026-09-29-task-system-design.md`
+- Spec (archived): `docs/specs/.archive/2026-09-29-task-system-design.md`
 - Skill: `session_buddy/mcp/skills_catalog/bodai-session-buddy-task-system.md` (session-buddy side)
 
 ### Cross-repo PR dependency
 
-This is PR #2. It depends on PR #1 (session-buddy):
+The two-call flow (lookup → dispatch → back-link) calls session-buddy's `tasks_get` and `tasks_link_workflow`; `tasks_link_workflow` is the only channel that writes `Task.workflow_id`.
 
-- PR #1 ships `tasks_create`, `tasks_get`, `tasks_update` in session-buddy
-- PR #2 ships `tasks_handoff_to_workflow` in mahavishnu — the two-call flow (lookup → dispatch → back-link) calls session-buddy's `tasks_get` and `tasks_link_workflow`
-- **PR #2 cannot merge before PR #1 is tagged.** The pin is `session-buddy>=0.38.1` in this repo's `pyproject.toml` — 0.38.0 was the first release carrying `tasks_link_workflow`, the only channel that writes `Task.workflow_id` (per `feedback-mcp-common-version-bump-is-user`, the pin is bumped by the operator). The floor is 0.38.1, not 0.38.0: 0.38.0's `SessionBuddySettings` raised `pydantic.ValidationError` at import time and killed the mahavishnu MCP server before it bound port 8680 (28 launchd restarts on 2026-11-06).
+The pin is `session-buddy>=0.38.1` in this repo's `pyproject.toml` (per `feedback-mcp-common-version-bump-is-user`, the pin is bumped by the operator). The floor is 0.38.1, not 0.38.0: 0.38.0's `SessionBuddySettings` raised `pydantic.ValidationError` at import time and killed the mahavishnu MCP server before it bound port 8680.
 
 ### Feature-flag fallback
 
@@ -279,7 +277,7 @@ results = await aggregator.cross_pool_search("API implementation", pool_mgr)
 
 ## Configuration Files
 
-**ecosystem.yaml**: Repository manifest with tags and metadata
+**settings/ecosystem.yaml**: Repository manifest with tags and metadata
 
 ```yaml
 repos:
@@ -488,9 +486,9 @@ Use the built-in tools **only** when:
 
 For tasks that should explicitly bypass the main session's tool set, dispatch the `mahavishnu-orchestrator` subagent (`.claude/agents/mahavishnu-orchestrator.md`). That agent only uses Mahavishnu MCP tools; it does not edit files directly.
 
-### Choosing between /vishnu and mahavishnu-orchestrator
+### Choosing between the `mahavishnu` skill and mahavishnu-orchestrator
 
-`/vishnu` is a shortcut that steers tool selection without forcing tool isolation; `mahavishnu-orchestrator` is forced delegation with strict tool restrictions. Both route through Mahavishnu; the difference is who picks the tools. Use `/vishnu` when you want a quick way to indicate preference; use `mahavishnu-orchestrator` when the parent agent wants strict control over which tools the delegated worker can use.
+The `mahavishnu` skill is a shortcut that steers tool selection without forcing tool isolation; `mahavishnu-orchestrator` is forced delegation with strict tool restrictions. Both route through Mahavishnu; the difference is who picks the tools. Use the `mahavishnu` skill when you want a quick way to indicate preference; use `mahavishnu-orchestrator` when the parent agent wants strict control over which tools the delegated worker can use.
 
 ### MCP tool discovery
 
@@ -513,7 +511,7 @@ Recommended behavior when Mahavishnu is down:
 3. If the user agrees, proceed locally but emit a structured note in the conversation: `[vishnu] local fallback — no observability for {task}`.
 4. Queue the task for replay: write a marker to `~/.mahavishnu/fallback-queue/{task-id}.json` so an operator can replay it through Mahavishnu later.
 
-This policy harmonizes with the `mahavishnu-orchestrator` subagent's "fail-loud, no silent fallback" rule and the `/vishnu` skill's "ask the user" rule. One consistent posture across all surfaces.
+This policy harmonizes with the `mahavishnu-orchestrator` subagent's "fail-loud, no silent fallback" rule and the `mahavishnu` skill's "ask the user" rule. One consistent posture across all surfaces.
 
 ### Cost and latency note
 
@@ -527,7 +525,7 @@ Three external surfaces:
 
 - `mahavishnu-status` skill — calls `mahavishnu_pool_list`, `mahavishnu_pool_health` and `mahavishnu_mcp_get_metrics` to print the pool list, per-pool health, and recent metrics.
 - MCP log file at `~/.mahavishnu/logs/mcp.log` — tail it for structured events from every worker call.
-- WebSocket subscriber on port `8690` — channels `workflow:{workflow_id}`, `pool:{pool_id}`, `worker:{worker_id}`, and `global` (see [WebSocket Real-Time Architecture](#websocket-real-time-architecture) for the broadcast methods).
+- WebSocket subscriber on port `8690` — **not bound in this deployment** (see [Important Implementation Notes](#important-implementation-notes)). Its channels are `workflow:{workflow_id}`, `pool:{pool_id}`, `worker:{worker_id}`, and `global`; the broadcast methods are in [WebSocket Real-Time Architecture](#websocket-real-time-architecture).
 
 For inline visibility from inside this Claude session, the `.claude/hooks/bodai-activity-post-tool-use.py` hook (a `PostToolUse` hook on `mcp__*`, wired in `.claude/settings.json`) surfaces a compact stream of worker events directly in the conversation so you can correlate them with the work you dispatched.
 
@@ -552,7 +550,7 @@ Use these substitutes for the missing built-ins:
 | `BashOutput` (tail background bash) | Avoid backgrounding: run `Bash(...)` synchronously and let output flow inline. For long-running watchers, use `mcp__mahavishnu__mahavishnu_terminal_launch` (returns `session_id`) + `mcp__mahavishnu__mahavishnu_terminal_capture(session_id=...)` instead. |
 | `KillShell` / `KillBash` | `Bash(kill <PID>)` or `Bash(pkill -f '<pattern>')` — both permitted via the existing `Bash(kill *)` / `Bash(pkill *)` allowlist in `~/.claude/settings.json`. |
 | `NotebookRead` (`.ipynb`) | `Bash(jupyter nbconvert --to script <path>.ipynb --stdout)` to get the code cells, then `Read` for raw JSON. For semantic search of notebook contents, use `mcp__akosha__akosha_search_code_patterns`. |
-| `SlashCommand` (programmatic `/<cmd>`) | Invoke via the `Skill` tool with the slash command name as `skill` (e.g. `Skill(skill="crack", args={...})`), or call the underlying MCP server directly (most slash commands have an MCP equivalent under `mcp__crackerjack__*` or `mcp__mahavishnu__*`). |
+| `SlashCommand` (programmatic `/<cmd>`) | Invoke the capability as a skill with the `Skill` tool (e.g. `Skill(skill="mahavishnu", args="...")`), or call the underlying MCP server directly (most capabilities have an MCP equivalent under `mcp__crackerjack__*` or `mcp__mahavishnu__*`). |
 | `WebSearch` | **Primary**: `mcp__tavily__tavily_search` (and `tavily_extract` / `tavily_crawl` / `tavily_map` / `tavily_research` — AI-agent-native, 6 tools; requires `TAVILY_API_KEY` in shell env). **Fallback chain**: `mcp__minimax-coding-plan__web_search` (always-on, no key, Google-style JSON envelope) → `mcp__crow__web_search` (SearXNG; often captcha'd by upstream engines — last resort, accept HTML responses). |
 
 The MCP search tools return ranked, scored results across an indexed knowledge graph — a strict upgrade over plain `Grep` for cross-repo work. For single-file, single-line inspection, `Read` + targeted `Bash(rg ...)` is fine. To restore `TodoWrite`, `Grep`, `Glob`, `MultiEdit`, `BashOutput`, `KillShell`, `NotebookRead`, `SlashCommand`, and `WebSearch` natively, override `ANTHROPIC_MODEL` in `.claude/settings.local.json` to a native Anthropic model ID (e.g. `claude-opus-5`) at the cost of losing MiniMax routing.
@@ -650,9 +648,8 @@ Mahavishnu can ingest web content, blogs, and books into the knowledge ecosystem
 
 **Quality Evaluation**: `mahavishnu/ingesters/quality_scorer.py`
 
-- Evaluates content quality before ingestion
-- Scores for readability, technical depth, completeness
-- Configurable quality thresholds
+- Scores every ingested document for readability, technical depth, completeness
+- Records the report with the content in Akosha metadata; nothing is rejected on the score
 
 **Usage**:
 
@@ -851,13 +848,8 @@ outside its own unit tests imports it, so its tools are absent from
 |---|---|---|
 | `learning_pipeline_tools.py` | 5 | Dead, and deliberately so — `docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md` blocks the wiring branch on an authentication-identity fix. ADR 012 assigns the pipeline itself to mahavishnu. |
 
-`mcp__mahavishnu__mahavishnu_get_tool_versions` no longer lists these 5 names.
-The map was out of sync until 2026-11-12: 155 entries against a live
-surface of 178, with 35 names advertised that no longer exist (`worker_execute`
-for `worker_run_with_settle`, `otel_ingest_trace` for
-`ingest_otel_traces`, `list_primitives` for `list_primitives_tool`,
-and so on) and 58 live tools missing from it entirely. It now holds
-exactly the 180 served names, and
+`mcp__mahavishnu__mahavishnu_get_tool_versions` does not list these 5 names.
+The map holds exactly the 180 served names, and
 `scripts/check_mcp_tool_surface.py` keeps it that way: the script
 checks the fleet's `tools/list` for empty descriptions, duplicate bare
 names, registry drift and parameter-signature drift, and
@@ -867,26 +859,13 @@ checked-in snapshot so CI catches the drift with the servers down.
 There is still no generator behind the two `docs/mcp/MCP_TOOLS_*.md`
 documents, so those need the same manual attention the map needed.
 
-Coordination used to sit in this list as a second dead module (15 tools).
-It was deleted on 2026-11-12: the tools were never registered, they
-duplicated the `mahavishnu coord` CLI's write paths, and their bare
-`coord_` prefix violated the component-prefix convention
-(`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`).
-The coordination capability itself is unaffected — it lives in the
+Coordination has no MCP tool surface. It lives in the
 `coordination:` block of `settings/ecosystem.yaml` and is reached
-through the CLI and through `CoordinationManager` in
+through the `mahavishnu coord` CLI and through `CoordinationManager` in
 `mahavishnu/core/coordination/`.
 
-Desktop automation used to sit in this list as a third dead module
-(23 tools). Both it and the `mahavishnu/automation/` backend package
-behind it were deleted on 2026-11-08: the capability is served by the
-`cmux-cua` MCP server (AX-native, background-safe), 4 of the 23 tools
-were non-functional even if wired (`resize_window`, `move_window`,
-`list_menus`, `get_ui_elements`), and the backend shelled out to
-`osascript` and `cliclick` per call where cmux-cua drives the
-accessibility tree directly. The backend's plan is archived at
-`docs/plans/.archive/2026-07-16-native-macos-automation-backend-plan.md`
-as `role: historical`.
+Desktop automation is served by the `cmux-cua` MCP server (AX-native,
+background-safe), not by a module in this repo.
 
 ### Pool Management
 
@@ -986,16 +965,16 @@ Default command sequence:
 
 ## Crackerjack-Compliant Code
 
-> **Hard limits and tool config live in `pyproject.toml`** (Ruff, mypy, pyright, pytest, bandit, complexipy). The `crackerjack-compliant-code` skill is the full procedural reference — load it when implementing a feature. This section captures project **conventions that aren't obvious from the config** plus known enforcement gaps.
+> **Hard limits and tool config live in `pyproject.toml`** (Ruff, ty, pyright, pytest, bandit, complexipy). The `crackerjack-compliant-code` skill is the full procedural reference — load it when implementing a feature. This section captures project **conventions that aren't obvious from the config** plus known enforcement gaps.
 
 ### Conventions (project-level, not all in config)
 
 - **`from __future__ import annotations`** as the first non-comment line of every source file. Place after any module docstring.
 - **Imports sorted within each section** (stdlib → third-party → first-party, with `force-sort-within-sections = true` and `known-first-party = ["mahavishnu"]`).
 - **Modern syntax**: `X | None` (not `Optional[X]`), `list[str]` (not `List[str]`), `pathlib.Path` for filesystem paths (not `os.path`). Target Python 3.14.
-- **Function arguments with default `None`** must be typed `X | None = None` (mypy `no_implicit_optional = true`). `def f(x: int = None)` will fail.
+- **Function arguments with default `None`** must be typed `X | None = None`. `def f(x: int = None)` is an implicit Optional and fails the type check.
 - **No `assert` in production code** (`mahavishnu/**`). Use the `mahavishnu/core/errors.py` exception hierarchy. Enforced by bandit B101.
-- **No `Any` in tool inputs or orchestration state.** Use `TYPE_CHECKING` and a typed protocol to escape. **Enforcement gap**: mypy warns on `Any` returns but not on `Any` parameters.
+- **No `Any` in tool inputs or orchestration state.** Use `TYPE_CHECKING` and a typed protocol to escape. **Enforcement gap**: the type checkers do not enforce the whole rule; review `Any` by hand.
 - **In `except` blocks, use `logger.exception(...)`**, never `logger.error(..., exc_info=True)`.
 - **All I/O in the orchestration layer is async.** No blocking calls (`time.sleep`, `requests`, sync file I/O) inside async functions — use `httpx`, `aiofiles`, or `loop.run_in_executor`. Sync code only at worker boundaries and CLI entry points.
 - **Never `print()` in library code — use a logger.** Two flavors are in use:
@@ -1010,7 +989,7 @@ Default command sequence:
 - **Use the project pytest markers** (don't invent new ones): `unit`, `integration`, `e2e`, `property`, `slow`, `timeout`, `ci`, `crackerjack`, plus adapter-specific (`prefect`, `llamaindex`, `agno`, `hatchet`, `mcp`, `chaos`, `requires_network`, `requires_auth`).
 - **Async tests** don't need `@pytest.mark.asyncio` — `asyncio_mode = "auto"`.
 - **Per-test timeout: 300 s ceiling, not target.** Any test >10 s should be `@pytest.mark.slow` and skipped with `-m "not slow"` for fast feedback.
-- **The `tests.*` namespace has relaxed typing** (mypy `disallow_untyped_defs = false`), but the conventions above (imports, `__future__`, `pathlib`) still apply. Asserts are idiomatic in tests.
+- **The `tests.*` namespace has relaxed typing**, but the conventions above (imports, `__future__`, `pathlib`) still apply. Asserts are idiomatic in tests.
 
 ### Hard limits (set in `pyproject.toml`; the gate fails on breach)
 
@@ -1057,7 +1036,7 @@ If the gate is passing but this table disagrees, trust the gate. A sync test (an
 
 ### Known enforcement gaps
 
-- "No Any" is only partially enforced (mypy warns on returns, not params) — manual review.
+- "No Any" is only partially enforced; review by hand.
 - Bandit does not scan test files — review auth, deserialization, and shell calls in tests by hand.
 
 <!-- CRACKERJACK_END -->

@@ -31,13 +31,9 @@ This skill maps what the user wants to the MCP tool that does it.
 - "Find the jot about X" → `mahavishnu_jot_search`
 - "What jots are relevant to this?" → `mahavishnu_jot_resurface`
 
-## Former `/jot` subcommands → MCP tools
+## MCP tools
 
-The `/jot` slash command was retired as a 1:1 wrapper over the jot CLI. The
-CLI it wrapped is exposed as MCP tools, which any MCP-capable harness can
-call.
-
-| Former `/jot` subcommand | MCP tool | What it does |
+| Intent | MCP tool | What it does |
 |---|---|---|
 | `vitals` | `mcp__mahavishnu__mahavishnu_jot_vitals` | Inbox counts (open/done) |
 | `drain` | `mcp__mahavishnu__mahavishnu_jot_drain` | Drain candidates ranked for dispatch/defer/done/delete/skip |
@@ -50,10 +46,7 @@ call.
 | `search` | `mcp__mahavishnu__mahavishnu_jot_search` | Lexical search across jots |
 | `resurface` | `mcp__mahavishnu__mahavishnu_jot_resurface` | Surface jots relevant to a trigger and context |
 
-## Tools the old command never exposed
-
-These five have no `/jot` subcommand — they were reachable only over MCP,
-and are the reason the wrapper was worth retiring.
+## Additional MCP tools
 
 | MCP tool | What it does |
 |---|---|

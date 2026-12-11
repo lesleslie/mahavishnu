@@ -6,4 +6,4 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#programming-languages#rust for detailed patterns.
+See ../../AGENTS.md#rust for detailed patterns.

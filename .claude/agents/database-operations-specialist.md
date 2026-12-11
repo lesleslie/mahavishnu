@@ -5,7 +5,7 @@ description: >-
 model: sonnet
 ---
 
-See ../../AGENTS.md#databases--storage#operations for detailed patterns.
+See ../../AGENTS.md#operations for detailed patterns.
 
 ## Ecosystem
 

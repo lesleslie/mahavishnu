@@ -30,4 +30,3 @@ Design and implement WebSocket transports, servers, and clients.
 ## Ecosystem
 
 - WebSocket transports, servers, and clients; Socket.IO rooms, namespaces, and pubsub bridges
-- Transport, payload, and backpressure patterns are in the body below.

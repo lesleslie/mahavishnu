@@ -6,4 +6,4 @@ description: >-
 model: haiku
 ---
 
-See ../../AGENTS.md#databases--storage#sqlite for detailed patterns.
+See ../../AGENTS.md#sqlite for detailed patterns.
