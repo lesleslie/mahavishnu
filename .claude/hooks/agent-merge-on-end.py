@@ -223,10 +223,17 @@ def run_hook(
       which separates "the review completed and did not approve" from
       "the review never arrived". Codes 1 and 6 are both the review stage and are
       deliberately distinct: 1 means the review completed and did not
-      approve the change, 6 means the review never arrived — no
-      reviewer was asked, or a reply could not be read. Propagated
-      verbatim so Claude Code surfaces the failure as a post-session
-      summary (per spec §4.2 "Rollback signal").
+      approve the change, 6 means the review never arrived AND the
+      quorum was not reached — no reviewer was asked, or a reply could
+      not be read. A single unreachable reviewer does not produce 6:
+      two passes reach the quorum and the merge proceeds. A reply that
+      could not be read does produce 6, whatever the quorum: a
+      reviewer that answered and whose answer is unknown might have
+      objected. So does a reviewer that ran without the isolated
+      checkout it was asked for: that review ran in the shared
+      checkout and was thrown away, and two passes cannot buy a merge
+      over it. Propagated verbatim so Claude Code surfaces the failure
+      as a post-session summary (per spec §4.2 "Rollback signal").
 
     The ``payload`` parameter is reserved for future skip rules (e.g.
     branch-name filtering, force-push guard). It is accepted but not

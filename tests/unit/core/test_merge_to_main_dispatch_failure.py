@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 from mahavishnu.core import merge_to_main
 from mahavishnu.core.merge_to_main import (
-    DISPATCH_FAILED_PERMANENT_PREFIX,
     DISPATCH_FAILED_PREFIX,
+    DispatchFailure,
 )
 
 if TYPE_CHECKING:
@@ -43,27 +43,78 @@ def _dispatch_failure(prefix: str = DISPATCH_FAILED_PREFIX, retry_after: int = 1
 
 
 class TestDispatchFailureIsNotAVerdict:
-    def test_a_dispatch_failure_is_an_error_rather_than_a_block(self) -> None:
-        """The pool refusing a task is not a reviewer objecting to the code.
+    def test_a_dispatch_failure_travels_as_a_value(self) -> None:
+        """The pipeline's own failure is a value, not a shape of text.
 
-        The dispatcher's own failure report was read as a ``block``,
-        which said a reviewer rejected the change when nobody was
-        asked. The review did not happen, and it carries its own
-        decision.
+        The dispatcher used to synthesise a verdict block, and the
+        parser told it apart from a reviewer's answer by looking for a
+        prefix in the note -- a string that also appears in the source
+        the reviewer is reading. A reply that quoted the prefix had
+        its own verdict demoted, and once the demotion stopped vetoing
+        a quorum, a quoted prefix was enough to open the gate.
         """
-        result = merge_to_main.parse_verdict(_dispatch_failure())
+        failure = DispatchFailure(note=_dispatch_failure())
 
-        assert result["decision"] == "error"
+        assert isinstance(failure, DispatchFailure)
 
-    def test_a_permanent_dispatch_failure_is_an_error_too(self) -> None:
-        """A refusal that will not change between attempts is still an error.
+    def test_the_pipeline_records_its_own_failure_as_the_error_verdict(self) -> None:
+        """The demotion happens where the provenance is known.
 
-        It is not retried -- the pool refused the task's shape -- but
-        the verdict still says the review did not happen.
+        The review loop is handed the dispatcher's failure as a value,
+        so it can record it as the error verdict -- the review did not
+        happen -- without any text-sniffing at all.
         """
-        result = merge_to_main.parse_verdict(_dispatch_failure(DISPATCH_FAILED_PERMANENT_PREFIX))
 
-        assert result["decision"] == "error"
+        def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
+            return DispatchFailure(note=_dispatch_failure())
+
+        results = merge_to_main.run_review(
+            "python-pro", ["generalist"], "prompt", dispatcher
+        )
+
+        assert all(r["decision"] == "error" for r in results)
+
+    def test_a_vetoing_failure_is_recorded_as_the_unsafe_decision(self) -> None:
+        """The link between the dispatcher's veto and the aggregate.
+
+        The dispatcher says a failure vetoes; the review loop turns
+        that into the ``unsafe`` decision; the aggregate refuses to
+        reach a quorum over it. Each layer is pinned on its own, and
+        this pins the wire between the first two — without it, a veto
+        that the loop ignored would be recorded as an ordinary error
+        and the merge would proceed on the other two reviewers.
+        """
+
+        def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
+            return DispatchFailure(
+                note=(
+                    f"{DISPATCH_FAILED_PREFIX}worktree isolation was "
+                    "requested but the dispatch ran without an isolated "
+                    "checkout"
+                ),
+                veto=True,
+            )
+
+        results = merge_to_main.run_review(
+            "python-pro", ["generalist"], "prompt", dispatcher
+        )
+
+        assert all(r["decision"] == "unsafe" for r in results)
+
+    def test_a_reviewers_note_that_quotes_the_prefix_is_not_demoted(self) -> None:
+        """A reviewer's own block is never demoted by the shape of its note.
+
+        This is the case the prefix made dangerous: the diff under
+        review carries the prefix as a literal, so a reviewer can quote
+        it -- and a demotion would turn its objection into the
+        pipeline's own error, which is a non-veto under a quorum.
+        """
+        result = merge_to_main.parse_verdict(
+            "<verdict>decision: block note: the dispatch failed: "
+            "but the auth path is unsafe</verdict>"
+        )
+
+        assert result["decision"] == "block"
 
     def test_a_reviewers_own_block_is_still_a_block(self) -> None:
         """The demotion is narrow: only the dispatcher's own reports move."""
@@ -74,17 +125,22 @@ class TestDispatchFailureIsNotAVerdict:
 
         assert result["decision"] == "block"
 
-    def test_a_malformed_reply_is_an_error_rather_than_a_block(self) -> None:
-        """A reply that cannot be read is a review that did not happen."""
+    def test_a_malformed_reply_is_unreadable_rather_than_a_block(self) -> None:
+        """A reply that cannot be read is a review whose answer is unknown.
+
+        It is NOT the dispatch family's ``error``: a reviewer DID
+        answer, and the pipeline cannot tell whether it objected. So it
+        vetoes, where the dispatch family's error does not.
+        """
         result = merge_to_main.parse_verdict("no verdict marker here, just prose")
 
-        assert result["decision"] == "error"
+        assert result["decision"] == "unreadable"
 
-    def test_an_unknown_decision_word_is_an_error(self) -> None:
+    def test_an_unknown_decision_word_is_unreadable(self) -> None:
         """A decision word the pipeline does not know is unreadable, not a block."""
         result = merge_to_main.parse_verdict("<verdict>decision: maybe note: unsure</verdict>")
 
-        assert result["decision"] == "error"
+        assert result["decision"] == "unreadable"
 
     def test_a_pass_is_still_a_pass(self) -> None:
         """The demotion does not touch a verdict that was really read."""
@@ -94,12 +150,14 @@ class TestDispatchFailureIsNotAVerdict:
 
 
 class TestAggregationTreatsAnErrorSeparately:
-    def test_two_passes_and_an_error_is_an_error(self) -> None:
-        """The ensemble did not complete, so the merge does not proceed.
+    def test_two_passes_and_an_error_proceed(self) -> None:
+        """The quorum is two passes, and the quorum is what decides.
 
-        The quorum is two passes, but the third reviewer was never
-        reached, so the review as a whole is incomplete. The outcome
-        says that, rather than reading as a rejection.
+        The third reviewer was never reached, so the ensemble did not
+        complete -- but two reviewers did read the change and both
+        approved it. An unreachable reviewer is not a veto: it is the
+        absence of a third voice, and the rule that two voices are
+        enough does not become "two plus one silence".
         """
         verdicts = [
             {"decision": "pass", "note": ""},
@@ -107,7 +165,23 @@ class TestAggregationTreatsAnErrorSeparately:
             {"decision": "error", "note": "the dispatch failed"},
         ]
 
-        assert merge_to_main.aggregate_verdicts(verdicts) == "error"
+        assert merge_to_main.aggregate_verdicts(verdicts) == "proceed"
+
+    def test_a_reviewer_objection_outranks_the_quorum(self) -> None:
+        """A real objection still stops the merge outright.
+
+        Two passes do not buy a merge the third reviewer refused.
+        The `error` verdict cannot veto a quorum, but a `block` can
+        stop one: it is a claim about the code, and the rule order
+        checks it first.
+        """
+        verdicts = [
+            {"decision": "block", "note": "security"},
+            {"decision": "pass", "note": ""},
+            {"decision": "pass", "note": ""},
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == "block"
 
     def test_a_reviewer_objection_outranks_an_error(self) -> None:
         """A real objection still stops the merge outright."""
@@ -124,6 +198,63 @@ class TestAggregationTreatsAnErrorSeparately:
         verdicts = [{"decision": "pass", "note": ""} for _ in range(3)]
 
         assert merge_to_main.aggregate_verdicts(verdicts) == "proceed"
+
+    def test_an_unreadable_reviewer_vetoes_a_quorum(self) -> None:
+        """A reviewer whose answer cannot be read is not a missing voice.
+
+        Nobody was asked is different from "a reviewer answered and the
+        pipeline cannot tell what it said". The second might have been
+        an objection, so a quorum cannot be reached on the strength of
+        the reviews that could be read -- which is where this differs
+        from the dispatch family's ``error``.
+        """
+        verdicts = [
+            {"decision": "pass", "note": ""},
+            {"decision": "pass", "note": ""},
+            {"decision": "unreadable", "note": "malformed: two candidates"},
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == "unreadable"
+
+    def test_a_reviewer_that_ran_unsandboxed_vetoes_a_quorum(self) -> None:
+        """An isolation breach is not "nobody was asked".
+
+        The stage-2 review asks each reviewer for an isolated
+        worktree. When the pool comes back without one, the reviewer
+        ran in the repository's MAIN checkout -- shared with every
+        other session -- and its verdict was thrown away. That is not
+        a missing voice: it is a review that ran where the isolation
+        exists to stop it running, so two passes cannot buy a merge
+        over it.
+        """
+        verdicts = [
+            {"decision": "pass", "note": ""},
+            {"decision": "pass", "note": ""},
+            {
+                "decision": "unsafe",
+                "note": "the dispatch failed permanently: worktree isolation "
+                "was requested but the dispatch ran without an isolated "
+                "checkout",
+            },
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == "unsafe"
+
+    def test_an_unreadable_reviewer_outranks_a_block(self) -> None:
+        """A block still outranks an unreadable reply.
+
+        Both stop the merge, but they are different claims: a block is
+        an objection, an unreadable reply is an answer the pipeline
+        cannot read. The objection is the stronger claim, so it is the
+        one the aggregate reports.
+        """
+        verdicts = [
+            {"decision": "block", "note": "the auth path is unsafe"},
+            {"decision": "pass", "note": ""},
+            {"decision": "unreadable", "note": "malformed: two candidates"},
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == "block"
 
     def test_one_pass_and_two_errors_is_an_error(self) -> None:
         """A single review is not a quorum, whatever the other two were."""

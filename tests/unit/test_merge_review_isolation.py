@@ -22,7 +22,7 @@ from mahavishnu.core.merge_review_dispatcher import (
     _worktree_context,
     dispatch_review_async,
 )
-from mahavishnu.core.merge_to_main import parse_verdict
+from mahavishnu.core.merge_to_main import DispatchFailure, parse_verdict, sanitize_note
 
 STREAM_FRAGMENT = (
     '...,"result":"<verdict>\\ndecision: pass\\nnote: smoke test\\n</verdict>",'
@@ -127,13 +127,17 @@ class TestIsolationIsVerified:
         """
         _install(monkeypatch, _envelope(STREAM_FRAGMENT))
 
-        reply = await dispatch_review_async(
+        failure = await dispatch_review_async(
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        verdict = parse_verdict(reply)
-        assert verdict["decision"] == "error"
-        assert "isolation was requested" in verdict["note"]
+        assert isinstance(failure, DispatchFailure)
+        note = sanitize_note(failure.note)
+        assert "isolation was requested" in note
+        # It VETOES. The reviewer ran, in the shared checkout, and its
+        # verdict was thrown away -- so the merge may not be carried by
+        # the other two reviewers' passes.
+        assert failure.veto is True
 
     @pytest.mark.asyncio
     async def test_an_empty_worktree_context_blocks(
@@ -148,13 +152,17 @@ class TestIsolationIsVerified:
         """
         _install(monkeypatch, _envelope(STREAM_FRAGMENT, {}))
 
-        reply = await dispatch_review_async(
+        failure = await dispatch_review_async(
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        verdict = parse_verdict(reply)
-        assert verdict["decision"] == "error"
-        assert "isolation was requested" in verdict["note"]
+        assert isinstance(failure, DispatchFailure)
+        note = sanitize_note(failure.note)
+        assert "isolation was requested" in note
+        # It VETOES. The reviewer ran, in the shared checkout, and its
+        # verdict was thrown away -- so the merge may not be carried by
+        # the other two reviewers' passes.
+        assert failure.veto is True
 
     @pytest.mark.asyncio
     async def test_a_context_without_a_path_still_counts_as_isolated(
@@ -239,14 +247,14 @@ class TestAFailedDispatchReportsItsOwnReason:
             "merge-review -- and retry.",
         )
 
-        reply = await dispatch_review_async(
+        failure = await dispatch_review_async(
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        verdict = parse_verdict(reply)
-        assert verdict["decision"] == "error"
-        assert "No pool available" in verdict["note"]
-        assert "isolation was requested" not in verdict["note"]
+        assert isinstance(failure, DispatchFailure)
+        note = sanitize_note(failure.note)
+        assert "No pool available" in note
+        assert "isolation was requested" not in note
 
     @pytest.mark.asyncio
     async def test_a_failed_dispatch_does_not_claim_the_reviewer_ran(
@@ -261,13 +269,13 @@ class TestAFailedDispatchReportsItsOwnReason:
         """
         _install(monkeypatch, "worktree isolation was requested but the repository")
 
-        reply = await dispatch_review_async(
+        failure = await dispatch_review_async(
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        verdict = parse_verdict(reply)
-        assert verdict["decision"] == "error"
-        assert "would have shared" not in verdict["note"]
+        assert isinstance(failure, DispatchFailure)
+        note = sanitize_note(failure.note)
+        assert "would have shared" not in note
 
 
 class TestTheWorktreeReachesThePool:

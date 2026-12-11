@@ -477,7 +477,12 @@ code.
 
 **Exit criteria:** a dispatch that returns `rate_limited` or a timeout
 produces a retry, and a failure that survives the retry budget produces
-the `error` verdict and exit code 6 — not a `block`. A dispatch failure
+the `error` verdict — not a `block`. The exit code follows the quorum:
+an `error` among two passes still proceeds, and exit code 6 is for the
+ensemble that reached no quorum at all. A reply that could not be read
+is the `unreadable` verdict and stops the merge whatever the quorum,
+because the pipeline cannot tell whether that reviewer objected. A
+dispatch failure
 that will fail again — the pool refused the task's shape, or the
 isolation could not be provided — is **not** retried. A reply whose only verdict-shaped content is a quoted
 template — or a quote of the prompt's own contract — is **not** read as
@@ -806,7 +811,7 @@ tests/unit/test_merge_review_dispatcher.py
 | A focused re-review of **one** reviewer's findings | **one** dispatch, against the three of a first review | dev-log entry |
 | A focused re-review of **one** reviewer whose verdict is `pass` | the merge **proceeds** — not `iterate` (the aggregate threshold scales with the dispatch count) | CI log |
 | A focused re-review of one reviewer whose verdict is `block` | the merge **blocks** | CI log |
-| A dispatch returning `rate_limited` | up to four dispatches, then the `error` verdict and exit code 6 | stderr |
+| A dispatch returning `rate_limited` | up to four dispatches, then the `error` verdict; the merge proceeds on two passes, and exits 6 only when the ensemble reached no quorum | stderr |
 | A dispatch failing on the **transport** (the server unreachable) | the **reason** — carrying the per-reviewer verdicts — reaches the operator, and the review is retried | stderr |
 | A pool that **refused the task's shape** | **one** dispatch — the failure is permanent, and a second attempt would be refused the same way | stderr |
 | An isolation abort (the pool could not provide a worktree) | **one** dispatch — fail-closed, and not retried | stderr |

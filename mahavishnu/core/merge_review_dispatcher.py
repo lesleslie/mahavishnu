@@ -776,7 +776,7 @@ def _dispatch_failure_prefix(message: str) -> str:
     return DISPATCH_FAILED_PREFIX
 
 
-def _isolation_failure(agent: str) -> str:
+def _isolation_failure(agent: str) -> merge_to_main.DispatchFailure:
     """The fail-loud reply for a dispatch that did not isolate.
 
     Isolation was requested and the pool did not provide it: either
@@ -792,12 +792,21 @@ def _isolation_failure(agent: str) -> str:
     the same way. That also restores what the review did before the
     prefix existed — a fail-closed block, not a retry.
     """
-    return (
-        f"<verdict>decision: block note: {DISPATCH_FAILED_PERMANENT_PREFIX}"
-        f"worktree isolation was requested for {agent!r} but the dispatch ran "
-        f"without an isolated checkout, so the reviewer would have shared "
-        f"the repository's main checkout with every other session. The "
-        f"review is not safe to run in that state.</verdict>"
+    return merge_to_main.DispatchFailure(
+        note=(
+            f"{DISPATCH_FAILED_PERMANENT_PREFIX}"
+            f"worktree isolation was requested for {agent!r} but the dispatch ran "
+            f"without an isolated checkout, so the reviewer would have shared "
+            f"the repository's main checkout with every other session. The "
+            f"review is not safe to run in that state."
+        ),
+        # A VETO, not an ordinary dispatch failure. This is not "nobody
+        # was asked": the reviewer DID run, in the shared checkout, and
+        # its verdict was thrown away. The quorum must not be reached
+        # over a review that was never allowed to happen -- the whole
+        # point of the isolation is that a reviewer must not run where
+        # it could disturb another session's work.
+        veto=True,
     )
 
 
@@ -860,7 +869,7 @@ async def dispatch_review_async(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
-) -> str:
+) -> str | merge_to_main.DispatchFailure:
     """Dispatch one review to the pool and return the reviewer's reply.
 
     ``worktree`` is passed straight through to
@@ -914,17 +923,20 @@ async def dispatch_review_async(
         # failed connection, and an unhandled one would take the whole
         # merge pipeline down instead of failing the review.
         logger.warning("review dispatch failed for agent %r: %r", agent, exc)
-        # The reason travels with the failure. The note carries the
-        # dispatch-failure prefix, so the parser reads this as a
-        # dispatch failure — and retries it, because a server that
-        # could not be reached is worth another try — instead of as a
-        # reply with no verdict in it. Returning bare prose here lost
-        # the exception entirely: the parser reported "malformed" and
-        # the operator was told nothing about what had gone wrong.
-        return (
-            f"<verdict>decision: block note: {DISPATCH_FAILED_PREFIX}"
-            f"the dispatch to the Mahavishnu pool failed for agent "
-            f"{agent!r}: {_neutralise_verdict_blocks(repr(exc))}</verdict>"
+        # The reason travels with the failure. The failure is returned
+        # as a DispatchFailure rather than as text, so the parser
+        # knows it is the pipeline's own report — and retries it,
+        # because a server that could not be reached is worth another
+        # try — instead of as a reply with no verdict in it. Returning
+        # bare prose here lost the exception entirely: the parser
+        # reported "malformed" and the operator was told nothing about
+        # what had gone wrong.
+        return merge_to_main.DispatchFailure(
+            note=(
+                f"{DISPATCH_FAILED_PREFIX}"
+                f"the dispatch to the Mahavishnu pool failed for agent "
+                f"{agent!r}: {_neutralise_verdict_blocks(repr(exc))}"
+            )
         )
 
     reply = _extract_reply_text(call_result)
@@ -938,10 +950,11 @@ async def dispatch_review_async(
     # misleading one, so it is reported as what it is.
     if _pool_envelope(reply) is None:
         detail = reply.strip() or "the dispatch returned no pool envelope"
-        return (
-            f"<verdict>decision: block note: "
-            f"{_dispatch_failure_prefix(detail)}"
-            f"{_neutralise_verdict_blocks(detail)}</verdict>"
+        return merge_to_main.DispatchFailure(
+            note=(
+                f"{_dispatch_failure_prefix(detail)}"
+                f"{_neutralise_verdict_blocks(detail)}"
+            )
         )
 
     failure = _pool_failure_message(reply)
@@ -971,9 +984,8 @@ async def dispatch_review_async(
         # failure -- a worker that died, a run that timed out -- is
         # transient and worth another try.
         prefix = _dispatch_failure_prefix(failure)
-        return (
-            f"<verdict>decision: block note: {prefix}"
-            f"{_neutralise_verdict_blocks(failure)}</verdict>"
+        return merge_to_main.DispatchFailure(
+            note=f"{prefix}{_neutralise_verdict_blocks(failure)}"
         )
 
     # Isolation was requested. Confirm it engaged rather than assuming
@@ -1021,7 +1033,7 @@ def dispatch_review(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
-) -> str:
+) -> str | merge_to_main.DispatchFailure:
     """Synchronous wrapper around :func:`dispatch_review_async`.
 
     The merge pipeline is synchronous end to end (the SessionEnd hook and
@@ -1045,11 +1057,13 @@ def dispatch_review(
         )
     except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
         logger.warning("review dispatch failed for agent %r: %r", agent, exc)
-        # Same contract as the async core: the note carries the
-        # dispatch-failure prefix, so the reason survives the parse
-        # instead of being replaced by "malformed".
-        return (
-            f"<verdict>decision: block note: {DISPATCH_FAILED_PREFIX}"
-            f"the dispatch to the Mahavishnu pool failed for agent "
-            f"{agent!r}: {_neutralise_verdict_blocks(repr(exc))}</verdict>"
+        # Same contract as the async core: the failure is returned as a
+        # DispatchFailure, so the reason survives the parse instead of
+        # being replaced by "malformed".
+        return merge_to_main.DispatchFailure(
+            note=(
+                f"{DISPATCH_FAILED_PREFIX}"
+                f"the dispatch to the Mahavishnu pool failed for agent "
+                f"{agent!r}: {_neutralise_verdict_blocks(repr(exc))}"
+            )
         )

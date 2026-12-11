@@ -1542,15 +1542,22 @@ raised — the message is in `error`. `error` also carries the reason a
 stage-2, stage-3 or stage-4 failure stopped the pipeline (a review
 that could not be completed, a stale execution index, a base that is
 not a branch, a conflict), because the exit code says which stage
-failed and nothing about why. Both review codes carry the
-per-reviewer verdicts and their notes: the console's copy is not
-reachable from this surface, and the finding is the point. Code 6
-means the ensemble review could not be completed — no reviewer was
-asked, or a reply could not be read — and it is distinct from code 1,
-which means the review completed and did not approve. A stage an earlier failure kept from
-running reports `"not_reached"`, the push reports `"skipped"` on every
-path, and the consolidation gate reports `"held_back"` when it held the
-push back (which still exits 0, because the squash landed).
+failed and nothing about why. Code 6 means the ensemble review could
+not be completed — no reviewer was asked, or a reply could not be read
+— AND the quorum was not reached. An unreachable reviewer alone does
+not stop a merge: two passes reach the quorum and the merge proceeds on
+them. A reply that could not be read DOES stop the merge: a reviewer
+that answered and whose answer is unknown might have objected. So does
+a reviewer that ran without the isolated checkout it was asked for:
+that review ran in the shared checkout and was thrown away, and two
+passes cannot buy a merge over it. Code 6 is distinct from code 1,
+which means the review completed and did not approve. A review-stage reason carries the per-reviewer
+verdicts and their notes wherever reviewers were dispatched, because
+the console's copy is not reachable from this surface. A stage an
+earlier failure kept from running reports `"not_reached"`, the push
+reports `"skipped"` on every path, and the consolidation gate reports
+`"held_back"` when it held the push back (which still exits 0, because
+the squash landed).
 
 **Auth:** requires `user_id` with `EXECUTE_MERGE_PIPELINE` permission.
 The identity is caller-supplied, so this permission documents the

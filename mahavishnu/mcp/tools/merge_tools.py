@@ -152,6 +152,14 @@ class MergeResultDict(TypedDict):
     worktree_root: str
     branch: str | None
     error: str | None
+    review_note: NotRequired[str | None]
+    """The note a merge that landed on a partial review carries.
+
+    A merge that reached its quorum with one reviewer never reached is
+    a two-reviewer merge. The note names the reviewer that was not
+    reached and carries the per-reviewer verdicts, so the surface
+    cannot present a partial review as a full three-reviewer approval.
+    """
     status: NotRequired[str]
     error_code: NotRequired[str]
 
@@ -352,6 +360,10 @@ async def run_merge_cycle(
         "worktree_root": str(root),
         "branch": branch,
         "error": reason,
+        # A merge that landed on a partial review says so here. It is
+        # not an error -- the merge succeeded on its quorum -- so it
+        # does not go in the `error` field.
+        "review_note": outcome.get("review_note"),
     }
 
 
@@ -431,13 +443,26 @@ def register_merge_tools(
             stage-3 or stage-4 failure stopped the pipeline (a review
             that could not be completed, a stale execution index, a base
             that is not a branch, a conflict): the exit code says which
-            stage failed and nothing about why. Both review codes carry
-            the per-reviewer verdicts and their notes, because the
-            console's copy is not reachable from here. Code 6 means the
-            ensemble review could not be completed — no reviewer was
-            asked, or a reply could not be read — and it is distinct
-            from code 1, which means the review completed and did not
-            approve the change.
+            stage failed and nothing about why. A review-stage reason
+            carries the per-reviewer verdicts and their notes wherever
+            reviewers were dispatched, because the console's copy is not
+            reachable from here. Code 6 means the ensemble review could
+            not be completed — no reviewer was asked, or a reply could
+            not be read — AND the quorum was not reached. An unreachable
+            reviewer alone does not stop a merge: two passes reach the
+            quorum and the merge proceeds on them. A reply that could
+            not be read DOES stop the merge: a reviewer that answered
+            and whose answer is unknown might have objected. So does a
+            reviewer that ran without the isolated checkout it was
+            asked for: that review ran in the shared checkout and was
+            thrown away, and two passes cannot buy a merge over it.
+            Code 6 is distinct from code 1, which means the review
+            completed and did not approve the change.
+
+            ``review_note`` carries the note of a merge that landed on
+            a partial review: the quorum was reached, but one reviewer
+            was never reached, and the note names which one and why.
+            It is not an error — the merge succeeded on its quorum.
 
             A stage an earlier failure kept from running reports
             ``"not_reached"``, the push reports ``"skipped"`` on every

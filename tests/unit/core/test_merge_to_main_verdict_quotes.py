@@ -7,13 +7,18 @@ analysis that quotes a line of code can carry a literal verdict block,
 and a parser that simply took the last one would take the quote as the
 verdict.
 
-That is not hypothetical. The source that builds the dispatcher's
-verdict hardcodes the decision word ``block``, so a reviewer that
-quotes that source back — which is what a reviewer does when it
-verifies a claim about that source — hands the parser a block that
-nobody wrote, with an uninterpolated template fragment as its note.
-Three rounds of a real plan's review reported exactly that:
+That is not hypothetical. The source that used to build the
+dispatcher's verdict hardcoded the decision word ``block``, so a
+reviewer that quoted that source back — which is what a reviewer does
+when it verifies a claim about that source — handed the parser a block
+that nobody wrote, with an uninterpolated template fragment as its
+note. Three rounds of a real plan's review reported exactly that:
 ``block - {failure}`` and ``block - {DISPATCH_FAILED_PREFIX}{detail}``.
+
+The dispatcher no longer builds a verdict block at all: its failures
+travel as a ``DispatchFailure`` value, so there is no source for a
+reviewer to quote. The rules below still hold for a reviewer's own
+prose, which is where a quoted block can still appear.
 
 The prompt is the other source: it spells the decision word as the
 alternatives joined by ``|``, because the reviewer has to be shown the
@@ -42,8 +47,10 @@ from mahavishnu.core.merge_review_dispatcher import (
 )
 from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
+    DispatchFailure,
     _is_retryable,
     parse_verdict,
+    sanitize_note,
 )
 
 #: The dispatcher's own template, copied out of
@@ -80,7 +87,7 @@ def test_a_quoted_template_alone_is_not_a_verdict() -> None:
     """A reply that is only a quote is malformed, not a block."""
     verdict = parse_verdict(f"Here is the template:\n{TEMPLATE_QUOTE}\n")
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert verdict["note"].startswith("malformed:")
     assert "only quoted verdict templates" in verdict["note"]
 
@@ -89,7 +96,7 @@ def test_the_second_template_is_also_recognised() -> None:
     """The other template in the same function is a quote too."""
     verdict = parse_verdict(f"the code says:\n{TEMPLATE_QUOTE_2}\n")
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "only quoted verdict templates" in verdict["note"]
 
 
@@ -97,7 +104,7 @@ def test_the_contracts_own_quote_is_not_a_verdict() -> None:
     """Quoting the prompt's contract is a quote, not an unknown decision."""
     verdict = parse_verdict(f"I was told to reply like this:\n{CONTRACT_QUOTE}\n")
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert verdict["note"].startswith("malformed:")
     assert "unknown decision" not in verdict["note"]
 
@@ -137,7 +144,7 @@ def test_an_unknown_decision_is_still_fail_loud() -> None:
         "<verdict>decision: looks_fine note: everything reads well</verdict>"
     )
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "unknown decision" in verdict["note"]
 
 
@@ -168,36 +175,31 @@ def test_the_note_is_still_capped() -> None:
     assert verdict["note"].endswith("...")
 
 
-def test_the_dispatchers_own_failure_is_read_as_an_error_with_its_reason() -> None:
-    """The dispatcher's failure report is a block that names the failure.
+def test_the_dispatchers_own_failure_carries_its_reason() -> None:
+    """The dispatcher's failure report names the failure, and says so.
 
-    The pool-failure branch synthesises a verdict of its own, and its
+    The pool-failure branch synthesises a failure of its own, and its
     note is the pool's error text verbatim -- which can be a template
-    fragment. A parser that skipped placeholder-shaped notes as quotes
-    would skip this genuine failure report and lose the reason with it.
-    The prefix is what tells them apart: the note says the DISPATCH
-    failed, so the operator sees a failure and not a reviewer's opinion.
+    fragment. The failure travels as a VALUE rather than as a verdict
+    block, so a parser that skipped placeholder-shaped notes as quotes
+    cannot lose the reason with it: there is no block to skip.
+
+    The prefix keeps the note recognisable, and keeps it retryable: a
+    dispatch that failed says nothing about the code. The dispatcher
+    side of this contract is covered in
+    ``tests/unit/test_merge_review_dispatcher.py``.
     """
-    reply = (
-        f"<verdict>decision: block note: {DISPATCH_FAILED_PREFIX}"
-        "the worker died</verdict>"
-    )
+    failure = DispatchFailure(note=f"{DISPATCH_FAILED_PREFIX}the worker died")
 
-    verdict = parse_verdict(reply)
+    note = sanitize_note(failure.note)
 
-    assert verdict["decision"] == "error"
-    # The reason survives, and the prefix keeps it retryable: a
-    # dispatch that failed says nothing about the code.
-    assert "the worker died" in verdict["note"]
-    assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
+    # The reason survives, and the prefix keeps it retryable.
+    assert "the worker died" in note
+    assert note.startswith(DISPATCH_FAILED_PREFIX)
 
 
-def test_the_isolation_template_carries_the_prefix_too() -> None:
-    """Every synthesised failure verdict carries the prefix.
-
-    The isolation-failure template's note is prose, so a reviewer who
-    quoted it would have it read as their own verdict. With the prefix
-    on it, a quote is recognisable as a quote.
+def test_the_isolation_failure_carries_the_prefix_too() -> None:
+    """The isolation failure's note carries the permanent prefix.
 
     It carries the **permanent** sibling of the prefix: this pool
     cannot honour the isolation the review asked for, so a second
@@ -205,54 +207,54 @@ def test_the_isolation_template_carries_the_prefix_too() -> None:
     fail-closed and not retried before the prefix existed, and it
     stays that way.
     """
-    template = _isolation_failure("python-pro")
+    failure = _isolation_failure("python-pro")
 
-    assert template.startswith(
-        f"<verdict>decision: block note: {DISPATCH_FAILED_PERMANENT_PREFIX}"
-    )
+    assert isinstance(failure, DispatchFailure)
+    assert failure.note.startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
 
 
-def test_a_reviewer_who_quotes_the_isolation_template_is_refused() -> None:
-    """Quoting the isolation template cannot become the verdict.
+def test_a_reviewer_who_quotes_the_isolation_failure_is_refused() -> None:
+    """Quoting the isolation failure cannot become the verdict.
 
-    The template's note is prose, so nothing in the block says it is a
-    quotation -- which is exactly why the parser does not try to tell.
-    The reply carries two blocks that could each be the reviewer's own,
-    so it is refused and the reviewer is asked again.
+    The failure's note is prose, so nothing in a block quoting it says
+    it is a quotation -- which is exactly why the parser does not try
+    to tell. The reply carries two blocks that could each be the
+    reviewer's own, so it is refused and the reviewer is asked again.
     """
     reply = (
         "The isolation check looks right.\n"
         "<verdict>decision: pass note: nothing to change</verdict>\n"
-        f"{_isolation_failure('python-pro')}\n"
+        "<verdict>decision: block note: worktree isolation was requested "
+        "for 'python-pro' but the dispatch ran without an isolated "
+        "checkout</verdict>\n"
     )
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
 
-def test_a_permanent_failure_is_read_as_an_error_with_its_reason() -> None:
+def test_a_permanent_failure_keeps_its_reason() -> None:
     """A permanent dispatch failure says so, and keeps its reason.
 
     The permanent prefix is the same contract as the transient one: the
-    note says the DISPATCH failed, so the block is a failure report
-    rather than a reviewer's opinion. The reason survives, because that
-    is the whole point of synthesising the failure here rather than
-    letting the parser report a bare "malformed".
+    note says the DISPATCH failed, so the failure is the pipeline's own
+    report rather than a reviewer's opinion. The reason survives,
+    because that is the whole point of synthesising the failure here
+    rather than letting the parser report a bare "malformed".
     """
-    reply = (
-        "<verdict>decision: block note: "
-        f"{DISPATCH_FAILED_PERMANENT_PREFIX}the pool refused the task shape"
-        "</verdict>"
+    failure = DispatchFailure(
+        note=(
+            f"{DISPATCH_FAILED_PERMANENT_PREFIX}the pool refused the task shape"
+        )
     )
 
-    verdict = parse_verdict(reply)
+    note = sanitize_note(failure.note)
 
-    assert verdict["decision"] == "error"
-    assert verdict["note"].startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
-    assert "the pool refused the task shape" in verdict["note"]
+    assert note.startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
+    assert "the pool refused the task shape" in note
 
 
 def test_a_transient_failure_is_retried_and_a_permanent_one_is_not() -> None:
@@ -283,7 +285,7 @@ def test_two_candidate_verdicts_are_ambiguous() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "more than one verdict block" in verdict["note"]
     # Fail-loud, and worth one more attempt: the reviewer can answer
     # unambiguously next time.
@@ -307,7 +309,7 @@ def test_a_quoted_block_with_a_prose_note_does_not_win() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
@@ -336,7 +338,7 @@ def test_a_standalone_quote_does_not_win_over_an_embedded_verdict() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "more than one verdict block" in verdict["note"]
     assert "nothing to change" not in verdict["note"]
 
@@ -384,6 +386,6 @@ def test_a_block_inside_a_quoted_literal_is_refused_not_read() -> None:
 
     verdict = parse_verdict(reply)
 
-    assert verdict["decision"] == "error"
+    assert verdict["decision"] == "unreadable"
     assert "more than one verdict block" in verdict["note"]
     assert "the capture still cuts the reply" not in verdict["note"]

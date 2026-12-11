@@ -39,9 +39,25 @@ from mahavishnu.core.merge_review_dispatcher import (
 )
 from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
+    DispatchFailure,
     _is_retryable,
     parse_verdict,
+    sanitize_note,
 )
+
+
+def _failure_note(reply: str | DispatchFailure) -> str:
+    """The note of a dispatch failure, however the dispatcher returned it.
+
+    The dispatcher returns its own failure reports as a
+    ``DispatchFailure`` value rather than as text, so the caller can
+    tell the pipeline's failure from a reviewer's answer without
+    looking for a prefix in the reply.
+    """
+    assert isinstance(reply, DispatchFailure), (
+        "the dispatcher returned a reply, not a failure report"
+    )
+    return sanitize_note(reply.note)
 
 #: The tail of Claude Code's stream-json result line, as the pool
 #: captures it: the head is a cut window, and the ``"result"`` field
@@ -423,10 +439,9 @@ class TestTheDispatchReportsWhyItFailed:
             "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
             _fake_call(envelope),
         )
-        reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
-        assert verdict["decision"] == "error"
-        assert "completion marker" in verdict["note"]
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
+        assert "completion marker" in note
 
     @pytest.mark.asyncio
     async def test_a_finished_review_still_yields_its_verdict(
@@ -472,14 +487,13 @@ class TestTheDispatchFailureKeepsItsReason:
             _raise,
         )
 
-        reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
 
-        assert verdict["decision"] == "error"
-        assert "connection refused" in verdict["note"]
-        assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
+        assert "connection refused" in note
+        assert note.startswith(DISPATCH_FAILED_PREFIX)
         # A server that could not be reached is worth one more try.
-        assert _is_retryable(verdict["note"]) is True
+        assert _is_retryable(note) is True
 
     @pytest.mark.asyncio
     async def test_a_refused_task_shape_is_not_retried(
@@ -498,15 +512,14 @@ class TestTheDispatchFailureKeepsItsReason:
             _fake_call(envelope),
         )
 
-        reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
 
-        assert verdict["decision"] == "error"
-        assert POOL_TASK_SHAPE_ERROR in verdict["note"]
-        assert verdict["note"].startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
+        assert POOL_TASK_SHAPE_ERROR in note
+        assert note.startswith(DISPATCH_FAILED_PERMANENT_PREFIX)
         # The pool refused the prompt's shape. A second dispatch would
         # be refused the same way, so it is not worth the review cycle.
-        assert _is_retryable(verdict["note"]) is False
+        assert _is_retryable(note) is False
 
     @pytest.mark.asyncio
     async def test_a_worker_that_died_is_retried(
@@ -525,13 +538,12 @@ class TestTheDispatchFailureKeepsItsReason:
             _fake_call(envelope),
         )
 
-        reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
 
-        assert verdict["decision"] == "error"
-        assert "the worker died" in verdict["note"]
-        assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
-        assert _is_retryable(verdict["note"]) is True
+        assert "the worker died" in note
+        assert note.startswith(DISPATCH_FAILED_PREFIX)
+        assert _is_retryable(note) is True
 
     @pytest.mark.asyncio
     async def test_a_pool_error_carrying_a_verdict_block_keeps_the_reason(
@@ -558,13 +570,12 @@ class TestTheDispatchFailureKeepsItsReason:
             _fake_call(envelope),
         )
 
-        reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
 
-        assert verdict["decision"] == "error"
-        assert "nothing to change" in verdict["note"]
-        assert "<verdict>" not in verdict["note"]
-        assert "[verdict]" in verdict["note"]
+        assert "nothing to change" in note
+        assert "<verdict>" not in note
+        assert "[verdict]" in note
 
 
 class TestTheReviewBudget:
@@ -804,7 +815,7 @@ class TestTheReviewPrompt:
 
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "error"
+        assert verdict["decision"] == "unreadable"
         assert "more than one verdict block" in verdict["note"]
         assert "the capture still cuts the reply" not in verdict["note"]
 
@@ -840,7 +851,7 @@ class TestTheReviewPrompt:
 
         verdict = parse_verdict(reply)
 
-        assert verdict["decision"] == "error"
+        assert verdict["decision"] == "unreadable"
         assert "unknown decision" in verdict["note"]
 
     def test_the_prompt_bounds_the_reply_to_the_capture_window(self) -> None:

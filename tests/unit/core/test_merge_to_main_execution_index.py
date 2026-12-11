@@ -446,7 +446,7 @@ def test_the_pipeline_carries_the_index_failure_reason(
     tree.mkdir()
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main._run_review_stage",
-        lambda *args, **kwargs: (None, None),
+        lambda *args, **kwargs: (None, None, None),
     )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.check_execution_index_current",

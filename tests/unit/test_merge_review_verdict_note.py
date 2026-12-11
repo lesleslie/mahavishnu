@@ -132,12 +132,12 @@ class TestANoteCannotFloodTheLog:
 class TestTheFailLoudPathIsNotDamaged:
     def test_a_missing_verdict_still_stops_the_merge(self) -> None:
         verdict = parse_verdict("no verdict here")
-        assert verdict["decision"] == "error"
+        assert verdict["decision"] == "unreadable"
         assert verdict["note"].startswith("malformed:")
 
     def test_an_unknown_decision_still_stops_the_merge(self) -> None:
         verdict = parse_verdict("<verdict>decision: maybe</verdict>")
-        assert verdict["decision"] == "error"
+        assert verdict["decision"] == "unreadable"
         assert verdict["note"].startswith("malformed:")
 
     def test_a_note_less_verdict_still_parses(self) -> None:

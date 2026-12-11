@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import fcntl
 from functools import partial
@@ -41,8 +42,7 @@ VALID_DECISIONS: frozenset[str] = frozenset({"pass", "needs_adjustment", "block"
 #:
 #: It is not a word a reviewer can write: ``VALID_DECISIONS`` is the
 #: reviewer's vocabulary and this is not part of it. It is what the
-#: pipeline records for itself -- a dispatch the pool refused, a reply
-#: it could not read, a decision word it does not know.
+#: pipeline records for itself -- a dispatch the pool refused.
 #:
 #: It exists because those cases used to be recorded as ``block``, and
 #: ``block`` means "a reviewer objected to this change". A saturated
@@ -51,7 +51,85 @@ VALID_DECISIONS: frozenset[str] = frozenset({"pass", "needs_adjustment", "block"
 #: claims about the code, and the pipeline now keeps them apart: an
 #: ``error`` says the review never arrived, and the remedy is to run
 #: it again.
+#:
+#: The provenance is not read out of the reply's text: the dispatcher
+#: returns a :class:`DispatchFailure` instead of a verdict block, so
+#: only the pipeline's own failure reports can be read as an ``error``.
+#: A reviewer whose note happened to quote the dispatch-failure prefix
+#: used to have its own verdict demoted into one, and a demotion that
+#: turns an objection into a non-veto is a gate that opens by itself.
 DECISION_ERROR: str = "error"
+
+#: The verdict the pipeline records when **a reviewer's answer could not
+#: be read** -- no verdict block, a decision word the pipeline does not
+#: know, or a reply carrying more than one candidate.
+#:
+#: It is not a word a reviewer can write: ``VALID_DECISIONS`` is the
+#: reviewer's vocabulary and this is not part of it.
+#:
+#: It is NOT the same as ``DECISION_ERROR``, and the difference is the
+#: whole point of the two. An ``error`` says nobody was asked: the
+#: dispatch failed, so there is no opinion about the code at all, and
+#: the quorum rule decides the merge. An ``unreadable`` says a
+#: reviewer DID answer and the pipeline cannot tell what it said --
+#: which might have been an objection. A quorum cannot be reached on
+#: the strength of the reviews that could be read while a third one is
+#: unknown, so this one vetoes.
+DECISION_UNREADABLE: str = "unreadable"
+
+#: The verdict the pipeline records when **a reviewer ran somewhere it
+#: was not allowed to run**.
+#:
+#: It is not a word a reviewer can write: ``VALID_DECISIONS`` is the
+#: reviewer's vocabulary and this is not part of it.
+#:
+#: The stage-2 review asks each reviewer for an isolated worktree, and
+#: the pool's reply is checked for it rather than assumed. When the
+#: pool comes back without the worktree it was asked for, the reviewer
+#: ran in the repository's MAIN checkout -- shared with every other
+#: session -- and its verdict is discarded. That is not "nobody was
+#: asked" (an ``error``) and not "the answer cannot be read" (an
+#: ``unreadable``): the review DID run, where the isolation exists
+#: precisely to stop it running. The pipeline refuses the verdict AND
+#: the merge, because a review that ran unsandboxed is not a review
+#: the gate may count.
+#:
+#: It vetoes, and it vetoes before the quorum rule: two passes cannot
+#: buy a merge on the strength of a third review that was never
+#: allowed to happen.
+DECISION_UNSAFE: str = "unsafe"
+
+
+@dataclass(frozen=True)
+class DispatchFailure:
+    """The dispatcher's own failure report, carried out of band.
+
+    The text a reviewer writes and the text this pipeline writes about
+    its own failure used to travel through the same channel, and the
+    parser told them apart by looking for a prefix in the note -- a
+    string that also appears in the source the reviewer is reading. A
+    reply that quoted the prefix therefore had its own verdict demoted
+    to the ``error`` decision, and once the ``error`` decision stopped
+    vetoing a quorum, a quoted prefix was enough to open the gate.
+
+    Carrying the failure as a value instead of as text makes the
+    distinction a fact rather than a guess: only the dispatcher can
+    produce one, so only the pipeline's own reports can be read as
+    "the review did not happen".
+
+    The note is the same text the dispatcher used to wrap in a verdict
+    block, so the operator still reads what actually happened, and
+    :func:`_is_retryable` still recognises the failure by its prefix.
+
+    ``veto`` marks the failure that must not be counted toward the
+    quorum: the isolation breach, where a reviewer ran in the shared
+    checkout and its verdict was thrown away. Every other failure is
+    "nobody was asked", which the quorum rule decides.
+    """
+
+    note: str
+    veto: bool = False
+
 
 # Parses `<verdict>decision: <word> note: <text></verdict>`. The note group
 # is optional; surrounding whitespace and case are tolerated so a slightly
@@ -214,12 +292,15 @@ EXIT_CRACKERJACK_FAILURE = 2
 EXIT_REBASE_CONFLICT = 3
 EXIT_PUSH_DIVERGENCE = 4
 EXIT_CLEANUP_FAILURE = 5
-#: The ensemble review could not be completed -- a reviewer was never
-#: reached, or its reply could not be read. Distinct from
-#: ``EXIT_REVIEW_FAILURE``, which means the review completed and the
-#: change was not approved. Both carry a reason with the per-reviewer
-#: verdicts; this one says only that the ensemble is incomplete, and
-#: the remedy is to run the review again.
+#: The ensemble review could not be completed -- no reviewer was asked,
+#: or a reply could not be read -- AND the quorum was not reached. An
+#: unreachable reviewer does not stop a merge on its own: two passes
+#: reach the quorum, and the merge proceeds on them. This code is for
+#: the case where the ensemble could not produce a quorum. Distinct
+#: from ``EXIT_REVIEW_FAILURE``, which means the review completed and
+#: the change was not approved. Both carry a reason with the
+#: per-reviewer verdicts; this one says only that the ensemble is
+#: incomplete, and the remedy is to run the review again.
 EXIT_REVIEW_UNAVAILABLE = 6
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
@@ -582,16 +663,18 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     reviewer's own answer and let the review pass on the strength of a
     line of code.
 
-    A note carrying ``DISPATCH_FAILED_PREFIX`` is the DISPATCHER's
-    failure report rather than a reviewer's answer, so it is read as
-    the error it is -- the review did not happen. The dispatcher
-    synthesises its failure reports as ``decision: block`` because the
-    block is the fail-loud spelling it had; the prefix is what tells
-    the two apart, and the parser demotes it. The prefix also makes
-    the difference visible to the operator and to
-    :func:`_is_retryable`, which retries it: a dispatch that failed
-    says nothing about the code. A dispatch that failed
-    *permanently* carries the sibling prefix and is not retried.
+    A reply that cannot be read is recorded as
+    :data:`DECISION_UNREADABLE`, not as :data:`DECISION_ERROR`: the
+    review DID happen, and the pipeline cannot tell whether that
+    reviewer objected. The dispatcher's own failure reports no longer
+    travel as text at all -- they arrive as a
+    :class:`DispatchFailure` -- so a reviewer's verdict is never
+    demoted by the shape of its own note. The prefix
+    ``DISPATCH_FAILED_PREFIX`` survives on the failure's note, where
+    :func:`_is_retryable` reads it: a dispatch that failed says
+    nothing about the code, and is worth another try. A dispatch that
+    failed *permanently* carries the sibling prefix and is not
+    retried.
     """
     matches = list(VERDICT_RE.finditer(agent_text))
     # req: REQ-MERGEREV-006
@@ -612,14 +695,14 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     if not blocks:
         if matches:
             return {
-                "decision": DECISION_ERROR,
+                "decision": DECISION_UNREADABLE,
                 "note": (
                     "malformed: the reply carried only quoted verdict templates, "
                     "no verdict of the reviewer's own"
                 ),
             }
         return {
-            "decision": DECISION_ERROR,
+            "decision": DECISION_UNREADABLE,
             "note": "malformed: <verdict> block not found in agent response",
         }
     last_decision, _last_note, last_known = blocks[-1]
@@ -634,7 +717,7 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
         # poison it: a reviewer whose last block is fine has answered,
         # whatever it quoted earlier.
         return {
-            "decision": DECISION_ERROR,
+            "decision": DECISION_UNREADABLE,
             "note": f"malformed: unknown decision {last_decision!r}",
         }
     reviewer_verdicts: list[tuple[str, str]] = [
@@ -657,21 +740,19 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
         # cannot separate the two, so the reply is refused and the
         # reviewer is asked again.
         return {
-            "decision": DECISION_ERROR,
+            "decision": DECISION_UNREADABLE,
             "note": (
                 "malformed: the reply carried more than one verdict block, "
                 "so the reviewer's own cannot be identified"
             ),
         }
     decision_raw, note_raw = reviewer_verdicts[0]
-    note = sanitize_note(note_raw)
-    if note.startswith((DISPATCH_FAILED_PREFIX, DISPATCH_FAILED_PERMANENT_PREFIX)):
-        # The dispatcher synthesises this block when the pool refuses the
-        # task. It says the dispatch failed, not that a reviewer
-        # objected -- so the review did not happen, and it is recorded
-        # as the error rather than as the block it is spelled as.
-        return {"decision": DECISION_ERROR, "note": note}
-    return {"decision": decision_raw, "note": note}
+    # A reviewer's own verdict is never demoted by the shape of its
+    # note. The dispatcher's failure reports arrive as a
+    # ``DispatchFailure`` value, so the pipeline's own failures are
+    # told apart by provenance rather than by a prefix a reply could
+    # quote.
+    return {"decision": decision_raw, "note": sanitize_note(note_raw)}
 
 
 # In-repo generalist pool per spec §4.4 (verified 2026-10-03). The random
@@ -745,7 +826,7 @@ def run_review(
     domain_specialist: str,
     generalist_pool: list[str],
     prompt: str,
-    dispatcher: Callable[[str, str], str],
+    dispatcher: Callable[[str, str], str | DispatchFailure],
     *,
     attempts: int = REVIEW_RETRY_ATTEMPTS,
     deadline: float | None = None,
@@ -821,7 +902,26 @@ def run_review(
                 }
                 break
             response = dispatcher(agent, attempt_prompt)
-            verdict = parse_verdict(response)
+            if isinstance(response, DispatchFailure):
+                # The dispatcher's own failure report. It arrives as a
+                # value rather than as text, so it cannot be confused
+                # with a reviewer's answer -- and a reviewer's answer is
+                # never demoted by the shape of its own note.
+                #
+                # A vetoing failure is the isolation breach, where the
+                # reviewer ran in the shared checkout: that is not
+                # "nobody was asked", and the quorum must not be
+                # reached over it.
+                if response.veto:
+                    decision = DECISION_UNSAFE
+                else:
+                    decision = DECISION_ERROR
+                verdict = {
+                    "decision": decision,
+                    "note": sanitize_note(response.note),
+                }
+            else:
+                verdict = parse_verdict(response)
             if not _is_retryable(verdict["note"]):
                 break
             if attempt < attempts:
@@ -920,24 +1020,44 @@ def _format_verdicts(verdicts: list[dict[str, str]]) -> str:
 def aggregate_verdicts(verdicts: list[dict[str, str]]) -> str:
     """Apply the spec §4.4 verdict rule order (priority high to low).
 
-    Returns one of: "proceed", "iterate", "block", "error".
+    Returns one of: "proceed", "iterate", "block", "error",
+    "unreadable", "unsafe".
     """
     decisions = [v["decision"] for v in verdicts]
     # Rule 1: any block → block (highest priority)
     if "block" in decisions:
         return "block"
-    # Rule 2: an error → error. The ensemble did not complete, so the
-    # merge does not proceed -- but the reason is that a reviewer was
-    # never reached, not that the change was rejected. The two are
-    # different claims about the code, and the pipeline's exit code
-    # tells them apart.
-    if DECISION_ERROR in decisions:
-        return DECISION_ERROR
-    # Rule 3: ≥2 pass → proceed
+    # Rule 2: any unsafe → unsafe. A reviewer ran where it was not
+    # allowed to run -- in the shared checkout -- and its verdict was
+    # thrown away. Two passes cannot buy a merge on the strength of a
+    # third review that was never allowed to happen. It is checked
+    # before the unreadable rule because the operator has to hear about
+    # the breach first.
+    if DECISION_UNSAFE in decisions:
+        return DECISION_UNSAFE
+    # Rule 3: any unreadable → unreadable. A reviewer DID answer and
+    # the pipeline cannot tell what it said, so the quorum cannot be
+    # reached on the strength of the reviews that could be read. This
+    # is where an unreadable reply differs from a dispatch failure:
+    # nobody was asked, versus a reviewer whose answer is unknown.
+    if DECISION_UNREADABLE in decisions:
+        return DECISION_UNREADABLE
+    # Rule 4: ≥2 pass → proceed. The quorum is two passes, and an
+    # `error` is not a veto: it records that a reviewer was never
+    # reached, which is the absence of a third voice rather than a
+    # claim about the change. A quorum reached with one reviewer
+    # unreachable is still a quorum.
     pass_count = decisions.count("pass")
     if pass_count >= 2:
         return "proceed"
-    # Rule 4: otherwise → iterate
+    # Rule 5: an error → error. WITHOUT a quorum, the ensemble did not
+    # complete, so the merge does not proceed -- but the reason is that
+    # a reviewer was never reached, not that the change was rejected.
+    # The two are different claims about the code, and the pipeline's
+    # exit code tells them apart.
+    if DECISION_ERROR in decisions:
+        return DECISION_ERROR
+    # Rule 6: otherwise → iterate
     return "iterate"
 
 
@@ -3047,6 +3167,7 @@ def _write_merge_log(
     cleanup_performed: bool,
     outcome: str,
     cleanup_error: str | None = None,
+    review_note: str | None = None,
 ) -> None:
     """Write the dev-log entry for a merge that ran to a terminal outcome.
 
@@ -3095,6 +3216,9 @@ def _write_merge_log(
     if cleanup_error:
         metadata["cleanup_error"] = cleanup_error
         body += f"Cleanup error: {cleanup_error}\n"
+    if review_note:
+        metadata["review_note"] = review_note
+        body += f"Review note: {review_note}\n"
     write_entry(metadata, body, mirror_to_session_buddy=True)
 
 
@@ -3148,7 +3272,7 @@ def _default_dispatcher(
     *,
     worktree: dict[str, Any] | None = None,
     deadline: float | None = None,
-) -> str:
+) -> str | DispatchFailure:
     """Default stage-2 dispatcher.
 
     Routes the prompt to ``agent`` via the Mahavishnu pool — the
@@ -3413,7 +3537,7 @@ def _run_review_stage(
     branch: str,
     base: str,
     review_mode: str,
-) -> tuple[int | None, str | None]:
+) -> tuple[int | None, str | None, str | None]:
     """Stage 2 — ensemble review (REQ-004).
 
     Returns the exit code when the stage failed, or ``None`` when the
@@ -3426,7 +3550,7 @@ def _run_review_stage(
     contract).
     """
     if review_mode == "none":
-        return None, None
+        return None, None, None
 
     from .merge_review_dispatcher import build_review_prompt, ensure_review_pool
 
@@ -3458,6 +3582,7 @@ def _run_review_stage(
                 "the main checkout of the repository under review could not "
                 "be located, so the review was not dispatched"
             ),
+            None,
         )
 
     prompt = build_review_prompt(branch, base, worktree_root, repo_root)
@@ -3504,6 +3629,7 @@ def _run_review_stage(
                 "no pool could be provisioned that can isolate the review, "
                 "so no reviewer was dispatched"
             ),
+            None,
         )
     # The stage's wall clock is bounded, so the wider attempt budget
     # cannot turn a hung dispatch into a multi-hour merge.
@@ -3532,21 +3658,61 @@ def _run_review_stage(
     # python-pro: error" tells the reader the opposite of the truth
     # when none of them answered.
     summary = _summarise_verdicts(verdicts)
-    if verdict == DECISION_ERROR:
+    if verdict == DECISION_UNSAFE:
+        # A reviewer ran where it was not allowed to run. The merge
+        # stops, and the reason says so: this is not a rejection, and
+        # it is not a reviewer that was never reached -- it is a review
+        # that ran unsandboxed in the shared checkout and was thrown
+        # away. The remedy is to fix the pool's isolation, not to run
+        # the review again.
         reason = (
-            "the ensemble review did not complete. The per-reviewer "
-            f"verdicts were: {summary}. Run the review again."
+            "the ensemble review could not be completed safely: a reviewer "
+            f"ran without the isolated checkout it was asked for. The "
+            f"per-reviewer verdicts were: {summary}."
         )
         print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_UNAVAILABLE, reason
+        return EXIT_REVIEW_UNAVAILABLE, reason, None
+    if verdict == DECISION_UNREADABLE:
+        reason = (
+            "the ensemble review did not complete: a reviewer's reply could "
+            f"not be read. The per-reviewer verdicts were: {summary}. "
+            "Run the review again."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_UNAVAILABLE, reason, None
+    if verdict == DECISION_ERROR:
+        reason = (
+            "the ensemble review did not complete: one or more reviewers "
+            f"were never reached. The per-reviewer verdicts were: {summary}. "
+            "Run the review again."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_UNAVAILABLE, reason, None
     if verdict in {"iterate", "block"}:
         reason = (
             "the ensemble review did not approve the change. The "
             f"per-reviewer verdicts were: {summary}."
         )
         print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_FAILURE, reason
-    return None, None
+        return EXIT_REVIEW_FAILURE, reason, None
+    if any(entry.get("decision") == DECISION_ERROR for entry in verdicts):
+        # The quorum was reached, so the merge proceeds -- but one
+        # reviewer was never reached, and the merge that is about to
+        # land is a two-reviewer review. The note says so, and it
+        # carries the per-reviewer verdicts and their notes, so the
+        # operator can see WHICH reviewer was not reached and WHY.
+        #
+        # It travels out of the stage rather than only to stderr: the
+        # MCP surface cannot read stderr, and a merge that landed on a
+        # partial review must not read, in the operator's record, as a
+        # full three-reviewer approval.
+        note = (
+            "the ensemble review reached its quorum, but one reviewer was "
+            f"not reached. The per-reviewer verdicts were: {summary}"
+        )
+        print(f"[merge_to_main] {note}", file=sys.stderr)
+        return None, None, note
+    return None, None, None
 
 
 def _run_crackerjack_stage(
@@ -3773,6 +3939,14 @@ class PipelineOutcome(TypedDict):
     push_result: str
     cleanup_performed: bool
     reason: str | None
+    review_note: str | None
+    """The note a merge that landed on a partial review carries.
+
+    A merge that reached its quorum with one reviewer never reached is
+    a two-reviewer merge, and the operator's record must not read it as
+    a full three-reviewer approval. The note names the reviewer that
+    was not reached and carries the per-reviewer verdicts.
+    """
     """Why the pipeline stopped, when it stopped with a failure.
 
     The exit code says *which* stage failed; it cannot say why. A
@@ -3799,6 +3973,7 @@ def _pipeline_outcome(
     push_result: str = "not_reached",
     cleanup_performed: bool = False,
     reason: str | None = None,
+    review_note: str | None = None,
 ) -> PipelineOutcome:
     """Build a :class:`PipelineOutcome` for one pipeline exit."""
     return {
@@ -3807,6 +3982,7 @@ def _pipeline_outcome(
         "push_result": push_result,
         "cleanup_performed": cleanup_performed,
         "reason": reason,
+        "review_note": review_note,
     }
 
 
@@ -3836,8 +4012,10 @@ def run_pipeline_detailed(
     - ``EXIT_REBASE_CONFLICT = 3`` — stage 4 rebase / squash failed.
     - ``EXIT_PUSH_DIVERGENCE = 4`` — ``git push origin main`` non-FF.
     - ``EXIT_CLEANUP_FAILURE = 5`` — ``prune-merged`` refused.
-    - ``EXIT_REVIEW_UNAVAILABLE = 6`` — the ensemble review could not be
-      completed; no reviewer was asked, or a reply could not be read.
+    - ``EXIT_REVIEW_UNAVAILABLE = 6`` — the ensemble review could not
+      be completed (no reviewer was asked, or a reply could not be
+      read) and the quorum was not reached. An unreachable reviewer
+      alone does not stop a merge: two passes reach the quorum.
 
     ``review_mode`` selects the stage-2 behavior:
 
@@ -3864,7 +4042,7 @@ def run_pipeline_detailed(
     branch = _resolve_branch(worktree_root, branch)
 
     # Stage 2 — ensemble review (REQ-004).
-    review_rc, review_reason = _run_review_stage(
+    review_rc, review_reason, review_note = _run_review_stage(
         worktree_root, branch, base, review_mode
     )
     if review_rc is not None:
@@ -3938,11 +4116,13 @@ def run_pipeline_detailed(
         push_result=push_result,
         cleanup_performed=cleanup_performed,
         outcome="merged",
+        review_note=review_note,
     )
     return _pipeline_outcome(
         EXIT_OK,
         push_result=push_result,
         cleanup_performed=cleanup_performed,
+        review_note=review_note,
     )
 
 

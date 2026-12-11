@@ -59,6 +59,7 @@ def _outcome(
     push_result: str = "skipped",
     cleanup_performed: bool = True,
     reason: str | None = None,
+    review_note: str | None = None,
 ) -> dict[str, Any]:
     """Build the pipeline outcome the tool consumes."""
     return {
@@ -67,6 +68,7 @@ def _outcome(
         "push_result": push_result,
         "cleanup_performed": cleanup_performed,
         "reason": reason,
+        "review_note": review_note,
     }
 
 
@@ -208,6 +210,42 @@ async def test_merge_to_main_reports_why_the_quality_gate_stopped(
     assert result["exit_code"] == EXIT_CRACKERJACK_FAILURE
     assert "is stale" in (result["error"] or "")
     assert "regenerate_execution_index.py" in (result["error"] or "")
+
+
+@pytest.mark.asyncio
+async def test_a_partial_review_reaches_the_caller_as_a_note(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A merge that landed on two reviewers says so, and not as an error.
+
+    The quorum was reached, so the merge succeeded -- there is no
+    error. But one reviewer was never reached, and the caller must not
+    read a two-reviewer merge as a full three-reviewer approval, so
+    the note travels on its own key.
+    """
+    _spy_pipeline(
+        monkeypatch,
+        _outcome(
+            EXIT_OK,
+            review_note=(
+                "the ensemble review reached its quorum, but one reviewer "
+                "was not reached. The per-reviewer verdicts were: "
+                "python-pro: pass (ok); performance-review-specialist: "
+                "error (the dispatch failed)"
+            ),
+        ),
+    )
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    assert result["exit_code"] == EXIT_OK
+    # It is not an error: the merge succeeded on its quorum.
+    assert result["error"] is None
+    note = result.get("review_note")
+    assert note is not None
+    assert "reached its quorum" in note
+    assert "performance-review-specialist: error" in note
 
 
 @pytest.mark.asyncio

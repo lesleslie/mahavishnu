@@ -35,12 +35,14 @@ from mahavishnu.core.merge_to_main import (
     EXIT_OK,
     MAX_RETRY_WAIT_SECONDS,
     REVIEW_RETRY_ATTEMPTS,
+    DispatchFailure,
     _default_dispatcher,
     _format_verdicts,
     _write_merge_log,
     parse_verdict,
     run_pipeline,
     run_review,
+    sanitize_note,
 )
 
 if TYPE_CHECKING:
@@ -185,17 +187,18 @@ class TestARefusedReviewWaitsForThePoolsWindow:
     def _dispatcher(calls: list[str], advice: str):
         counts: dict[str, int] = {}
 
-        def dispatcher(agent: str, prompt: str) -> str:
+        def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
             calls.append(agent)
             counts[agent] = counts.get(agent, 0) + 1
             # Only one reviewer is refused, so the wait this test
             # measures is that reviewer's alone: the other two answer
             # at once and never wait.
             if agent == "python-pro" and counts[agent] == 1:
-                return (
-                    "<verdict>decision: block note: the dispatch failed: "
-                    f"the pool reported status 'rate_limited' {advice}"
-                    "</verdict>"
+                return DispatchFailure(
+                    note=(
+                        "the dispatch failed: "
+                        f"the pool reported status 'rate_limited' {advice}"
+                    )
                 )
             return "<verdict>decision: pass note: ok</verdict>"
 
@@ -340,7 +343,7 @@ class TestAReviewThatCouldNotBeReadIsRetried:
         # the merge still stops, because a review that cannot be read
         # never arrived.
         assert len(calls) == 3 * REVIEW_RETRY_ATTEMPTS
-        assert all(r["decision"] == "error" for r in results)
+        assert all(r["decision"] == "unreadable" for r in results)
 
     def test_a_readable_review_is_not_retried(self) -> None:
         calls: list[str] = []
@@ -503,22 +506,22 @@ class TestDispatcher:
         under xdist, and this test is about the fail-loud contract, not
         about the transport.
 
-        The reply carries a verdict block of the dispatcher's own, and
-        the note names the transport failure: the operator is told what
-        went wrong instead of being shown a bare "malformed" that says
-        only that no verdict was found.
+        The failure carries the dispatcher's own note, and the note
+        names the transport failure: the operator is told what went
+        wrong instead of being shown a bare "malformed" that says only
+        that no verdict was found.
         """
-        reply = dispatch_review(
+        failure = dispatch_review(
             "python-pro",
             "review this",
             mcp_url="http://127.0.0.1:1/mcp",
             timeout=5.0,
         )
-        verdict = parse_verdict(reply)
+        assert isinstance(failure, DispatchFailure)
+        note = sanitize_note(failure.note)
 
-        assert verdict["decision"] == "error"
-        assert verdict["note"].startswith(DISPATCH_FAILED_PREFIX)
-        assert "failed" in verdict["note"]
+        assert note.startswith(DISPATCH_FAILED_PREFIX)
+        assert "failed" in note
 
 
 class TestSuccessDevLog:

@@ -108,30 +108,32 @@ def test_parse_verdict_block_decision() -> None:
     assert "Security" in result["note"]
 
 
-def test_parse_verdict_missing_block_returns_error() -> None:
-    """Missing <verdict> block is an error: the review did not happen.
+def test_parse_verdict_missing_block_returns_unreadable() -> None:
+    """Missing <verdict> block is unreadable: the answer is unknown.
 
     It used to be a ``block``, which said a reviewer rejected the
-    change when nobody was asked. The merge still does not proceed --
-    but the reason is now the right one, and the pipeline's exit code
-    tells the operator which kind of failure it was.
+    change when nobody was asked. It is not the dispatch family's
+    ``error`` either: a reviewer DID answer, and the pipeline cannot
+    tell whether it objected -- so this one vetoes, where the error
+    family does not.
     """
     response = "No verdict marker here, just prose with no closing tag."
     result = parse_verdict(response)
-    assert result["decision"] == "error"
+    assert result["decision"] == "unreadable"
     assert "malformed" in result["note"].lower()
 
 
-def test_parse_verdict_invalid_decision_returns_error() -> None:
+def test_parse_verdict_invalid_decision_returns_unreadable() -> None:
     """A decision word the pipeline does not know is unreadable, not a block.
 
     The reviewer answered, but not in a way that can be read as an
-    answer. That is an incomplete review, which is what ``error``
-    says; calling it a ``block`` would report a rejection nobody made.
+    answer. That is the ``unreadable`` verdict: not a rejection nobody
+    made, and not the dispatch family's ``error`` either -- nobody was
+    asked is not what happened here.
     """
     response = "<verdict>\n  decision: maybe\n  note: not sure\n</verdict>\n"
     result = parse_verdict(response)
-    assert result["decision"] == "error"
+    assert result["decision"] == "unreadable"
     assert "malformed" in result["note"].lower()
 
 
@@ -509,6 +511,144 @@ def test_run_pipeline_proceeds_when_review_three_pass(
     assert rc == EXIT_OK
 
 
+def test_run_pipeline_proceeds_when_two_pass_and_one_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two ``pass`` verdicts and an unreachable reviewer → EXIT_OK.
+
+    The third reviewer was never reached — the pool refused the
+    dispatch, which the parser records as ``error``. Two reviewers
+    read the change and both approved it, so the quorum is met and
+    the merge proceeds. The unreachable reviewer is not a veto; it is
+    the absence of a third voice.
+
+    The console says so: a merge that lands on a two-reviewer review
+    must not read, afterwards, as a full three-reviewer approval.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "error",
+            "note": "the dispatch failed",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="main")
+    assert rc == EXIT_OK
+    stderr = capsys.readouterr().err
+    assert "one reviewer was not reached" in stderr
+
+
+def test_run_pipeline_stops_when_a_reviewers_answer_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An unreadable reply stops the merge, even with two passes.
+
+    A reviewer that answered and whose answer the pipeline cannot read
+    is not a missing voice: it might have been an objection. So this
+    one vetoes the quorum, where a dispatch failure -- nobody asked --
+    does not.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "unreadable",
+            "note": "malformed: the reply carried more than one verdict block",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_REVIEW_UNAVAILABLE
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "could not be read" in reason
+    # The reason carries the per-reviewer verdicts, so the operator can
+    # see which reviewer could not be read and why.
+    assert "performance-review-specialist: unreadable" in reason
+
+
+def test_run_pipeline_stops_when_a_reviewer_ran_unsandboxed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An isolation breach stops the merge, even with two passes.
+
+    A reviewer that ran in the shared checkout had its verdict thrown
+    away, and the review must not be carried by the other two
+    reviewers' passes. The reason says which failure it was, because
+    the remedy differs: this one needs the pool's isolation fixed, not
+    the review re-run.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "unsafe",
+            "note": (
+                "the dispatch failed permanently: worktree isolation was "
+                "requested but the dispatch ran without an isolated checkout"
+            ),
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_REVIEW_UNAVAILABLE
+    reason = outcome["reason"]
+    assert reason is not None
+    assert "without the isolated checkout" in reason
+    assert "performance-review-specialist: unsafe" in reason
+
+
+def test_a_merge_on_a_partial_review_says_so_in_the_record(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A merge that landed on two reviewers must not read as three.
+
+    The quorum was reached, so the merge proceeds -- but one reviewer
+    was never reached, and the operator's record has to say so. The
+    note travels on the outcome and into the durable dev-log entry.
+    """
+    verdicts = [
+        {"agent": "python-pro", "decision": "pass", "note": "ok"},
+        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "performance-review-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: the pool reported status 'rate_limited'",
+        },
+    ]
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=verdicts)
+    logged: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._write_merge_log",
+        lambda *args, **kwargs: logged.append(kwargs),
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_OK
+    note = outcome["review_note"]
+    assert note is not None
+    assert "reached its quorum" in note
+    # The note names which reviewer was not reached, and why.
+    assert "performance-review-specialist: error" in note
+    assert "rate_limited" in note
+    # And the DURABLE record carries it too.
+    assert logged, "the merge must reach the audit log"
+    assert "reached its quorum" in str(logged[0]["review_note"])
+
+
 def test_run_pipeline_reports_cleanup_failure_after_a_successful_merge(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -610,10 +750,19 @@ def test_the_pipeline_carries_the_reviewers_that_did_answer(
     caller does not have -- and the one thing an operator needs when
     the ensemble did not complete is what the reviewers who did answer
     said.
+
+    The fixture is a NO-QUORUM one on purpose: two passes and an
+    unreachable third reviewer reach the quorum and proceed, so a test
+    built from that fixture would pin the proceed path rather than the
+    incomplete one.
     """
     verdicts = [
         {"agent": "python-pro", "decision": "pass", "note": "ok"},
-        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "critical-audit-specialist",
+            "decision": "error",
+            "note": "the dispatch failed",
+        },
         {
             "agent": "performance-review-specialist",
             "decision": "error",
@@ -632,7 +781,7 @@ def test_the_pipeline_carries_the_reviewers_that_did_answer(
     reason = outcome["reason"]
     assert reason is not None
     assert "python-pro: pass" in reason
-    assert "critical-audit-specialist: pass" in reason
+    assert "critical-audit-specialist: error" in reason
     assert "performance-review-specialist: error" in reason
     # The errored reviewer's note is the cause, and it travels too.
     assert "the dispatch failed" in reason
@@ -689,10 +838,10 @@ def test_a_long_note_cannot_flood_the_outcome(
     the outcome, so no note may make it unbounded. The bound is the
     per-note cap the stderr path applies, once per reviewer.
 
-    The fixture is the REJECTED path on purpose: a single verdict
+    The fixture is the REJECTED path on purpose. A single verdict
     with decision 'error' aggregates to the incomplete review, so a
-    test built from one would pin the old path and a regression that
-    unbound only the rejected path would pass.
+    test built from one would exercise the exit-6 path -- and a
+    regression that unbound only the rejected path would pass it.
     """
     verdicts = [
         {
@@ -719,6 +868,11 @@ def test_a_long_note_cannot_flood_the_outcome(
     assert outcome["exit_code"] == EXIT_REVIEW_FAILURE
     reason = outcome["reason"]
     assert reason is not None
+    # And the note is DELIVERED whole. The bound above would not notice
+    # a regression that shortened the note on the way out, and the
+    # identity above would not notice one that raised it; these two
+    # together do.
+    assert "x" * REASON_NOTE_LIMIT in reason
     assert "x" * (REASON_NOTE_LIMIT + 1) not in reason
     # Three reviewers, three notes at the cap, and the prose around
     # them -- the whole of it.
@@ -832,16 +986,24 @@ def test_run_pipeline_reports_an_unavailable_review_with_its_own_code(
 ) -> None:
     """A review that could not be completed has its own exit code.
 
-    Two reviewers passed and the third was never reached, so the
-    ensemble did not complete. The pipeline stops -- the merge does not
-    proceed -- but it says which kind of failure it was: the code was
-    never rejected, and a re-run is the remedy. A rejection and an
-    unreachable reviewer must not look the same to whoever reads the
-    exit code.
+    One reviewer passed and two were never reached, so the ensemble did
+    not complete: there is no quorum, and the pipeline stops -- the
+    merge does not proceed. It says which kind of failure it was: the
+    code was never rejected, and a re-run is the remedy. A rejection
+    and an unreachable reviewer must not look the same to whoever reads
+    the exit code.
+
+    The fixture is a NO-QUORUM one on purpose. Two passes and an
+    unreachable third reviewer reach the quorum and proceed; the
+    exit-6 path is the one where the ensemble could not complete.
     """
     verdicts = [
         {"agent": "python-pro", "decision": "pass", "note": "ok"},
-        {"agent": "critical-audit-specialist", "decision": "pass", "note": "ok"},
+        {
+            "agent": "critical-audit-specialist",
+            "decision": "error",
+            "note": "the dispatch failed: rate_limited",
+        },
         {
             "agent": "performance-review-specialist",
             "decision": "error",
