@@ -29,6 +29,9 @@ relationship the lock move rests on:
   the kept-alive stdio leak the upstream cap exists to prevent;
 - fastmcp and fastmcp-slim resolve to the same version, because fastmcp
   pins its slim package exactly;
+- the prefect floor is the first release that declares no orjson, the
+  ceiling keeps the permanent cooldown carve-out from admitting an
+  unreviewed 3.10, and the lock carries no orjson at all;
 - the class-4 carve-out reads the same in both files, is not stamped with
   the repo's "no limit" sentinel, and has not expired -- a stamp in the
   past means the entries freeze the package instead of exempting it.
@@ -97,6 +100,25 @@ CARVEOUT_PACKAGES = ("pydantic-ai-slim", "pydantic-graph")
 #: The stamp this repo's carve-out table uses to mean "no limit". Class 4
 #: exists for one adoption, so it must not carry it.
 UNBOUNDED_STAMP = "2099-12-31T23:59:59Z"
+
+#: The first prefect release that declares no orjson. prefect 3.9.7
+#: declared `orjson<4.0,>=3.7`; 3.9.8 declares none. No orjson release is
+#: fixed -- PYSEC-2026-4403 through 4406 all carry no fixed version and
+#: 3.13.0 is still the newest on PyPI -- so the only way out of those
+#: advisories is a dependency that stops asking for the package.
+ORJSON_FREE_FLOOR = "3.9.8"
+
+#: The release before that floor, which still declared orjson. A clause
+#: that admits it admits a resolution that pulls the unfixed package, so
+#: the floor has to exclude it rather than merely sit below it.
+ORJSON_CARRYING_RELEASE = "3.9.7"
+
+#: The release beyond the declared ceiling. The prefect cooldown carve-out
+#: is permanent -- every future prefect is admissible the moment it is
+#: published -- so without a ceiling a 3.10 arrives with its floors
+#: raised and no review, which is the situation the ceiling exists to
+#: prevent.
+PREFECT_CEILING = "3.10.0"
 
 
 def _pyproject() -> dict[str, object]:
@@ -180,6 +202,17 @@ def _locked_version(package: str) -> str:
         if entry["name"] == package:
             return cast("str", entry["version"])
     pytest.fail(f"No {package} entry in uv.lock")
+
+
+def _locked_package_names() -> set[str]:
+    """Return the names of every package uv.lock resolved.
+
+    This is the absence check's counterpart to `_locked_version`: the
+    orjson guard asks whether a package is NOT in the lock, and a helper
+    that fails loudly when a package is missing cannot answer that.
+    """
+    entries = cast("list[dict[str, object]]", _uv_lock()["package"])
+    return {cast("str", entry["name"]) for entry in entries}
 
 
 def _carveout_tables() -> tuple[dict[str, str], dict[str, str]]:
@@ -508,3 +541,106 @@ class TestTheClass4Carveout:
                 "unaided, and while the entry stands the package is frozen "
                 "at the version it resolved to"
             )
+
+
+class TestTheOrjsonFreeFloor:
+    """The orjson-free line must be in the clause, and the lock must carry it.
+
+    The four orjson advisories (PYSEC-2026-4403 through 4406) carry no
+    fixed version, and 3.13.0 is still the newest release on PyPI, so
+    there is no orjson to upgrade to. The only way out is a dependency
+    that stops asking for the package: prefect 3.9.8 declares no orjson,
+    and prefect 3.9.7 still declared `orjson<4.0,>=3.7`.
+
+    The fix therefore lives or dies with the prefect FLOOR. A floor below
+    3.9.8 admits a prefect that pulls orjson back; a floor of 3.9.8 with
+    no ceiling admits a 3.10 whose floors nobody reviewed, because the
+    prefect cooldown carve-out is permanent -- every future prefect is
+    admissible the moment it is published.
+
+    Nothing else in the tree can see this. The gate's osv-scanner reads
+    the lock, so it fires only AFTER a resolve has already pulled the
+    package back -- and it reads the lock these guards are about. These
+    read the DECLARED clause and the RESOLVED lock, so the floor is
+    observable before a resolve breaks it rather than after.
+    """
+
+    def test_the_clause_admits_the_first_orjson_free_release(self) -> None:
+        """The declared prefect clause must admit 3.9.8.
+
+        This is the upper side of the floor, and it is not the same
+        assertion as the exclusion below. 3.9.8 is the first prefect
+        release that declares no orjson, so a clause that sits ABOVE it
+        excludes the release that carries the fix -- and the exclusion
+        guard below cannot see that, because 3.9.7 is below a floor of
+        3.9.9 too, and so is already excluded.
+
+        Between the two, the floor is pinned exactly at the orjson-free
+        release: this one refuses a floor above it, the next refuses a
+        floor below it.
+        """
+        clause = _declared_pin("prefect")
+        assert SpecifierSet(clause).contains(Version(ORJSON_FREE_FLOOR)), (
+            f"the declared prefect clause '{clause}' does not admit "
+            f"{ORJSON_FREE_FLOOR}, the first prefect release that declares "
+            "no orjson; a floor above it excludes the release that carries "
+            "the fix"
+        )
+
+    def test_the_clause_excludes_the_release_that_still_carried_orjson(
+        self,
+    ) -> None:
+        """The declared prefect clause must exclude 3.9.7.
+
+        3.9.7 declared `orjson<4.0,>=3.7`. A clause that admits it
+        admits a resolution with orjson in it, so the floor has to
+        exclude the release rather than merely rank below it.
+        """
+        clause = _declared_pin("prefect")
+        assert not SpecifierSet(clause).contains(
+            Version(ORJSON_CARRYING_RELEASE)
+        ), (
+            f"the declared prefect clause '{clause}' admits "
+            f"{ORJSON_CARRYING_RELEASE}, which still declared orjson; the "
+            "floor must exclude that release, not merely rank below it"
+        )
+
+    def test_the_clause_excludes_the_release_beyond_the_ceiling(self) -> None:
+        """The declared prefect clause must exclude 3.10.
+
+        The prefect carve-out in the cooldown table is permanent, so
+        without a ceiling a 3.10 is admissible the moment it is
+        published, with its floors raised and no review.
+        """
+        clause = _declared_pin("prefect")
+        assert not SpecifierSet(clause).contains(Version(PREFECT_CEILING)), (
+            f"the declared prefect clause '{clause}' admits "
+            f"{PREFECT_CEILING}; the cooldown carve-out is permanent, so a "
+            "release past the ceiling must be excluded by the clause "
+            "rather than arriving unexamined"
+        )
+
+    def test_the_lock_resolves_a_prefect_the_clause_admits(self) -> None:
+        """The locked prefect must satisfy the declared clause."""
+        clause = _declared_pin("prefect")
+        resolved = Version(_locked_version("prefect"))
+        assert SpecifierSet(clause).contains(resolved, prereleases=True), (
+            f"uv.lock resolves prefect {resolved}, which the declared "
+            f"clause '{clause}' does not admit"
+        )
+
+    def test_the_lock_carries_no_orjson(self) -> None:
+        """No orjson entry may appear in the lock at all.
+
+        This is the assertion the other four support. The advisories have
+        no fixed release, so an orjson in the lock cannot be upgraded out
+        of them -- it can only be removed by a dependency that stops
+        asking for the package. Every other way in is worse: a suppression
+        would hide the package rather than the advisory, and a pin below
+        3.9.8's floor would reintroduce it on the next resolve.
+        """
+        assert "orjson" not in _locked_package_names(), (
+            "uv.lock resolves orjson; the advisories it carries have no "
+            "fixed release, so the package must leave the lock entirely "
+            "rather than be upgraded"
+        )

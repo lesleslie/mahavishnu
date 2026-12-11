@@ -122,8 +122,13 @@ dependencies = [
     # Resilience
     "tenacity>=9.1.4",
     "starlette-context>=0.5.1",
-    # Prefect: High-level orchestration
-    "prefect>=3.8.8",
+    # Prefect: High-level orchestration. The floor is 3.9.8, the first
+    # release that declares no orjson -- a lower floor admits a release
+    # that brings the unfixed orjson advisories back. The ceiling keeps
+    # the now-permanent prefect cooldown carve-out from pulling a 3.10
+    # that raises its floors without review. See the class-2 carve-out
+    # in [tool.uv.exclude-newer-package].
+    "prefect>=3.9.8,<3.10",
     "croniter>=6.2.4",  # Prefect cron schedule validation (lazy + try/except fallback in prefect_schedules.py:91)
     # Agno: Fast, scalable single/multi-agents
     "agno>=3.1.2",
@@ -807,13 +812,23 @@ max-line-length = 88
 max-complexity = 15
 
 [tool.pip-audit]
-# Project-local pip-audit suppression. Merged with the global
-# ``IGNORED_VULNERABILITY_IDS`` in ``crackerjack.config.pip_audit_ignores``
-# at run time — each entry becomes a ``--ignore-vuln`` flag. Add only
-# CVEs that are (a) confirmed false positives against the installed
-# version, or (b) transitive deps with no patch yet where the attack
-# vector does not apply to our deployment surface. Re-evaluate on every
-# crackerjack run that surfaces a new advisory.
+# Project-local suppression list, mirrored in ``osv-scanner.toml``.
+#
+# pip-audit no longer scans anything in this fleet -- there is no
+# pip-audit hook and no pip-audit tool command -- so this block is the
+# legacy half of a pair, not the live path. The live path is
+# ``osv-scanner.toml``'s ``[[IgnoredVulns]]``, which the osv-scanner
+# hook reads; the fleet-wide list it post-filters against lives in
+# ``crackerjack.config.osv_scanner_ignores`` (renamed from
+# ``pip_audit_ignores`` when the scanner changed -- the old name no
+# longer imports). crackerjack merges this block through
+# ``load_merged_ignores``, which has no production caller today, so
+# keep the two copies in step for when it is wired.
+#
+# Add only CVEs that are (a) confirmed false positives against the
+# installed version, or (b) transitive deps with no patch yet where the
+# attack vector does not apply to our deployment surface. Re-evaluate on
+# every crackerjack run that surfaces a new advisory.
 ignore-vuln = [
     # diskcache 5.6.3 — pickle-deserialization RCE; no patch released
     # yet (latest PyPI version is 5.6.3, which is the vulnerable
@@ -1055,17 +1070,32 @@ src = { include = ["mahavishnu/**/*.py"] }
 unused-ignore-comment = "ignore"
 
 # ---------------------------------------------------------------------------
-# Temporary override: crackerjack>=0.87.0 requires websockets>=17.1, but
-# prefect==3.8.8 (the latest available) pins websockets<17.0. There is no
-# newer prefect that relaxes the pin, so we override prefect's declared
-# websockets cap to satisfy crackerjack. Risk: prefect Cloud I/O may
-# silently break if websockets 17 removed an API prefect relied on.
-# Mitigation: run the prefect-adapter tests + a PrefectClient smoke test
-# after the override; revert if anything breaks.
-# TODO: remove once crackerjack loosens its pin OR prefect lifts its cap.
+# The websockets override that stood here is GONE, and why it left is
+# recorded here, because the next override will be proposed against the
+# same misreading.
+#
+# It existed because two floors conflicted: crackerjack>=0.87.0 requires
+# websockets>=17.1, and prefect 3.8.8 -- then the latest prefect --
+# declared websockets<17.0. No version satisfied both, so prefect's cap
+# was overridden to satisfy crackerjack.
+#
+# The conflict had ALREADY dissolved before this change: prefect 3.9.x
+# declares websockets<18,>=15.0.1, which admits 17.x, so crackerjack's
+# own floor binds directly and mcp-common's >=17.2 binds above it. The
+# TODO that used to sit on this block said to remove the override "once
+# ... prefect lifts its cap", and prefect had lifted it.
+#
+# That is measured, not asserted: deleting the override and re-locking
+# changed the manifest's `overrides` entry and NOTHING else. 391 packages
+# before and after; websockets 17.4 before and after; every other
+# resolved version identical. The override had become a no-op that still
+# read as load-bearing.
+#
+# The residual risk is unchanged: prefect's Cloud I/O on websockets 17.x
+# is whatever it was when 17.4 shipped, because 17.4 ships either way.
+# What changes is that no comment here now claims prefect pins <17.0.
 [tool.uv]
 override-dependencies = [
-    "websockets>=17.1,<18.0",
     "openai>=3.26.0",
 ]
 # 7-day dependency cooldown. A package published minutes ago has had no
@@ -1100,7 +1130,8 @@ session-buddy = "2099-12-31T23:59:59Z"
 # vendored webpki-root-certs (PYSEC-2026-4321), certifi
 # (PYSEC-2026-4320), filelock (CVE-2026-112907/112913/112940),
 # fastmcp + fastmcp-slim (GHSA-7xgj-8392-5q4r and
-# GHSA-vqqp-x5qm-5qp4, authorization bypasses in the MCP server), and
+# GHSA-vqqp-x5qm-5qp4, authorization bypasses in the MCP server),
+# prefect (CVE-2026-111182/111186/111189/120506 -- see below), and
 # pyasn1 (four quadratic-complexity DoS bugs in the ASN.1 decoder).
 # Each fix landed inside a cooldown window, so without these entries the
 # resolver keeps the vulnerable version rather than erroring.
@@ -1108,6 +1139,51 @@ certifi = "2099-12-31T23:59:59Z"
 fastmcp = "2099-12-31T23:59:59Z"
 fastmcp-slim = "2099-12-31T23:59:59Z"
 filelock = "2099-12-31T23:59:59Z"
+# prefect 3.9.8 -- drops the orjson dependency (CVE-2026-111182 /
+# CVE-2026-111186 / CVE-2026-111189 / CVE-2026-120506, PYSEC-2026-4403
+# through 4406; no orjson release is fixed and prefect 3.9.7 still pinned
+# orjson<4.0,>=3.7). 3.9.8 was published 2026-12-10, inside the
+# 7-day cooldown above, so without this entry `uv lock --upgrade` keeps
+# the vulnerable orjson rather than erroring.
+#
+# The floor in [project].dependencies is `prefect>=3.9.8,<3.10` for the
+# same reason: 3.9.8 is the FIRST prefect release that declares no
+# orjson, so a lower floor would admit a release that brings it back.
+# The ceiling is deliberate too -- this carve-out is now permanent
+# (every future prefect is admissible the moment it is published), so
+# a 3.10 that raises its floors again would arrive without review. The
+# floor lives in the manifest rather than only in the lock, so a fresh
+# resolve carries it too.
+#
+# This LIFTS the websockets cap, which is why the override above is
+# gone: 3.9.8 declares websockets<18,>=15.0.1 -- the same range 3.9.5
+# and 3.9.7 declare -- so 17.x is admissible and crackerjack's own
+# >=17.1 floor binds with no override at all.
+#
+# What the upgrade costs, measured against the 3.9.5 this lock carried:
+#
+#   - fastapi 0.150.0 -> 0.165.1. Forced, not collateral: 3.9.5
+#     declared fastapi<0.151,>=0.139.0 and 3.9.8 declares
+#     fastapi<0.166,>=0.165, so the floor moves and fastapi moves with
+#     it. This repo imports fastapi directly in five places --
+#     mahavishnu/core/rate_limiting.py, mahavishnu/webhooks/__init__.py,
+#     mahavishnu/webhooks/ecosystem_intake.py,
+#     mahavishnu/webhooks/router.py and
+#     mahavishnu/webhooks/receiver.py -- so THAT is where the fastapi
+#     watch goes, not the serialiser below. starlette stays 1.10.0
+#     across both locks, so the ASGI hot path is untouched, and fastapi
+#     gains only anyio, already in the tree.
+#   - a new hard prefect edge on redis>=8.2.0. No new package: redis
+#     8.2.0 was already locked, and it stays 8.2.0.
+#   - prefect serialised the flow-run path with orjson
+#     (server/api/flow_runs.py, server/events/triggers.py,
+#     types/__init__.py), so every flow-run create and update moved to
+#     stdlib json and pydantic-core. Unavoidable -- no fixed orjson
+#     exists -- but it is per-flow-run CPU, and it is off the hot path:
+#     a flow-run create is one call per workflow trigger, followed by
+#     polling round trips that dominate it. Watch it against real
+#     payloads, not against the unit suite.
+prefect = "2099-12-31T23:59:59Z"
 pyasn1 = "2099-12-31T23:59:59Z"
 # tornado 6.6.1 -- GHSA-5cjw-f85j-cv6r / CVE-2026-126347 (LOW, CWE-601).
 # Tornado's 6.6.0 fix for the RedirectHandler open redirect
