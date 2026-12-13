@@ -4,17 +4,20 @@ agent-review workflow (REQ-004, REQ-013, REQ-014).
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 import subprocess
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from mahavishnu.core import merge_review_dispatcher
 from mahavishnu.core.merge_to_main import (
     _CODE_QUALITY_AGENT,
     AGENT_POOL,
     CRACKERJACK_INVOCATION,
+    DISPATCH_FAILED_PREFIX,
     EXIT_CLEANUP_FAILURE,
     EXIT_CRACKERJACK_FAILURE,
     EXIT_OK,
@@ -24,6 +27,7 @@ from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
     REASON_NOTE_LIMIT,
     REVIEW_STATE_SCHEMA_VERSION,
+    DispatchFailure,
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
     _find_main_checkout_path,
@@ -42,6 +46,21 @@ from mahavishnu.core.merge_to_main import (
     run_review,
     run_squash_merge,
     write_review_state,
+)
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+#: The note the dispatcher puts on a dispatch that failed for a reason
+#: that may pass (the pool refused the task's shape).
+_DISPATCH_FAILED_NOTE: str = (
+    f"{DISPATCH_FAILED_PREFIX}the pool refused the task's shape"
+)
+
+#: The note the dispatcher puts on the isolation breach: a reviewer ran
+#: in the shared checkout, so its verdict was thrown away.
+_ISOLATION_BREACH_NOTE: str = (
+    f"{DISPATCH_FAILED_PREFIX}the reviewer ran outside its isolated worktree"
 )
 
 
@@ -276,6 +295,89 @@ def test_run_review_propagates_a_dispatcher_exception() -> None:
             dispatcher,
             attempts=1,
         )
+
+
+def _second_copy_of_the_pipeline_module() -> ModuleType:
+    """A second module object for ``merge_to_main``, as ``python -m`` makes.
+
+    ``python -m mahavishnu.core.merge_to_main`` runs the file as
+    ``__main__`` and leaves the dotted name unregistered, so the
+    dispatcher's ``from . import merge_to_main`` imports the module a
+    second time, under its dotted name. Two module objects, and two
+    ``DispatchFailure`` classes that are not each other's instances.
+
+    The copy is made from the same source file, so it runs the same
+    code; only the module identity differs.
+    """
+    spec = importlib.util.find_spec("mahavishnu.core.merge_to_main")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_run_review_survives_a_failure_reported_by_another_module_copy() -> None:
+    """A dispatch failure is recorded, not parsed as a reviewer's answer.
+
+    The pipeline and the dispatcher can hold different copies of the
+    module that defines the failure, so the failure the dispatcher
+    raises is not an instance of the pipeline's own class. The guard
+    has to recognise it anyway: the failure is recorded as the error
+    decision with its note, and the review returns -- instead of the
+    pipeline dying on a verdict parser that was handed a failure
+    instead of a reviewer's answer.
+    """
+    pipeline = _second_copy_of_the_pipeline_module()
+    failure_class = merge_review_dispatcher.merge_to_main.DispatchFailure
+    # The precondition of this test: the two copies disagree about the
+    # class. If they did not, the failure would be recognised by the
+    # class check alone and this test would prove nothing.
+    assert failure_class is not pipeline.DispatchFailure
+
+    def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
+        # The class the DISPATCHER holds, which is the class that
+        # reaches the guard in production.
+        return failure_class(note=_DISPATCH_FAILED_NOTE)
+
+    results = pipeline.run_review(
+        "alpha",
+        ["beta"],
+        "review this diff",
+        dispatcher,
+        attempts=1,
+    )
+
+    assert [r["decision"] for r in results] == ["error", "error", "error"]
+    assert [r["note"] for r in results] == [_DISPATCH_FAILED_NOTE] * 3
+
+
+def test_run_review_keeps_a_vetoing_failure_vetoing_across_module_copies() -> None:
+    """The isolation breach still vetoes, whichever copy reported it.
+
+    A failure that vetoes is the reviewer running in the shared
+    checkout: the review DID happen, where the isolation exists
+    precisely to stop it happening. It must map to the unsafe decision
+    and it must still block, whoever raised it.
+    """
+    pipeline = _second_copy_of_the_pipeline_module()
+    failure_class = merge_review_dispatcher.merge_to_main.DispatchFailure
+    assert failure_class is not pipeline.DispatchFailure
+
+    def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
+        return failure_class(note=_ISOLATION_BREACH_NOTE, veto=True)
+
+    results = pipeline.run_review(
+        "alpha",
+        ["beta"],
+        "review this diff",
+        dispatcher,
+        attempts=1,
+    )
+
+    assert [r["decision"] for r in results] == ["unsafe", "unsafe", "unsafe"]
+    assert [r["note"] for r in results] == [_ISOLATION_BREACH_NOTE] * 3
+    assert aggregate_verdicts(results) == "unsafe"
 
 
 def test_aggregate_any_block_blocks() -> None:

@@ -22,7 +22,14 @@ import re
 import subprocess
 import sys
 import time
-from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NamedTuple,
+    Protocol,
+    TypedDict,
+    runtime_checkable,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -125,10 +132,45 @@ class DispatchFailure:
     quorum: the isolation breach, where a reviewer ran in the shared
     checkout and its verdict was thrown away. Every other failure is
     "nobody was asked", which the quorum rule decides.
+
+    The report is recognised by its shape rather than by this class,
+    because the pipeline and the dispatcher can hold two different
+    copies of this module: see :class:`_DispatchFailureShape`.
     """
 
     note: str
     veto: bool = False
+
+
+@runtime_checkable
+class _DispatchFailureShape(Protocol):
+    """The shape the dispatcher's failure report carries.
+
+    The pipeline and the dispatcher can hold **different copies of
+    this module**. ``python -m mahavishnu.core.merge_to_main`` runs
+    the file as ``__main__`` and leaves the dotted name unregistered,
+    so the dispatcher's ``from . import merge_to_main`` imports the
+    module a second time, under its dotted name. Two module objects
+    mean two :class:`DispatchFailure` classes, and the failure the
+    dispatcher raises is not an instance of the pipeline's own class.
+
+    A guard that checks the class therefore does not see the failure
+    it exists to catch: the failure falls through to the verdict
+    parser, which raises on a reply that is not a string, and the
+    whole pipeline dies with a traceback instead of recording a
+    failed review and carrying on to the next stage.
+
+    The failure is recognised by the attributes it carries instead.
+    The shape is the dispatcher's contract -- a note saying what
+    happened, and a veto flag saying whether the failure may be
+    counted toward the quorum -- and it survives the duplication: the
+    copy of the module the dispatcher holds raises the same shape as
+    the copy the pipeline holds, even though they are two different
+    classes.
+    """
+
+    note: str
+    veto: bool
 
 
 # Parses `<verdict>decision: <word> note: <text></verdict>`. The note group
@@ -902,12 +944,19 @@ def run_review(
                 }
                 break
             response = dispatcher(agent, attempt_prompt)
-            if isinstance(response, DispatchFailure):
-                # The dispatcher's own failure report. It arrives as a
-                # value rather than as text, so it cannot be confused
-                # with a reviewer's answer -- and a reviewer's answer is
-                # never demoted by the shape of its own note.
-                #
+            # The dispatcher's own failure report. It arrives as a
+            # value rather than as text, so it cannot be confused with
+            # a reviewer's answer -- and a reviewer's answer is never
+            # demoted by the shape of its own note.
+            #
+            # The class check is the fast path, and it is the one that
+            # fires when the dispatcher holds this module. The shape
+            # check is what fires when it does not: the dispatcher may
+            # hold ANOTHER copy of this module (see
+            # ``_DispatchFailureShape``), and then the failure it
+            # raises is not an instance of this module's class, so the
+            # class check alone would not see it.
+            if isinstance(response, (DispatchFailure, _DispatchFailureShape)):
                 # A vetoing failure is the isolation breach, where the
                 # reviewer ran in the shared checkout: that is not
                 # "nobody was asked", and the quorum must not be
