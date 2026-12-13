@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-06
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 topic: pydantic-ai-adoption
 title: "Pydantic AI posture: Agno stays, Prefect durability waits, and what may be replaced"
 related:
@@ -54,9 +54,10 @@ source: it names the resolver run and the PyPI queries it made.*
 verdict (`bodai-is-stronger`); pydantic-graph rejected for the fleet's state
 machines; pydantic-evals adopted for the evaluation surface; AG-UI, native
 tools, caching and multimodal rejected; Logfire not adopted; ACP deferred; Pax
-a candidate rather than a decision; Oneiric takes no new dependency. The
-engine-layer verdict of 27 November stands: narrow the fleet's engines, do not
-abandon them.
+**is adopted** as the main harness on 2026-12-11, without the Phase C pilot
+(`docs/decisions/2026-12-11-pax-main-harness-adoption.md`); Oneiric takes no
+new dependency. The engine-layer verdict of 27 November stands: narrow the
+fleet's engines, do not abandon them.
 
 ## Decision rule
 
@@ -118,7 +119,7 @@ tasks, so a retried flow run reuses completed task results instead of calling
 the model again. Each kind of task takes a `TaskConfig` with retries, retry
 delays and a timeout. Outside a flow it is transparent. Importing it needs the
 `prefect` extra on `pydantic-ai-slim`, which mahavishnu's `ai` group does not
-declare (`pyproject.toml:392`); mahavishnu depends on prefect directly, so it
+declare (`pyproject.toml:395-396`); mahavishnu depends on prefect directly, so it
 resolves there, but a repository that does not would have to add the extra.
 
 What it is not: it creates no deployment, no schedule, no work pool, no
@@ -139,7 +140,7 @@ among the durable engines and already records the gotcha that
 `pydantic-ai-harness` 0.79.0 pins `pydantic-ai-slim==2.79.0` exactly, and
 the published harness 0.80.0 pins `==2.80.0`. Mahavishnu declares the floor
 `pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79`
-(`pyproject.toml:392`) and its lock resolves 2.80.0 (`uv.lock:4942-4943`) —
+(`pyproject.toml:395-396`) and its lock resolves 2.80.0 (`uv.lock:4913-4914`) —
 the published harness's pin. Nothing harness-backed waits on the floor: a
 repository on the clause can reach the version its own harness pins.
 
@@ -155,8 +156,8 @@ from 2.79.0 up is allowed and 3.0 is not.
 Two consequences follow, and both are the operator's to act on:
 
 - **Mahavishnu's lock moved up to the floor on 2026-12-09.** `uv.lock`
-  resolves `pydantic-ai-slim` 2.80.0 (`uv.lock:4942-4943`) and the `ai`
-  group's clause reads `~=2.79` (`pyproject.toml:392`). A pin change and a
+  resolves `pydantic-ai-slim` 2.80.0 (`uv.lock:4913-4914`) and the `ai`
+  group's clause reads `~=2.79` (`pyproject.toml:395-396`). A pin change and a
   lock move are the operator's, not a phase's.
 - **The API checks were made at 2.77.0.** `ModelFallback`,
   `RetryOnModelErrors`, `UsageLimits`, `TestModel` and `FunctionModel` were
@@ -339,7 +340,7 @@ not that the two releases are equivalent.
 
 **4.2.5 also adds a package, and that one reaches the shipped server.**
 `fastmcp-slim` 4.2.5's `client` and `server` extras pull `authlib` 1.9.11
-(`uv.lock:569-570`), which 4.2.7 did not. The chain is the `mcp` extra's:
+(`uv.lock:567-568`), which 4.2.7 did not. The chain is the `mcp` extra's:
 `pydantic-ai-slim[mcp]` requires `fastmcp-slim[client]`, and fastmcp-slim
 4.2.5's `client` extra requires `authlib>=1.9.5`. Upstream's own release
 note for 4.2.6 says why it is no longer there — authlib is no longer
@@ -432,8 +433,14 @@ segment has to read Oneiric's health synchronously: `LifecycleManager.all_status
 (`:216`). A segment that renders `all_statuses()` must label it as last-known
 state, not health.
 
-None of this is built until the umbrella plan's Phase C decides whether Pax is
-adopted at all. Candidate, not decision.
+None of this is built now, and the question the umbrella plan's Phase C would
+have answered is answered: Pax **is** adopted as the main harness — the
+operator decided so on 2026-12-11, without the paired pilot
+(`docs/decisions/2026-12-11-pax-main-harness-adoption.md`), which supersedes
+Phase C. The bridge itself remains a **candidate**, not a decision, and its
+disposition is recorded separately:
+`docs/decisions/2026-12-11-oneiric-pax-bridge.md` rules that no bridge is
+built now, and names the conditions that reopen it.
 
 ### 5. What Pydantic AI may replace, supplement, or must not touch
 
@@ -458,7 +465,7 @@ adopted at all. Candidate, not decision.
   pydantic-evals, keeping the SQLite store, the pricing table and the MCP, CLI
   and pool surfaces (umbrella Phase F).
 - Free-text `<verdict>` parsing. `parse_verdict` is
-  `mahavishnu/core/merge_to_main.py:382`; the block it reads is emitted by
+  `mahavishnu/core/merge_to_main.py:600`; the block it reads is emitted by
   `mahavishnu/core/merge_review_dispatcher.py:255-256`. Replace with
   `ToolOutput` or the Decisions protocol (umbrella Phase I).
 - `chain_agents` string concatenation to `message_history` (umbrella Phase J).
@@ -541,7 +548,7 @@ it, not in a new one:
    `pydantic-ai-harness` line exists in the file. The umbrella repeats the
    claim at `:825`, `:1781` and `:4003`, and cites `:159` for the `acp` extra
    at `:4047`, `:4483` and `:4726`. The `ai` group declares
-   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79` at `:392`.
+   `pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79` at `:395-396`.
 2. **The version table is stale.** §4.1 says the machine resolves 2.71.0 (22
    mentions) and that harness 0.77.0 pins 2.77.0. The lock resolves 2.80.0 —
    mahavishnu's checkout venv holds 2.77.0 until the next `uv sync` — the
@@ -582,7 +589,7 @@ plan's frontmatter in the same commit as the marker that implements it, so
 the plan declares none until its phase lands.
 
 Publishing is the operator's too: publishing session-buddy and bumping
-mahavishnu's `session-buddy>=0.38.1` floor (`pyproject.toml:318`). No phase
+mahavishnu's `session-buddy>=0.38.1` floor (`pyproject.toml:328`). No phase
 here publishes or bumps, and Oneiric's seams reach a consumer only by release
 plus a pin bump, which the routing plan records as the critical path
 (`docs/plans/2026-11-28-native-llm-routing-service-implementation.md:2315`).
@@ -594,7 +601,7 @@ plus a pin bump, which the routing plan records as the critical path
 | 1 (Agno) | The Harness pin lands, a team-surface replacement exists, and the routing service owns model selection. Then D3 (c) becomes a scoping question rather than a rejection. |
 | 2 (Prefect) | The first Pydantic AI agent that runs inside a fleet-owned `@flow`. |
 | 3 (pin) | The harness's pin moves off the 2.79 line, or mahavishnu's lock is not moved up to it. |
-| 4 (Pax bridge) | Phase C adopts Pax. |
+| 4 (Pax bridge) | **Fired on 2026-12-11.** Pax was adopted as the main harness without the Phase C pilot (`docs/decisions/2026-12-11-pax-main-harness-adoption.md`), so the trigger's condition is met. What it opens is the bridge question, and that is answered by `docs/decisions/2026-12-11-oneiric-pax-bridge.md`: no bridge now, with its own revisit conditions. |
 | 5 (replace list) | A framework release that adds vector similarity, or a fleet component that stops needing a governed store. |
 | 6 (width) | The fleet-standardisation plan lands 1024 and the routing plan's Task 19 declares it in one place. |
 

@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-11
 superseded_by:
 blocks_on: []
 requirements:
@@ -17,6 +17,8 @@ topic: pydantic-ai-adoption
 title: "Pydantic AI adoption across the fleet — the surfaces the first audit did not reach"
 related:
   - docs/decisions/2026-11-28-pax-and-bodai-memory.md
+  - docs/decisions/2026-12-11-pax-main-harness-adoption.md
+  - docs/plans/2026-12-11-pax-main-harness-and-review-economics.md
   - docs/plans/2026-10-03-eval-adapter-phase1.md
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
@@ -26,12 +28,16 @@ related:
 # Pydantic AI adoption across the fleet — the surfaces the first audit did not reach
 
 **Date:** 2026-11-28
-**Status:** active. This is an **active plan, ready for execution**: every
-surface carries a verdict, and the phases below are sequenced, ready, and
-authorised to run. What that authorisation does **not** settle is the
-individual decisions §6.3 lists — a phase whose decision is unmade is
-`ready` but not yet executable — and those decisions are consolidated in
-§6.3.
+**Status:** active, with **Phase C superseded**. This is an **active plan**:
+every surface carries a verdict, and the phases below are sequenced, ready,
+and authorised to run, **except Phase C**, which the operator superseded on
+2026-12-11 by adopting Pax as the main harness without its pilot — see
+`docs/decisions/2026-12-11-pax-main-harness-adoption.md`. The work that
+replaces Phase C's gates is
+`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`. What the
+authorisation of the remaining phases does **not** settle is the individual
+decisions §6.3 lists — a phase whose decision is unmade is `ready` but not
+yet executable — and those decisions are consolidated in §6.3.
 **Companion:** the first audit (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`)
 was **folded into this document** on 2026-11-29. It covered memory,
 compaction, code mode, Pax, ACP, durable execution, the engine adapters,
@@ -910,8 +916,11 @@ Two consequences, both relevant to Phase C:
 2. **The migration skills are untracked.** They are the natural starting point
    for any harness pilot, and the eight `migrating-*-to-pydantic-ai` skills are
    a direct answer to "how would we move our Claude Code / Agno / LangChain
-   estates". With Phase C authorised, deciding whether `.agents/skills/` is
-   committed or provisioned is a prerequisite, not an afterthought.
+   estates". Phase C's pilot would have made the question of whether
+   `.agents/skills/` is committed or provisioned a prerequisite rather than an
+   afterthought; that pilot is **superseded** by the operator's decision of
+   2026-12-11 (`docs/decisions/2026-12-11-pax-main-harness-adoption.md`), and
+   the answer follows.
 
    **Resolved: committed** (`1d747abde`, 2026-11-28 — D8 below). The
    install's shape is not obvious from a file listing and is worth
@@ -3164,7 +3173,7 @@ ordering to the reader. Three rules govern the sequence:
 
 | Phase | Status | Waits on |
 |---|---|---|
-| C | ready | the Pax pilot's own setup gates (4 paired task cases, 8 runs) |
+| C | **superseded** | not run — the operator adopted Pax as the main harness without the pilot on 2026-12-11; see `docs/decisions/2026-12-11-pax-main-harness-adoption.md`. The gates it carried are now Phases A1 to A3 of `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md` |
 | D | conditional | Phase G — deferred tool loading must prove insufficient first |
 | E | ready | -- (the durable-execution scope decision) |
 | F | ready | `pydantic-evals` installed in the `ai` group (a prerequisite, not a phase) |
@@ -3186,6 +3195,15 @@ ordering to the reader. Three rules govern the sequence:
 | V | ready | -- |
 
 ### Phase C: Harness decision
+
+> **Superseded by operator decision on 2026-12-11.** Phase C is not run and
+> is not ready work: the operator adopted Pax as the main harness without
+> the paired pilot. See
+> `docs/decisions/2026-12-11-pax-main-harness-adoption.md`. The gates this
+> phase carried are now Phases A1 to A3 of
+> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`. What
+> follows is kept as the historical record of what the pilot would have
+> been.
 
 > **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
 
@@ -4647,22 +4665,26 @@ splits the cost of the two readings of "owns":
 **Fourth, D1 does not need to be answered in a vacuum — two steps already
 scheduled produce its evidence as a byproduct:**
 
-- **Phase C's pilot** (Pax), case 1, is a direct test:
+- **Phase C's pilot** (Pax), case 1, was a direct test — and the pilot is
+  **superseded** by the operator's decision of 2026-12-11
+  (`docs/decisions/2026-12-11-pax-main-harness-adoption.md`), so it was
+  never run:
   *"invoke one named Mahavishnu agent with repo instructions; verify the
   role, description and declared tools actually reach the run. Include a
-  folded `description: >-` agent, because 56 of the 58 use that syntax."* If a
-  fleet agent definition survives that, the estate has a second consumer
-  and J3 stops being hypothetical. (It is also the same folded-YAML
-  question Phase R's J2 closes — which is why D8 and D5 are prerequisites
-  for a Phase C that measures anything.)
-- **Phase C's own decision rule already contains an implicit answer**:
+  folded `description: >-` agent, because 56 of the 58 use that syntax."* Had a
+  fleet agent definition survived that, the estate would have had a second
+  consumer and J3 would have stopped being hypothetical. (It is also the same
+  folded-YAML question Phase R's J2 closes — which is why D8 and D5 were
+  prerequisites for a Phase C that measured anything.)
+- **Phase C's own decision rule already contained an implicit answer**:
   *"If agent routing, hooks or worktree controls fail, keep the
   architecture harness-agnostic and scope Pax to tasks where its gains are
   real."* "Harness-agnostic" **is** option (c) — pydantic-ai as a library.
 
 **So the recommended sequence is: answer D1 with (d) — undecided — now,
-and revisit it after Phase C's pilot, when there is evidence rather than a
-preference.** Nothing in F–V waits on it. What genuinely unlocks work is
+and revisit it when there is evidence rather than a preference — the
+evidence the superseded pilot would have produced, which ordinary Pax use
+now supplies.** Nothing in F–V waits on it. What genuinely unlocks work is
 elsewhere in this table: **D8** (commit `.agents/skills/` — one `git add`)
 unblocks any harness pilot on another machine; **D5/D6/D7** (Phase R) are
 unconditional and cheap; and **Phase J** fixes two live adapter bugs with

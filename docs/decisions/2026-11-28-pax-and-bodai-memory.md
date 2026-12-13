@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-11-28
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-11
 superseded_by:
 blocks_on: []
 topic: pax-harness
@@ -96,11 +96,13 @@ Two facts constrain the answer:
    types, and `_normalize` passes the value through without validating it.
    The docstring names `"claude" | "qwen" | "git" | "codex"`; adding `pax`
    is a docstring change plus the event-map entry for whichever events Pax
-   emits. Without it, a Pax run's events are **silently dropped** — the
-   bridge publishes to the Bodai bus and the fleet loses the session's
-   trail. This is the seam §4.7.1 names as the place to extend, and it is
-   the *only* thing that has to be extended: not a port of every
-   Claude-specific hook.
+   emits. Without it, a Pax run's events are **published but ungated** —
+   the bridge's event map has no entry for Pax's event names, so they
+   fall to the unknown fallback and the pre-tool guard never runs for a
+   Pax tool call; and the envelope carries a harness value no consumer
+   recognises, so the fleet reads no session from the bus. This is the
+   seam §4.7.1 names as the place to extend, and it is the *only* thing
+   that has to be extended: not a port of every Claude-specific hook.
 
 4. **The Pax pilot must exercise the fleet's memory.** The `bodai` server
    joins case 3's MCP/profile set, with a case that requires a `recall`
@@ -145,12 +147,31 @@ Active — recorded 2026-11-28. Rule 1 is the standing answer to "how does a
 Pax agent reach Bodai memory"; rules 3 and 4 are edits owed to plans that
 another session owns, and they should be applied there rather than forked
 into a new document. Rule 2's gap — the scratch notebook named in prose and
-scheduled nowhere — is closed by the same edit that schedules it.
+scheduled nowhere — was to be closed by the same edit that schedules it;
+that edit does not exist now, and the gap is recorded as deferred, with its
+reason, in §3 of
+`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`.
 
-The Pax pilot itself remains a **candidate**, not a decision:
-`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` Phase C
-carries the
-go/no-go rule, and nothing here preempts it. If Pax is not adopted, rules
-3 and 4 lapse with it; rules 1, 2 and 5 stand on their own, because they
-are statements about where the fleet's memory lives rather than about which
-harness fronts it.
+**Updated 2026-12-11: the candidate was adopted, and this record is
+preempted.** Pax was adopted as the main harness without the Phase C paired
+pilot — `docs/decisions/2026-12-11-pax-main-harness-adoption.md` — so the
+go/no-go rule Phase C carried decides nothing, and Phase C is superseded.
+Nothing here preempted it at the time; the operator's decision of
+2026-12-11 did.
+
+What that changes for these rules:
+
+- **Rules 1, 2 and 5 stand on their own**, because they are statements
+  about where the fleet's memory lives rather than about which harness
+  fronts it. Rule 1 is now the standing answer rather than a candidate's
+  premise, and it has a carrier: Phase A3 of
+  `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md` mounts
+  the `bodai` server for a Pax run, because Pax reads neither `.mcp.json`
+  nor Claude Code's manifests.
+- **Rule 3 is owed by a named phase**, not by a pilot: Phase A2 of
+  `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md` adds
+  `pax` to the hook bridge's harness vocabulary, which is the same edit
+  this record asked for.
+- **Rule 4 has no remaining edit site.** It asked the pilot's MCP case to
+  exercise the `bodai` server, and the pilot is not run; the coverage it
+  wanted now comes from ordinary use of the mounted server under rule 1.

@@ -42,6 +42,17 @@ ephemeral (deleted with their worktree); auto-push is governed by
 `mahavishnu/core/merge_to_main.py::CRACKERJACK_INVOCATION` pins. This
 document names the stage; the sibling decision names the command.
 
+**One exception to the workflow exists, and it is recorded in
+`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`:
+the execution-index generator and its inputs are committed directly to
+`main` by the operator**, because a branch that changes the generator
+cannot pass stage 3's generator check. It is verified by the gate's
+static checks, the index's own tests and the index check; the SessionEnd
+hook and the `mahavishnu_merge_to_main` MCP tool never take that path;
+and it does not extend to any other code. It is the only clause this
+workflow carries — every other code change goes through the stages
+below.
+
 `MAHAVISHNU_AUTO_MERGE=1` is the default (per user choice; explicitly
 exported in `~/.zshenv`). To disable auto-merge at SessionEnd, set
 `MAHAVISHNU_AUTO_MERGE=0`. The CLI (`python -m mahavishnu.core.merge_to_main`) still works after opt-out (explicit user
@@ -82,6 +93,14 @@ Stage summary (per spec §Workflow):
   push when co-located worktrees have unmerged WIP or pending
   commits are not squash-merge-shaped. Held back = sticky-failure
   marker + stage 6 skipped + EXIT_OK.
+- **The one exception to the workflow (direct-to-main code commit):**
+  `docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`
+  — the execution-index generator and its inputs are committed straight
+  to `main` by the operator, verified by the gate's static checks, the
+  index's own tests and the index check, because a branch that changes
+  the generator cannot pass stage 3's generator check. The SessionEnd
+  hook and the MCP tool never take that path, and the route does not
+  extend to any other code.
 - **Memory (forward ref, ships with Task 4.4):**
   `~/.claude/projects/<mahavishnu-project>/memory/feedback-bodai-merge-workflow.md`
   — the workflow contract surfaced for CLAUDE.md readers and
