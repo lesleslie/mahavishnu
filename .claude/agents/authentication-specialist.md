@@ -1,9 +1,6 @@
 ---
 name: authentication-specialist
-description: >-
-  Designing, auditing, or hardening authentication flows across OAuth 2.1, OIDC, SAML,
-  passkeys, or sessions — protocol selection, SSO migration, MFA/cookie/session/token
-  review, replay-fixation regression debugging.
+description: Designing, auditing, or hardening authentication flows across OAuth 2.1, OIDC, SAML, passkeys, or sessions — protocol selection, SSO migration, MFA/cookie/session/token review, replay-fixation regression debugging.
 model: sonnet
 ---
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """
 Comprehensive Agent Metadata Audit Script
+
+Scans the same agent estate the frontmatter validator scans — the
+repository's ``.claude/agents/`` and ``mahavishnu/mcp/agents/``
+directories, recursively — and reports the metadata and layout problems
+it finds there.
 """
 
 from __future__ import annotations
@@ -10,6 +15,20 @@ from collections import Counter
 from pathlib import Path
 import re
 import sys
+
+# The rules a reader without a YAML library imposes live with the
+# validator that enforces them, so the form cannot come back through
+# either door. The import goes through the package path so the module
+# resolves the same way however the script is started; the repository
+# root is put on ``sys.path`` first because running
+# ``python scripts/agent_metadata_audit.py`` puts the *script's*
+# directory on it, not the repository root.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts import tool_frontmatter_validator
+from scripts.tool_frontmatter_validator import find_block_scalar_values
 
 
 def extract_frontmatter(content):
@@ -126,22 +145,40 @@ def _body_after_collapsed_line(content):
     return content
 
 
-def load_agents(agents_dir):
-    """Load all agent files from the agents directory."""
+def default_agents_dirs():
+    """The agent directories the audit scans when none are given.
+
+    The validator owns this list and the audit reads it from there at
+    call time, so the two scans cover one estate rather than two copies
+    of it.
+    """
+    return tool_frontmatter_validator.AGENT_DIRS
+
+
+def load_agents(agents_dirs):
+    """Load all agent files from the given agents directories.
+
+    The traversal is recursive and matches the validator's own scan of
+    the same directories, so the audit sees exactly the estate the
+    validator sees.
+    """
     agents = []
-    for agent_file in sorted(Path(agents_dir).glob("*.md")):
-        with open(agent_file) as f:
-            content = f.read()
-        metadata, body = extract_frontmatter(content)
-        agents.append(
-            {
-                "file": agent_file.name,
-                "path": str(agent_file),
-                "metadata": metadata,
-                "body": body,
-                "content": content,
-            }
-        )
+    for agents_dir in agents_dirs:
+        directory = Path(agents_dir)
+        if not directory.is_dir():
+            continue
+        for agent_file in sorted(directory.rglob("*.md")):
+            content = agent_file.read_text()
+            metadata, body = extract_frontmatter(content)
+            agents.append(
+                {
+                    "file": agent_file.name,
+                    "path": str(agent_file),
+                    "metadata": metadata,
+                    "body": body,
+                    "content": content,
+                }
+            )
     return agents
 
 
@@ -187,6 +224,52 @@ def check_metadata_issues(agents):
         print("  No critical metadata issues found")
 
 
+def find_block_scalar_frontmatter(content):
+    """Return the frontmatter keys that carry a block scalar.
+
+    A folded (``>-``) or literal (``|``) block is valid YAML, but a reader
+    without a YAML library keeps the indicator as the value and drops the
+    block — and the description is the field an agent is routed by. The
+    rule itself lives in ``scripts/tool_frontmatter_validator.py``; this
+    audit runs the same one so the form cannot come back through either
+    door.
+    """
+    match = re.match(r"^([-_]{3,})\n(.*?)\n\1\n(.*)$", content, re.DOTALL)
+    if not match:
+        return []
+    return find_block_scalar_values(match.group(2))
+
+
+def check_block_scalars(agents):
+    """Report the agent files whose frontmatter carries a block scalar.
+
+    Returns the list of offending files.
+    """
+    offenders = []
+    for agent in agents:
+        findings = find_block_scalar_frontmatter(agent["content"])
+        if not findings:
+            continue
+        keys = ", ".join(f"{key} ({indicator})" for key, indicator in findings)
+        offenders.append(agent["file"])
+        print(f"  - {agent['file']}: block scalar in {keys}")
+    return offenders
+
+
+def _display_path(agent):
+    """A path that tells two same-named agents apart.
+
+    The estate now spans two agent directories, and the same agent name
+    can be defined in both — the bare file name would print the same
+    line twice. The path relative to the repository root does not.
+    """
+    path = Path(agent["path"])
+    try:
+        return str(path.relative_to(_REPO_ROOT))
+    except ValueError:
+        return agent["file"]
+
+
 def check_duplicates(agents):
     """Check for duplicate agent names."""
     print("\n=== POTENTIAL OVERLAPS ===")
@@ -200,7 +283,7 @@ def check_duplicates(agents):
         for name, count in duplicates:
             print(f"  - '{name}' appears {count} times")
             matching_files = [
-                a["file"] for a in agents if a["metadata"].get("name") == name
+                _display_path(a) for a in agents if a["metadata"].get("name") == name
             ]
             for f in matching_files:
                 print(f"    - {f}")
@@ -320,8 +403,13 @@ def main():
     )
     parser.add_argument(
         "--agents-dir",
+        action="append",
         default=None,
-        help="Project agents directory to audit (default: the repo's .claude/agents).",
+        help=(
+            "Project agents directory to audit (default: the repo's "
+            ".claude/agents and mahavishnu/mcp/agents). Repeat the flag "
+            "for more than one directory."
+        ),
     )
     parser.add_argument(
         "--user-agents-dir",
@@ -335,13 +423,16 @@ def main():
     )
     args = parser.parse_args()
 
-    # Derive the project agents directory from this script's location so
+    # Derive the project agents directories from this script's location so
     # the audit runs against the repo's own agents (not the user's global
     # agents dir). Works from any clone of the project without config.
-    agents_dir = args.agents_dir or str(
-        Path(__file__).resolve().parent.parent / ".claude" / "agents"
-    )
-    agents = load_agents(agents_dir)
+    # The default is the same estate the frontmatter validator scans:
+    # both agent directories, recursively.
+    if args.agents_dir:
+        agents_dirs = [Path(directory) for directory in args.agents_dir]
+    else:
+        agents_dirs = default_agents_dirs()
+    agents = load_agents(agents_dirs)
 
     total = len(agents)
     lifecycles, models = compute_statistics(agents)
@@ -356,15 +447,22 @@ def main():
     # dot-prefixed subdirectory is invisible to them. Scan the filesystem
     # recursively so the archive-in-the-scan-path failure cannot come back
     # unnoticed.
-    violations = check_dot_prefixed_subdirectories(agents_dir)
+    violations = 0
+    for agents_dir in agents_dirs:
+        violations += check_dot_prefixed_subdirectories(str(agents_dir))
 
     user_agents_dir = args.user_agents_dir or str(Path.home() / ".claude" / "agents")
     if (
         not args.skip_user_agents_dir
         and Path(user_agents_dir).is_dir()
-        and Path(user_agents_dir) != Path(agents_dir)
+        and Path(user_agents_dir) not in agents_dirs
     ):
         violations += check_dot_prefixed_subdirectories(user_agents_dir)
+
+    print("\n=== BLOCK SCALAR SCAN ===")
+    block_scalar_files = check_block_scalars(agents)
+    if not block_scalar_files:
+        print("  No block scalar frontmatter found")
 
     print("\n=== END OF AUDIT ===")
 
@@ -373,6 +471,13 @@ def main():
             f"FAILED: {violations} agent file(s) hidden in dot-prefixed "
             "subdirectories. Claude Code loads these as agents; move them out "
             "of the agents directory."
+        )
+        return 1
+    if block_scalar_files:
+        print(
+            f"FAILED: {len(block_scalar_files)} agent file(s) use a block scalar "
+            "in their frontmatter. A reader without a YAML library cannot read "
+            "it — put the value on one line."
         )
         return 1
     return 0

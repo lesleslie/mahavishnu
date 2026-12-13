@@ -1,7 +1,6 @@
 ---
 name: database-operations-specialist
-description: >-
-  Database operations for SQL, migrations, and query optimization.
+description: Database operations for SQL, migrations, and query optimization.
 model: sonnet
 ---
 

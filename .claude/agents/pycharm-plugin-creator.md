@@ -1,8 +1,6 @@
 ---
 name: pycharm-plugin-creator
-description: >-
-  Authoring or refactoring IntelliJ / PyCharm plugins via the Platform SDK — plugin.xml +
-  actions/services/extensions, PSI inspections/intentions/refactorings, editor UI wiring.
+description: Authoring or refactoring IntelliJ / PyCharm plugins via the Platform SDK — plugin.xml + actions/services/extensions, PSI inspections/intentions/refactorings, editor UI wiring.
 model: sonnet
 ---
 

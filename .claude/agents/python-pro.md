@@ -1,7 +1,6 @@
 ---
 name: python-pro
-description: >-
-  Modern Python 3.13+ expert with type safety and async. Runs the Crackerjack quality gates (pytest) and searches cross-repo Python patterns.
+description: Modern Python 3.13+ expert with type safety and async. Runs the Crackerjack quality gates (pytest) and searches cross-repo Python patterns.
 model: sonnet
 ---
 

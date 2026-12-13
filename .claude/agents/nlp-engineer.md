@@ -1,10 +1,6 @@
 ---
 name: nlp-engineer
-description: >-
-  Use when a task turns on language data — text preprocessing and tokenization, entity
-  recognition and classification, embeddings and retrieval, question answering,
-  multilingual pipelines, and the evaluation harness that proves the model meets its
-  accuracy and latency targets.
+description: Use when a task turns on language data — text preprocessing and tokenization, entity recognition and classification, embeddings and retrieval, question answering, multilingual pipelines, and the evaluation harness that proves the model meets its accuracy and latency targets.
 model: sonnet
 tools:
   - Read

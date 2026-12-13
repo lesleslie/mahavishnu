@@ -1,10 +1,6 @@
 ---
 name: tui-designer
-description: >-
-  Designing or building Rich / Textual / prompt_toolkit / blessed terminal UIs — prompts,
-  tables, progress views, Textual apps with widgets and screens, prompt_toolkit
-  full-screen apps and streaming agent transcripts, keyboard-first navigation for CLI
-  tools.
+description: Designing or building Rich / Textual / prompt_toolkit / blessed terminal UIs — prompts, tables, progress views, Textual apps with widgets and screens, prompt_toolkit full-screen apps and streaming agent transcripts, keyboard-first navigation for CLI tools.
 model: sonnet
 ---
 

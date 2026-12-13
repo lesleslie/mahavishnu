@@ -1,9 +1,6 @@
 ---
 name: api-security-specialist
-description: >-
-  Auditing or hardening API surfaces — pre-launch OWASP API Top 10 review, authn/authz
-  bypass investigation (BOLA, BFLA, mass-assignment), token issuance/revocation flows,
-  OAuth 2.1 / OIDC conformance.
+description: Auditing or hardening API surfaces — pre-launch OWASP API Top 10 review, authn/authz bypass investigation (BOLA, BFLA, mass-assignment), token issuance/revocation flows, OAuth 2.1 / OIDC conformance.
 model: sonnet
 ---
 

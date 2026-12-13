@@ -1,9 +1,6 @@
 ---
 name: sre-engineer
-description: >-
-  Use when reviewing or changing how a service stays up — SLO and error-budget design,
-  capacity planning, alerting and on-call hygiene, toil and automation coverage, incident
-  review, and production-readiness checks at a delivery phase boundary.
+description: Use when reviewing or changing how a service stays up — SLO and error-budget design, capacity planning, alerting and on-call hygiene, toil and automation coverage, incident review, and production-readiness checks at a delivery phase boundary.
 model: sonnet
 tools:
   - Read

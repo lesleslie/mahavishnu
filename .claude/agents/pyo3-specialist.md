@@ -1,9 +1,6 @@
 ---
 name: pyo3-specialist
-description: >-
-  Building PyO3 Rust extensions callable from Python — accelerating a Python hot path,
-  exposing a Rust library to Python with safe ownership, GIL/async-bridge/type-stub
-  debugging.
+description: Building PyO3 Rust extensions callable from Python — accelerating a Python hot path, exposing a Rust library to Python with safe ownership, GIL/async-bridge/type-stub debugging.
 model: sonnet
 ---
 

@@ -1,9 +1,6 @@
 ---
 name: frontend-developer
-description: >-
-  Use when building or reviewing a user-facing surface — component design and state
-  management, design tokens and CSS architecture, accessibility conformance, performance
-  budgets, and the unit, integration, and end-to-end tests that cover them.
+description: Use when building or reviewing a user-facing surface — component design and state management, design tokens and CSS architecture, accessibility conformance, performance budgets, and the unit, integration, and end-to-end tests that cover them.
 model: sonnet
 tools:
   - Read

@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-11
-last_reviewed: 2026-12-11
+date: 2026-12-13
+last_reviewed: 2026-12-13
 superseded_by:
 blocks_on: []
 topic: execution-index
@@ -79,7 +79,7 @@ The **Bundles** table has a Confidence column too, and it means something else: 
 | 32 | [Technical Precision — The Mechanical Half Of Accuracy](2026-12-01-technical-precision-metric.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 33 | [The MCP identity channel reads a verified principal, not a claimed name](2026-12-05-verified-identity-channel.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 34 | [Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs](2026-12-06-pydantic-ai-component-adoption.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | blocker:external:docs/decisions/2026-12-06-pydantic-ai-posture.md, priority:medium |
-| 35 | [Pax as the main harness, and the review economics that pay for it](2026-12-11-pax-main-harness-and-review-economics.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
+| 35 | [Pax as the main harness, and the review economics that pay for it](2026-12-11-pax-main-harness-and-review-economics.md) | active | single-repo implementation | local worker + repo checkout | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 36 | [Task → Workflow Back-Link Contract (design)](../specs/2026-10-30-task-workflow-backlink-design.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 37 | [Native LLM routing service and Pydantic AI migration — design](../specs/2026-11-27-native-llm-routing-service-design.md) | active | analysis | analysis or decomposition before implementation | — | 0.875 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 38 | [Tier 2 Parking Lot — Deferred ultracode Integration Ideas](../feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | deferred | feature completion | reconsider the deferral, then implement | — | 0.827 | 1.000 (rule) | [dependency-respecting] no pending blockers; Priority: low | priority:low |

@@ -1,7 +1,6 @@
 ---
 name: pool-router-agent
-description: >-
-  Use when the user asks for pool-selector advice — which selector (least_loaded, round_robin, random, affinity) fits the current workload. Do not auto-trigger.
+description: Use when the user asks for pool-selector advice — which selector (least_loaded, round_robin, random, affinity) fits the current workload. Do not auto-trigger.
 model: sonnet
 tools:
   - mcp__mahavishnu__mahavishnu_pool_health

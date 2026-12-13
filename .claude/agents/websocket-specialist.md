@@ -1,7 +1,6 @@
 ---
 name: websocket-specialist
-description: >-
-  Use when designing or implementing WebSocket transports, servers, and clients — new WS servers, HTTP→WS upgrades, Socket.IO rooms/namespaces/pubsub bridges, or diagnosing dropped frames, reconnect storms, and backpressure.
+description: Use when designing or implementing WebSocket transports, servers, and clients — new WS servers, HTTP→WS upgrades, Socket.IO rooms/namespaces/pubsub bridges, or diagnosing dropped frames, reconnect storms, and backpressure.
 model: sonnet
 ---
 

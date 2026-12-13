@@ -1,9 +1,6 @@
 ---
 name: quality-strategist
-description: >-
-  Use when deciding a project's quality floor — which Crackerjack hooks and stages to
-  enable, what minimum score the gate should demand, and how strict the static type
-  checks should be before the gate runs.
+description: Use when deciding a project's quality floor — which Crackerjack hooks and stages to enable, what minimum score the gate should demand, and how strict the static type checks should be before the gate runs.
 model: sonnet
 tools:
   - Read

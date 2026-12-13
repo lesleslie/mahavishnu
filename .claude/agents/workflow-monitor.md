@@ -1,7 +1,6 @@
 ---
 name: workflow-monitor
-description: >-
-  Use when the user asks for the status of a Mahavishnu-launched durable workflow or wants to interpret a workflow_id. Do not auto-trigger.
+description: Use when the user asks for the status of a Mahavishnu-launched durable workflow or wants to interpret a workflow_id. Do not auto-trigger.
 model: sonnet
 tools:
   - mcp__mahavishnu__mahavishnu_get_workflow_status

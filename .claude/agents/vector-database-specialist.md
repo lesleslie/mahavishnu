@@ -1,8 +1,6 @@
 ---
 name: vector-database-specialist
-description: >-
-  Use this agent when working with vector databases — semantic search, RAG pipelines, or
-  similarity-search tuning.
+description: Use this agent when working with vector databases — semantic search, RAG pipelines, or similarity-search tuning.
 model: sonnet
 ---
 

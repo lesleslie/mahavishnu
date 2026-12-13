@@ -14,6 +14,9 @@ related:
   - docs/decisions/2026-11-28-pax-and-bodai-memory.md
   - docs/plans/2026-11-23-execution-index.md
   - docs/plans/2026-11-30-execution-index-consumable-surface.md
+requirements:
+  - id: REQ-PAXADOPT-001
+    title: An agent file's frontmatter parses under a reader with no YAML library
 ---
 
 # Pax as the main harness, and the review economics that pay for it

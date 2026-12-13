@@ -4,7 +4,19 @@ Tool Frontmatter Validator
 
 Validates tool frontmatter against the schema defined in docs/tool-frontmatter-schema.md
 
+With no command (or with a path instead of a command) it checks the agent
+estate's frontmatter for the forms a reader without a YAML library cannot
+read — a block scalar, or a value that continues on the next line — and
+exits non-zero if any file fails. See
+docs/decisions/frontmatter-tool-restriction-convention.md.
+
+PyYAML is imported only where it is needed. This module is imported by
+``scripts/agent_metadata_audit.py``, and the audit must not inherit a hard
+YAML dependency or an exit path it did not have; reading frontmatter the
+way the harness reads it needs no YAML at all.
+
 Usage:
+    uv run scripts/tool_frontmatter_validator.py [path]
     uv run scripts/tool_frontmatter_validator.py validate-all
     uv run scripts/tool_frontmatter_validator.py validate <tool-file>
     uv run scripts/tool_frontmatter_validator.py fix-ids
@@ -12,6 +24,7 @@ Usage:
     uv run scripts/tool_frontmatter_validator.py add-categories
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, UTC
 from pathlib import Path
@@ -19,11 +32,168 @@ import re
 import sys
 import time
 
-try:
-    import yaml
-except ImportError:
-    print("Error: PyYAML not installed. Install with: pip install pyyaml")
-    sys.exit(1)
+
+def _load_yaml():
+    """Import PyYAML on demand, exiting with a clear message if it is absent.
+
+    PyYAML is a declared dependency of this repository, but this module is
+    imported by ``scripts/agent_metadata_audit.py``, and the audit must not
+    inherit a hard YAML dependency or an exit path it did not have. The
+    import is therefore deferred to the callers that actually parse YAML.
+    """
+    try:
+        import yaml
+    except ImportError:  # pragma: no cover - PyYAML is a declared dependency
+        print("Error: PyYAML not installed. Install with: pip install pyyaml")
+        raise SystemExit(1) from None
+    return yaml
+
+
+#: The directories the agent estate lives in. This list is the one place
+#: the estate is written down: ``scripts/agent_metadata_audit.py`` imports
+#: it from here, so the two scans read one list rather than two copies of
+#: it, and both read it at call time.
+AGENT_DIRS = [
+    Path(__file__).resolve().parent.parent / ".claude" / "agents",
+    Path(__file__).resolve().parent.parent / "mahavishnu" / "mcp" / "agents",
+]
+
+
+# ---------------------------------------------------------------------------
+# The reader that has no YAML library
+# ---------------------------------------------------------------------------
+#
+# The Pax harness reads Markdown agent definitions with a small,
+# dependency-free reader: ``_parse_frontmatter`` in
+# ``pydantic_ai_harness/sub_agents/_disk.py`` partitions each line on its
+# first colon and keeps the remainder as the scalar. ``pyyaml`` is not a
+# runtime dependency of the harness, so a folded block (``description: >-``)
+# reaches that reader as the two characters ``>-`` — and the description is
+# the field an agent is routed by.
+#
+# The helpers below are the rules that reader imposes, expressed so this
+# repository can check its own estate against them. They live here because
+# this script is the validator's home; ``scripts/agent_metadata_audit.py``
+# imports the same rules so the form cannot come back through either door.
+
+
+#: A block scalar header: a key whose value is a folded (``>``) or literal
+#: (``|``) block, with the optional chomping and indentation indicators
+#: YAML allows after it.
+BLOCK_SCALAR_HEADER = re.compile(
+    r"^(?P<key>[A-Za-z0-9_.\-]+):\s*(?P<indicator>[|>][0-9+\-]*)\s*$"
+)
+
+#: A top-level ``key: value`` line.
+FRONTMATTER_KEY_LINE = re.compile(r"^(?P<key>[A-Za-z0-9_.\-]+):\s*(?P<value>.*)$")
+
+
+def strip_one_layer_of_quotes(value: str) -> str:
+    """Drop a single layer of matching single or double quotes from a scalar.
+
+    Mirrors ``_strip_quotes`` in ``pydantic_ai_harness/sub_agents/_disk.py``:
+    the reader strips the quotes but does not process escapes, so a quoted
+    value must carry none.
+    """
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        return value[1:-1]
+    return value
+
+
+# req: REQ-PAXADOPT-001
+def read_frontmatter_without_yaml(lines: Sequence[str]) -> dict[str, str | list[str]]:
+    """Read frontmatter the way a reader with no YAML library reads it.
+
+    Mirrors ``_parse_frontmatter`` in
+    ``pydantic_ai_harness/sub_agents/_disk.py``: each line is partitioned on
+    its first colon and the remainder is kept as the scalar, a key with an
+    empty value collects the ``- item`` lines that follow it, and one layer
+    of matching quotes is stripped.
+    """
+    result: dict[str, str | list[str]] = {}
+    current_list_key: str | None = None
+    for raw in lines:
+        if not raw.strip():
+            continue
+        stripped = raw.lstrip()
+        if current_list_key is not None and stripped.startswith("- "):
+            item = stripped[2:].strip()
+            existing = result[current_list_key]
+            if isinstance(existing, list) and item:
+                existing.append(item)
+            continue
+        if ":" not in raw:
+            current_list_key = None
+            continue
+        key, _, value = raw.partition(":")
+        key = key.strip()
+        value = value.strip()
+        if value:
+            result[key] = strip_one_layer_of_quotes(value)
+            current_list_key = None
+        else:
+            result[key] = []
+            current_list_key = key
+    return result
+
+
+def find_block_scalar_values(frontmatter_text: str) -> list[tuple[str, str]]:
+    """Return ``(key, indicator)`` for every block scalar in the frontmatter.
+
+    A folded (``>``) or literal (``|``) block is valid YAML, but a reader
+    without a YAML library cannot read it: it keeps the indicator as the
+    value and drops the block. Only top-level keys are considered, and a
+    block's own continuation lines are skipped so a line inside a block is
+    not mistaken for a second key.
+    """
+    findings: list[tuple[str, str]] = []
+    in_block = False
+    block_indent = 0
+    for raw in frontmatter_text.splitlines():
+        indent = len(raw) - len(raw.lstrip())
+        if in_block:
+            if not raw.strip() or indent > block_indent:
+                continue
+            in_block = False
+        match = BLOCK_SCALAR_HEADER.match(raw)
+        if match:
+            findings.append((match.group("key"), match.group("indicator")))
+            in_block = True
+            block_indent = indent
+    return findings
+
+
+def find_continued_values(frontmatter_text: str) -> list[tuple[str, str]]:
+    """Return ``(key, reason)`` for every value that continues on a later line.
+
+    A reader without a YAML library keeps only the first line of a value. A
+    continuation is either a nested mapping under a key with an empty value,
+    or a plain scalar that runs over more than one line.
+    """
+    findings: list[tuple[str, str]] = []
+    reported: set[str] = set()
+    current_key: str | None = None
+    current_is_list = False
+    for raw in frontmatter_text.splitlines():
+        if not raw.strip():
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        stripped = raw.lstrip()
+        if indent > 0:
+            if stripped.startswith("- ") and current_is_list:
+                continue
+            if current_key is not None and current_key not in reported:
+                findings.append((current_key, "value continues on the next line"))
+                reported.add(current_key)
+            continue
+        match = FRONTMATTER_KEY_LINE.match(raw)
+        if not match:
+            current_key = None
+            current_is_list = False
+            continue
+        current_key = match.group("key")
+        current_is_list = not match.group("value").strip()
+    return findings
 
 
 def generate_id() -> str:
@@ -205,6 +375,7 @@ class ToolFrontmatterValidator:
             frontmatter_text = match.group(1)
             body = match.group(2)
 
+        yaml = _load_yaml()
         try:
             frontmatter = yaml.safe_load(frontmatter_text)
             return frontmatter, body
@@ -649,6 +820,7 @@ class ToolFrontmatterValidator:
         """Add UUID7 ids to tools missing IDs"""
         print("Scanning for tools with missing or invalid IDs...\n")
 
+        yaml = _load_yaml()
         fixed_count = 0
         for md_file in self.tools_dir.rglob("*.md"):
             if not md_file.is_file():
@@ -730,6 +902,7 @@ class ToolFrontmatterValidator:
         """Add category field to all tools based on directory structure"""
         print("Adding category field to tools based on directory...\n")
 
+        yaml = _load_yaml()
         updated_count = 0
         for md_file in self.tools_dir.rglob("*.md"):
             if not md_file.is_file():
@@ -775,13 +948,286 @@ class ToolFrontmatterValidator:
         print(f"\n✨ Updated {updated_count} tools")
 
 
-def main():
-    """Main entry point"""
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(1)
+class AgentFrontmatterValidator:
+    """Validates agent definitions against the reader the harness uses.
 
-    command = sys.argv[1]
+    The rules are the ones a reader without a YAML library imposes: one line
+    per key, no block scalar, no value that continues on a following line.
+    A description such a reader cannot read is a description the agent
+    cannot be routed by.
+
+    Skill files are exempt: their loader uses a YAML parser, so a folded
+    block there costs nothing. See
+    ``docs/decisions/frontmatter-tool-restriction-convention.md``.
+    """
+
+    #: The keys every agent definition carries.
+    REQUIRED_KEYS = ("name", "description")
+
+    def __init__(self, agent_dirs: Sequence[Path]) -> None:
+        self.agent_dirs = [Path(directory) for directory in agent_dirs]
+
+    def agent_files(self) -> list[Path]:
+        """Every agent definition under the configured directories."""
+        files: list[Path] = []
+        for directory in self.agent_dirs:
+            if directory.is_dir():
+                files.extend(sorted(directory.rglob("*.md")))
+        return files
+
+    def _frontmatter_text(self, content: str) -> str | None:
+        """Return the raw frontmatter text, or ``None`` when there is none."""
+        if not content.startswith("---\n"):
+            return None
+        end = content.find("\n---\n", 3)
+        if end < 0:
+            return None
+        return content[4:end]
+
+    def is_agent_definition(self, file_path: Path) -> bool:
+        """Whether a file looks like an agent definition.
+
+        A directory that is pointed at may hold files that are not agent
+        definitions — a README, a template — and those must not fail the
+        run. A file counts as an agent definition when it carries a
+        frontmatter block; a file without one is a document.
+
+        A file that cannot be read is not a document: it is let through
+        to ``validate_agent_file``, which reports it as an issue. Skipping
+        it here would turn a permission error into a silent pass.
+        """
+        try:
+            content = file_path.read_text()
+        except OSError:
+            return True
+        return self._frontmatter_text(content) is not None
+
+    def validate_agent_file(self, file_path: Path) -> ValidationResult:
+        """Validate one agent definition."""
+        issues: list[ValidationIssue] = []
+        try:
+            content = file_path.read_text()
+        except OSError as error:
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field="file",
+                    message=f"File cannot be read: {error}",
+                    suggestion="Check the path",
+                )
+            )
+            return ValidationResult(file_path, False, issues, {})
+        frontmatter_text = self._frontmatter_text(content)
+        if frontmatter_text is None:
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field="frontmatter",
+                    message="No frontmatter block found",
+                    suggestion="Add a '---' delimited YAML frontmatter block",
+                )
+            )
+            return ValidationResult(file_path, False, issues, {})
+
+        yaml = _load_yaml()
+        try:
+            parsed = yaml.safe_load(frontmatter_text)
+        except yaml.YAMLError as error:
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field="frontmatter",
+                    message=f"YAML parse error: {error}",
+                    suggestion="Fix the YAML",
+                )
+            )
+            return ValidationResult(file_path, False, issues, {})
+
+        if not isinstance(parsed, dict):
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field="frontmatter",
+                    message="Frontmatter is not a mapping",
+                    suggestion="Frontmatter must be a mapping of keys to values",
+                )
+            )
+            return ValidationResult(file_path, False, issues, {})
+
+        for key in self.REQUIRED_KEYS:
+            if not parsed.get(key):
+                issues.append(
+                    ValidationIssue(
+                        severity="critical",
+                        field=key,
+                        message=f"Missing '{key}' field",
+                        suggestion=f"Add '{key}:' to the frontmatter",
+                    )
+                )
+
+        for key, indicator in find_block_scalar_values(frontmatter_text):
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field=key,
+                    message=(
+                        f"Block scalar ('{indicator}') is unreadable without a "
+                        "YAML library"
+                    ),
+                    suggestion="Put the value on one line",
+                )
+            )
+
+        for key, reason in find_continued_values(frontmatter_text):
+            issues.append(
+                ValidationIssue(
+                    severity="critical",
+                    field=key,
+                    message=reason,
+                    suggestion="Put the value on one line",
+                )
+            )
+
+        reader_fields = read_frontmatter_without_yaml(frontmatter_text.splitlines())
+        for key in self.REQUIRED_KEYS:
+            if key in parsed and reader_fields.get(key) != parsed.get(key):
+                issues.append(
+                    ValidationIssue(
+                        severity="critical",
+                        field=key,
+                        message=(
+                            "A reader without a YAML library reads a different "
+                            f"'{key}' than a YAML parser does"
+                        ),
+                        suggestion=(
+                            "Put the value on one line, plain or singly quoted"
+                        ),
+                    )
+                )
+
+        has_critical = any(issue.severity == "critical" for issue in issues)
+        return ValidationResult(
+            file_path=file_path,
+            valid=not has_critical,
+            issues=issues,
+            frontmatter=parsed,
+        )
+
+    def validate_all_agents(self) -> list[ValidationResult]:
+        """Validate every agent definition under the configured directories."""
+        return [self.validate_agent_file(path) for path in self.agent_files()]
+
+    def unrestricted_agents(self, results: Sequence[ValidationResult]) -> list[Path]:
+        """The agent files that declare no tool restriction.
+
+        A report, not an error: making this an error would block the fleet on
+        a decision nobody has made, and making it invisible loses the signal.
+        See ``docs/decisions/frontmatter-tool-restriction-convention.md``.
+        """
+        unrestricted: list[Path] = []
+        for result in results:
+            frontmatter = result.frontmatter or {}
+            if not frontmatter.get("tools") and not frontmatter.get("allowed-tools"):
+                unrestricted.append(result.file_path)
+        return unrestricted
+
+
+def check_agent_frontmatter(
+    agent_dirs: Sequence[Path], target: Path | None = None
+) -> int:
+    """Check agent definitions for the forms a YAML-less reader cannot read.
+
+    With no target the whole estate is checked: every ``*.md`` file under
+    the agent directories is an agent definition as far as Claude Code is
+    concerned, so every one of them is checked. A directory that is
+    pointed at may also hold files that are not agent definitions — a
+    README, a template — and those are skipped rather than failed.
+
+    Returns 0 when every checked file is readable and 1 otherwise.
+    """
+    validator = AgentFrontmatterValidator(agent_dirs)
+    skipped: list[Path] = []
+    if target is None:
+        files = validator.agent_files()
+    elif target.is_dir():
+        candidates = sorted(target.rglob("*.md"))
+        files = []
+        for path in candidates:
+            if validator.is_agent_definition(path):
+                files.append(path)
+            else:
+                skipped.append(path)
+    else:
+        files = [target]
+
+    results = [validator.validate_agent_file(path) for path in files]
+    failures = [result for result in results if not result.valid]
+    unrestricted = validator.unrestricted_agents(results)
+
+    print(f"\n{'=' * 80}")
+    print("Agent Frontmatter Readability Report")
+    print(f"{'=' * 80}\n")
+    print(f"Agent files checked: {len(results)}")
+    print(f"Readable without a YAML library: {len(results) - len(failures)}")
+    print(f"Unreadable: {len(failures)}")
+    if skipped:
+        print(f"Skipped (not an agent definition): {len(skipped)}")
+    print(
+        f"Agents declaring no tool restriction: {len(unrestricted)} "
+        "(a report, not an error)\n"
+    )
+
+    for result in failures:
+        print(f"📄 {result.file_path}")
+        for issue in result.issues:
+            if issue.severity != "critical":
+                continue
+            print(f"   ❌ [{issue.field}] {issue.message}")
+            if issue.suggestion:
+                print(f"      💡 {issue.suggestion}")
+        print()
+
+    return 1 if failures else 0
+
+
+def main() -> int:
+    """Main entry point"""
+    args = sys.argv[1:]
+    known_commands = {
+        "validate-all",
+        "validate",
+        "fix-ids",
+        "report-stale",
+        "add-categories",
+    }
+    # Read at call time, so the list stays one list and not a copy of it:
+    # the audit imports the same constant, and both scans read whatever
+    # it holds when they run.
+    agent_dirs = AGENT_DIRS
+
+    # With no command — or with a path instead of a command — the validator
+    # checks the agent estate's frontmatter for the forms a reader without a
+    # YAML library cannot read, and exits non-zero if any file fails. This is
+    # the check the agent estate's convention is enforced by.
+    if not args:
+        return check_agent_frontmatter(agent_dirs, None)
+
+    if args[0] not in known_commands:
+        target = Path(args[0])
+        if not target.exists():
+            # A mistyped command used to be read as a path and die in
+            # ``validate_agent_file`` with a FileNotFoundError traceback.
+            print(
+                f"Error: '{args[0]}' is neither a known command nor an existing path."
+            )
+            print(f"Known commands: {', '.join(sorted(known_commands))}")
+            print(
+                "With no arguments the validator checks the agent estate's frontmatter."
+            )
+            return 1
+        return check_agent_frontmatter(agent_dirs, target)
+
+    command = args[0]
     # Path fix: the governed markdown files live under `.claude/skills/`,
     # not at the project root. Without the `.claude` segment the rglob() in
     # validate_all_tools() returns 0 files and the validator reports
@@ -805,10 +1251,13 @@ def main():
         validator.report_results(results)
 
     elif command == "validate":
-        if len(sys.argv) < 3:
+        if len(args) < 2:
             print("Usage: validate <tool-file>")
-            sys.exit(1)
-        tool_file = Path(sys.argv[2])
+            return 1
+        tool_file = Path(args[1])
+        if not tool_file.is_file():
+            print(f"Error: '{args[1]}' is not an existing file.")
+            return 1
         result = validator.validate_tool(tool_file)
         validator.report_results([result])
 
@@ -821,11 +1270,13 @@ def main():
     elif command == "add-categories":
         validator.add_category_to_all()
 
-    else:
+    else:  # pragma: no cover - the known_commands set gates this branch
         print(f"Unknown command: {command}")
         print(__doc__)
-        sys.exit(1)
+        return 1
+
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

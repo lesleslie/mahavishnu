@@ -2,7 +2,7 @@
 status: active
 role: canonical
 date: 2026-07-26
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-13
 backfilled: 2026-10-14 (2026-10-14-decision-adapter-category, 2026-10-14-fast-hooks-vs-comprehensive)
 topic: decision-index
 ---
@@ -30,6 +30,7 @@ decision states a rule; add the file to the list either way.
 | `wire-up-contract.md` | The contract CLAUDE.md's Process Discipline depends on: every plan uses `docs/plans/TEMPLATE.md`; every phase deliverable carries an Integration Contract (triggered from / returns to / demonstrable by / rollback signal / observability added); `scripts/audit_orphans.py` runs before a feature is declared complete; and `{built, wired, adopted}` is tracked per feature. | Active — canonical. |
 | `mcp-backend-wiring-discipline.md` | The MCP backend wiring discipline: every registered tool needs a working data feed and an `tests/integration/test_<tool>_e2e.py` asserting non-empty results, and `/health` aggregates per-feed state and returns 503 on degraded. | Active. |
 | `tool-description-rubric.md` | The six-criterion rubric a tool description must satisfy before it is accepted. | Active. |
+| `frontmatter-tool-restriction-convention.md` | How the fleet's agent frontmatter is spelled: **one line per key** (no folded block, no value that continues on the next line), a description that cannot be a plain scalar is **singly quoted**, and both `tools` and `allowed-tools` are read by the harness — so the fleet keeps the spelling it has (14 of the 61 agent definition files the validator checks use `tools:`, none uses `allowed-tools:`) until the operator confirms the rename. 47 of those 61 files declare no tool restriction: a **report**, not an error. | Active — decided 2026-12-11; the 56 folded agent descriptions were converted the same day, and `scripts/tool_frontmatter_validator.py` now fails on the form. |
 | `technical-debt-roadmap.md` | The technical-debt roadmap for the fleet. | Active. |
 
 The table carries a summary for every decision that states a **rule** a
@@ -134,6 +135,7 @@ Sorted oldest-first by filename.
 - `component-health-cli-gap.md` *(no rule summary above)*
 - `deployability-discipline.md` *(no rule summary above)*
 - `followups-lifecycle.md` *(no rule summary above)*
+- `frontmatter-tool-restriction-convention.md`
 - `mahavishnu-tool-preference-policy.md` *(no rule summary above)*
 - `mcp-backend-wiring-discipline.md` *(no rule summary above)*
 - `mcp-key-prefixes-2026-07-15.md` *(no rule summary above)*

@@ -1,10 +1,6 @@
 ---
 name: ml-engineer
-description: >-
-  Use when a task turns on a model — feature pipelines and training orchestration,
-  hyperparameter search, model validation and bias checks, serving and rollout strategy,
-  drift and performance monitoring, and the retraining path that keeps a deployed model
-  honest.
+description: Use when a task turns on a model — feature pipelines and training orchestration, hyperparameter search, model validation and bias checks, serving and rollout strategy, drift and performance monitoring, and the retraining path that keeps a deployed model honest.
 model: sonnet
 tools:
   - Read

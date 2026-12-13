@@ -1,10 +1,6 @@
 ---
 name: backend-developer
-description: >-
-  Use when designing, implementing, or reviewing server-side code — HTTP and RPC API
-  contracts, schema and query design, authentication and authorization, caching and
-  messaging, error handling and observability, and the test suite that proves the
-  service behaves.
+description: Use when designing, implementing, or reviewing server-side code — HTTP and RPC API contracts, schema and query design, authentication and authorization, caching and messaging, error handling and observability, and the test suite that proves the service behaves.
 model: sonnet
 tools:
   - Read

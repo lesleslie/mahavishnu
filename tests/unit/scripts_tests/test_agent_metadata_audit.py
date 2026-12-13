@@ -10,21 +10,25 @@ months that way. See ``docs/decisions/agent-curation-strategy.md``.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+import subprocess
 import sys
-from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.agent_metadata_audit import (
     check_dot_prefixed_subdirectories,
+    default_agents_dirs,
     find_dot_prefixed_agent_files,
+    load_agents,
     main,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from scripts.tool_frontmatter_validator import AgentFrontmatterValidator
 
 pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write_agent(path: Path, name: str = "demo") -> Path:
@@ -135,3 +139,137 @@ def test_main_exits_zero_when_clean(
 
     assert exit_code == 0
     assert "No agent files hidden in dot-prefixed subdirectories" in out
+
+
+def test_the_default_scan_covers_the_whole_agent_estate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The audit's default scan must load exactly the validator's estate.
+
+    The frontmatter validator scans ``.claude/agents/`` and
+    ``mahavishnu/mcp/agents/``; the audit scans the same estate, so a
+    definition cannot be readable to one and invisible to the other.
+
+    The loaded *set* is pinned, not the count alone: the audit prints a
+    scan header for every directory it is given whether or not it loaded
+    anything from it, so a scan that quietly dropped the second
+    directory's files would still have printed both names.
+    """
+    dirs = default_agents_dirs()
+    repo_root = dirs[0].parents[1]
+    assert sorted(str(d.relative_to(repo_root)) for d in dirs) == [
+        ".claude/agents",
+        "mahavishnu/mcp/agents",
+    ]
+
+    validator_files = {
+        path.resolve() for path in AgentFrontmatterValidator(dirs).agent_files()
+    }
+    audit_files = {Path(agent["path"]).resolve() for agent in load_agents(dirs)}
+    assert audit_files == validator_files, (
+        "the audit's default scan must load exactly the agent definitions "
+        "the validator scans"
+    )
+
+    monkeypatch.setattr(
+        sys, "argv", ["agent_metadata_audit.py", "--skip-user-agents-dir"]
+    )
+
+    exit_code = main()
+    out = capsys.readouterr().out
+
+    assert exit_code == 0
+    assert f"Total agents found: {len(validator_files)}" in out, (
+        "the audit's default scan must load every agent definition the validator scans"
+    )
+
+
+def test_a_block_scalar_fails_the_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The block-scalar rule the audit imports must fail the run."""
+    (tmp_path / "folded.md").write_text(
+        "---\nname: folded\ndescription: >-\n  A folded description.\n---\n\nBody.\n"
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "agent_metadata_audit.py",
+            "--agents-dir",
+            str(tmp_path),
+            "--skip-user-agents-dir",
+        ],
+    )
+
+    exit_code = main()
+    out = capsys.readouterr().out
+
+    assert exit_code == 1
+    assert "block scalar" in out
+
+
+def test_the_audit_imports_without_pyyaml(tmp_path: Path) -> None:
+    """Importing the audit must not need PyYAML, and must not exit.
+
+    The audit imports the validator for the block-scalar rule, and the
+    validator used to exit at import time when PyYAML was missing — an
+    exit path, and a hard dependency, the audit did not have and must
+    not inherit. The import is checked in a subprocess so the blocker
+    is in place before the module is loaded.
+
+    The subprocess is given ``PYTHONPATH`` pointing at this checkout: a
+    script's working directory does not put it on ``sys.path``, so
+    without that the ``scripts`` package would resolve through the
+    venv's editable install — a *different* tree — and the guard would
+    pass against a copy that is not the one under test. The probe also
+    asserts where the two modules resolved, so it fails loudly if it is
+    ever pointed at another tree.
+    """
+    script = tmp_path / "import_audit.py"
+    script.write_text(
+        "import builtins\n"
+        "import os\n"
+        "\n"
+        "_real_import = builtins.__import__\n"
+        "\n"
+        "\n"
+        "def _blocked(name, *args, **kwargs):\n"
+        "    if name == 'yaml' or name.startswith('yaml.'):\n"
+        "        raise ImportError('PyYAML is blocked for this test')\n"
+        "    return _real_import(name, *args, **kwargs)\n"
+        "\n"
+        "\n"
+        "builtins.__import__ = _blocked\n"
+        "\n"
+        "import scripts.agent_metadata_audit as audit\n"
+        "import scripts.tool_frontmatter_validator as validator\n"
+        "\n"
+        "_root = os.path.realpath(os.environ['REPO_ROOT'])\n"
+        "for _module in (audit, validator):\n"
+        "    _path = os.path.realpath(_module.__file__)\n"
+        "    if not _path.startswith(_root + os.sep):\n"
+        "        print(f'resolved elsewhere: {_module.__name__} -> {_path}')\n"
+        "        raise SystemExit(3)\n"
+        "\n"
+        "print('imported')\n"
+    )
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(
+            [str(REPO_ROOT), *filter(None, [os.environ.get("PYTHONPATH")])]
+        ),
+        "REPO_ROOT": str(REPO_ROOT),
+    }
+
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imported" in result.stdout

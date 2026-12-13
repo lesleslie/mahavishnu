@@ -1,0 +1,279 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "description": ">-"
+      },
+      "lines": [
+        "description: >-",
+        "  A folded description.",
+        "  Over two lines."
+      ],
+      "name": "a folded block reaches the reader as its indicator",
+      "rule": "value (102-104): the indicator '>-' is the value; the block's own lines carry no colon, so no_colon (96-98) skips them",
+      "shape": "folded_block_scalar"
+    },
+    {
+      "expected": {
+        "Note": "this is folded",
+        "description": ">-"
+      },
+      "lines": [
+        "description: >-",
+        "  Note: this is folded"
+      ],
+      "name": "a folded block whose line carries a colon becomes a key",
+      "rule": "value (102-104) then partition (99-101): the continuation line has a colon, so it is read as a key of its own",
+      "shape": "folded_block_scalar"
+    },
+    {
+      "expected": {
+        "description": "|"
+      },
+      "lines": [
+        "description: |",
+        "  A literal description."
+      ],
+      "name": "a literal block reaches the reader as its indicator",
+      "rule": "value (102-104): the indicator '|' is the value; the block's own lines carry no colon, so no_colon (96-98) skips them",
+      "shape": "literal_block_scalar"
+    },
+    {
+      "expected": {
+        "description": "A plain single-line description.",
+        "name": "plain"
+      },
+      "lines": [
+        "name: plain",
+        "description: A plain single-line description."
+      ],
+      "name": "a single-line scalar is read verbatim",
+      "rule": "value (102-104): the value after the first colon is kept as it stands",
+      "shape": "single_line_scalar"
+    },
+    {
+      "expected": {
+        "description": "A quoted description."
+      },
+      "lines": [
+        "description: 'A quoted description.'"
+      ],
+      "name": "a single-quoted scalar loses one layer of quotes",
+      "rule": "quotes (70-74): one layer of matching single quotes is dropped",
+      "shape": "quoted_scalar"
+    },
+    {
+      "expected": {
+        "description": "A double quoted description."
+      },
+      "lines": [
+        "description: \"A double quoted description.\""
+      ],
+      "name": "a double-quoted scalar loses one layer of quotes",
+      "rule": "quotes (70-74): one layer of matching double quotes is dropped",
+      "shape": "quoted_scalar"
+    },
+    {
+      "expected": {
+        "description": "has: colon"
+      },
+      "lines": [
+        "description: 'has: colon'"
+      ],
+      "name": "a quoted scalar keeps the colon it carries",
+      "rule": "quotes (70-74) then partition (99-101): the value is the remainder of the line after the first colon, so the second colon stays in it",
+      "shape": "quoted_scalar"
+    },
+    {
+      "expected": {
+        "description": "a \\\"b\\\""
+      },
+      "lines": [
+        "description: \"a \\\"b\\\"\""
+      ],
+      "name": "a quoted scalar keeps its escapes",
+      "rule": "quotes (70-74): the reader drops the quotes and processes no escape, so the backslashes stay",
+      "shape": "quoted_scalar"
+    },
+    {
+      "expected": {
+        "tools": [
+          "Read",
+          "Grep"
+        ]
+      },
+      "lines": [
+        "tools:",
+        "  - Read",
+        "  - Grep"
+      ],
+      "name": "a block list is read as a list",
+      "rule": "empty_value (105-107) then list_item (89-95): the empty value starts a list and the '- ' lines are appended to it",
+      "shape": "block_list"
+    },
+    {
+      "expected": {
+        "tools": [
+          "Read"
+        ]
+      },
+      "lines": [
+        "tools:",
+        "  - Read",
+        "  - "
+      ],
+      "name": "an empty list item is not appended",
+      "rule": "list_item (89-95): the item is appended only when it is not empty",
+      "shape": "block_list"
+    },
+    {
+      "expected": {
+        "model": []
+      },
+      "lines": [
+        "model:"
+      ],
+      "name": "a key with an empty value starts an empty list",
+      "rule": "empty_value (105-107): the key is stored with an empty list under it",
+      "shape": "key_with_empty_value"
+    },
+    {
+      "expected": {
+        "model": []
+      },
+      "lines": [
+        "model:   "
+      ],
+      "name": "a key whose value is only whitespace starts an empty list",
+      "rule": "partition (99-101) then empty_value (105-107): the value is stripped, so a whitespace-only value is empty",
+      "shape": "key_with_empty_value"
+    },
+    {
+      "expected": {
+        "description": "Something",
+        "name": "after"
+      },
+      "lines": [
+        "description: Something",
+        "a line with no colon",
+        "name: after"
+      ],
+      "name": "a line with no colon is skipped",
+      "rule": "no_colon (96-98): the line ends the list context and is skipped; the next key line is read as usual",
+      "shape": "line_with_no_colon"
+    },
+    {
+      "expected": {
+        "tools": [
+          "Read"
+        ]
+      },
+      "lines": [
+        "tools:",
+        "  - Read",
+        "orphan line",
+        "  - Grep"
+      ],
+      "name": "a line with no colon ends the list it was under",
+      "rule": "no_colon (96-98) then list_item (89-95): the orphan line clears the list context, so the item after it is not appended",
+      "shape": "line_with_no_colon"
+    },
+    {
+      "expected": {
+        "name": "plain"
+      },
+      "lines": [
+        "name: plain",
+        "  - item"
+      ],
+      "name": "an indented item under a scalar key is dropped",
+      "rule": "value (102-104) then no_colon (96-98): the scalar cleared the list context, and the item line carries no colon",
+      "shape": "line_with_no_colon"
+    },
+    {
+      "expected": {
+        "description": "Use the Tool: it does the thing"
+      },
+      "lines": [
+        "description: Use the Tool: it does the thing"
+      ],
+      "name": "a value keeps the colon it carries",
+      "rule": "partition (99-101): the line is partitioned on its FIRST colon, so the rest of the line is the value",
+      "shape": "value_with_colon"
+    },
+    {
+      "expected": {
+        "url": "https://example.com/path"
+      },
+      "lines": [
+        "url: https://example.com/path"
+      ],
+      "name": "a value keeps the colon of a URL",
+      "rule": "partition (99-101): the line is partitioned on its FIRST colon, so the scheme's colon stays in the value",
+      "shape": "value_with_colon"
+    },
+    {
+      "expected": {
+        "description": "A description after a blank line.",
+        "name": "spaced"
+      },
+      "lines": [
+        "name: spaced",
+        "",
+        "description: A description after a blank line."
+      ],
+      "name": "a blank line is skipped",
+      "rule": "blank (87-88): the blank line is skipped and the reading continues",
+      "shape": "single_line_scalar"
+    },
+    {
+      "expected": {
+        "description": "padded value"
+      },
+      "lines": [
+        "description:   padded value   "
+      ],
+      "name": "a padded value is stripped",
+      "rule": "partition (99-101): the value is stripped",
+      "shape": "single_line_scalar"
+    },
+    {
+      "expected": {
+        "description": "second"
+      },
+      "lines": [
+        "description: first",
+        "description: second"
+      ],
+      "name": "a later key overwrites an earlier one",
+      "rule": "value (102-104): the key is stored again, so the later value wins",
+      "shape": "single_line_scalar"
+    }
+  ],
+  "source": {
+    "derivation": "Every expected value below was derived by reading the source of harness 0.80.0, not by running the harness. The cited line ranges were re-verified against harness 0.81.0 on 2026-12-13, whose reader is unchanged at every cited range. The fixture states what the source's rules prescribe for each shape; it does not prove that the installed harness behaves that way. The check that does that is the importorskip cross-check in the test module, which runs only where pydantic_ai_harness can be imported.",
+    "derived_from_version": "harness 0.80.0",
+    "file": "pydantic_ai_harness/sub_agents/_disk.py",
+    "installed_path": "~/.local/share/uv/tools/pydantic-ai-pax/lib/python3.15/site-packages/pydantic_ai_harness/sub_agents/_disk.py",
+    "module": "pydantic_ai_harness.sub_agents._disk",
+    "quote_stripper": "_strip_quotes",
+    "quote_stripper_lines": "70-74",
+    "reader": "_parse_frontmatter",
+    "reader_lines": "77-108",
+    "reverified_against": {
+      "date": "2026-12-13",
+      "note": "Every cited line range was re-read in the 0.81.0 source and points at exactly the code it describes: the reader is unchanged at every cited range.",
+      "version": "harness 0.81.0"
+    },
+    "rules": {
+      "blank": "_disk.py:87-88 - a blank line is skipped",
+      "empty_value": "_disk.py:105-107 - an empty value starts a list under that key",
+      "list_item": "_disk.py:89-95 - the line is stripped of its indent, then a '- ' line under the current list key is appended to it; an empty item is not appended",
+      "no_colon": "_disk.py:96-98 - a line with no colon ends the list context and is skipped",
+      "partition": "_disk.py:99-101 - the line is partitioned on its FIRST colon; the key and the value are stripped",
+      "quotes": "_disk.py:70-74 - one layer of matching single or double quotes is dropped; no escape is processed",
+      "value": "_disk.py:102-104 - a non-empty value is stored with one layer of matching quotes stripped, and the list context ends"
+    },
+    "version": "harness 0.81.0"
+  }
+}

@@ -1,10 +1,6 @@
 ---
 name: security-auditor
-description: >-
-  Use when auditing application, infrastructure, or cloud security — vulnerability
-  assessment, access-control and data-protection review, compliance validation against
-  SOC 2, ISO 27001, HIPAA, PCI DSS, GDPR, NIST and CIS, and risk assessment that must
-  produce severity-ranked, evidence-backed findings.
+description: Use when auditing application, infrastructure, or cloud security — vulnerability assessment, access-control and data-protection review, compliance validation against SOC 2, ISO 27001, HIPAA, PCI DSS, GDPR, NIST and CIS, and risk assessment that must produce severity-ranked, evidence-backed findings.
 model: sonnet
 tools:
   - Read

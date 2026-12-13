@@ -142,6 +142,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | `active` | `canonical` | `decision` | `trunk-based-agent-review` | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
 | [`docs/decisions/2026-12-11-oneiric-pax-bridge.md`](../../docs/decisions/2026-12-11-oneiric-pax-bridge.md) | 2026-12-11 | `active` | `canonical` | `decision` | `pax-harness` | No Oneiric-Pax bridge now; the gateway and MCP carry the reach |
 | [`docs/decisions/2026-12-11-pax-main-harness-adoption.md`](../../docs/decisions/2026-12-11-pax-main-harness-adoption.md) | 2026-12-11 | `active` | `canonical` | `decision` | `pax-harness` | Pax is adopted as the main harness without the Phase C pilot |
+| [`docs/decisions/frontmatter-tool-restriction-convention.md`](../../docs/decisions/frontmatter-tool-restriction-convention.md) | 2026-12-11 | `active` | `canonical` | `decision` | `frontmatter-tool-restriction` | Frontmatter and Tool-Restriction Convention |
 | [`docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md`](../../docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md) | 2026-12-10 | `active` | `canonical` | `decision` | `review-verdict-contract` | A review that never arrived is not a review that objected |
 | [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | `active` | `canonical` | `decision` | `pydantic-ai-adoption` | 2026-12-06-pydantic-ai-posture.md |
 | [`docs/decisions/2026-12-04-verified-identity-channel.md`](../../docs/decisions/2026-12-04-verified-identity-channel.md) | 2026-12-04 | `active` | `canonical` | `decision` | `mcp-auth-identity` | The MCP Identity Channel Must Be Verified, Not Claimed |
@@ -326,9 +327,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-13 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `complete` | `implementation` |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-11 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `active` | `implementation` |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
@@ -500,7 +501,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-11 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-13 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -522,7 +523,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (91 entries)
+### `decision` (92 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -531,6 +532,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
 | [`docs/decisions/2026-12-11-oneiric-pax-bridge.md`](../../docs/decisions/2026-12-11-oneiric-pax-bridge.md) | 2026-12-11 | No Oneiric-Pax bridge now; the gateway and MCP carry the reach |
 | [`docs/decisions/2026-12-11-pax-main-harness-adoption.md`](../../docs/decisions/2026-12-11-pax-main-harness-adoption.md) | 2026-12-11 | Pax is adopted as the main harness without the Phase C pilot |
+| [`docs/decisions/frontmatter-tool-restriction-convention.md`](../../docs/decisions/frontmatter-tool-restriction-convention.md) | 2026-12-11 | Frontmatter and Tool-Restriction Convention |
 | [`docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md`](../../docs/decisions/2026-12-10-review-dispatch-failure-is-not-a-verdict.md) | 2026-12-10 | A review that never arrived is not a review that objected |
 | [`docs/decisions/2026-12-06-pydantic-ai-posture.md`](../../docs/decisions/2026-12-06-pydantic-ai-posture.md) | 2026-12-06 | 2026-12-06-pydantic-ai-posture.md |
 | [`docs/decisions/2026-12-04-verified-identity-channel.md`](../../docs/decisions/2026-12-04-verified-identity-channel.md) | 2026-12-04 | The MCP Identity Channel Must Be Verified, Not Claimed |
@@ -632,10 +634,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 83 | 4 | 2 | 30 | **123** |
+| `canonical` | 4 | 84 | 4 | 2 | 30 | **124** |
 | `implementation` | 7 | 25 | 7 | 6 | 38 | **83** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **108** | **12** | **8** | **130** | **269** |
+| **Total** | **11** | **109** | **12** | **8** | **130** | **270** |

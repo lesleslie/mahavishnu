@@ -1,10 +1,6 @@
 ---
 name: ux-researcher
-description: >-
-  Use when user insight is needed before or after a design decision — interview and
-  usability-test planning, survey and analytics interpretation, persona and journey
-  mapping, A/B test analysis, and accessibility research that must produce actionable
-  recommendations rather than impressions.
+description: Use when user insight is needed before or after a design decision — interview and usability-test planning, survey and analytics interpretation, persona and journey mapping, A/B test analysis, and accessibility research that must produce actionable recommendations rather than impressions.
 model: sonnet
 tools:
   - Read

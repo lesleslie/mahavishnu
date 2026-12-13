@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-13
 topic: agent-curation
 ---
 
@@ -142,22 +142,34 @@ Measured against Claude Code v2.1.318. Claude Code's own startup warning reporte
 description trims, the corpus measures ~51k characters of name+description across
 **213 unique agent names**, which projects to **~13.8k tokens** on Claude Code's
 estimator — ~1.2k under the limit. (Those corpus-wide figures are the 2026-11-06
-measurement; the per-scope counts in the table are as of 2026-11-30. The delta the
-count change makes is set out under "What the vendoring costs" below.)
+measurement; the per-scope counts in the table are as of 2026-11-30 — the
+`claude-security` row counts plugin v0.13.1, which was already the installed version
+that day, and every other row's count was re-checked against the live estate on
+2026-12-13 and still holds. The delta the count change makes is set out under "What
+the vendoring costs" below.)
 
 | Location | Active | Archived | Notes |
 |----------|--------|----------|-------|
 | `~/.claude/agents/` | 62 | 49 (in `~/.claude/.archive/agents-removed/`) | ~2.8k tokens |
 | `mahavishnu/.claude/agents/` | 58 | 0 (removed from the repo) | ~3.0k tokens |
+| `mahavishnu/mcp/agents/` | 3 | 0 | no separate token figure — the three names are counted above |
 | `mycelium-core` plugin | 119 | — | ~7.8k tokens — **enabled** |
 | `pr-review-toolkit` plugin | 6 | — | ~850 tokens |
-| `claude-security` plugin | 9 | — | ~490 tokens |
+| `claude-security` plugin | 17 | — | ~915 tokens — v0.13.1 |
 | `understand-anything` plugin | 10 | — | ~500 tokens |
 | `feature-dev` / `agent-sdk-dev` / `code-simplifier` / others | 9 | — | ~670 tokens |
 
 Counts are deduplicated by agent name (Claude Code shows one entry per name). Token
 figures are `chars/4` scaled to Claude Code's estimator using the pre-cleanup 17.3k
 measurement as the calibration point; treat them as ±8%.
+
+The repository scope is 61 definitions across the two directories the frontmatter
+validator scans — 58 in `.claude/agents/` and 3 in `mahavishnu/mcp/agents/` — which is
+the estate `scripts/tool_frontmatter_validator.py` reports as 61 files checked. The
+three in `mahavishnu/mcp/agents/` (`mahavishnu-specialist`, `pool-router-agent`,
+`workflow-monitor`) reuse names the `.claude/agents/` row above already counts, so
+they add no catalog entries and no separate token cost; the MCP server serves their
+bodies on demand.
 
 ### Count deltas (2026-11-30)
 
@@ -181,7 +193,9 @@ measurement as the calibration point; treat them as ±8%.
 ### What the vendoring costs in the loaded catalog (2026-11-30)
 
 The token figures in the table above are the 2026-11-06 measurement and are left
-untouched. The vendoring is not free, so the delta is recorded here explicitly
+untouched — except the repo scope, whose delta is recorded below, and the
+`claude-security` row, which is re-measured at the installed plugin version
+(v0.13.1). The vendoring is not free, so the delta is recorded here explicitly
 rather than folded into a stale projection.
 
 Measured over `name` + `description` — the only part of an agent file the catalog
@@ -291,15 +305,16 @@ git could not see it.
 
 `scripts/agent_metadata_audit.py` now scans agent directories **recursively** and fails
 (non-zero exit) when any `.md` file under an `agents/` directory lives in a dot-prefixed
-subdirectory. It checks the repo's own `.claude/agents/` and the user-level
-`~/.claude/agents/`, and takes `--agents-dir` / `--user-agents-dir` overrides plus
-`--skip-user-agents-dir` for CI isolation.
+subdirectory. It checks the repo's own `.claude/agents/` and `mahavishnu/mcp/agents/` —
+the same estate the frontmatter validator scans — and the user-level `~/.claude/agents/`,
+and takes `--agents-dir` / `--user-agents-dir` overrides plus `--skip-user-agents-dir` for
+CI isolation.
 
 The existing checks only ever looked at top-level agent files (`glob("*.md")`), which is
 precisely why the archived agents were invisible to the audit. The new scan is a separate
 filesystem pass, so a file parked in a subdirectory cannot slip past.
 
-Covered by `tests/unit/scripts_tests/test_agent_metadata_audit.py` (8 tests). The guard
+Covered by `tests/unit/scripts_tests/test_agent_metadata_audit.py` (11 tests). The guard
 immediately caught two more dot-directory leaks on its first run:
 `mahavishnu/.claude/agents/.a2a_enrollment/` and `~/.claude/agents/.a2a_enrollment/`
 (generated A2A enrollment artifacts, orphaned since Feb 2026 — no generator remains in
