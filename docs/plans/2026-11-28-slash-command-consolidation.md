@@ -28,6 +28,23 @@ requirements:
 
 # Slash Command Consolidation Implementation Plan
 
+> **Update (2026-12-11).** The playbook names this plan pins were
+> namespaced (`workflows:<category>:<slug>`); they are now the playbooks'
+> directory names, because the skills loader the second harness uses loads
+> a skill only when its name equals its directory. The playbook names in
+> this file's prose, and the name literals inside the recorded code
+> below, are the names the files have today; the identifiers in that
+> code — `WORKFLOW_SKILL_NAMES` and the test it names — are the ones
+> this plan's step 1 wrote. The shape of the move this plan describes is
+> unchanged.
+>
+> The pinned list changed meaning on 2026-12-11 as well. It was a set of
+> invocation names (`WORKFLOW_SKILL_NAMES`, asserted by
+> `test_workflow_skill_names_are_unchanged`); it is now a set of
+> directories (`WORKFLOW_SKILL_DIRECTORIES`), and the guard is split
+> between the pinned-set test and a test that each `name:` equals its
+> directory.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Retire the 21 Claude Code slash commands in the Bodai core six down to 19 skills plus 2 new MCP tools, fixing three live defects on the way, with no capability lost and the portable (MCP) surface strictly larger.
@@ -80,10 +97,10 @@ After this plan ships:
 
 - The Bodai core six contain **zero** Claude Code slash commands in `.claude/commands/`.
 - Two new MCP tools exist on the mahavishnu server — `mahavishnu_get_bodai_status` and `mahavishnu_merge_to_main` — so both capabilities are reachable from any MCP-capable harness, not just Claude Code.
-- The 18 workflow playbooks are discoverable as skills under their existing invocation names (`workflows:deployment:release-governance`, …), unchanged for anyone who already uses them.
+- The 18 workflow playbooks are discoverable as skills under their existing invocation names (`release-governance`, …), unchanged for anyone who already uses them.
 - Three live defects are fixed: the crackerjack phantom command catalogue, the orphaned `commands/mahavishnu-status.md`, and the stale `bodai-status` skill that names a retired data source.
 
-**Success signal:** `find .claude/commands -name '*.md'` in any core-six repo returns nothing; `mcp__mahavishnu__mahavishnu_get_bodai_status` and `mcp__mahavishnu__mahavishnu_merge_to_main` both appear in `tools/list`; the skill catalogue still lists all 18 `workflows:*` names.
+**Success signal:** `find .claude/commands -name '*.md'` in any core-six repo returns nothing; `mcp__mahavishnu__mahavishnu_get_bodai_status` and `mcp__mahavishnu__mahavishnu_merge_to_main` both appear in `tools/list`; the skill catalogue still lists all 18 playbook names (the namespaced `workflows:*` form at the time; the directory names now).
 
 ## 2. Goals
 
@@ -118,7 +135,7 @@ All paths relative to the repo root. Verified by inspection on 2026-11-28.
 
 **The 2026-10-09 decision's fleet audit misclassified them.** It states the mahavishnu workflows "all bundle ≥2 distinct tool calls and remain". They do not. The decision's own taxonomy has three cases (1:1 wrapper → delete; genuine orchestration → keep; skill for discoverability) and these files fit none of them cleanly. They are the reason this plan exists.
 
-**All 21 are already double-exposed.** Claude Code surfaces `.claude/commands/**` as skills, so this session's skill catalogue already lists `bodai-status`, `jot`, `merge-to-main`, and all 18 `workflows:*` entries. Moving the workflows to `.claude/skills/` changes their *declared* home, not their observable behaviour — which is why the move is safe.
+**All 21 are already double-exposed.** Claude Code surfaces `.claude/commands/**` as skills, so this session's skill catalogue already lists `bodai-status`, `jot`, `merge-to-main`, and all 18 playbook entries. Moving the workflows to `.claude/skills/` changes their *declared* home, not their observable behaviour — which is why the move is safe.
 
 **Three live defects, confirmed:**
 
@@ -220,13 +237,13 @@ ______________________________________________________________________
 
 **Tasks:** 5.1, 5.2, 5.3.
 
-**Exit criteria:** all 18 live at `.claude/skills/<slug>/SKILL.md` — **one level under `.claude/skills/`** — with `name:` and `description:`; `.claude/commands/workflows/` is gone; the skill catalogue still lists the same 18 `workflows:*` names.
+**Exit criteria:** all 18 live at `.claude/skills/<slug>/SKILL.md` — **one level under `.claude/skills/`** — with `name:` and `description:`; `.claude/commands/workflows/` is gone; the skill catalogue still lists the same 18 playbook names.
 
 #### Integration Contract
 
 - **Triggered from**: Claude Code's skill loader scanning `.claude/skills/`; an agent matching a workflow's `description:` against a user request.
 - **Returns to / updates**: `mahavishnu/.claude/commands/workflows/**` (18 files moved); `mahavishnu/.claude/skills/<slug>/` (18 `SKILL.md` created, flat); `mahavishnu/.claude/skills/security-finding-gate/SKILL.md` (path reference updated); `mahavishnu/docs/plans/TEMPLATE.md` (path reference updated); `mahavishnu/.claude/CLAUDE.md` (stale layout line updated).
-- **Demonstrable by**: the skill catalogue lists `workflows:deployment:release-governance` and the other 17 names, byte-identical to the pre-move list.
+- **Demonstrable by**: the skill catalogue lists all 18 names the pre-move list named, byte-identical to it — the move renamed nothing. (Those names changed later, on 2026-12-11; see the note above.)
 - **Rollback signal**: a skill name disappears from the catalogue — `git mv` the directory back to `.claude/commands/workflows/`.
 - **Observability added**: none (files move; no execution path changes).
 
@@ -322,7 +339,7 @@ by this branch and is not merged by it)
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | The merge MCP tool's push stage is invoked by an agent, pushing unreviewed work to `origin/main` | **high** (the parameter was reachable) | **Fixed during the review round: the `no_push` parameter was removed from the tool entirely.** A default that any caller can flip is not a mitigation — the RBAC gate cannot authorise anything, because `user_id` is caller-controlled (`internal_auth.py`). The tool now runs the cycle with the push off and there is no argument that turns it on; pushing stays on the human-authorized paths (the SessionEnd hook under `MAHAVISHNU_AUTO_MERGE=1`, and the CLI) |
-| Moving the playbooks changes a skill name and breaks an existing invocation | medium | The name is pinned explicitly in frontmatter to the current `workflows:<category>:<slug>` form; Task 5 includes a before/after name-list diff test |
+| Moving the playbooks changes a skill name and breaks an existing invocation | medium | The name is pinned explicitly in frontmatter; Task 5 includes a before/after name-list diff test |
 | The new MCP tools push the mahavishnu tool count past what the version registry expects | high (certain) | `TOOL_VERSIONS` gains two entries in Phase 3/4; the surface snapshot is regenerated in Phase 6; `check_mcp_tool_surface.py` is the gate |
 | The plan index loses the playbooks entirely if `.claude/skills/` is not auto-discovered | medium | The playbooks were never plans, so their leaving the plan index is correct. What matters is the **skill** catalogue, and that is pinned by `tests/unit/test_workflow_skills.py`: the eighteen names, their descriptions, the one-level depth, and a non-empty body |
 | The `bodai-status` skill and the new tool disagree about the data source | medium | **Fixed during the review round:** the skill now calls `mcp__mahavishnu__mahavishnu_get_bodai_status` instead of re-implementing the read in prose, so there is one implementation of the read |
@@ -1500,8 +1517,8 @@ Refs: REQ-SLASHCMD-004"
 
 ```python
 WORKFLOW_SKILL_NAMES = {
-    "workflows:WORKFLOW-CATALOG",
-    "workflows:automation:automation-orchestration",
+    "workflow-catalog",
+    "automation-orchestration",
     # ... all 18
 }
 
@@ -1539,18 +1556,18 @@ Refs: REQ-SLASHCMD-005"
 > Verified two ways: a controlled probe in a scratch tree (a skill one level
 > under `.claude/skills/` is listed; the same probe two levels down is
 > not), and a live fresh `claude -p` session in the worktree, which listed
-> **zero** `workflows:*` skills under the nested layout and all **18**
+> **zero** playbook skills under the nested layout and all **18**
 > under the flat one.
 >
 > The destination is therefore **flat**: `.claude/skills/<slug>/SKILL.md`,
 > one level under `.claude/skills/`. The `name:` frontmatter still carries
-> the full invocation name (`workflows:deployment:release-governance`), so
+> the invocation name (`release-governance`), so
 > no invocation name changes. The invariant test pins the depth, so a
 > future reshuffle cannot silently hide the playbooks again.
 
 **Files:**
 
-- Move: `mahavishnu/.claude/commands/workflows/WORKFLOW-CATALOG.md` → `mahavishnu/.claude/skills/WORKFLOW-CATALOG/SKILL.md`
+- Move: `mahavishnu/.claude/commands/workflows/WORKFLOW-CATALOG.md` → `mahavishnu/.claude/skills/workflow-catalog/SKILL.md`
 - Move: the 17 remaining files to `.claude/skills/<slug>/SKILL.md` (flat — see the loader note below)
 
 **Interfaces:**
@@ -1561,11 +1578,11 @@ Refs: REQ-SLASHCMD-005"
 
 - [x] **Step 1: Move each file with `git mv`**
 
-`.claude/commands/workflows/automation/automation-orchestration.md` → `.claude/skills/automation-orchestration/SKILL.md`, and the same pattern for every file. `WORKFLOW-CATALOG.md` sits directly under `workflows/`, so it becomes `.claude/skills/WORKFLOW-CATALOG/SKILL.md`.
+`.claude/commands/workflows/automation/automation-orchestration.md` → `.claude/skills/automation-orchestration/SKILL.md`, and the same pattern for every file. `WORKFLOW-CATALOG.md` sits directly under `workflows/`, so it becomes `.claude/skills/workflow-catalog/SKILL.md`.
 
 - [x] **Step 2: Add `name:` to each frontmatter**
 
-Set `name:` to the invocation name the file has today — `workflows:deployment:release-governance`, `workflows:plan-then-execute`, `workflows:WORKFLOW-CATALOG`, and so on. Keep every existing governance key (`title`, `owner`, `last_reviewed`, `id`, `category`, `status`, `risk`) so the plan index still classifies the file, and keep `description:` exactly as it is — it is the discovery text Claude matches against.
+Set `name:` to the invocation name the file has today — `release-governance`, `plan-then-execute`, `workflow-catalog`, and so on. Keep every existing governance key (`title`, `owner`, `last_reviewed`, `id`, `category`, `status`, `risk`) so the plan index still classifies the file, and keep `description:` exactly as it is — it is the discovery text Claude matches against.
 
 - [x] **Step 3: Fix the catalog's internal links**
 

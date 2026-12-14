@@ -1,5 +1,5 @@
 ---
-name: workflows:automation:automation-orchestration
+name: automation-orchestration
 title: Automation Orchestration Playbook
 owner: Developer Enablement Guild
 last_reviewed: '2026-11-17'

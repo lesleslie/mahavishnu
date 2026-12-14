@@ -156,10 +156,12 @@ deeper**. A nested layout — `.claude/skills/workflows/<category>/<slug>/SKILL.
 — leaves every playbook on disk and absent from the catalogue: a silent
 capability loss. The first attempt at this move used the nested layout
 and was corrected after a live `claude -p` session listed zero
-`workflows:*` skills. The playbooks now sit **one level** under
-`.claude/skills/`, with the full invocation name in the `name:`
-frontmatter field so no invocation name changes. A test pins the depth,
-because a future reshuffle would fail the same way — quietly.
+playbook skills. The playbooks now sit **one level** under
+`.claude/skills/`, with the invocation name in the `name:`
+frontmatter field. (Those names changed on 2026-12-11: a skill's name is
+now its directory's name, so the second harness can load them too.) A
+test pins the depth, because a future reshuffle would fail the same way
+— quietly.
 
 **The fleet state after the correction.** The Bodai core six now hold
 **zero** slash commands:

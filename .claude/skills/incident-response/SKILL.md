@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:incident-response
+name: incident-response
 title: Incident Response Workflow
 owner: Platform Reliability Guild
 last_reviewed: '2026-11-17'

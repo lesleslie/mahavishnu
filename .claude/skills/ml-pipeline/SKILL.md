@@ -1,5 +1,5 @@
 ---
-name: workflows:deployment:ml-pipeline
+name: ml-pipeline
 title: ML Pipeline Release Workflow
 owner: Platform Engineering Guild
 last_reviewed: '2026-11-17'

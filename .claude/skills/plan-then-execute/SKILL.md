@@ -1,5 +1,5 @@
 ---
-name: workflows:plan-then-execute
+name: plan-then-execute
 title: Plan-Then-Execute Feature Development
 owner: Developer Enablement Guild
 last_reviewed: '2026-11-17'

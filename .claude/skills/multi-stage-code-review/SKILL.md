@@ -1,5 +1,5 @@
 ---
-name: workflows:multi-stage-code-review
+name: multi-stage-code-review
 title: Multi-Stage Code Review
 owner: Developer Enablement Guild
 last_reviewed: '2026-11-17'

@@ -784,10 +784,10 @@ question explicitly before the work is considered done.
 - Track `{built, wired, adopted}` state for every feature using
   `docs/feature-tracking/TEMPLATE.md`. A feature stays in `built` state
   only while the wiring work is open and dated.
-- The `feature-delivery-lifecycle` workflow (`workflows:feature:feature-delivery-lifecycle`)
+- The `feature-delivery-lifecycle` workflow
   contains a dedicated **Wiring** phase between Design and Validate —
   follow it for every non-trivial delivery. The phase-boundary review
-  gate is `workflows:monitoring:task-orchestration-review`: a separate
+  gate is `task-orchestration-review`: a separate
   workflow invoked *at* a boundary, not a sub-step inside the Wiring
   phase. At the **Wiring → Validate** boundary it puts the full
   reviewer roster on the change; at **Design → Wiring** it runs the

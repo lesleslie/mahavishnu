@@ -1,5 +1,5 @@
 ---
-name: workflows:deployment:release-governance
+name: release-governance
 title: Release Governance Workflow
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

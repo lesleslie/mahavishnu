@@ -1,5 +1,5 @@
 ---
-name: workflows:feature:feature-delivery-lifecycle
+name: feature-delivery-lifecycle
 title: Feature Delivery Lifecycle
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

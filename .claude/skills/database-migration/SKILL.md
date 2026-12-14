@@ -1,5 +1,5 @@
 ---
-name: workflows:deployment:database-migration
+name: database-migration
 title: Database Migration Workflow
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

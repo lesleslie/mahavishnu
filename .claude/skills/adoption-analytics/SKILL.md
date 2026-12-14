@@ -1,5 +1,5 @@
 ---
-name: workflows:monitoring:adoption-analytics
+name: adoption-analytics
 title: Adoption & Analytics Workflow
 owner: Operations Enablement Guild
 last_reviewed: '2026-11-17'

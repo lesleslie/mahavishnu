@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:legacy-modernize
+name: legacy-modernize
 title: Legacy Modernization Workflow
 owner: Developer Enablement Guild
 last_reviewed: '2026-11-17'

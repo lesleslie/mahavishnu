@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:security-hardening
+name: security-hardening
 title: Security Hardening Workflow
 owner: Compliance Office
 last_reviewed: '2026-11-17'

@@ -17,6 +17,8 @@ related:
 requirements:
   - id: REQ-PAXADOPT-001
     title: An agent file's frontmatter parses under a reader with no YAML library
+  - id: REQ-PAXADOPT-003
+    title: A skill's name is its directory's name, so every harness that reads the estate can load it
 ---
 
 # Pax as the main harness, and the review economics that pay for it

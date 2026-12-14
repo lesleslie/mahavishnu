@@ -1,5 +1,5 @@
 ---
-name: workflows:deployment:api-versioning
+name: api-versioning
 title: API Versioning & Deprecation Workflow
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

@@ -1,5 +1,5 @@
 ---
-name: workflows:feature:product-discovery-sprint
+name: product-discovery-sprint
 title: Product Discovery Sprint
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

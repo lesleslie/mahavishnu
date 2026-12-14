@@ -51,7 +51,7 @@ to wiring evidence.
 5. **Follow the `feature-delivery-lifecycle` workflow** which now
    includes a Wiring phase between Design and Validate. The
    phase-boundary review gate is
-   `workflows:monitoring:task-orchestration-review` — a separate
+   `task-orchestration-review` — a separate
    workflow invoked *at* a phase boundary, not a sub-step inside the
    Wiring phase. At Wiring → Validate it runs the full reviewer
    roster; at Design → Wiring it runs the security review.

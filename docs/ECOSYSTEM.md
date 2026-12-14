@@ -233,7 +233,7 @@ or `mahavishnu ecosystem list`.
 | MCP tool profiles | [`mahavishnu/mcp/tools/profiles.py`](../mahavishnu/mcp/tools/profiles.py) | 41 profile-gated groups |
 | Claude Code agents | `.claude/agents/*.md` (active; `.archive/` excluded) | 58 active |
 | Claude Code skills | `.claude/skills/<name>/SKILL.md` | 28 active |
-| Claude Code workflows | `.claude/skills/*/SKILL.md` (the ones named `workflows:*`) | 18 active |
+| Claude Code workflows | `.claude/skills/*/SKILL.md` (the ones carrying a `risk:` field) | 19 active |
 | Claude Code slash commands | (none — the directory was retired on 2026-11-28) | 0 active |
 
 When counts change, update this table alongside the canonical source — do not

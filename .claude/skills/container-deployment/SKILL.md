@@ -1,5 +1,5 @@
 ---
-name: workflows:deployment:container-deployment
+name: container-deployment
 title: Container Deployment Workflow
 owner: Delivery Operations
 last_reviewed: '2026-11-17'

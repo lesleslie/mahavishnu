@@ -5,7 +5,7 @@ For repo-local editing rules, layout, and validation entry points, see AGENTS.md
 
 ## What Matters
 
-- The repo is organized around `.claude/agents/`, `.claude/hooks/`, and `.claude/skills/` — the workflow playbooks are the skills whose `name:` starts with `workflows:`. There is no `.claude/commands/` directory: every capability is either an MCP tool or a skill.
+- The repo is organized around `.claude/agents/`, `.claude/hooks/`, and `.claude/skills/` — the workflow playbooks are the 19 skills under `.claude/skills/` that carry a `risk:` field; a skill's `name:` is its directory's name. There is no `.claude/commands/` directory: every capability is either an MCP tool or a skill.
 - Prefer the workflow catalog when you need help choosing a multi-step process.
 - Use specialized agents and tools only when they materially reduce risk or coordination cost.
 - Keep changes aligned with the repo-local guidance in `AGENTS.md`.
@@ -82,6 +82,6 @@ This repository represents a comprehensive AI-assisted development environment w
 - **17 MCP servers** providing enhanced capabilities
 - **88% coverage floor** enforced by the test suite (`--cov-fail-under=88`)
 
-The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (119 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core. Seven mycelium-core reviewers are additionally promoted into this repo, so the phase-boundary review gate (`workflows:monitoring:task-orchestration-review`) resolves its roster without the plugin installed, and three global-scope specialists serving this repo's own components are promoted in so a fresh clone resolves them.
+The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (119 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core. Seven mycelium-core reviewers are additionally promoted into this repo, so the phase-boundary review gate (`task-orchestration-review`) resolves its roster without the plugin installed, and three global-scope specialists serving this repo's own components are promoted in so a fresh clone resolves them.
 
 **Key Advantage**: Your entire agent ecosystem (58 local specialists + 43 skills + mycelium-core) works perfectly from plain text files with no marketplace dependencies!

@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:disaster-recovery
+name: disaster-recovery
 title: Disaster Recovery & Business Continuity Workflow
 owner: Platform Reliability Guild
 last_reviewed: '2026-11-17'

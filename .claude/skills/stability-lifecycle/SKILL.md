@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:stability-lifecycle
+name: stability-lifecycle
 title: Stability Response Lifecycle
 owner: Platform Reliability Guild
 last_reviewed: '2026-11-17'

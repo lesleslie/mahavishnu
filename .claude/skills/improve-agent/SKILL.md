@@ -1,5 +1,5 @@
 ---
-name: workflows:maintenance:improve-agent
+name: improve-agent
 title: Agent Improvement Workflow
 owner: Developer Enablement Guild
 last_reviewed: '2026-11-17'

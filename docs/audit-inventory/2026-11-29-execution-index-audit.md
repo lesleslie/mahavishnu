@@ -11,6 +11,12 @@ superseded_by:
 
 # Execution Index audit — 2026-11-29
 
+> **Update (2026-12-11).** The namespaced skill names this audit measures
+> were retired: a skill's `name:` is now its directory's name, and the
+> namespace lives in `category:`. The findings below are as recorded on
+> 2026-11-29; the naming references have been updated to the current
+> form, and the commands the audit ran are kept as it ran them.
+
 A five-reviewer audit of the Execution Index subsystem: the tracked
 `docs/plans/EXECUTION_INDEX.md`, the generator and package behind it, the
 32 plans it ranks, and the execution layer (workflows, scripts, MCP tools)
@@ -207,7 +213,9 @@ untested.
 but `render.py:124` renders only the enum. The catalogue reads 6 pool types,
 98 skill names and 180 MCP tool names on every run; **none of the names
 reaches the document**. The index contains no workflow and no skill name —
-`grep -cE 'workflows:|skills/'` → 0.
+`grep -cE 'workflows:|skills/'` → 0. (The `workflows:` pattern matched the
+namespaced names of the day; with those retired, the equivalent probe is
+`grep -cE 'adoption-analytics|skills/'` → 0.)
 
 This also makes the document contradict the plan's Goal 3 ("Recommend an
 execution surface drawn from the live registries") and Goal 4 ("Explain every
@@ -475,10 +483,11 @@ with no reviewer, and a reference to `security-finding-gate` (which resolves).
 No playbook contains a phase-boundary review gate.
 
 `task-orchestration-review` is the skill that would supply one — and its
-`name:` lacks the `workflows:` prefix, so it is absent from
-`WORKFLOW-CATALOG`, excluded from `tests/unit/test_workflow_skills.py:94`, and
-`grep -rn "task-orchestration-review"` returns hits **only inside its own
-file**. It declares itself the gate and nothing invokes it.
+`name:` did not carry the namespace prefix the other playbooks had, so it
+was absent from the catalog, excluded from
+`tests/unit/test_workflow_skills.py:94`, and
+`grep -rn "task-orchestration-review"` returned hits **only inside its own
+file**. It declared itself the gate and nothing invoked it.
 
 ### 6.4 The task→workflow channel writes the link but never the outcome — **major, reported**
 
@@ -519,7 +528,7 @@ All 18 workflow playbooks exist, are git-tracked, frontmatter-valid and
   (`2026-10-15-ble001-triage-and-refactor.md` → `feature-delivery-lifecycle`).
 - **15 of the 18** reference zero scripts, tools, agents, skills or docs —
   they are prose.
-- `WORKFLOW-CATALOG` routes to only 8 of its 17 siblings, and its own
+- `workflow-catalog` routes to only 8 of its 17 siblings, and its own
   `category:` is `workflow` while the four it gestures at carry
   `category: deployment`, so the pointer does not resolve as written.
 - `docs/specs/2026-08-31-zsh-modernization-design.md` names nothing at all.
@@ -617,7 +626,8 @@ Ranked by reader impact ÷ fix cost.
     what the document is read for.
 08. **Repair `task-orchestration-review`**: fix the 11 MCP tool names, restore
     or delete the 3 documentation targets, re-point the phase schedule, and
-    either give it the `workflows:` prefix plus a catalog entry or retire it.
+    either give it the naming convention the other playbooks have plus a
+    catalog entry, or retire it.
     Un-escape the underscores so the two MCP-reference guards can see it.
 09. **Add a phase-boundary review gate** to the playbooks, or amend root
     `CLAUDE.md` and `docs/decisions/wire-up-contract.md:51-52` to stop

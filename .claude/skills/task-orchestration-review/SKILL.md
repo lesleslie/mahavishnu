@@ -1,5 +1,5 @@
 ---
-name: workflows:monitoring:task-orchestration-review
+name: task-orchestration-review
 title: Phase-Boundary Multi-Agent Review
 owner: Quality Engineering Guild
 last_reviewed: '2026-11-29'
@@ -12,7 +12,7 @@ description: >-
   security, database, and API quality. Use at the end of a phase or before a release.
 related_tools:
   - .claude/skills/feature-delivery-lifecycle/SKILL.md
-  - .claude/skills/WORKFLOW-CATALOG/SKILL.md
+  - .claude/skills/workflow-catalog/SKILL.md
 ---
 
 # Phase-Boundary Multi-Agent Review
@@ -21,10 +21,10 @@ related_tools:
 phase, so code quality, security, and architectural consistency are checked
 before the next phase starts.
 
-**Invocation**: `workflows:monitoring:task-orchestration-review`
+**Invocation**: `task-orchestration-review`
 
 The phase boundaries this gate sits on are the ones in the
-`feature-delivery-lifecycle` workflow (`workflows:feature:feature-delivery-lifecycle`).
+`feature-delivery-lifecycle` workflow (`feature-delivery-lifecycle`).
 
 ______________________________________________________________________
 
@@ -60,13 +60,13 @@ digraph review_decision {
     "Phase boundary reached?" [shape=diamond];
     "Pre-deployment?" [shape=diamond];
     "Security critical change?" [shape=diamond];
-    "Use workflows:monitoring:task-orchestration-review" [shape=box];
+    "Use task-orchestration-review" [shape=box];
 
-    "Phase boundary reached?" -> "Use workflows:monitoring:task-orchestration-review" [label="yes"];
+    "Phase boundary reached?" -> "Use task-orchestration-review" [label="yes"];
     "Phase boundary reached?" -> "Pre-deployment?";
-    "Pre-deployment?" -> "Use workflows:monitoring:task-orchestration-review" [label="yes"];
+    "Pre-deployment?" -> "Use task-orchestration-review" [label="yes"];
     "Pre-deployment?" -> "Security critical change?";
-    "Security critical change?" -> "Use workflows:monitoring:task-orchestration-review" [label="yes"];
+    "Security critical change?" -> "Use task-orchestration-review" [label="yes"];
 }
 ```
 
@@ -79,7 +79,7 @@ digraph review_decision {
 - Pre-deployment review
 
 **Do not use for** the deep read of a single diff — that is
-`workflows:multi-stage-code-review`. This gate is about the phase boundary,
+`multi-stage-code-review`. This gate is about the phase boundary,
 not the diff.
 
 ______________________________________________________________________
@@ -283,4 +283,4 @@ ______________________________________________________________________
   needs: `docs/decisions/wire-up-contract.md`
 - Plan template — the shape of that block: `docs/plans/TEMPLATE.md`
 - Workflow catalog — routing to the sibling workflows:
-  `../WORKFLOW-CATALOG/SKILL.md`
+  `../workflow-catalog/SKILL.md`
