@@ -327,7 +327,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-13 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-14 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `complete` | `implementation` |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
@@ -501,7 +501,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-13 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-14 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
