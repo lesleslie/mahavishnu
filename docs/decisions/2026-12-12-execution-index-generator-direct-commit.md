@@ -66,6 +66,17 @@ are the whole of it.
    the index's consumers, to the MCP envelope it feeds, or to the plan
    corpus the index reads is an ordinary branch and gets the ordinary
    review.
+   **The regenerated `docs/plans/PLAN_INDEX.md` travels with the
+   regenerated execution index**, and the reason is mechanical: the plan
+   index renders the execution index's date stamp
+   (`mahavishnu/plan_execution_index/index.py:139` stamps it from the UTC
+   clock, and `docs/plans/PLAN_INDEX.md` lists that stamp). The two
+   generated documents are therefore coupled, and a direct commit that
+   carries one and omits the other leaves the tracked plan index stale
+   against its own corpus — the next `regenerate_plan_index.py --check`
+   fails, and the gate's `plan_index_sync` phase writes the corrected
+   plan index into the tree, leaving it dirty. Both belong to the
+   direct commit.
 2. **Why the operator chose it.** A branch that changes the generator
    cannot pass stage 3's generator check, and the check is there to stop
    a candidate from rendering an index the trusted checkout would not
@@ -77,6 +88,15 @@ are the whole of it.
    the index's own tests (`pytest tests/unit/plan_execution_index`), and
    the index check (`python scripts/regenerate_execution_index.py --check`). The gate's static checks do not run the index's own tests, so the test run is
    what exercises the change; the gate alone would not be sufficient.
+   **And the direct commit carries the gate's output, not the tree as it
+   was before the gate ran.** The gate's fast hooks mutate the tree they
+   validate, so a direct commit that omits what the gate rewrote leaves
+   the tracked files in a form the repo's own formatters disagree with.
+   The procedure for knowing *what* the gate will rewrite — a snapshot
+   test over the changed files, and the rule that a formatter's output
+   is the repo's canonical form — is in
+   `docs/decisions/2026-12-13-merge-execution-procedure.md`, and it
+   applies to this route unchanged.
 4. **Who takes the path.** The operator takes it, as a deliberate commit
    to `main`. The SessionEnd hook
    (`.claude/hooks/agent-merge-on-end.py`) and the
@@ -109,6 +129,10 @@ are the whole of it.
 - **The gate:**
   `docs/decisions/2026-10-03-mainautopush.md` — the merge gate's exact
   invocation, `crackerjack run -v -f`.
+- **The execution procedure:**
+  `docs/decisions/2026-12-13-merge-execution-procedure.md` — where the
+  pipeline is invoked from, what to do with the tree the gate leaves
+  behind, and why a generated index's date stamp is not drift.
 
 ## Revisit triggers
 
@@ -116,5 +140,6 @@ are the whole of it.
 |---|---|
 | The exception is scoped to the generator and its inputs | A second change of the same kind — a generator whose stage-3 check cannot be satisfied — would need its own record, not an extension of this one |
 | The direct commit is verified by the gate, the index's tests and the index check | The gate's test behaviour changes, or the index's own tests stop covering the changed generator |
+| The regenerated plan index travels with the regenerated execution index | The plan index stops rendering the execution index's date stamp, or the generator stops stamping the clock |
 | The SessionEnd hook and the MCP tool never take the path | Either surface grows a route that lands a generator change on `main` |
 | The exception does not survive the plan | B6 lands, and the pipeline compares against the committed generator |

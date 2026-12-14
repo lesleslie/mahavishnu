@@ -139,6 +139,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-13-merge-execution-procedure.md`](../../docs/decisions/2026-12-13-merge-execution-procedure.md) | 2026-12-13 | `active` | `canonical` | `decision` | `merge-execution` | How a merge is actually executed: the pipeline runs in the branch's worktree, and the gate's output is committed |
 | [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | `active` | `canonical` | `decision` | `trunk-based-agent-review` | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
 | [`docs/decisions/2026-12-11-oneiric-pax-bridge.md`](../../docs/decisions/2026-12-11-oneiric-pax-bridge.md) | 2026-12-11 | `active` | `canonical` | `decision` | `pax-harness` | No Oneiric-Pax bridge now; the gateway and MCP carry the reach |
 | [`docs/decisions/2026-12-11-pax-main-harness-adoption.md`](../../docs/decisions/2026-12-11-pax-main-harness-adoption.md) | 2026-12-11 | `active` | `canonical` | `decision` | `pax-harness` | Pax is adopted as the main harness without the Phase C pilot |
@@ -523,12 +524,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (92 entries)
+### `decision` (93 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-13-merge-execution-procedure.md`](../../docs/decisions/2026-12-13-merge-execution-procedure.md) | 2026-12-13 | How a merge is actually executed: the pipeline runs in the branch's worktree, and the gate's output is committed |
 | [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
 | [`docs/decisions/2026-12-11-oneiric-pax-bridge.md`](../../docs/decisions/2026-12-11-oneiric-pax-bridge.md) | 2026-12-11 | No Oneiric-Pax bridge now; the gateway and MCP carry the reach |
 | [`docs/decisions/2026-12-11-pax-main-harness-adoption.md`](../../docs/decisions/2026-12-11-pax-main-harness-adoption.md) | 2026-12-11 | Pax is adopted as the main harness without the Phase C pilot |
@@ -634,10 +636,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 84 | 4 | 2 | 30 | **124** |
+| `canonical` | 4 | 85 | 4 | 2 | 30 | **125** |
 | `implementation` | 7 | 25 | 7 | 6 | 38 | **83** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 27 | **28** |
 
-| **Total** | **11** | **109** | **12** | **8** | **130** | **270** |
+| **Total** | **11** | **110** | **12** | **8** | **130** | **271** |
