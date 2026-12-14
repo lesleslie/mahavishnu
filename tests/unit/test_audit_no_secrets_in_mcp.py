@@ -1,4 +1,4 @@
-"""Tests for ``scripts.audit_no_secrets_in_mcp.find_mcp_json_files``.
+"""Tests for discovery and secret detection in the MCP configuration audit.
 
 The scan originally used ``Path.rglob(".mcp.json")``, which cannot prune
 directories and therefore descends into every ``.venv`` and
@@ -12,9 +12,14 @@ must NOT be reported, and files elsewhere must still be found.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
-from scripts.audit_no_secrets_in_mcp import PRUNED_DIR_NAMES, find_mcp_json_files
+from scripts.audit_no_secrets_in_mcp import (
+    PRUNED_DIR_NAMES,
+    find_mcp_json_files,
+    scan_file,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -79,3 +84,28 @@ class TestFindMcpJsonFiles:
 
         assert found == sorted(found)
         assert {first, second} == set(found)
+
+
+def test_secret_audit_allows_only_bare_environment_references(tmp_path: Path) -> None:
+    env = {
+        "MINIMAX_API_KEY": "${MINIMAX_API_KEY}",
+        "OTHER_API_KEY": "$OTHER_API_KEY",
+        "DIRECT_API_KEY": "hardcoded-value",
+        "DEFAULT_API_KEY": "${DEFAULT_API_KEY:-hardcoded-value}",
+        "SUFFIX_API_KEY": "${SUFFIX_API_KEY}hardcoded-value",
+        "ESCAPED_API_KEY": "$$ESCAPED_API_KEY",
+    }
+    path = tmp_path / ".mcp.json"
+    path.write_text(
+        json.dumps({"mcpServers": {"demo": {"env": env}}}), encoding="utf-8"
+    )
+
+    assert scan_file(path) == [
+        (key, env[key], "literal-secret")
+        for key in (
+            "DIRECT_API_KEY",
+            "DEFAULT_API_KEY",
+            "SUFFIX_API_KEY",
+            "ESCAPED_API_KEY",
+        )
+    ]

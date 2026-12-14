@@ -159,8 +159,11 @@ def scan_file(path: Path) -> list[tuple[str, str, str]]:
         for key, value in env.items():
             if not is_secret(key):
                 continue
-            # Skip empty / unset values — those are explicit "no secret"
-            if not value:
+            # A bare environment reference carries no credential. Do not
+            # allow defaults or other text around it, which may embed one.
+            if not value or re.fullmatch(
+                r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})", value
+            ):
                 continue
             reason = (
                 "placeholder" if looks_like_placeholder(value) else "literal-secret"

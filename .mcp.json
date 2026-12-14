@@ -42,6 +42,9 @@
     },
     "minimax-coding-plan": {
       "args": [
+        "--python",
+        "3.14",
+        "--no-build",
         "--from",
         "minimax-coding-plan-mcp",
         "--with",
@@ -51,7 +54,8 @@
       ],
       "command": "uvx",
       "env": {
-        "MINIMAX_API_HOST": "https://api.minimax.io"
+        "MINIMAX_API_HOST": "https://api.minimax.io",
+        "MINIMAX_API_KEY": "${MINIMAX_API_KEY}"
       }
     },
     "neo4j": {
