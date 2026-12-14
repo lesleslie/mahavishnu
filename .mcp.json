@@ -40,6 +40,10 @@
       "type": "http",
       "url": "http://localhost:8680/mcp"
     },
+    "mailgun-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:3039/mcp"
+    },
     "minimax-coding-plan": {
       "args": [
         "--python",
