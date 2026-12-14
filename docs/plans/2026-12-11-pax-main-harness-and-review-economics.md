@@ -19,6 +19,8 @@ requirements:
     title: An agent file's frontmatter parses under a reader with no YAML library
   - id: REQ-PAXADOPT-003
     title: A skill's name is its directory's name, so every harness that reads the estate can load it
+  - id: REQ-PAXADOPT-002
+    title: A Pax run's events reach the Bodai event bus
 ---
 
 # Pax as the main harness, and the review economics that pay for it

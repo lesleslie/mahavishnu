@@ -157,7 +157,7 @@ class CanonicalEnvelope:
 
 
 def _normalize(harness: str, raw: dict[str, Any]) -> CanonicalEnvelope:
-    """Normalize Claude/Qwen/git JSON to canonical envelope per
+    """Normalize Claude/Qwen/git/Pax JSON to canonical envelope per
     spec §4.13.2.
 
     Populates all 15 fields. Missing fields default to ``None`` (or
@@ -168,13 +168,71 @@ def _normalize(harness: str, raw: dict[str, Any]) -> CanonicalEnvelope:
     effort_value = raw_dict.get("effort")
     if isinstance(effort_value, dict):
         effort_value = effort_value.get("level")
+    tool_input = raw_dict.get("tool_input")
+    if tool_input is None:
+        # Pax names the tool's arguments ``args``
+        # (``pydantic_ai_pax/builtin_plugins/hooks.py:160`` for
+        # ``before_tool`` and ``:315`` for ``after_tool``); Claude names
+        # them ``tool_input``.
+        #
+        # The fallback is NOT gated on the harness: it fires for any
+        # payload whose ``tool_input`` is absent or null and which
+        # carries an ``args`` key. A present-but-empty ``tool_input``
+        # (``{}``) is kept, because it is not None. The consequence is
+        # that a non-Pax payload that happens to carry ``args`` — and
+        # no ``tool_input``, or an explicit ``tool_input: null`` — has
+        # that ``args`` value land on ``tool_input``. The fallback is
+        # left ungated so the bridge stays harness-agnostic; the
+        # behaviour is pinned by the tests in
+        # ``tests/unit/test_bodai_hook_bridge.py``.
+        #
+        # Only a dict is accepted as the fallback's value.
+        # ``tool_input`` is declared ``dict[str, Any] | None``, and a
+        # guard that calls ``env.tool_input.get(...)`` raises
+        # AttributeError on a string — which ``handle()`` swallows in
+        # its per-handler ``except Exception``, so the tool call
+        # would proceed unblocked with only a log line. A non-dict
+        # ``args`` is ignored, and the warning names the type that
+        # was ignored. A payload carrying ``args: null`` is warned
+        # about too: the key is present and its value is not a dict.
+        args = raw_dict.get("args")
+        if isinstance(args, dict):
+            tool_input = args
+        elif "args" in raw_dict:
+            logger.warning(
+                "hook_bridge: ignoring non-dict 'args' in the hook "
+                "payload (type=%s); tool_input left unset",
+                type(args).__name__,
+            )
+    elif not isinstance(tool_input, dict):
+        # The same rule, applied to the primary field. A
+        # ``tool_input`` that is present but is neither a dict nor
+        # None is rejected outright: the envelope's field is a
+        # mapping, and a guard that calls ``env.tool_input.get(...)``
+        # would raise AttributeError on a string — which ``handle()``
+        # swallows in its per-handler ``except Exception``, so the
+        # tool call would proceed unblocked with only a log line.
+        # The warning names the type that was ignored and never the
+        # value, which can carry conversation content.
+        #
+        # The ``args`` fallback does NOT fire here. The primary field
+        # was present and rejected, so the payload is unambiguous
+        # about which field carries the tool's arguments; falling back
+        # to ``args`` would put a value the sender did not name on the
+        # envelope. ``None`` and a dict are left exactly as they are.
+        logger.warning(
+            "hook_bridge: ignoring non-dict 'tool_input' in the hook "
+            "payload (type=%s); tool_input left unset",
+            type(tool_input).__name__,
+        )
+        tool_input = None
     return CanonicalEnvelope(
         event=str(raw_dict.get("hook_event_name") or raw_dict.get("event") or "?"),
         harness=harness,
         session_id=str(raw_dict.get("session_id") or ""),
         cwd=str(raw_dict.get("cwd") or ""),
         tool_name=raw_dict.get("tool_name"),
-        tool_input=raw_dict.get("tool_input"),
+        tool_input=tool_input,
         tool_use_id=raw_dict.get("tool_use_id"),
         tool_call_id=raw_dict.get("tool_call_id"),
         permission_mode=raw_dict.get("permission_mode"),
@@ -374,9 +432,32 @@ def _channel_for(event: str) -> str:
     CamelCase → kebab-case. ``PostToolUse`` → ``post-tool-use``,
     ``PreToolUse`` → ``pre-tool-use``, ``UserPromptSubmit`` →
     ``user-prompt-submit``. Single-word events (``Stop``) pass
-    through lowercased.
+    through lowercased. Snake-case names (Pax's own event names:
+    ``before_tool`` → ``before-tool``) are kebab-cased the same
+    way, so the whole ``bodai.hooks.`` namespace stays kebab-case.
+
+    **Behaviour change beyond the Pax work:** the underscore → dash
+    rewrite applies to *every* event name, not only the registered
+    ones. Before this, ``some_future_event`` produced the channel
+    ``bodai.hooks.some_future_event``; now it produces
+    ``bodai.hooks.some-future-event``. A subscriber on the old
+    channel stops receiving such an event silently. The rewrite is
+    needed for the channel namespace to be kebab-case throughout.
+
+    Of the registered event names, the four that carry an underscore
+    are exactly Pax's four — ``before_tool``, ``after_tool``,
+    ``turn_start``, ``turn_end`` — and it is this rewrite that gives
+    them the channels ``bodai.hooks.before-tool`` and so on. They
+    are safe for subscribers only because those four events are new
+    on this branch: no subscriber could have been listening on
+    ``bodai.hooks.before_tool`` before the event existed. The other
+    registered names carry no underscore, so their channels did not
+    move. A future registered event whose name carries an underscore
+    would have its channel decided by this rewrite, and a subscriber
+    expecting the un-rewritten name would miss it.
     """
-    return "bodai.hooks." + re.sub(r"(?<!^)(?=[A-Z])", "-", event).lower()
+    kebab = re.sub(r"(?<!^)(?=[A-Z])", "-", event).replace("_", "-").lower()
+    return "bodai.hooks." + kebab
 
 
 # ---------------------------------------------------------------------------
@@ -637,6 +718,62 @@ _EVENT_HANDLERS: dict[str, list[Callable[[CanonicalEnvelope], int]]] = {
     "PermissionDenied": [handle_permission_denied],
     "TodoCreated": [handle_todo_created],
     "TodoCompleted": [handle_todo_completed],
+    # Pax-only events. Pax (pydantic-ai-pax 0.80.0) runs shell hooks
+    # for four events, and it names them in its own vocabulary rather
+    # than Claude's. The event names come from the installed source:
+    # ``pydantic_ai_pax/config/hooks.py:18`` (``HookEvent``) and
+    # ``pydantic_ai_pax/builtin_plugins/hooks.py:160-178`` and
+    # ``:315`` (the payloads). Each one is the counterpart of a
+    # canonical event above, so each reuses that event's handler
+    # instead of adding a new one:
+    #
+    #   before_tool -> PreToolUse      (exit 2 blocks the call)
+    #   after_tool  -> PostToolUse
+    #   turn_start  -> UserPromptSubmit (the prompt that opened the turn)
+    #   turn_end    -> Stop
+    #
+    # The names stay Pax's own: the envelope carries the harness's
+    # literal event name (spec §4.13.2) and the channel is derived
+    # from it, so a subscriber tells a Pax event from a Claude one by
+    # the channel and by the envelope's ``harness`` field.
+    #
+    # Three Pax facts the map cannot express, recorded here so the
+    # next reader does not have to rediscover them:
+    #
+    # 1. ``turn_start`` is not necessarily a user prompt. Pax's
+    #    ``TurnStart`` carries an ``automated`` flag — "whether an
+    #    internal wake-up started this turn (such as a task report)
+    #    rather than a user prompt"
+    #    (``pydantic_ai_pax/plugins/__init__.py:925``) — but the
+    #    per-event fields the hook command receives are
+    #    ``{'prompt': event.text}`` (``builtin_plugins/hooks.py:174``),
+    #    on top of the ``event``/``session_id``/``cwd`` keys every
+    #    payload carries (``:191``). The ``automated`` flag is NOT
+    #    among them, so a subscriber reading the payload cannot tell
+    #    a user prompt from an internal task report.
+    # 2. Only ``before_tool`` can block. Pax's block exit code is 2
+    #    (``builtin_plugins/hooks.py:34``), and it is honoured only
+    #    for ``before_tool`` (``:262``); a ``turn_end`` command
+    #    exiting 2 yields the hook COMMAND's ``HookOutcome`` of
+    #    ``'failed'`` (``hooks.py:42``) — the command failed, not
+    #    the turn, and the turn continues. So ``handle_stop``'s
+    #    documented contract — "exit 2 blocks the model from stopping"
+    #    — is UNREACHABLE from Pax. Pax stops a turn; the bridge
+    #    cannot veto it.
+    # 3. ``turn_end`` fires for a failed or a cancelled turn as well
+    #    as a completed one; the payload carries the TURN's
+    #    ``TurnOutcome`` (``pydantic_ai_pax/plugins/__init__.py:172``)
+    #    as its ``outcome`` key — one of ``completed``, ``failed``,
+    #    ``cancelled`` (``hooks.py:178``). This map routes all three
+    #    to ``handle_stop``, so from the handler's side the bridge's
+    #    ``Stop`` and ``StopFailure`` are conflated — the distinction
+    #    survives only in the raw payload's ``outcome``. The map is
+    #    name → handlers and cannot branch on ``outcome``.
+    # req: REQ-PAXADOPT-002
+    "before_tool": [handle_pre_tool_use],
+    "after_tool": [handle_post_tool_use],
+    "turn_start": [handle_user_prompt_submit],
+    "turn_end": [handle_stop],
 }
 
 
@@ -654,8 +791,13 @@ def handle(
     """Canonical entry point for all Bodai hooks.
 
     Args:
-        event_name: hook event name (``PostToolUse``, ``PreToolUse``, …)
-        harness: ``"claude"`` | ``"qwen"`` | ``"git"`` | ``"codex"``
+        event_name: hook event name (``PostToolUse``, ``PreToolUse``, …).
+            Pax names its own events (``before_tool``, ``after_tool``,
+            ``turn_start``, ``turn_end``); those are in the event map
+            too.
+        harness: ``"claude"`` | ``"qwen"`` | ``"git"`` | ``"codex"`` |
+            ``"pax"``. Not validated — an unknown harness is accepted
+            and carried on the envelope as-is.
         payload: raw JSON dict from stdin
 
     Returns:
