@@ -204,6 +204,7 @@ Mahavishnu follows a modular, async-first architecture with these core component
 
 ### Prerequisites
 
+- macOS or Linux
 - Python 3.14 or later
 - uv (recommended) or pip
 - git
