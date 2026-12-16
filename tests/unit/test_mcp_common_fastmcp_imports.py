@@ -64,7 +64,6 @@ def test_no_top_level_from_fastmcp_imports_in_production() -> None:
         "mahavishnu.mcp.tools.terminal_tools",
         "mahavishnu.mcp.tools.worker_tools",
         "mahavishnu.mcp.tools.goal_team_tools",
-        "mahavishnu.mcp.tools.openhands_tools",
     ],
 )
 def test_tool_modules_import_cleanly(module_name: str) -> None:

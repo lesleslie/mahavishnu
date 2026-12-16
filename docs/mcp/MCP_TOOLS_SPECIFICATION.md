@@ -4,10 +4,10 @@
 
 ## Overview
 
-Mahavishnu's MCP server exposes **180 tools** on the `full` profile, split across two layers:
+Mahavishnu's MCP server exposes **176 tools** on the `full` profile, split across two layers:
 
 - **27 inline core tools** registered in `mahavishnu/mcp/server_core.py` (always loaded)
-- **152 profile-gated tools** registered across 41 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
+- **148 profile-gated tools** registered across 40 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
 
 This document is **hand-maintained** — there is no generator script behind it, so the
 counts below drift when tools are added or removed. See `mahavishnu/mcp/tools/__init__.py`
@@ -21,8 +21,8 @@ than by the build.
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): all 180 tools loaded
-- `standard`: core 11 groups (terminal, pool, worker, messaging, git, session-buddy, ecosystem, health, capability, ...)
+- `full` (default): all 176 tools loaded
+- `standard`: core 12 groups (terminal, pool, worker, messaging, git, session-buddy, ecosystem, health, capability, ...)
 - `minimal`: health probes only
 
 Profile configuration: `mahavishnu/mcp/tools/profiles.py`. A `discover_tools(query)` meta-tool is always registered so Claude can find unloaded tools.
@@ -980,43 +980,7 @@ _3 tool(s)_
 
 **Description:** List all available skills for goal-driven team creation.
 
-### 18. OpenHands
-
-_4 tool(s)_
-
-#### `openhands_run`
-
-**Signature:** `async def openhands_run(prompt: str, timeout: int, run_quality_check: bool)`
-
-**Source:** `mahavishnu/mcp/tools/openhands_tools.py:86`
-
-**Description:** Submit an autonomous development task to OpenHands.
-
-#### `openhands_status`
-
-**Signature:** `async def openhands_status(conv_id: str)`
-
-**Source:** `mahavishnu/mcp/tools/openhands_tools.py:103`
-
-**Description:** Get the status of a running OpenHands conversation.
-
-#### `openhands_cancel`
-
-**Signature:** `async def openhands_cancel(conv_id: str)`
-
-**Source:** `mahavishnu/mcp/tools/openhands_tools.py:115`
-
-**Description:** Cancel a running OpenHands conversation.
-
-#### `openhands_health`
-
-**Signature:** `async def openhands_health()`
-
-**Source:** `mahavishnu/mcp/tools/openhands_tools.py:127`
-
-**Description:** Check whether the OpenHands service is reachable.
-
-### 19. PyCharm Integration
+### 18. PyCharm Integration
 
 _8 tool(s)_
 
@@ -1084,7 +1048,7 @@ _8 tool(s)_
 
 **Description:** List code inspections and problems for a file via PyCharm.
 
-### 20. Adapter Management
+### 19. Adapter Management
 
 _8 tool(s)_
 
@@ -1152,7 +1116,7 @@ _8 tool(s)_
 
 **Description:** List available adapters.
 
-### 21. Health & Liveness
+### 20. Health & Liveness
 
 _10 tool(s)_
 
@@ -1236,7 +1200,7 @@ _10 tool(s)_
 
 **Description:** Return a metrics snapshot for the running MCP server.
 
-### 22. Observability & Backup
+### 21. Observability & Backup
 
 _15 tool(s)_
 
@@ -1360,7 +1324,7 @@ _15 tool(s)_
 
 **Description:** Restore from a backup.
 
-### 23. User & Auth
+### 22. User & Auth
 
 _2 tool(s)_
 
@@ -1380,7 +1344,7 @@ _2 tool(s)_
 
 **Description:** Check if a user has a specific permission for a repository.
 
-### 24. Tool Discovery
+### 23. Tool Discovery
 
 _4 tool(s)_
 
@@ -1416,7 +1380,7 @@ _4 tool(s)_
 
 **Description:** Show full detail (docstring + input schema) for one primitive.
 
-### 25. Webhook
+### 24. Webhook
 
 _1 tool(s)_
 
@@ -1428,7 +1392,7 @@ _1 tool(s)_
 
 **Description:** Read back a stored `WebhookIngress` for `webhook_id`.
 
-### 26. Model Evaluation
+### 25. Model Evaluation
 
 _3 tool(s)_
 
@@ -1471,7 +1435,7 @@ path of the Markdown report it wrote.
 **Description:** Fetch a persisted evaluation run: its record, its case
 results, and its scores.
 
-### 27. Event Bus & Merge Pipeline
+### 26. Event Bus & Merge Pipeline
 
 _2 tool(s)_
 
@@ -1564,7 +1528,7 @@ The identity is caller-supplied, so this permission documents the
 capability rather than authorising it — which is why the push is not
 reachable from here at all.
 
-### 28. Jot Type Reference
+### 27. Jot Type Reference
 
 This section is not a tool category — it documents the shapes returned by
 the Jot drain tools (which live under the parent category's broader

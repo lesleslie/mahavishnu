@@ -1548,15 +1548,24 @@ def test_worker_unavailable_error_omits_secret() -> None:
 
 def test_worker_unavailable_error_carries_error_code() -> None:
     err = WorkerUnavailableError(
-        worker_type="gateway-openclaw",
+        worker_type="terminal-crow",
         state="CONFIGURED",
-        missing_requirements=["OPENCLAW_GATEWAY_URL"],
-        message="no gateway url",
+        missing_requirements=["crow"],
+        message="crow CLI not on PATH",
     )
     assert err.error_code is ErrorCode.WORKER_UNAVAILABLE
-    assert err.details["worker_type"] == "gateway-openclaw"
+    assert err.details["worker_type"] == "terminal-crow"
     assert err.details["state"] == "CONFIGURED"
-    assert err.details["missing_requirements"] == ["OPENCLAW_GATEWAY_URL"]
+    assert err.details["missing_requirements"] == ["crow"]
+
+
+def test_the_retired_openhands_error_codes_are_gone() -> None:
+    """MHV-308 and MHV-309 left with the OpenHands worker."""
+    assert "OPENHANDS_SERVICE_ERROR" not in ErrorCode.__members__
+    assert "OPENHANDS_TASK_FAILED" not in ErrorCode.__members__
+    values = {code.value for code in ErrorCode}
+    assert "MHV-308" not in values
+    assert "MHV-309" not in values
 
 
 def test_container_daemon_unavailable_keeps_runtime_name() -> None:

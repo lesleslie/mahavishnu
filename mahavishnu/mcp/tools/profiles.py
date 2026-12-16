@@ -48,7 +48,6 @@ from ..bootstrap import (
     _register_health_tools,
     _register_kv_tools,
     _register_merge_tools,
-    _register_openhands_tools,
     _register_otel_tools,
     _register_plan_tools,
     _register_pool_tools,
@@ -108,7 +107,6 @@ STANDARD_REGISTRATIONS: list[str] = MINIMAL_REGISTRATIONS + [
     "_register_repository_messaging_tools",
     "_register_git_analytics_tools",
     "_register_session_buddy_tools",
-    "_register_openhands_tools",
     "_register_primitive_tools",
     # Extracted from pool_tools.py at Stage 3b unblocker; lives alongside
     # the other STANDARD-tier management surfaces so the watchdog is
@@ -291,7 +289,6 @@ REGISTRATION_MAP: dict[str, Callable] = {
     "_register_ecosystem_publish_url_tool": lambda s: (
         _register_ecosystem_publish_url_tool(s._mhv_server)
     ),
-    "_register_openhands_tools": lambda s: _register_openhands_tools(s._mhv_server),
     "_register_primitive_tools": lambda s: _register_primitive_tools(s._mhv_server),
     "_register_capability_tools": lambda s: _register_capability_tools(s._mhv_server),
     # Extracted from pool_tools.py at Stage 3b unblocker. Registrar

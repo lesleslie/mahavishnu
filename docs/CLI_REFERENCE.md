@@ -62,7 +62,7 @@ mahavishnu mcp health   # Health probe
 
 ```bash
 mahavishnu pool spawn --type mahavishnu --name local --min 2 --max 5
-mahavishnu pool spawn -t mahavishnu -n comms --worker-type gateway-openclaw
+mahavishnu pool spawn -t mahavishnu -n comms --worker-type terminal-claude
 mahavishnu pool spawn --type session-buddy --name delegated --min 1 --max 3
 mahavishnu pool list
 mahavishnu pool execute <pool_id> --prompt "Write code" --timeout 300
@@ -82,6 +82,10 @@ Available `--type` values: `mahavishnu`, `session-buddy`, `runpod`,
 accepted.
 Available `--selector` values: `capability_score`, `random`,
 `least_loaded`, `round_robin`.
+Available `--worker-type` values: `terminal-claude`, `terminal-pax`,
+`shepherd` (the default) —
+the pool-capable set derived from the worker registry. The registry's
+`terminal-crow` row is an ACP worker under repair and is not pool-capable.
 
 ## Model Evaluation
 
@@ -227,11 +231,13 @@ would expose it via `ps` and shell history.
 
 ### Verification
 
-- `mahavishnu bifrost verify-gate` — confirm a Qwen worker actually routes
+- `mahavishnu bifrost verify-gate` — confirm Qwen Code actually routes
   through Bifrost
 
-The gate dispatches one `terminal-qwen` worker and waits for a matching row in
-Bifrost's structured request log (`~/.config/bifrost/logs.db`). A row qualifies
+The gate runs the `qwen` CLI once — directly, not through a registry worker; the
+`terminal-qwen` row was retired by the row review of 2026-12-15 — and waits for
+a matching row in Bifrost's structured request log
+(`~/.config/bifrost/logs.db`). A row qualifies
 only when `virtual_key_name` is `bodai-pi-pool`, `status` is `success`, and
 the model is `qwen3-8b-q4_k_m` — the sole model the `llama-server` provider
 serves, so concurrent Claude Code traffic can never satisfy it.
@@ -255,17 +261,20 @@ Exit codes: `0` pass, `1` fail, `2` precondition unmet, `3` log store missing.
 
 ```bash
 mahavishnu workers spawn --type terminal-claude --count 3
-mahavishnu workers spawn -t gateway-openclaw -n 2
+mahavishnu workers spawn -t shepherd -n 2
 mahavishnu workers execute --prompt "Implement a REST API"
-mahavishnu workers execute -p "Review this patch" -t terminal-codex -T 600
+mahavishnu workers execute -p "Review this patch" -t terminal-claude -T 600
 mahavishnu workers list-types
 mahavishnu workers list-types --ready           # Routable types only
 mahavishnu workers list-types --ready --explain
 mahavishnu workers list-types --all --probe     # Force live probe
 ```
 
-`--type` choices: `terminal-claude`, `terminal-codex`, `terminal-qwen`
-(legacy), `gateway-openclaw`, `container-executor`.
+`--type` choices: `terminal-claude`, `terminal-crow`, `terminal-pax`,
+`shepherd` — the rows in `mahavishnu/workers/registry.py`. The worker factory
+builds `terminal-claude` and `terminal-pax` (shell) and `shepherd` (isolated);
+`terminal-crow` is an ACP row under repair
+with no shell command and no backend yet.
 
 ## Workflow & Sweep
 

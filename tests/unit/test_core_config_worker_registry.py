@@ -94,5 +94,6 @@ def test_shipped_pax_worker_is_opt_in_and_checks_the_coding_cli() -> None:
     assert "worker:pax-oneshot" in entries["terminal-pax"].provides
     assert "$MAHAVISHNU_PAX_EXECUTABLE" in config.command
     assert "{prompt}" not in config.command
-    assert "terminal-clai" in entries and "terminal-ipython" in entries
+    # The only other shipped row, after the row review of 2026-12-15.
+    assert "terminal-claude" in entries
     assert PoolConfig(name="test", pool_type="mahavishnu").worker_type == "shepherd"

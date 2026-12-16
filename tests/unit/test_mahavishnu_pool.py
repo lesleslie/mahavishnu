@@ -9,6 +9,35 @@ from mahavishnu.core.status import PoolStatus, WorkerStatus
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
 from mahavishnu.workers.base import WorkerResult
+from mahavishnu.workers.registry import (
+    WORKER_REGISTRY,
+    RuntimeKind,
+    WorkerCategory,
+    WorkerConfig,
+)
+
+#: A persistent (not one-shot) SHELL worker. The row review of 2026-12-15
+#: retired ``terminal-shell``, the last registered row of this shape, but
+#: the pool's pre-spawned SHELL branch still exists, so this stand-in is
+#: registered for the duration of each test to exercise it.
+PERSISTENT_SHELL_TYPE = "test-persistent-shell"
+
+
+@pytest.fixture(autouse=True)
+def _persistent_shell_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(
+        WORKER_REGISTRY,
+        PERSISTENT_SHELL_TYPE,
+        WorkerConfig(
+            name="Persistent shell",
+            worker_type=PERSISTENT_SHELL_TYPE,
+            command="bash --noediting",
+            category=WorkerCategory.SHELL,
+            completion_markers=["$"],
+            runtime_kind=RuntimeKind.SHELL,
+            one_shot=False,
+        ),
+    )
 
 
 class TestMahavishnuPool:
@@ -23,7 +52,7 @@ class TestMahavishnuPool:
     def pool_config(self):
         """Create a test PoolConfig.
 
-        ``terminal-shell`` is a *persistent* SHELL worker: the pool
+        ``PERSISTENT_SHELL_TYPE`` is a *persistent* SHELL worker: the pool
         pre-spawns ``min_workers`` sessions at ``start()`` and hands each
         task to one of them. That is the model this file exercises --
         "start spawns min workers", "execute_task selects first available
@@ -45,7 +74,7 @@ class TestMahavishnuPool:
             pool_type="mahavishnu",
             min_workers=2,
             max_workers=5,
-            worker_type="terminal-shell",
+            worker_type=PERSISTENT_SHELL_TYPE,
         )
 
     def _create_mock_worker_manager(self):
@@ -894,12 +923,12 @@ class TestMahavishnuPoolTaskShape:
     ):
         """A SHELL worker reads ``prompt``, so the prompt is left alone.
 
-        ``terminal-shell`` is not one-shot, so it takes the same
+        ``PERSISTENT_SHELL_TYPE`` is not one-shot, so it takes the same
         pre-spawned branch as an isolated worker -- but it types the
         prompt into the session instead of running it as a command.
         """
         pool, mock_wm = self._build_pool(
-            "terminal-shell", mock_terminal_manager, tmp_path
+            PERSISTENT_SHELL_TYPE, mock_terminal_manager, tmp_path
         )
         await pool.start()
 

@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLAN_PATH = REPO_ROOT / "docs/plans/2026-11-01-control-plane-consolidation.md"
-OPENHANDS_PATH = REPO_ROOT / "mahavishnu/workers/openhands.py"
 CONTRACT_PATH = REPO_ROOT / "docs/decisions/wire-up-contract.md"
 GREENBASE_PLAN_PATH = REPO_ROOT / "docs/plans/2026-11-22-fleet-green-baseline-repair.md"
 RUNNER_PATH = REPO_ROOT / "scripts/fleet_baseline_verify.py"
@@ -63,32 +62,7 @@ def runner() -> ModuleType:
     return module
 
 
-class TestTheMarkersAreVisible:
-    def test_the_openhands_marker_is_detected_by_the_audit(self, audit: ModuleType):
-        """REQ-C14's marker must be one the audit's scanner recognises."""
-        refs = audit.extract_references([OPENHANDS_PATH])
-        assert "REQ-C14" in {ref.requirement_id for ref in refs}
-
-    def test_the_marker_is_a_plain_comment_not_a_sphinx_field(self):
-        """The audit's pattern is ``#\\s*req:`` — a ``:`` after the ``#``
-        breaks the match, so the marker is written plainly."""
-        source = OPENHANDS_PATH.read_text(encoding="utf-8")
-        marker_lines = [line for line in source.splitlines() if "req:" in line.lower()]
-        assert marker_lines, "the openhands worker must carry a requirement marker"
-        for line in marker_lines:
-            assert "#:" not in line, (
-                f"'#: req:' is not the audit's marker syntax: {line!r}"
-            )
-
-
 class TestTheDeclarationsAreVisible:
-    def test_req_c14_is_declared_in_the_plan_frontmatter(self, audit: ModuleType):
-        """A declared requirement with no visible marker is an orphan, and
-        the audit's exit code goes to 1 with it."""
-        decls = audit.extract_declarations([PLAN_PATH])
-        declared = {decl.requirement_id for decl in decls}
-        assert "REQ-C14" in declared
-
     def test_req_c02_is_still_declared(self, audit: ModuleType):
         """The narrowing rule is one requirement per phase, not one
         requirement per plan — the phase that landed REQ-C02's marker

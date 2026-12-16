@@ -58,27 +58,6 @@ def _check_endpoint_scheme(endpoint: str, *, has_secret: bool) -> str | None:
     return "insecure_endpoint"
 
 
-async def _probe_openclaw_gateway(endpoint: str, token: str | None) -> WorkerCheck:
-    scheme_error = _check_endpoint_scheme(endpoint, has_secret=bool(token))
-    if scheme_error is not None:
-        return WorkerCheck("openclaw_gateway", "fail", scheme_error)
-    try:
-        async with httpx.AsyncClient(timeout=5) as client:
-            r = await client.get(
-                f"{endpoint.rstrip('/')}/health",
-                headers={"Authorization": f"Bearer {token}"} if token else {},
-            )
-            r.raise_for_status()
-            p = r.json()
-    except (httpx.HTTPError, ValueError, OSError) as exc:
-        return WorkerCheck("openclaw_gateway", "fail", type(exc).__name__)
-    return WorkerCheck(
-        "openclaw_gateway",
-        "pass" if isinstance(p, dict) and p.get("healthy") else "fail",
-        "ok" if isinstance(p, dict) and p.get("healthy") else "unhealthy",
-    )
-
-
 async def _probe_openclaw_cli(binary: str) -> WorkerCheck:
     if shutil.which(binary) is None:
         return WorkerCheck("openclaw_cli", "fail", f"missing:{binary}")
@@ -187,7 +166,6 @@ async def _probe_provider_request(
 
 
 PROBES = {
-    "openclaw_gateway": _probe_openclaw_gateway,
     "openclaw_cli": _probe_openclaw_cli,
     "container_daemon": _probe_container_daemon,
     "auth_presence": _probe_auth_presence,

@@ -1,7 +1,7 @@
 """Shell-worker backend for RuntimeKind.SHELL workers.
 
-Workers with ``runtime_kind=RuntimeKind.SHELL`` (e.g.
-``terminal-claude``, ``terminal-qwen``, ``terminal-codex``) run a
+Workers with ``runtime_kind=RuntimeKind.SHELL`` (after the row review
+of 2026-12-15 and Task 17, ``terminal-claude`` and ``terminal-pax``) run a
 shell command from their :class:`WorkerConfig` via the
 :mod:`mahavishnu.terminal.manager` TerminalManager. This module
 replaces the dispatch path that the 2026-09-24 legacy-worker-deprecation
@@ -14,11 +14,12 @@ worker_type through ``_create_isolated_worker`` (which only accepts
 
 The Bifrost Phase D env-injection (``_resolve_worker_env`` in
 ``mahavishnu/terminal/manager.py``) is what makes the SHELL path
-the right place for the ``route_qwen_code`` / ``route_claude_code``
-wiring: when a pool spawns a SHELL worker, the terminal manager
-adds the gateway's ``OPENAI_BASE_URL`` / ``ANTHROPIC_BASE_URL`` env
-vars to the session, so the spawned CLI's outbound HTTP flows
-through Bifrost.
+the right place for the ``route_claude_code`` wiring: when a pool
+spawns a ``terminal-claude`` SHELL worker, the terminal manager
+adds the gateway's ``ANTHROPIC_BASE_URL`` env var to the session,
+so the spawned CLI's outbound HTTP flows through Bifrost. The
+``route_qwen_code`` half has had no reader since ``terminal-qwen``
+was retired on 2026-12-16.
 """
 
 from __future__ import annotations

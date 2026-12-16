@@ -23,6 +23,7 @@ from mahavishnu.workers.registry import (
     WORKER_REGISTRY,
     WorkerCategory,
     WorkerConfig,
+    _load_local_workers,
     get_worker_config,
     get_workers_by_category,
     list_worker_types,
@@ -31,6 +32,65 @@ from mahavishnu.workers.registry import (
 )
 
 pytestmark = pytest.mark.unit
+
+#: The rows the tracked registry carries after the row review of 2026-12-15.
+TRACKED_WORKER_TYPES = frozenset(
+    {"terminal-claude", "terminal-crow", "terminal-pax", "shepherd"}
+)
+
+#: The 39 rows that review retired. None of them may come back.
+RETIRED_WORKER_TYPES = (
+    "terminal-qwen",
+    "terminal-codex",
+    "terminal-deepagents",
+    "terminal-clai",
+    "terminal-shell",
+    "terminal-python",
+    "terminal-ipython",
+    "terminal-node",
+    "terminal-ssh",
+    "terminal-mysql",
+    "terminal-psql",
+    "terminal-turso",
+    "terminal-redis",
+    "terminal-wasmtime",
+    "terminal-wasmer",
+    "terminal-sqlite",
+    "terminal-mongo",
+    "terminal-kubectl",
+    "terminal-terraform",
+    "application-inkscape",
+    "container",
+    "container-executor",
+    "apple-container",
+    "e2b-sandbox",
+    "gateway-openclaw",
+    "a2a",
+    "application-gimp",
+    "application-blender",
+    "application-vscode",
+    "application-penpot",
+    "application-grafana",
+    "application-porkbun-dns",
+    "application-porkbun-domain",
+    "application-synxis-crs",
+    "application-synxis-pms",
+    "application-graphics",
+    "application-neo4j",
+    "application-pycharm",
+    "openhands",
+)
+
+
+def _expected_worker_types() -> set[str]:
+    """The tracked rows plus whatever this machine's overlay declares.
+
+    ``settings/workers.local.yaml`` is gitignored and merged into the
+    registry at import, so an operator's machine may carry a private row
+    the tracked registry does not. Reading the overlay the same way the
+    registry does keeps the exact-set assertions true with and without it.
+    """
+    return set(TRACKED_WORKER_TYPES) | set(_load_local_workers())
 
 
 # ---------------------------------------------------------------------------
@@ -174,45 +234,7 @@ class TestWorkerRegistry:
         assert isinstance(WORKER_REGISTRY, dict)
 
     def test_registry_has_expected_keys(self) -> None:
-        for key in [
-            "terminal-qwen",
-            "terminal-claude",
-            "terminal-codex",
-            "terminal-deepagents",
-            "terminal-clai",
-            "gateway-openclaw",
-            "terminal-shell",
-            "terminal-python",
-            "terminal-ipython",
-            "terminal-node",
-            "terminal-ssh",
-            "terminal-mysql",
-            "terminal-psql",
-            "terminal-turso",
-            "terminal-redis",
-            "terminal-wasmtime",
-            "terminal-wasmer",
-            "container",
-            "container-executor",
-            "application-gimp",
-            "application-inkscape",
-            "application-blender",
-            "application-vscode",
-            "application-penpot",
-            "application-grafana",
-            "application-porkbun-dns",
-            "application-porkbun-domain",
-            "application-synxis-crs",
-            "application-synxis-pms",
-            "application-graphics",
-            "application-neo4j",
-            "application-pycharm",
-            "terminal-sqlite",
-            "terminal-mongo",
-            "terminal-kubectl",
-            "terminal-terraform",
-        ]:
-            assert key in WORKER_REGISTRY, f"missing worker: {key}"
+        assert set(WORKER_REGISTRY) == _expected_worker_types()
 
     def test_all_registry_values_are_worker_config(self) -> None:
         for key, val in WORKER_REGISTRY.items():
@@ -230,6 +252,7 @@ class TestWorkerRegistry:
             "terminal-legacy-http",
             "terminal-openclaw",
             "terminal-application",
+            *RETIRED_WORKER_TYPES,
         ):
             assert legacy not in WORKER_REGISTRY
 
@@ -250,15 +273,12 @@ class TestWorkerRegistry:
                 )
 
     def test_registry_size(self) -> None:
-        # 43 = baseline 48 minus terminal-aider, terminal-goose,
-        # terminal-gemini, terminal-amp, terminal-openclaw, and
-        # terminal-zsh removed 2026-08, plus terminal-qwen added 2026-09
-        # for the Qwen AI CLI backend. The three AI-assistant entries
-        # (goose/gemini/amp) had zero production or test references and
-        # only appeared in historical plans/specs.
-        # If you add or remove a worker, update both this assertion and
-        # ``test_registry_has_expected_keys``.
-        assert len(WORKER_REGISTRY) == 43
+        # 4 tracked rows (terminal-claude, terminal-crow, terminal-pax,
+        # shepherd) after the
+        # row review of 2026-12-15 retired 39, plus any rows this machine's
+        # gitignored overlay adds. If you add or remove a tracked worker,
+        # update ``TRACKED_WORKER_TYPES``.
+        assert len(WORKER_REGISTRY) == len(_expected_worker_types())
 
 
 # ---------------------------------------------------------------------------
@@ -294,10 +314,8 @@ class TestResolveWorkerType:
     # --- passthrough cases ---
 
     def test_passthrough_unrelated_worker(self) -> None:
-        assert resolve_worker_type("terminal-shell") == "terminal-shell"
-        assert (
-            resolve_worker_type("terminal-shell", task_type="code") == "terminal-shell"
-        )
+        assert resolve_worker_type("shepherd") == "shepherd"
+        assert resolve_worker_type("shepherd", task_type="code") == "shepherd"
 
     def test_passthrough_empty_task_and_prompt(self) -> None:
         assert resolve_worker_type("terminal-claude") == "terminal-claude"
@@ -330,48 +348,6 @@ class TestResolveWorkerType:
             assert (
                 resolve_worker_type("terminal-claude", task_type=task_type)
                 == "terminal-claude"
-            )
-
-    @pytest.mark.parametrize(
-        "task_type",
-        [
-            "communication",
-            "notification",
-            "messaging",
-            "handoff",
-            "delivery",
-            "outreach",
-            "chatops",
-        ],
-    )
-    def test_communication_task_types_for_qwen_pass_through(
-        self, task_type: str
-    ) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            assert (
-                resolve_worker_type("terminal-qwen", task_type=task_type)
-                == "terminal-qwen"
-            )
-
-    @pytest.mark.parametrize(
-        "task_type",
-        [
-            "communication",
-            "notification",
-            "messaging",
-            "handoff",
-            "delivery",
-            "outreach",
-            "chatops",
-        ],
-    )
-    def test_communication_task_types_for_codex_pass_through(
-        self, task_type: str
-    ) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            assert (
-                resolve_worker_type("terminal-codex", task_type=task_type)
-                == "terminal-codex"
             )
 
     # --- gateway routing ---
@@ -449,20 +425,6 @@ class TestResolveWorkerType:
                 == "terminal-claude"
             )
 
-    def test_prompt_marker_via_qwen_passes_through(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            assert (
-                resolve_worker_type("terminal-qwen", prompt="send a slack message")
-                == "terminal-qwen"
-            )
-
-    def test_prompt_marker_via_codex_passes_through(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            assert (
-                resolve_worker_type("terminal-codex", prompt="send a slack message")
-                == "terminal-codex"
-            )
-
     # --- negative cases ---
 
     def test_no_match_passes_through(self) -> None:
@@ -479,15 +441,14 @@ class TestResolveWorkerType:
     ) -> None:
         with patch.dict(os.environ, {}, clear=True):
             assert (
-                resolve_worker_type("terminal-shell", task_type="communication")
-                == "terminal-shell"
+                resolve_worker_type("shepherd", task_type="communication") == "shepherd"
             )
 
     def test_unrelated_worker_passes_through_with_marker(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             assert (
-                resolve_worker_type("terminal-shell", prompt="send slack message")
-                == "terminal-shell"
+                resolve_worker_type("shepherd", prompt="send slack message")
+                == "shepherd"
             )
 
     def test_empty_env_for_gateway_check(self) -> None:
@@ -534,37 +495,35 @@ class TestListWorkerTypes:
     def test_filter_by_ai_assistant(self) -> None:
         result = list_worker_types(category=WorkerCategory.AI_ASSISTANT)
         assert isinstance(result, list)
-        assert len(result) > 0
+        assert {"terminal-claude", "terminal-crow"} <= set(result)
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.AI_ASSISTANT
 
     def test_filter_by_shell(self) -> None:
+        # No WorkerCategory.SHELL row survives the retirement: terminal-claude
+        # and terminal-pax are AI_ASSISTANT rows with RuntimeKind.SHELL.
         result = list_worker_types(category=WorkerCategory.SHELL)
-        assert len(result) > 0
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.SHELL
 
     def test_filter_by_container(self) -> None:
         result = list_worker_types(category=WorkerCategory.CONTAINER)
-        assert len(result) > 0
+        assert "shepherd" in result
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.CONTAINER
 
     def test_filter_by_remote(self) -> None:
         result = list_worker_types(category=WorkerCategory.REMOTE)
-        assert len(result) > 0
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.REMOTE
 
     def test_filter_by_application(self) -> None:
         result = list_worker_types(category=WorkerCategory.APPLICATION)
-        assert len(result) > 0
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.APPLICATION
 
     def test_filter_by_gateway(self) -> None:
         result = list_worker_types(category=WorkerCategory.GATEWAY)
-        assert "gateway-openclaw" in result
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.GATEWAY
 
@@ -605,29 +564,14 @@ class TestGetWorkersByCategory:
         for cat in WorkerCategory:
             assert cat in result
 
-    def test_application_category_has_workers(self) -> None:
-        result = get_workers_by_category()
-        assert len(result[WorkerCategory.APPLICATION]) > 0
-
     def test_ai_assistant_category_has_workers(self) -> None:
         result = get_workers_by_category()
         assert len(result[WorkerCategory.AI_ASSISTANT]) > 0
 
-    def test_shell_category_has_workers(self) -> None:
-        result = get_workers_by_category()
-        assert len(result[WorkerCategory.SHELL]) > 0
-
     def test_container_category_has_workers(self) -> None:
         result = get_workers_by_category()
-        assert len(result[WorkerCategory.CONTAINER]) > 0
-
-    def test_remote_category_has_workers(self) -> None:
-        result = get_workers_by_category()
-        assert len(result[WorkerCategory.REMOTE]) > 0
-
-    def test_gateway_category_has_workers(self) -> None:
-        result = get_workers_by_category()
-        assert len(result[WorkerCategory.GATEWAY]) > 0
+        container = {cfg.worker_type for cfg in result[WorkerCategory.CONTAINER]}
+        assert "shepherd" in container
 
 
 # ---------------------------------------------------------------------------
@@ -687,15 +631,15 @@ class TestValidateWorkerDependencies:
 
     def test_specific_tool_availability(self) -> None:
         def fake_which(name: str) -> str | None:
-            if name == "qwen":
-                return "/usr/local/bin/qwen"
+            if name == "claude":
+                return "/usr/local/bin/claude"
             return None
 
         with patch.object(shutil, "which", side_effect=fake_which):
             result = validate_worker_dependencies()
-        # qwen is required by terminal-qwen
-        assert result["terminal-qwen"] is True
         # claude is required by terminal-claude
-        assert result["terminal-claude"] is False
-        # container has no requires_tool
-        assert result["container"] is True
+        assert result["terminal-claude"] is True
+        # crow is required by terminal-crow
+        assert result["terminal-crow"] is False
+        # shepherd has no requires_tool
+        assert result["shepherd"] is True

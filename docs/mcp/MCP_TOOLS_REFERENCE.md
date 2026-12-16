@@ -2,9 +2,9 @@
 
 > **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per [the legacy-naming retirement plan](../plans/2026-09-20-delete-all-legacy-named-code.md). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
 
-Quick lookup for all **180 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
+Quick lookup for all **176 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
 
-**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 152 profile-gated tools across 41 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
+**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 148 profile-gated tools across 40 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
 
 ## Quick Reference Index
 
@@ -25,7 +25,6 @@ Quick lookup for all **180 Mahavishnu MCP tools** organized by category. Each en
 - **[Learning Pipeline](#learning-pipeline)** — 5 tool(s)
 - **[Self-Improvement & Approvals](#self-improvement-and-approvals)** — 7 tool(s)
 - **[Goal Team](#goal-team)** — 3 tool(s)
-- **[OpenHands](#openhands)** — 4 tool(s)
 - **[PyCharm Integration](#pycharm-integration)** — 8 tool(s)
 - **[Adapter Management](#adapter-management)** — 8 tool(s)
 - **[Health & Liveness](#health-and-liveness)** — 10 tool(s)
@@ -991,42 +990,6 @@ Parse a goal to see what team would be created.
 **Source:** `goal_team_tools.py:632`
 
 List all available skills for goal-driven team creation.
-
-______________________________________________________________________
-
-## OpenHands
-
-### `openhands_run` ✅
-
-**Signature:** `async def openhands_run(prompt: str, timeout: int, run_quality_check: bool)`
-
-**Source:** `openhands_tools.py:86`
-
-Submit an autonomous development task to OpenHands.
-
-### `openhands_status` ✅
-
-**Signature:** `async def openhands_status(conv_id: str)`
-
-**Source:** `openhands_tools.py:103`
-
-Get the status of a running OpenHands conversation.
-
-### `openhands_cancel` ✅
-
-**Signature:** `async def openhands_cancel(conv_id: str)`
-
-**Source:** `openhands_tools.py:115`
-
-Cancel a running OpenHands conversation.
-
-### `openhands_health` ✅
-
-**Signature:** `async def openhands_health()`
-
-**Source:** `openhands_tools.py:127`
-
-Check whether the OpenHands service is reachable.
 
 ______________________________________________________________________
 

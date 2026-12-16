@@ -31,7 +31,7 @@ worker_mgr = WorkerManager(
 
 # Spawn workers
 worker_ids = await worker_mgr.spawn_workers(
-    worker_type="terminal-qwen",
+    worker_type="terminal-claude",
     count=3,
 )
 
@@ -95,7 +95,7 @@ await pool_mgr.close_all()
 ```python
 # Manual worker spawning
 worker_ids = await worker_mgr.spawn_workers(
-    worker_type="terminal-qwen",
+    worker_type="terminal-claude",
     count=3,
 )
 
@@ -139,7 +139,7 @@ result = await pool_mgr.route_task(
 
 ```python
 # Manual spawning/closing
-new_workers = await worker_mgr.spawn_workers("terminal-qwen", 5)
+new_workers = await worker_mgr.spawn_workers("terminal-claude", 5)
 for wid in workers_to_remove:
     await worker_mgr.close_worker(wid)
 ```
@@ -168,7 +168,7 @@ class TaskRunner:
         self.workers = []
 
     async def start(self):
-        self.workers = await self.worker_mgr.spawn_workers("terminal-qwen", count=3)
+        self.workers = await self.worker_mgr.spawn_workers("terminal-claude", count=3)
 
     async def execute(self, prompt: str):
         return await self.worker_mgr.execute_task(
@@ -329,7 +329,7 @@ result = await pool_mgr.route_task(
 # settings/mahavishnu.yaml
 workers_enabled: true
 max_concurrent_workers: 10
-worker_default_type: "terminal-qwen"
+worker_default_type: "terminal-claude"
 worker_timeout_seconds: 300
 ```
 
@@ -431,7 +431,7 @@ for pool in health["pools"]:
 await mcp.call_tool(
     "worker_spawn",
     {
-        "worker_type": "terminal-qwen",
+        "worker_type": "terminal-claude",
         "count": 3,
     },
 )
@@ -484,7 +484,7 @@ await mcp.call_tool(
 
 ```bash
 # Old worker commands
-mahavishnu workers spawn --type terminal-qwen --count 3
+mahavishnu workers spawn --type terminal-claude --count 3
 mahavishnu workers execute --prompt "Write code" --count 3
 ```
 
@@ -507,7 +507,7 @@ mahavishnu pool health
 
 ```python
 # WorkerManager uses worker IDs
-worker_ids = await worker_mgr.spawn_workers("terminal-qwen", 3)
+worker_ids = await worker_mgr.spawn_workers("terminal-claude", 3)
 result = await worker_mgr.execute_task(worker_ids[0], task)
 ```
 
@@ -526,7 +526,7 @@ result = await pool_mgr.execute_on_pool(pool_id, task)
 
 ```python
 # Trying to manually add/remove workers
-new_workers = await worker_mgr.spawn_workers("terminal-qwen", 2)
+new_workers = await worker_mgr.spawn_workers("terminal-claude", 2)
 await worker_mgr.close_worker(old_worker_id)
 ```
 
@@ -568,7 +568,7 @@ result = await pool_mgr.execute_on_pool(pool_id, task)
 ```python
 async def test_worker_execution():
     worker_mgr = WorkerManager(terminal_mgr=tm)
-    worker_ids = await worker_mgr.spawn_workers("terminal-qwen", 1)
+    worker_ids = await worker_mgr.spawn_workers("terminal-claude", 1)
 
     result = await worker_mgr.execute_task(
         worker_ids[0],
@@ -609,7 +609,7 @@ async def test_pool_execution():
 ```python
 async def test_multi_worker_execution():
     worker_mgr = WorkerManager(terminal_mgr=tm, max_concurrent=10)
-    worker_ids = await worker_mgr.spawn_workers("terminal-qwen", 5)
+    worker_ids = await worker_mgr.spawn_workers("terminal-claude", 5)
 
     results = await worker_mgr.execute_batch(
         worker_ids[:3],

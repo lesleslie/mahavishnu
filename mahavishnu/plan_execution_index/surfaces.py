@@ -16,7 +16,7 @@ tool. It read those registries at call time and matched the plan's
 That never worked, and it could not have. The plan corpus carries 231
 distinct ``topic:`` values -- ``convergence-control-plane``,
 ``routing-composition``, ``observability``, ``mcp-design`` -- while the
-catalogues hold 43 skill names, 6 pool types and 180 MCP tool names.
+catalogues hold 43 skill names, 6 pool types and 176 MCP tool names.
 The two vocabularies are orthogonal: a workstream slug is not a surface
 name, and no amount of tuning makes one into the other. The index
 answered 33 rows with "no live pool entry matches this plan's topic",

@@ -467,26 +467,6 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_cancel_e2e.py or tests/integration/test_openhands_openhands_cancel_e2e.py (accepted stems: mahavishnu_openhands_openhands_cancel, openhands_openhands_cancel)",
-      "tool": "mahavishnu_openhands_openhands_cancel"
-    },
-    {
-      "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_health_e2e.py or tests/integration/test_openhands_openhands_health_e2e.py (accepted stems: mahavishnu_openhands_openhands_health, openhands_openhands_health)",
-      "tool": "mahavishnu_openhands_openhands_health"
-    },
-    {
-      "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_run_e2e.py or tests/integration/test_openhands_openhands_run_e2e.py (accepted stems: mahavishnu_openhands_openhands_run, openhands_openhands_run)",
-      "tool": "mahavishnu_openhands_openhands_run"
-    },
-    {
-      "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_openhands_openhands_status_e2e.py or tests/integration/test_openhands_openhands_status_e2e.py (accepted stems: mahavishnu_openhands_openhands_status, openhands_openhands_status)",
-      "tool": "mahavishnu_openhands_openhands_status"
-    },
-    {
-      "category": "missing_e2e_test",
       "detail": "no tests/integration/test_mahavishnu_otel_ingester_stats_e2e.py or tests/integration/test_otel_ingester_stats_e2e.py (accepted stems: mahavishnu_otel_ingester_stats, otel_ingester_stats)",
       "tool": "mahavishnu_otel_ingester_stats"
     },
@@ -872,5 +852,5 @@
     }
   ],
   "schema": "mcp-tool-e2e-baseline/v1",
-  "tools_registered": 180
+  "tools_registered": 176
 }

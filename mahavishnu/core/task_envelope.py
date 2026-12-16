@@ -87,9 +87,7 @@ DEFAULT_WORKER_TYPE: Final[str] = "terminal-claude"
 #: Worker types a caller may select: one-shot agent CLIs only. Everything
 #: else — interactive shells, database clients with credential-shaped
 #: command templates — stays unreachable from a caller-supplied envelope.
-WORKER_TYPE_ALLOWLIST: Final[frozenset[str]] = frozenset(
-    {"terminal-claude", "terminal-qwen", "terminal-codex"}
-)
+WORKER_TYPE_ALLOWLIST: Final[frozenset[str]] = frozenset({"terminal-claude"})
 
 #: Adapter-control keys. ``TaskParams`` preserves unknown keys, so these
 #: must be dropped explicitly or a caller reaches the substrate's
@@ -119,13 +117,10 @@ PARAM_ALLOWLIST: Final[frozenset[str]] = frozenset(
     }
 )
 
-#: The server-derived permission mode per allowlisted worker type. The
-#: registry default for ``terminal-qwen`` is ``yolo`` — auto-approve — so
-#: it is overridden here; the other two match their registry defaults.
+#: The server-derived permission mode per allowlisted worker type. It
+#: matches the registry default for ``terminal-claude``.
 DEFAULT_PERMISSION_MODES: Final[dict[str, str]] = {
     "terminal-claude": "acceptEdits",
-    "terminal-qwen": "plan",
-    "terminal-codex": "workspace-write",
 }
 
 #: Server-derived adapter controls: the dispatch target a substrate reads

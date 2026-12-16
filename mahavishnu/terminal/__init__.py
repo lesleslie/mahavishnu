@@ -6,7 +6,7 @@ different terminal backends (crow, mock, and tmux).
 Example:
     >>> from mahavishnu.terminal import TerminalManager
     >>> manager = TerminalManager(adapter)
-    >>> session_ids = await manager.launch_sessions("qwen", count=3)
+    >>> session_ids = await manager.launch_sessions("terminal-claude", count=3)
     >>> await manager.send_command(session_ids[0], "hello")
     >>> output = await manager.capture_output(session_ids[0])
 """

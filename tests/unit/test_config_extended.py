@@ -23,7 +23,6 @@ from mahavishnu.core.config import (
     AgnoMemoryConfig,
     MahavishnuSettings,
     MemoryBackend,
-    OpenHandsSettings,
     OTelIngesterConfig,
     WorkerEntry,
     WorkerRegistryConfig,
@@ -33,7 +32,6 @@ from mahavishnu.core.config import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from collections.abc import Iterator
 
 
@@ -212,42 +210,6 @@ class TestA2AAgentEntryURLValidator:
 
 
 # ---------------------------------------------------------------------------
-# OpenHandsSettings._workspace_dir_inside_root (line 1090)
-# ---------------------------------------------------------------------------
-
-
-class TestOpenHandsWorkspaceContainment:
-    """The workspace_dir not-inside-workspace_root guard."""
-
-    def test_workspace_dir_outside_root_raises(self, tmp_path: Path) -> None:
-        """workspace_dir that escapes workspace_root must fail."""
-        outside = tmp_path / "elsewhere"
-        outside.mkdir()
-        root = tmp_path / "root"
-        root.mkdir()
-
-        with pytest.raises(ValidationError, match="must be inside workspace_root"):
-            OpenHandsSettings(
-                workspace_dir=outside,
-                workspace_root=root,
-            )
-
-    def test_workspace_dir_inside_root_passes(self, tmp_path: Path) -> None:
-        """A workspace_dir that sits under workspace_root is valid."""
-        root = tmp_path / "root"
-        inside = root / "workspace"
-        inside.mkdir(parents=True)
-
-        cfg = OpenHandsSettings(
-            workspace_dir=inside,
-            workspace_root=root,
-        )
-        # Field validator resolves the path; verify containment survives.
-        assert inside.is_relative_to(root)
-        assert cfg.workspace_dir.is_relative_to(cfg.workspace_root)
-
-
-# ---------------------------------------------------------------------------
 # WorkerEntry._validate_provides (line 1174)
 # ---------------------------------------------------------------------------
 
@@ -322,8 +284,8 @@ class TestWorkerRegistryConfigIntegration:
                     provides=["worker:bash"],
                 ),
                 WorkerEntry(
-                    worker_type="terminal-qwen",
-                    name="qwen",
+                    worker_type="terminal-crow",
+                    name="crow",
                     provides=["worker:edit_file"],
                 ),
             ]

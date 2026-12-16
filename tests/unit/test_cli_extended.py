@@ -275,7 +275,8 @@ class TestWorkerCommands:
                 mock_term_mgr_class.create = MagicMock(return_value=mock_term_mgr)
 
                 result = runner.invoke(
-                    app, ["workers", "spawn", "--type", "terminal-qwen", "--count", "2"]
+                    app,
+                    ["workers", "spawn", "--type", "terminal-claude", "--count", "2"],
                 )
 
                 # Command should execute (may fail during execution but should parse)

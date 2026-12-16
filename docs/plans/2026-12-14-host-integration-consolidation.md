@@ -12,7 +12,7 @@ topic: host-integration-consolidation
 
 **Goal:** Each of the three host integrations — the session-end merge trigger, the skill and agent catalogue, and the instruction files — has exactly one implementation that every Bodai repository shares, with a path that works from Pax.
 
-**Status (2026-12-15):** the operator has held every phase. Nothing starts until the row-by-row registry review and the durable-substrate evidence are in.
+**Status (2026-12-15):** the operator has held every phase. The row-by-row registry review is complete: 39 rows are retired on `refactor/registry-row-review` (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`). Nothing starts until the durable-substrate evidence is in.
 
 ## 1. Outcome
 
@@ -116,7 +116,7 @@ From the installed `pydantic-ai-pax` 0.81.0:
 
 | Phase | Change | Repositories | Gate before the next phase |
 |---|---|---|---|
-| 0 | This plan is reviewed; nothing changes | — | The operator approves the scope and the order; held on 2026-12-15 until the row review and the substrate evidence are in |
+| 0 | This plan is reviewed; nothing changes | — | The operator approves the scope and the order; held on 2026-12-15 until the substrate evidence is in (the row review is complete) |
 | 1 | Merge trigger: one implementation and four thin adapters, behaviour unchanged | mahavishnu, session-buddy, akosha, crackerjack | The Claude `SessionEnd` path still runs a real merge in all four repositories |
 | 2 | Pax merge trigger plugin: build, then test a normal exit, an interrupted session and a kill | mahavishnu | A Pax session that ends runs the merge trigger once, and only once |
 | 3 | Catalogue: `~/.agents` root with a `~/.claude` mirror, five re-exports, one signer | mcp-common and the other five | Each repository's list and install tools return what they returned before, for both roots |

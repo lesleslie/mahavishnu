@@ -32,7 +32,7 @@ from mahavishnu.workers.shell_backend import STDERR_PATH_ENV_VAR
 
 HOSTILE_PROMPT = 'hello"; touch /tmp/pwned; echo "'
 
-AGENT_TYPES = ("terminal-claude", "terminal-qwen", "terminal-codex")
+AGENT_TYPES = ("terminal-claude",)
 
 
 # ---------------------------------------------------------------------------
@@ -68,8 +68,8 @@ def test_render_rejects_a_reintroduced_prompt_placeholder() -> None:
 
 def test_hostile_prompt_never_enters_the_command() -> None:
     """Rendering is a pure function of the mode -- the prompt cannot leak in."""
-    config = WORKER_REGISTRY["terminal-codex"]
-    rendered = shell_backend.render_command(config, "workspace-write")
+    config = WORKER_REGISTRY["terminal-claude"]
+    rendered = shell_backend.render_command(config, "acceptEdits")
 
     assert HOSTILE_PROMPT not in rendered
     assert "touch /tmp/pwned" not in rendered
@@ -140,7 +140,7 @@ def test_no_prompt_means_no_env_var() -> None:
             return ["sess-1"]
 
     worker = shell_backend.ShellWorker(
-        config=WORKER_REGISTRY["terminal-codex"],
+        config=WORKER_REGISTRY["terminal-claude"],
         terminal_manager=_Manager(),
     )
     asyncio.run(worker.start())
@@ -225,7 +225,6 @@ def test_unrestricted_modes_are_not_reachable() -> None:
     ("worker_type", "mode"),
     [
         ("terminal-claude", "bypassPermissions"),
-        ("terminal-codex", "danger-full-access"),
     ],
 )
 def test_requesting_an_unrestricted_mode_fails_closed(
@@ -253,10 +252,10 @@ def test_settings_override_wins_over_the_registry_default() -> None:
     # Not listed -> registry default.
     assert (
         shell_backend.resolve_permission_mode(
-            WORKER_REGISTRY["terminal-qwen"],
-            settings.workers.permission_modes.get("terminal-qwen"),
+            WORKER_REGISTRY["terminal-claude"],
+            MahavishnuSettings().workers.permission_modes.get("terminal-claude"),
         )
-        == "yolo"
+        == "acceptEdits"
     )
 
 
@@ -276,12 +275,7 @@ def test_settings_default_is_empty() -> None:
 # CLI exits. Nothing is typed into the session.
 
 
-ONE_SHOT_AGENTS = (
-    "terminal-qwen",
-    "terminal-claude",
-    "terminal-codex",
-    "terminal-deepagents",
-)
+ONE_SHOT_AGENTS = ("terminal-claude",)
 
 
 @pytest.mark.parametrize("worker_type", ONE_SHOT_AGENTS)
@@ -340,13 +334,7 @@ def test_the_one_shot_marker_comes_after_the_cli(worker_type: str) -> None:
 # the pane, where the completion marker and the answer both live.
 
 
-ONE_SHOT_COMMANDS = (
-    "terminal-qwen",
-    "terminal-claude",
-    "terminal-codex",
-    "terminal-deepagents",
-    "terminal-clai",
-)
+ONE_SHOT_COMMANDS = ("terminal-claude",)
 
 
 @pytest.mark.parametrize("worker_type", ONE_SHOT_COMMANDS)

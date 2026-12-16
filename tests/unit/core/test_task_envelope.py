@@ -31,6 +31,7 @@ from mahavishnu.core.task_envelope import (
     MAX_PROMPT_LENGTH,
     MAX_TIMEOUT,
     PARAM_ALLOWLIST,
+    WORKER_TYPE_ALLOWLIST,
     TaskControlParams,
     TaskEnvelope,
     TaskParams,
@@ -122,10 +123,21 @@ class TestTaskControlParams:
         with pytest.raises(PydanticValidationError):
             TaskControlParams(leg_timeout_seconds=MAX_TIMEOUT + 1)
 
-    def test_worker_type_must_be_an_allowlisted_one_shot_agent_cli(self) -> None:
-        # terminal-shell is a registered worker but not a one-shot agent CLI.
+    @pytest.mark.parametrize(
+        "worker_type",
+        # terminal-crow is a registered worker but not a one-shot agent CLI;
+        # the others were retired by the row review of 2026-12-15.
+        ["terminal-crow", "terminal-shell", "terminal-qwen", "terminal-codex"],
+    )
+    def test_worker_type_must_be_an_allowlisted_one_shot_agent_cli(
+        self, worker_type: str
+    ) -> None:
         with pytest.raises(PydanticValidationError):
-            TaskControlParams(worker_type="terminal-shell")
+            TaskControlParams(worker_type=worker_type)
+
+    def test_the_allowlist_is_exactly_terminal_claude(self) -> None:
+        assert sorted(WORKER_TYPE_ALLOWLIST) == ["terminal-claude"]
+        assert DEFAULT_PERMISSION_MODES == {"terminal-claude": "acceptEdits"}
 
     def test_allowlisted_worker_type_is_accepted(self) -> None:
         assert TaskControlParams(worker_type="terminal-claude").worker_type == (
@@ -133,7 +145,7 @@ class TestTaskControlParams:
         )
 
     def test_permission_mode_must_be_valid_for_the_selected_cli(self) -> None:
-        # "yolo" is a qwen mode, not a claude mode.
+        # "yolo" is not a claude mode.
         with pytest.raises(PydanticValidationError):
             TaskControlParams(worker_type="terminal-claude", permission_mode="yolo")
 
@@ -142,6 +154,14 @@ class TestTaskControlParams:
             TaskControlParams(
                 worker_type="terminal-claude", permission_mode="bypassPermissions"
             )
+
+    def test_projection_uses_the_registry_default_permission_mode(self) -> None:
+        projected = _envelope(control={"worker_type": "terminal-claude"}).for_adapter(
+            "worker"
+        )
+        assert (
+            projected["permission_mode"] == DEFAULT_PERMISSION_MODES["terminal-claude"]
+        )
 
 
 class TestTaskParams:
@@ -336,23 +356,11 @@ class TestProjection:
         )
         assert projected["timeout"] == 42.0
 
-    def test_projection_never_uses_yolo_for_terminal_qwen(self) -> None:
-        # terminal-qwen's registry default is "yolo" (auto-approve).
-        projected = _envelope(control={"worker_type": "terminal-qwen"}).for_adapter(
-            "worker"
-        )
-        assert projected["permission_mode"] != "yolo"
-        assert projected["permission_mode"] == DEFAULT_PERMISSION_MODES["terminal-qwen"]
-
     def test_projection_carries_a_permission_mode_each_cli_accepts(self) -> None:
         from mahavishnu.workers.registry import PERMISSION_MODES
 
         for worker_type, mode in DEFAULT_PERMISSION_MODES.items():
-            tool = {
-                "terminal-claude": "claude",
-                "terminal-qwen": "qwen",
-                "terminal-codex": "codex",
-            }[worker_type]
+            tool = {"terminal-claude": "claude"}[worker_type]
             assert mode in PERMISSION_MODES[tool]
 
 

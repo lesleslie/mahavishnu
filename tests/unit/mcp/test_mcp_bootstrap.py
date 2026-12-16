@@ -822,39 +822,6 @@ class TestOptionalToolBlockGating:
         register.assert_called_once_with(server.server)
 
     @pytest.mark.parametrize(
-        "register_fn_name", ["_register_openhands_block", "_register_openhands_tools"]
-    )
-    def test_openhands_mounts_sub_server(
-        self, monkeypatch: pytest.MonkeyPatch, register_fn_name: str
-    ) -> None:
-        """OpenHands is mounted as a sub-server under the 'openhands' prefix."""
-        from mahavishnu.mcp.tools import openhands_tools
-
-        sub_server = object()
-        monkeypatch.setattr(openhands_tools, "mcp", sub_server)
-        recorder = _RouteRecorder()
-        server = _stub_server(fastmcp=recorder)
-
-        getattr(bootstrap, register_fn_name)(server)
-
-        assert recorder.mounted == [(sub_server, "mahavishnu_openhands")]
-
-    @pytest.mark.parametrize(
-        "register_fn_name", ["_register_openhands_block", "_register_openhands_tools"]
-    )
-    def test_openhands_swallows_mount_failure(
-        self, monkeypatch: pytest.MonkeyPatch, register_fn_name: str
-    ) -> None:
-        """The OpenHands service may be down; boot must continue."""
-        from mahavishnu.mcp.tools import openhands_tools
-
-        monkeypatch.setattr(openhands_tools, "mcp", object())
-        fastmcp = MagicMock()
-        fastmcp.mount.side_effect = RuntimeError("openhands offline")
-
-        getattr(bootstrap, register_fn_name)(_stub_server(fastmcp=fastmcp))
-
-    @pytest.mark.parametrize(
         ("register_fn_name", "module_name", "attr_name", "takes_app"),
         [
             (

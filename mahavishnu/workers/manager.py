@@ -110,8 +110,8 @@ def _create_isolated_worker(
     # the isolated-worker surface only supports ``shepherd`` (the
     # OS-level syscall-jail). The legacy Apple-container and
     # E2B-sandbox backends were retired; the AI assistant CLI
-    # workers (terminal-claude / terminal-qwen / terminal-codex)
-    # were never isolated workers in the first place.
+    # worker (terminal-claude) was never an isolated worker in the
+    # first place.
     supported = sorted(WORKER_SUPPORTED_TYPES)
     raise ValueError(
         f"worker_type={worker_type!r} is not an isolated worker type. "
@@ -316,8 +316,8 @@ class WorkerManager:
                 },
             )
 
-    # wired: WorkerManager public API. One-shot dispatch surface for codex /
-    # deepagents / clai / openhands / gateway-openclaw. Tests at
+    # wired: WorkerManager public API. One-shot dispatch surface for
+    # terminal-claude. Tests at
     # tests/unit/test_worker_manager.py::test_submit_workers_runs_one_shot_lifecycle
     # exercise the contract; pool-routing (planned per docs/plans/
     # 2026-07-21-worker-readiness.md) calls mgr.submit_workers(...) at runtime.
@@ -382,7 +382,8 @@ class WorkerManager:
         """Spawn multiple workers of specified type.
 
         Args:
-            worker_type: Type of worker ("terminal-qwen" [legacy], "terminal-claude", "terminal-codex", "container")
+            worker_type: Type of worker ("terminal-claude", "terminal-pax",
+                "shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
             writable_root: Per-spawn override for the ShepherdBackendWorker's
@@ -394,7 +395,8 @@ class WorkerManager:
         """Spawn multiple workers of specified type.
 
         Args:
-            worker_type: Type of worker ("terminal-qwen" [legacy], "terminal-claude", "terminal-codex", "container")
+            worker_type: Type of worker ("terminal-claude", "terminal-pax",
+                "shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
 
@@ -468,8 +470,8 @@ class WorkerManager:
         Dispatches by :class:`WorkerConfig.runtime_kind` (per
         ``mahavishnu/workers/registry.py``):
 
-        - ``RuntimeKind.SHELL`` (terminal-claude / terminal-qwen /
-          terminal-codex) → :class:`ShellWorker` — runs the registered
+        - ``RuntimeKind.SHELL`` (terminal-claude, terminal-pax) → :class:`ShellWorker`
+          — runs the registered
           shell command in a terminal session via the shared
           :class:`TerminalManager`. The Bifrost Phase D env-injection
           (OPENAI_BASE_URL / ANTHROPIC_BASE_URL based on the

@@ -17,7 +17,7 @@ def test_workers_enabled_false_blocks_spawn() -> None:
             "workers",
             "spawn",
             "--type",
-            "terminal-shell",
+            "terminal-claude",
             "--count",
             "1",
         ],

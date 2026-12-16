@@ -36,22 +36,33 @@ from mahavishnu._main_cli import (
     SPAWN_WORKER_TYPE_ERROR_HINT,
     pool_app,
 )
-from mahavishnu.workers.registry import pool_capable_worker_types
+from mahavishnu.workers.registry import (
+    RuntimeKind,
+    _load_local_workers,
+    pool_capable_worker_types,
+)
 
 #: The AI-CLI shells. These carry a prompt — the pool types it into a
 #: live session — and are the substrates the merge pipeline runs on.
-_AI_CLI_WORKER_TYPES = (
-    "terminal-claude",
-    "terminal-qwen",
-    "terminal-codex",
-)
+#: After the row review of 2026-12-15 only ``terminal-claude`` remained;
+#: ``terminal-pax`` joined with Task 17 on 2026-12-16 and is opt-in.
+_AI_CLI_WORKER_TYPES = ("terminal-claude", "terminal-pax")
 
-#: The isolated backends retired by the 2026-09-24 decision. Their
-#: modules are deleted; the worker factory cannot construct them.
+#: The isolated backends retired by the 2026-09-24 decision (their
+#: modules are deleted; the worker factory cannot construct them), and
+#: the rows the 2026-12-15 row review retired from the registry.
 _RETIRED_BACKENDS = (
     "apple-container",
     "e2b-sandbox",
     "container-executor",
+    "container",
+    "terminal-qwen",
+    "terminal-codex",
+    "terminal-deepagents",
+    "terminal-clai",
+    "terminal-shell",
+    "gateway-openclaw",
+    "openhands",
 )
 
 
@@ -79,6 +90,26 @@ def test_the_ai_cli_shells_are_in_allowlist(worker_type: str) -> None:
 def test_the_retired_backends_are_not_in_allowlist(worker_type: str) -> None:
     """The deleted backends stay out — their modules are gone."""
     assert worker_type not in SPAWN_WORKER_TYPE_ALLOWLIST
+
+
+@pytest.mark.unit
+def test_the_allowlist_is_exactly_claude_pax_and_shepherd() -> None:
+    """The pool-capable set is ``terminal-claude``, ``terminal-pax`` and
+    ``shepherd``.
+
+    ``terminal-crow`` is registered but the worker factory does not build
+    it, so it is not pool-capable. A SHELL row in this machine's
+    gitignored overlay would join the set, so the overlay is read the
+    same way the registry reads it.
+    """
+    overlay_shell_types = {
+        worker_type
+        for worker_type, config in _load_local_workers().items()
+        if config.runtime_kind is RuntimeKind.SHELL
+    }
+    expected = {"terminal-claude", "terminal-pax", "shepherd"} | overlay_shell_types
+    assert set(SPAWN_WORKER_TYPE_ALLOWLIST) == expected
+    assert "terminal-crow" not in SPAWN_WORKER_TYPE_ALLOWLIST
 
 
 @pytest.mark.unit

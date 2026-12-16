@@ -39,7 +39,7 @@ The pool management architecture enables Mahavishnu to orchestrate worker tasks 
 │           ↓                    ↓                    ↓                 │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐        │
 │  │  Local Workers │  │ Session-Buddy   │  │  K8s Pods       │        │
-│  │  (Qwen/Claude) │  │  Workers (3)    │  │  (Containers)   │        │
+│  │   (Claude)     │  │  Workers (3)    │  │  (Containers)   │        │
 │  └─────────────────┘  └─────────────────┘  └─────────────────┘        │
 │                                                                         │
 │  Memory Flow:                                                          │
@@ -123,7 +123,7 @@ config = PoolConfig(
     pool_type="mahavishnu",
     min_workers=2,
     max_workers=5,
-    worker_type="terminal-qwen",
+    worker_type="terminal-claude",
 )
 
 pool_id = await pool_mgr.spawn_pool("mahavishnu", config)
@@ -137,7 +137,7 @@ orchestrator). Worker families disagree about what they accept:
 
 | Worker family | Reads | Mechanism |
 |---|---|---|
-| SHELL (`terminal-claude`, `terminal-shell`, …) | `prompt` | typed into a live session (`workers/shell_backend.py`) |
+| SHELL (`terminal-claude`, `terminal-pax`) | `prompt` | typed into a live session (`workers/shell_backend.py`) |
 | isolated (`shepherd`) | `task_ref` XOR `command` | a bodyless task or an allowlisted shell command inside the jail (`workers/shepherd_backend.py`) |
 
 `MahavishnuPool.execute_task` performs that mapping at the pool
@@ -157,18 +157,24 @@ SHELL worker, whose prompt channel is a session, not a command line.
 
 **Which worker types can back a pool** is derived, not curated:
 `mahavishnu.workers.registry.pool_capable_worker_types()` returns every
-`RuntimeKind.SHELL` registry entry (the AI-CLI terminals —
-`terminal-claude`, `terminal-qwen`, `terminal-codex` — and the rest),
-plus `shepherd`, plus `gateway-openclaw`. Both the CLI
+`RuntimeKind.SHELL` registry entry (today `terminal-claude` and
+`terminal-pax`),
+plus `shepherd`. Both the CLI
 (`mahavishnu pool spawn --worker-type`) and the MCP `pool_spawn` tool
 read that one set, so the two surfaces cannot drift apart and a new
-registry entry needs no matching allowlist edit.
+registry entry needs no matching allowlist edit. The registry's
+`terminal-crow` row is an ACP worker under repair and is not
+pool-capable until the worker factory builds it.
 
 The retired backends — `apple-container`, `e2b-sandbox`,
 `container-executor` — are not in it: their modules were deleted by
 `docs/decisions/2026-09-24-legacy-worker-deprecation.md`. That decision
-retired the *isolated* backends only; the SHELL AI-CLI workers were never
-retired and have been running live pool tasks throughout.
+retired the *isolated* backends only; the SHELL AI-CLI workers were not
+retired then and ran live pool tasks throughout. The row review of
+2026-12-15 (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`)
+later retired every SHELL row except `terminal-claude`, and the
+`gateway-openclaw` row with them; Task 17 added `terminal-pax` on
+2026-12-16.
 
 **Targeting a specific pool.** `pool_route_execute` takes
 `pool_selector="affinity"` with `pool_affinity="<pool_id>"`, but the
@@ -229,9 +235,8 @@ logged once per process so an operator can see which one is live.
 │           ↓                          │
 │  ┌───────────────────────────────┐  │
 │  │      Local Workers            │  │
-│  │  • TerminalAIWorker (Qwen)    │  │
-│  │  • TerminalAIWorker (Claude)  │  │
-│  │  • AppleContainer/E2B microVM │  │
+│  │  • ShellWorker (Claude)       │  │
+│  │  • ShepherdBackendWorker      │  │
 │  └───────────────────────────────┘  │
 └─────────────────────────────────────┘
 ```

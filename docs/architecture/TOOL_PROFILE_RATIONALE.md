@@ -12,10 +12,10 @@ backward compatibility for every existing operator).
 ## Context
 
 Mahavishnu is the Bodai ecosystem orchestrator (port 8680). Its MCP server
-exposes ~180 decorated tools across 17 profile-gated groups plus inline core
+exposes ~176 decorated tools across 40 profile-gated groups plus inline core
 tools (`list_repos`, `trigger_workflow`, `get_health`, etc.) that are always
 registered. Without profile gating, every consuming LLM pays context cost for
-every group regardless of operational mode. Pre-W1, all 17 groups were
+every group regardless of operational mode. Pre-W1, all groups were
 registered unconditionally — a known context-bloat hot spot.
 
 W1.1 backfilled the W0 helper from mcp-common so operators can dial down tool
@@ -28,9 +28,9 @@ Defined in `mahavishnu/mcp/tools/profiles.py`:
 
 | Tier | Groups included | Operator profile |
 |------|-----------------|------------------|
-| **MINIMAL** | `health_tools` | K8s liveness probe, read-only monitoring |
-| **STANDARD** | MINIMAL + `terminal`, `pool`, `worker`, `worker_contract`, `repository_messaging`, `git_analytics`, `session_buddy`, `openhands`, `primitive` | Day-to-day orchestration |
-| **FULL** | STANDARD + `otel`, `self_improvement`, `clone`, `goal_team`, `treesitter`, `adapter_registry`, `pycharm` | Full power-user / dev mode |
+| **MINIMAL** | 4 groups: `health`, `skills_signer`, `audit_health`, `kv` | K8s liveness probe, read-only monitoring |
+| **STANDARD** | MINIMAL + 12 groups: `terminal`, `pool`, `worker`, `worker_contract`, `repository_messaging`, `git_analytics`, `session_buddy`, `primitive`, `budget`, `ecosystem_publish_url_tool`, `eval`, `capability` | Day-to-day orchestration |
+| **FULL** | STANDARD + 24 entries: `otel`, `self_improvement`, `clone`, `goal_team`, `treesitter`, `pycharm`, `search`, `plan`, the 14 `mahavishnu_jot_*` keys, `bodai_activity`, `merge` | Full power-user / dev mode |
 
 Inline core tools in `_register_tools()` (e.g. `list_repos`, `trigger_workflow`)
 remain at every profile — they are the workflow primitives the orchestrator
@@ -44,8 +44,8 @@ is gated by `WorktreeCoordinator` runtime state, not by profile.
 - **Health/Session/Webhook** — added to `MAHAVISHNU_MANDATORY_GROUPS` so they
   register at every profile. K8s probes, load balancers, and Mahavishnu's own
   async workflows depend on them being reachable from MINIMAL.
-- **MINIMAL = `health_tools`** — chosen so any Tier-A MCP client (or a fresh
-  LLM context) can probe ecosystem health without paying for ~170 irrelevant
+- **MINIMAL = 4 groups** — chosen so any Tier-A MCP client (or a fresh
+  LLM context) can probe ecosystem health without paying for ~120 irrelevant
   tool schemas.
 - **STANDARD** — chosen to cover daily dev work: pools, workers, terminals,
   repos. Any operator running `mahavishnu pool route` needs this set.

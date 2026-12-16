@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- workers: 39 worker rows retired from `mahavishnu/workers/registry.py` — every `terminal-*` row except `terminal-claude`, `terminal-crow` and `terminal-pax`, the `container` / `container-executor` / `apple-container` / `e2b-sandbox` rows, `gateway-openclaw`, `a2a`, and the `application-*` catalogue rows. The registry now holds `terminal-claude` (default worker type, and the merge-review worker), `terminal-crow` (an ACP worker under repair), `terminal-pax` (opt-in, added by Task 17 on 2026-12-16) and `shepherd` (the pool default). The OpenHands integration goes with its row: the four MCP tools `openhands_run`, `openhands_status`, `openhands_cancel` and `openhands_health` and their tool module, the worker module, the `openhands` settings block (`OpenHandsSettings` in `mahavishnu/core/config.py`, `openhands:` in `settings/mahavishnu.yaml`), and the two error codes `MHV-308` and `MHV-309`. `worker_registry.entries` in `settings/mahavishnu.yaml` is reduced to the `terminal-claude` and `terminal-pax` rows (the latter added by Task 17). No change to defaults, persisted records or running services: `mahavishnu/a2a/` is untouched, and the MCP servers the `application-*` rows named are host-configured.
+
 ## [0.41.0] - 2026-11-29
 
 ### Added

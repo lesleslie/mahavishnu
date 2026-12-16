@@ -27,15 +27,15 @@ Keep an integration **external reference only** when the integration:
 
 ### Terminal workers
 
-- `terminal-qwen` (supported non-default)
-- `terminal-claude`
-- `terminal-codex`
-- `terminal-deepagents`
-- `terminal-clai`
+- `terminal-claude` (default)
+- `terminal-pax` — opt-in; needs `pydantic-ai-pax` and the `MAHAVISHNU_PAX_*`
+  variables (Task 17)
+- `terminal-crow` — crow-cli ACP agent, reached over HTTP-ACP with no shell
+  command. The row is under repair and is not pool-capable yet.
 
-### Gateway workers
+### Isolated workers
 
-- `gateway-openclaw`
+- `shepherd` (the pool default)
 
 ### External references
 

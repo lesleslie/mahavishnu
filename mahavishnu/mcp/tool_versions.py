@@ -197,11 +197,6 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_pool_bootstrap": "1.0.0",
     "mahavishnu_pool_route_execute": "1.0.0",
     "mahavishnu_pool_spawn": "1.0.0",
-    # OpenHands tools (openhands_tools.py) -- component-prefixed
-    "mahavishnu_openhands_openhands_cancel": "1.0.0",
-    "mahavishnu_openhands_openhands_health": "1.0.0",
-    "mahavishnu_openhands_openhands_run": "1.0.0",
-    "mahavishnu_openhands_openhands_status": "1.0.0",
     # Jot inbox tools (jot_tools.py)
     "mahavishnu_jot_add": "1.0.0",
     "mahavishnu_jot_defer": "1.0.0",

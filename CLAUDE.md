@@ -39,7 +39,7 @@ Mahavishnu is repo-centric orchestration infrastructure optimized for the Bodai 
 - **Multi-pool orchestration**: Horizontal scaling across local, delegated, cloud workers
 - **WebSocket infrastructure**: Real-time workflow monitoring
 - **Content ingestion**: Webpages, blogs, books, OpenTelemetry traces
-- **MCP tools**: 180 tools registered on a `full`-profile server (27 inline core + 152 profile-gated + `discover_tools`, across 41 profile-gated groups).
+- **MCP tools**: 176 tools registered on a `full`-profile server (27 inline core + 148 profile-gated + `discover_tools`, across 40 profile-gated groups).
 
 **Product posture**: Internal-first. MCP-first. Control-plane scope.
 
@@ -427,7 +427,7 @@ All MCP tools are registered in `mahavishnu/mcp/tools/` using FastMCP decorators
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): All 41 profile-gated groups + 27 inline core tools + `discover_tools` = 180 registered tools
+- `full` (default): All 40 profile-gated groups + 27 inline core tools + `discover_tools` = 176 registered tools
 - `standard`: Core 12 groups (terminal, pool, worker, messaging, git, session-buddy, coordination, ecosystem, health, capability, ...)
 - `minimal`: Health probes only
 
@@ -435,7 +435,7 @@ Profile configuration is in `mahavishnu/mcp/tools/profiles.py`. A `discover_tool
 
 ## Tool Preferences
 
-This project ships a Mahavishnu control plane with 180 MCP tools (152 profile-gated + 27 inline core + `discover_tools`) across 41 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
+This project ships a Mahavishnu control plane with 176 MCP tools (148 profile-gated + 27 inline core + `discover_tools`) across 40 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
 
 ### When to use Mahavishnu workers
 
@@ -849,7 +849,7 @@ outside its own unit tests imports it, so its tools are absent from
 | `learning_pipeline_tools.py` | 5 | Dead, and deliberately so — `docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md` blocks the wiring branch on an authentication-identity fix. ADR 012 assigns the pipeline itself to mahavishnu. |
 
 `mcp__mahavishnu__mahavishnu_get_tool_versions` does not list these 5 names.
-The map holds exactly the 180 served names, and
+The map holds exactly the 176 served names, and
 `scripts/check_mcp_tool_surface.py` keeps it that way: the script
 checks the fleet's `tools/list` for empty descriptions, duplicate bare
 names, registry drift and parameter-signature drift, and

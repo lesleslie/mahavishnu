@@ -21,10 +21,9 @@ class PoolConfig:
             See ``docs/decisions/2026-09-24-legacy-worker-deprecation.md``.
             The accepted set is
             ``mahavishnu.workers.registry.pool_capable_worker_types()``:
-            every SHELL-runtime worker (``terminal-claude`` /
-            ``terminal-qwen`` / ``terminal-codex`` and the rest of the
-            AI-CLI terminals), plus ``shepherd``, plus
-            ``gateway-openclaw`` (requires ``OPENCLAW_GATEWAY_URL``).
+            every SHELL-runtime worker (``terminal-claude``,
+            ``terminal-pax``), plus
+            ``shepherd``.
             The retired backends are ``apple-container``,
             ``e2b-sandbox`` and ``container-executor`` — their modules
             are deleted, so they are not in the set.

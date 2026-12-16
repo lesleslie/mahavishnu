@@ -544,7 +544,7 @@ class FastMCPServer:
               (best for production workflows)
             - `llamaindex` — RAG pipelines, document ingestion, semantic search
             - `agno` — agent loops, multi-step reasoning, tool use
-            - `worker` — one-shot agent CLIs (Claude Code, Qwen, Codex)
+            - `worker` — one-shot agent CLIs (Claude Code, Pax)
 
             Returns a `workflow_id` immediately (C-NEW-5: fire-and-forget).
             Poll `mahavishnu_get_workflow_status(workflow_id=...)` for results.

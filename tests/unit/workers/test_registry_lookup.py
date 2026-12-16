@@ -30,7 +30,7 @@ def test_get_worker_entry_loads_from_settings() -> None:
             "worker_registry": {
                 "entries": [
                     {
-                        "worker_type": "terminal-shell",
+                        "worker_type": "example-shell",
                         "name": "Bash",
                         "command_argv": ["bash"],
                     },
@@ -38,7 +38,7 @@ def test_get_worker_entry_loads_from_settings() -> None:
             },
         }
     )
-    entry = get_worker_entry("terminal-shell", settings=s)
+    entry = get_worker_entry("example-shell", settings=s)
     assert entry.name == "Bash"
 
 
@@ -74,9 +74,9 @@ def _loaded_registry_settings() -> MahavishnuSettings:
 def test_list_worker_types_returns_all_registered() -> None:
     s = _loaded_registry_settings()
     types_ = list_worker_types(settings=s)
-    assert "terminal-claude" in types_
-    assert "terminal-shell" in types_
-    assert len(types_) >= 16
+    # After the row review of 2026-12-15 the committed block carried
+    # terminal-claude alone; Task 17 added terminal-pax on 2026-12-16.
+    assert types_ == ["terminal-claude", "terminal-pax"]
 
 
 def test_legacy_list_worker_types_with_category_still_works() -> None:
@@ -131,7 +131,9 @@ def test_every_yaml_command_matches_the_code_registry() -> None:
         )
         checked += 1
 
-    assert checked >= 10, "the guard must actually be comparing something"
+    # terminal-claude is the only entry with a code twin; terminal-pax's
+    # settings entry carries no command_argv.
+    assert checked == 1, "the guard must actually be comparing something"
 
 
 def test_no_yaml_command_interpolates_the_prompt() -> None:

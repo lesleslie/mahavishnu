@@ -13,6 +13,36 @@ from mahavishnu.core.status import PoolStatus, WorkerStatus
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
 from mahavishnu.workers.base import WorkerResult
+from mahavishnu.workers.registry import (
+    WORKER_REGISTRY,
+    RuntimeKind,
+    WorkerCategory,
+    WorkerConfig,
+)
+
+#: A persistent (not one-shot) SHELL worker. The row review of 2026-12-15
+#: retired ``terminal-shell``, the last registered row of this shape, but
+#: the pool's pre-spawned SHELL branch still exists, so this stand-in is
+#: registered for the duration of each test to exercise it.
+PERSISTENT_SHELL_TYPE = "test-persistent-shell"
+
+
+@pytest.fixture(autouse=True)
+def _persistent_shell_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(
+        WORKER_REGISTRY,
+        PERSISTENT_SHELL_TYPE,
+        WorkerConfig(
+            name="Persistent shell",
+            worker_type=PERSISTENT_SHELL_TYPE,
+            command="bash --noediting",
+            category=WorkerCategory.SHELL,
+            completion_markers=["$"],
+            runtime_kind=RuntimeKind.SHELL,
+            one_shot=False,
+        ),
+    )
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,7 +64,9 @@ def pool_config(request: pytest.FixtureRequest) -> PoolConfig:
       prompt from the launch command and exits when it is done, so the
       pool launches one session per task instead.
     """
-    worker_type = "terminal-claude" if request.param == "one-shot" else "terminal-shell"
+    worker_type = (
+        "terminal-claude" if request.param == "one-shot" else PERSISTENT_SHELL_TYPE
+    )
     return PoolConfig(
         name="coverage-mahavishnu",
         pool_type="mahavishnu",

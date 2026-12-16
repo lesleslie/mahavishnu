@@ -1445,7 +1445,7 @@ class TestWorkersSpawn:
         mock_wm_cls.return_value = mock_wm
 
         result = runner.invoke(
-            cli_module.app, ["workers", "spawn", "-t", "terminal-qwen", "-n", "2"]
+            cli_module.app, ["workers", "spawn", "-t", "terminal-claude", "-n", "2"]
         )
         assert result.exit_code == 0
         assert "Spawned" in result.output
@@ -1459,7 +1459,7 @@ class TestWorkersSpawn:
         mock_app_cls.return_value = maha
 
         result = runner.invoke(
-            cli_module.app, ["workers", "spawn", "-t", "terminal-qwen"]
+            cli_module.app, ["workers", "spawn", "-t", "terminal-claude"]
         )
         assert result.exit_code == 1
         assert "disabled" in result.output
@@ -1477,7 +1477,7 @@ class TestWorkersSpawn:
         mock_wm_cls.return_value = mock_wm
 
         result = runner.invoke(
-            cli_module.app, ["workers", "spawn", "-t", "terminal-qwen"]
+            cli_module.app, ["workers", "spawn", "-t", "terminal-claude"]
         )
         assert result.exit_code == 1
         assert "spawn failed" in result.output
@@ -1595,23 +1595,23 @@ class TestWorkersListTypes:
         from mahavishnu.workers.registry import WorkerCategory
 
         mock_config = MagicMock()
-        mock_config.worker_type = "terminal-qwen"
-        mock_config.name = "Qwen Terminal"
-        mock_config.description = "Terminal worker with Qwen"
+        mock_config.worker_type = "terminal-claude"
+        mock_config.name = "Claude Code"
+        mock_config.description = "Claude Code CLI worker"
         mock_config.requires_tool = None
 
         mock_get_workers.return_value = {
             WorkerCategory.AI_ASSISTANT: [mock_config],
         }
-        mock_validate.return_value = {"terminal-qwen": True}
+        mock_validate.return_value = {"terminal-claude": True}
 
         result = runner.invoke(cli_module.app, ["workers", "list-types"])
         assert result.exit_code == 0
-        assert "terminal-qwen" in result.output
+        assert "terminal-claude" in result.output
 
     @patch("mahavishnu.core.config.MahavishnuSettings")
     @patch("mahavishnu._main_cli.evaluate_worker_capabilities")
-    @patch("mahavishnu._main_cli.WORKER_REGISTRY", new=("terminal-qwen",))
+    @patch("mahavishnu._main_cli.WORKER_REGISTRY", new=("terminal-claude",))
     def test_workers_list_types_invalid_category(self, mock_eval, mock_settings):
         """Invalid/unknown options should be rejected by typer."""
         from mahavishnu.workers.capabilities import WorkerCapabilityState
@@ -1630,7 +1630,7 @@ class TestWorkersListTypes:
 
     @patch("mahavishnu.core.config.MahavishnuSettings")
     @patch("mahavishnu._main_cli.evaluate_worker_capabilities")
-    @patch("mahavishnu._main_cli.WORKER_REGISTRY", new=("terminal-qwen",))
+    @patch("mahavishnu._main_cli.WORKER_REGISTRY", new=("terminal-claude",))
     def test_workers_list_types_no_check(self, mock_eval, mock_settings):
         """Verify --no-check style invocation: --explain exercises the safe_reason path."""
         from mahavishnu.workers.capabilities import WorkerCapabilityState

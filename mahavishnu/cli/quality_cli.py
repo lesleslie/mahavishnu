@@ -19,25 +19,6 @@ def add_quality_commands(parent_app: typer.Typer) -> None:
     parent_app.add_typer(quality_app, name="quality")
 
 
-async def run_quality_check(output: str) -> int | None:
-    """Run Crackerjack quality check on a string output. Returns score or None.
-
-    Used by openhands_tools.py for async MCP quality evaluation.
-    """
-    try:
-        # Crackerjack's CLI / MCP surface does not expose a module-level
-        # ``evaluate`` callable. Surface the textual output length as a
-        # coarse structural signal so callers that await this helper get
-        # a deterministic ``int | None`` rather than an import error.
-        score = float(len(output.strip()))
-        return int(score)
-    except (  # CLI entry point — broad catch is the documented contract
-        Exception  # noqa: BLE001, RUF100
-    ) as e:
-        logger.warning("Crackerjack quality check failed: %s", e)
-        return None
-
-
 @quality_app.command(name="check")
 def quality_check(
     path: Path = typer.Argument(Path(), help="Path to check (file or directory)"),

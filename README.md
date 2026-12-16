@@ -293,7 +293,7 @@ mahavishnu show-role orchestrator
 mahavishnu mcp start
 ```
 
-The CLI starts the MCP server on `http://127.0.0.1:8680` by default. The lower-level `FastMCPServer.start()` API defaults to port 3000 unless a port is supplied. The server's tool surface is built from 180 tools: 27 inline core tools plus 152 profile-gated tools (and the always-on `discover_tools` meta-tool) across 41 profile groups. Tool exposure is controlled by `MAHAVISHNU_TOOL_PROFILE`: `full` (default), `standard`, or `minimal`.
+The CLI starts the MCP server on `http://127.0.0.1:8680` by default. The lower-level `FastMCPServer.start()` API defaults to port 3000 unless a port is supplied. The server's tool surface is built from 176 tools: 27 inline core tools plus 148 profile-gated tools (and the always-on `discover_tools` meta-tool) across 40 profile groups. Tool exposure is controlled by `MAHAVISHNU_TOOL_PROFILE`: `full` (default), `standard`, or `minimal`.
 
 ### 5. Use Admin Shell
 
@@ -409,13 +409,15 @@ Mahavishnu uses a role-based taxonomy to organize repositories:
 
 ### Worker Types
 
-All workers implement the `BaseWorker` contract. Most registered worker types are
-built from a small set of worker families:
+All workers implement the `BaseWorker` contract. After the row review of 2026-12-15
+the registry holds four worker types:
 
-- **`GenericShellWorker`** - Terminal, CLI, shell, REPL, remote, database, WebAssembly, and infrastructure workers. AI CLI extensions include `terminal-claude`, `terminal-qwen` (supported non-default), `terminal-codex`, `terminal-deepagents`, and `terminal-clai`.
-- **`ApplicationWorker`** - MCP-backed application integrations exposed as `application-*` worker types.
-- **Gateway workers** - Dedicated protocol workers including `gateway-openclaw`, `openhands`, `a2a`, and `terminal-crow`.
-- **Isolated workers** - the `shepherd` backend only (`mahavishnu/workers/shepherd_backend.py`, OS-level syscall-jail, fail-closed). The legacy `apple-container` and `e2b-sandbox` backends were removed in 2026-09 — see `docs/decisions/2026-09-24-legacy-worker-deprecation.md`.
+- **`terminal-claude`** - Claude Code CLI, run one-shot as a shell worker by `ShellWorker` (`mahavishnu/workers/shell_backend.py`). The default worker type, and the merge-review worker until the Pax-beside-Claude pilot ends.
+- **`terminal-pax`** - Pax one-shot CLI with an explicitly selected model, run as a shell worker by `ShellWorker`. Opt-in: it needs the `pydantic-ai-pax` tool and the `MAHAVISHNU_PAX_MODEL`, `MAHAVISHNU_PAX_EXECUTABLE` and `MAHAVISHNU_PAX_DATABASE` variables. Landed with Task 17 on 2026-12-16.
+- **`terminal-crow`** - crow-cli ACP agent. An HTTP-ACP worker with no shell command; the row is under repair and is not pool-capable until the worker factory builds it.
+- **`shepherd`** - the isolated worker (`mahavishnu/workers/shepherd_backend.py`, OS-level syscall-jail, fail-closed), and the default worker substrate for pools.
+
+The 39 rows retired by that review — the other `terminal-*` CLIs, shells and REPLs, the container and gateway rows, and the `application-*` catalogue entries — are no longer in the registry; see `docs/decisions/2026-12-14-pax-only-worker-surfaces.md`. The `application-*` rows only named MCP servers, which are host-configured and unaffected.
 
 Use `mahavishnu workers list-types --all` to inspect the complete registry and
 `mahavishnu workers list-types --ready --explain` to see which types are ready
@@ -427,8 +429,8 @@ Worker selection policy:
 
 ### Routing Notes
 
-- Communication-style tasks such as notifications, handoffs, replies, inbox triage, and channel delivery prefer **gateway-openclaw** when `OPENCLAW_GATEWAY_URL` is configured. There is no CLI fallback — operators who want local OpenClaw execution must configure the gateway URL or run OpenClaw externally (e.g., via `cc-connect` with Claude Code).
-- Coding tasks remain on coding workers such as Claude or the configured cloud provider unless you explicitly request OpenClaw.
+- No gateway worker is registered: the `gateway-openclaw` row was retired by the row review of 2026-12-15. Communication-style tasks such as notifications, handoffs, replies, inbox triage, and channel delivery run on the same workers as everything else — `terminal-claude`, or `shepherd` on a pool that uses the default.
+- Coding tasks run on `terminal-claude` or the configured cloud provider. OpenClaw remains an external delivery service (see the ecosystem table above), reached through its own webhooks rather than a Mahavishnu worker type.
 
 ### Worker Availability and Optional Backends
 
@@ -460,8 +462,7 @@ External worker CLIs must still be installed separately and available on `PATH`.
 
 Structured output note:
 
-- `terminal-codex` uses `codex exec --json` and completes on an explicit sentinel marker.
-- `terminal-qwen` remains available as a supported non-default worker type.
+- `terminal-claude` runs `claude -p --output-format stream-json` and completes on the `__MAHAVISHNU_DONE__` marker the shell prints when the CLI exits.
 
 ## Goal-Driven Teams
 
@@ -516,7 +517,7 @@ See **Goal-Driven Teams Documentation** for complete guide with examples, skill 
 
 ## MCP Tools
 
-Mahavishnu's MCP server is built from **180 tools** (152 profile-gated + 27 inline core + `discover_tools`) across 41 profile-gated groups (see `MAHAVISHNU_TOOL_PROFILE` for gating). The detailed inventory is maintained in the [MCP Tools Reference](docs/mcp/MCP_TOOLS_REFERENCE.md).
+Mahavishnu's MCP server is built from **176 tools** (148 profile-gated + 27 inline core + `discover_tools`) across 40 profile-gated groups (see `MAHAVISHNU_TOOL_PROFILE` for gating). The detailed inventory is maintained in the [MCP Tools Reference](docs/mcp/MCP_TOOLS_REFERENCE.md).
 
 ### Pool Management (10 tools)
 

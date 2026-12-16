@@ -70,7 +70,7 @@ class WorkerConfig:
 
     Attributes:
         name: Human-readable name
-        worker_type: Unique identifier (e.g., "terminal-shell")
+        worker_type: Unique identifier (e.g., "terminal-claude")
         command: Command template to start the worker
         category: Worker category for grouping
         description: What this worker does
@@ -249,34 +249,10 @@ def _load_local_workers(path: Path = LOCAL_WORKERS_PATH) -> dict[str, WorkerConf
 # Worker type registry - all available workers
 WORKER_REGISTRY: dict[str, WorkerConfig] = {
     # AI Assistants
-    "terminal-qwen": WorkerConfig(
-        name="Qwen AI",
-        worker_type="terminal-qwen",
-        # One-shot: the prompt goes out on the command line, and the shell
-        # prints the completion marker when the CLI exits. Typing the
-        # prompt into the interactive TUI instead would depend on the CLI
-        # being ready to read it and on its Enter semantics -- both of
-        # which the tmux keystroke path got wrong.
-        command=(
-            "sh -lc 'qwen -o stream-json --approval-mode {permission_mode} "
-            '"$MAHAVISHNU_PROMPT" 2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _\''
-        ),
-        category=WorkerCategory.AI_ASSISTANT,
-        description="Fast local AI coding assistant with Qwen model",
-        completion_markers=["__MAHAVISHNU_DONE__"],
-        stream_format="json",
-        requires_tool="qwen",
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=True,
-        endpoint=None,
-        permission_mode="yolo",
-    ),
     "terminal-claude": WorkerConfig(
         name="Claude Code",
         worker_type="terminal-claude",
-        # One-shot, like terminal-qwen: the prompt rides the command line
+        # One-shot: the prompt rides the command line
         # and the shell prints the completion marker when the CLI exits.
         #
         # ``-p`` (print mode) is what makes that true. Without it the
@@ -328,62 +304,6 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         runtime_kind=RuntimeKind.SHELL,
         one_shot=True,
     ),
-    "terminal-codex": WorkerConfig(
-        name="Codex CLI",
-        worker_type="terminal-codex",
-        command=(
-            "sh -lc 'codex exec --json --sandbox {permission_mode} "
-            '"$MAHAVISHNU_PROMPT" 2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _\''
-        ),
-        category=WorkerCategory.AI_ASSISTANT,
-        description="Codex CLI one-shot execution with marker-based completion",
-        completion_markers=["__MAHAVISHNU_DONE__"],
-        stream_format="text",
-        requires_tool="codex",
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=True,
-        endpoint=None,
-        permission_mode="workspace-write",
-    ),
-    "terminal-deepagents": WorkerConfig(
-        name="DeepAgents CLI",
-        worker_type="terminal-deepagents",
-        command=(
-            'sh -lc \'deepagents-cli --non-interactive "$MAHAVISHNU_PROMPT" '
-            '--quiet --no-stream 2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _\''
-        ),
-        category=WorkerCategory.AI_ASSISTANT,
-        description="DeepAgents CLI one-shot execution with marker-based completion",
-        completion_markers=["__MAHAVISHNU_DONE__"],
-        stream_format="text",
-        requires_tool="deepagents-cli",
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=True,
-        endpoint=None,
-    ),
-    "terminal-clai": WorkerConfig(
-        name="CLAI",
-        worker_type="terminal-clai",
-        command=(
-            'sh -lc \'clai --no-stream "$MAHAVISHNU_PROMPT" '
-            '2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; '
-            'printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _\''
-        ),
-        category=WorkerCategory.AI_ASSISTANT,
-        description="CLAI one-shot execution with marker-based completion",
-        completion_markers=["__MAHAVISHNU_DONE__"],
-        stream_format="text",
-        requires_tool="clai",
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=True,
-        endpoint=None,
-    ),
     "terminal-crow": WorkerConfig(
         name="crow-cli ACP",
         worker_type="terminal-crow",
@@ -401,251 +321,6 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         auth_kind=AuthKind.MCP_CREDENTIAL,
         runtime_kind=RuntimeKind.NONE,
         one_shot=False,
-        endpoint=None,
-    ),
-    "gateway-openclaw": WorkerConfig(
-        name="OpenClaw Gateway",
-        worker_type="gateway-openclaw",
-        command="",  # Handled by OpenClawGatewayWorker
-        category=WorkerCategory.GATEWAY,
-        description="OpenClaw gateway worker via HTTP JSON-RPC",
-        supports_interactive=False,
-        default_timeout=300,
-        required_env=["OPENCLAW_GATEWAY_URL"],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=True,
-        endpoint=None,  # read from env (OPENCLAW_GATEWAY_URL) at runtime
-    ),
-    # Shell/REPL Environments
-    "terminal-shell": WorkerConfig(
-        name="Bash Shell",
-        worker_type="terminal-shell",
-        command="bash --noediting",
-        category=WorkerCategory.SHELL,
-        description="Basic bash shell for general command execution",
-        completion_markers=["$"],  # Prompt indicates ready
-        stream_format="text",
-        requires_tool="bash",
-        default_timeout=60,
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-python": WorkerConfig(
-        name="Python REPL",
-        worker_type="terminal-python",
-        command="python3 -iq",
-        category=WorkerCategory.SHELL,
-        description="Python REPL for data processing and scripting",
-        completion_markers=[">>>", "..."],
-        stream_format="text",
-        requires_tool="python3",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-ipython": WorkerConfig(
-        name="IPython",
-        worker_type="terminal-ipython",
-        command="ipython --no-banner",
-        category=WorkerCategory.SHELL,
-        description="Enhanced Python REPL with rich features",
-        completion_markers=["In [", "Out ["],
-        stream_format="text",
-        requires_tool="ipython",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-node": WorkerConfig(
-        name="Node.js REPL",
-        worker_type="terminal-node",
-        command="node -i",
-        category=WorkerCategory.SHELL,
-        description="Node.js REPL for JavaScript/TypeScript tasks",
-        completion_markers=[">"],
-        stream_format="text",
-        requires_tool="node",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # Remote Execution
-    "terminal-ssh": WorkerConfig(
-        name="SSH Remote",
-        worker_type="terminal-ssh",
-        command="ssh {host}",  # Requires host parameter
-        category=WorkerCategory.REMOTE,
-        description="SSH connection for remote command execution",
-        completion_markers=["$", "#", "%"],
-        stream_format="text",
-        requires_tool="ssh",
-        default_timeout=600,
-        required_env=[],
-        required_settings=["workers.remote.hosts"],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # Database Workers
-    "terminal-mysql": WorkerConfig(
-        name="MySQL CLI",
-        worker_type="terminal-mysql",
-        command="mysql -u {user} -p{password} -h {host} {database}",
-        category=WorkerCategory.SHELL,
-        description="MySQL database CLI for SQL operations",
-        completion_markers=["mysql>", "->"],
-        stream_format="text",
-        requires_tool="mysql",
-        default_timeout=300,
-        required_env=["MYSQL_PASSWORD"],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-psql": WorkerConfig(
-        name="PostgreSQL CLI",
-        worker_type="terminal-psql",
-        command="psql -U {user} -h {host} -d {database}",
-        category=WorkerCategory.SHELL,
-        description="PostgreSQL database CLI for SQL operations",
-        completion_markers=["=>", "->"],
-        stream_format="text",
-        requires_tool="psql",
-        default_timeout=300,
-        required_env=["PGPASSWORD"],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-turso": WorkerConfig(
-        name="Turso CLI",
-        worker_type="terminal-turso",
-        command="turso db shell {database}",
-        category=WorkerCategory.SHELL,
-        description="Turso/libSQL database CLI for edge database operations",
-        completion_markers=["turso> ", "...>"],
-        stream_format="text",
-        requires_tool="turso",
-        default_timeout=300,
-        required_env=["TURSO_AUTH_TOKEN"],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-redis": WorkerConfig(
-        name="Redis CLI",
-        worker_type="terminal-redis",
-        command="redis-cli -h {host} -p {port}",
-        category=WorkerCategory.SHELL,
-        description="Redis CLI for cache and data structure operations",
-        completion_markers=[">"],
-        stream_format="text",
-        requires_tool="redis-cli",
-        default_timeout=120,
-        required_env=[],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # WebAssembly Workers
-    "terminal-wasmtime": WorkerConfig(
-        name="Wasmtime Runtime",
-        worker_type="terminal-wasmtime",
-        command="wasmtime",
-        category=WorkerCategory.SHELL,
-        description="WebAssembly runtime using Wasmtime",
-        completion_markers=[">", "$"],
-        stream_format="text",
-        requires_tool="wasmtime",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-wasmer": WorkerConfig(
-        name="Wasmer Runtime",
-        worker_type="terminal-wasmer",
-        command="wasmer",
-        category=WorkerCategory.SHELL,
-        description="WebAssembly runtime using Wasmer",
-        completion_markers=[">", "$"],
-        stream_format="text",
-        requires_tool="wasmer",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # Isolated execution (auto-tiered microVMs; Docker/Podman removed 2026-07)
-    "container": WorkerConfig(
-        name="Isolated Executor (legacy alias)",
-        worker_type="container",
-        command="",  # Handled by WorkerManager._create_isolated_worker
-        category=WorkerCategory.CONTAINER,
-        description="Legacy alias for container-executor (auto-tiered microVM isolation)",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=True,
-        endpoint=None,
-    ),
-    "container-executor": WorkerConfig(
-        name="Isolated Executor (auto-tier)",
-        worker_type="container-executor",
-        command="",  # Handled by WorkerManager._create_isolated_worker
-        category=WorkerCategory.CONTAINER,
-        description="Auto-tiered microVM isolation: Apple container locally, E2B sandbox fallback",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        # Tier resolved at worker creation time, not statically known here
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=True,
-        endpoint=None,
-    ),
-    "apple-container": WorkerConfig(
-        name="Apple Container (microVM)",
-        worker_type="apple-container",
-        command="",  # Handled by AppleContainerWorker
-        category=WorkerCategory.CONTAINER,
-        description="Apple `container` microVM per task (Apple silicon; E2B fallback otherwise)",
-        supports_interactive=False,
-        requires_tool="container",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.APPLE_CONTAINER,
-        one_shot=True,
-        endpoint=None,
-    ),
-    "e2b-sandbox": WorkerConfig(
-        name="E2B Cloud Sandbox",
-        worker_type="e2b-sandbox",
-        command="",  # Handled by E2BSandboxWorker
-        category=WorkerCategory.CONTAINER,
-        description="E2B Firecracker cloud sandbox for isolated execution",
-        supports_interactive=False,
-        required_env=["E2B_API_KEY"],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.E2B,
-        one_shot=True,
         endpoint=None,
     ),
     # Phase 4 (v2 plan): OS-level syscall-jail backend. Requires the
@@ -671,289 +346,6 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         runtime_kind=RuntimeKind.NONE,
         one_shot=True,
         endpoint=None,
-    ),
-    # Application Workers (via MCP)
-    "application-gimp": WorkerConfig(
-        name="GIMP Image Editor",
-        worker_type="application-gimp",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="GIMP image editing via MCP server",
-        mcp_server="gimp-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-inkscape": WorkerConfig(
-        name="Inkscape Vector Graphics",
-        worker_type="application-inkscape",
-        command="inkscape --shell",  # Interactive shell mode
-        category=WorkerCategory.APPLICATION,
-        description="Inkscape SVG editor with shell mode for automation",
-        completion_markers=[">"],
-        stream_format="text",
-        requires_tool="inkscape",
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-blender": WorkerConfig(
-        name="Blender 3D",
-        worker_type="application-blender",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Blender 3D modeling and rendering via MCP server",
-        mcp_server="blender-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-vscode": WorkerConfig(
-        name="VS Code",
-        worker_type="application-vscode",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="VS Code IDE automation via MCP server",
-        mcp_server="vscode-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-penpot": WorkerConfig(
-        name="Penpot Design",
-        worker_type="application-penpot",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Penpot design and prototyping via MCP server",
-        mcp_server="penpot",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-grafana": WorkerConfig(
-        name="Grafana",
-        worker_type="application-grafana",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Grafana dashboards and monitoring via MCP server",
-        mcp_server="grafana",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # New MCP Server Workers
-    "application-porkbun-dns": WorkerConfig(
-        name="Porkbun DNS",
-        worker_type="application-porkbun-dns",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Porkbun DNS record management via MCP server",
-        mcp_server="porkbun-dns-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-porkbun-domain": WorkerConfig(
-        name="Porkbun Domain",
-        worker_type="application-porkbun-domain",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Porkbun domain management via MCP server",
-        mcp_server="porkbun-domain-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-synxis-crs": WorkerConfig(
-        name="SynXis CRS",
-        worker_type="application-synxis-crs",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="SynXis Central Reservation System via MCP server",
-        mcp_server="synxis-crs-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-synxis-pms": WorkerConfig(
-        name="SynXis PMS",
-        worker_type="application-synxis-pms",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="SynXis Property Management System via MCP server",
-        mcp_server="synxis-pms-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-graphics": WorkerConfig(
-        name="Graphics",
-        worker_type="application-graphics",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Image manipulation via Pillow/pilkit MCP server",
-        mcp_server="graphics-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "application-neo4j": WorkerConfig(
-        name="Neo4j Graph",
-        worker_type="application-neo4j",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="Neo4j graph database via MCP server",
-        mcp_server="neo4j-mcp",
-        supports_interactive=False,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # IDE Workers (via MCP)
-    "application-pycharm": WorkerConfig(
-        name="PyCharm IDE",
-        worker_type="application-pycharm",
-        command="",  # Handled via MCP
-        category=WorkerCategory.APPLICATION,
-        description="PyCharm IDE automation via JetBrains MCP server",
-        mcp_server="jetbrains",
-        supports_interactive=False,
-        default_timeout=60,
-        required_env=[],
-        auth_kind=AuthKind.MCP_CREDENTIAL,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=False,
-        endpoint=None,
-    ),
-    # DevOps/Infrastructure Workers
-    "terminal-sqlite": WorkerConfig(
-        name="SQLite CLI",
-        worker_type="terminal-sqlite",
-        command="sqlite3 {database}",
-        category=WorkerCategory.SHELL,
-        description="SQLite database CLI for local database operations",
-        completion_markers=["sqlite>", "...>"],
-        stream_format="text",
-        requires_tool="sqlite3",
-        default_timeout=120,
-        required_env=[],
-        auth_kind=AuthKind.NONE,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-mongo": WorkerConfig(
-        name="MongoDB Shell",
-        worker_type="terminal-mongo",
-        command="mongosh --quiet",
-        category=WorkerCategory.SHELL,
-        description="MongoDB shell for document database operations",
-        completion_markers=[">", "test>"],
-        stream_format="text",
-        requires_tool="mongosh",
-        default_timeout=300,
-        required_env=[],
-        auth_kind=AuthKind.BEARER_TOKEN,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-kubectl": WorkerConfig(
-        name="Kubernetes CLI",
-        worker_type="terminal-kubectl",
-        command="kubectl",
-        category=WorkerCategory.SHELL,
-        description="Kubernetes CLI for cluster management",
-        completion_markers=["$"],
-        stream_format="text",
-        requires_tool="kubectl",
-        default_timeout=300,
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "terminal-terraform": WorkerConfig(
-        name="Terraform CLI",
-        worker_type="terminal-terraform",
-        command="terraform",
-        category=WorkerCategory.SHELL,
-        description="Terraform CLI for infrastructure as code",
-        completion_markers=["$"],
-        stream_format="text",
-        requires_tool="terraform",
-        default_timeout=600,
-        required_env=[],
-        auth_kind=AuthKind.CLI_SUBSCRIPTION,
-        runtime_kind=RuntimeKind.SHELL,
-        one_shot=False,
-        endpoint=None,
-    ),
-    "openhands": WorkerConfig(
-        name="OpenHands",
-        worker_type="openhands",
-        command="",  # GATEWAY worker — HTTP API, no shell command
-        category=WorkerCategory.GATEWAY,
-        description="OpenHands autonomous dev agent v1.7.0 — REST+WebSocket API",
-        completion_markers=[],
-        default_timeout=600,
-        requires_tool="openhands",
-        required_env=["OPENHANDS_API_KEY"],
-        auth_kind=AuthKind.API_KEY,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=True,
-        endpoint=None,  # resolved from settings at runtime
-    ),
-    "a2a": WorkerConfig(
-        name="A2A Gateway",
-        worker_type="a2a",
-        command="",  # GATEWAY worker — HTTP/SSE API, no shell command
-        category=WorkerCategory.GATEWAY,
-        description=(
-            "Google A2A protocol — routes tasks to external agents by name. "
-            "Agent URLs resolved from settings only (SSRF-safe)."
-        ),
-        requires_tool=None,
-        required_env=[],
-        auth_kind=AuthKind.API_KEY,
-        runtime_kind=RuntimeKind.NONE,
-        one_shot=True,
-        endpoint=None,  # credential resolved from a2a.agents[*].api_key settings
     ),
 }
 
@@ -984,8 +376,8 @@ def resolve_worker_type(
     """Pure intent-routing helper.
 
     Returns the worker type unchanged. Historical env-var inference that
-    swapped terminal-* workers into gateway-openclaw is removed; callers
-    pick the gateway explicitly when they want it.
+    swapped terminal-* workers into a gateway is removed; callers pick
+    the worker type explicitly.
     """
     return worker_type
 
@@ -998,21 +390,17 @@ def pool_capable_worker_types() -> frozenset[str]:
     MCP ``pool_spawn`` tool both read this instead of carrying their own
     hand-maintained list.
 
-    The three groups:
+    The two groups:
 
     - every ``RuntimeKind.SHELL`` entry routes to ``ShellWorker``
       (``workers/shell_backend.py``), which is the prompt-carrying
-      substrate: ``terminal-claude``, ``terminal-qwen``, ``terminal-codex``
-      and the rest of the AI-CLI terminals.
+      substrate. After the row review of 2026-12-15 that is
+      ``terminal-claude`` and ``terminal-pax`` (opt-in; Task 17).
     - ``shepherd`` is the surviving isolated worker
       (``workers/shepherd_backend.py``) per the 2026-09-24 decision.
-    - ``gateway-openclaw`` is the other supported substrate; it is
-      env-gated on ``OPENCLAW_GATEWAY_URL``.
 
-    Everything else in the registry is either a retired backend whose
-    module was deleted (``apple-container``, ``e2b-sandbox``,
-    ``container-executor``) or an application entry the worker factory
-    cannot construct.
+    ``terminal-crow`` is an ACP worker with no shell command; it is not
+    pool-capable until the worker factory builds it.
 
     """
     # Implements: REQ-WORKERTYPE-002
@@ -1021,7 +409,7 @@ def pool_capable_worker_types() -> frozenset[str]:
         for worker_type, config in WORKER_REGISTRY.items()
         if config.runtime_kind is RuntimeKind.SHELL
     )
-    return shell_types | {"shepherd", "gateway-openclaw"}
+    return shell_types | {"shepherd"}
 
 
 def list_worker_types(
@@ -1126,12 +514,11 @@ def get_worker_entry(
     Fallback: if the Oneiric registry doesn't carry the requested
     ``worker_type``, we project the legacy :data:`WORKER_REGISTRY`
     into a :class:`WorkerEntry` so the public contract stays uniform
-    (legacy ``application-pycharm`` and friends continue to be
-    reachable without manual YAML entries).
+    (built-in rows stay reachable without manual YAML entries).
 
     Args:
         worker_type: Unique worker-type identifier (e.g.,
-            ``"terminal-shell"``).
+            ``"terminal-claude"``).
         settings: Optional :class:`MahavishnuSettings` instance. When
             ``None``, a default-constructed settings object is used.
 

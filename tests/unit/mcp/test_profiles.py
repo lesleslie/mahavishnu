@@ -5,8 +5,7 @@ Covers the public surface of the tool-profile registry:
     - PROFILE_REGISTRATIONS dispatch table
     - get_active_profile() helper (env var resolution)
 
-Style mirrors tests/unit/mcp/test_openhands_tools.py -- function-based
-tests with the ``@pytest.mark.unit`` decorator. Uses ``monkeypatch``
+Function-based tests with the ``@pytest.mark.unit`` decorator. Uses ``monkeypatch``
 for env-var mutation; no async surface in the SUT.
 """
 
@@ -73,7 +72,6 @@ def test_standard_includes_core_tool_groups() -> None:
         "_register_repository_messaging_tools",
         "_register_git_analytics_tools",
         "_register_session_buddy_tools",
-        "_register_openhands_tools",
         "_register_primitive_tools",
     }
     assert expected_groups.issubset(set(STANDARD_REGISTRATIONS))
@@ -141,7 +139,7 @@ def test_profile_registration_counts_are_canonical() -> None:
 
     These are the numbers quoted across the MCP docs and the tool-count
     summaries; a drift here means a profile silently changed its exposed
-    surface. MINIMAL 4 / STANDARD 17 / FULL 41.
+    surface. MINIMAL 4 / STANDARD 16 / FULL 40.
 
     The counts drifted once before this test was accurate: the
     self-hosted KV group joined MINIMAL and the capability group was
@@ -154,10 +152,20 @@ def test_profile_registration_counts_are_canonical() -> None:
     FULL went 39 → 41 on 2026-11-28 when the event-bus activity group and
     the merge-pipeline group landed — the two capabilities that used to
     exist only as Claude Code slash commands.
+
+    STANDARD went 17 → 16 and FULL 41 → 40 on 2026-12-15 when the
+    OpenHands group was removed with the OpenHands worker.
     """
     assert len(MINIMAL_REGISTRATIONS) == 4
-    assert len(STANDARD_REGISTRATIONS) == 17
-    assert len(FULL_REGISTRATIONS) == 41
+    assert len(STANDARD_REGISTRATIONS) == 16
+    assert len(FULL_REGISTRATIONS) == 40
+
+
+def test_openhands_tools_absent_from_all_profiles() -> None:
+    """The OpenHands group left with the OpenHands worker."""
+    for lst in (MINIMAL_REGISTRATIONS, STANDARD_REGISTRATIONS, FULL_REGISTRATIONS):
+        assert "_register_openhands_tools" not in lst
+    assert "_register_openhands_tools" not in REGISTRATION_MAP
 
 
 # =============================================================================

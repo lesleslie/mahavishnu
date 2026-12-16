@@ -1,11 +1,9 @@
 """The envelope's permission mode must reach the agent's command line.
 
 The envelope projects a server-derived permission mode into the worker's
-task dict — one that is never ``yolo``. If nothing reads it, the mode
-that reaches the CLI is the registry default, and ``terminal-qwen``'s
-registry default is ``yolo``: auto-approve, no human gate. The control
-is only a control if it is threaded from the envelope to the worker
-factory.
+task dict. If nothing reads it, the mode that reaches the CLI is the
+registry default. The control is only a control if it is threaded from
+the envelope to the worker factory.
 
 The operator's setting still wins: ``workers.permission_modes`` is the
 deployment's own decision about its agents.
@@ -41,45 +39,38 @@ def _manager(permission_modes: dict[str, str] | None = None) -> WorkerManager:
     return WorkerManager(terminal_manager=MagicMock(), settings=settings)
 
 
-def _qwen_config() -> WorkerConfig:
-    config = get_worker_config("terminal-qwen")
+def _claude_config() -> WorkerConfig:
+    config = get_worker_config("terminal-claude")
     assert config is not None
     return config
-
-
-class TestTheRegistryDefaultIsTheProblem:
-    """The premise: the registry default for qwen is auto-approve."""
-
-    def test_terminal_qwen_defaults_to_yolo(self) -> None:
-        assert _qwen_config().permission_mode == "yolo"
 
 
 class TestTheEnvelopeModeReachesTheWorker:
     def test_the_envelope_mode_wins_over_the_registry_default(self) -> None:
         manager = _manager()
-        mode = manager._resolve_permission_mode(_qwen_config(), "plan")
+        mode = manager._resolve_permission_mode(_claude_config(), "plan")
         assert mode == "plan"
 
     def test_the_operator_setting_wins_over_the_envelope_mode(self) -> None:
         # The deployment's own decision about its agents outranks the
         # envelope's server-side default table.
-        manager = _manager({"terminal-qwen": "auto"})
-        mode = manager._resolve_permission_mode(_qwen_config(), "plan")
-        assert mode == "auto"
+        manager = _manager({"terminal-claude": "manual"})
+        mode = manager._resolve_permission_mode(_claude_config(), "plan")
+        assert mode == "manual"
 
     def test_the_registry_default_is_the_last_resort(self) -> None:
         # A caller that reaches the worker manager without an envelope
         # keeps today's behaviour.
         manager = _manager()
-        mode = manager._resolve_permission_mode(_qwen_config())
-        assert mode == "yolo"
+        mode = manager._resolve_permission_mode(_claude_config())
+        assert mode == "acceptEdits"
 
     def test_an_invalid_mode_is_refused(self) -> None:
         # The mode is substituted into a command line; an unchecked value
         # could smuggle a flag into the agent's argv.
         manager = _manager()
         with pytest.raises(ValueError):
-            manager._resolve_permission_mode(_qwen_config(), "bypassPermissions")
+            manager._resolve_permission_mode(_claude_config(), "bypassPermissions")
 
 
 class TestTheAdapterThreadsTheMode:
@@ -94,7 +85,7 @@ class TestTheAdapterThreadsTheMode:
         await adapter.execute(
             {
                 "prompt": "do the thing",
-                "worker_type": "terminal-qwen",
+                "worker_type": "terminal-claude",
                 "permission_mode": "plan",
                 "count": 1,
             },
@@ -114,7 +105,7 @@ class TestTheAdapterThreadsTheMode:
         adapter = WorkerOrchestratorAdapter(worker_manager=manager)
 
         await adapter.execute(
-            {"prompt": "do the thing", "worker_type": "terminal-qwen", "count": 1},
+            {"prompt": "do the thing", "worker_type": "terminal-claude", "count": 1},
             ["/repo/a"],
         )
 

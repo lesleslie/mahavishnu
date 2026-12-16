@@ -24,7 +24,7 @@ class MockTerminalAdapter(TerminalAdapter):
 
     Example:
         >>> adapter = MockTerminalAdapter()
-        >>> session_id = await adapter.launch_session("qwen")
+        >>> session_id = await adapter.launch_session("terminal-claude")
         >>> await adapter.send_command(session_id, "hello")
         >>> output = await adapter.capture_output(session_id)
         >>> print(output)  # Simulated output

@@ -772,16 +772,6 @@ def _register_primitive_block(server: FastMCPServer) -> None:
         logger.warning("Primitive tools not available: %s", exc)
 
 
-def _register_openhands_block(server: FastMCPServer) -> None:
-    try:
-        from ..mcp.tools.openhands_tools import mcp as openhands_mcp
-
-        server.server.mount(openhands_mcp, "mahavishnu_openhands")
-        logger.info("Registered 4 OpenHands integration tools with MCP server")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-        logger.warning("OpenHands tools not available: %s", exc)
-
-
 def _register_eval_tools_block(server: FastMCPServer) -> None:
     """Register the model-evaluation tool group.
 
@@ -1076,7 +1066,6 @@ _OPTIONAL_TOOL_BLOCKS: tuple[tuple[str, Callable[[FastMCPServer], None]], ...] =
     ("_register_treesitter_tools", _register_treesitter_block),
     ("_register_pycharm_tools", _register_pycharm_block),
     ("_register_primitive_tools", _register_primitive_block),
-    ("_register_openhands_tools", _register_openhands_block),
     ("_register_capability_tools", _register_capability_block),
     ("_register_search_tools", _register_search_block),
     # Event-bus activity tool — reads the Oneiric EventBridge stream and
@@ -1517,17 +1506,6 @@ def _register_primitive_tools(server: FastMCPServer) -> None:
         )
     except ImportError as exc:
         logger.warning("Primitive tools not available: %s", exc)
-
-
-def _register_openhands_tools(server: FastMCPServer) -> None:
-    """Register OpenHands integration tools (mounts external MCP server)."""
-    try:
-        from ..mcp.tools.openhands_tools import mcp as openhands_mcp
-
-        server.server.mount(openhands_mcp, "mahavishnu_openhands")
-        logger.info("Registered 4 OpenHands integration tools with MCP server")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-        logger.warning("OpenHands tools not available: %s", exc)
 
 
 def _register_eval_tools(server: FastMCPServer) -> None:

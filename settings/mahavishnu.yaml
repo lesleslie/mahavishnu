@@ -83,8 +83,8 @@ agno:
 #   request_timeout_seconds: 30  # Per-request HTTP timeout for Bifrost dispatch
 #   # AI-CLI worker opt-in flags (each independent; default off)
 #   route_claude_code: false  # Inject ANTHROPIC_BASE_URL into terminal-claude workers
-#   route_qwen_code: false  # Inject qwen_env_var into terminal-qwen workers
-#   qwen_env_var: OPENAI_BASE_URL  # Env var Qwen CLI reads for custom base URL
+#   route_qwen_code: false  # Unread since terminal-qwen was retired (2026-12-16); see the note above `bifrost:`
+#   qwen_env_var: OPENAI_BASE_URL  # Unread since terminal-qwen was retired (2026-12-16)
 #   auth_env: BIFROST_API_KEY  # Env var carrying the optional Bifrost bearer token
 #   # Phase G fields — see plan §5 Phase G
 #   local_provider_enabled: true  # Runtime kill-switch: bypass llama-server without removing the plist or provider block
@@ -100,7 +100,8 @@ opensearch:
   use_ssl: true
   ssl_assert_hostname: true
 
-# 2026-10-16: Bifrost Phase D Qwen gate verified end-to-end. Flip
+# 2026-10-16 (superseded by the 2026-12-16 note below): Bifrost Phase D
+# Qwen gate verified end-to-end. Flip
 # route_qwen_code to true so every deployment gets the
 # Bifrost-gateway env injection for terminal-qwen workers
 # (OPENAI_BASE_URL=<bifrost.base_url>/v1). The local.yaml
@@ -108,6 +109,12 @@ opensearch:
 # can keep it as documentation of the issue but it is
 # otherwise inert. See `mahavishnu bifrost verify-gate`.
 # for the operator-action verification path.
+#
+# 2026-12-16: `terminal-qwen` was retired by the registry row review
+# (docs/decisions/2026-12-14-pax-only-worker-surfaces.md), and the
+# terminal manager no longer injects any Qwen env. `route_qwen_code`
+# and `qwen_env_var` are kept because the Bifrost lane is outside that
+# retirement's scope; no runtime code reads either key now.
 bifrost:
   route_qwen_code: true
   ssl_show_warn: true
@@ -249,7 +256,7 @@ pi_pool:
 workers:
   enabled: true  # Enable worker orchestration
   max_concurrent: 10  # Maximum concurrent workers (1-100)
-  default_type: "terminal-claude"  # Default worker type (terminal-claude, terminal-qwen, terminal-codex, container-executor)
+  default_type: "terminal-claude"  # Default worker type (terminal-claude, terminal-crow, terminal-pax, shepherd)
   timeout_seconds: 300  # Default worker timeout in seconds (30-3600)
   session_buddy_integration: true  # Enable Session-Buddy result storage for workers
   container:
@@ -415,14 +422,6 @@ terminal:
   # operator opt-in. Crow remains selectable via adapter_preference: "crow".
   adapter_preference: "tmux"
   # NOTE (2026-09-27 audit): fallback_on_probe_failure removed from schema (no consumers).
-
-openhands:
-  enabled: true
-  base_url: "http://localhost:3000"
-  workspace_root: "/tmp"
-  workspace_dir: "/tmp/openhands-workspace"
-  timeout_seconds: 600
-  poll_interval_seconds: 3.0
 
 # Embedding configuration with security and caching
 embeddings:
@@ -655,30 +654,6 @@ worker_contract:
 # use `worker_registry:` to avoid colliding with it.
 worker_registry:
   entries:
-    - worker_type: terminal-shell
-      name: "Bash Shell"
-      command_argv: ["bash", "--noediting"]
-      completion_markers: ["$"]
-      requires_tool: bash
-      provides: ["worker:bash"]
-    - worker_type: terminal-python
-      name: "Python REPL"
-      command_argv: ["python3", "-iq"]
-      completion_markers: [">>>", "..."]
-      requires_tool: python3
-      provides: ["worker:python-repl"]
-    - worker_type: terminal-ipython
-      name: "IPython"
-      command_argv: ["ipython", "--no-banner"]
-      completion_markers: ["In [", "Out ["]
-      requires_tool: ipython
-      provides: ["worker:ipython"]
-    - worker_type: terminal-node
-      name: "Node.js REPL"
-      command_argv: ["node", "-i"]
-      completion_markers: [">"]
-      requires_tool: node
-      provides: ["worker:node-repl"]
     - worker_type: terminal-claude
       name: "Claude Code"
       command_argv: ["sh", "-lc", "claude -p --verbose --output-format stream-json --permission-mode {permission_mode} \"$MAHAVISHNU_PROMPT\" 2>>\"${MAHAVISHNU_STDERR_PATH:-/dev/null}\"; printf \"\\n__MAHAVISHNU_DONE__ rc=%s\\n\" \"$?\"; read -r _"]
@@ -686,13 +661,6 @@ worker_registry:
       requires_tool: claude
       one_shot: true
       provides: ["worker:claude-persistent", "worker:ai-context"]
-    - worker_type: terminal-qwen
-      name: "Qwen AI"
-      command_argv: ["sh", "-lc", "qwen -o stream-json --approval-mode {permission_mode} \"$MAHAVISHNU_PROMPT\" 2>>\"${MAHAVISHNU_STDERR_PATH:-/dev/null}\"; printf \"\\n__MAHAVISHNU_DONE__ rc=%s\\n\" \"$?\"; read -r _"]
-      completion_markers: ["__MAHAVISHNU_DONE__"]
-      requires_tool: qwen
-      one_shot: true
-      provides: ["worker:qwen-persistent", "worker:ai-context"]
     - worker_type: terminal-pax
       name: "Pax"
       # Discovery metadata only; the Python worker registry owns the launch command.
@@ -700,74 +668,6 @@ worker_registry:
       requires_tool: pydantic-ai-pax
       one_shot: true
       provides: ["worker:pax-oneshot", "worker:ai-context"]
-    - worker_type: terminal-codex
-      name: "Codex CLI"
-      command_argv: ["sh", "-lc", "codex exec --json --sandbox {permission_mode} \"$MAHAVISHNU_PROMPT\" 2>>\"${MAHAVISHNU_STDERR_PATH:-/dev/null}\"; printf \"\\n__MAHAVISHNU_DONE__ rc=%s\\n\" \"$?\"; read -r _"]
-      completion_markers: ["__MAHAVISHNU_DONE__"]
-      requires_tool: codex
-      one_shot: true
-      provides: ["worker:codex-oneshot", "worker:ai-context"]
-    - worker_type: terminal-deepagents
-      name: "DeepAgents CLI"
-      command_argv: ["sh", "-lc", "deepagents-cli --non-interactive \"$MAHAVISHNU_PROMPT\" --quiet --no-stream 2>>\"${MAHAVISHNU_STDERR_PATH:-/dev/null}\"; printf \"\\n__MAHAVISHNU_DONE__ rc=%s\\n\" \"$?\"; read -r _"]
-      completion_markers: ["__MAHAVISHNU_DONE__"]
-      requires_tool: deepagents-cli
-      one_shot: true
-      provides: ["worker:deepagents-oneshot", "worker:ai-context"]
-    - worker_type: terminal-clai
-      name: "CLAI"
-      command_argv: ["sh", "-lc", "clai --no-stream \"$MAHAVISHNU_PROMPT\" 2>>\"${MAHAVISHNU_STDERR_PATH:-/dev/null}\"; printf \"\\n__MAHAVISHNU_DONE__ rc=%s\\n\" \"$?\"; read -r _"]
-      completion_markers: ["__MAHAVISHNU_DONE__"]
-      requires_tool: clai
-      one_shot: true
-      provides: ["worker:clai-oneshot", "worker:ai-context"]
-    - worker_type: terminal-mysql
-      name: "MySQL CLI"
-      command_argv: ["mysql", "-u", "{user}", "-p{password}", "-h", "{host}", "{database}"]
-      completion_markers: ["mysql>", "->"]
-      requires_tool: mysql
-      required_env: ["MYSQL_PASSWORD"]
-      provides: ["worker:mysql-repl"]
-    - worker_type: terminal-psql
-      name: "PostgreSQL CLI"
-      command_argv: ["psql", "-U", "{user}", "-h", "{host}", "-d", "{database}"]
-      completion_markers: ["=>", "->"]
-      requires_tool: psql
-      required_env: ["PGPASSWORD"]
-      provides: ["worker:psql-repl"]
-    - worker_type: terminal-turso
-      name: "Turso CLI"
-      command_argv: ["turso", "db", "shell", "{database}"]
-      completion_markers: ["turso> ", "...>"]
-      requires_tool: turso
-      required_env: ["TURSO_AUTH_TOKEN"]
-      provides: ["worker:turso-repl"]
-    - worker_type: terminal-redis
-      name: "Redis CLI"
-      command_argv: ["redis-cli", "-h", "{host}", "-p", "{port}"]
-      completion_markers: [">"]
-      requires_tool: redis-cli
-      provides: ["worker:redis-repl"]
-    - worker_type: terminal-wasmtime
-      name: "Wasmtime Runtime"
-      command_argv: ["wasmtime"]
-      completion_markers: [">", "$"]
-      requires_tool: wasmtime
-      provides: ["worker:wasm-repl"]
-    - worker_type: terminal-wasmer
-      name: "Wasmer Runtime"
-      command_argv: ["wasmer"]
-      completion_markers: [">", "$"]
-      requires_tool: wasmer
-      provides: ["worker:wasm-repl"]
-    - worker_type: terminal-ssh
-      name: "SSH Remote"
-      command_argv: ["ssh", "{host}"]
-      completion_markers: ["$", "#", "%"]
-      requires_tool: ssh
-      default_timeout: 600
-      provides: ["worker:ssh"]
-
 # Jot inbox (sub-plan 3: Drain) — see docs/specs/2026-09-10-jot-drain-design.md §5.8
 jot:
   surfacing:

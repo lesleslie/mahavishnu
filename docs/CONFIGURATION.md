@@ -348,7 +348,7 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `routing_metrics_port` — `int`, default `9091`; deprecated dedicated routing-metrics port.
 - `routing_metrics_enabled` — `bool`, default `True`; enables routing metrics on the shared metrics endpoint.
 
-### `a2a.*` and `openhands.*`
+### `a2a.*`
 
 **`a2a`** (Agent-to-Agent):
 
@@ -358,21 +358,13 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `card` — `A2ACardSettings`, default agent card with name `Mahavishnu`, description `Bodai ecosystem orchestrator`, streaming `True`, push notifications `False`.
 - `agents` — `list[A2AAgentEntry]`, default `[]`; outbound agent registry.
 
-**`openhands`**:
-
-- `enabled` — `bool`, default `True`; enables the OpenHands integration.
-- `base_url` — `str`, default `http://localhost:3000`; OpenHands API URL.
-- `workspace_root` / `workspace_dir` — `Path`, defaults `/tmp` / `/tmp/openhands-workspace`; validated workspace paths.
-- `timeout_seconds` — `int`, default `600`; request timeout.
-- `poll_interval_seconds` — `float`, default `3.0`; polling interval.
-
 ### `workers.*`, `worker_registry.*`, and `worker_contract.*`
 
 **`workers`** (runtime orchestration):
 
 - `enabled` — `bool`, default `True`; enables worker orchestration.
 - `max_concurrent` — `int`, default `10`; maximum concurrent workers.
-- `default_type` — `str`, default `terminal-claude`; default worker type.
+- `default_type` — `str`, default `terminal-claude`; default worker type. One of the registry rows: `terminal-claude`, `terminal-crow`, `terminal-pax`, `shepherd`.
 - `timeout_seconds` — `int`, default `300`; default worker timeout.
 - `session_buddy_integration` — `bool`, default `True`; stores worker results in Session-Buddy.
 - `container.runtime` — `str | null`, default `None`; auto-detects OrbStack, Docker, or Podman.

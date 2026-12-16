@@ -38,7 +38,7 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
     worker execution into Mahavishnu's orchestration layer.
 
     This adapter enables Mahavishnu to spawn and manage headless AI workers
-    (Qwen, Claude Code) for executing tasks across multiple repositories.
+    (Claude Code) for executing tasks across multiple repositories.
 
     Args:
         worker_manager: WorkerManager instance for lifecycle management
@@ -181,7 +181,8 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
 
         Args:
             task: Task specification with keys:
-                - worker_type: Type of worker to spawn ("terminal-claude", "terminal-qwen")
+                - worker_type: Type of worker to spawn ("terminal-claude",
+                    "terminal-pax", "shepherd")
                 - prompt: Task prompt for AI workers
                 - count: Number of workers to spawn
                 - timeout: Task timeout in seconds (default: 300)
@@ -221,8 +222,8 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
         task_type = task.get("task_type", "general")
         # The envelope's server-derived permission mode. It reaches the
         # agent's command line through the worker factory; without it the
-        # registry default applies, and terminal-qwen's registry default
-        # is "yolo" -- auto-approve.
+        # registry default applies, and terminal-claude's registry default
+        # is "acceptEdits" -- auto-accept file edits.
         permission_mode = task.get("permission_mode")
         worker_type = resolve_worker_type(
             requested_worker_type, task_type=task_type, prompt=prompt

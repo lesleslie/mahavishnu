@@ -137,7 +137,7 @@ async def test_execute_validation_and_success_and_fallback(
         wa,
         "resolve_worker_type",
         lambda req, task_type, prompt: (
-            requested_worker_types.append(req) or "terminal-qwen"
+            requested_worker_types.append(req) or "terminal-claude"
         ),
     )
 
@@ -148,7 +148,7 @@ async def test_execute_validation_and_success_and_fallback(
 
     out = await adapter.execute(
         {
-            "worker_type": "terminal-qwen",
+            "worker_type": "terminal-claude",
             "prompt": "do thing",
             "count": 2,
             "task_type": "general",
@@ -156,7 +156,7 @@ async def test_execute_validation_and_success_and_fallback(
         ["/repo1", "/repo2"],
     )
     assert out["worker_count"] == 2
-    assert out["resolved_worker_type"] == "terminal-qwen"
+    assert out["resolved_worker_type"] == "terminal-claude"
     assert out["successful"] == 1
     assert out["failed"] == 1
     assert out["status"] == "partial"
@@ -189,7 +189,7 @@ async def test_the_worker_fan_out_is_capped(monkeypatch: pytest.MonkeyPatch) -> 
     mgr = _Manager()
     adapter = wa.WorkerOrchestratorAdapter(worker_manager=mgr)
     monkeypatch.setattr(
-        wa, "resolve_worker_type", lambda req, task_type, prompt: "terminal-qwen"
+        wa, "resolve_worker_type", lambda req, task_type, prompt: "terminal-claude"
     )
 
     repos = [f"/repo{i}" for i in range(MAX_COUNT + 25)]
@@ -212,7 +212,7 @@ async def test_an_explicit_count_above_the_cap_is_clamped(
     mgr = _Manager()
     adapter = wa.WorkerOrchestratorAdapter(worker_manager=mgr)
     monkeypatch.setattr(
-        wa, "resolve_worker_type", lambda req, task_type, prompt: "terminal-qwen"
+        wa, "resolve_worker_type", lambda req, task_type, prompt: "terminal-claude"
     )
 
     out = await adapter.execute({"prompt": "x", "count": MAX_COUNT + 10}, ["/repo"])

@@ -4,7 +4,7 @@ role: canonical
 topic: registry-scope-private-withholding
 title: "Registry scope, private-component withholding, and what a plan may narrow"
 date: 2026-11-22
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-15
 ---
 
 ## Context
@@ -64,9 +64,11 @@ no such list exists in tracked data.
 The rest of the fleet's tracked files keep their names:
 
 - *Load-bearing* — `scripts/audit_mcp_launchers.py` carries a
-  skip-list, `mahavishnu/workers/registry.py` registers an
-  `application-synxis-crs` worker, and `patterns/**/*.yaml` lists a
-  repository as a source. Removing a name changes behaviour.
+  skip-list, `mahavishnu/workers/registry.py` registered an
+  `application-synxis-crs` worker until the row review of 2026-12-15
+  retired it (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`),
+  and `patterns/**/*.yaml` lists a repository as a source. Removing a
+  name changes behaviour.
 - *Dated records* — ADRs, dated plans, dated reviews, dated security
   verifications, follow-ups, and the CHANGELOG. They record what was
   decided and audited at the time.

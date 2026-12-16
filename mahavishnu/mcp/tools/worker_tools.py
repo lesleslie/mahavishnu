@@ -24,8 +24,8 @@ _worker_manager: WorkerManager | None = None
 
 
 # Categories that must go through the durable-worker contract per the
-# durable-local-workers plan. Container/Gateway/Application workers
-# continue to use the legacy ``WorkerManager.spawn_workers`` path.
+# durable-local-workers plan. Worker types in other categories use the
+# legacy ``WorkerManager.spawn_workers`` path.
 _DURABLE_CATEGORIES: frozenset[WorkerCategory] = frozenset(
     {WorkerCategory.SHELL, WorkerCategory.AI_ASSISTANT, WorkerCategory.REMOTE}
 )
@@ -59,10 +59,10 @@ async def worker_spawn(
     Shell-based worker types (``SHELL``, ``AI_ASSISTANT``, ``REMOTE``)
     are routed through the durable-worker contract
     (``_durable_manager.spawn``) so they get tmux-backed lifecycle
-    tracking. Non-shell workers (container, gateway, application)
-    continue to use the legacy ``WorkerManager.spawn_workers`` path.
-    When the durable manager is not configured, shell workers fall back
-    to the legacy path so existing callers stay green.
+    tracking. The one remaining container row (``shepherd``) uses the
+    legacy ``WorkerManager.spawn_workers`` path. When the durable manager
+    is not configured, shell workers fall back to the legacy path so
+    existing callers stay green.
     """
     if count < 1 or count > 50:
         raise ValueError("count must be between 1 and 50")

@@ -9,7 +9,7 @@ The rule this file pins replaced one that named a live registry entry
 -- a pool type, a skill, an MCP tool -- by substring-matching the
 plan's ``topic:`` against the catalogues. That never worked, and it
 could not have: the corpus carries 231 distinct ``topic:`` values
-while the catalogues hold 43 skill names, 6 pool types and 180 MCP
+while the catalogues hold 43 skill names, 6 pool types and 176 MCP
 tool names, and a workstream slug is not a surface name. The index
 answered a third of the corpus with "no live pool entry matches this
 plan's topic" and capped every row's confidence at 0.500.
@@ -349,7 +349,7 @@ class TestTheTopicNoLongerDecides:
 
     The old rule substring-matched it against the live registries. The
     corpus carries 231 distinct ``topic:`` values while the
-    catalogues hold 43 skill names, 6 pool types and 180 MCP tool
+    catalogues hold 43 skill names, 6 pool types and 176 MCP tool
     names -- and a workstream slug is not a surface name.
     """
 

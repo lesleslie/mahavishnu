@@ -1656,11 +1656,7 @@ def workers_spawn(
         "terminal-claude",
         "--type",
         "-t",
-        help=(
-            "Type of worker "
-            "(terminal-qwen [legacy], terminal-claude, terminal-codex, "
-            "gateway-openclaw, container-executor)"
-        ),
+        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, shepherd)",
     ),
     count: int = typer.Option(
         1, "--count", "-n", min=1, max=50, help="Number of workers to spawn"
@@ -1671,7 +1667,7 @@ def workers_spawn(
     Example:
         $ mahavishnu workers spawn --type terminal-claude --count 3
         $ mahavishnu workers spawn -t terminal-claude -n 5
-        $ mahavishnu workers spawn -t terminal-codex -n 2
+        $ mahavishnu workers spawn -t terminal-claude -n 2
     """
 
     async def _spawn():
@@ -1731,11 +1727,9 @@ TERMINAL_EXECUTION_CAPABILITY = "engine:terminal-execution"
 #: credentials, its filesystem and its sockets, and with no approval gate.
 #:
 #: Their launch commands in ``workers/registry.py`` set the mode themselves:
-#: ``claude --permission-mode acceptEdits`` auto-accepts file edits and
-#: ``qwen --approval-mode yolo`` auto-approves every tool including shell
-#: commands. A prompt is therefore not merely text handed to a model -- it is
-#: an instruction to an agent that can run commands and write files as the
-#: operator, unprompted.
+#: ``claude --permission-mode acceptEdits`` auto-accepts file edits. A prompt
+#: is therefore not merely text handed to a model -- it is an instruction to
+#: an agent that can run commands and write files as the operator, unprompted.
 #:
 #: That makes the prompt a privilege-bearing input. If it can be influenced
 #: by anything other than the operator -- repository contents, a task queue, a
@@ -1850,10 +1844,7 @@ def workers_execute(
         "terminal-claude",
         "--type",
         "-t",
-        help=(
-            "Type of worker "
-            "(terminal-qwen [legacy], terminal-claude, terminal-codex, gateway-openclaw)"
-        ),
+        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, shepherd)",
     ),
     timeout: int = typer.Option(
         300,
@@ -1879,7 +1870,7 @@ def workers_execute(
         help=(
             "Acknowledge that an AI-assistant worker runs on this host with your "
             "credentials and no approval gate. Required for --type "
-            "terminal-claude/qwen/codex."
+            "terminal-claude or terminal-pax."
         ),
     ),
 ) -> None:
@@ -1888,9 +1879,9 @@ def workers_execute(
     Example:
         $ mahavishnu workers execute --prompt "Implement a REST API"
         $ mahavishnu workers execute -p "Create a Python class" -t terminal-claude
-        $ mahavishnu workers execute -p "Draft migration steps for this API" -t terminal-codex
+        $ mahavishnu workers execute -p "Draft migration steps for this API" -t terminal-claude
         $ mahavishnu workers execute -p "Review this patch for regressions" -t terminal-claude
-        $ mahavishnu workers execute -p "Notify Slack with a deployment summary" -t gateway-openclaw
+        $ mahavishnu workers execute -p "Notify Slack with a deployment summary" -t terminal-claude
 
     Notes:
         Migrated in Task 3a.5 from the legacy WorkerManager.batch path to
@@ -1951,7 +1942,7 @@ def workers_execute(
         if worker_type in HOST_PRIVILEGED_AGENT_TYPES and not allow_host_agent:
             # The prompt is an instruction to an agent that can run shell
             # commands and write files as the operator, with no approval gate
-            # (``--permission-mode acceptEdits`` / ``--approval-mode yolo``).
+            # (``--permission-mode acceptEdits``).
             # Make that an explicit choice rather than a default.
             typer.echo(
                 f"ERROR: --type {worker_type} runs an AI agent on this host with your "
@@ -2055,12 +2046,11 @@ app.add_typer(executions_app, name="executions")
 # The 2026-09-24 decision (docs/decisions/2026-09-24-legacy-worker-deprecation.md)
 # retired the ISOLATED backends — `apple-container` and `e2b-sandbox`, whose
 # modules were deleted — and narrowed `_create_isolated_worker` to `shepherd`.
-# It did not retire the SHELL AI-CLI workers: `terminal-claude`,
-# `terminal-qwen` and `terminal-codex` route to `ShellWorker` and have run
-# live pool tasks ever since. The earlier CLI allowlist refused them, which
-# also contradicted the pool-routing refusal in `mahavishnu/pools/manager.py`,
-# which tells operators to run exactly `pool spawn --worker-type
-# terminal-claude`.
+# It did not retire the SHELL AI-CLI workers: `terminal-claude` routes to
+# `ShellWorker` and has run live pool tasks ever since. The earlier CLI
+# allowlist refused them, which also contradicted the pool-routing refusal
+# in `mahavishnu/pools/manager.py`, which tells operators to run exactly
+# `pool spawn --worker-type terminal-claude`.
 SPAWN_WORKER_TYPE_ALLOWLIST: frozenset[str] = (
     pool_capable_worker_types()
 )  # req: REQ-WORKERTYPE-001
@@ -2069,8 +2059,8 @@ SPAWN_WORKER_TYPE_ERROR_HINT: str = (
     "Supported worker types: "
     + ", ".join(sorted(SPAWN_WORKER_TYPE_ALLOWLIST))
     + ". The set is derived from the worker registry: every SHELL-runtime "
-    "worker (terminal-claude, terminal-qwen, terminal-codex, ...) plus "
-    "shepherd and gateway-openclaw. The retired isolated backends "
+    "worker (terminal-claude, terminal-pax) plus shepherd. The retired "
+    "isolated backends "
     "(apple-container, e2b-sandbox, container-executor) are not among them "
     "— see docs/decisions/2026-09-24-legacy-worker-deprecation.md."
 )
@@ -2096,9 +2086,9 @@ def pool_spawn(
         "--worker-type",
         "-w",
         help=(
-            "Worker type: shepherd [default]. Also the SHELL-runtime AI "
-            "CLIs (terminal-claude, terminal-qwen, terminal-codex, ...) and "
-            "gateway-openclaw. The set is derived from the worker registry; "
+            "Worker type: shepherd [default], or the SHELL-runtime AI CLIs "
+            "terminal-claude and terminal-pax. The set is derived from the "
+            "worker registry; "
             "see docs/decisions/2026-09-24-legacy-worker-deprecation.md for "
             "the retired isolated backends."
         ),
@@ -2120,7 +2110,7 @@ def pool_spawn(
     Example:
         $ mahavishnu pool spawn --type mahavishnu --name local --min 2 --max 5
         $ mahavishnu pool spawn -t session-buddy -n delegated
-        $ mahavishnu pool spawn -t mahavishnu -n comms --worker-type gateway-openclaw
+        $ mahavishnu pool spawn -t mahavishnu -n comms --worker-type terminal-claude
     """
 
     # Local pre-validation (fail fast before network round-trip).

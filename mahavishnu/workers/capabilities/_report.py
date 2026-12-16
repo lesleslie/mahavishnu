@@ -18,7 +18,6 @@ from ._observability import (
 )
 from ._probes import (
     _probe_openclaw_cli,
-    _probe_openclaw_gateway,
 )
 from ._states import WorkerCapabilityReport, WorkerCapabilityState
 from ._static import StaticContext, evaluate_static
@@ -32,11 +31,7 @@ def _run_live(report, config, settings):
         return report
     # Dispatch is per-branch so each call site matches its probe's typed
     # signature (avoids tuple-spreading unions that confuse ty).
-    if config.worker_type == "gateway-openclaw":
-        endpoint = os.getenv("OPENCLAW_GATEWAY_URL", "")
-        token = os.getenv("OPENCLAW_GATEWAY_TOKEN")
-        check = asyncio.run(_probe_openclaw_gateway(endpoint, token))
-    elif config.requires_tool:
+    if config.requires_tool:
         check = asyncio.run(_probe_openclaw_cli(config.requires_tool))
     else:
         return report

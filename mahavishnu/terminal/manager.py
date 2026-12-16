@@ -39,13 +39,6 @@ def _resolve_worker_env(worker_type: str) -> dict[str, str]:
       ``ANTHROPIC_BASE_URL=<router.anthropic_base_url>`` so the
       Claude Code CLI itself routes through Bifrost's
       Anthropic-compatible endpoint at :8471/anthropic.
-    - For OpenAI-compatible CLI workers (``terminal-qwen`` and
-      ``terminal-codex``) when the router is routed for
-      ``RouteKind.QWEN_ROUTE``: inject the env var named by
-      ``router.qwen_env_var`` (default ``OPENAI_BASE_URL``)
-      pointing at the Bifrost OpenAI-compatible provider at :8471.
-      The router returns the bare gateway URL; the OpenAI SDK
-      appends ``/v1`` itself.
 
     Returns a plain dict suitable for the
     ``create_session(env=...)`` chain through the tmux adapter.
@@ -71,26 +64,6 @@ def _resolve_worker_env(worker_type: str) -> dict[str, str]:
             # no suffix is needed — the gateway routes
             # ``<base>/anthropic/v1/messages`` internally.
             env["ANTHROPIC_BASE_URL"] = str(router._settings.anthropic_base_url)
-    elif worker_type in {"terminal-qwen", "terminal-codex"}:
-        if RouteKind.QWEN_ROUTE in router._settings.routes:
-            # The OpenAI-compatible client (Qwen CLI's SDK) expects
-            # the URL with the ``/v1`` suffix — the bare gateway URL
-            # is unrouted for ``/chat/completions`` (405 Method Not
-            # Allowed). Same shape the
-            # old ``gateway_api_base(ProtocolFamily.OPENAI, ...)``
-            # produced; the ``rstrip("/")`` handles the Pydantic
-            # ``HttpUrl`` trailing-slash quirk.
-            #
-            # The suffix is added only when absent: ``ONEIRIC_BIFROST_BASE_URL``
-            # is conventionally configured *with* ``/v1`` already present
-            # (``http://127.0.0.1:8471/v1``), so appending unconditionally
-            # produced ``/v1/v1`` -- a path the gateway does not serve
-            # (``POST`` returns 405 Method Not Allowed), which broke every
-            # Qwen chat completion.
-            base = str(router._settings.base_url).rstrip("/")
-            if not base.endswith("/v1"):
-                base += "/v1"
-            env[router._settings.qwen_env_var] = base
     return env
 
 
@@ -137,7 +110,7 @@ class TerminalManager:
     Example:
         >>> from mahavishnu.terminal import TerminalManager
         >>> manager = TerminalManager(adapter)
-        >>> session_ids = await manager.launch_sessions("qwen", count=3)
+        >>> session_ids = await manager.launch_sessions("terminal-claude", count=3)
         >>> await manager.send_command(session_ids[0], "hello")
         >>> outputs = await manager.capture_all_outputs(session_ids)
         >>> await manager.close_all(session_ids)
@@ -338,8 +311,7 @@ class TerminalManager:
             columns: Terminal width in characters
             rows: Terminal height in lines
             worker_type: Worker backend name (default
-                'terminal-claude'; 'terminal-qwen' selects the
-                Qwen CLI's env-var opt-in)
+                'terminal-claude')
             env_overrides: Extra environment variables for the session,
                 merged over the Bifrost routing env. Used to pass a
                 prompt as *data* (MAHAVISHNU_PROMPT) rather than

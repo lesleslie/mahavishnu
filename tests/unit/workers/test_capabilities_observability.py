@@ -202,14 +202,14 @@ def test_publish_event_payload_does_not_leak_tool_or_setting_names(
         (
             WorkerCapabilityState.AVAILABLE,
             [],
-            [WorkerCheck("openclaw_gateway", "fail", "unhealthy")],
+            [WorkerCheck("openclaw_cli", "fail", "unhealthy")],
             "service_unreachable",
         ),
         # AVAILABLE with all-pass checks → ready
         (
             WorkerCapabilityState.AVAILABLE,
             [],
-            [WorkerCheck("openclaw_gateway", "pass", "ok")],
+            [WorkerCheck("openclaw_cli", "pass", "ok")],
             "ready",
         ),
         # REGISTERED → unknown

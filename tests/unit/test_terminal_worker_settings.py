@@ -34,7 +34,6 @@ def _enable_bifrost(
     monkeypatch: pytest.MonkeyPatch,
     *,
     routes: tuple[str, ...] = ("claude_route",),
-    qwen_env_var: str = "OPENAI_BASE_URL",
 ) -> None:
     """Enable the oneiric Bifrost router via env vars + clear the
     process-cached singleton so the test sees a fresh router.
@@ -43,8 +42,6 @@ def _enable_bifrost(
 
     monkeypatch.setenv("ONEIRIC_BIFROST_ENABLED", "true")
     monkeypatch.setenv("ONEIRIC_BIFROST_ROUTES", ",".join(routes))
-    if "qwen_route" in routes and qwen_env_var != "OPENAI_BASE_URL":
-        monkeypatch.setenv("ONEIRIC_BIFROST_QWEN_ENV_VAR", qwen_env_var)
     monkeypatch.delenv("BIFROST_ALLOW_REMOTE", raising=False)
     reset_router_for_tests()
 
@@ -81,48 +78,6 @@ def test_claude_code_default_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "ANTHROPIC_BASE_URL" not in env
 
 
-def test_qwen_code_inherits_qwen_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``OPENAI_BASE_URL`` (the default ``qwen_env_var``) is set when
-    QWEN_ROUTE is in the routes set, and is suffixed with ``/v1``
-    so the OpenAI-compatible Qwen CLI can construct ``/v1/chat/completions``.
-    """
-    _enable_bifrost(monkeypatch, routes=("qwen_route",))
-    env = _resolve_worker_env("terminal-qwen")
-    assert env.get("OPENAI_BASE_URL") == "http://127.0.0.1:8471/v1"
-
-
-def test_qwen_code_default_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``qwen_env_var`` is absent when QWEN_ROUTE is not configured."""
-    _enable_bifrost(monkeypatch, routes=("claude_route",))
-    env = _resolve_worker_env("terminal-qwen")
-    assert "OPENAI_BASE_URL" not in env
-
-
-def test_codex_code_inherits_openai_base_url(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Codex workers use the same OpenAI-compatible Bifrost surface as Qwen."""
-    _enable_bifrost(monkeypatch, routes=("qwen_route",))
-    env = _resolve_worker_env("terminal-codex")
-    assert env.get("OPENAI_BASE_URL") == "http://127.0.0.1:8471/v1"
-
-
-def test_codex_code_default_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Codex remains native when the OpenAI-compatible route is disabled."""
-    _enable_bifrost(monkeypatch, routes=("claude_route",))
-    env = _resolve_worker_env("terminal-codex")
-    assert "OPENAI_BASE_URL" not in env
-
-
-def test_qwen_env_var_field_override(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A custom ``qwen_env_var`` name (e.g. ``QWEN_BASE_URL``) is honored."""
-    _enable_bifrost(monkeypatch, routes=("qwen_route",), qwen_env_var="QWEN_BASE_URL")
-    env = _resolve_worker_env("terminal-qwen")
-    assert "QWEN_BASE_URL" in env
-    assert "OPENAI_BASE_URL" not in env
-    assert env["QWEN_BASE_URL"] == "http://127.0.0.1:8471/v1"
-
-
 def test_bifrost_disabled_returns_empty_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """When the router is disabled (REQ-BIFROST-003 dead-flag regression),
     no env is injected regardless of which routes are configured.
@@ -137,9 +92,20 @@ def test_bifrost_disabled_returns_empty_env(monkeypatch: pytest.MonkeyPatch) -> 
 def test_unknown_worker_type_returns_empty_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Worker types other than terminal-claude / terminal-qwen get no env override."""
+    """Worker types other than terminal-claude get no env override.
+
+    ``terminal-qwen`` and ``terminal-codex`` used to receive the
+    OpenAI-compatible base URL under QWEN_ROUTE; both rows were retired
+    by the row review of 2026-12-15 and the branch went with them.
+    """
     _enable_bifrost(monkeypatch, routes=("claude_route", "qwen_route"))
-    for worker_type in ("terminal-goose", "terminal-crackerjack", ""):
+    for worker_type in (
+        "terminal-qwen",
+        "terminal-codex",
+        "terminal-goose",
+        "terminal-crackerjack",
+        "",
+    ):
         env = _resolve_worker_env(worker_type)
         assert env == {}, f"unexpected env for {worker_type!r}: {env!r}"
 

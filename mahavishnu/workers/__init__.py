@@ -11,21 +11,15 @@ The canonical orchestration layer is now ``mahavishnu/pools/``; the
 isolated-worker legacy surface is reduced to ``shepherd_backend`` only
 (see ``docs/decisions/2026-09-24-legacy-worker-deprecation.md``).
 
-Available Worker Types (terminal-based after the legacy purge):
-    AI Assistants: terminal-claude, terminal-deepagents,
-        terminal-clai (terminal-qwen is a legacy alias)
-    Gateways: gateway-openclaw
-    Shell/REPL: terminal-shell, terminal-python, terminal-ipython, terminal-node
-    Database: terminal-mysql, terminal-psql, terminal-redis
-    WebAssembly: terminal-wasmtime, terminal-wasmer
-    Remote: terminal-ssh
-    Isolated (post-purge): container-executor (auto-tier), shepherd (only)
-    Application: application-pycharm (after purge)
-    Adapter Workers: openclaw_gateway (gateway role)
-
-Routing notes:
-    - communication-style tasks prefer openclaw_gateway when
-      OPENCLAW_GATEWAY_URL is configured.
+Available Worker Types (after the row review of 2026-12-15):
+    AI Assistants: terminal-claude (until the merge-review pilot
+        passes), terminal-pax (opt-in; landed with Task 17),
+        terminal-crow (ACP; the factory does not build it yet)
+    Isolated: shepherd (only)
+    No other built-in row remains. The 39 rows retired by that review
+    (see docs/decisions/2026-12-14-pax-only-worker-surfaces.md) are
+    no longer registered; the earlier legacy purge had already deleted
+    their modules.
 
 Re-exports are resolved lazily (PEP 562). The eager version of this module
 cost ~6.5 s of import time: ~2.4 s in ``shepherd_backend`` (which pulls the
@@ -58,7 +52,6 @@ if TYPE_CHECKING:
     from mahavishnu.workers.base import BaseWorker, WorkerResult, WorkerStatus
     from mahavishnu.workers.cloud_worker import CloudWorker, CloudWorkerConfig
     from mahavishnu.workers.manager import WorkerManager
-    from mahavishnu.workers.openhands import OpenHandsWorker
     from mahavishnu.workers.registry import (
         WORKER_REGISTRY,
         WorkerCategory,
@@ -82,7 +75,6 @@ __all__ = [
     "BaseWorker",
     "CloudWorker",
     "CloudWorkerConfig",
-    "OpenHandsWorker",
     "ShepherdBackendError",
     "ShepherdBackendWorker",
     "ShepherdJailUnavailableError",
@@ -144,12 +136,6 @@ def _lazy_worker_manager() -> type[WorkerManager]:
     from mahavishnu.workers.manager import WorkerManager
 
     return WorkerManager
-
-
-def _lazy_openhands_worker() -> type[OpenHandsWorker]:
-    from mahavishnu.workers.openhands import OpenHandsWorker
-
-    return OpenHandsWorker
 
 
 def _lazy_worker_registry() -> dict[str, WorkerConfig]:
@@ -235,7 +221,6 @@ _LAZY_IMPORTERS: dict[str, Callable[[], Any]] = {
     "BaseWorker": _lazy_base_worker,
     "CloudWorker": _lazy_cloud_worker,
     "CloudWorkerConfig": _lazy_cloud_worker_config,
-    "OpenHandsWorker": _lazy_openhands_worker,
     "ShepherdBackendError": _lazy_shepherd_backend_error,
     "ShepherdBackendWorker": _lazy_shepherd_backend_worker,
     "ShepherdJailUnavailableError": _lazy_shepherd_jail_unavailable_error,
@@ -276,7 +261,6 @@ _LAZY_MODULES: frozenset[str] = frozenset(
         "cloud_worker",
         "contract",
         "manager",
-        "openhands",
         "registry",
         "shell_backend",
         "shepherd_backend",

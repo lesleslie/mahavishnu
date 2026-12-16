@@ -152,13 +152,9 @@ class TestWorkerRegistry:
 
     def test_known_worker_types_exist(self):
         known = [
-            "terminal-qwen",
             "terminal-claude",
-            "terminal-shell",
-            "container",
-            "terminal-python",
-            "terminal-ssh",
-            "gateway-openclaw",
+            "terminal-crow",
+            "shepherd",
         ]
         for wt in known:
             assert wt in WORKER_REGISTRY, f"{wt} missing from registry"
@@ -169,9 +165,7 @@ class TestWorkerRegistry:
 
     def test_ai_assistant_workers_have_requires_tool(self):
         for key, cfg in WORKER_REGISTRY.items():
-            if cfg.category == WorkerCategory.AI_ASSISTANT and key not in (
-                "gateway-openclaw",
-            ):
+            if cfg.category == WorkerCategory.AI_ASSISTANT:
                 assert cfg.requires_tool is not None, (
                     f"{key} AI assistant missing requires_tool"
                 )
@@ -181,10 +175,10 @@ class TestGetWorkerConfig:
     """Tests for the get_worker_config function."""
 
     def test_get_existing_worker(self):
-        cfg = get_worker_config("terminal-shell")
+        cfg = get_worker_config("terminal-claude")
         assert cfg is not None
-        assert cfg.name == "Bash Shell"
-        assert cfg.worker_type == "terminal-shell"
+        assert cfg.name == "Claude Code"
+        assert cfg.worker_type == "terminal-claude"
 
     def test_get_nonexistent_worker_returns_none(self):
         result = get_worker_config("nonexistent-worker-type")
@@ -195,11 +189,11 @@ class TestGetWorkerConfig:
         assert result is None
 
     def test_returned_config_has_correct_category(self):
-        cfg = get_worker_config("terminal-ssh")
-        assert cfg.category == WorkerCategory.REMOTE
+        cfg = get_worker_config("terminal-crow")
+        assert cfg.category == WorkerCategory.AI_ASSISTANT
 
     def test_get_container_worker(self):
-        cfg = get_worker_config("container")
+        cfg = get_worker_config("shepherd")
         assert cfg is not None
         assert cfg.supports_interactive is False
         assert cfg.category == WorkerCategory.CONTAINER
@@ -231,23 +225,13 @@ class TestListWorkerTypes:
 
     def test_filter_by_container_category(self):
         result = list_worker_types(WorkerCategory.CONTAINER)
-        assert len(result) >= 2
-        assert "container" in result
-
-    def test_filter_by_gateway_category(self):
-        result = list_worker_types(WorkerCategory.GATEWAY)
-        assert "gateway-openclaw" in result
+        assert "shepherd" in result
 
     def test_filter_by_application_category(self):
         result = list_worker_types(WorkerCategory.APPLICATION)
-        assert len(result) > 0
         assert all(
             WORKER_REGISTRY[wt].category == WorkerCategory.APPLICATION for wt in result
         )
-
-    def test_filter_by_remote_category(self):
-        result = list_worker_types(WorkerCategory.REMOTE)
-        assert "terminal-ssh" in result
 
     def test_none_filter_returns_more_than_any_single_category(self):
         all_types = list_worker_types()
@@ -285,9 +269,10 @@ class TestGetWorkersByCategory:
         result = get_workers_by_category()
         assert len(result[WorkerCategory.AI_ASSISTANT]) > 0
 
-    def test_shell_category_has_workers(self):
+    def test_container_category_has_workers(self):
         result = get_workers_by_category()
-        assert len(result[WorkerCategory.SHELL]) > 0
+        container = {cfg.worker_type for cfg in result[WorkerCategory.CONTAINER]}
+        assert "shepherd" in container
 
 
 class TestValidateWorkerDependencies:
@@ -305,12 +290,12 @@ class TestValidateWorkerDependencies:
     @patch("shutil.which", return_value="/usr/bin/python3")
     def test_worker_with_installed_tool_is_available(self, mock_which):
         results = validate_worker_dependencies()
-        assert results["terminal-python"] is True
+        assert results["terminal-claude"] is True
 
     @patch("shutil.which", return_value=None)
     def test_worker_with_missing_tool_is_unavailable(self, mock_which):
         results = validate_worker_dependencies()
-        assert results["terminal-python"] is False
+        assert results["terminal-claude"] is False
 
     @patch("shutil.which", return_value="/usr/bin/tool")
     def test_returns_bool_for_all_registered_workers(self, mock_which):
@@ -332,32 +317,18 @@ class TestResolveWorkerType:
 
     def test_non_communication_task_returns_same_type(self):
         assert (
-            resolve_worker_type("terminal-qwen", "coding", "write a function")
-            == "terminal-qwen"
+            resolve_worker_type("terminal-claude", "coding", "write a function")
+            == "terminal-claude"
         )
 
     def test_non_communication_worker_returns_same_type(self):
         assert (
-            resolve_worker_type("terminal-shell", "communication", "send message")
-            == "terminal-shell"
+            resolve_worker_type("shepherd", "communication", "send message")
+            == "shepherd"
         )
 
     def test_no_task_or_prompt_returns_same_type(self):
-        assert resolve_worker_type("terminal-qwen") == "terminal-qwen"
-
-    def test_communication_task_with_qwen_passes_through(self):
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type(
-                "terminal-qwen", "messaging", "notify the team"
-            )
-            assert result == "terminal-qwen"
-
-    def test_communication_prompt_with_qwen_passes_through(self):
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("terminal-qwen", None, "send a slack message")
-            assert result == "terminal-qwen"
+        assert resolve_worker_type("terminal-claude") == "terminal-claude"
 
     def test_communication_task_with_claude_passes_through(self):
         with patch.dict(os.environ, {}, clear=False):
@@ -367,28 +338,22 @@ class TestResolveWorkerType:
             )
             assert result == "terminal-claude"
 
-    def test_communication_task_with_codex_passes_through(self):
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("terminal-codex", "communication", "dm user")
-            assert result == "terminal-codex"
-
     @patch.dict(os.environ, {"OPENCLAW_GATEWAY_URL": "http://localhost:9090"})
     def test_gateway_url_set_does_not_infer_gateway(self):
-        result = resolve_worker_type("terminal-qwen", "messaging", "notify team")
-        assert result == "terminal-qwen"
+        result = resolve_worker_type("terminal-claude", "messaging", "notify team")
+        assert result == "terminal-claude"
 
     def test_case_insensitive_task_type_passes_through(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("terminal-qwen", "  MESSAGING  ", "do work")
-            assert result == "terminal-qwen"
+            result = resolve_worker_type("terminal-claude", "  MESSAGING  ", "do work")
+            assert result == "terminal-claude"
 
     def test_case_insensitive_prompt_passes_through(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("terminal-qwen", None, "SEND a Notification")
-            assert result == "terminal-qwen"
+            result = resolve_worker_type("terminal-claude", None, "SEND a Notification")
+            assert result == "terminal-claude"
 
     def test_various_communication_markers(self):
         markers = [
@@ -406,22 +371,22 @@ class TestResolveWorkerType:
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
             for marker in markers:
-                result = resolve_worker_type("terminal-qwen", None, marker)
-                assert result == "terminal-qwen", f"Failed for prompt: {marker}"
+                result = resolve_worker_type("terminal-claude", None, marker)
+                assert result == "terminal-claude", f"Failed for prompt: {marker}"
 
     def test_coding_task_does_not_resolve_to_openclaw(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
             result = resolve_worker_type(
-                "terminal-qwen", "coding", "refactor the module"
+                "terminal-claude", "coding", "refactor the module"
             )
-            assert result == "terminal-qwen"
+            assert result == "terminal-claude"
 
     def test_shell_worker_unaffected_by_communication_markers(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("terminal-shell", "messaging", "send message")
-            assert result == "terminal-shell"
+            result = resolve_worker_type("shepherd", "messaging", "send message")
+            assert result == "shepherd"
 
     def test_communication_task_types_set_passes_through(self):
         with patch.dict(os.environ, {}, clear=False):
@@ -436,5 +401,5 @@ class TestResolveWorkerType:
                 "chatops",
             ]
             for tt in task_types:
-                result = resolve_worker_type("terminal-qwen", tt, "do something")
-                assert result == "terminal-qwen", f"Failed for task_type: {tt}"
+                result = resolve_worker_type("terminal-claude", tt, "do something")
+                assert result == "terminal-claude", f"Failed for task_type: {tt}"

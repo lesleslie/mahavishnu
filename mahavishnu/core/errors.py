@@ -123,8 +123,6 @@ class ErrorCode(StrEnum):
     NLP_PARSER_ERROR = "MHV-305"
     EXTERNAL_SERVICE_UNAVAILABLE = "MHV-306"
     CROW_MCP_UNAVAILABLE = "MHV-307"
-    OPENHANDS_SERVICE_ERROR = "MHV-308"
-    OPENHANDS_TASK_FAILED = "MHV-309"
     A2A_AGENT_NOT_FOUND = "MHV-310"  # agent name not in registry
     A2A_AGENT_ERROR = "MHV-311"  # remote agent returned error or stream failed
     # NOTE: brief specified "MHV-310" but that value is owned by A2A_AGENT_NOT_FOUND;
@@ -462,18 +460,6 @@ class MahavishnuError(Exception):
             "Check 'crow-mcp status' or restart the crow-mcp process",
             "Verify crow-mcp is listed in .mcp.json and the server is running",
             "Switch adapter: 'mahavishnu terminal switch-adapter tmux'",
-        ],
-        ErrorCode.OPENHANDS_SERVICE_ERROR: [
-            "OpenHands service returned an unexpected error",
-            "Check the OpenHands server logs for details",
-            "Verify OPENHANDS_BASE_URL is reachable",
-            "Restart the OpenHands server and retry",
-        ],
-        ErrorCode.OPENHANDS_TASK_FAILED: [
-            "The task sent to OpenHands failed to complete",
-            "Check the task prompt and workspace configuration",
-            "Review OpenHands conversation logs for the root cause",
-            "Retry with a clearer or simpler task description",
         ],
         ErrorCode.A2A_AGENT_NOT_FOUND: [
             "No A2A agent is registered under that name",

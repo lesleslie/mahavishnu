@@ -66,7 +66,7 @@ async def _run(dag: _Dag, dispatched: list[dict[str, Any]], **kw: Any) -> None:
         dag,
         config=object(),
         prompt="add a test",
-        worker_type="terminal-qwen",
+        worker_type="terminal-claude",
         count=1,
         timeout=60,
         repo=kw.get("repo"),
@@ -79,7 +79,7 @@ async def test_dispatches_the_terminal_execution_node(
     await _run(DAG, dispatched)
 
     assert len(dispatched) == 1, "only the terminal-execution node is actionable"
-    assert dispatched[0]["task"]["worker_type"] == "terminal-qwen"
+    assert dispatched[0]["task"]["worker_type"] == "terminal-claude"
     assert dispatched[0]["task"]["prompt"] == "add a test"
 
 
@@ -229,9 +229,8 @@ def test_capability_id_exists_in_the_worker_engine() -> None:
 # Host-privileged agent types
 # ---------------------------------------------------------------------------
 #
-# `terminal-claude` / `terminal-qwen` / `terminal-codex` launch an AI agent on
-# this host with the operator's credentials and no approval gate
-# (`--permission-mode acceptEdits`, `--approval-mode yolo`). The prompt is
+# `terminal-claude` launches an AI agent on this host with the operator's
+# credentials and no approval gate (`--permission-mode acceptEdits`). The prompt is
 # therefore an instruction to that agent -- a privilege-bearing input -- not
 # just text handed to a model. If it can be influenced by repository
 # contents, a task queue or an MCP caller, it is an RCE primitive.
@@ -282,9 +281,11 @@ def test_gate_covers_every_shell_ai_assistant() -> None:
 
     assert expected, "the registry must still declare shell AI assistants"
     assert expected == _main_cli.HOST_PRIVILEGED_AGENT_TYPES
-    # The two that were previously missed.
-    assert "terminal-deepagents" in _main_cli.HOST_PRIVILEGED_AGENT_TYPES
-    assert "terminal-clai" in _main_cli.HOST_PRIVILEGED_AGENT_TYPES
+    # After the row review of 2026-12-15 terminal-claude was the only one
+    # (terminal-crow is an ACP worker with no shell command); Task 17 added
+    # terminal-pax on 2026-12-16.
+    host_privileged = {"terminal-claude", "terminal-pax"}
+    assert host_privileged == _main_cli.HOST_PRIVILEGED_AGENT_TYPES
 
 
 def test_registry_permission_modes_are_unattended_by_design() -> None:
@@ -304,9 +305,7 @@ def test_registry_permission_modes_are_unattended_by_design() -> None:
     from mahavishnu.workers.registry import WORKER_REGISTRY
 
     assert WORKER_REGISTRY["terminal-claude"].permission_mode == "acceptEdits"
-    assert WORKER_REGISTRY["terminal-qwen"].permission_mode == "yolo"
     assert "{permission_mode}" in WORKER_REGISTRY["terminal-claude"].command
-    assert "{permission_mode}" in WORKER_REGISTRY["terminal-qwen"].command
 
 
 def test_hostile_prompt_is_refused_without_acknowledgement(
@@ -336,7 +335,7 @@ def test_hostile_prompt_is_refused_without_acknowledgement(
     runner = CliRunner()
     result = runner.invoke(
         app,
-        ["workers", "execute", "--prompt", HOSTILE_PROMPT, "--type", "terminal-qwen"],
+        ["workers", "execute", "--prompt", HOSTILE_PROMPT, "--type", "terminal-claude"],
     )
 
     assert result.exit_code == 2, result.output
@@ -369,7 +368,7 @@ def test_dry_run_does_not_require_acknowledgement(
             "--prompt",
             HOSTILE_PROMPT,
             "--type",
-            "terminal-qwen",
+            "terminal-claude",
             "--dry-run",
         ],
     )

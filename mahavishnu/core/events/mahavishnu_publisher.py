@@ -178,14 +178,14 @@ async def publish_tool_call_started(
 ) -> None:
     """Publish a ``tool_call.started`` event to the Bodai queue.
 
-    Emitted by worker dispatch boundaries (Apple container, E2B sandbox, etc.)
-    when a tool call begins. Consumed by ``mahavishnu.acp.events.EventSynthesizer``
+    Emitted by worker dispatch boundaries when a tool call begins. Consumed
+    by ``mahavishnu.acp.events.EventSynthesizer``
     which maps it to an ACP ``session/update`` notification of type
     ``tool_call_update`` with ``status="running"``.
 
     Args:
-        worker_id: Worker that owns this tool call (e.g. ``apple-container``,
-            ``e2b-sandbox``). Maps to ACP ``title`` on the wire.
+        worker_id: Worker that owns this tool call (e.g. ``terminal-claude``,
+            ``shepherd``). Maps to ACP ``title`` on the wire.
         task_id: Opaque task identifier within the worker. Maps to ACP
             ``toolCallId``.
         name: Optional human-readable name for the tool call. Defaults to

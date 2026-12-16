@@ -33,7 +33,7 @@ def build_sample_envelopes() -> list[EventEnvelope]:
             event_type="worker.started",
             version="1.0.0",
             source="ci-check",
-            payload={"worker_id": "w-001", "worker_type": "terminal-qwen"},
+            payload={"worker_id": "w-001", "worker_type": "terminal-claude"},
         ),
         EventEnvelope(
             event_type="worker.stopped",

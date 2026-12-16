@@ -213,7 +213,7 @@ COMMAND_CATEGORIES: dict[str, dict[str, Any]] = {
                 "usage": "mahavishnu workers spawn [options]",
                 "description": "Spawn worker instances",
                 "options": {
-                    "-t, --type": "Worker type (terminal-claude, terminal-qwen [legacy])",
+                    "-t, --type": "Worker type (terminal-claude, terminal-crow, terminal-pax, shepherd)",
                     "-n, --count": "Number of workers (default: 1)",
                 },
                 "examples": [

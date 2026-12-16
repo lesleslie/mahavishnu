@@ -536,7 +536,7 @@ class TestLegacyMigration:
         legacy = {
             "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
             "type": "worker.started",
-            "data": {"worker_type": "terminal-qwen"},
+            "data": {"worker_type": "terminal-claude"},
             "timestamp": "2026-04-05T12:00:00+00:00",
             "source": "worker_manager",
             "version": 1,

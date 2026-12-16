@@ -32,8 +32,7 @@ from pathlib import Path
 # launchd gives a service ONLY the EnvironmentVariables declared in its
 # plist -- it never sources ~/.zshenv, ~/.zshrc or ~/.profile. The
 # generated plists therefore hand this process a PATH that omits
-# ~/.local/bin, where the user-level CLIs live (claude, codex,
-# deepagents, clai, crow-mcp).
+# ~/.local/bin, where the user-level CLIs live (claude, crow-mcp).
 #
 # Two failures follow from that gap:
 #   1. WorkerManager._validate_required_tool calls shutil.which() on the

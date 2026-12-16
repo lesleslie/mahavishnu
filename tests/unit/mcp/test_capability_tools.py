@@ -119,17 +119,17 @@ def test_all_registrations_groups_worker_entries_by_worker_type() -> None:
         worker_entries=[
             _worker_entry(worker_type="terminal-claude", provides=["worker:bash"]),
             _worker_entry(worker_type="terminal-claude", provides=["worker:edit"]),
-            _worker_entry(worker_type="terminal-qwen", provides=["worker:bash"]),
+            _worker_entry(worker_type="terminal-crow", provides=["worker:bash"]),
         ],
     )
     regs = capability_tools_mod._worker_engine_registrations(settings)
     ids = {r.engine_id for r in regs}
-    assert ids == {"terminal-claude", "terminal-qwen"}
+    assert ids == {"terminal-claude", "terminal-crow"}
     by_id = {r.engine_id: r for r in regs}
     # terminal-claude has the union of two entries' provides
     terminal_claude_caps = sorted(c.id for c in by_id["terminal-claude"].provides)
     assert terminal_claude_caps == ["worker:bash", "worker:edit"]
-    assert sorted(c.id for c in by_id["terminal-qwen"].provides) == ["worker:bash"]
+    assert sorted(c.id for c in by_id["terminal-crow"].provides) == ["worker:bash"]
 
 
 def test_all_registrations_skips_worker_entries_with_no_provides() -> None:

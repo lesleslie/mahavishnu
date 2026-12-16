@@ -45,7 +45,7 @@ substrate read, no control-plane round-trip — the worker makes a local
 decision.
 
 This is the part that does NOT live in `mahavishnu/`. It lives in the
-worker (Claude Code, OpenHands, Cloud Worker, etc.). The control
+worker (Claude Code, Pax, Cloud Worker, etc.). The control
 plane does not own per-turn budget *enforcement* — it owns per-run
 *detection and reporting*.
 

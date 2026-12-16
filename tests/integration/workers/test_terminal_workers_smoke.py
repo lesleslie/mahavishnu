@@ -38,22 +38,7 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
     # command substring → list of completion markers the mock should emit.
     # Mirrors settings/mahavishnu.yaml:worker_registry.entries[*].completion_markers.
     _PROMPT_MARKERS: dict[str, tuple[str, ...]] = {
-        "bash": ("$ ",),
-        "python3": (">>> ", "... "),
-        "ipython": ("In [", "Out ["),
-        "node": ("> ",),
-        "claude": ('"done"', "finish_reason"),
-        "qwen": ('"done"', "finish_reason"),
-        "codex": ("__MAHAVISHNU_DONE__",),
-        "deepagents": ("__MAHAVISHNU_DONE__",),
-        "clai": ("__MAHAVISHNU_DONE__",),
-        "mysql": ("mysql> ", "-> "),
-        "psql": ("=> ", "-> "),
-        "turso": ("turso> ", "...> "),
-        "redis-cli": ("> ",),
-        "wasmtime": ("> ", "$ "),
-        "wasmer": ("> ", "$ "),
-        "ssh": ("$ ", "# ", "% "),
+        "claude": ("__MAHAVISHNU_DONE__",),
     }
 
     async def launch_sessions(
@@ -134,10 +119,6 @@ async def test_each_terminal_worker_spawns_functional_pane() -> None:
             skipped.append(
                 (entry.worker_type, "one_shot worker requires prompt argument")
             )
-            continue
-        # SSH requires a `host` kwarg that the smoke loop doesn't supply.
-        if entry.worker_type == "terminal-ssh":
-            skipped.append((entry.worker_type, "ssh worker requires host kwarg"))
             continue
         missing_env = [v for v in entry.required_env if not os.environ.get(v)]
         if missing_env:

@@ -953,26 +953,6 @@
           "signature": "repo_path:\"string\"*|status:\"string\"*|target_repos:null|workflow_id:\"string\"*"
         },
         {
-          "description": "Cancel a running OpenHands conversation.",
-          "name": "mahavishnu_openhands_openhands_cancel",
-          "signature": "conv_id:\"string\"*"
-        },
-        {
-          "description": "Check whether the OpenHands service is reachable.",
-          "name": "mahavishnu_openhands_openhands_health",
-          "signature": ""
-        },
-        {
-          "description": "Submit an autonomous development task to OpenHands.",
-          "name": "mahavishnu_openhands_openhands_run",
-          "signature": "prompt:\"string\"*|run_quality_check:\"boolean\"|timeout:\"integer\""
-        },
-        {
-          "description": "Get the status of a running OpenHands conversation.",
-          "name": "mahavishnu_openhands_openhands_status",
-          "signature": "conv_id:\"string\"*"
-        },
-        {
           "description": "Get statistics about the OTel trace ingester.",
           "name": "mahavishnu_otel_ingester_stats",
           "signature": ""
@@ -1303,7 +1283,7 @@
           "signature": "description:\"string\"|severity:\"string\"|title:\"string\""
         },
         {
-          "description": "Trigger a durable workflow execution through a named adapter\n(prefect, llamaindex, agno, worker). Use for multi-step orchestrations\nthat span repos or need durable state across hours or days.\n\nWorkflows run as durable Prefect flows, Agno agent loops, or\nLlamaIndex RAG pipelines depending on `adapter`.\n\nFor ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —\nit's lighter weight and goes through the pool manager. Use\n`mahavishnu_trigger_workflow` when you need durable orchestration, scheduled\nexecution, or cross-adapter composition.\n\n**Adapter selection:**\n- `prefect` — durable flows with retries, scheduling, observability\n  (best for production workflows)\n- `llamaindex` — RAG pipelines, document ingestion, semantic search\n- `agno` — agent loops, multi-step reasoning, tool use\n- `worker` — one-shot agent CLIs (Claude Code, Qwen, Codex)\n\nReturns a `workflow_id` immediately (C-NEW-5: fire-and-forget).\nPoll `mahavishnu_get_workflow_status(workflow_id=...)` for results.\n\n**Changed in 2.0.0** (the request contract is narrower; the\nworkflow itself is not):\n\n- `params` is an *allowlisted* bag. The caller's dict no longer\n  reaches the top level of the task an adapter reads — only the\n  keys the adapters use (`query`, `index_id`, `top_k`,\n  `file_types`, `exclude_patterns`, `id`, `focus`, `standards`,\n  `target`, `scope`) and the `prompt` do. `output_type`,\n  `system_prompt`, `tools` and `workflow_name` are dropped:\n  they select the agent's behaviour, and a caller must not\n  reach them.\n- `task_type` is capped at 100 characters.\n- A `target` must be repo-relative and free of `..` segments.\n  An absolute path reaches any file the host can read.\n- `task_type` must be one the adapter implements. `llamaindex`\n  implements `ingest`, `query` and `ingest_and_query`; asking\n  it for anything else is an error, not a task it runs quietly\n  some other way. `prefect` and `agno` have a default branch\n  and accept any task type.\n- `adapter=\"worker\"` now works, and spawns the agent CLIs\n  directly.\n- `timeout` is the whole-execution deadline. It is not\n  capped: a workflow that spans hours or days can say so. A\n  negative value is refused. `0` means *unbounded*, the same\n  as omitting the parameter — the deadline is only set when\n  the caller named a positive one.",
+          "description": "Trigger a durable workflow execution through a named adapter\n(prefect, llamaindex, agno, worker). Use for multi-step orchestrations\nthat span repos or need durable state across hours or days.\n\nWorkflows run as durable Prefect flows, Agno agent loops, or\nLlamaIndex RAG pipelines depending on `adapter`.\n\nFor ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —\nit's lighter weight and goes through the pool manager. Use\n`mahavishnu_trigger_workflow` when you need durable orchestration, scheduled\nexecution, or cross-adapter composition.\n\n**Adapter selection:**\n- `prefect` — durable flows with retries, scheduling, observability\n  (best for production workflows)\n- `llamaindex` — RAG pipelines, document ingestion, semantic search\n- `agno` — agent loops, multi-step reasoning, tool use\n- `worker` — one-shot agent CLIs (Claude Code, Pax)\n\nReturns a `workflow_id` immediately (C-NEW-5: fire-and-forget).\nPoll `mahavishnu_get_workflow_status(workflow_id=...)` for results.\n\n**Changed in 2.0.0** (the request contract is narrower; the\nworkflow itself is not):\n\n- `params` is an *allowlisted* bag. The caller's dict no longer\n  reaches the top level of the task an adapter reads — only the\n  keys the adapters use (`query`, `index_id`, `top_k`,\n  `file_types`, `exclude_patterns`, `id`, `focus`, `standards`,\n  `target`, `scope`) and the `prompt` do. `output_type`,\n  `system_prompt`, `tools` and `workflow_name` are dropped:\n  they select the agent's behaviour, and a caller must not\n  reach them.\n- `task_type` is capped at 100 characters.\n- A `target` must be repo-relative and free of `..` segments.\n  An absolute path reaches any file the host can read.\n- `task_type` must be one the adapter implements. `llamaindex`\n  implements `ingest`, `query` and `ingest_and_query`; asking\n  it for anything else is an error, not a task it runs quietly\n  some other way. `prefect` and `agno` have a default branch\n  and accept any task type.\n- `adapter=\"worker\"` now works, and spawns the agent CLIs\n  directly.\n- `timeout` is the whole-execution deadline. It is not\n  capped: a workflow that spans hours or days can say so. A\n  negative value is refused. `0` means *unbounded*, the same\n  as omitting the parameter — the deadline is only set when\n  the caller named a positive one.",
           "name": "mahavishnu_trigger_workflow",
           "signature": "adapter:\"string\"*|params:null|repos:null|tag:null|task_type:\"string\"*|timeout:null|user_id:null"
         },

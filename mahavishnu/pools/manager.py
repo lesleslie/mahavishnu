@@ -395,7 +395,7 @@ class PoolManager:
             # any caller that builds a PoolConfig from these defaults
             # lands on a substrate WorkerManager can actually execute
             # (WorkerManager.WORKER_SUPPORTED_TYPES == {"shepherd"}).
-            # Operators who want gateway-openclaw override this via
+            # Operators who want terminal-claude override this via
             # MAHAVISHNU__POOLS__WORKER_TYPE or pass worker_type= explicitly
             # to mahavishnu_pool_spawn.
             "worker_type": "shepherd",

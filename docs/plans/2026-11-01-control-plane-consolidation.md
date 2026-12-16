@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-16
 superseded_by:
 topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
@@ -22,9 +22,12 @@ requirements:
   - id: REQ-C02
     title: "One task-envelope shape reaches every adapter"
     description: "The MCP tool, the CLI sweep commands, and the router build the same envelope, so an adapter reads the same keys regardless of which entry point dispatched it."
-  - id: REQ-C14
-    title: "The openhands worker speaks the current OpenHands SDK API"
-    description: "The worker starts a conversation with the SDK's StartConversationRequest, reads the event socket at /sockets/events/{conversation_id}, discriminates events by 'kind', and treats finished | error | stuck as terminal."
+  # REQ-C14 ("The openhands worker speaks the current OpenHands SDK API")
+  # is no longer declared. Its only implementation,
+  # mahavishnu/workers/openhands.py, was retired with the openhands
+  # registry row on 2026-12-16
+  # (docs/decisions/2026-12-14-pax-only-worker-surfaces.md). The body
+  # below keeps the requirement's history.
 ---
 
 > **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan

@@ -117,8 +117,7 @@ def test_resolve_auto_spawn_defaults_includes_worker_type() -> None:
     key, the bootstrap would default to whatever ``PoolConfig``
     picks — which after the fix is shepherd, but the explicit
     surface here is the contract that lets the bootstrap override
-    the default via config (e.g. set ``gateway-openclaw`` for
-    environments with ``OPENCLAW_GATEWAY_URL``).
+    the default via config (e.g. set ``terminal-claude``).
     """
     from mahavishnu.pools.manager import PoolManager
 

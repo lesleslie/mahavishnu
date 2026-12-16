@@ -18,7 +18,7 @@ class TerminalSession:
 
     Example:
         >>> from mahavishnu.terminal import TerminalSession
-        >>> session = TerminalSession(session_id, "qwen", adapter)
+        >>> session = TerminalSession(session_id, "terminal-claude", adapter)
         >>> await session.send("what is 2+2?")
         >>> output = await session.read(lines=50)
         >>> print(output)

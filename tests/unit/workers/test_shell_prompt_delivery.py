@@ -171,15 +171,9 @@ class TestOneShotClicisAreNonInteractive:
             f"terminal-claude must run the prompt non-interactively: {command!r}"
         )
 
-    def test_terminal_codex_runs_the_prompt_non_interactively(self) -> None:
-        command = WORKER_REGISTRY["terminal-codex"].command
-        assert "codex exec " in command, (
-            f"terminal-codex must run the prompt non-interactively: {command!r}"
-        )
-
     @pytest.mark.parametrize(
         "worker_type",
-        ["terminal-claude", "terminal-qwen", "terminal-codex"],
+        ["terminal-claude"],
     )
     def test_the_worker_is_declared_one_shot(self, worker_type: str) -> None:
         assert WORKER_REGISTRY[worker_type].one_shot is True
