@@ -13,9 +13,12 @@ related:
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/decisions/2026-11-28-pax-and-bodai-memory.md
   - docs/decisions/2026-12-11-oneiric-pax-bridge.md
+  - docs/decisions/2026-12-14-pax-only-worker-surfaces.md
 ---
 
 # Pax is adopted as the main harness without the Phase C pilot
+
+> **Superseded in part (2026-12-14).** The closing clause of *Consequences* — "Pax replaces the operator's harness, not the fleet's worker surfaces" — is superseded by `docs/decisions/2026-12-14-pax-only-worker-surfaces.md`. The rest of this record stands.
 
 ## Context
 

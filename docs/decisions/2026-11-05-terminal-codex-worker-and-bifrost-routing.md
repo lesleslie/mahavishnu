@@ -1,14 +1,16 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-11-05
-last_reviewed: 2026-11-05
-superseded_by:
+last_reviewed: 2026-12-14
+superseded_by: docs/decisions/2026-12-14-pax-only-worker-surfaces.md
 topic: terminal-codex-worker
 ---
 
 # The terminal-codex worker stays, and codex joins the Bifrost gateway
+
+> **Superseded (2026-12-14)** by `docs/decisions/2026-12-14-pax-only-worker-surfaces.md`: the Codex worker does not stay, so its Bifrost route has no producer. Bifrost itself is retired by the same record (2026-12-15).
 
 ## Context
 
