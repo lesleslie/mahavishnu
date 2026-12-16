@@ -97,8 +97,9 @@ def test_the_allowlist_is_exactly_claude_pax_and_shepherd() -> None:
     """The pool-capable set is ``terminal-claude``, ``terminal-pax`` and
     ``shepherd``.
 
-    ``terminal-crow`` is registered but the worker factory does not build
-    it, so it is not pool-capable. A SHELL row in this machine's
+    ``terminal-crow`` is registered and the worker factory builds it, but
+    the pool layer routes the SHELL-runtime rows and ``shepherd``, so an
+    ACP agent is not pool-capable. A SHELL row in this machine's
     gitignored overlay would join the set, so the overlay is read the
     same way the registry reads it.
     """

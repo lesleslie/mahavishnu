@@ -1726,10 +1726,10 @@ class FastMCPServer:
             }
 
             # Surface routable workers when the caller asked for a
-            # capability snapshot. The pool router consults the same
-            # list, so emitting it here lets downstream tools opt in to
-            # worker-aware filtering without duplicating the capability
-            # evaluation.
+            # capability snapshot. These are the rows whose static
+            # prerequisites are met; the pool layer narrows that further
+            # to the pool-capable set, so a worker can be routable here
+            # and still not spawnable by a pool.
             if capability == "ready":
                 settings = MahavishnuSettings()
                 response["routable_workers"] = select_routable_workers(

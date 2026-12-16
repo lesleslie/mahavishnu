@@ -14,7 +14,8 @@ isolated-worker legacy surface is reduced to ``shepherd_backend`` only
 Available Worker Types (after the row review of 2026-12-15):
     AI Assistants: terminal-claude (until the merge-review pilot
         passes), terminal-pax (opt-in; landed with Task 17),
-        terminal-crow (ACP; the factory does not build it yet)
+        terminal-crow (ACP; the factory builds it — see
+        mahavishnu/workers/acp_backend.py)
     Isolated: shepherd (only)
     No other built-in row remains. The 39 rows retired by that review
     (see docs/decisions/2026-12-14-pax-only-worker-surfaces.md) are
@@ -49,6 +50,11 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from mahavishnu.workers.acp_backend import (
+        AcpAgentClient,
+        AcpAgentError,
+        AcpWorker,
+    )
     from mahavishnu.workers.base import BaseWorker, WorkerResult, WorkerStatus
     from mahavishnu.workers.cloud_worker import CloudWorker, CloudWorkerConfig
     from mahavishnu.workers.manager import WorkerManager
@@ -72,6 +78,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "WORKER_REGISTRY",
+    "AcpAgentClient",
+    "AcpAgentError",
+    "AcpWorker",
     "BaseWorker",
     "CloudWorker",
     "CloudWorkerConfig",
@@ -100,6 +109,24 @@ def _lazy_validate_command() -> Callable[..., Any]:
     from mahavishnu.workers._exec_guard import validate_command
 
     return validate_command
+
+
+def _lazy_acp_agent_client() -> type[AcpAgentClient]:
+    from mahavishnu.workers.acp_backend import AcpAgentClient
+
+    return AcpAgentClient
+
+
+def _lazy_acp_agent_error() -> type[AcpAgentError]:
+    from mahavishnu.workers.acp_backend import AcpAgentError
+
+    return AcpAgentError
+
+
+def _lazy_acp_worker() -> type[AcpWorker]:
+    from mahavishnu.workers.acp_backend import AcpWorker
+
+    return AcpWorker
 
 
 def _lazy_base_worker() -> type[BaseWorker]:
@@ -218,6 +245,9 @@ def _lazy_probe_host_capability() -> Callable[..., Any]:
 
 _LAZY_IMPORTERS: dict[str, Callable[[], Any]] = {
     "WORKER_REGISTRY": _lazy_worker_registry,
+    "AcpAgentClient": _lazy_acp_agent_client,
+    "AcpAgentError": _lazy_acp_agent_error,
+    "AcpWorker": _lazy_acp_worker,
     "BaseWorker": _lazy_base_worker,
     "CloudWorker": _lazy_cloud_worker,
     "CloudWorkerConfig": _lazy_cloud_worker_config,
@@ -256,6 +286,7 @@ _LAZY_MODULES: frozenset[str] = frozenset(
     {
         "_exec_guard",
         "_shell_task",
+        "acp_backend",
         "base",
         "capabilities",
         "cloud_worker",

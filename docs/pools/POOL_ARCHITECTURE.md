@@ -163,8 +163,8 @@ plus `shepherd`. Both the CLI
 (`mahavishnu pool spawn --worker-type`) and the MCP `pool_spawn` tool
 read that one set, so the two surfaces cannot drift apart and a new
 registry entry needs no matching allowlist edit. The registry's
-`terminal-crow` row is an ACP worker under repair and is not
-pool-capable until the worker factory builds it.
+`terminal-crow` row is an ACP worker the factory builds, but the pool
+layer routes the shell rows and `shepherd`, so it is not pool-capable.
 
 The retired backends — `apple-container`, `e2b-sandbox`,
 `container-executor` — are not in it: their modules were deleted by

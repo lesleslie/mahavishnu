@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-14
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 superseded_by:
 blocks_on: []
 topic: pax-only-worker-surfaces
@@ -40,7 +40,7 @@ The operator answered the open questions in a walkthrough. These refine the deci
 - **Bifrost:** retired. The caller check comes first, then `mahavishnu/bifrost`, Oneiric's `llm` Bifrost adapter and the settings block go.
 - **Host-integration consolidation:** every phase is held until the row review and the substrate evidence are in.
 - **Workflow-stage pilot:** redesigned around Pax; `pi-then-local` becomes an on-demand Pax stage, independent of Task 17.
-- **Crow:** the `terminal-crow` row is repaired now (executable check, factory entry); direct Python integration is planned for later.
+- **Crow:** the `terminal-crow` row is repaired now (executable check, factory entry); direct Python integration is planned for later. The repair landed on 2026-12-16 — see "The Crow repair of 2026-12-16" below.
 - **Pax herdr plugin:** enabled in the operator's config.
 - **Authorization:** nothing beyond this walkthrough counts as authorized.
 
@@ -52,7 +52,7 @@ The operator reviewed all 42 tracked rows group by group, on reachability and ac
 |---|---|
 | Retired | 39 |
 | Retired after the merge-review pilot, with its records re-tagged | `terminal-claude` |
-| Repair pending | `terminal-crow` |
+| Repaired on 2026-12-16 | `terminal-crow` |
 | Kept | `shepherd` |
 | Added by Task 17 on 2026-12-16 (opt-in) | `terminal-pax` |
 
@@ -67,6 +67,20 @@ Findings that drove the outcome:
 - Retiring `application-synxis-crs` removes the load-bearing example in `docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`; that record is amended alongside.
 
 A private row, `application-mdinject`, comes from the gitignored `settings/workers.local.yaml` and is not part of this review.
+
+## The Crow repair of 2026-12-16
+
+The row review left `terminal-crow` registered but unusable, and said so in two places: the row checked for an executable named `crow`, which does not exist (the installed executables are `crow-cli` and `crow-mcp`), and the worker factory built only `shepherd`, so the row could not be constructed. The two halves are repaired together, because either one alone leaves the row lying: fixing only the executable check would flip the row to `READY` in `mahavishnu workers list-types` while both spawn paths still refused it.
+
+- **The executable check** now names the binary the operator has: `requires_tool="crow-cli"` (`mahavishnu/workers/registry.py`). The availability probe, the capability report and the factory's "tool not on PATH" error all read that field, so they now report the truth instead of naming a tool that does not exist.
+- **The factory entry** is new: `mahavishnu/workers/acp_backend.py` holds `AcpWorker`, the client-side counterpart of `mahavishnu/acp/` (which is the server side). The worker launches `crow-cli acp --http --host <host> --port <port>` — Crow's ACP v1 agent over Streamable HTTP — unless the registry row names an `endpoint` to use instead, then opens a session and exchanges prompts with it. `WorkerManager._create_worker` dispatches `terminal-crow` to it explicitly (`ACP_WORKER_TYPES`).
+- **The row's shape is unchanged**: no shell command, `complete_on_valid_json`, `MCP_CREDENTIAL` auth, not one-shot. Crow stays out of the pool allowlist — the pool layer routes the SHELL-runtime rows and `shepherd`, and an ACP agent is neither. Embedding Crow's Python API directly is still deferred, as the 2026-12-15 walkthrough decided.
+- **The row is now `READY` in `mahavishnu workers list-types`, and that is true**: the binary is installed and the factory builds the row. It is still not pool-routable — `pool spawn`, the MCP `pool_spawn` tool and the envelope's worker allowlist all read the pool-capable set, which excludes an ACP agent. Only the worker factory builds it.
+- **The host-privilege gate now covers it.** `mahavishnu workers execute --type terminal-crow` runs an agent on the host with the operator's credentials and no approval gate, exactly like the shell agents, so `--allow-host-agent` is required for it as well.
+
+The wire contract is Crow's, and it is not the obvious one. The agent serves ACP at `<base>/acp`; `initialize` is the only POST that answers in the response body, and it returns `200` plus an `Acp-Connection-Id` header. Every other POST returns `202` with an empty body, and the reply arrives on a GET SSE stream — the connection-scoped one for `session/new`, the session-scoped one (connection id plus session id) for a session's prompt replies and notifications. A `session/prompt` POST must carry the `Acp-Session-Id` header, and `session/new` must carry an absolute `cwd`.
+
+`tests/unit/workers/test_acp_backend.py` pins that contract: the fake agent answers `initialize` in the body, answers everything else with `202`, and delivers the replies on the event stream, so a client that speaks the wrong shape fails the tests. One test drives the client against the *installed* `crow-cli acp --http` and is skipped when the binary is absent.
 
 ## What this supersedes
 
@@ -86,7 +100,7 @@ No default changes until a real Vishnu-pool read-only task records the executabl
 
 ## Consequences
 
-- Three harness rows remain in principle (Pax, Shepherd, Crow). Until the merge-review pilot passes the registry holds `terminal-claude` and `terminal-crow` (under repair) alongside `shepherd`; Task 17 landed on 2026-12-16 and added `terminal-pax` as an opt-in row.
+- Three harness rows remain in principle (Pax, Shepherd, Crow). Until the merge-review pilot passes the registry holds `terminal-claude` and `terminal-crow` (repaired on 2026-12-16) alongside `shepherd`; Task 17 landed on 2026-12-16 and added `terminal-pax` as an opt-in row.
 - Session capture and the merge trigger run from Claude Code hooks in akosha, crackerjack and session-buddy today. They need Pax-side triggers before the Claude hooks are removed; removing the hooks first stops auto-merge.
 - Source-read estimates across the Core 6 repositories: about 3,150 Python lines deleted and about 2,300 retargeted. The larger saving is duplicated host-integration code, which is a separate plan.
 - Some parts grow: Pax-side triggers for session capture and merge, a Pax installer for skills and agents, and a Pax-driven AI-fix loop for Crackerjack.

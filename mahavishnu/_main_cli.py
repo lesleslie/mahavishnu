@@ -90,6 +90,7 @@ from .workers.capabilities import (
     evaluate_worker_capabilities,
 )
 from .workers.registry import (
+    ACP_WORKER_TYPES,
     WORKER_REGISTRY,
     RuntimeKind,
     WorkerCategory,
@@ -1744,11 +1745,18 @@ TERMINAL_EXECUTION_CAPABILITY = "engine:terminal-execution"
 #: silently omitted ``terminal-deepagents`` and ``terminal-clai``, which are
 #: equally host-privileged. Any future AI assistant added to the registry is
 #: covered the moment it is registered.
+#:
+#: The ACP rows count too: an ACP agent runs on the host with the
+#: operator's credentials and no approval gate, whether it is driven
+#: through a shell command or through the Agent Client Protocol.
 HOST_PRIVILEGED_AGENT_TYPES: frozenset[str] = frozenset(
     worker_type
     for worker_type, worker_config in WORKER_REGISTRY.items()
     if worker_config.category is WorkerCategory.AI_ASSISTANT
-    and worker_config.runtime_kind is RuntimeKind.SHELL
+    and (
+        worker_config.runtime_kind is RuntimeKind.SHELL
+        or worker_type in ACP_WORKER_TYPES
+    )
 )
 
 

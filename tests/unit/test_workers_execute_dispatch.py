@@ -270,21 +270,27 @@ def test_gate_covers_every_shell_ai_assistant() -> None:
     omitted ``terminal-deepagents`` and ``terminal-clai`` -- equally
     host-privileged agents running in a shell with no approval gate.
     """
-    from mahavishnu.workers.registry import WORKER_REGISTRY, RuntimeKind, WorkerCategory
+    from mahavishnu.workers.registry import (
+        ACP_WORKER_TYPES,
+        WORKER_REGISTRY,
+        RuntimeKind,
+        WorkerCategory,
+    )
 
     expected = {
         worker_type
         for worker_type, cfg in WORKER_REGISTRY.items()
         if cfg.category is WorkerCategory.AI_ASSISTANT
-        and cfg.runtime_kind is RuntimeKind.SHELL
+        and (cfg.runtime_kind is RuntimeKind.SHELL or worker_type in ACP_WORKER_TYPES)
     }
 
     assert expected, "the registry must still declare shell AI assistants"
     assert expected == _main_cli.HOST_PRIVILEGED_AGENT_TYPES
-    # After the row review of 2026-12-15 terminal-claude was the only one
-    # (terminal-crow is an ACP worker with no shell command); Task 17 added
-    # terminal-pax on 2026-12-16.
-    host_privileged = {"terminal-claude", "terminal-pax"}
+    # After the row review of 2026-12-15 terminal-claude was the only one;
+    # Task 17 added terminal-pax on 2026-12-16, and the Crow repair of
+    # 2026-12-16 made terminal-crow buildable -- an ACP agent is just as
+    # host-privileged as a shell one.
+    host_privileged = {"terminal-claude", "terminal-pax", "terminal-crow"}
     assert host_privileged == _main_cli.HOST_PRIVILEGED_AGENT_TYPES
 
 

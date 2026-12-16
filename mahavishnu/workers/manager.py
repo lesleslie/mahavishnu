@@ -19,7 +19,13 @@ from .capabilities import (
     evaluate_worker_capabilities,
     invalidate_capability,
 )
-from .registry import RuntimeKind, WorkerConfig, get_worker_config, get_worker_entry
+from .registry import (
+    ACP_WORKER_TYPES,
+    RuntimeKind,
+    WorkerConfig,
+    get_worker_config,
+    get_worker_entry,
+)
 from .shell_backend import ShellWorker, resolve_permission_mode
 
 if TYPE_CHECKING:
@@ -383,7 +389,7 @@ class WorkerManager:
 
         Args:
             worker_type: Type of worker ("terminal-claude", "terminal-pax",
-                "shepherd")
+                "terminal-crow", "shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
             writable_root: Per-spawn override for the ShepherdBackendWorker's
@@ -396,7 +402,7 @@ class WorkerManager:
 
         Args:
             worker_type: Type of worker ("terminal-claude", "terminal-pax",
-                "shepherd")
+                "terminal-crow", "shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
 
@@ -468,7 +474,8 @@ class WorkerManager:
         """Factory method for worker creation.
 
         Dispatches by :class:`WorkerConfig.runtime_kind` (per
-        ``mahavishnu/workers/registry.py``):
+        ``mahavishnu/workers/registry.py``), with one row named
+        explicitly:
 
         - ``RuntimeKind.SHELL`` (terminal-claude, terminal-pax) → :class:`ShellWorker`
           — runs the registered
@@ -477,6 +484,10 @@ class WorkerManager:
           (OPENAI_BASE_URL / ANTHROPIC_BASE_URL based on the
           configured ``bifrost.routing`` flags) happens inside the
           terminal manager's ``launch_sessions``.
+        - ``terminal-crow`` → :class:`~mahavishnu.workers.acp_backend.AcpWorker`
+          — drives a Crow ACP agent over Streamable HTTP. The row has no
+          shell command, so it cannot be a SHELL worker; it is named
+          explicitly instead.
         - Anything else (isolated workers) →
           :func:`_create_isolated_worker_from_config` →
           :func:`_create_isolated_worker`, which only accepts
@@ -526,9 +537,10 @@ class WorkerManager:
         self._validate_required_tool(worker_type)
 
         # Dispatch by runtime_kind. SHELL workers go to ShellWorker;
-        # everything else falls through to the isolated-worker factory
-        # (which only accepts "shepherd" per the 2026-09-24 deprecation
-        # decision and raises a clear ValueError for everything else).
+        # ACP workers go to AcpWorker; everything else falls through to
+        # the isolated-worker factory (which only accepts "shepherd" per
+        # the 2026-09-24 deprecation decision and raises a clear
+        # ValueError for everything else).
         if config.runtime_kind == RuntimeKind.SHELL:
             return ShellWorker(
                 config=config,
@@ -538,6 +550,13 @@ class WorkerManager:
                 model=kwargs.get("model"),
                 cwd=kwargs.get("cwd"),
             )
+        if config.worker_type in ACP_WORKER_TYPES:
+            # Local import on purpose: the ACP backend pulls httpx2 and
+            # the ACP wire models, and this module is imported on every
+            # pool start.
+            from .acp_backend import AcpWorker
+
+            return AcpWorker(config=config)
         return self._create_isolated_worker_from_config(config, kwargs)
 
     def _create_isolated_worker_from_config(

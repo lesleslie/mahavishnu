@@ -85,7 +85,8 @@ Available `--selector` values: `capability_score`, `random`,
 Available `--worker-type` values: `terminal-claude`, `terminal-pax`,
 `shepherd` (the default) —
 the pool-capable set derived from the worker registry. The registry's
-`terminal-crow` row is an ACP worker under repair and is not pool-capable.
+`terminal-crow` row is an ACP worker the factory builds, but the pool
+layer routes the shell rows and `shepherd`, so it is not pool-capable.
 
 ## Model Evaluation
 
@@ -272,9 +273,9 @@ mahavishnu workers list-types --all --probe     # Force live probe
 
 `--type` choices: `terminal-claude`, `terminal-crow`, `terminal-pax`,
 `shepherd` — the rows in `mahavishnu/workers/registry.py`. The worker factory
-builds `terminal-claude` and `terminal-pax` (shell) and `shepherd` (isolated);
-`terminal-crow` is an ACP row under repair
-with no shell command and no backend yet.
+builds `terminal-claude` and `terminal-pax` (shell), `shepherd` (isolated) and
+`terminal-crow` (ACP, `mahavishnu/workers/acp_backend.py`); `terminal-crow` has
+no shell command, so it is driven over the Agent Client Protocol.
 
 ## Workflow & Sweep
 

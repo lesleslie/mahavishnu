@@ -307,7 +307,11 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
     "terminal-crow": WorkerConfig(
         name="crow-cli ACP",
         worker_type="terminal-crow",
-        command="",  # HTTP-ACP worker — no shell command
+        # HTTP-ACP worker — no shell command. The agent is a separate
+        # process speaking the Agent Client Protocol; the worker class
+        # (mahavishnu/workers/acp_backend.py) owns the launch, the
+        # session, and the prompt/response cycle.
+        command="",
         category=WorkerCategory.AI_ASSISTANT,
         description=(
             "crow-cli ACP agent — autonomous multi-step reasoning. "
@@ -316,7 +320,13 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         completion_markers=[],
         complete_on_valid_json=True,  # ACP protocol returns structured JSON responses
         default_timeout=300,
-        requires_tool="crow",
+        # The executable is ``crow-cli``; there is no binary called
+        # ``crow``. The row checked for one, so every availability probe
+        # reported the worker as unconfigured and the factory's "tool not
+        # on PATH" error named a tool the operator does not have.
+        # Repaired 2026-12-16 — see
+        # docs/decisions/2026-12-14-pax-only-worker-surfaces.md.
+        requires_tool="crow-cli",
         required_env=[],
         auth_kind=AuthKind.MCP_CREDENTIAL,
         runtime_kind=RuntimeKind.NONE,
@@ -382,6 +392,21 @@ def resolve_worker_type(
     return worker_type
 
 
+#: Worker types the ACP worker factory builds.
+#:
+#: ``terminal-crow`` is an HTTP-ACP worker: it carries no shell command
+#: because the agent is a separate process speaking the Agent Client
+#: Protocol. :class:`~mahavishnu.workers.acp_backend.AcpWorker` owns the
+#: launch, the session, and the prompt/response cycle.
+#:
+#: It is deliberately not in :func:`pool_capable_worker_types`: the pool
+#: layer routes the SHELL-runtime rows and ``shepherd``, and an ACP agent
+#: is neither. It is also host-privileged -- the agent runs with the
+#: operator's credentials and no approval gate -- so the CLI's
+#: ``--allow-host-agent`` gate covers it.
+ACP_WORKER_TYPES: frozenset[str] = frozenset({"terminal-crow"})
+
+
 def pool_capable_worker_types() -> frozenset[str]:
     """Worker types that can back a Mahavishnu pool.
 
@@ -399,8 +424,10 @@ def pool_capable_worker_types() -> frozenset[str]:
     - ``shepherd`` is the surviving isolated worker
       (``workers/shepherd_backend.py``) per the 2026-09-24 decision.
 
-    ``terminal-crow`` is an ACP worker with no shell command; it is not
-    pool-capable until the worker factory builds it.
+    ``terminal-crow`` is an ACP worker with no shell command. The worker
+    factory builds it (``mahavishnu/workers/acp_backend.py``), but the
+    pool layer routes the SHELL-runtime rows and ``shepherd``, so Crow
+    stays outside the pool allowlist.
 
     """
     # Implements: REQ-WORKERTYPE-002
@@ -485,6 +512,7 @@ def validate_worker_dependencies() -> dict[str, bool]:
 
 
 __all__ = [
+    "ACP_WORKER_TYPES",
     "WORKER_REGISTRY",
     "AuthKind",
     "RuntimeKind",

@@ -1335,9 +1335,9 @@ def register_pool_tools(
             }
 
         # Validate worker_type against the same derived set the CLI uses.
-        # The registry carries an entry the worker factory cannot construct
-        # (terminal-crow), so WORKER_REGISTRY itself is NOT the allowlist --
-        # what the worker factory can construct is.
+        # The registry carries rows the pool layer does not route (the
+        # ACP row), so WORKER_REGISTRY itself is NOT the allowlist --
+        # what the pool layer can route is.
         from mahavishnu.workers.registry import pool_capable_worker_types
 
         valid_worker_types = pool_capable_worker_types()  # req: REQ-WORKERTYPE-001

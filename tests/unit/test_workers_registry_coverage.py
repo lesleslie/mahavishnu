@@ -639,7 +639,7 @@ class TestValidateWorkerDependencies:
             result = validate_worker_dependencies()
         # claude is required by terminal-claude
         assert result["terminal-claude"] is True
-        # crow is required by terminal-crow
+        # crow-cli is required by terminal-crow
         assert result["terminal-crow"] is False
         # shepherd has no requires_tool
         assert result["shepherd"] is True

@@ -414,7 +414,7 @@ the registry holds four worker types:
 
 - **`terminal-claude`** - Claude Code CLI, run one-shot as a shell worker by `ShellWorker` (`mahavishnu/workers/shell_backend.py`). The default worker type, and the merge-review worker until the Pax-beside-Claude pilot ends.
 - **`terminal-pax`** - Pax one-shot CLI with an explicitly selected model, run as a shell worker by `ShellWorker`. Opt-in: it needs the `pydantic-ai-pax` tool and the `MAHAVISHNU_PAX_MODEL`, `MAHAVISHNU_PAX_EXECUTABLE` and `MAHAVISHNU_PAX_DATABASE` variables. Landed with Task 17 on 2026-12-16.
-- **`terminal-crow`** - crow-cli ACP agent. An HTTP-ACP worker with no shell command; the row is under repair and is not pool-capable until the worker factory builds it.
+- **`terminal-crow`** - crow-cli ACP agent. An HTTP-ACP worker with no shell command: the worker class (`mahavishnu/workers/acp_backend.py`) launches `crow-cli acp --http`, opens a session and exchanges prompts with it. Repaired on 2026-12-16, and still not pool-capable -- the pool layer routes the shell rows and `shepherd`.
 - **`shepherd`** - the isolated worker (`mahavishnu/workers/shepherd_backend.py`, OS-level syscall-jail, fail-closed), and the default worker substrate for pools.
 
 The 39 rows retired by that review — the other `terminal-*` CLIs, shells and REPLs, the container and gateway rows, and the `application-*` catalogue entries — are no longer in the registry; see `docs/decisions/2026-12-14-pax-only-worker-surfaces.md`. The `application-*` rows only named MCP servers, which are host-configured and unaffected.

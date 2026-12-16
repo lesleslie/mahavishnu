@@ -150,6 +150,7 @@ Additional supported overrides include:
 - `MAHAVISHNU_OPERATOR_CREDENTIAL` — The credential the operator's own MCP client presents. Minimum 32 characters. It is bound to a declared principal by that principal's `credential_env_var`, so the operator's client is authorised as a named principal rather than as whatever `user_id` it happens to send. The client's MCP entry carries `Authorization: Bearer ${MAHAVISHNU_OPERATOR_CREDENTIAL}` — Claude Code expands `${VAR}` in a remote server's headers. Keep it out of the repository, and keep it out of any tracked `.mcp.json`: the repository is public.
 - `MAHAVISHNU_IDENTITY__MODE` — Which identity the MCP auth gate authorises. `claimed` (the default) authorises the `user_id` the caller sent — a claim, not an authentication. `verified` authorises only the principal a bound credential names, and denies a request that presents no recognised credential with `AUTH_IDENTITY_UNVERIFIED`. See `identity.*` below.
 - `MAHAVISHNU_PRINCIPALS_FILE` — Where the declared RBAC principals live. Defaults to `~/.mahavishnu/principals.yaml` (machine-local, owner-only). Point it at a file directly — not a symlink — if you want the store somewhere else; the write path refuses to go through a symlink.
+- `MAHAVISHNU_ACP_BEARER_TOKEN` — Bearer token for the Crow ACP agent the `terminal-crow` worker drives (`mahavishnu/workers/acp_backend.py`). The agent is left unauthenticated when the variable is unset; set it when the agent runs behind a bearer gate. Keep it out of the repository.
 
 ## Top-Level Scalar Settings
 

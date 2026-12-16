@@ -7,7 +7,7 @@ import os
 import time
 from typing import TYPE_CHECKING, Any
 
-from ..registry import WORKER_REGISTRY, get_worker_config
+from ..registry import ACP_WORKER_TYPES, WORKER_REGISTRY, get_worker_config
 from ._cache import invalidate as cache_invalidate
 from ._cache import put as cache_put
 from ._observability import (
@@ -31,8 +31,14 @@ def _run_live(report, config, settings):
         return report
     # Dispatch is per-branch so each call site matches its probe's typed
     # signature (avoids tuple-spreading unions that confuse ty).
-    if config.requires_tool:
+    if config.requires_tool and config.worker_type not in ACP_WORKER_TYPES:
         check = asyncio.run(_probe_openclaw_cli(config.requires_tool))
+    elif config.requires_tool:
+        # An ACP row's binary is an agent server, not a versioned CLI:
+        # the probe's "<binary> --version" does not apply to it, and
+        # crow-cli's import tree takes longer than the probe's cap --
+        # a timeout there would read as a broken binary.
+        return report
     else:
         return report
     start = time.perf_counter()

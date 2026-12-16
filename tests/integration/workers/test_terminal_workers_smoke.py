@@ -1,19 +1,40 @@
-"""Smoke-test all terminal-* worker types registered in settings/mahavishnu.yaml.
+"""Smoke-test the pool-capable worker rows end to end.
 
 Per task 2.9 of the capability refactor plan, this confirms the
-tmux_adapter Stage 1 fix works for every entry in
-settings.worker_registry.entries, not just terminal-claude.
+tmux_adapter Stage 1 fix works for every worker row that can back a
+pool, not just terminal-claude.
 
-Workers whose `requires_tool` isn't on PATH (shutil.which returns None) or
-whose `required_env` are unset are skipped — the test asserts what we can,
-not what we cannot, given the local environment.
+After the row review of 2026-12-15 the registry carries four rows, of
+which three are pool-capable: ``terminal-claude``, ``terminal-pax`` and
+``shepherd`` (``mahavishnu.workers.registry.pool_capable_worker_types``
+is the authority).
+
+The two AI rows are one-shot workers. A one-shot pool launches a
+session per *task* rather than at spawn time, because the prompt rides
+the launch command -- so the smoke test has to submit a task with a
+prompt before a pane exists at all. That is the shape this test
+exercises, and it is why the earlier version of this file skipped
+every row and asserted nothing.
+
+``shepherd`` is an isolated worker: it has no terminal pane and no
+completion marker, and its confined execution does not run under pytest
+(see ``tests/integration/test_shepherd_backend.py``). It is covered
+here as far as the pool path goes -- the pool comes up with a live
+worker -- and skipped with a reason when the ``shepherd-ai`` package or
+a writable root is missing.
+
+The two AI rows are exercised through a mock terminal adapter, so no CLI
+runs and no model is called. The completion marker the assertion looks
+for is the one the mock adapter emits for the row's command template:
+what this proves is that the pool path launches the row and that the
+marker's detection works, not that a real CLI would print it.
 """
 
 from __future__ import annotations
 
-import asyncio
-import os
+import importlib.util
 import shutil
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
 
@@ -22,6 +43,26 @@ from mahavishnu.mcp.protocols.message_bus import MessageBus
 from mahavishnu.pools import PoolConfig
 from mahavishnu.pools.manager import PoolManager
 from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.workers.pax_launch import PAX_DATABASE_ENV, PAX_WORKER_TYPE
+from mahavishnu.workers.registry import (
+    RuntimeKind,
+    get_worker_config,
+    pool_capable_worker_types,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+#: The pool-capable rows that are one-shot shell workers. Derived from
+#: the registry rather than listed, so a new one-shot row joins the
+#: coverage instead of silently escaping it.
+_ONE_SHOT_ROWS = tuple(
+    worker_type
+    for worker_type in sorted(pool_capable_worker_types())
+    if (config := get_worker_config(worker_type)) is not None
+    and config.one_shot
+    and config.runtime_kind is RuntimeKind.SHELL
+)
 
 
 class _PoolableMockTerminalAdapter(MockTerminalAdapter):
@@ -30,15 +71,18 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
     - ``launch_sessions(command, count)`` — plural form that workers call;
       upstream MockTerminalAdapter only implements ``launch_session``.
     - Auto-injected REPL prompt markers so the smoke test's marker-in-output
-      assertion can succeed for every terminal-* worker type. Without this,
+      assertion can succeed for every one-shot worker type. Without this,
       the mock's generic "[Mock: ...]" output would never contain the
       worker-specific completion markers ($ / >>> / In [ / etc.).
     """
 
     # command substring → list of completion markers the mock should emit.
-    # Mirrors settings/mahavishnu.yaml:worker_registry.entries[*].completion_markers.
-    _PROMPT_MARKERS: dict[str, tuple[str, ...]] = {
+    # Mirrors the registry's own command templates: the Claude row names
+    # the ``claude`` binary, the Pax row names its executable through the
+    # ``MAHAVISHNU_PAX_EXECUTABLE`` environment variable.
+    _PROMPT_MARKERS: ClassVar[dict[str, tuple[str, ...]]] = {
         "claude": ("__MAHAVISHNU_DONE__",),
+        "MAHAVISHNU_PAX_EXECUTABLE": ("__MAHAVISHNU_DONE__",),
     }
 
     async def launch_sessions(
@@ -60,7 +104,7 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
         session_id = await super().launch_session(command, columns, rows, **kwargs)
         # Inject completion markers into the session's initial output buffer
         # so the smoke test's `marker in captured` assertion succeeds for
-        # every registered terminal-* worker. The parent class already
+        # every registered one-shot worker. The parent class already
         # emitted a "$ {command}" line; append one marker per match.
         markers: tuple[str, ...] = ()
         for needle, mks in self._PROMPT_MARKERS.items():
@@ -74,89 +118,138 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
         return session_id
 
 
-@pytest.mark.integration
-@pytest.mark.mcp
-@pytest.mark.asyncio
-async def test_each_terminal_worker_spawns_functional_pane() -> None:
-    """Every terminal-* worker type with available tools spawns a pane."""
-    # req: REQ-GREENBASE-001 — the bare pydantic constructor does NOT read
-    # settings/mahavishnu.yaml; get_settings() is the factory that does.
-    settings = get_settings()
-    # Wire up mock terminal adapter + in-memory message bus so the pool's
-    # `terminal_manager is not available` guard (mahavishnu_pool.py:125) passes
-    # without spinning up a real tmux/crow backend.
-    terminal = _PoolableMockTerminalAdapter()
-    pool_mgr = PoolManager(
-        terminal_manager=terminal,
+@pytest.fixture
+def pool_manager() -> PoolManager:
+    """Return a pool manager wired to the mock terminal adapter."""
+    return PoolManager(
+        terminal_manager=_PoolableMockTerminalAdapter(),
         message_bus=MessageBus(),
     )
 
-    # PoolManager doesn't expose `terminal_capture` directly; shim it here so
-    # the loop body can read pane output through the pool's adapter.
-    async def _terminal_capture(*, pool_id: str, lines: int) -> str:
-        if not terminal._sessions:
-            return ""
-        session_id = next(iter(terminal._sessions))
-        return await terminal.capture_output(session_id, lines)
 
-    pool_mgr.terminal_capture = _terminal_capture
+def _pax_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the Pax worker at an existing database file.
 
-    spawned: list[str] = []
+    The Pax row refuses to inherit an ambient profile, so it requires an
+    absolute path to a real file. The smoke test never runs Pax; it only
+    needs the worker's own readiness checks to pass.
+
+    Args:
+        tmp_path: Pytest-provided temporary directory.
+        monkeypatch: Pytest's environment patcher.
+    """
+    database = tmp_path / "pax-smoke.db"
+    database.write_text("", encoding="utf-8")
+    monkeypatch.setenv(PAX_DATABASE_ENV, str(database))
+
+
+@pytest.mark.integration
+@pytest.mark.mcp
+@pytest.mark.asyncio
+async def test_one_shot_rows_run_a_task_and_print_their_marker(
+    pool_manager: PoolManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every one-shot pool-capable row runs a task and prints its marker."""
+    _pax_database(tmp_path, monkeypatch)
+    covered: list[str] = []
     skipped: list[tuple[str, str]] = []
 
-    for entry in settings.worker_registry.entries:
-        if not entry.worker_type.startswith("terminal-"):
-            continue
-        if entry.requires_tool and not shutil.which(entry.requires_tool):
-            skipped.append(
-                (entry.worker_type, f"tool {entry.requires_tool!r} not on PATH")
-            )
-            continue
-        # one_shot workers substitute "$1" in their command template and the
-        # spawn path validates that a prompt was supplied. The smoke test
-        # never supplies one (it only verifies spawn + capture), so skip.
-        if getattr(entry, "one_shot", False):
-            skipped.append(
-                (entry.worker_type, "one_shot worker requires prompt argument")
-            )
-            continue
-        missing_env = [v for v in entry.required_env if not os.environ.get(v)]
-        if missing_env:
-            skipped.append((entry.worker_type, f"env unset: {missing_env}"))
+    for worker_type in _ONE_SHOT_ROWS:
+        config = get_worker_config(worker_type)
+        assert config is not None, f"{worker_type} is not in the worker registry"
+        if config.requires_tool and not shutil.which(config.requires_tool):
+            skipped.append((worker_type, f"tool {config.requires_tool!r} not on PATH"))
             continue
 
-        # Real PoolManager surface (per pools/manager.py:286-360):
-        config = PoolConfig(
-            name=f"smoke-{entry.worker_type}",
+        pool_config = PoolConfig(
+            name=f"smoke-{worker_type}",
             pool_type="mahavishnu",
-            worker_type=entry.worker_type,
+            worker_type=worker_type,
             min_workers=1,
             max_workers=1,
         )
-        pool_id = await pool_mgr.spawn_pool("mahavishnu", config)
-        # Capture pane content via the TerminalManager the pool owns.
-        deadline = 5.0
-        interval = 0.25
-        captured = ""
-        while deadline > 0:
-            captured = await pool_mgr.terminal_capture(pool_id=pool_id, lines=20)
-            if any(m in captured for m in entry.completion_markers):
-                break
-            await asyncio.sleep(interval)
-            deadline -= interval
-        for marker in entry.completion_markers:
-            assert marker in captured, (
-                f"{entry.worker_type} pane never printed marker {marker!r}; "
-                f"got: {captured!r}"
-            )
-        spawned.append(entry.worker_type)
-        await pool_mgr.close_pool(pool_id)
+        pool_id = await pool_manager.spawn_pool("mahavishnu", pool_config)
+        try:
+            task: dict[str, Any] = {
+                "prompt": "smoke test prompt",
+                "timeout": 30,
+            }
+            if worker_type == PAX_WORKER_TYPE:
+                # The Pax row refuses to inherit a saved model; it needs
+                # an explicit one or a usable route.
+                task["model"] = "minimax:smoke-test"
+            result = await pool_manager.execute_on_pool(pool_id, task)
+        finally:
+            await pool_manager.close_pool(pool_id)
 
-    if skipped:
+        assert result["status"] == "completed", (
+            f"{worker_type} task did not complete: {result!r}"
+        )
+        for marker in config.completion_markers:
+            assert marker in (result.get("output") or ""), (
+                f"{worker_type} pane never printed marker {marker!r}; "
+                f"got: {result.get('output')!r}"
+            )
+        covered.append(worker_type)
+
+    if not covered:
         pytest.skip(
-            f"spawned {len(spawned)} workers; skipped {len(skipped)} "
+            f"no one-shot pool-capable row could be exercised "
             f"(missing tool/env): {skipped}"
         )
-    assert spawned, (
-        "no terminal-* workers registered — settings/mahavishnu.yaml broken?"
+    assert set(covered) <= set(_ONE_SHOT_ROWS)
+
+
+@pytest.mark.integration
+@pytest.mark.mcp
+@pytest.mark.asyncio
+async def test_shepherd_pool_comes_up_with_a_live_worker(
+    pool_manager: PoolManager,
+    tmp_path: Path,
+) -> None:
+    """The isolated row builds a pool with a live worker.
+
+    Shepherd has no terminal pane and no completion marker -- it is an
+    isolated worker, not a shell worker -- so what the pool path has to
+    prove here is that the row is buildable and the pool comes up with a
+    worker in it. The confined execution that runs a task is covered by
+    ``tests/integration/test_shepherd_backend.py``, which cannot run
+    under pytest either.
+    """
+    if "shepherd" not in pool_capable_worker_types():
+        pytest.skip("shepherd is not pool-capable")
+    if importlib.util.find_spec("shepherd") is None:
+        pytest.skip("the shepherd-ai package is not installed")
+
+    writable_root = tmp_path / "shepherd-workspace"
+    writable_root.mkdir(parents=True, exist_ok=True)
+    pool_config = PoolConfig(
+        name="smoke-shepherd",
+        pool_type="mahavishnu",
+        worker_type="shepherd",
+        min_workers=1,
+        max_workers=1,
+        writable_root=str(writable_root),
     )
+    pool_id = await pool_manager.spawn_pool("mahavishnu", pool_config)
+    try:
+        pools = {pool["pool_id"]: pool for pool in await pool_manager.list_pools()}
+    finally:
+        await pool_manager.close_pool(pool_id)
+
+    status = pools[pool_id]
+    assert status["status"] in {"running", "idle"}, f"shepherd pool: {status!r}"
+    assert status.get("workers", 0) >= 1, f"shepherd pool: {status!r}"
+
+
+def test_pool_capable_rows_are_the_ones_the_registry_declares() -> None:
+    """The pool allowlist and the registry agree on the surviving rows."""
+    settings = get_settings()
+    declared = {entry.worker_type for entry in settings.worker_registry.entries}
+    capable = pool_capable_worker_types()
+    # Every pool-capable row is either declared in settings or inherited
+    # from the in-code registry (shepherd is the latter).
+    assert capable <= declared | {"shepherd"}
+    assert "terminal-crow" not in capable
