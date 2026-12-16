@@ -21,6 +21,12 @@ from typing import TYPE_CHECKING, Any
 
 from ..workers import validate_command
 from ..workers.manager import WorkerManager
+from ..workers.pax_launch import (
+    PAX_WORKER_TYPE,
+    PaxModelResolver,
+    resolve_catalogue_pax_model,
+    resolve_pax_model,
+)
 from ..workers.registry import RuntimeKind, get_worker_config
 from .base import BasePool, PoolConfig, PoolMetrics, PoolStatus
 
@@ -144,6 +150,8 @@ class MahavishnuPool(BasePool):
         terminal_manager: TerminalManager,
         session_buddy_client: Any = None,
         settings: Any = None,
+        *,
+        pax_model_resolver: PaxModelResolver | None = None,
     ):
         """Initialize MahavishnuPool.
 
@@ -168,6 +176,7 @@ class MahavishnuPool(BasePool):
         if settings is None:
             settings = _resolve_settings()
         self.settings = settings
+        self._pax_model_resolver = pax_model_resolver
         # A one-shot CLI harness takes its prompt with the launch command
         # and the CLI exits when it is done, so the pool launches one
         # session per task instead of holding a pool of idle sessions.
@@ -523,11 +532,16 @@ class MahavishnuPool(BasePool):
         # kwargs rather than through execute(). Without a cwd the call
         # shape is unchanged, so the default session start is untouched.
         cwd = task.get("cwd")
-        if cwd:
+        runtime_kwargs = {"cwd": str(cwd)} if cwd else {}
+        if self.config.worker_type == PAX_WORKER_TYPE:
+            runtime_kwargs["model"] = resolve_pax_model(
+                prompt, task.get("model"), self._pax_model_resolver
+            )
+        if runtime_kwargs:
             worker_ids = await self.worker_manager.submit_workers(
                 self.config.worker_type,
                 [prompt],
-                runtime_kwargs={"cwd": str(cwd)},
+                runtime_kwargs=runtime_kwargs,
             )
         else:
             worker_ids = await self.worker_manager.submit_workers(
@@ -559,6 +573,7 @@ class MahavishnuPool(BasePool):
             "status": result.status.value,
             "output": result.output,
             "error": result.error,
+            "exit_code": result.exit_code,
             "duration": duration,
         }
 
@@ -772,6 +787,7 @@ def _build_mahavishnu_pool(
         config=config,
         terminal_manager=terminal_manager,
         session_buddy_client=session_buddy_client,
+        pax_model_resolver=resolve_catalogue_pax_model,
     )
 
 

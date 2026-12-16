@@ -21,6 +21,7 @@ the prompt nor the limit.
 from __future__ import annotations
 
 import pathlib
+
 import pytest
 
 from mahavishnu.workers.registry import (
@@ -206,12 +207,56 @@ class TestAFailedCliIsNotASuccess:
     """
 
     def test_the_exit_code_is_parsed_from_the_marker(self) -> None:
-        from mahavishnu.workers.shell_backend import _parse_exit_code
+        from mahavishnu.workers.shell_backend import (
+            _completion_pattern,
+            _parse_exit_code,
+        )
 
-        assert _parse_exit_code("... __MAHAVISHNU_DONE__ rc=0\n") == 0
-        assert _parse_exit_code("... __MAHAVISHNU_DONE__ rc=1\n") == 1
+        completion = _completion_pattern(["__MAHAVISHNU_DONE__"])
+        for status in (0, 1):
+            record = completion.search(
+                f"output rc=8\n__MAHAVISHNU_DONE__ rc={status}\n"
+            )
+            assert record is not None
+            assert _parse_exit_code(record) == status
+        assert completion.search('source: "__MAHAVISHNU_DONE__ rc=0"\n') is None
         # A marker written before the status was added carries none.
-        assert _parse_exit_code("... __MAHAVISHNU_DONE__\n") is None
+        record = completion.search("__MAHAVISHNU_DONE__\n")
+        assert record is not None
+        assert _parse_exit_code(record) is None
+
+    async def test_reading_source_with_the_marker_does_not_end_the_run(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core.status import WorkerStatus
+        from mahavishnu.workers import shell_backend
+
+        monkeypatch.setattr(shell_backend, "_POLL_INTERVAL_SECONDS", 0)
+        manager = _RecordingManager()
+        worker = ShellWorker(
+            config=WORKER_REGISTRY["terminal-claude"], terminal_manager=manager
+        )
+        await worker.start(prompt="Review the shell wrapper")
+        quoted_source = '{"type":"user","content":"Shell prints __MAHAVISHNU_DONE__"}\n'
+        final = '{"type":"result","result":"review complete"}\n'
+        snapshots = iter(
+            (quoted_source, quoted_source, quoted_source + final + manager.pane)
+        )
+
+        async def capture(_session_id: str, lines: int | None = None) -> str:
+            return (
+                quoted_source + final + manager.pane
+                if lines is None
+                else next(snapshots)
+            )
+
+        monkeypatch.setattr(manager, "capture_output", capture)
+        result = await worker.execute({"prompt": "Review the shell wrapper"})
+        assert result.status is WorkerStatus.COMPLETED
+        assert result.exit_code == 0
+        assert result.output == (quoted_source + final).strip()
+        # The real completion record had to be observed in a polling capture.
+        assert next(snapshots, None) is None
 
     async def test_a_non_zero_exit_is_reported_as_a_failure(self) -> None:
         from mahavishnu.core.status import WorkerStatus

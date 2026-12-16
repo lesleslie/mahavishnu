@@ -59,6 +59,15 @@ from mahavishnu.settle.state_machine import (
     legal_next,
     transition,
 )
+from mahavishnu.workers.pax_launch import (
+    PAX_POLICY_PLUGIN,
+    PAX_WORKER_TYPE,
+    PaxModelResolver,
+    require_pax_database,
+    require_pax_executable,
+    resolve_catalogue_pax_model,
+    resolve_pax_model,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +75,7 @@ logger = logging.getLogger(__name__)
 # patchable by tests. Reading from a module global keeps the FastMCP tool
 # functions free of bound state, which simplifies test isolation.
 _durable_manager: DurableWorkerManager | None = None
+_pax_model_resolver: PaxModelResolver | None = None
 
 # Optional MCP backend for settle persistence. May be ``None`` in tests or
 # in deployments without MCP configured — in which case the persistence
@@ -242,7 +252,25 @@ async def mahavishnu_launch_worker(
             "pty": pty,
         }
 
-    effective_command = command or ["claude"]
+    if worker_type == PAX_WORKER_TYPE:
+        if command is not None:
+            raise ValidationError("terminal-pax does not accept a command override")
+        model = resolve_pax_model(prompt, model, _pax_model_resolver)
+        effective_command = [
+            require_pax_executable(),
+            "--database",
+            require_pax_database(),
+            "--minimal",
+            "-x",
+            PAX_POLICY_PLUGIN,
+        ]
+        if model.startswith("minimax:"):
+            effective_command.extend(("-x", "minimax"))
+        effective_command.extend(("-m", model, f"-p={prompt}"))
+        if backend == "claude_tui":
+            backend = PAX_WORKER_TYPE
+    else:
+        effective_command = command or ["claude"]
     window_name = (
         metadata.get("window_name", "main") if isinstance(metadata, dict) else "main"
     )
@@ -476,6 +504,8 @@ def register_worker_contract_tools(
     durable_manager: DurableWorkerManager | None,
     settle_mcp: Any = None,
     websocket_server: Any = None,
+    *,
+    pax_model_resolver: PaxModelResolver | None = resolve_catalogue_pax_model,
 ) -> None:
     """Register the worker-contract tool group on a FastMCP ``app``.
 
@@ -497,9 +527,11 @@ def register_worker_contract_tools(
     ``None``, broadcasts are silently dropped.
     """
     global _durable_manager
+    global _pax_model_resolver
     global _settle_mcp
     global _websocket_server
     _durable_manager = durable_manager
+    _pax_model_resolver = pax_model_resolver
     _settle_mcp = settle_mcp
     _websocket_server = websocket_server
 

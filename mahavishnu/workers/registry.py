@@ -309,6 +309,25 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         endpoint=None,
         permission_mode="acceptEdits",
     ),
+    "terminal-pax": WorkerConfig(
+        name="Pax",
+        worker_type="terminal-pax",
+        command=(
+            'set --; case "$MAHAVISHNU_PAX_MODEL" in minimax:*) set -- -x minimax;; esac; '
+            '"$MAHAVISHNU_PAX_EXECUTABLE" --database "$MAHAVISHNU_PAX_DATABASE" '
+            '--minimal -x mahavishnu_worker_policy "$@" -m "$MAHAVISHNU_PAX_MODEL" '
+            '"-p=$MAHAVISHNU_PROMPT" 2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; '
+            'printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _'
+        ),
+        category=WorkerCategory.AI_ASSISTANT,
+        description="Pax one-shot CLI with an explicitly selected model",
+        completion_markers=["__MAHAVISHNU_DONE__"],
+        stream_format="text",
+        requires_tool="pydantic-ai-pax",
+        auth_kind=AuthKind.CLI_SUBSCRIPTION,
+        runtime_kind=RuntimeKind.SHELL,
+        one_shot=True,
+    ),
     "terminal-codex": WorkerConfig(
         name="Codex CLI",
         worker_type="terminal-codex",

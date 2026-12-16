@@ -58,7 +58,7 @@ dependencies = [
     # ``PostToolUse`` hooks were paying: 3.05 s and 3.49 s each, 6.5 s of
     # import time on the tool-call critical path per MCP tool call. A lower
     # floor reinstates that cost on every hook invocation.
-    "oneiric>=0.39.0",
+    "oneiric>=0.41.0",
     # Shared infrastructure (mcp-common)
     # 0.18.0+ required for `apply_tool_profile()` (ToolProfile dispatch helper).
     # 0.27.0+ required for the session-scoped Principal propagation fix

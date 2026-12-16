@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -10,6 +13,9 @@ from mahavishnu.core.status import PoolStatus, WorkerStatus
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
 from mahavishnu.workers.base import WorkerResult
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -432,6 +438,88 @@ async def test_one_shot_pool_launches_the_session_in_the_requested_cwd(
         ["do the thing"],
         runtime_kwargs={"cwd": "/tmp/worktree"},
     )
+
+
+@pytest.mark.parametrize(
+    ("explicit_model", "exit_code"), [(None, 0), ("test:explicit", 7)]
+)
+async def test_pax_pool_delivers_model_prompt_cwd_and_exit_code(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    explicit_model: str | None,
+    exit_code: int,
+) -> None:
+    executable = tmp_path / "pydantic-ai-pax"
+    executable.write_text(f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$@"\nexit {exit_code}\n')
+    executable.chmod(0o700)
+    cwd = tmp_path / "test worktree"
+    cwd.mkdir()
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.defpath}")
+    database = tmp_path / "worker profile.db"
+    database.touch()
+    monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(database))
+    terminal = MagicMock()
+    terminal.close_session = AsyncMock()
+    terminal.capture_output = AsyncMock()
+    prompt = "--a literal prompt with spaces and quotes '\n\n"
+    model = explicit_model or "minimax:resolved"
+    resolver = MagicMock(return_value="minimax:resolved")
+
+    async def launch(command, *, count, worker_type, env_overrides):
+        assert count == 1
+        assert worker_type == "terminal-pax"
+        process = await asyncio.create_subprocess_exec(
+            "/bin/sh",
+            "-c",
+            command,
+            env={**os.environ, **env_overrides},
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await asyncio.wait_for(process.communicate(), 5)
+        provider_args = "-x\nminimax\n" if model.startswith("minimax:") else ""
+        assert stdout.decode() == (
+            f"{cwd.resolve()}\n--database\n{database}\n--minimal\n"
+            f"-x\nmahavishnu_worker_policy\n{provider_args}"
+            f"-m\n{model}\n-p={prompt}\n\n__MAHAVISHNU_DONE__ rc={exit_code}\n"
+        )
+        terminal.capture_output.return_value = stdout.decode()
+        return ["pax-test"]
+
+    terminal.launch_sessions = AsyncMock(side_effect=launch)
+    config = PoolConfig(
+        name="pax-test",
+        pool_type="mahavishnu",
+        worker_type="terminal-pax",
+        writable_root=str(tmp_path),
+    )
+    pool = MahavishnuPool(config, terminal, pax_model_resolver=resolver)
+    result = await pool.execute_task(
+        {"prompt": prompt, "model": explicit_model, "cwd": cwd}
+    )
+    assert result["exit_code"] == exit_code
+    assert result["status"] == ("failed" if exit_code else "completed")
+    terminal.close_session.assert_awaited_once_with("pax-test")
+    if explicit_model is None:
+        resolver.assert_called_once_with(prompt)
+    else:
+        resolver.assert_not_called()
+
+
+async def test_pax_pool_rejects_unusable_route_before_launch(tmp_path: Path) -> None:
+    from mahavishnu.core.errors import ValidationError
+
+    terminal = MagicMock()
+    config = PoolConfig(
+        name="pax-test",
+        pool_type="mahavishnu",
+        worker_type="terminal-pax",
+        writable_root=str(tmp_path),
+    )
+    pool = MahavishnuPool(config, terminal, pax_model_resolver=lambda _: None)
+    with pytest.raises(ValidationError, match="usable model route"):
+        await pool.execute_task({"prompt": "a legitimate prompt"})
+    terminal.launch_sessions.assert_not_called()
 
 
 async def test_one_shot_pool_requires_a_prompt(

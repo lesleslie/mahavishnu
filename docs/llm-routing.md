@@ -81,6 +81,35 @@ The `LLMSettings` model in `oneiric/adapters/llm/config.py:158` defines
 `bifrost` as a reserved key in its YAML schema (`config.py:190-196`) — this is
 metadata about what config keys are recognized, not a runtime call site.
 
+## Opt-in Pax workers
+
+An explicitly selected `terminal-pax` worker without a model classifies the
+prompt and reads the Oneiric routing catalogue. The automatic route currently
+uses the Pax MiniMax plugin (`minimax:<model>`), over the `minimax-openai`
+provider. Enable that plugin in the worker's Pax profile and provide
+`MINIMAX_API_KEY` in the service and worker environments. A custom
+`MINIMAX_BASE_URL` must agree with the Oneiric provider URL. Unusable or
+incompatible routes fail before launch; the worker never falls back to Pax's
+saved default model. An explicitly supplied model still takes precedence.
+
+Shepherd remains the default. To provision an opt-in Pax worker, initialise
+an isolated, operator-owned Pax profile and set `MAHAVISHNU_PAX_DATABASE`
+in the service environment to its absolute database path. Use Pax 0.81.0
+or a version verified against the same headless hook contract:
+
+1. Copy `scripts/pax/mahavishnu_worker_policy.py` into `plugins/` alongside
+   the worker settings database. Put the trusted MiniMax provider plugin
+   there too if using the automatic route.
+2. Set `run.permissions` to `read-only` in that database (`pydantic-ai-pax --database "$MAHAVISHNU_PAX_DATABASE" config set run.permissions read-only`).
+3. Run the worker under its own OS isolation with only the required filesystem
+   access and model egress. Pax permissions do not enforce either boundary.
+
+Both launch paths use `--minimal` and explicitly load the policy, so an
+unrelated enabled MCP plugin does not join the worker. An unconfigured
+profile, missing policy, or non-read-only permission mode fails the launch.
+A tool denial fails the task even if the model subsequently answers normally.
+The worker profile is not installed or enabled automatically.
+
 ## Call site #10 — PiPool (model-agnostic agent bridge)
 
 `mahavishnu/pools/pi_pool.py` is a per-task spawner against

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import subprocess
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -17,6 +19,9 @@ from mahavishnu.settle.state_machine import (
 )
 from mahavishnu.workers.contract.record import DurableWorkerRecord, TmuxTarget
 from mahavishnu.workers.contract.state import WorkerLifecycleState
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 pytestmark = pytest.mark.unit
 
@@ -262,7 +267,9 @@ def test_launch_worker_returns_no_tmux_when_session_mode_no_tmux(
     from mahavishnu.mcp.tools import worker_contract_tools as tools
 
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
-    out = asyncio.run(tools.mahavishnu_launch_worker(prompt="hi", session_mode="no_tmux"))
+    out = asyncio.run(
+        tools.mahavishnu_launch_worker(prompt="hi", session_mode="no_tmux")
+    )
     assert out == {"worker_id": None, "state": "no_tmux"}
 
 
@@ -277,7 +284,9 @@ def test_launch_worker_returns_current_tmux_when_session_mode_current_tmux(
 
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,12345,0")
-    out = asyncio.run(tools.mahavishnu_launch_worker(prompt="hi", session_mode="current_tmux"))
+    out = asyncio.run(
+        tools.mahavishnu_launch_worker(prompt="hi", session_mode="current_tmux")
+    )
     assert out == {
         "worker_id": None,
         "state": "current_tmux",
@@ -300,7 +309,9 @@ def test_launch_worker_returns_tmux_unavailable_when_session_mode_current_tmux_n
     monkeypatch.delenv("TMUX", raising=False)
     assert os.environ.get("TMUX") is None
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
-    out = asyncio.run(tools.mahavishnu_launch_worker(prompt="hi", session_mode="current_tmux"))
+    out = asyncio.run(
+        tools.mahavishnu_launch_worker(prompt="hi", session_mode="current_tmux")
+    )
     assert out == {
         "worker_id": None,
         "state": "tmux_unavailable",
@@ -344,6 +355,99 @@ def test_launch_worker_defaults_command_to_claude(
     assert call_kwargs["worker_type"] == "terminal-claude"
 
 
+@pytest.mark.parametrize("explicit_model", [None, "test:explicit", "minimax:explicit"])
+def test_launch_worker_pax_executes_literal_argv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, explicit_model: str | None
+) -> None:
+    from mahavishnu.mcp.tools import worker_contract_tools as tools
+
+    decoy = tmp_path / "decoy"
+    decoy.mkdir()
+    (decoy / "pax").write_text("#!/bin/sh\nexit 99\n")
+    (decoy / "pax").chmod(0o700)
+    executable = tmp_path / "pydantic-ai-pax"
+    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    executable.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{decoy}:{tmp_path}")
+    database = tmp_path / "worker profile.db"
+    database.touch()
+    monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(database))
+    manager = _make_manager_mock()
+    result = _make_spawn_result()
+    model = explicit_model or "test:resolved"
+    prompt = "--a literal prompt with spaces and quotes '"
+
+    def spawn(**kwargs):
+        launched = subprocess.run(
+            kwargs["command"], capture_output=True, text=True, check=True, timeout=5
+        )
+        provider_args = ["-x", "minimax"] if model.startswith("minimax:") else []
+        assert launched.stdout.splitlines() == [
+            "--database",
+            str(database),
+            "--minimal",
+            "-x",
+            "mahavishnu_worker_policy",
+            *provider_args,
+            "-m",
+            model,
+            f"-p={prompt}",
+        ]
+        return result
+
+    manager.spawn = MagicMock(side_effect=spawn)
+    resolver = MagicMock(return_value="test:resolved")
+    monkeypatch.setattr(tools, "_durable_manager", manager)
+    monkeypatch.setattr(tools, "_pax_model_resolver", resolver, raising=False)
+    out = asyncio.run(
+        tools.mahavishnu_launch_worker(
+            prompt, worker_type="terminal-pax", model=explicit_model
+        )
+    )
+    assert out["model"] == model
+    manager.spawn.assert_called_once()
+    if explicit_model is None:
+        resolver.assert_called_once_with(prompt)
+    else:
+        resolver.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("model", "installed", "reason"),
+    [
+        (None, True, "model"),
+        ("test:explicit", False, "pydantic-ai-pax"),
+        ("test:explicit", True, "MAHAVISHNU_PAX_DATABASE"),
+    ],
+)
+def test_launch_worker_pax_fails_before_spawning(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    model: str | None,
+    installed: bool,
+    reason: str,
+) -> None:
+    from mahavishnu.core.errors import ValidationError
+    from mahavishnu.mcp.tools import worker_contract_tools as tools
+
+    for name in ("pax", "pydantic-ai-pax") if installed else ("pax",):
+        executable = tmp_path / name
+        executable.write_text("#!/bin/sh\nexit 99\n")
+        executable.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.delenv("MAHAVISHNU_PAX_DATABASE", raising=False)
+    manager = _make_manager_mock()
+    monkeypatch.setattr(tools, "_durable_manager", manager)
+    monkeypatch.setattr(tools, "_pax_model_resolver", None)
+    with pytest.raises(ValidationError, match=reason):
+        asyncio.run(
+            tools.mahavishnu_launch_worker(
+                "test", worker_type="terminal-pax", model=model
+            )
+        )
+    manager.spawn.assert_not_called()
+
+
 def test_launch_worker_with_metadata_window_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -352,7 +456,9 @@ def test_launch_worker_with_metadata_window_name(
     manager = _make_manager_mock()
     manager.spawn = MagicMock(return_value=_make_spawn_result())
     monkeypatch.setattr(tools, "_durable_manager", manager)
-    asyncio.run(tools.mahavishnu_launch_worker(prompt="x", metadata={"window_name": "editor"}))
+    asyncio.run(
+        tools.mahavishnu_launch_worker(prompt="x", metadata={"window_name": "editor"})
+    )
     assert manager.spawn.call_args.kwargs["window_name"] == "editor"
 
 
@@ -461,7 +567,9 @@ def test_capture_output_returns_text(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(tools, "_durable_manager", manager)
     out = asyncio.run(
-        tools.mahavishnu_capture_output("w-1", since_offset=10, max_bytes=2048, strip_ansi=False)
+        tools.mahavishnu_capture_output(
+            "w-1", since_offset=10, max_bytes=2048, strip_ansi=False
+        )
     )
     assert out["text"] == "hello"
     assert out["next_offset"] == 42
@@ -863,7 +971,9 @@ def test_cancel_worker_soft(monkeypatch: pytest.MonkeyPatch) -> None:
     manager.cancel = MagicMock(return_value=True)
     manager.status = MagicMock(return_value=_make_record(last_exit_code=42))
     monkeypatch.setattr(tools, "_durable_manager", manager)
-    out = asyncio.run(tools.mahavishnu_cancel_worker("w-1", signal="soft", grace_ms=1000))
+    out = asyncio.run(
+        tools.mahavishnu_cancel_worker("w-1", signal="soft", grace_ms=1000)
+    )
     assert out["killed"] is True
     assert out["exit_code"] == 42
     manager.cancel.assert_called_once_with("w-1", signal="soft", grace_ms=1000)
@@ -997,6 +1107,7 @@ def test_register_worker_contract_tools_attaches_all_nine(
     # worker_status, wait_for_state, cancel_worker, worker_revoke,
     # worker_run_with_settle, worker_settle
     assert app.tool.call_count == 9
+    assert tools._pax_model_resolver is tools.resolve_catalogue_pax_model
     # Module globals set
     assert tools._durable_manager is manager
     assert tools._settle_mcp is None
@@ -1215,7 +1326,9 @@ def test_worker_run_with_settle_empty_task_signature(
 
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
     out = asyncio.run(
-        tools.mahavishnu_worker_run_with_settle("", bindings=[{"path": "a.py", "base": ""}])
+        tools.mahavishnu_worker_run_with_settle(
+            "", bindings=[{"path": "a.py", "base": ""}]
+        )
     )
     assert out["state"] == "manager_unconfigured"
     assert "task_signature must be a non-empty string" in out["error"]
@@ -1228,7 +1341,9 @@ def test_worker_run_with_settle_non_string_task_signature(
 
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
     out = asyncio.run(
-        tools.mahavishnu_worker_run_with_settle(123, bindings=[{"path": "a.py", "base": ""}])
+        tools.mahavishnu_worker_run_with_settle(
+            123, bindings=[{"path": "a.py", "base": ""}]
+        )
     )
     assert out["state"] == "manager_unconfigured"
 
@@ -1250,7 +1365,9 @@ def test_worker_run_with_settle_non_list_bindings(
     from mahavishnu.mcp.tools import worker_contract_tools as tools
 
     monkeypatch.setattr(tools, "_durable_manager", _make_manager_mock())
-    out = asyncio.run(tools.mahavishnu_worker_run_with_settle("task", bindings="not-a-list"))
+    out = asyncio.run(
+        tools.mahavishnu_worker_run_with_settle("task", bindings="not-a-list")
+    )
     assert out["state"] == "manager_unconfigured"
 
 
@@ -1261,7 +1378,9 @@ def test_worker_run_with_settle_unconfigured_manager(
 
     monkeypatch.setattr(tools, "_durable_manager", None)
     out = asyncio.run(
-        tools.mahavishnu_worker_run_with_settle("task", bindings=[{"path": "a.py", "base": ""}])
+        tools.mahavishnu_worker_run_with_settle(
+            "task", bindings=[{"path": "a.py", "base": ""}]
+        )
     )
     assert out["state"] == "manager_unconfigured"
     assert out["run_ref"] is None
@@ -1275,7 +1394,9 @@ def test_worker_run_with_settle_invalid_bindings(
     manager = _make_manager_mock()
     manager.spawn = MagicMock(return_value=_make_spawn_result(worker_id="w-1"))
     monkeypatch.setattr(tools, "_durable_manager", manager)
-    out = asyncio.run(tools.mahavishnu_worker_run_with_settle("task", bindings=["not-a-dict"]))
+    out = asyncio.run(
+        tools.mahavishnu_worker_run_with_settle("task", bindings=["not-a-dict"])
+    )
     assert out["state"] == "invalid_bindings"
     assert "must be a dict" in out["error"]
 
@@ -1288,7 +1409,9 @@ def test_worker_run_with_settle_binding_missing_path(
     manager = _make_manager_mock()
     manager.spawn = MagicMock(return_value=_make_spawn_result(worker_id="w-1"))
     monkeypatch.setattr(tools, "_durable_manager", manager)
-    out = asyncio.run(tools.mahavishnu_worker_run_with_settle("task", bindings=[{"base": "x"}]))
+    out = asyncio.run(
+        tools.mahavishnu_worker_run_with_settle("task", bindings=[{"base": "x"}])
+    )
     assert out["state"] == "invalid_bindings"
 
 
@@ -1325,7 +1448,9 @@ def test_worker_run_with_settle_generates_run_ref_when_omitted(
     monkeypatch.setattr(tools, "_durable_manager", manager)
     monkeypatch.setattr(tools, "_settle_mcp", None)
     out = asyncio.run(
-        tools.mahavishnu_worker_run_with_settle("task", bindings=[{"path": "a.py", "base": "old"}])
+        tools.mahavishnu_worker_run_with_settle(
+            "task", bindings=[{"path": "a.py", "base": "old"}]
+        )
     )
     assert out["run_ref"].startswith("settle-")
     assert len(out["run_ref"]) == len("settle-") + 12
@@ -1486,7 +1611,9 @@ def test_worker_settle_apply_empty_bindings_content(
     record = _make_settle_record(state=SettleState.SELECTED)
     monkeypatch.setattr(tools, "load_record", AsyncMock(return_value=record))
     monkeypatch.setattr(tools, "_settle_mcp", None)
-    out = asyncio.run(tools.mahavishnu_worker_settle("r1", "apply", bindings_content={}))
+    out = asyncio.run(
+        tools.mahavishnu_worker_settle("r1", "apply", bindings_content={})
+    )
     assert out["state"] == "missing_bindings_content"
 
 
@@ -1723,7 +1850,9 @@ def test_worker_settle_apply_merge_missing_ours_path(
     monkeypatch.setattr(tools, "_settle_mcp", None)
     # bindings_content does NOT contain a.py
     out = asyncio.run(
-        tools.mahavishnu_worker_settle("r1", "apply", bindings_content={"other.py": "x"})
+        tools.mahavishnu_worker_settle(
+            "r1", "apply", bindings_content={"other.py": "x"}
+        )
     )
     assert out["state"] == "merge_failure"
 

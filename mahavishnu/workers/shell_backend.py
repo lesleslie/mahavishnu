@@ -36,6 +36,13 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from .base import BaseWorker, WorkerResult, WorkerStatus
+from .pax_launch import (
+    PAX_DATABASE_ENV,
+    PAX_WORKER_TYPE,
+    require_pax_database,
+    require_pax_executable,
+    resolve_pax_model,
+)
 from .registry import PERMISSION_MODES, PROMPT_ENV_VAR, PROMPT_FILE_ENV_VAR
 
 if TYPE_CHECKING:
@@ -193,7 +200,14 @@ def render_command(
             "the prompt must be passed as data (MAHAVISHNU_PROMPT), never "
             "interpolated into the command"
         )
-    if prompt_file:
+    if prompt_file and config.worker_type == PAX_WORKER_TYPE:
+        # A sentinel preserves trailing newlines stripped by $(...), and
+        # a missing prompt file must not result in launching Pax with stdin.
+        command = (
+            f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}" && printf .)" && '
+            f'{PROMPT_ENV_VAR}="${{{PROMPT_ENV_VAR}%.}}" && ( {command} )'
+        )
+    elif prompt_file:
         command = (
             f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}")"; '
             f"export {PROMPT_ENV_VAR}; {command}"
@@ -257,41 +271,17 @@ def _sentinel_replied(pane: str, marker: str) -> bool:
     return _sentinel_span(pane, marker) is not None
 
 
-def _strip_markers(pane: str, markers: list[str]) -> str:
-    """The pane text with the completion markers removed.
-
-    The marker is the shell's own signal that the CLI exited; it is not
-    part of what the CLI produced, so it is not part of the answer.
-    """
-    text = pane
-    for marker in markers:
-        text = text.replace(marker, "")
-    # The status the marker carries is the shell's bookkeeping, not
-    # something the CLI produced.
-    return _EXIT_CODE_RE.sub("", text).strip()
+def _completion_pattern(markers: list[str]) -> re.Pattern[str]:
+    """Match the shell's standalone record, not its mention in CLI output."""
+    alternatives = "|".join(re.escape(marker) for marker in markers if marker)
+    if not alternatives:
+        return re.compile(r"(?!)")
+    return re.compile(rf"^(?:{alternatives})(?: rc=([0-9]+))?[ \t\r]*$", re.MULTILINE)
 
 
-#: The completion marker may carry the CLI's exit status, so a run that
-#: failed is reported as a failure rather than as a success.
-_EXIT_CODE_RE = re.compile(r"\brc=(\d+)")
-
-
-def _parse_exit_code(pane: str) -> int | None:
-    """Return the CLI's exit status from the completion marker.
-
-    The one-shot commands print the marker with the status the CLI
-    exited with: ``__MAHAVISHNU_DONE__ rc=0``. Without that status the
-    marker only says "the CLI exited" -- and the CLI can exit in a
-    fraction of a second having done nothing at all, so a marker alone
-    is not evidence of a successful run.
-
-    Returns ``None`` when the marker carries no status (a command
-    written before the status was added).
-    """
-    match = _EXIT_CODE_RE.search(pane)
-    if match is None:
-        return None
-    return int(match.group(1))
+def _parse_exit_code(match: re.Match[str]) -> int | None:
+    """Read the status, retaining compatibility with bare shell markers."""
+    return int(match[1]) if match[1] is not None else None
 
 
 def _output_since(before: str, pane: str, marker: str) -> str:
@@ -336,6 +326,7 @@ class ShellWorker(BaseWorker):
         session_buddy_client: Any | None = None,
         permission_mode: str | None = None,
         cwd: str | Path | None = None,
+        model: str | None = None,
     ) -> None:
         super().__init__(worker_type=config.worker_type)
         self.config = config
@@ -347,6 +338,7 @@ class ShellWorker(BaseWorker):
         # isolation path (``pool_route_execute`` -> task["cwd"]) so the
         # worker edits the isolated checkout instead of the source repo.
         self._cwd = cwd
+        self._model = model
         # terminal_manager may be None at __init__ time when the
         # pool hasn't finished wiring it; the first ``start()``
         # call surfaces the diagnostic. We don't pre-validate
@@ -394,6 +386,12 @@ class ShellWorker(BaseWorker):
         # big is ordinary, and the failure it produced named neither the
         # prompt nor the limit.
         env_overrides: dict[str, str] = {}
+        if self.worker_type == PAX_WORKER_TYPE:
+            env_overrides["MAHAVISHNU_PAX_MODEL"] = resolve_pax_model(
+                prompt or "", self._model
+            )
+            env_overrides["MAHAVISHNU_PAX_EXECUTABLE"] = require_pax_executable()
+            env_overrides[PAX_DATABASE_ENV] = require_pax_database()
         if prompt is not None:
             env_overrides[PROMPT_FILE_ENV_VAR] = self._write_prompt_file(prompt)
             # The prompt went out with the launch command, so the CLI is
@@ -617,6 +615,7 @@ class ShellWorker(BaseWorker):
         rather than a silent success.
         """
         markers = list(self.config.completion_markers or [])
+        completion = _completion_pattern(markers)
         timeout_s = _resolve_timeout(task, self.config)
         deadline = time.monotonic() + timeout_s
         manager = self._terminal_manager
@@ -631,7 +630,7 @@ class ShellWorker(BaseWorker):
         while time.monotonic() < deadline:
             await asyncio.sleep(_POLL_INTERVAL_SECONDS)
             pane = await manager.capture_output(session_id, lines=_POLL_PANE_ROWS)
-            if any(marker in pane for marker in markers):
+            if (record := completion.search(pane)) is not None:
                 # The marker is the last thing the shell prints, so the
                 # poll that sees it is enough to know the run is over.
                 # The answer may be longer than the pane, though, so
@@ -644,7 +643,7 @@ class ShellWorker(BaseWorker):
                 # The shell read the prompt file at startup, long before
                 # the CLI ran, so it is safe to remove it now.
                 self._cleanup_prompt_file()
-                exit_code = _parse_exit_code(pane)
+                exit_code = _parse_exit_code(record)
                 if exit_code not in (None, 0):
                     # The CLI exited non-zero: it failed. Reporting this
                     # as a success is how a dispatch "went green in
@@ -654,7 +653,7 @@ class ShellWorker(BaseWorker):
                     return WorkerResult(
                         worker_id=session_id,
                         status=WorkerStatus.FAILED,
-                        output=_strip_markers(pane, markers),
+                        output=completion.sub("", pane).strip(),
                         error=(
                             f"CLI exited with status {exit_code}"
                             + (
@@ -674,7 +673,7 @@ class ShellWorker(BaseWorker):
                 return WorkerResult(
                     worker_id=session_id,
                     status=WorkerStatus.COMPLETED,
-                    output=_strip_markers(pane, markers),
+                    output=completion.sub("", pane).strip(),
                     exit_code=exit_code,
                     duration_seconds=timeout_s - (deadline - time.monotonic()),
                     metadata={
@@ -691,7 +690,7 @@ class ShellWorker(BaseWorker):
         return WorkerResult(
             worker_id=session_id,
             status=WorkerStatus.TIMEOUT,
-            output=_strip_markers(pane, markers),
+            output=pane.strip(),
             error=(
                 f"CLI did not emit any completion marker {markers!r} within {timeout_s}s"
                 + (f"; the CLI's stderr: {stderr_tail}" if stderr_tail else "")

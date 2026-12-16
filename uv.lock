@@ -3339,7 +3339,7 @@ requires-dist = [
     { name = "llama-index-vector-stores-opensearch", specifier = ">=0.6.3,<0.7.0" },
     { name = "mcp-common", specifier = ">=0.36.0" },
     { name = "msgspec", specifier = ">=0.21.1,<0.22" },
-    { name = "oneiric", specifier = ">=0.39.0" },
+    { name = "oneiric", specifier = ">=0.41.0" },
     { name = "opentelemetry-api", specifier = ">=1.45.1" },
     { name = "opentelemetry-exporter-otlp-proto-grpc", specifier = ">=1.45.1" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.1" },
@@ -4064,7 +4064,7 @@ wheels = [
 
 [[package]]
 name = "oneiric"
-version = "0.39.2"
+version = "0.41.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aioboto3" },
@@ -4088,9 +4088,9 @@ dependencies = [
     { name = "typer" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/65/42/64e150fc4899456c11bcdead62257b672f9b7976de0a80bd90c70eeb4a49/oneiric-0.39.2.tar.gz", hash = "sha256:3c0474b5ba69f5a07fc7e42b6246a5a8dad1b0d295b47ba4e9f6178771421cb1", size = 1927965, upload-time = "2026-11-29T10:47:04.043Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/ce/8307ff2006a9b98d704d7bfa7a2d3991636ee80e0a1f4697990ae11e8873/oneiric-0.41.0.tar.gz", hash = "sha256:6cb07fb6d97983b6cc71e1367445c89fc21e3cc38be520d6e2ae23a1747cad4e", size = 1414409, upload-time = "2026-12-14T22:01:49.464Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/97/92/07afddd7a1123efc5d83a36672e3f64acf835018fe1655c9a0e71fc69735/oneiric-0.39.2-py3-none-any.whl", hash = "sha256:9e600abc24d577beed09848f6b36f299164ab1876b697399414035ea12bfc720", size = 553691, upload-time = "2026-11-29T10:47:02.629Z" },
+    { url = "https://files.pythonhosted.org/packages/22/fe/64ccd6e8d06d4ccc8ab18ab633ec2d7fa589e5833b461f1aad4d06a71634/oneiric-0.41.0-py3-none-any.whl", hash = "sha256:34dbf95a5af79da194eb4ad604d14c59b7631b09a46106a605ad90f4a4804b8d", size = 562477, upload-time = "2026-12-14T22:01:44.787Z" },
 ]
 
 [[package]]
