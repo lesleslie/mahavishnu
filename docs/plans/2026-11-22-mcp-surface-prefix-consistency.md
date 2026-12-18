@@ -320,12 +320,12 @@ one `KNOWN_TOOLS` entry for an unserved tool, makes the gate fail.
 
 ## 6. Required Code Changes
 
-- [ ] `mahavishnu/core/skill_mcp_validator.py` — `KNOWN_TOOLS` repaired
-- [ ] `scripts/check_mcp_tool_surface.py` — two new checks
-- [ ] `tests/integration/test_ci_gates.py` — the two checks become a gate
-- [ ] `oneiric/oneiric/mcp/server.py` — 7 registrations renamed
-- [ ] oneiric's callers of the 7 names
-- [ ] `tests/fixtures/mcp_surface/tools_list.json` — regenerated
+- [x] `mahavishnu/core/skill_mcp_validator.py` — `KNOWN_TOOLS` repaired
+- [x] `scripts/check_mcp_tool_surface.py` — two new checks
+- [ ] `tests/integration/test_ci_gates.py` — the two checks become a gate. **Not done, and not owned here.** The plan was superseded by `2026-11-07-mcp-tool-disambiguation.md`, which is closed and which runs the checks in the merge gate (`crackerjack run -v -f`); the gate test itself was never wired to them, and the specification says so.
+- [x] `oneiric/oneiric/mcp/server.py` — 7 registrations renamed
+- [x] oneiric's callers of the 7 names
+- [x] `tests/fixtures/mcp_surface/tools_list.json` — regenerated
 
 ## 7. Validation Matrix
 

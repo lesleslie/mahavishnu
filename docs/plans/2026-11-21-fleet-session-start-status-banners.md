@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-18
 superseded_by:
 blocks_on:
   - docs/specs/2026-11-20-fleet-session-start-status-banners-design.md
@@ -37,18 +37,29 @@ requirements:
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status: partial** (verified 2026-12-05). Phases 2 and 3 are complete and
-> **landed in `main`** by the squash-merge of
+> **Status: complete** (verified 2026-12-18). Phases 1, 2, 3 and 4 are
+> complete; phases 2 and 3 **landed in `main`** by the squash-merge of
 > `feat/pool-health-summary` (subject: `merge: feat/pool-health-summary -> main`)
 > and of `feat/fleet-health-services` (subject:
 > `merge: feat/fleet-health-services -> main`), and then of
 > `feat/fleet-start-banner` (subject:
-> `merge: feat/fleet-start-banner -> main`). Phases 1 and 4 have not
-> started. Phase 1's `sb_*.py` lifecycle hook scripts are not in
-> `session-buddy/.claude/hooks/`; Phase 4's
-> `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py`
-> do not exist.
+> `merge: feat/fleet-start-banner -> main`). **Phase 1 landed on
+> 2026-12-18** (session-buddy `8ff5f373`, `8304bae2`): the `sb_*.py`
+> lifecycle hook scripts are in `session-buddy/.claude/hooks/`, they
+> call the prefixed tools, they report their errors instead of
+> swallowing them, and the memory-health tools read the live store.
 >
+> **Phase 4 landed on 2026-12-18** (bodai `6f1c078`):
+> `bodai/config/hook-surface.yaml` records the fleet's hook surface and
+> `bodai/tests/test_hook_surface_sync.py` rejects drift in either
+> direction. The path is `hook-surface.yaml`, not the
+> `config/ecosystem.yaml` this plan originally named -- that path is
+> held retired by an enforced guard, and
+> `docs/decisions/2026-12-18-hook-surface-registry-path.md` records
+> the amendment.
+
+**Every phase of this plan is now complete.**
+
 > **What Phase 2 delivers.** `mahavishnu_ecosystem_status` now returns one
 > entry per configured fleet component, each carrying its status, its version,
 > whether it was reachable and, when it could not be read as health, the
@@ -58,8 +69,9 @@ requirements:
 > `/health` to each of them, so an MCP url would probe `/mcp/health` and
 > 404 — which reads as "unhealthy" for a component that is up.
 > `mahavishnu_pool_health` carries a `pool_summary` beside the pool rows it
-> already had: the count and, per pool, the name, the state and the worker
-> counts. Both are structured data for a banner to render, not rendered text.
+> already had: the count and, per pool, the name, the pool's own `status`
+> and the worker counts. (The resolved feed `state` is on the rows in
+> `pools`, not in the summary.) Both are structured data for a banner to render, not rendered text.
 >
 > **What Phase 3 delivers.** Two banners, one style, both single-line. The
 > Session-Buddy banner is a user-global `SessionStart` command hook
@@ -164,7 +176,10 @@ Success is measured by: the banners appear in a real interactive session, the va
 - The Session-Buddy hook scripts in `~/.claude/scripts/` call unprefixed tool names and swallow MCP errors, so they can appear successful while doing nothing.
 - `session_buddy/core/memory_health.py` still needs the live analyzer path / connection fix so the reflection-health tools report the actual store, not a dead fallback.
 - **Resolved 2026-12-05 (Phase 2).** `mahavishnu/core/ecosystem_status.py` reported an empty `services` map because the service-config source was missing and the probes ran sequentially. It now reports one entry per configured component, with concurrent probes and a per-section budget.
-- **Resolved 2026-12-05 (Phase 2).** `mahavishnu_pool_health` had the raw pool data but no stable summary shape. It now carries a `pool_summary` — the count, and per pool the name, the state and the worker counts — and its version is 1.1.0.
+- **Resolved 2026-12-05 (Phase 2).** `mahavishnu_pool_health` had the raw pool data but no stable summary shape. It now carries a `pool_summary` — the count, and per pool the name, the pool's own `status` and the worker counts — and its version was 1.1.0.
+
+**2026-12-18.** The version is now **2.0.0**: the semantics of the tool's `status` changed (it is the canonical service verdict; the pool verdict is at `pool_status`). MAJOR, under the registry's own policy. See `docs/plans/2026-11-22-pool-health-aggregate-parity.md`.
+
 - No hook anywhere emits `systemMessage` yet, so the banner channel is still greenfield.
 
 ## 4.5 Requirements
@@ -188,6 +203,37 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 **Goal:** Repair the Session-Buddy surfaces the banner work depends on.
 **Tasks:** 1, 2
 **Exit criteria:** the memory-health tools return the live store's metrics, and the lifecycle hook scripts call the prefixed tools and surface their errors instead of swallowing them.
+
+**Status:** DONE (2026-12-18). Session-buddy commits `8ff5f373` and
+`8304bae2`.
+
+Two defects, and the same method found both: the code claimed
+something it did not do, and the claim was invisible.
+
+**The lifecycle hooks called tools that do not exist.** The hook scripts
+lived in `~/.claude/scripts` and called Session-Buddy's tools by their
+old, unprefixed names -- `checkpoint`, `end`, `pre_compact_sync`,
+`_code_ingest_file_impl`. Every one of those calls has been `Unknown tool` since the component-prefix convention landed, and the scripts
+discarded the response, so the hooks reported success while doing
+nothing. They are in the repository now
+(`session-buddy/.claude/hooks/`), they call the prefixed names, and a
+failed call is written to stderr instead of swallowed. The hook still
+exits 0 -- a hook must not block Claude Code -- but it no longer
+pretends. The four registrations in `~/.claude/settings.local.json` are
+repointed at the repository copies (backup:
+`~/.claude/settings.local.json.bak-20261218-pre-session-buddy-hooks`).
+
+**The memory-health tools read a store nobody wrote to.** The analyzer
+connected to `<data_dir>/memory/reflections.db`; the live store is
+`<data_dir>/reflection.duckdb`. Every count came back zero, so the
+tools reported a healthy, *empty* store. The analyzer now reads through
+the registered reflection adapter -- the connection to the store the
+fleet writes to -- and is registered in the DI container so the
+production path gets that singleton rather than a new one per call.
+
+A live run of the repointed checkpoint hook against the running server
+reports its own failure on stderr rather than hiding it, which is the
+behaviour this phase asks for.
 
 #### Integration Contract
 
@@ -232,12 +278,40 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 
 **Goal:** Bodai records the hook surface and rejects drift.
 **Tasks:** 6
-**Exit criteria:** `bodai/config/ecosystem.yaml` lists the hook surface, and a two-way pytest compares that registry to the live trees in `~/Projects/*` and `~/.claude`.
+**Exit criteria:** `bodai/config/hook-surface.yaml` lists the hook surface, and a two-way pytest compares that registry to the live trees in `~/Projects/*` and `~/.claude`.
+
+> **Amended 2026-12-18.** The exit criterion named
+> `bodai/config/ecosystem.yaml`, and that path cannot be used: it is a
+> legacy combined registry that
+> `bodai/tests/test_portmap_sync.py::test_the_single_combined_registry_is_gone`
+> holds retired under `REQ-FLEETREG-002`, and `settings/ecosystem.yaml`
+> is a different, gitignored, per-machine catalog. The registry is at
+> `bodai/config/hook-surface.yaml`. The narrowing is recorded in
+> `docs/decisions/2026-12-18-hook-surface-registry-path.md`.
+
+**Status:** DONE (2026-12-18). Bodai commit `6f1c078`.
+
+`bodai/config/hook-surface.yaml` records both sides of every
+registration: the scripts a component owns, and the events each script
+is registered for. `bodai/tests/test_hook_surface_sync.py` compares it
+against the live trees in **both** directions — a registry entry that
+names a hook which is gone, and a hook that exists without being named.
+The operator's own `~/.claude/hooks/` is covered too, including that a
+copy there still matches the repository file it was copied from. JSON is
+compared semantically, so a file rewritten with its keys in a different
+order is not drift.
+
+The failure mode was demonstrated, not asserted: removing
+`session-buddy/.claude/hooks/sb_checkpoint.py` fails the registry check
+*and* the operator-registration check, naming the missing file and the
+event that pointed at it; removing the `jot-session-start.py`
+registration from `mahavishnu/.claude/settings.json` fails with both
+sides of the disagreement shown.
 
 #### Integration Contract
 
 - **Triggered from**: `pytest tests/test_hook_surface_sync.py` in Bodai.
-- **Returns to / updates**: `bodai/config/ecosystem.yaml` and `bodai/tests/test_hook_surface_sync.py`.
+- **Returns to / updates**: `bodai/config/hook-surface.yaml` and `bodai/tests/test_hook_surface_sync.py`.
 - **Demonstrable by**: the new pytest passes on a consistent tree and fails if a hook or registration is removed.
 - **Rollback signal**: a registry entry goes stale or a hook file moves without the registry changing.
 - **Observability added**: the failure message names the missing hook and the path it came from.
@@ -260,14 +334,15 @@ The authoritative requirement IDs live in the frontmatter above. This table is a
 - `mahavishnu/core/ecosystem_status.py` — add `version` and `reachable` (`error` already existed), concurrent probes, the shared config builder, and the per-section budget the probes honour.
 - `mahavishnu/mcp/tools/ecosystem_tools.py` — pass the service-config source through to `EcosystemStatusService`.
 - `mahavishnu/mcp/server_core.py` — pass the service-config source through to `EcosystemStatusService`.
-- `mahavishnu/ecosystem_cli.py` — pass the service-config source through to `EcosystemStatusService`.
+- `mahavishnu/cli/ecosystem_cli.py` — pass the service-config source through to `EcosystemStatusService`.
 - `mahavishnu/tui/app.py` — read the same service-config source instead of hand-building a partial dict.
 - `mahavishnu/mcp/tools/pool_tools.py` — extend `mahavishnu_pool_health` with the banner-ready pool summary.
 - `mahavishnu/mcp/tool_versions.py` — bump `mahavishnu_pool_health` and `mahavishnu_ecosystem_status` for the new response shapes.
 - `mahavishnu/.claude/hooks/mahavishnu-pool-bootstrap.py` — add the fleet banner sibling key to the existing hook.
 - `mahavishnu/core/fleet_banner.py` — the banner's vocabulary and renderer: the canonical-status to banner-word mapping, the aggregate state, the pool summary, and the one-line render. It lives beside the hook rather than inside it so the mapping is one testable unit and the hook stays a shell.
 - `mahavishnu/.claude/settings.json` — widen the existing matcher to the five-source form.
-- `bodai/config/ecosystem.yaml` — add the hook registry and the missing `oneiric` component entry.
+- `bodai/config/hook-surface.yaml` — the hook registry, and the missing `oneiric` component entry.
+- `bodai/tests/test_hook_surface_sync.py` — the two-way drift test.
 - `bodai/tests/test_hook_surface_sync.py` — the new two-way registry drift test.
 
 ## 7. Validation Matrix

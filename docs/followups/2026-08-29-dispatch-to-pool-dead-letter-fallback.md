@@ -245,7 +245,7 @@ The dead-letter fallback is the path of least resistance: existing infrastructur
 
 ## Regression test
 
-When the code lands on `main`, add to `tests/unit/mcp/tools/test_pool_tools.py`:
+When the code lands on `main`, add to `tests/unit/test_mcp/test_pool_tools.py`:
 
 ```python
 import json

@@ -1,8 +1,8 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-12-01
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-18
 superseded_by:
 blocks_on: []
 topic: content-ingestion

@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-05
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-18
 superseded_by:
 topic: mcp-auth-identity
 title: "The MCP identity channel reads a verified principal, not a claimed name"
@@ -23,7 +23,7 @@ requirements:
 # The MCP identity channel reads a verified principal, not a claimed name
 
 **Date**: 2026-12-05
-**Status**: active
+**Status**: complete
 **Owner**: Les
 **Scope**: `mahavishnu` — the MCP identity channel, the auth gate, the
 operator surface.

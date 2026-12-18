@@ -269,10 +269,13 @@ where the test pins 0.8; two checkpoint-accounting tests that expect a
 `cross_repo_work_v2` row the checkpoint's deliberate routine-skip policy
 declines to write; a migration step copying rows into `conversations_new`
 in violation of that table's `source_type` CHECK constraint; a LLM-provider
-test pinning the pre-Bifrost-cutover `minimax.io` base URL when the config
-now routes through the Bifrost gateway at `127.0.0.1:8471`; and an
-MCP-baseline test asserting a deprecated `ping` alias must *remain*, which
-the operator's no-deprecation directive makes backwards.
+test pinning the pre-Bifrost-cutover `minimax.io` base URL on the premise
+that the config routes through the Bifrost gateway at `127.0.0.1:8471`
+(the gateway has since been shut down and the config no longer routes
+through it -- see the retirement note at the top of this plan, and
+`docs/decisions/2026-11-27-native-llm-routing-service.md` rule 10); and
+an MCP-baseline test asserting a deprecated `ping` alias must *remain*,
+which the operator's no-deprecation directive makes backwards.
 
 **4.11 The cross-repo accounting path could never write a row.** The
 `conversation_id` was typed as a 26-character ULID, but the live
@@ -1360,7 +1363,7 @@ the plan and the spec together, as that row requires, and it sits in the
   which widens every 384 literal to the fleet constant. Repo: crackerjack; gate
   `crackerjack run -v -f` in that repo's worktree.
 
-- [ ] **oneiric — `docs/analysis/EMBEDDING_ADAPTERS.md` documents a knob
+- [x] **oneiric — `docs/analysis/EMBEDDING_ADAPTERS.md` documents a knob
   that does nothing.** `normalize_embeddings` appears nowhere under
   `oneiric/oneiric/`, yet the document passes it to
   `OpenAIEmbeddingSettings` at `:117` and `:345`. The call does not fail:
@@ -1376,14 +1379,27 @@ the plan and the spec together, as that row requires, and it sits in the
   passing silently under `extra="allow"`. Repo: oneiric; gate that repo's
   own `crackerjack run -v -f`.
 
-- [ ] **mahavishnu — `config/bifrost/config.template.json` outlived the
-  gateway it configures.** Nothing listens on 8471 and the launchd job is
-  unloaded, yet the template is still tracked, and the route at `:265`
-  still says "the fallback stays on the Anthropic-native provider" while
-  its own `fallbacks` array at `:267-270` also names `openai/gpt-6-luna`.
-  The file cannot simply be deleted with the rest of the gateway's
-  configuration: it is a **production input**, not a fixture. Two production
-  modules copy it — `mahavishnu/bifrost/gateway.py:448-449`
+  **Done (2026-12-18).** The document now shows only the fields the
+  class declares, says plainly that the public embedding API always
+  L2-normalizes so there is no normalization knob, and names the
+  provider the family registers. `VectorNormalization` stays explained
+  — it is for utilities that re-normalize a hand-built vector, not a
+  settings field. Oneiric commit `b393139`.
+
+  `tests/unit/test_embedding_docs_claims.py` reads the document's own
+  examples and checks them against the code: every keyword argument is
+  a real field of the settings class, every provider is a registered
+  embedding provider, and a block that teaches the settings class has
+  to parse. It fails against the old document.
+
+- [ ] **mahavishnu — the retired gateway's
+  `config/bifrost/config.template.json` goes with it.** The gateway was
+  retired on 2026-11-27
+  (`docs/decisions/2026-11-27-native-llm-routing-service.md`) and nothing
+  listens on 8471; the launchd job is unloaded. The template is the last
+  tracked piece of the gateway's configuration, and it is a **production
+  input**, not a fixture: two production modules copy it —
+  `mahavishnu/bifrost/gateway.py:448-449`
   (`shutil.copy(TEMPLATE_CONFIG, TARGET_CONFIG)`) and
   `mahavishnu/bifrost/lifecycle.py:292`
   (`shutil.copy(SOURCE_CONFIG, TARGET_CONFIG)`, the path that re-seeds it
@@ -1395,11 +1411,34 @@ the plan and the spec together, as that row requires, and it sits in the
   further references only *name* the path and would survive a deletion:
   `mahavishnu/core/config.py:155,173` (`#:` comments),
   `test_bifrost_lifecycle.py:425` (asserts `TEMPLATE_CONFIG.name` and
-  `.parent.name`) and `test_phase_f_migration.py:28` (a docstring). Done when
-  the route's description matches its own array and the document says what
-  the template is for now that no gateway reads it — or when the file, both
-  production copiers and all six content readers go together. Repo:
-  mahavishnu; gate `crackerjack run -v -f` in that repo's worktree.
+  `.parent.name`) and `test_phase_f_migration.py:28` (a docstring). The
+  route's description also still says "the fallback stays on the
+  Anthropic-native provider" while its own `fallbacks` array at `:267-270`
+  also names `openai/gpt-6-luna` — a contradiction to correct before the
+  template is deleted, because a deleted file cannot be corrected. Done
+  when the file, both production copiers and all six content readers go
+  together. Repo: mahavishnu; gate `crackerjack run -v -f` in that repo's
+  worktree. **Owner:** the deletion is Phase 2 of
+  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`
+  ("Stage 1 — delete the gateway's control plane"), sequenced by
+  `docs/decisions/2026-12-14-pax-only-worker-surfaces.md` ("the caller
+  check comes first, then `mahavishnu/bifrost`, Oneiric's `llm` Bifrost
+  adapter and the settings block go"). This item closes with that phase;
+  it is not a separate cleanup, and the earlier end-state — correcting the
+  route's prose and documenting the template — was withdrawn on
+  2026-12-18 because the file is retired rather than maintained.
+  **Done (2026-12-18).** The first end-state: the route's description now
+  matches its own array — it names GPT-6 Luna behind the Anthropic-native
+  provider, and the reason it gives for the first entry stays specific to
+  the chat-completions-only `minimax-openai` provider. `config/bifrost/README.md`
+  is back, and it says what the template is for now that nothing reads it:
+  it is the seed `mahavishnu bifrost rebootstrap` copies into
+  `~/.config/bifrost/config.json`, it is not the gateway's live
+  configuration (that is SQLite), and no gateway is running on this host.
+  `tests/unit/test_bifrost_config_template.py` carries the drift guard: a
+  rule whose description claims the fallback stays on one provider must
+  name the others in its array. The test fails against the old
+  description.
 
 ### 4.34 The two final fixes are committed and verified
 

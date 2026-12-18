@@ -107,35 +107,22 @@ COMPONENT_PREFIXES: dict[str, str] = {
 
 # Names allowed to be served WITHOUT their component prefix.
 #
-# Two sources, both deliberate:
+# One source, deliberate: the shared-baseline set above -- one mcp-common
+# implementation fanned out across servers. Prefixing them per server
+# would register the same function under several names and break the
+# allowlist. The convention names these twelve as the documented
+# exception (decision Rule 2).
 #
-# - the shared-baseline set above -- one mcp-common implementation fanned
-#   out across servers. Prefixing them per server would register the same
-#   function under several names and break the allowlist. The convention
-#   names these twelve as the documented exception (decision Rule 2).
-# - oneiric's seven bare names, pending the cross-repo rename in
-#   docs/plans/2026-11-07-mcp-tool-disambiguation.md Phase 6. These
-#   are transitional: when oneiric ships the prefixed names, the exemption
-#   goes stale and the check says so.
+# Oneiric's seven bare names were a second source while their cross-repo
+# rename was pending. The rename landed on 2026-12-18 and the exemption
+# went with it: oneiric's substrate and scheduler tools are now
+# ``oneiric_``-prefixed like its other eleven.
 #
 # Measured 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json:
 # 43 served-name occurrences fall in the shared set (akosha 10, crackerjack
-# 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's
-# own bare names. A check written without these exemptions rejects 50 live
-# tools.
-TRANSITIONAL_PREFIX_EXEMPTIONS = frozenset(
-    {
-        "read_context",
-        "read_progress",
-        "read_settings",
-        "schedule_task",
-        "write_context",
-        "write_progress",
-        "write_settings",
-    }
-)
-
-PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS | TRANSITIONAL_PREFIX_EXEMPTIONS
+# 10, mahavishnu 12, oneiric 0, session-buddy 11). A check written
+# without these exemptions rejects 43 live tools.
+PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS
 
 # Shared names whose parameter signature legitimately differs per
 # service. Each entry names the servers that differ and why.
@@ -486,8 +473,9 @@ def check_name_prefix(surface: Surface) -> list[str]:
 
     The exemptions are the documented ones: the twelve shared-baseline
     names the convention exempts (one implementation fanned out across
-    servers, which must keep one name), and oneiric's seven bare names
-    while their cross-repo rename is pending.
+    servers, which must keep one name). Oneiric's seven bare names were
+    exempt while their cross-repo rename was pending; the rename landed
+    and the exemption is gone.
     """
     # req: REQ-MCPTD-009 — every Bodai server's live tool names carry
     # the component prefix, except the shared-baseline set the convention
@@ -521,11 +509,11 @@ def check_name_prefix(surface: Surface) -> list[str]:
     served_names = {
         record.name for records in surface.tools.values() for record in records
     }
-    for name in sorted(TRANSITIONAL_PREFIX_EXEMPTIONS):
+    for name in sorted(SHARED_BASELINE_TOOLS):
         if name not in served_names:
             findings.append(
-                f"{name} is a transitional prefix exemption but no server "
-                "serves it any more. The rename landed; remove the exemption."
+                f"{name} is a shared-baseline exemption but no server "
+                "serves it any more. The tool is gone; remove the exemption."
             )
     return findings
 

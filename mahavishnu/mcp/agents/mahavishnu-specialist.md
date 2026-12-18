@@ -37,8 +37,12 @@ Right entry point when the user asks any of:
 - "What's the right pool selector for a GPU-bound batch?"
 
 The agent first calls `mcp__mahavishnu__mahavishnu_pool_health` to verify pool
-state. A degraded health surface is surfaced to the user with three
-candidate fallback paths: retry with `round_robin`, dispatch via
+state. It reads the **pool** verdict from `pool_status` (and per-pool
+states from `pools[].state`), not from `status`: `status` is the
+canonical *service* verdict and carries no pool feed, so a fleet whose
+pools are all degraded still reports `status: healthy`. A degraded pool
+fleet is surfaced to the user with three candidate fallback paths: retry
+with `round_robin`, dispatch via
 `mahavishnu_trigger_workflow(adapter="prefect", ...)` for durable retry, or hold
 the task until `mahavishnu_pool_health` recovers.
 
@@ -63,9 +67,11 @@ the user before invocation. The result carries the workflow's
 - **Selector mismatch**: if the user asks for `affinity` but no tag
   map exists, the agent explains the missing config and offers
   `least_loaded` as the safe default.
-- **Pool drift**: when `mahavishnu_pool_health` reports `degraded`, the agent
-  re-routes to `mahavishnu_trigger_workflow` for durable retry rather than
-  re-dispatching on the degraded pool.
+- **Pool drift**: when `mahavishnu_pool_health` reports `pool_status: "degraded"`
+  (or a per-pool `state` of `degraded`), the agent re-routes to
+  `mahavishnu_trigger_workflow` for durable retry rather than re-dispatching
+  on the degraded pool. It does not read `status` for this: that is the
+  service verdict, and a degraded pool fleet can report it as `healthy`.
 
 ## Related agents
 

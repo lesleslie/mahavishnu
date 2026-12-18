@@ -42,6 +42,7 @@ import re
 import subprocess
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from ..pools.manager import CallerKind
 from . import merge_to_main
 
 if TYPE_CHECKING:
@@ -907,6 +908,23 @@ async def dispatch_review_async(
             "prompt": routed_prompt,
             "pool_selector": "least_loaded",
             "timeout": timeout,
+            # The quota bucket this dispatch counts against. Without
+            # a kind the dispatch lands in ``CallerKind.UNKNOWN`` --
+            # the bucket every unclassified caller shares -- and a
+            # merge is refused when the fleet is busy dispatching other
+            # work. The refusal is not a review objection: the
+            # dispatcher reads it as an unreadable verdict, the
+            # pipeline records ``error``, and the retry budget is
+            # spent on it. Two review rounds stopped exactly there.
+            #
+            # ``cli`` because the merge pipeline is a CLI invocation
+            # (``python -m mahavishnu.core.merge_to_main``), and
+            # because it is a bucket every version of the server
+            # recognises -- a brand-new enum member would coerce to
+            # ``UNKNOWN`` in the long-running server that receives the
+            # call, which cannot be restarted with the new code before
+            # the merge it is meant to unblock.
+            "caller_kind": CallerKind.CLI.value,
         }
         if worktree is not None:
             tool_args["worktree"] = worktree

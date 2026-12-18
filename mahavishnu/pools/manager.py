@@ -155,6 +155,60 @@ class _QuotaState:
     max_per_window: int = 60
 
 
+def _pool_feed_state(pool: dict[str, Any]) -> str:
+    """Resolve one pool's feed state from the pool's own row.
+
+    The vocabulary is the canonical feed vocabulary -- ``healthy``,
+    ``warming_up``, ``degraded``, ``failed`` -- so a pool's state is
+    comparable with a subsystem feed's state and with the state the
+    canonical health body reports.
+
+    **The pool's own status is the signal, and the manager's worker
+    count is not.** The count is the number of worker *objects* the
+    manager holds, and several pool kinds do not hold any: a one-shot
+    CLI pool launches one worker per task and keeps none resident by
+    design, and the RunPod pools hold a remote endpoint rather than
+    local workers. Both run and both serve, and both report zero
+    workers while they do. Reading "no workers" as "cannot serve"
+    reported a running merge-review pool as ``failed`` and the fleet
+    as ``unhealthy``.
+
+    A pool that has not finished starting is ``warming_up``, which is a
+    different thing from a pool that is serving badly, so the
+    lifecycle check comes before the verdict.
+    """
+    status = str(pool.get("status") or "").strip().lower()
+
+    if status in ("failed", "stopped"):
+        return "failed"
+    if status in ("pending", "initializing", "warming"):
+        return "warming_up"
+    if status in ("degraded", "scaling"):
+        return "degraded"
+    return "healthy"
+
+
+def _overall_status_from_states(states: list[str]) -> str:
+    """The fleet verdict, derived from the per-pool states.
+
+    An empty fleet is ``healthy``: there is nothing there to be
+    unhealthy, and an empty fleet is a state the operator renders, not
+    an error.
+
+    ``unhealthy`` means **every** pool is failed -- there is nothing
+    left serving. One healthy pool among failed ones is ``degraded``,
+    and so is a fleet that is still warming up: a fleet that has not
+    finished booting is not a broken fleet.
+    """
+    if not states:
+        return "healthy"
+    if all(state == "healthy" for state in states):
+        return "healthy"
+    if all(state == "failed" for state in states):
+        return "unhealthy"
+    return "degraded"
+
+
 class PoolManager:
     """Manage multiple pools of different types.
 
@@ -2145,6 +2199,25 @@ class PoolManager:
     async def health_check(self) -> dict[str, Any]:
         """Get health status of all pools.
 
+        Every pool carries its own ``state``, and the overall verdict is
+        derived from those states rather than from the pool's own status
+        string. **Two vocabularies, on purpose.** A pool's ``state`` is
+        the canonical feed vocabulary
+        (``mcp_common.health.feed.StatusValue``) -- ``healthy``,
+        ``warming_up``, ``degraded``, ``failed`` -- so a pool's state is
+        comparable with a subsystem feed's, and a pool that cannot serve
+        is ``failed`` rather than one healthy pool in a count. The
+        document's own ``status`` is the **fleet** verdict vocabulary
+        (``healthy``, ``degraded``, ``unhealthy``), which is what
+        ``build_mahavishnu_health_body`` speaks. ``unhealthy`` therefore
+        means every pool is failed; a fleet that is still warming up is
+        ``degraded``.
+
+        The state comes from the pool's own status, not from the
+        manager's worker count: a one-shot CLI pool keeps no resident
+        workers by design and a RunPod pool holds a remote endpoint, so
+        both report zero workers while they run and serve.
+
         Returns:
             Health status dictionary
 
@@ -2157,16 +2230,12 @@ class PoolManager:
         """
         pools_info = await self.list_pools()
 
-        # Check if any pool is unhealthy
-        unhealthy_pools = [
-            p for p in pools_info if p["status"] in ("failed", "unhealthy")
-        ]
+        for pool in pools_info:
+            pool["state"] = _pool_feed_state(pool)
 
-        overall_status = "healthy"
-        if unhealthy_pools:
-            overall_status = (
-                "degraded" if len(unhealthy_pools) < len(pools_info) else "unhealthy"
-            )
+        overall_status = _overall_status_from_states(
+            [pool["state"] for pool in pools_info]
+        )
 
         return {
             "status": overall_status,

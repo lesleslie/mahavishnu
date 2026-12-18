@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-11-21
+last_reviewed: 2026-12-18
 superseded_by:
 topic: redis-stream-consumer-groups
 title: "Task-orphan sweeper group hygiene — reclaim, prune, honest health"

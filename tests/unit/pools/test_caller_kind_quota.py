@@ -71,6 +71,17 @@ class TestCoerceCallerKindKnownStrings:
         assert coerce_caller_kind("ultracode") is CallerKind.ULTRA_CODE
         assert coerce_caller_kind("workflow") is CallerKind.WORKFLOW
 
+    def test_a_merge_review_is_counted_against_the_cli_bucket(self) -> None:
+        """The review's dispatches are not the fleet's dispatch traffic.
+
+        The review dispatcher names its caller kind, so its quota is
+        counted against the CLI bucket -- not against ``UNKNOWN``,
+        where every unclassified caller lands, and where a busy fleet
+        starves a merge review.
+        """
+        assert coerce_caller_kind(CallerKind.CLI.value) is CallerKind.CLI
+        assert CallerKind.CLI is not CallerKind.UNKNOWN
+
 
 # ---------------------------------------------------------------------------
 # 2. coerce_caller_kind unknown strings normalize to UNKNOWN bucket

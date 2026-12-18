@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-18
 superseded_by:
 blocks_on: []
 topic: mcp-design
@@ -49,6 +49,10 @@ to disagree again.
 ## 4. Current Findings
 
 ### 4.1 Two different health stories
+
+The code quoted below is the state **before** this plan's repair, quoted
+so the drift is visible. The plan is complete; what ships is described
+in §5.
 
 `mahavishnu_pool_health` (`mahavishnu/mcp/tools/pool_tools.py:1666-1698`):
 
@@ -151,26 +155,40 @@ health-envelope *shape* generally but not this split.
 
 ### Phase 1: Give the pool manager a feed-state view of each pool
 
+**Status:** DONE (2026-12-18). Every pool carries a `state` resolved
+from its own row, in the canonical feed vocabulary -- `healthy`,
+`warming_up`, `degraded`, `failed`. The state comes from the
+pool's **own status**, not from the manager's worker count: a one-shot
+CLI pool keeps no resident workers by design and a RunPod pool holds a
+remote endpoint, so both report zero workers while they run and serve.
+The overall verdict is derived from those states, not from the pool's
+own status string.
+
 **Goal:** `pool_manager.health_check()` can report a feed state per pool,
 so the pool surface carries the same kind of state the canonical
 aggregator carries.
 
 **Tasks:**
 
-1. For each pool, resolve a feed state from the pool's own health data:
-   `healthy` when the pool's workers are ready and its feeds report
-   healthy, `degraded` when some are not, `dead` when the pool has no
-   reachable worker. Reuse the existing feed-state vocabulary — do not
-   invent a second one.
+1. For each pool, resolve a feed state from the pool's own status:
+   `failed` when the pool's status is `failed` or `stopped`,
+   `warming_up` when it is `pending` or `initializing`, `degraded` when
+   it is `degraded` or `scaling`, `healthy` otherwise. Reuse the
+   existing feed-state vocabulary — do not invent a second one. The
+   worker count is **not** the signal: several pool kinds hold no
+   worker objects while they run and serve.
 2. Include the resolved state in each entry of `pools_info`, and derive
    `overall_status` from the per-pool states rather than only from the
    `failed`/`unhealthy` string today
-   (`mahavishnu/pools/manager.py:2144-2153`).
+   (`mahavishnu/pools/manager.py:2144-2153`). `unhealthy` means every
+   pool is failed; a fleet that is still warming up is `degraded`,
+   because a fleet that has not finished booting is not a broken
+   fleet.
 3. Stamp `REQ-POOLHEALTH-002`.
 
 **Exit criteria:** `pool_manager.health_check()` returns a feed state for
-every pool, and a pool whose worker is unreachable reports `degraded` or
-`dead` rather than being counted as healthy.
+every pool, and a pool that cannot serve reports `failed` rather than
+being counted as healthy.
 
 #### Integration Contract — `PoolManager.health_check`
 
@@ -181,8 +199,10 @@ every pool, and a pool whose worker is unreachable reports `degraded` or
   pool-manager health dict, which the pool feed and the pool MCP tools
   both consume.
 - **Demonstrable by**: `pytest tests/unit/pools/ -k health -q` shows the
-  per-pool state; and a test that constructs a pool with an unreachable
-  worker and asserts its state is not `healthy`.
+  per-pool state; and a test that constructs a pool whose own status is
+  `failed` and asserts its state is `failed`, and one that constructs a
+  running pool with no worker objects and asserts it is still `healthy`
+  (`tests/unit/pools/test_pool_health_states.py`).
 - **Rollback signal**: the pool health feed's `feed.state` drops to
   `degraded` on every poll — visible in the feed's own state, and in
   `/health`'s `worst_status`.
@@ -190,6 +210,37 @@ every pool, and a pool whose worker is unreachable reports `degraded` or
   health payload, so a degraded pool is named rather than counted.
 
 ### Phase 2: Serve the canonical aggregate from the pool surface
+
+**Status:** DONE (2026-12-18). The tool calls
+`build_mahavishnu_health_body` -- the same function the HTTP route
+calls -- and merges the pool inventory into its result. The canonical
+verdict is the tool's `status`; the pool manager's own verdict
+travels beside it as `pool_status`, so nothing is lost. The tool is
+registered with the server, which is what lets it collect the same
+MCP-local feed checks the route collects.
+
+**This changes the meaning of the tool's `status` key.** Before this
+phase, the tool returned the pool manager's document unchanged, so
+`status` was the *pool* verdict. It is now the *canonical service*
+verdict, and the pool verdict is at `pool_status`. The manager's own
+`health_check()` document is unchanged -- its `status` is still the
+pool verdict -- and so is the `mahavishnu pool health` CLI command,
+which reads the manager directly. A consumer that read the **tool's**
+`status` as the pool verdict must read `pool_status` instead, and
+the per-pool detail is in `pool_summary`.
+
+**The tool's version moved to `2.0.0`.** The registry's own policy
+(`mahavishnu/mcp/tool_versions.py`) is MAJOR for "removed field, changed
+type, **different semantics**", and the semantics of `status`
+changed. The registry entry, the tool's docstring (which is what
+`tools/list` publishes), and the two MCP documents that record the
+contract -- `docs/mcp/MCP_TOOLS_REFERENCE.md` and
+`docs/mcp/MCP_TOOLS_SPECIFICATION.md` -- all carry the new contract
+now. Those two documents are hand-maintained and have no generator
+behind them, so a change to the tool's contract has to be carried into
+them by hand; the audit in
+`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md` recorded
+that omission on 2026-11-28.
 
 **Goal:** `mahavishnu_pool_health` reports the same feed-state aggregates
 as `/health`.
@@ -222,7 +273,7 @@ same moment.
 - **Returns to / updates**: the tool's return payload — now the canonical
   body plus the pool inventory under a `pools` key — and the pool health
   feed's `feed.state`.
-- **Demonstrable by**: `pytest tests/unit/mcp/tools/test_pool_tools.py -q`
+- **Demonstrable by**: `pytest tests/unit/test_mcp/test_pool_tools.py -q`
   asserts the tool's `status` equals the canonical builder's status for
   the same `component_checks`; and
   `pytest tests/integration/test_pool_bootstrap_e2e.py -q` passes.
@@ -235,6 +286,14 @@ same moment.
 
 ### Phase 3: Enforce the parity
 
+**Status:** DONE (2026-12-18). Two layers of test. The unit test pins
+the tool to the canonical builder: it fails when the tool computes its
+own status, and it sets the pool verdict to `degraded` first so a
+tool that answered with the pool's verdict cannot pass by accident.
+The consistency test pins the wiring: it registers the tool through the
+real registration path and fails when the tool is registered without
+the server, because then its feed map is not the health route's.
+
 **Goal:** the two surfaces cannot drift.
 
 **Tasks:**
@@ -242,7 +301,7 @@ same moment.
 1. Add a parity test that, in one process, calls the canonical builder
    and the pool tool with the same `component_checks` and asserts the
    `status` values and `feeds` maps are equal. Put it in
-   `tests/unit/mcp/tools/test_pool_tools.py`.
+   `tests/unit/test_mcp/test_pool_tools.py`.
 2. Add an integration assertion to
    `tests/integration/test_ci_gates.py`: `/health` and
    `mahavishnu_pool_health` report the same `worst_status`/`status`.
@@ -254,10 +313,10 @@ compute its own status — fails a test.
 #### Integration Contract — the parity test
 
 - **Triggered from**: the pytest run of
-  `tests/unit/mcp/tools/test_pool_tools.py` and the CI-gate suite.
+  `tests/unit/test_mcp/test_pool_tools.py` and the CI-gate suite.
 - **Returns to / updates**: nothing persistent — the assertion is the
   deliverable.
-- **Demonstrable by**: `pytest tests/unit/mcp/tools/test_pool_tools.py -k parity -q`
+- **Demonstrable by**: `pytest tests/unit/test_mcp/test_pool_tools.py -q` (the canonical-verdict and canonical-feed-map tests)
   passes; and deleting the canonical call from the pool tool fails it.
 - **Rollback signal**: non-zero exit from the parity test in the pytest
   run, naming the two mismatched fields.
@@ -266,16 +325,29 @@ compute its own status — fails a test.
 
 ## 6. Required Code Changes
 
-- [ ] `mahavishnu/pools/manager.py` — per-pool feed state
-- [ ] `mahavishnu/mcp/tools/pool_tools.py` — canonical aggregate
-- [ ] `tests/unit/mcp/tools/test_pool_tools.py` — parity test
-- [ ] `tests/integration/test_ci_gates.py` — parity assertion
+- [x] `mahavishnu/pools/manager.py` — per-pool feed state
+- [x] `mahavishnu/mcp/tools/pool_tools.py` — canonical aggregate
+- [x] `mahavishnu/mcp/tool_versions.py` — `mahavishnu_pool_health` to `2.0.0`: the semantics of `status` changed, and the registry's policy is MAJOR for that
+- [x] `docs/mcp/MCP_TOOLS_REFERENCE.md`, `docs/mcp/MCP_TOOLS_SPECIFICATION.md` — the two hand-maintained records of the tool's contract
+- [x] `tests/unit/test_mcp/test_pool_tools.py` — parity test
+- [x] `tests/unit/test_health_consistency.py` — parity assertion
+
+The plan's paths were two of them wrong, and the correction is part of
+the record: the pool tool's tests live at
+`tests/unit/test_mcp/test_pool_tools.py`, not
+`tests/unit/mcp/tools/test_pool_tools.py`, and the parity assertion
+belongs in `tests/unit/test_health_consistency.py` -- the file that
+already holds the parity between the HTTP route and the `get_health`
+tool, with its `_stable` helper for the point-in-time fields and its
+`server` fixture. A CI-gate test was tried there first and withdrawn:
+it probed a running server, so it measured whichever version happened
+to be listening rather than the tree's code.
 
 ## 7. Validation Matrix
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `pytest tests/unit/mcp/tools/test_pool_tools.py -q` | pass, including the parity test | pytest output |
+| `pytest tests/unit/test_mcp/test_pool_tools.py -q` | pass, including the parity test | pytest output |
 | `pytest tests/integration/test_pool_bootstrap_e2e.py -q` | pass | pytest output |
 | `mcp__mahavishnu__mahavishnu_pool_health` | `status` matches `GET /health` | tool payload vs HTTP body |
 | `pytest tests/integration/test_ci_gates.py -q` | pass | pytest output |

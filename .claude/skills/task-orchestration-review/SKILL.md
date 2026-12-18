@@ -39,7 +39,7 @@ that does not exist.
 |--------|------|-------------|---------------|----------------|
 | mahavishnu | 8680 | summary | `mcp__mahavishnu__mahavishnu_pool_route_execute`, `mcp__mahavishnu__get_health`, `mcp__mahavishnu__mahavishnu_get_workflow_status` | 60s |
 | akosha | 8682 | summary | `mcp__akosha__akosha_search_all_systems`, `mcp__akosha__akosha_query_knowledge_graph`, `mcp__akosha__akosha_run_fitness_analysis` | 60s |
-| oneiric | 8681 | summary | `mcp__oneiric__read_context`, `mcp__oneiric__write_context`, `mcp__oneiric__read_progress` | 60s |
+| oneiric | 8681 | summary | `mcp__oneiric__oneiric_read_context`, `mcp__oneiric__oneiric_write_context`, `mcp__oneiric__oneiric_read_progress` | 60s |
 | session-buddy | 8678 | summary | `mcp__session-buddy__session_buddy_search_conversations`, `mcp__session-buddy__session_buddy_store_reflection`, `mcp__session-buddy__session_buddy_quick_search` | 60s |
 | crackerjack | 8676 | summary | `mcp__crackerjack__crackerjack_get_comprehensive_status`, `mcp__crackerjack__crackerjack_run_stage`, `mcp__crackerjack__crackerjack_analyze_errors` | 120s |
 

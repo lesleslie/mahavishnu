@@ -37,8 +37,14 @@ Right entry point when the user asks any of:
 The agent calls `mcp__mahavishnu__mahavishnu_pool_health` and
 `mcp__mahavishnu__mahavishnu_pool_list` to build a snapshot of pool state:
 
-- per-pool worker count (active / idle / busy)
-- per-pool health (`ok` / `degraded` / `unreachable`)
+- per-pool worker count (`workers`, with `min_workers` and `max_workers`
+  beside it — the payload carries a count, not a breakdown per worker)
+- per-pool state: `state` on the row is the resolved feed state
+  (`healthy` / `warming_up` / `degraded` / `failed`), and the pool's own
+  `status` is beside it. The tool's top-level `status` is the canonical
+  *service* verdict and carries no pool feed, so a fleet whose pools are
+  all degraded still reports `status: healthy`; the pool verdict is at
+  `pool_status`.
 - tag affinity map (from settings/mahavishnu.yaml)
 
 It then weights the workload shape against the pool state:

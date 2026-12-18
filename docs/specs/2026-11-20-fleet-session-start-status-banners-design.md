@@ -242,9 +242,14 @@ pool list. `mahavishnu_pool_health` returns it in full:
 
 ```json
 {"status":"healthy","pools_active":2,"pools":[
-  {"pool_id":"mahavishnu_4684937744","pool_type":"mahavishnu","name":"session-start-bootstrap","status":"running","workers":1,"min_workers":1,"max_workers":3,"supports_working_directory":false,"worker_type":"shepherd"},
-  {"pool_id":"mahavishnu_4782373328","pool_type":"mahavishnu","name":"merge-review","status":"running","workers":0,"min_workers":1,"max_workers":10,"supports_working_directory":true,"worker_type":"terminal-claude"}]}
+  {"pool_id":"mahavishnu_4684937744","pool_type":"mahavishnu","name":"session-start-bootstrap","status":"running","state":"healthy","workers":1,"min_workers":1,"max_workers":3,"supports_working_directory":false,"worker_type":"shepherd"},
+  {"pool_id":"mahavishnu_4782373328","pool_type":"mahavishnu","name":"merge-review","status":"running","state":"healthy","workers":0,"min_workers":1,"max_workers":10,"supports_working_directory":true,"worker_type":"terminal-claude"}]}
 ```
+
+That is the **pool manager's** document -- `pool_manager.health_check()`
+returns it, and the `mahavishnu pool health` CLI command prints it. The
+**tool** `mahavishnu_pool_health` no longer returns that document
+unchanged; see the re-verification below.
 
 The bootstrap never returns a pool list at all, and its `pools_active_after`
 is **inferred** as `pools_active_before + 1` rather than re-read from the
@@ -255,6 +260,27 @@ Re-verified 2026-12-05: `mahavishnu_pool_health` now also carries
 `pool_id`, `pool_type` and `supports_working_directory` alongside the fields
 recorded above, and the bootstrap's inferred count is confirmed. Section 6.7
 records both.
+
+Re-verified 2026-12-18: the tool's own shape changed again, and this
+section now describes two surfaces rather than one.
+
+- `mahavishnu_pool_health` answers with the **canonical health body** --
+  the same body the HTTP `GET /health` route returns -- with the pool
+  inventory merged in beside it. Its `status` is the canonical *service*
+  verdict; the *pool* verdict is at `pool_status`. The pool manager's own
+  document, shown above, is unchanged.
+- Each pool in the `pools` list carries the resolved `state`
+  (`healthy`, `warming_up`, `degraded`, `failed`), and the tool carries a
+  `pool_summary` rollup. The banner reads `pool_summary`; it does not
+  read `status`, so the change of meaning does not reach it.
+- A pool's `state` comes from the pool's own status, not from the
+  manager's worker count. The `merge-review` pool above has
+  `workers: 0` and `status: "running"` -- it is a one-shot CLI pool, which
+  launches one worker per task and keeps none resident -- so its state is
+  `healthy`, not `failed`.
+
+The tool's version moved to `2.0.0`: the semantics of `status` changed,
+and `mahavishnu/mcp/tool_versions.py` is MAJOR for that.
 
 ### 6.6 Health surfaces and latency
 

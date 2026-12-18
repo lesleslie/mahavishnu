@@ -204,17 +204,39 @@ Close all active pools.
 
 Get health status of all pools.
 
-Returns the pool manager's health document unchanged -- its
-`status`, `pools_active` and `pools` keys keep their
-meaning and their values -- plus a banner-ready `pool_summary`
-derived from the same live pool rows.
+Answers with the **canonical health body** -- the same body the
+HTTP `GET /health` route returns, built by
+`build_mahavishnu_health_body` -- with the pool inventory
+merged in beside it. The pool verdict does not vanish: it
+travels as `pool_status`.
+
+**The meaning of `status` changed, and that is why the
+tool's version is `2.0.0`.** Before, the tool returned the
+pool manager's document unchanged, so `status` was the *pool*
+verdict. It is now the *canonical service* verdict -- the same
+verdict the HTTP route gives -- so a caller polling either
+surface reads the same answer. A consumer that read `status`
+as the pool verdict must read `pool_status` instead; the
+per-pool detail is in `pool_summary`. The manager's own
+`health_check()` document is unchanged -- its `status` is
+still the pool verdict -- and so is the `mahavishnu pool health` CLI command, which reads the manager directly.
 
 `pool_summary` is structured data, not a rendered string: it
-carries the pool count and, per pool, the name, the state and
-the worker counts. The session-start banner formats it (see
+carries the pool count and, per pool, the name, the pool's own
+`status` and the worker counts. (The per-pool `state` -- the
+resolved feed state -- is on the rows in `pools`, not in the
+summary.) The session-start banner formats it (see
 `docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`).
 A pool at `0` of `10` workers is distinguishable from a pool
-that is not running, because the state travels beside the counts.
+that is not running, because the status travels beside the
+counts.
+
+A pool's `state` is the canonical feed vocabulary -- healthy,
+warming_up, degraded, failed -- and it comes from the pool's own
+status. The worker count is not the signal: a one-shot CLI pool
+keeps no resident workers by design and a RunPod pool holds a
+remote endpoint, so both report zero workers while they are
+running and serving.
 
 An empty fleet still returns a well-shaped summary
 (`pools_active == 0`, `pools == []`) -- that is a state the

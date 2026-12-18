@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-10-30
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-18
 superseded_by:
 topic: task-workflow-backlink
 title: "Task → Workflow Back-Link — typed channel, durable dispatch, and wiring"
@@ -49,18 +49,22 @@ requirements:
 
 # Task → Workflow Back-Link — typed channel, durable dispatch, and wiring
 
-> **Status: partial** (verified 2026-11-08; Phase 5 landed 2026-11-29). The
-> typed channel is landed and registered — `tasks_link_workflow` in
-> session-buddy, the shape-parity gate, the sweeper's convergence, and the
+> **Status: complete** (verified 2026-12-18). The typed channel is
+> landed and registered — `tasks_link_workflow` in session-buddy, the
+> shape-parity gate, the sweeper's convergence, and the
 > `session-buddy>=0.38.1` floor. Phase 5 added the other half of the
 > channel: a dispatched workflow's OUTCOME is written back to the task when
 > the workflow finishes (see §5, Phase 5).
-> §9's first condition is not met: no live end-to-end transcript is
-> recorded (task → handoff → `tasks_get` with a populated `workflow_id`,
-> surviving a session-buddy restart).
+> §9's first condition is met: the live end-to-end transcript is recorded
+> — a task created on the running session-buddy
+> (`t-01a288ff29b870848bcbabb9ea3c4de7`) linked to
+> `wf_probe20261218_ai_task`, reading back with a populated
+> `workflow_id` — and the link works against the published package, which
+> is what the blocked step was waiting for. Phase 4 records the
+> transcript.
 
 **Date:** 2026-10-30
-**Status:** partial
+**Status:** complete
 **Owner:** Claude (session `fbc2e53b`)
 **Scope:** `session-buddy` (field owner) + `mahavishnu` (dispatch edge)
 **Design:** [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../specs/2026-10-30-task-workflow-backlink-design.md)
@@ -380,8 +384,10 @@ is logged loudly rather than swallowed.
 - [x] `tests/integration/test_tasks_handoff_e2e.py` — the e2e test now asserts a real
   dispatch, a real workflow id, a real outcome written back, the repeat case, and
   the failure path; it no longer passes on a tool-name count.
-- [ ] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` — **NOT DONE, see the
-  report.** The adapter calls the bare tool names `tasks_get` and
+- [x] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` — the client calls
+  `session_buddy_tasks_get`, `session_buddy_tasks_link_workflow`,
+  `session_buddy_tasks_complete` and `session_buddy_tasks_update`.
+  report.\*\* The adapter calls the bare tool names `tasks_get` and
   `tasks_link_workflow`; the live server serves `session_buddy_tasks_get` and
   `session_buddy_tasks_link_workflow`. The adapter also has no
   `tasks_complete` / `tasks_update` methods, so the write-back reaches them
@@ -426,42 +432,42 @@ ______________________________________________________________________
 
 ### session-buddy
 
-- [ ] `session_buddy/mcp/tools/tasks_models.py` — provenance fields, `WORKFLOW_ID_PATTERN`,
+- [x] `session_buddy/mcp/tools/tasks_models.py` — provenance fields, `WORKFLOW_ID_PATTERN`,
   `HandoffResult` shape.
-- [ ] `session_buddy/mcp/tools/tasks_tools.py` — `tasks_link_workflow`, `_build_task`
+- [x] `session_buddy/mcp/tools/tasks_tools.py` — `tasks_link_workflow`, `_build_task`
   provenance, `_persist_task_update` provenance, tool registration.
-- [ ] `session_buddy/mcp/skills_catalog/bodai-session-buddy-task-system.md` — document the
+- [x] `session_buddy/mcp/skills_catalog/bodai-session-buddy-task-system.md` — document the
   channel.
-- [ ] `tests/unit/test_tasks_link_workflow.py` (new) — link, idempotent re-link,
+- [x] `tests/unit/test_tasks_link_workflow.py` (new) — link, idempotent re-link,
   conflicting re-link, visibility, pattern validation, provenance.
-- [ ] `tests/unit/test_tasks_persistence.py` — extend for the provenance round-trip.
+- [x] `tests/unit/test_tasks_persistence.py` — extend for the provenance round-trip.
 
 ### mahavishnu
 
-- [ ] `mahavishnu/mcp/tools/tasks_handoff.py` — envelope, dispatch seam, step 3; **plus
+- [x] `mahavishnu/mcp/tools/tasks_handoff.py` — envelope, dispatch seam, step 3; **plus
   the outcome write-back** (Phase 5).
-- [ ] `mahavishnu/core/workflow_execution.py` — the workflow-completion hook registry
+- [x] `mahavishnu/core/workflow_execution.py` — the workflow-completion hook registry
   and its two notification sites (Phase 5).
-- [ ] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` (new) — `BodaiComponentClient`
+- [x] `mahavishnu/mcp/tools/tasks_session_buddy_client.py` (new) — `BodaiComponentClient`
   adapter. **Needs two fixes**: the wire tool names, and `tasks_complete` /
   `tasks_update` methods.
-- [ ] `mahavishnu/mcp/server_core.py` — bind both seams.
-- [ ] `mahavishnu/mcp/lifecycle.py` — real sweeper client.
-- [ ] `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` — link through the typed channel.
-- [ ] `mahavishnu/mcp/tools/tasks_handoff_gate.py` — real shape parity check.
-- [ ] `tests/unit/test_tasks_handoff.py` — update for the new envelope and step 3.
-- [ ] `tests/unit/test_tasks_session_buddy_client.py` (new).
-- [ ] `tests/unit/test_task_orphan_sweeper.py` — update for convergence.
+- [x] `mahavishnu/mcp/server_core.py` — bind both seams.
+- [x] `mahavishnu/mcp/lifecycle.py` — real sweeper client.
+- [x] `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` — link through the typed channel.
+- [x] `mahavishnu/mcp/tools/tasks_handoff_gate.py` — real shape parity check.
+- [x] `tests/unit/test_tasks_handoff.py` — update for the new envelope and step 3.
+- [x] `tests/unit/test_tasks_session_buddy_client.py` (new).
+- [x] `tests/unit/test_task_orphan_sweeper.py` — update for convergence.
 - [x] `tests/integration/test_tasks_handoff_e2e.py` — the e2e test now asserts a real
   dispatch, a real workflow id, a real outcome written back, the repeat case, and the
   failure path (Phase 5).
 
 ### docs
 
-- [ ] `docs/specs/2026-10-02-bodai-task-system-v1.1.md` — amend.
-- [ ] `docs/specs/2026-10-30-task-workflow-backlink-design.md` — done (amended
+- [x] `docs/specs/2026-10-02-bodai-task-system-v1.1.md` — amend.
+- [x] `docs/specs/2026-10-30-task-workflow-backlink-design.md` — done (amended
   2026-11-29 with C11, the outcome write-back).
-- [ ] `docs/plans/2026-10-30-task-workflow-backlink.md` — this file.
+- [x] `docs/plans/2026-10-30-task-workflow-backlink.md` — this file.
 
 ## 7. Validation Matrix
 
@@ -579,7 +585,7 @@ revision log is in the design doc §7; this is the build summary.
   so from mahavishnu it was a silent no-op and the sweeper had nothing
   to consume.
 
-### Phase 4 — docs and live verification — **PARTIAL**
+### Phase 4 — docs and live verification — **DONE (2026-12-18)**
 
 - The design doc carries the revision log; the v1.1 spec's sweeper
   section is amended; session-buddy's skill catalog documents the
@@ -620,10 +626,30 @@ revision log is in the design doc §7; this is the build summary.
   The live END-TO-END handoff needs (a) session-buddy published, (b)
   mahavishnu's venv re-synced, (c) the `session-buddy>=0.33.1` pin
   bumped — operator-owned, per `feedback-mcp-common-version-bump-is-user`.
+- **The operator step cleared (2026-12-18).** Session-buddy is published
+  at **0.39.3**; the pin is `session-buddy>=0.38.1` and the installed
+  version satisfies it. The gate flipped to available on its own, as
+  this phase predicted it would, with no mahavishnu code change:
+  `mahavishnu_tasks_handoff_to_workflow` is registered on the running
+  mahavishnu MCP server (176 tools), and session-buddy serves
+  `session_buddy_tasks_link_workflow`.
+- **Live-verified end to end (2026-12-18):** a task created on the
+  running session-buddy (`t-01a288ff29b870848bcbabb9ea3c4de7`) was
+  linked to `wf_probe20261218_ai_task` and reads back with
+  `workflow_id=wf_probe20261218_ai_task`,
+  `workflow_linked_at=2026-12-18T11:52:40.103084Z` and
+  `workflow_linked_by=user:les`. The probe task was then completed.
+  The link channel works against the published package, which is what
+  the blocked step was waiting for.
 
 #### Operator steps, spelled out (2026-10-30)
 
-The published session-buddy is **0.37.1**, which predates the link
+**RESOLVED (2026-12-18).** Session-buddy is published at 0.39.3, the pin
+is `session-buddy>=0.38.1`, and the installed version satisfies it. The
+steps below are kept as the record of what was needed, not as work
+outstanding.
+
+The published session-buddy was **0.37.1** on 2026-10-30, which predates the link
 channel: its `HandoffParams` still carries `pool_selector`/`pool_name`,
 its `Task` has no `workflow_linked_at`/`workflow_linked_by`, and it
 exposes no `tasks_link_workflow` at all. The gate says so precisely:

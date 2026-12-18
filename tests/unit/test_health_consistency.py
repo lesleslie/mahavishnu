@@ -221,3 +221,76 @@ async def test_both_surfaces_report_the_same_http_status(
 
     assert result.structured_content is not None
     assert result.structured_content["http_status"] == http_response.status_code
+
+
+# ---------------------------------------------------------------------------
+# The pool health surface must agree with the health route.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_pool_health_tool_matches_the_health_route(
+    server: FastMCPServer,
+) -> None:
+    """REQ-POOLHEALTH-001 -- the pool surface and the health route agree.
+
+    ``mahavishnu_pool_health`` answers the same question as
+    ``GET /health``, so a caller polling either one must read the same
+    answer. The tool keeps its pool inventory beside the canonical body;
+    what it must not do is answer with the pool manager's own verdict.
+
+    The tool is registered through the real registration path, because
+    that is where the parity can break: a pool tool registered without
+    the server collects no MCP-local feed checks, and its feed map is
+    then not the health route's feed map.
+    """
+    from unittest.mock import AsyncMock
+
+    from mahavishnu.mcp.bootstrap import _register_pool_block
+
+    pool_manager = AsyncMock()
+    pool_manager.health_check = AsyncMock(
+        return_value={
+            "status": "degraded",
+            "pools_active": 1,
+            "pools": [
+                {
+                    "pool_id": "pool_1",
+                    "pool_type": "mahavishnu",
+                    "name": "merge-review",
+                    "status": "degraded",
+                    "workers": 1,
+                    "min_workers": 1,
+                    "max_workers": 3,
+                }
+            ],
+        }
+    )
+    server.app.pool_manager = pool_manager
+    _register_pool_block(server)
+
+    client = TestClient(server.server.http_app())
+    http_body = client.get("/health").json()
+
+    async with Client(server.server) as mcp_client:
+        result = await mcp_client.call_tool("mahavishnu_pool_health", {})
+
+    assert result.is_error is False
+    pool_body = result.structured_content
+    assert pool_body is not None
+
+    for field in ("status", "canonical_status", "worst_status"):
+        assert pool_body[field] == http_body[field], (
+            f"pool/health drift on {field!r}: "
+            f"pool={pool_body[field]!r} health={http_body[field]!r}"
+        )
+
+    assert set(pool_body["checks"]) == set(http_body["checks"]), (
+        "the pool surface reports a different set of feeds than the health route"
+    )
+    assert _stable(pool_body["checks"]) == _stable(http_body["checks"])
+
+    # The pool verdict is not lost: it travels beside the canonical one.
+    assert pool_body["pool_status"] == "degraded"
+    assert pool_body["pools_active"] == 1
+    assert pool_body["pool_summary"]["pools_active"] == 1

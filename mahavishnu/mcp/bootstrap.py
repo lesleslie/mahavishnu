@@ -528,7 +528,7 @@ def _register_pool_block(server: FastMCPServer) -> None:
         return
     from ..mcp.tools.pool_tools import register_pool_tools
 
-    register_pool_tools(server.server, pool_manager)
+    register_pool_tools(server.server, pool_manager, server=server)
     logger.info("Registered 10 pool management tools with MCP server")
 
 
@@ -1387,7 +1387,7 @@ def _register_pool_tools(server: FastMCPServer) -> None:
         return
     from ..mcp.tools.pool_tools import register_pool_tools
 
-    register_pool_tools(server.server, pool_manager)
+    register_pool_tools(server.server, pool_manager, server=server)
     logger.info("Registered 10 pool management tools with MCP server")
 
 

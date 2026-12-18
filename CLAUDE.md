@@ -506,7 +506,7 @@ If Mahavishnu pools are unhealthy or unreachable, **surface the unavailability t
 
 Recommended behavior when Mahavishnu is down:
 
-1. Run `mcp__mahavishnu__mahavishnu_pool_health` to confirm the failure mode (degraded vs. unreachable).
+1. Run `mcp__mahavishnu__mahavishnu_pool_health` to confirm the failure mode. Read the **pool** verdict from `pool_status` (and each pool's `state` from `pools[].state`); the tool's top-level `status` is the canonical service verdict and carries no pool feed.
 2. Tell the user: "Mahavishnu is unavailable; doing this locally without observability. Proceed?"
 3. If the user agrees, proceed locally but emit a structured note in the conversation: `[vishnu] local fallback — no observability for {task}`.
 4. Queue the task for replay: write a marker to `~/.mahavishnu/fallback-queue/{task-id}.json` so an operator can replay it through Mahavishnu later.
@@ -810,8 +810,10 @@ non-empty responses per tool. Audit cadence: monthly Bodai-wide.
 
 Mahavishnu-specific guidance:
 
-- `mcp__mahavishnu__mahavishnu_pool_health` and `/health` must both surface the
-  same feed-state aggregates; disagreement between them is a bug.
+- `mcp__mahavishnu__mahavishnu_pool_health` and `/health` must both serve the
+  same canonical health body; disagreement between them is a bug. The
+  pool's own feed states travel beside it, in the tool's `pool_status`
+  and `pools[].state` — `/health` carries no pool feed.
 - Worker pools with registered tools but no active workers must
   return `degraded`, not `ok`.
 

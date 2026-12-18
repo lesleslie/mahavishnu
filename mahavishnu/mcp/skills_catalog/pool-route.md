@@ -44,9 +44,13 @@ tool returns a `not_found` envelope so callers can re-route or surface
 the failure to the user.
 
 The Skill also queries `mcp__mahavishnu__mahavishnu_pool_health` first when the
-user signals concern about pool capacity. A degraded health surface
-(every pool reporting `degraded`) is surfaced to the user with three
-candidate fallback paths: retry with `round_robin`, dispatch via
+user signals concern about pool capacity. It reads the **pool** verdict
+from `pool_status`, and a pool's own state from `pools[].state` -- not
+from `status`, which is the canonical *service* verdict and carries no
+pool feed, so a fleet whose pools are all degraded still reports
+`status: healthy`. A degraded pool fleet (every pool's state `degraded`)
+is surfaced to the user with three candidate fallback paths: retry with
+`round_robin`, dispatch via
 `mahavishnu_trigger_workflow(adapter="prefect", ...)` for durable retry, or hold
 the call until health recovers.
 

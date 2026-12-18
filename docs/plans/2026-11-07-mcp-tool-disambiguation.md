@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-18
 superseded_by:
 topic: mcp-tool-disambiguation
 title: "MCP Tool Disambiguation — unique, self-describing, component-prefixed tool names across the Bodai core fleet"
@@ -560,7 +560,7 @@ rather than unified (`REQ-MCPTD-002`).
   `mahavishnu/mcp/bodai_component_client.py:99`).
 - **Returns to / updates**: each server's OTel trace store; the
   channel-session store behind session-buddy's `_ChannelSessionStore`.
-- **Demonstrable by**: `pytest tests/integration/mcp/test_channel_tracking.py`
+- **Demonstrable by**: `pytest tests/unit/test_channel_tracking_tools.py`
   in session-buddy still passes with `token` present; a mahavishnu
   `get_channel_sessions` call with a `sender_id` returns only that sender's
   sessions; the fleet guard reports one `query_local_traces` schema across
@@ -1033,8 +1033,25 @@ set. Oneiric's seven are the only exception — Phase 6.
 
 **Goal:** every tool oneiric serves carries the `oneiric_` prefix.
 
-**Status:** not started. The only unstarted phase in this plan, and the
-only one that changes a served surface.
+**Status:** DONE (2026-12-18). The seven substrate and scheduler tools
+are now `oneiric_read_settings`, `oneiric_write_settings`,
+`oneiric_read_context`, `oneiric_write_context`, `oneiric_read_progress`,
+`oneiric_write_progress` and `oneiric_schedule_task`, matching the
+eleven other tools the server already serves. Oneiric commit `9018404`;
+mahavishnu's `KNOWN_TOOLS` moved with them (the four renamed, the three
+that were never listed now listed), the surface snapshot was regenerated
+from the live fleet, and the guard's transitional exemption set is gone
+— the exemption was self-expiring, and it expired.
+
+Session-Buddy's `search_code_graph` was the last unprefixed name in the
+fleet outside that set; it is now `session_buddy_search_code_graph`
+(session-buddy commit `c6040510`). The live surface check reports no
+violations against either the live fleet or the checked-in snapshot.
+
+**Outstanding (release ordering, not a gate):** oneiric's minor version
+still has to be bumped and published so a consumer that installs the
+package sees the renamed surface. The served names are an MCP wire
+contract, so no caller in the fleet was left behind by the rename.
 
 **Tasks:**
 
@@ -1169,13 +1186,13 @@ mahavishnu/
 | Check | Expected outcome | Evidence location |
 |---|---|---|
 | Fleet guard, live mode | exit 0; 0 duplicate names, 0 empty descriptions | `python scripts/check_mcp_tool_surface.py` |
-| Fleet guard, fixture mode | exit 0 against the checked-in fixture | `pytest tests/unit/mcp/test_mcp_tool_surface.py` |
+| Fleet guard, fixture mode | exit 0 against the checked-in fixture | `pytest tests/unit/test_mcp_tool_surface.py` |
 | Guard catches a seeded duplicate | exit 1, names the offending tool | seeded fixture case |
 | Mahavishnu tool count | unchanged from 180 (fork → shared impl, same 6 names) | `mahavishnu mcp call discover_tools '{}'` |
 | Crackerjack tool count | unchanged from 53 | `tools/list` probe on 8676 |
 | Session-Buddy tool count | unchanged from 226 | `tools/list` probe on 8678 |
 | `health_check_service` schema | param is `service_name` on all four servers | `tools/list` probe, 8676/8678/8680/8682 |
-| Channel-session contract | `user_id` still accepted on MV (the RBAC principal) and `token` on SB (the credential); each docstring says which is which | `tools/list` probe + `pytest tests/integration/mcp/test_channel_tracking.py` |
+| Channel-session contract | `user_id` still accepted on MV (the RBAC principal) and `token` on SB (the credential); each docstring says which is which | `tools/list` probe + `pytest tests/unit/test_channel_tracking_tools.py` in session-buddy |
 | `query_local_traces` contract | one schema across akosha, crackerjack, mahavishnu | `tools/list` probe, 8676/8680/8682 |
 | Renamed tools | old names absent, new names present | `tools/list` probe, 8676/8678/8682 |
 | Agent frontmatter | every `mcp__*` ref resolves to a served tool | guard, frontmatter section |
@@ -1241,6 +1258,12 @@ recording that oneiric is pending — and that allowlist entry is itself a
 gate failure when oneiric lands. This is how the shipped guard already
 behaves (`TRANSITIONAL_PREFIX_EXEMPTIONS`), and the exemption is
 self-expiring.
+
+**The exemption expired on 2026-12-18.** Oneiric shipped the prefixed
+names, the seven entries came out of the allowlist, and the guard now
+rejects any bare name outside the documented shared-baseline twelve. The
+prefix check and the rename landed in that order, as the constraint
+required.
 
 ## 12. Follow-ups explicitly out of scope
 

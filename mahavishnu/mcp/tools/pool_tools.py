@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import UTC, datetime
 from functools import partial
 import logging
 import time
@@ -1236,6 +1237,7 @@ def _build_pool_summary(health: Any) -> dict[str, Any]:
 def register_pool_tools(
     mcp: FastMCP,
     pool_manager,
+    server: Any = None,
 ) -> None:
     """Register pool management tools.
 
@@ -1253,6 +1255,12 @@ def register_pool_tools(
     Args:
         mcp: FastMCP instance
         pool_manager: PoolManager instance
+        server: The FastMCP server, when one is available. The pool
+            health tool reads the same canonical health body the HTTP
+            ``GET /health`` route reads, and that body carries the
+            MCP-local feed checks, which are collected from the server.
+            Without it the tool still answers, but its feed map is the
+            canonical feeds alone.
 
     This registers 10 pool management tools:
     - mahavishnu_pool_list: List all active pools
@@ -1666,17 +1674,40 @@ def register_pool_tools(
     async def mahavishnu_pool_health() -> dict[str, Any]:
         """Get health status of all pools.
 
-        Returns the pool manager's health document unchanged -- its
-        ``status``, ``pools_active`` and ``pools`` keys keep their
-        meaning and their values -- plus a banner-ready ``pool_summary``
-        derived from the same live pool rows.
+        Answers with the **canonical health body** -- the same body the
+        HTTP ``GET /health`` route returns, built by
+        ``build_mahavishnu_health_body`` -- with the pool inventory
+        merged in beside it. The pool verdict does not vanish: it
+        travels as ``pool_status``.
+
+        **The meaning of ``status`` changed, and that is why the
+        tool's version is ``2.0.0``.** Before, the tool returned the
+        pool manager's document unchanged, so ``status`` was the *pool*
+        verdict. It is now the *canonical service* verdict -- the same
+        verdict the HTTP route gives -- so a caller polling either
+        surface reads the same answer. A consumer that read ``status``
+        as the pool verdict must read ``pool_status`` instead; the
+        per-pool detail is in ``pool_summary``. The manager's own
+        ``health_check()`` document is unchanged -- its ``status`` is
+        still the pool verdict -- and so is the ``mahavishnu pool
+        health`` CLI command, which reads the manager directly.
 
         ``pool_summary`` is structured data, not a rendered string: it
-        carries the pool count and, per pool, the name, the state and
-        the worker counts. The session-start banner formats it (see
+        carries the pool count and, per pool, the name, the pool's own
+        ``status`` and the worker counts. (The per-pool ``state`` -- the
+        resolved feed state -- is on the rows in ``pools``, not in the
+        summary.) The session-start banner formats it (see
         ``docs/specs/2026-11-20-fleet-session-start-status-banners-design.md``).
         A pool at ``0`` of ``10`` workers is distinguishable from a pool
-        that is not running, because the state travels beside the counts.
+        that is not running, because the status travels beside the
+        counts.
+
+        A pool's ``state`` is the canonical feed vocabulary -- healthy,
+        warming_up, degraded, failed -- and it comes from the pool's own
+        status. The worker count is not the signal: a one-shot CLI pool
+        keeps no resident workers by design and a RunPod pool holds a
+        remote endpoint, so both report zero workers while they are
+        running and serving.
 
         An empty fleet still returns a well-shaped summary
         (``pools_active == 0``, ``pools == []``) -- that is a state the
@@ -1715,7 +1746,44 @@ def register_pool_tools(
                 "error": detail,
             }
 
-        return {**health, "pool_summary": _build_pool_summary(health)}
+        # The canonical aggregate. ``mahavishnu_pool_health`` and the
+        # HTTP ``GET /health`` route answer the same question, so they
+        # read the same body: the status and the feed map come from
+        # ``build_mahavishnu_health_body``, and the pool inventory is
+        # merged in beside them rather than replacing them.
+        #
+        # The pool verdict does not vanish -- it travels as
+        # ``pool_status``. What changes is that ``status`` is now the
+        # canonical verdict, so a caller polling either surface reads
+        # the same answer.
+        from mahavishnu import __version__
+        from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+        component_checks: dict[str, dict[str, Any]] = {}
+        uptime_seconds = 0.0
+        if server is not None:
+            from mahavishnu.mcp.bootstrap import collect_component_checks
+
+            component_checks = await collect_component_checks(server)
+            startup_time = getattr(server, "_startup_time", None)
+            if startup_time is not None:
+                uptime_seconds = (datetime.now(UTC) - startup_time).total_seconds()
+
+        canonical, _http_status = build_mahavishnu_health_body(
+            repo="mahavishnu",
+            service_name="mahavishnu",
+            version=__version__,
+            uptime_seconds=uptime_seconds,
+            component_checks=component_checks,
+        )
+
+        return {
+            **canonical,
+            "pool_status": health.get("status"),
+            "pools_active": health.get("pools_active", 0),
+            "pools": health.get("pools", []),
+            "pool_summary": _build_pool_summary(health),
+        }
 
     @mcp.tool()
     async def mahavishnu_pool_search_memory(

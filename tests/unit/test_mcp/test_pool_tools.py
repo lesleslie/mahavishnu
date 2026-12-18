@@ -328,13 +328,88 @@ class TestPoolHealth:
     ) -> None:
         fn = registered_mcp.tools["mahavishnu_pool_health"]
         result = await fn()
-        # The manager's document passes through untouched; the summary is
-        # additive, so the rest of the response is exactly what the
-        # manager returned.
-        assert {k: v for k, v in result.items() if k != "pool_summary"} == {
-            "status": "healthy",
-            "pools_active": 2,
-        }
+        # The pool inventory passes through: the manager's own verdict
+        # travels as ``pool_status`` and its counts as ``pools_active``.
+        # The summary is additive. What the response's ``status`` says is
+        # the canonical verdict, not the pool manager's -- that is the
+        # parity, pinned by the tests below.
+        assert result["pool_status"] == "healthy"
+        assert result["pools_active"] == 2
+        assert "pool_summary" in result
+
+    async def test_the_status_is_the_canonical_verdict_not_the_pool_managers(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """REQ-POOLHEALTH-001 -- the tool serves the canonical aggregate.
+
+        The pool manager's own verdict and the canonical health verdict
+        are two different questions. A caller polling this tool and a
+        caller polling ``GET /health`` must not get two different
+        answers to the same question, so the tool's ``status`` is the
+        canonical one and the pool verdict travels beside it.
+
+        The pool verdict is set to ``degraded`` on purpose: if it were
+        the same value as the canonical verdict, a tool that answered
+        with the pool's verdict would still pass.
+        """
+        from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+        mock_pool_manager.health_check = AsyncMock(
+            return_value={
+                "status": "degraded",
+                "pools_active": 2,
+                "pools": [
+                    {
+                        "pool_id": "pool_1",
+                        "pool_type": "mahavishnu",
+                        "name": "merge-review",
+                        "status": "degraded",
+                        "workers": 1,
+                        "min_workers": 1,
+                        "max_workers": 3,
+                    }
+                ],
+            }
+        )
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+        canonical, _status_code = build_mahavishnu_health_body(
+            repo="mahavishnu", service_name="mahavishnu"
+        )
+        assert result["pool_status"] == "degraded", (
+            "the pool manager's own verdict must still travel, as pool_status"
+        )
+        assert result["status"] == canonical["status"], (
+            "the tool's status must be the canonical verdict, not the pool "
+            f"manager's: {result['status']!r} != {canonical['status']!r}"
+        )
+        assert result["canonical_status"] == canonical["canonical_status"]
+        assert result["worst_status"] == canonical["worst_status"]
+
+    async def test_the_feed_map_is_the_canonical_one(
+        self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
+    ) -> None:
+        """REQ-POOLHEALTH-001 -- the same feeds, not a second set.
+
+        The feed names and their states are the parity: a feed the tool
+        reports at a different state from ``GET /health`` is the
+        disagreement this plan exists to prevent.
+        """
+        from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+        fn = registered_mcp.tools["mahavishnu_pool_health"]
+        result = await fn()
+        canonical, _status_code = build_mahavishnu_health_body(
+            repo="mahavishnu", service_name="mahavishnu"
+        )
+        assert set(result["checks"]) == set(canonical["checks"])
+        assert set(result["feed_states"]) == set(canonical["feed_states"])
+        for name, check in canonical["checks"].items():
+            assert result["checks"][name]["status"] == check["status"], (
+                f"feed {name!r} reports a different state from the canonical "
+                f"body: {result['checks'][name]['status']!r} != {check['status']!r}"
+            )
+
 
     async def test_health_failure(
         self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
@@ -697,16 +772,60 @@ class TestPoolHealthToolVersion:
     """The pool-health response shape is advertised to consumers."""
 
     def test_version_is_bumped_for_the_new_response_shape(self) -> None:
-        """The response gained a field, so the advertised version moved.
+        """The semantics of ``status`` changed, so the version moved MAJOR.
 
         REQ-FLEETHOOK-002: consumers that read the pool summary need the
         registry to say the response shape changed.
+
+        The registry's policy is MAJOR for "removed field, changed type,
+        **different semantics**", and the semantics of ``status``
+        changed: it was the pool verdict and is now the canonical service
+        verdict, with the pool verdict at ``pool_status``. A MINOR bump
+        would have told a consumer that nothing broke, and something
+        did.
         """
         # req: REQ-FLEETHOOK-002 — the advertised version has to move with
         # the response shape.
         from mahavishnu.mcp.tool_versions import get_tool_version
 
-        assert get_tool_version("mahavishnu_pool_health") == "1.1.0"
+        assert get_tool_version("mahavishnu_pool_health") == "2.0.0"
+
+    def test_every_record_of_the_contract_carries_the_same_version(self) -> None:
+        """The registry, the published contract and the records agree.
+
+        The docstring is what ``tools/list`` publishes, and the two MCP
+        documents record it by hand. A version that moves without those
+        moving with it leaves a consumer reading a version that does not
+        describe the contract in front of it -- which is how the
+        mismatch survived from 2026-11-28 to now.
+        """
+        import json
+        from pathlib import Path
+
+        from mahavishnu.mcp.tool_versions import get_tool_version
+
+        version = get_tool_version("mahavishnu_pool_health")
+        root = Path(__file__).resolve().parents[3]
+
+        fixture = json.loads(
+            (root / "tests/fixtures/mcp_surface/tools_list.json").read_text()
+        )
+        description = next(
+            tool["description"]
+            for tool in fixture["servers"]["mahavishnu"]["tools"]
+            if tool["name"] == "mahavishnu_pool_health"
+        )
+        assert version in description, (
+            "the published description does not carry the tool's version"
+        )
+
+        for doc in (
+            "docs/mcp/MCP_TOOLS_REFERENCE.md",
+            "docs/mcp/MCP_TOOLS_SPECIFICATION.md",
+        ):
+            assert version in (root / doc).read_text(), (
+                f"{doc} does not carry the tool's version"
+            )
 
 
 # =============================================================================

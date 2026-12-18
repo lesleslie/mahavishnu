@@ -38,7 +38,7 @@ rather than running it locally.
 
 4. **Surface the result** to the user: the dispatch result, or the plan's `status` and `trace_id` when the planner was used.
 
-5. **Fall back gracefully.** If `mcp__mahavishnu__mahavishnu_pool_health` reports unhealthy, or the planner returns `status="rejected"`, tell the user Mahavishnu is unavailable and ask whether to proceed locally (with no observability) or wait.
+5. **Fall back gracefully.** If `mcp__mahavishnu__mahavishnu_pool_health` reports `status="unhealthy"` — or `pool_status="unhealthy"`, the pool fleet's own verdict — or the planner returns `status="rejected"`, tell the user Mahavishnu is unavailable and ask whether to proceed locally (with no observability) or wait. A `degraded` verdict is not unavailability: the fleet is still serving, so say what is degraded and carry on.
 
 ## What this skill is NOT
 

@@ -520,7 +520,7 @@ this deployment before replacing it.
 **Tasks:**
 
 1. Read the live flag with a command, not from a default:
-   `cd /Users/les/Projects/session-buddy && .venv/bin/python -c "from session_buddy.config.feature_flags import get_feature_flags; print(get_feature_flags().enable_llm_entity_extraction)"`.
+   `cd ~/Projects/session-buddy && .venv/bin/python -c "from session_buddy.config.feature_flags import get_feature_flags; print(get_feature_flags().enable_llm_entity_extraction)"`.
    The shipped YAML sets it `true`; record what this deployment resolves.
 2. Record what the cascade actually calls. `LLMManager.generate` ignores
    `provider` and `use_fallback`, so the three legs are one call to the
@@ -548,7 +548,7 @@ cascade calls, the two count distributions, and the answer.
   log lines. This is a diagnostic, so the destination is a note and a log, not
   a store.
 - **Demonstrable by**:
-  `cd /Users/les/Projects/session-buddy && .venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome`
+  `cd ~/Projects/session-buddy && .venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome`
   green, with a new case that asserts both log lines are emitted.
 - **Rollback signal**: n/a, measurement only. A failing test is the signal for
   the log lines.
@@ -647,7 +647,7 @@ the API check at the resolved version is recorded.
 - **Returns to / updates**: the same `EntityExtractionResult`, then
   `insert_processed_memory` as today. The stored shape does not change.
 - **Demonstrable by**:
-  `cd /Users/les/Projects/session-buddy && .venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q`
+  `cd ~/Projects/session-buddy && .venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q`
   green, including one test that fails if the catch-all is reintroduced.
 - **Rollback signal**: the `entity_extraction.outcome=schema_error` and
   `transport_error` counts exceeding Phase 2's baseline over the same sample
@@ -708,7 +708,7 @@ only `models.py` and an `__init__` that exports it.
 - **Returns to / updates**: `session_buddy/llm/`, the two comment sites and
   the test files.
 - **Demonstrable by**: both of these returning nothing, from
-  `/Users/les/Projects/session-buddy`:
+  `~/Projects/session-buddy`:
   `rg -n '^\s*(from|import)\s+session_buddy\.llm(\.(base|providers|security))?(\s|$)' session_buddy tests`
   and
   `rg -n 'session_buddy\.llm\.(base|providers|security)' session_buddy tests`.
@@ -780,7 +780,7 @@ adapters.
   `oneiric/adapters/metadata.py` (the candidate metadata the resolver reads),
   `oneiric/actions/metadata.py` (the action catalogue).
 - **Demonstrable by**:
-  `cd /Users/les/Projects/oneiric && .venv/bin/python -m pytest tests/unit/test_adapter_metadata.py -q`
+  `cd ~/Projects/oneiric && .venv/bin/python -m pytest tests/unit/test_adapter_metadata.py -q`
   with the new cases: the catalogue guard, a resolver case that selects by
   descriptor, and an action case that exposes its payload schema. Do not add a
   near-synonym test file beside `test_adapter_registry_runtime_facts.py`.
@@ -831,7 +831,7 @@ test reaches, without breaking the provider table the CLI needs.
   (`crackerjack/cli/handlers/provider_selection.py:134`).
 - **Returns to / updates**: `crackerjack/adapters/ai/` and the
   provider-selection handler.
-- **Demonstrable by**, from `/Users/les/Projects/crackerjack`:
+- **Demonstrable by**, from `~/Projects/crackerjack`:
   `rg -n 'get_code_fixer|BaseCodeFixer' crackerjack tests` returning nothing,
   **and**
   `.venv/bin/python -c "import crackerjack.cli.handlers.provider_selection"`
@@ -888,16 +888,16 @@ Every command runs from the directory named in its first column.
 
 | Check | Command | Expected | Evidence |
 |---|---|---|---|
-| Frontmatter schema (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/audit_doc_frontmatter.py` | exit 0 | this plan's and the decision record's frontmatter |
-| Fleet floor (`/Users/les/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` at `:392` — the other matches are comments, except `:1168`, which is the live `exclude-newer` value for the same package; `uv.lock` resolves 2.80.0 | rule 3; the operator's edit, made on 2026-12-09 |
-| Plan index in sync (`/Users/les/Projects/mahavishnu`) | `.venv/bin/python scripts/regenerate_plan_index.py --check` | exit 0, once this plan is tracked | `docs/plans/PLAN_INDEX.md` |
-| Umbrella corrections (`/Users/les/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches; six today | Phase 1 |
-| Extraction measurement (`/Users/les/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome` | green | Phase 2 |
-| Extraction tests (`/Users/les/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q` | green, including the anti-regression test | Phase 3 |
-| Deletion sweeps (`/Users/les/Projects/session-buddy`) | the two `rg` commands in Phase 4's Demonstrable by | no matches; the first matches 9 lines and the second 115 today | Phase 4 |
-| Oneiric seams (`/Users/les/Projects/oneiric`) | `.venv/bin/python -m pytest tests/unit/test_adapter_metadata.py -q` | green, with the catalogue guard | Phase 5 |
-| Oneiric first-call cost (`/Users/les/Projects/oneiric`) | `.venv/bin/python -c "import time; from oneiric.adapters.bootstrap import builtin_adapter_metadata as b; t=time.perf_counter(); b(); print(time.perf_counter()-t)"` | below the pre-change figure recorded in the same command | Phase 5, item 1 |
-| Crackerjack guards (`/Users/les/Projects/crackerjack`) | the two commands in Phase 6's Demonstrable by | no matches, and exit 0 | Phase 6 |
+| Frontmatter schema (`~/Projects/mahavishnu`) | `.venv/bin/python scripts/audit_doc_frontmatter.py` | exit 0 | this plan's and the decision record's frontmatter |
+| Fleet floor (`~/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` at `:392` — the other matches are comments, except `:1168`, which is the live `exclude-newer` value for the same package; `uv.lock` resolves 2.80.0 | rule 3; the operator's edit, made on 2026-12-09 |
+| Plan index in sync (`~/Projects/mahavishnu`) | `.venv/bin/python scripts/regenerate_plan_index.py --check` | exit 0, once this plan is tracked | `docs/plans/PLAN_INDEX.md` |
+| Umbrella corrections (`~/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches; six today | Phase 1 |
+| Extraction measurement (`~/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome` | green | Phase 2 |
+| Extraction tests (`~/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q` | green, including the anti-regression test | Phase 3 |
+| Deletion sweeps (`~/Projects/session-buddy`) | the two `rg` commands in Phase 4's Demonstrable by | no matches; the first matches 9 lines and the second 115 today | Phase 4 |
+| Oneiric seams (`~/Projects/oneiric`) | `.venv/bin/python -m pytest tests/unit/test_adapter_metadata.py -q` | green, with the catalogue guard | Phase 5 |
+| Oneiric first-call cost (`~/Projects/oneiric`) | `.venv/bin/python -c "import time; from oneiric.adapters.bootstrap import builtin_adapter_metadata as b; t=time.perf_counter(); b(); print(time.perf_counter()-t)"` | below the pre-change figure recorded in the same command | Phase 5, item 1 |
+| Crackerjack guards (`~/Projects/crackerjack`) | the two commands in Phase 6's Demonstrable by | no matches, and exit 0 | Phase 6 |
 
 ## 8. Risks
 

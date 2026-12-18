@@ -272,7 +272,7 @@ def test_the_prefix_guard_exempts_exactly_the_shared_baseline_set() -> None:
     """
     # req: REQ-DOCDRIFT-004
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
-    import check_mcp_tool_surface as surface  # noqa: PLC0415
+    import check_mcp_tool_surface as surface
 
     assert len(surface.SHARED_BASELINE_TOOLS) == 12, (
         "the convention documents a twelve-name shared set; the guard's "
@@ -494,6 +494,113 @@ def test_a_closed_plan_names_only_artifacts_that_exist() -> None:
 
 
 # ---------------------------------------------------------------------------
+# A closed plan cannot leave an unchecked box naming work already done.
+# ---------------------------------------------------------------------------
+
+#: The date this repository's plan-index sync closed its plans. A plan
+#: carrying it is one the sync closed, so its body has to agree with its
+#: new status.
+BATCH_CLOSED_ON = "2026-12-18"
+
+#: Sibling repositories whose paths a plan may name. A path under one
+#: of these resolves there, not here.
+SIBLING_ROOTS = {
+    "session-buddy": Path.home() / "Projects" / "session-buddy",
+}
+
+#: A path a plan may name, and the boxes that carry one.
+NAMED_PATH = re.compile(r"`([^`]+\.(?:py|md|json|yaml|yml))`")
+UNCHECKED_BOX = re.compile(r"^\s*- \[ \]")
+
+
+def _stale_boxes(text: str) -> list[str]:
+    """The unchecked boxes in a plan that name work the tree already has.
+
+    A box naming only artifacts that exist is stale: the work landed
+    and the record did not follow it.
+    """
+    stale = []
+    for line in text.splitlines():
+        if not UNCHECKED_BOX.match(line):
+            continue
+        names = NAMED_PATH.findall(line)
+        if not names:
+            continue
+        if all(_path_exists(name) for name in names):
+            stale.append(line.strip())
+    return stale
+
+
+def _path_exists(name: str) -> bool:
+    """Whether a named path resolves, here or in a sibling repository."""
+    if (REPO_ROOT / name).exists():
+        return True
+    for prefix, root in SIBLING_ROOTS.items():
+        if name.startswith(f"{prefix}/") and (root / name[len(prefix) + 1 :]).exists():
+            return True
+    return False
+
+
+def _plans_closed_by_the_sync() -> list[Path]:
+    """The plans the sync closed, by their frontmatter."""
+    closed = []
+    for plan in sorted((REPO_ROOT / "docs" / "plans").glob("*.md")):
+        text = plan.read_text(encoding="utf-8")
+        if not text.startswith("---"):
+            continue
+        frontmatter = text.split("---", 2)[1]
+        if not re.search(r"^status:\s*complete$", frontmatter, re.MULTILINE):
+            continue
+        if not re.search(
+            rf"^last_reviewed:\s*{BATCH_CLOSED_ON}$", frontmatter, re.MULTILINE
+        ):
+            continue
+        closed.append(plan)
+    return closed
+
+
+def test_a_plan_closed_by_the_sync_carries_no_stale_box() -> None:
+    """A plan the sync closed cannot leave a box naming work already done.
+
+    The task-workflow backlink plan was closed on 2026-12-18 and still
+    carried nineteen unchecked boxes, one of them asserting that a
+    client was **NOT DONE** while the client existed and called the four
+    tools the box named. Nothing caught it: ``audit_plan_index.py``
+    compares paths, never status against open boxes.
+
+    The check is scoped to the plans this batch closed. Eight other
+    plans in the corpus carry the same inconsistency and belong to other
+    work; a blanket rule would fail on them, and a rule that cannot be
+    met is a rule nobody runs.
+    """
+    # req: REQ-DOCDRIFT-008
+    stale: list[str] = []
+    for plan in _plans_closed_by_the_sync():
+        body = plan.read_text(encoding="utf-8").split("---", 2)[2]
+        for line in _stale_boxes(body):
+            stale.append(f"{plan.name}: {line[:110]}")
+    assert not stale, (
+        "these closed plans leave an unchecked box naming work the tree "
+        "already shows as done: " + "; ".join(stale[:8])
+    )
+
+
+def test_the_stale_box_check_is_not_vacuous() -> None:
+    """The check can fail.
+
+    A guard that cannot fail is a guard nobody runs, and this one was
+    asked for because a plan said complete while its body said
+    otherwise.
+    """
+    # req: REQ-DOCDRIFT-008
+    assert _plans_closed_by_the_sync(), "the batch closed no plans, so the check is empty"
+    stale = "- [ ] `mahavishnu/pools/manager.py` — a file that exists"
+    assert _stale_boxes(stale), "the fixture box was not detected"
+    fresh = "- [ ] `mahavishnu/pools/a_file_that_does_not_exist.py` — work to do"
+    assert not _stale_boxes(fresh), "a box naming work still to do was called stale"
+
+
+# ---------------------------------------------------------------------------
 # REQ-DOCDRIFT-009 -- every decision file is indexed
 # ---------------------------------------------------------------------------
 
@@ -527,7 +634,7 @@ def test_every_merge_gate_invocation_equals_the_code_constant() -> None:
     """The gate command documented for humans is the one the pipeline runs."""
     # req: REQ-DOCDRIFT-010
     sys.path.insert(0, str(REPO_ROOT))
-    from mahavishnu.core.merge_to_main import CRACKERJACK_INVOCATION  # noqa: PLC0415
+    from mahavishnu.core.merge_to_main import CRACKERJACK_INVOCATION
 
     expected = CRACKERJACK_INVOCATION.strip()
     assert expected == "crackerjack run -v -f", (

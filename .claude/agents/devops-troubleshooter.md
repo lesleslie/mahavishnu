@@ -23,7 +23,7 @@ When reviewing plans or making recommendations:
 - **DO** when a remote-CI concern surfaces, address it via the local workflow ("operator runs `crackerjack run -v` before merge") rather than fabricating a GitHub Actions file.
 - **DO** when other agents (DevOps engineers, CI-coordination reviewers) mention GitHub Actions paths in their findings, treat their workflow-content claims as suspect — the workflows don't exist here. Their concerns about CI gating are valid but should be re-routed to the local trunk-based workflow.
 
-See also (in `~/.claude/projects/-Users-les-Projects-mahavishnu/memory/`):
+See also (in `~/.claude/projects/-<home>-Projects-mahavishnu/memory/` — the directory is your checkout path with its slashes as dashes):
 
 - `feedback-no-github-actions-bodai.md` — full rule with worked example.
 - `feedback-bodai-merge-workflow.md` — the local CI mechanism that replaces GitHub Actions.

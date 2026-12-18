@@ -496,7 +496,9 @@ class TestWorkerAndPoolBlocks:
 
         bootstrap._register_pool_block(server)  # ty: ignore[invalid-argument-type]
 
-        register.assert_called_once_with(server.server, manager)
+        # The server is passed so the pool health tool can collect the
+        # same MCP-local feed checks the health route collects.
+        register.assert_called_once_with(server.server, manager, server=server)
 
 
 # =============================================================================
@@ -1280,7 +1282,14 @@ class TestW0Registrars:
 
         getattr(bootstrap, register_fn_name)(server)
 
-        register.assert_called_once_with(server.server, manager)
+        if register_fn_name == "_register_pool_tools":
+            # The pool tools are registered with the server, so the pool
+            # health tool can collect the same MCP-local feed checks the
+            # health route collects -- that is what makes the two
+            # surfaces agree.
+            register.assert_called_once_with(server.server, manager, server=server)
+        else:
+            register.assert_called_once_with(server.server, manager)
 
     def test_worker_contract_registrar_prefers_wired_manager(
         self, monkeypatch: pytest.MonkeyPatch

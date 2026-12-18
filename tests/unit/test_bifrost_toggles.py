@@ -1358,9 +1358,27 @@ def test_direct_restores_a_claude_id_the_operator_had_set(
 
     env = _read(settings)["env"]
     assert env["ANTHROPIC_BASE_URL"] == "https://api.minimax.io/anthropic"
-    assert env["ANTHROPIC_DEFAULT_OPUS_MODEL"] == "MiniMax-M3"
-    assert env["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "MiniMax-M3"
-    assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "MiniMax-M3.1-Flash"
+    # The upstream-valid id for a slot is the slot map's, not a literal
+    # pinned here: the opus slot took MiniMax-M4 on 2026-12-06, and a
+    # literal in this test would go stale at the next model change the
+    # way the old one did.
+    assert env["ANTHROPIC_DEFAULT_OPUS_MODEL"] == models.CC_MODEL_SLOTS[
+        "ANTHROPIC_DEFAULT_OPUS_MODEL"
+    ]
+    assert env["ANTHROPIC_DEFAULT_SONNET_MODEL"] == models.CC_MODEL_SLOTS[
+        "ANTHROPIC_DEFAULT_SONNET_MODEL"
+    ]
+    assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == models.CC_MODEL_SLOTS[
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL"
+    ]
+    # And the invariant the docstring states: no gateway-only id
+    # outlives the gateway.
+    for slot in (
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ):
+        assert env[slot] not in models.CC_GATEWAY_ONLY_MODEL_IDS
 
 
 def test_direct_leaves_a_claude_id_alone_when_the_upstream_is_not_minimax(
