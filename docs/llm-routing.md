@@ -154,12 +154,15 @@ launch path (`mahavishnu_launch_worker`) has no working directory of its own,
 so `repo_context` gives that worker the server's repository rather than the
 task's.
 
-**Pax 0.82.0 breaks the denial contract.** `TurnEnd` became a frozen dataclass
-there, so the policy plugin's `event.outcome = "failed"` raises, Pax reports the
-end-hook exception and carries on, and a denied tool call is reported as a
-successful task. `tests/integration/workers/test_pax_worker_policy.py` fails on
-0.82.0 and passes on 0.81.0. The tool is therefore pinned to 0.81.0 until the
-plugin has a way to fail a turn that 0.82.x supports.
+**The denial contract across Pax versions.** `TurnEnd` became a frozen dataclass in
+Pax 0.82, so the policy plugin could no longer mark a finished turn failed: it
+raised, the plugin loader reported the end-hook exception and carried on, and a
+denied tool call was reported as a successful task. The plugin now fails the
+turn either way -- by marking the event where Pax still lets it, and by raising
+`SystemExit`, which the loader does not swallow, where it does not -- and
+`tests/integration/workers/test_pax_worker_policy.py` passes against both
+0.81.0 and 0.82.0. The plugin compiles on Python 3.9 and later, so the
+interpreter the tool lands on does not decide whether the policy loads.
 
 ## Call site #10 — PiPool (model-agnostic agent bridge)
 
