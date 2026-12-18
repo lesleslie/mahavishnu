@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-16
-last_reviewed: 2026-12-16
+date: 2026-12-18
+last_reviewed: 2026-12-18
 superseded_by:
 blocks_on: []
 topic: execution-index

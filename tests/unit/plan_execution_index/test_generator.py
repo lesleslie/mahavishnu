@@ -26,6 +26,22 @@ SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
 TRACKED = REPO_ROOT / "docs" / "plans" / "EXECUTION_INDEX.md"
 
 
+def _fake_walk(monkeypatch: pytest.MonkeyPatch, records: list[dict[str, Any]]) -> None:
+    """Replace the corpus walk with fixed records, as if git tracked nothing else.
+
+    The walk and the integrity check are two halves of one question --
+    "what does git track, and did the walk read all of it" -- so a test
+    that fakes the first half has to settle the second: the records stand
+    in for the whole tracked corpus, with nothing else tracked.
+    """
+    monkeypatch.setattr(api, "_records", lambda root, dirs=None: (records, True))
+    monkeypatch.setattr(
+        api,
+        "_verified_tracked_paths",
+        lambda name, root, dirs, records: (frozenset(), None),
+    )
+
+
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
@@ -431,14 +447,7 @@ class TestTheCorpusIsStrict:
         """Exit 2 -- the script's "misconfigured" code -- and it names the
         document, so the operator knows what to fix.
         """
-        monkeypatch.setattr(
-            api,
-            "_records",
-            lambda root, dirs=None: (
-                [self._record(status="<built|wired|adopted>")],
-                True,
-            ),
-        )
+        _fake_walk(monkeypatch, [self._record(status="<built|wired|adopted>")])
         out = tmp_path / "out.md"
         assert generator.main(["--out", str(out)]) == 2
         assert "broken.md" in capsys.readouterr().err
@@ -450,11 +459,7 @@ class TestTheCorpusIsStrict:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        monkeypatch.setattr(
-            api,
-            "_records",
-            lambda root, dirs=None: ([self._record(status="")], True),
-        )
+        _fake_walk(monkeypatch, [self._record(status="")])
         out = tmp_path / "out.md"
         assert generator.main(["--out", str(out)]) == 2
         assert "broken.md" in capsys.readouterr().err
@@ -495,7 +500,7 @@ class TestTheCorpusCarriesItsRoots:
             "requirements": [],
             "related_plans": [],
         }
-        monkeypatch.setattr(api, "_records", lambda root, dirs=None: ([record], True))
+        _fake_walk(monkeypatch, [record])
         out = tmp_path / "out.md"
         code = generator.main(
             ["--out", str(out), "--repo-root", str(repo_root)],

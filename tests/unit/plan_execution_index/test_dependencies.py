@@ -296,6 +296,33 @@ class TestTheDanglingReference:
         result = resolve_blocker("docs/plans/old.md", repo=REPO, corpus=corpus)
         assert result.state is BlockerState.MISSING
 
+    def test_a_tracked_list_overrides_the_disk(self, tmp_path: Path) -> None:
+        """With git's list in hand the disk is not read at all.
+
+        An ignored archive copy is on the disk and not in the list, so it
+        must not rescue the target from being dangling; a tracked copy
+        that is NOT on the disk is still a document that exists.
+        """
+        archive = tmp_path / "docs" / "plans" / ".archive"
+        archive.mkdir(parents=True)
+        (archive / "old.md").write_text("x", encoding="utf-8")
+        ignored = corpus_from_records(
+            {REPO: []}, roots={REPO: tmp_path}, tracked={REPO: frozenset()}
+        )
+        assert (
+            resolve_blocker("docs/plans/old.md", repo=REPO, corpus=ignored).state
+            is BlockerState.BROKEN
+        )
+        tracked = corpus_from_records(
+            {REPO: []},
+            roots={REPO: tmp_path},
+            tracked={REPO: frozenset({"docs/plans/.archive/2026/old.md"})},
+        )
+        assert (
+            resolve_blocker("docs/plans/old.md", repo=REPO, corpus=tracked).state
+            is BlockerState.MISSING
+        )
+
     def test_a_target_that_exists_at_its_path_is_missing(self, tmp_path: Path) -> None:
         """It exists; the index simply did not read it."""
         corpus = self._corpus_with_root(tmp_path)
@@ -303,9 +330,7 @@ class TestTheDanglingReference:
         result = resolve_blocker("docs/plans/unread.md", repo=REPO, corpus=corpus)
         assert result.state is BlockerState.MISSING
 
-    def test_a_target_outside_the_plan_stores_is_external(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_target_outside_the_plan_stores_is_external(self, tmp_path: Path) -> None:
         """An ADR is not a plan document, so it is not work and blocks nothing.
 
         MISSING would claim that nothing is there, and that is a claim
@@ -381,9 +406,7 @@ class TestTheDocumentOutsideTheCorpus:
     def test_a_decision_record_is_external(self, tmp_path: Path) -> None:
         """It is not a plan document, so it blocks nothing."""
         corpus = self._corpus_with_root(tmp_path)
-        result = resolve_blocker(
-            "docs/decisions/posture.md", repo=REPO, corpus=corpus
-        )
+        result = resolve_blocker("docs/decisions/posture.md", repo=REPO, corpus=corpus)
         assert result.state is BlockerState.EXTERNAL
         assert "not a plan document" in result.detail
 
@@ -401,9 +424,7 @@ class TestTheDocumentOutsideTheCorpus:
         decisions.mkdir(parents=True)
         (decisions / "posture.md").write_text("x", encoding="utf-8")
         corpus = self._corpus_with_root(tmp_path)
-        present = resolve_blocker(
-            "docs/decisions/posture.md", repo=REPO, corpus=corpus
-        )
+        present = resolve_blocker("docs/decisions/posture.md", repo=REPO, corpus=corpus)
         absent = resolve_blocker("docs/decisions/absent.md", repo=REPO, corpus=corpus)
         assert present.state is absent.state is BlockerState.EXTERNAL
 
@@ -417,9 +438,7 @@ class TestTheDocumentOutsideTheCorpus:
         }
         assert build_dependency_graph(facts, resolutions) == {"p1": []}
 
-    def test_a_qualified_out_of_corpus_target_is_external(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_qualified_out_of_corpus_target_is_external(self, tmp_path: Path) -> None:
         """A sibling repository has the same stores, so the store decides."""
         corpus = self._corpus_with_root(tmp_path)
         result = resolve_blocker(

@@ -76,7 +76,7 @@ from mahavishnu.plan_execution_index.scope import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from mahavishnu.plan_execution_index.facts import PlanFacts
     from mahavishnu.plan_index.types import PlanRecordDict
@@ -162,18 +162,29 @@ class Corpus(dict[str, BlockerTarget]):
     A plain ``dict`` is a valid corpus too. It simply carries no roots,
     and the module cannot see the disk without them -- see
     :func:`resolve_blocker`.
+
+    ``tracked`` maps a repo name to the paths git tracks in it. When a
+    repo has an entry, "does this document exist anywhere" is answered
+    from that list and the disk is not read: a gitignored archive copy
+    would otherwise change the answer, and with it the tracked document,
+    on the machine that happens to hold the copy. A repo with no entry
+    falls back to the disk, which is what a caller without git gets.
     """
 
-    __slots__ = ("roots",)
+    __slots__ = ("roots", "tracked")
 
     def __init__(
         self,
         entries: Mapping[str, BlockerTarget] | None = None,
         *,
         roots: Mapping[str, Path] | None = None,
+        tracked: Mapping[str, Collection[str]] | None = None,
     ) -> None:
         super().__init__(entries or {})
         self.roots: dict[str, Path] = dict(roots or {})
+        self.tracked: dict[str, frozenset[str]] = {
+            repo: frozenset(paths) for repo, paths in (tracked or {}).items()
+        }
 
 
 # The prefix that names a target outside the corpus entirely.
@@ -218,6 +229,7 @@ def corpus_from_records(
     records_by_repo: Mapping[str, Sequence[PlanRecordDict]],
     *,
     roots: Mapping[str, Path] | None = None,
+    tracked: Mapping[str, Collection[str]] | None = None,
 ) -> Corpus:
     """Key every plan and spec document the index read by ``<repo>/<path>``.
 
@@ -241,6 +253,10 @@ def corpus_from_records(
     corpus is judged against the disk. A caller that cannot supply the
     roots gets a corpus that answers "not in the corpus" and nothing
     more.
+
+    ``tracked`` maps each repo name to the paths git tracks in it, and
+    makes that judgement deterministic: it is answered from git's list
+    instead of the disk, so an ignored file cannot change it.
     """
     corpus: dict[str, BlockerTarget] = {}
     for repo, records in records_by_repo.items():
@@ -256,7 +272,7 @@ def corpus_from_records(
                 status=status,
                 plan_id=_as_optional_str(record.get("plan_id")),
             )
-    return Corpus(corpus, roots=roots)
+    return Corpus(corpus, roots=roots, tracked=tracked)
 
 
 def resolve_blocker(
@@ -400,7 +416,8 @@ def _is_dangling(
     root = roots.get(repo)
     if root is None:
         return False
-    return not _document_exists(root, target)
+    tracked = corpus.tracked.get(repo) if isinstance(corpus, Corpus) else None
+    return not _document_exists(root, target, tracked)
 
 
 def _names_plan_document(target: str) -> bool:
@@ -465,7 +482,29 @@ def _target_path(target: str) -> str:
     return target
 
 
-def _document_exists(root: Path, path: str) -> bool:
+def _tracked_document_exists(tracked: Collection[str], path: str) -> bool:
+    """Whether git tracks the document -- at its path or archived.
+
+    The same rule as the disk lookup, asked of git's list: the path
+    itself, or a document of the same FILE NAME anywhere under a plan
+    store. Only tracked documents count, so a gitignored ``.archive``
+    copy is invisible here -- on every machine, not just this one.
+    """
+    if path in tracked:
+        return True
+    name = PurePosixPath(path).name
+    if not name:
+        return False
+    return any(
+        PurePosixPath(candidate).name == name
+        and any(candidate.startswith(store) for store in PLAN_STORES)
+        for candidate in tracked
+    )
+
+
+def _document_exists(
+    root: Path, path: str, tracked: Collection[str] | None = None
+) -> bool:
     """Whether the document exists in the repo -- at its path or archived.
 
     A superseded plan was moved into an archive directory, so the path a
@@ -473,10 +512,15 @@ def _document_exists(root: Path, path: str) -> bool:
     is searched by FILE NAME, because the name is what survives the
     move.
 
-    The path is resolved and required to stay inside the root: a
+    When ``tracked`` is given the answer comes from git's list and the
+    disk is not read at all; see :class:`Corpus`.
+
+    Otherwise the path is resolved and required to stay inside the root: a
     repository path that reaches outside the repository is not this
     index's business, and the lookup must not become a way to read one.
     """
+    if tracked is not None:
+        return _tracked_document_exists(tracked, path)
     try:
         base = root.resolve()
         resolved = (base / path).resolve()

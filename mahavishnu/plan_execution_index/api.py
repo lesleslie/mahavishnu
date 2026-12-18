@@ -12,6 +12,14 @@ and they mean different things:
   *because the walk failed*, not because there is no open work;
 - the corpus is genuinely empty -- there is no open work.
 
+A fourth case is reported as the second state: git answers, but the
+walk read fewer documents than git tracks -- a tracked plan deleted
+without staging the deletion, or one that could not be read. Ranking
+that would describe a smaller corpus than the one it claims, and a
+write would overwrite the tracked index with it, so the corpus is
+unavailable and the reason names the document
+(see :mod:`~mahavishnu.plan_execution_index.integrity`).
+
 The middle state is the trap. ``git ls-files`` failing and "every plan
 has shipped" produce the same empty list, and a caller that reads
 ``ranked == []`` as "nothing to do" is wrong in the first case. So the
@@ -41,9 +49,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from mahavishnu.plan_execution_index.dependencies import Corpus, corpus_from_records
+from mahavishnu.plan_execution_index.dependencies import (
+    PLAN_STORES,
+    Corpus,
+    corpus_from_records,
+)
 from mahavishnu.plan_execution_index.facts import facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
+from mahavishnu.plan_execution_index.integrity import (
+    CorpusIntegrityError,
+    tracked_corpus_paths,
+    verify_corpus,
+)
 from mahavishnu.plan_execution_index.repos import canonical_repo_name
 from mahavishnu.plan_execution_index.scope import (
     CORPUS_DIR_NAMES,
@@ -56,7 +73,7 @@ from mahavishnu.plan_execution_index.scope import (
 from mahavishnu.plan_index.cron_core import discover_records_with_state
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from mahavishnu.plan_execution_index.bundles import Bundle
     from mahavishnu.plan_execution_index.facts import PlanFacts
@@ -178,6 +195,7 @@ def collect_corpus(
     records_by_repo: dict[str, list[PlanRecordDict]],
     *,
     roots: dict[str, Path] | None = None,
+    tracked: Mapping[str, Collection[str]] | None = None,
 ) -> Corpus:
     """Every document the index read, in scope or not.
 
@@ -189,8 +207,13 @@ def collect_corpus(
     were read from. The resolver needs the disk to tell a dangling
     reference from a superseded plan -- in the mapping alone the two
     look exactly the same -- so the roots travel with the corpus.
+
+    ``tracked`` maps each repository name to the paths git tracks in it.
+    When it is given the resolver answers "does this document exist
+    anywhere" from git's list, not the disk, so an ignored archive copy
+    cannot change the document.
     """
-    return corpus_from_records(records_by_repo, roots=roots)
+    return corpus_from_records(records_by_repo, roots=roots, tracked=tracked)
 
 
 # Implements: REQ-EXECIDX-009, REQ-EXECIDX-013
@@ -289,6 +312,7 @@ def _build_ranks(
     dirs = tuple(corpus_dirs) if corpus_dirs is not None else CORPUS_DIR_NAMES
     by_repo: dict[str, list[PlanRecordDict]] = {}
     roots: dict[str, Path] = {}
+    tracked_by_repo: dict[str, frozenset[str]] = {}
     facts: list[PlanFacts] = []
     unavailable: str | None = None
     unavailable_root = ""
@@ -310,8 +334,19 @@ def _build_ranks(
                 unavailable = "git could not list the tracked corpus"
                 unavailable_root = str(root)
             continue
+        tracked, integrity_error = _verified_tracked_paths(name, root, dirs, records)
+        if integrity_error is not None:
+            # The walk read a smaller corpus than git tracks. Ranking it
+            # would render -- and a write would overwrite the tracked
+            # document with -- a corpus that is not the one it claims to
+            # describe, so the corpus is unavailable, and says why.
+            if unavailable is None:
+                unavailable = integrity_error
+                unavailable_root = str(root)
+            continue
         by_repo[name] = records
         roots[name] = root
+        tracked_by_repo[name] = tracked
         facts.extend(collect_facts(root, repo_name=name, records=records))
 
     if unavailable is not None:
@@ -329,7 +364,7 @@ def _build_ranks(
     )
     index = build_index(
         facts,
-        corpus=collect_corpus(by_repo, roots=roots),
+        corpus=collect_corpus(by_repo, roots=roots, tracked=tracked_by_repo),
         generated_at=generated_at,
     )
 
@@ -355,6 +390,35 @@ def _build_ranks(
         generated_at=index.generated_at,
         corpus_dirs=dirs,
     )
+
+
+def _verified_tracked_paths(
+    name: str,
+    root: Path,
+    dirs: Sequence[str],
+    records: list[PlanRecordDict],
+) -> tuple[frozenset[str], str | None]:
+    """git's tracked list for one repository, and why the walk cannot be trusted.
+
+    The second element is ``None`` when every tracked candidate became a
+    record -- including when there are none, which is a genuinely empty
+    corpus and not a failure -- and otherwise the reason, naming the
+    documents.
+
+    The list covers the plan and spec stores as well as ``dirs``: the
+    resolver's "does this exist anywhere" question reaches them even when
+    the walk was narrowed.
+    """
+    stores = tuple(store.removeprefix("docs/").rstrip("/") for store in PLAN_STORES)
+    listed = tracked_corpus_paths(root, (*dirs, *(s for s in stores if s not in dirs)))
+    if listed is None:
+        return frozenset(), "git could not list the tracked corpus"
+    record_paths = (str(record.get("path", "")) for record in records)
+    try:
+        verify_corpus(name, root, dirs, record_paths, listed)
+    except CorpusIntegrityError as error:
+        return listed, str(error)
+    return listed, None
 
 
 def _filter_rows(
