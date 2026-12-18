@@ -369,8 +369,14 @@ def test_launch_worker_pax_executes_literal_argv(
     executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     executable.chmod(0o700)
     monkeypatch.setenv("PATH", f"{decoy}:{tmp_path}")
-    database = tmp_path / "worker profile.db"
+    profile = tmp_path / "pax-profile"
+    (profile / "plugins").mkdir(parents=True)
+    (profile / "plugins" / "mahavishnu_worker_policy.py").write_text(
+        "", encoding="utf-8"
+    )
+    database = profile / "config.db"
     database.touch()
+    monkeypatch.setenv("MAHAVISHNU_PAX_HOME", str(profile))
     monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(database))
     manager = _make_manager_mock()
     result = _make_spawn_result()
@@ -387,12 +393,21 @@ def test_launch_worker_pax_executes_literal_argv(
             str(database),
             "--minimal",
             "-x",
+            "repo_context",
+            "-x",
+            "mcp",
+            "-x",
             "mahavishnu_worker_policy",
             *provider_args,
             "-m",
             model,
             f"-p={prompt}",
         ]
+        assert kwargs["env"] == {
+            "MAHAVISHNU_PAX_HOME": str(profile.resolve()),
+            "MAHAVISHNU_PAX_DATABASE": str(database.resolve()),
+            "XDG_CONFIG_HOME": str(profile.resolve()),
+        }
         return result
 
     manager.spawn = MagicMock(side_effect=spawn)
@@ -413,11 +428,13 @@ def test_launch_worker_pax_executes_literal_argv(
 
 
 @pytest.mark.parametrize(
-    ("model", "installed", "reason"),
+    ("model", "installed", "profile", "reason"),
     [
-        (None, True, "model"),
-        ("test:explicit", False, "pydantic-ai-pax"),
-        ("test:explicit", True, "MAHAVISHNU_PAX_DATABASE"),
+        (None, True, "none", "model"),
+        ("test:explicit", False, "none", "pydantic-ai-pax"),
+        ("test:explicit", True, "none", "MAHAVISHNU_PAX_DATABASE"),
+        ("test:explicit", True, "no-home", "MAHAVISHNU_PAX_HOME"),
+        ("test:explicit", True, "outside", "inside MAHAVISHNU_PAX_HOME"),
     ],
 )
 def test_launch_worker_pax_fails_before_spawning(
@@ -425,6 +442,7 @@ def test_launch_worker_pax_fails_before_spawning(
     tmp_path: Path,
     model: str | None,
     installed: bool,
+    profile: str,
     reason: str,
 ) -> None:
     from mahavishnu.core.errors import ValidationError
@@ -436,6 +454,18 @@ def test_launch_worker_pax_fails_before_spawning(
         executable.chmod(0o700)
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.delenv("MAHAVISHNU_PAX_DATABASE", raising=False)
+    monkeypatch.delenv("MAHAVISHNU_PAX_HOME", raising=False)
+    if profile != "none":
+        profile_dir = tmp_path / "profile"
+        profile_dir.mkdir()
+        database = profile_dir / "config.db"
+        database.touch()
+        monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(database))
+    if profile == "outside":
+        outside = tmp_path / "outside.db"
+        outside.touch()
+        monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(outside))
+        monkeypatch.setenv("MAHAVISHNU_PAX_HOME", str(profile_dir))
     manager = _make_manager_mock()
     monkeypatch.setattr(tools, "_durable_manager", manager)
     monkeypatch.setattr(tools, "_pax_model_resolver", None)

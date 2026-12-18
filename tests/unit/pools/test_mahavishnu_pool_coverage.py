@@ -482,13 +482,21 @@ async def test_pax_pool_delivers_model_prompt_cwd_and_exit_code(
     exit_code: int,
 ) -> None:
     executable = tmp_path / "pydantic-ai-pax"
-    executable.write_text(f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$@"\nexit {exit_code}\n')
+    executable.write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$XDG_CONFIG_HOME" "$@"\nexit {exit_code}\n'
+    )
     executable.chmod(0o700)
     cwd = tmp_path / "test worktree"
     cwd.mkdir()
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.defpath}")
-    database = tmp_path / "worker profile.db"
+    profile = tmp_path / "pax-profile"
+    (profile / "plugins").mkdir(parents=True)
+    (profile / "plugins" / "mahavishnu_worker_policy.py").write_text(
+        "", encoding="utf-8"
+    )
+    database = profile / "config.db"
     database.touch()
+    monkeypatch.setenv("MAHAVISHNU_PAX_HOME", str(profile))
     monkeypatch.setenv("MAHAVISHNU_PAX_DATABASE", str(database))
     terminal = MagicMock()
     terminal.close_session = AsyncMock()
@@ -511,9 +519,10 @@ async def test_pax_pool_delivers_model_prompt_cwd_and_exit_code(
         stdout, _ = await asyncio.wait_for(process.communicate(), 5)
         provider_args = "-x\nminimax\n" if model.startswith("minimax:") else ""
         assert stdout.decode() == (
-            f"{cwd.resolve()}\n--database\n{database}\n--minimal\n"
-            f"-x\nmahavishnu_worker_policy\n{provider_args}"
-            f"-m\n{model}\n-p={prompt}\n\n__MAHAVISHNU_DONE__ rc={exit_code}\n"
+            f"{cwd.resolve()}\n{profile.resolve()}\n--database\n{database.resolve()}\n"
+            f"--minimal\n-x\nrepo_context\n-x\nmcp\n-x\nmahavishnu_worker_policy\n"
+            f"{provider_args}-m\n{model}\n-p={prompt}\n\n"
+            f"__MAHAVISHNU_DONE__ rc={exit_code}\n"
         )
         terminal.capture_output.return_value = stdout.decode()
         return ["pax-test"]

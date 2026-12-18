@@ -43,7 +43,11 @@ from mahavishnu.mcp.protocols.message_bus import MessageBus
 from mahavishnu.pools import PoolConfig
 from mahavishnu.pools.manager import PoolManager
 from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
-from mahavishnu.workers.pax_launch import PAX_DATABASE_ENV, PAX_WORKER_TYPE
+from mahavishnu.workers.pax_launch import (
+    PAX_DATABASE_ENV,
+    PAX_HOME_ENV,
+    PAX_WORKER_TYPE,
+)
 from mahavishnu.workers.registry import (
     RuntimeKind,
     get_worker_config,
@@ -128,18 +132,25 @@ def pool_manager() -> PoolManager:
 
 
 def _pax_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the Pax worker at an existing database file.
+    """Point the Pax worker at an isolated profile.
 
     The Pax row refuses to inherit an ambient profile, so it requires an
-    absolute path to a real file. The smoke test never runs Pax; it only
-    needs the worker's own readiness checks to pass.
+    absolute path to a real file inside the profile root, and the root
+    itself. The smoke test never runs Pax; it only needs the worker's own
+    readiness checks to pass.
 
     Args:
         tmp_path: Pytest-provided temporary directory.
         monkeypatch: Pytest's environment patcher.
     """
-    database = tmp_path / "pax-smoke.db"
+    profile = tmp_path / "pax-profile"
+    (profile / "plugins").mkdir(parents=True)
+    (profile / "plugins" / "mahavishnu_worker_policy.py").write_text(
+        "", encoding="utf-8"
+    )
+    database = profile / "pax-smoke.db"
     database.write_text("", encoding="utf-8")
+    monkeypatch.setenv(PAX_HOME_ENV, str(profile))
     monkeypatch.setenv(PAX_DATABASE_ENV, str(database))
 
 

@@ -28,6 +28,13 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
+from mahavishnu.workers.pax_launch import (
+    PAX_DATABASE_ENV,
+    PAX_HOME_ENV,
+    PAX_MCP_PLUGIN,
+    PAX_POLICY_PLUGIN,
+    PAX_REPO_CONTEXT_PLUGIN,
+)
 
 if TYPE_CHECKING:
     from mahavishnu.core.config import MahavishnuSettings, WorkerEntry
@@ -288,10 +295,16 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
     "terminal-pax": WorkerConfig(
         name="Pax",
         worker_type="terminal-pax",
+        # repo_context puts the repository's AGENTS.md and the operator's
+        # global instruction files in the worker's context; mcp offers the
+        # profile's own MCP servers (Session-Buddy) on demand. The policy
+        # plugin reads the profile's permission mode and fails a turn that is
+        # not read-only.
         command=(
             'set --; case "$MAHAVISHNU_PAX_MODEL" in minimax:*) set -- -x minimax;; esac; '
-            '"$MAHAVISHNU_PAX_EXECUTABLE" --database "$MAHAVISHNU_PAX_DATABASE" '
-            '--minimal -x mahavishnu_worker_policy "$@" -m "$MAHAVISHNU_PAX_MODEL" '
+            f'"$MAHAVISHNU_PAX_EXECUTABLE" --database "$MAHAVISHNU_PAX_DATABASE" '
+            f"--minimal -x {PAX_REPO_CONTEXT_PLUGIN} -x {PAX_MCP_PLUGIN} "
+            f'-x {PAX_POLICY_PLUGIN} "$@" -m "$MAHAVISHNU_PAX_MODEL" '
             '"-p=$MAHAVISHNU_PROMPT" 2>>"${MAHAVISHNU_STDERR_PATH:-/dev/null}"; '
             'printf "\\n__MAHAVISHNU_DONE__ rc=%s\\n" "$?"; read -r _'
         ),
@@ -300,6 +313,7 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
         completion_markers=["__MAHAVISHNU_DONE__"],
         stream_format="text",
         requires_tool="pydantic-ai-pax",
+        required_env=[PAX_HOME_ENV, PAX_DATABASE_ENV],
         auth_kind=AuthKind.CLI_SUBSCRIPTION,
         runtime_kind=RuntimeKind.SHELL,
         one_shot=True,

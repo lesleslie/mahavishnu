@@ -11,7 +11,10 @@ from mahavishnu.core.errors import ValidationError
 PAX_WORKER_TYPE = "terminal-pax"
 PAX_EXECUTABLE = "pydantic-ai-pax"
 PAX_DATABASE_ENV = "MAHAVISHNU_PAX_DATABASE"
+PAX_HOME_ENV = "MAHAVISHNU_PAX_HOME"
 PAX_POLICY_PLUGIN = "mahavishnu_worker_policy"
+PAX_REPO_CONTEXT_PLUGIN = "repo_context"
+PAX_MCP_PLUGIN = "mcp"
 PaxModelResolver = Callable[[str], str | None]
 logger = logging.getLogger(__name__)
 
@@ -81,13 +84,53 @@ def resolve_catalogue_pax_model(prompt: str) -> str | None:
 
 
 def require_pax_database() -> str:
-    """Never load the service account's ambient Pax profile."""
-    path = Path(os.environ.get(PAX_DATABASE_ENV, ""))
-    if not path.is_absolute() or not path.is_file():
+    """Never load the service account's ambient Pax profile.
+
+    The database must sit inside the profile root, and the policy plugin must
+    be in the drop-in plugins folder Pax derives from it -- the database's
+    parent plus ``plugins``. A database in a subdirectory derives a different
+    plugins folder, so the policy plugin never loads, the worker's read-only
+    enforcement never runs, and a denied tool call is reported as a success.
+    Both paths are resolved first, so a symlink cannot point the worker at
+    another tree, and the resolved database is what the worker is given.
+    """
+    raw = os.environ.get(PAX_DATABASE_ENV, "")
+    path = Path(raw)
+    if not raw or not path.is_absolute() or not path.is_file():
         raise ValidationError(
             f"terminal-pax requires an existing absolute {PAX_DATABASE_ENV}"
         )
-    return str(path)
+    home = Path(require_pax_home())
+    resolved = path.resolve()
+    if home not in resolved.parents:
+        raise ValidationError(
+            f"terminal-pax requires {PAX_DATABASE_ENV} ({resolved}) inside "
+            f"{PAX_HOME_ENV} ({home})"
+        )
+    plugins = resolved.parent / "plugins"
+    if not (plugins / f"{PAX_POLICY_PLUGIN}.py").is_file():
+        raise ValidationError(
+            f"terminal-pax requires the {PAX_POLICY_PLUGIN} plugin in {plugins}"
+        )
+    return str(resolved)
+
+
+def require_pax_home() -> str:
+    """The profile root the worker runs under, as its XDG_CONFIG_HOME.
+
+    ``--database`` moves the settings database and the drop-in plugins folder
+    beside it, but not the MCP server mounts: ``MCPStore`` reads
+    ``config_dir()``. A separate XDG_CONFIG_HOME keeps the worker's whole Pax
+    *config* tree -- settings, plugins, MCP servers, logs -- its own. The
+    state directory (``XDG_STATE_HOME``) is the operator's and stays shared.
+    """
+    raw = os.environ.get(PAX_HOME_ENV, "")
+    path = Path(raw)
+    if not raw or not path.is_absolute() or not path.is_dir():
+        raise ValidationError(
+            f"terminal-pax requires an existing absolute {PAX_HOME_ENV}"
+        )
+    return str(path.resolve())
 
 
 def require_pax_executable() -> str:

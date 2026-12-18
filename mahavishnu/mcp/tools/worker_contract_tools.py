@@ -60,11 +60,16 @@ from mahavishnu.settle.state_machine import (
     transition,
 )
 from mahavishnu.workers.pax_launch import (
+    PAX_DATABASE_ENV,
+    PAX_HOME_ENV,
+    PAX_MCP_PLUGIN,
     PAX_POLICY_PLUGIN,
+    PAX_REPO_CONTEXT_PLUGIN,
     PAX_WORKER_TYPE,
     PaxModelResolver,
     require_pax_database,
     require_pax_executable,
+    require_pax_home,
     resolve_catalogue_pax_model,
     resolve_pax_model,
 )
@@ -252,6 +257,7 @@ async def mahavishnu_launch_worker(
             "pty": pty,
         }
 
+    worker_env: dict[str, str] = {}
     if worker_type == PAX_WORKER_TYPE:
         if command is not None:
             raise ValidationError("terminal-pax does not accept a command override")
@@ -262,11 +268,22 @@ async def mahavishnu_launch_worker(
             require_pax_database(),
             "--minimal",
             "-x",
+            PAX_REPO_CONTEXT_PLUGIN,
+            "-x",
+            PAX_MCP_PLUGIN,
+            "-x",
             PAX_POLICY_PLUGIN,
         ]
         if model.startswith("minimax:"):
             effective_command.extend(("-x", "minimax"))
         effective_command.extend(("-m", model, f"-p={prompt}"))
+        # The profile root is the worker's XDG_CONFIG_HOME, so its MCP server
+        # mounts and logs stay its own instead of the operator's. The profile
+        # variables go with it, so both launch paths export the same set.
+        profile_root = require_pax_home()
+        worker_env[PAX_HOME_ENV] = profile_root
+        worker_env[PAX_DATABASE_ENV] = require_pax_database()
+        worker_env["XDG_CONFIG_HOME"] = profile_root
         if backend == "claude_tui":
             backend = PAX_WORKER_TYPE
     else:
@@ -281,6 +298,7 @@ async def mahavishnu_launch_worker(
         worker_id=worker_id,
         window_name=window_name,
         max_wait_ms=max_wait_ms,
+        env=worker_env or None,
     )
     return {
         "worker_id": result.worker_id,

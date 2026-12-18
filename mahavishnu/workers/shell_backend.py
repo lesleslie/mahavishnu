@@ -39,9 +39,11 @@ from uuid import uuid4
 from .base import BaseWorker, WorkerResult, WorkerStatus
 from .pax_launch import (
     PAX_DATABASE_ENV,
+    PAX_HOME_ENV,
     PAX_WORKER_TYPE,
     require_pax_database,
     require_pax_executable,
+    require_pax_home,
     resolve_pax_model,
 )
 from .registry import PERMISSION_MODES, PROMPT_ENV_VAR, PROMPT_FILE_ENV_VAR
@@ -393,6 +395,11 @@ class ShellWorker(BaseWorker):
             )
             env_overrides["MAHAVISHNU_PAX_EXECUTABLE"] = require_pax_executable()
             env_overrides[PAX_DATABASE_ENV] = require_pax_database()
+            profile_root = require_pax_home()
+            env_overrides[PAX_HOME_ENV] = profile_root
+            # The profile root is the worker's XDG_CONFIG_HOME, so its MCP
+            # server mounts and logs stay its own instead of the operator's.
+            env_overrides["XDG_CONFIG_HOME"] = profile_root
         if prompt is not None:
             env_overrides[PROMPT_FILE_ENV_VAR] = self._write_prompt_file(prompt)
             # The prompt went out with the launch command, so the CLI is

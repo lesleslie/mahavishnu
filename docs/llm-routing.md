@@ -97,21 +97,69 @@ saved default model. An explicitly supplied model still takes precedence.
 
 Shepherd remains the default. To provision an opt-in Pax worker, initialise
 an isolated, operator-owned Pax profile and set `MAHAVISHNU_PAX_DATABASE`
-in the service environment to its absolute database path. Use Pax 0.81.0
-or a version verified against the same headless hook contract:
+in the service environment to its absolute database path, plus
+`MAHAVISHNU_PAX_HOME` to the profile root. The database must sit inside that
+root, and the worker runs under it as its `XDG_CONFIG_HOME`: `--database` alone
+moves the settings database and the drop-in plugins folder beside it, but the
+MCP server mounts and the logs still come from the operator's Pax folder. Use
+Pax 0.81.0 or a version verified against the same headless hook contract:
 
-1. Copy `scripts/pax/mahavishnu_worker_policy.py` into `plugins/` alongside
-   the worker settings database. Put the trusted MiniMax provider plugin
-   there too if using the automatic route.
+```
+$MAHAVISHNU_PAX_HOME/                     <- XDG_CONFIG_HOME for the worker
+├── pydantic-ai-pax/                      <- Pax's own config dir
+│   ├── config.db                         <- MAHAVISHNU_PAX_DATABASE
+│   ├── plugins/                          <- drop-in plugins (db.parent/'plugins')
+│   │   ├── mahavishnu_worker_policy.py
+│   │   └── minimax.py
+│   ├── mcp.json                          <- the profile's MCP servers
+│   ├── mcp_logs/
+│   └── sessions.db                       <- one transcript per worker run
+```
+
+The profile's `mcp.json` uses Pax's own `{"servers": {...}}` shape, not the
+`.mcp.json` `mcpServers` shape, and Pax rejects the latter:
+
+```json
+{"servers": {"session-buddy": {"type": "http", "url": "http://localhost:8678/mcp"}}}
+```
+
+1. Copy `scripts/pax/mahavishnu_worker_policy.py` into the profile's `plugins/`
+   folder. Put the trusted MiniMax provider plugin there too if using the
+   automatic route. The worker refuses to launch without the policy plugin
+   there, because a profile whose plugins folder is elsewhere would load no
+   policy at all and fail open.
 2. Set `run.permissions` to `read-only` in that database (`pydantic-ai-pax --database "$MAHAVISHNU_PAX_DATABASE" config set run.permissions read-only`).
 3. Run the worker under its own OS isolation with only the required filesystem
    access and model egress. Pax permissions do not enforce either boundary.
 
-Both launch paths use `--minimal` and explicitly load the policy, so an
-unrelated enabled MCP plugin does not join the worker. An unconfigured
-profile, missing policy, or non-read-only permission mode fails the launch.
-A tool denial fails the task even if the model subsequently answers normally.
-The worker profile is not installed or enabled automatically.
+The worker's profile needs a `workspace_trust` row for the repository it works
+in: a worktree's trust scope resolves to the repository's main checkout, so one
+row covers every worktree. Without it the repository's instruction files carry
+no authority in the worker. Project MCP files stay untrusted in the fleet
+profile, so a repository cannot choose the worker's MCP servers.
+
+Both launch paths use `--minimal` and name the plugins the worker needs, so no
+other enabled plugin joins it. They load `repo_context`, so the repository's
+`AGENTS.md` and the operator's global instruction files are in the worker's
+context, and `mcp`, so the profile's own MCP servers are on offer rather than
+the operator's set. An unconfigured profile, a missing policy plugin, or a
+non-read-only permission mode fails the launch. A tool denial fails the task
+even if the model subsequently answers normally. The worker profile is not
+installed or enabled automatically.
+
+Two limits worth stating plainly. `run.permissions=read-only` covers the
+filesystem, the shell and the code-mode cell; an MCP server's tools are outside
+it, so a mounted server runs with the operator's authority. And the durable
+launch path (`mahavishnu_launch_worker`) has no working directory of its own,
+so `repo_context` gives that worker the server's repository rather than the
+task's.
+
+**Pax 0.82.0 breaks the denial contract.** `TurnEnd` became a frozen dataclass
+there, so the policy plugin's `event.outcome = "failed"` raises, Pax reports the
+end-hook exception and carries on, and a denied tool call is reported as a
+successful task. `tests/integration/workers/test_pax_worker_policy.py` fails on
+0.82.0 and passes on 0.81.0. The tool is therefore pinned to 0.81.0 until the
+plugin has a way to fail a turn that 0.82.x supports.
 
 ## Call site #10 — PiPool (model-agnostic agent bridge)
 
