@@ -1209,36 +1209,8 @@ uv = "2099-12-31T23:59:59Z"
 pytest-testmon = "2099-12-31T23:59:59Z"
 ruff = "2099-12-31T23:59:59Z"
 ty = "2099-12-31T23:59:59Z"
-# Class 4 -- an operator-directed floor. The operator set the floor on
-# 2026-12-06 (`docs/decisions/2026-12-06-pydantic-ai-posture.md` rule 3)
-# and authorised the adoption of the newest release on 2026-12-09.
-# pydantic-ai-slim 2.80.0 and its exact pin pydantic-graph 2.80.0 were
-# both published on 2026-12-09, hours before the authorisation, so the
-# cooldown window would have excluded them until 2026-12-16.
-#
-# BOTH packages are named, because a resolution is gated by its whole
-# dependency closure: pydantic-ai-slim pins pydantic-graph to the same
-# version, and exempting only the slim package leaves 2.80.0
-# unreachable -- the refresh lands on 2.79.0 while the operator believes
-# it took 2.80.0.
-#
-# The two advisories this floor's packages are near are fixed in 4.1.2
-# (fastmcp), and the resolution's fastmcp is 4.2.5, above that. The
-# decision record names the fastmcp downgrade the cap carries, because
-# it is a cost the operator took knowingly.
-#
-# The stamp is BOUNDED, not open-ended: it is the instant the plain
-# seven-day cooldown would have admitted 2.80.0. A stamp of 2099 would
-# make every future release of these two packages admissible the day it is
-# published, with no scrutiny window at all -- classes 1-3 can carry that
-# because same-day access is their steady state, but this class exists for
-# one adoption.
-#
-# While these two entries stand they are also a CEILING: no
-# pydantic-ai-slim or pydantic-graph release published after
-# 2026-12-16T01:14:36Z is eligible, so the plain cooldown does not resume
-# by itself. Delete these two entries on or after that instant -- by then
-# the cooldown admits 2.80.0 unaided, and every later release is
-# scrutinised for a week again.
-pydantic-ai-slim = "2026-12-16T01:14:36Z"
-pydantic-graph = "2026-12-16T01:14:36Z"
+# Class 4 -- an operator-directed floor -- has no entries. Its two
+# pydantic-ai-slim / pydantic-graph carve-outs expired on 2026-12-16 and were
+# deleted on 2026-12-18 (`docs/decisions/2026-12-06-pydantic-ai-posture.md`
+# rule 3); the plain seven-day cooldown governs both packages again.
+# tests/unit/test_lock_clause_guards.py fails if either is re-added.

@@ -13,11 +13,14 @@ Architecture:
 
 from __future__ import annotations
 
+import collections.abc
 from enum import StrEnum
+import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, Literal, get_args
+import types
+from typing import Any, Literal, Union, get_args, get_origin
 from urllib.parse import urlsplit
 
 from oneiric.adapters.observability.settings import (
@@ -33,7 +36,12 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from ..terminal.config import TerminalSettings
 
@@ -3784,8 +3792,33 @@ class MahavishnuSettings(BaseSettings):
         """Expand user path (~) in repos_path."""
         return str(Path(v).expanduser())
 
-    # 2026-09-29: ``settings_customise_sources`` and ``_settings_build_values``
-    # have been removed. Mahavishnu's layered config now flows through
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Swap the stock env source for one that fails soft on bad nested vars.
+
+        The stock ``EnvSettingsSource`` raises ``SettingsError`` when a
+        ``MAHAVISHNU_SECTION__FIELD`` value cannot be coerced into the target
+        model, and the settings load dies with it -- whatever ``get_settings``
+        did to the overlay beforehand, because this source runs on every
+        construction, including a bare ``MahavishnuSettings()``. Source order
+        (and therefore precedence) is unchanged.
+        """
+        return (
+            init_settings,
+            _FailSoftEnvSettingsSource(settings_cls),
+            dotenv_settings,
+            file_secret_settings,
+        )
+
+    # 2026-09-29: ``_settings_build_values``
+    # has been removed. Mahavishnu's layered config now flows through
     # Oneiric's ``load_settings(project_name="mahavishnu")`` in :func:`get_settings`
     # below. Oneiric's ``_deep_merge`` already implements the right precedence
     # (init > env > XDG-local > XDG-config > repo-local > repo-defaults), which
@@ -3970,6 +4003,165 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
 _settings_cache_root: Path | None = None
 
 
+_ENV_PREFIX = "MAHAVISHNU_"
+_ENV_NESTED_DELIMITER = "__"
+_JSON_CONTAINER_TYPES = (list, dict, set, frozenset, tuple)
+_MAPPING_ORIGINS = (dict, collections.abc.Mapping)
+
+
+def _declared_field(model_cls: type[BaseModel], name: str) -> tuple[str, Any] | None:
+    """Look up a declared field by name, ignoring case.
+
+    Env var names reach us upper-cased (``MAHAVISHNU_A2A__CARD__NAME``) while
+    a few declared fields are camelCase (``A2ACapabilitiesSettings.pushNotifications``).
+    Returns ``(declared_name, FieldInfo)`` or ``None``.
+    """
+    lowered = name.lower()
+    for field_name, field_info in model_cls.model_fields.items():
+        if field_name.lower() == lowered:
+            return field_name, field_info
+    return None
+
+
+def _union_members(annotation: Any) -> list[Any] | None:
+    """Return the non-``None`` members of a union annotation, else ``None``."""
+    if get_origin(annotation) in (Union, types.UnionType):
+        return [arg for arg in get_args(annotation) if arg is not type(None)]
+    return None
+
+
+def _is_mapping_annotation(annotation: Any) -> bool:
+    """True when ``annotation`` is a free-form mapping (or ``Any``).
+
+    Keys below such a field are operator data, not declared names, so they
+    must not be filtered against a model.
+    """
+    members = _union_members(annotation)
+    if members is not None:
+        return any(_is_mapping_annotation(member) for member in members)
+    return (
+        annotation is Any
+        or annotation is dict
+        or get_origin(annotation) in _MAPPING_ORIGINS
+    )
+
+
+def _mapping_value_model_cls(annotation: Any) -> type[BaseModel] | None:
+    """Return the model a keyed mapping holds (``dict[str, Model]``), else ``None``.
+
+    A mapping of models is neither free-form nor a model itself: the segment
+    below it is a map *key* (operator data, e.g. a fleet component name), and
+    only the segment after that is a declared field again. Telling it apart
+    keeps ``FLEET_SERVICES__ENDPOINTS__<name>__URL`` from being read as a
+    field named ``<name>`` on the value model.
+    """
+    members = _union_members(annotation)
+    if members is not None:
+        for member in members:
+            cls = _mapping_value_model_cls(member)
+            if cls is not None:
+                return cls
+        return None
+    if get_origin(annotation) not in _MAPPING_ORIGINS:
+        return None
+    args = get_args(annotation)
+    if len(args) != 2:
+        return None
+    return _resolve_pydantic_model_cls(args[1])
+
+
+def _is_json_container_annotation(annotation: Any) -> bool:
+    """True when an env string for this field must be JSON to be usable.
+
+    Models and list/dict/set/tuple fields are "complex" to pydantic-settings:
+    it JSON-decodes the env string and raises when that fails. A union is
+    complex only when every member is, so ``str | list[str]`` keeps accepting
+    a bare string.
+    """
+    members = _union_members(annotation)
+    if members is not None:
+        return bool(members) and all(_is_json_container_annotation(m) for m in members)
+    if _resolve_pydantic_model_cls(annotation) is not None:
+        return True
+    return annotation in _JSON_CONTAINER_TYPES or (
+        get_origin(annotation) in _JSON_CONTAINER_TYPES
+    )
+
+
+def _resolve_env_target(
+    parts: list[str], value: str
+) -> tuple[list[str] | None, Any, str]:
+    """Resolve a split ``MAHAVISHNU_*`` name to a declared settings path.
+
+    ``parts`` is the env name after the prefix, split on ``__`` and
+    lower-cased. Returns ``(path, decoded_value, reason)``. ``path`` holds the
+    *declared* field names (arbitrary depth), and is ``None`` -- with a
+    ``reason`` -- when the variable cannot be honoured: an undeclared segment,
+    a segment nested under a scalar, or a value that cannot be coerced into a
+    model/container field. ``decoded_value`` is the JSON-decoded value for a
+    container leaf and the raw string otherwise. The value is never put in a
+    ``reason``: env vars routinely carry secrets.
+    """
+    if not all(parts):
+        return None, value, "empty name segment"
+    top = _declared_field(MahavishnuSettings, parts[0])
+    if top is None:
+        return None, value, f"{parts[0]!r} is not a declared setting"
+    path = [top[0]]
+    annotation = top[1].annotation
+    for index, part in enumerate(parts[1:], start=1):
+        value_model_cls = _mapping_value_model_cls(annotation)
+        if value_model_cls is not None:
+            # The segment is a map key: keep it verbatim, then resume field
+            # resolution inside the value model.
+            path.append(part)
+            annotation = value_model_cls
+            continue
+        model_cls = _resolve_pydantic_model_cls(annotation)
+        if model_cls is not None:
+            hit = _declared_field(model_cls, part)
+            if hit is None:
+                return None, value, f"{model_cls.__name__} declares no field {part!r}"
+            path.append(hit[0])
+            annotation = hit[1].annotation
+        elif _is_mapping_annotation(annotation):
+            return [*path, *parts[index:]], value, ""
+        else:
+            return None, value, f"{'.'.join(path)} has no nested fields"
+    if not _is_json_container_annotation(annotation):
+        return path, value, ""
+    try:
+        decoded = json.loads(value)
+    except ValueError:
+        return None, value, f"{'.'.join(path)} needs a JSON value"
+    needs_object = (
+        _resolve_pydantic_model_cls(annotation) is not None
+        or _mapping_value_model_cls(annotation) is not None
+    )
+    if needs_object and not isinstance(decoded, dict):
+        return None, value, f"{'.'.join(path)} needs a JSON object"
+    return path, decoded, ""
+
+
+def _split_env_name(name: str) -> list[str] | None:
+    """Split ``MAHAVISHNU_A__B`` into ``["a", "b"]``; ``None`` if not ours."""
+    if not name.upper().startswith(_ENV_PREFIX):
+        return None
+    suffix = name[len(_ENV_PREFIX) :].lower()
+    return suffix.split(_ENV_NESTED_DELIMITER) if suffix else None
+
+
+def _set_nested(target: dict[str, Any], path: list[str], value: Any) -> None:
+    """Assign ``value`` at ``path``, replacing any scalar in the way with a dict."""
+    node = target
+    for key in path[:-1]:
+        child = node.get(key)
+        if not isinstance(child, dict):
+            child = node[key] = {}
+        node = child
+    node[path[-1]] = value
+
+
 def _mahavishnu_env_overlay() -> dict[str, Any]:
     """Convert ``MAHAVISHNU_*`` env vars into a nested-dict overlay.
 
@@ -3979,40 +4171,81 @@ def _mahavishnu_env_overlay() -> dict[str, Any]:
     aliasing (e.g. ``LOG_LEVEL -> logging.level``) that would misroute env
     vars away from Mahavishnu's top-level fields.
 
-    Only top-level keys present in ``MahavishnuSettings.model_fields`` are
-    returned. Scalar coercion follows pydantic-settings' lazy defaults
-    (``str`` is left as a string; downstream validation runs inside
+    Names are walked against the declared models to any depth, so
+    ``MAHAVISHNU_A2A__CARD__CAPABILITIES__STREAMING`` lands at
+    ``a2a.card.capabilities.streaming``. A variable that names an undeclared
+    field, or whose value cannot be coerced into a model/container field, is
+    dropped with a warning instead of reaching ``MahavishnuSettings(**merged)``
+    -- the sub-configs are ``extra="forbid"``, so one bad variable would
+    otherwise take down the whole settings load. Undeclared *top-level* names
+    are ignored silently, as before.
+
+    Scalar coercion follows pydantic-settings' lazy defaults (``str`` is left
+    as a string; downstream validation runs inside
     ``MahavishnuSettings(**merged)``).
     """
-    overlay: dict[str, Any] = {}
+    parsed: list[tuple[list[str], Any]] = []
     for key, value in os.environ.items():
-        if not key.startswith("MAHAVISHNU_"):
+        parts = _split_env_name(key)
+        if parts is None or _declared_field(MahavishnuSettings, parts[0]) is None:
             continue
-        suffix = key[len("MAHAVISHNU_") :]
-        if "__" in suffix:
-            # Nested subtree — ``MAHAVISHNU_AUTH__ALGORITHM`` -> auth.algorithm
-            section, leaf = suffix.split("__", 1)
-            section_lower = section.lower()
-            if section_lower in MahavishnuSettings.model_fields:
-                sub = overlay.setdefault(section_lower, {})
-                if isinstance(sub, dict):
-                    sub[leaf.lower()] = value
+        path, decoded, reason = _resolve_env_target(parts, value)
+        if path is None:
+            logger.warning("Ignoring env var %s: %s", key, reason)
             continue
-        # Flat key — ``MAHAVISHNU_LOG_LEVEL`` -> log_level
-        flat = suffix.lower()
-        if flat in MahavishnuSettings.model_fields:
-            overlay[flat] = value
+        parsed.append((path, decoded))
+
+    # Shallow assignments first so a deeper variable refines (rather than is
+    # clobbered by) a whole-section JSON value for the same section.
+    overlay: dict[str, Any] = {}
+    for path, decoded in sorted(parsed, key=lambda item: len(item[0])):
+        _set_nested(overlay, path, decoded)
+
+    for section in list(overlay):
+        annotation = MahavishnuSettings.model_fields[section].annotation
+        overlay[section] = _filter_subconfig_keys(overlay[section], annotation)
     return overlay
+
+
+class _FailSoftEnvSettingsSource(EnvSettingsSource):
+    """Env source that drops unusable ``MAHAVISHNU_*`` vars instead of raising.
+
+    ``get_settings`` already screens the env overlay, but pydantic-settings
+    parses the same variables again on every ``MahavishnuSettings()`` and
+    raises ``SettingsError`` (bad coercion) or ``ValidationError`` (undeclared
+    nested key on an ``extra="forbid"`` model) on the ones it cannot place.
+    Screening the variables up front with the overlay's own resolver keeps the
+    two paths in agreement and leaves sibling variables untouched.
+    """
+
+    def _load_env_vars(self) -> Any:
+        env_vars = super()._load_env_vars()
+        usable: dict[str, str | None] = {}
+        for key, value in env_vars.items():
+            parts = _split_env_name(key)
+            if (
+                parts is None
+                or value is None
+                or _declared_field(MahavishnuSettings, parts[0]) is None
+            ):
+                usable[key] = value
+                continue
+            path, _decoded, reason = _resolve_env_target(parts, value)
+            if path is None:
+                logger.warning("Ignoring env var %s: %s", key.upper(), reason)
+                continue
+            usable[key] = value
+        return usable
 
 
 def _merge_env_overlay(merged: dict[str, Any], env_overlay: dict[str, Any]) -> None:
     """Merge env-var overlay into ``merged`` with per-key nested-dict semantics.
 
-    Top-level keys in ``env_overlay`` replace ``merged``'s top-level value.
-    For sub-dicts (e.g. ``opensearch``), merge per-key so a single env var
-    like ``MAHAVISHNU_OPENSEARCH__ENDPOINT`` overrides only ``endpoint``,
-    not the whole ``opensearch`` block (which would clobber YAML-fed
-    siblings like ``use_ssl``).
+    Dicts merge recursively, so a single env var like
+    ``MAHAVISHNU_OPENSEARCH__ENDPOINT`` (or the deeper
+    ``MAHAVISHNU_A2A__CARD__NAME``) overrides only that key, not the whole
+    section -- YAML-fed siblings like ``use_ssl`` survive. Anything that is
+    not a dict on both sides is replaced by the env value.
 
     Scalar coercion follows the same rules as ``_mahavishnu_env_overlay``:
     ``str`` values pass through; downstream validation runs in
@@ -4021,10 +4254,7 @@ def _merge_env_overlay(merged: dict[str, Any], env_overlay: dict[str, Any]) -> N
     for key, env_value in env_overlay.items():
         existing = merged.get(key)
         if isinstance(existing, dict) and isinstance(env_value, dict):
-            # Shallow merge: existing YAML-fed keys preserved; env wins on
-            # collision. Deep merge is unnecessary because Mahavishnu's
-            # sub-configs are flat (no nested models below the top section).
-            merged[key] = {**existing, **env_value}
+            _merge_env_overlay(existing, env_value)
         else:
             merged[key] = env_value
 
@@ -4036,9 +4266,14 @@ def _resolve_pydantic_model_cls(annotation: Any) -> type[BaseModel] | None:
     parameterized generics via ``typing.get_args``). Returns ``None`` if
     the annotation is not a Pydantic model — used by
     :func:`_filter_subconfig_keys` to decide whether the sub-dict is
-    worth filtering at all.
+    worth filtering at all. A mapping is never unwrapped to its value
+    model: its keys are operator data, so treating ``dict[str, Model]``
+    as ``Model`` would filter (or resolve) map keys as field names --
+    see :func:`_mapping_value_model_cls`.
     """
     if annotation is None:
+        return None
+    if get_origin(annotation) in _MAPPING_ORIGINS:
         return None
     try:
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
@@ -4061,16 +4296,25 @@ def _filter_subconfig_keys(value: Any, annotation: Any) -> Any:
     triggers ``extra="forbid"`` on the sub-config and crashes the
     whole ``MahavishnuSettings(**merged)`` call. We strip it here so
     the loader fails soft (operator's unknown key is dropped, known
-    keys still take effect). Returns the value unchanged for
-    non-dict inputs and non-Pydantic annotations.
+    keys still take effect). Recurses into nested sub-models so the same
+    holds below the top section (``a2a.card.capabilities``). Returns the
+    value unchanged for non-dict inputs and non-Pydantic annotations.
     """
     if not isinstance(value, dict):
         return value
+    value_model_cls = _mapping_value_model_cls(annotation)
+    if value_model_cls is not None:
+        # Keys are operator-chosen names; only each value is a sub-config.
+        return {k: _filter_subconfig_keys(v, value_model_cls) for k, v in value.items()}
     model_cls = _resolve_pydantic_model_cls(annotation)
     if model_cls is None:
         return value
-    declared = set(model_cls.model_fields.keys())
-    return {k: v for k, v in value.items() if k in declared}
+    fields = model_cls.model_fields
+    return {
+        k: _filter_subconfig_keys(v, fields[k].annotation)
+        for k, v in value.items()
+        if k in fields
+    }
 
 
 def set_settings(settings: MahavishnuSettings) -> None:

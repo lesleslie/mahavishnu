@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import datetime as dt
+import os
 import pathlib
 import secrets
 import time
@@ -20,7 +21,92 @@ from .tmux_adapter import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping, Sequence
+
     from .store import WorkerRecordStore
+
+#: Variables tmux itself sets in every pane. They are never stripped: they
+#: carry no server secret, and removing them would break the pane's own
+#: terminal handling.
+TMUX_MANAGED_ENV: frozenset[str] = frozenset({"TMUX", "TMUX_PANE", "TERM"})
+
+#: Absolute paths, so the wrapper cannot be redirected by a PATH the
+#: worker's environment no longer carries.
+_ENV_BINARY = "/usr/bin/env"
+_POSIX_SHELL = "/bin/sh"
+
+#: Enters the directory passed as ``$1`` and execs the rest of the argv.
+#: The directory and the command arrive as positional arguments, never as
+#: shell text, so neither is re-parsed by the shell.
+_CHDIR_SCRIPT = 'cd -- "$1" || exit 1; shift; exec "$@"'
+
+
+def inherited_env_to_unset(
+    server_env: Mapping[str, str],
+    *,
+    keep: Collection[str],
+    explicit: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Name every server variable a worker must not inherit.
+
+    ``tmux new-session -e`` only ADDS variables: a session's panes start
+    from the environment of the tmux server, and each worker's server is
+    started by this process, so it carries the whole service environment
+    -- every credential in it. The only way to narrow that is to strip the
+    names from the pane's command, which is what this list feeds.
+
+    Only names are returned, never values, so nothing secret reaches an
+    argv where ``ps`` could read it.
+    """
+    explicit_names = set(explicit or ())
+    return tuple(
+        sorted(
+            name
+            for name in server_env
+            if name not in keep
+            and name not in explicit_names
+            and name not in TMUX_MANAGED_ENV
+        )
+    )
+
+
+def build_launch_command(
+    command: Sequence[str],
+    *,
+    cwd: str | None = None,
+    unset: Sequence[str] = (),
+    shell: str | None = None,
+) -> list[str]:
+    """Wrap a pane command so it starts in ``cwd`` without ``unset``.
+
+    The working directory and the environment are applied by the command
+    rather than by tmux because the shared tmux adapter's
+    ``create_session`` takes neither a start directory nor an environment
+    to replace the server's; the wrapper gives the same result for the
+    one process the pane runs.
+
+    A lone string is what tmux would hand to its default shell with
+    ``-c``; it is wrapped the same way so it keeps its shell semantics
+    once it is no longer tmux's only argument. With nothing to apply, the
+    command is returned unchanged.
+    """
+    argv = list(command)
+    if cwd is None and not unset:
+        return argv
+    if len(argv) == 1:
+        argv = [shell or _POSIX_SHELL, "-c", argv[0]]
+    if cwd is not None:
+        argv = [_POSIX_SHELL, "-c", _CHDIR_SCRIPT, "mahavishnu-worker", cwd, *argv]
+    if unset:
+        strip = [arg for name in unset for arg in ("-u", name)]
+        argv = [_ENV_BINARY, *strip, "--", *argv]
+    return argv
+
+
+def _default_shell(server_env: Mapping[str, str]) -> str:
+    """The shell tmux would run a lone command string with."""
+    shell = server_env.get("SHELL", "")
+    return shell if os.path.isabs(shell) else _POSIX_SHELL
 
 
 class EventPublisher(Protocol):
@@ -48,6 +134,10 @@ class SpawnResult:
     worker_id: str
     record: DurableWorkerRecord
     pane: str
+    #: The directory the pane's command started in. Always set by
+    #: ``spawn`` -- the server's own directory when none was requested --
+    #: so the canary gate can record it.
+    cwd: str | None = None
 
 
 class DurableWorkerManager:
@@ -143,9 +233,35 @@ class DurableWorkerManager:
         window_name: str = "main",
         max_wait_ms: int = 30_000,
         env: dict[str, str] | None = None,
+        cwd: str | None = None,
+        env_allowlist: Collection[str] | None = None,
     ) -> SpawnResult:
+        """Create the worker's tmux session and run ``command`` in it.
+
+        ``cwd`` is the directory the command starts in. Without it the
+        pane starts where this server runs, which hands a repository-aware
+        worker the server's repository instead of the task's.
+
+        ``env_allowlist``, when given, is the set of server variables the
+        worker may inherit; every other one is stripped before the command
+        starts. ``env`` is always delivered on top. ``None`` keeps tmux's
+        default of inheriting the whole server environment.
+        """
         # Spec §6: emit STARTING before tmux creation so launch_worker
         # can return the in-flight state. F11/F19.
+        server_env = dict(os.environ)
+        effective_cwd = cwd if cwd is not None else os.getcwd()
+        unset = (
+            inherited_env_to_unset(server_env, keep=env_allowlist, explicit=env)
+            if env_allowlist is not None
+            else ()
+        )
+        launch_command = build_launch_command(
+            command,
+            cwd=cwd,
+            unset=unset,
+            shell=_default_shell(server_env),
+        )
         worker_id = worker_id or _new_worker_id()
         socket = self._socket_for(worker_id)
         session = worker_id
@@ -160,7 +276,7 @@ class DurableWorkerManager:
             last_seen_at=now,
         )
         self.store.put(starting)
-        self._publish("worker.spawned", starting)
+        self._publish("worker.spawned", starting, cwd=effective_cwd)
         self._publish("worker.status_changed", starting)
         # Bounded tmux creation + initial command launch.
         # The env dict (Phase D, REQ-004) injects per-worker env
@@ -171,7 +287,7 @@ class DurableWorkerManager:
             socket=socket,
             session=session,
             window_name=window_name,
-            command=command,
+            command=launch_command,
             env=env,
         )
         target = TmuxTarget(
@@ -187,7 +303,9 @@ class DurableWorkerManager:
             WorkerLifecycleState.READY,
         )
         pane_id = ready.tmux.pane if ready.tmux else ""
-        return SpawnResult(worker_id=worker_id, record=ready, pane=pane_id)
+        return SpawnResult(
+            worker_id=worker_id, record=ready, pane=pane_id, cwd=effective_cwd
+        )
 
     def status(self, worker_id: str) -> DurableWorkerRecord | None:
         return self.store.get(worker_id)

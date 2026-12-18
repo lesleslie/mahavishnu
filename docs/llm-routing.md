@@ -123,6 +123,24 @@ The profile's `mcp.json` uses Pax's own `{"servers": {...}}` shape, not the
 {"servers": {"session-buddy": {"type": "http", "url": "http://localhost:8678/mcp"}}}
 ```
 
+**The worker shares the operator's Session-Buddy.** There is one Session-Buddy
+instance on the machine -- the operator's, on `:8678`, running profile `full`
+against the operator's own store -- and the operator decided on 2026-12-18 that
+the fleet worker uses it: full two-way memory sharing, so the worker reads *and*
+writes the operator's reflections. A second, restricted instance cannot give
+both directions: DuckDB takes an exclusive file lock, so only the operator's own
+server can write the store. Sharing also means the worker reaches the operator's
+whole Session-Buddy tool surface with the operator's authority; nothing narrows
+it. (The tool count is not a context cost: Pax defers an MCP server's tool
+schemas until the model loads the capability.)
+
+A launch (both paths) reads the profile's `mcp.json` and is refused when a
+server named `session-buddy`, or any server on port 8678, is not the
+operator's endpoint, `http://localhost:8678/mcp` (`127.0.0.1`, `::1` and a
+trailing slash are the same endpoint). So a mount on some other port or host
+that nobody vetted is refused, and so is a Session-Buddy server with no URL or
+an `mcp.json` that cannot be read. A profile with no Session-Buddy mount passes.
+
 1. Copy `scripts/pax/mahavishnu_worker_policy.py` into the profile's `plugins/`
    folder. Put the trusted MiniMax provider plugin there too if using the
    automatic route. The worker refuses to launch without the policy plugin
@@ -149,7 +167,8 @@ installed or enabled automatically.
 
 Two limits worth stating plainly. `run.permissions=read-only` covers the
 filesystem, the shell and the code-mode cell; an MCP server's tools are outside
-it, so a mounted server runs with the operator's authority. And the durable
+it, so a mounted server runs with the operator's authority -- Session-Buddy's
+included, since the worker shares the operator's instance. And the durable
 launch path (`mahavishnu_launch_worker`) has no working directory of its own,
 so `repo_context` gives that worker the server's repository rather than the
 task's.

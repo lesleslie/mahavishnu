@@ -19,6 +19,7 @@ from .capabilities import (
     evaluate_worker_capabilities,
     invalidate_capability,
 )
+from .pax_launch import PaxModelResolver, resolve_catalogue_pax_model
 from .registry import (
     ACP_WORKER_TYPES,
     RuntimeKind,
@@ -175,6 +176,7 @@ class WorkerManager:
         writable_root: Path | None = None,
         *,
         settings: MahavishnuSettings | None = None,
+        pax_model_resolver: PaxModelResolver | None = resolve_catalogue_pax_model,
     ) -> None:
         """Initialize worker manager.
 
@@ -190,6 +192,10 @@ class WorkerManager:
                 to here via MahavishnuPool.__init__; if both are None the
                 shepherd constructor raises MHV-312 with a clear remediation.
             settings: Optional MahavishnuSettings for capability evaluation
+            pax_model_resolver: Route lookup handed to terminal-pax workers
+                that receive no explicit model. Defaults to the catalogue
+                resolver the pool and MCP-tool paths use, so the CLI path
+                routes the same way; ``None`` makes such workers refuse.
         """
         self.terminal_manager = terminal_manager
         self.max_concurrent = max(1, min(max_concurrent, 100))
@@ -197,6 +203,7 @@ class WorkerManager:
         self.mcp_client = mcp_client
         self.writable_root = writable_root
         self.settings = settings
+        self._pax_model_resolver = pax_model_resolver
         self._workers: dict[str, BaseWorker] = {}
         self._semaphore = asyncio.Semaphore(self.max_concurrent)
 
@@ -549,6 +556,7 @@ class WorkerManager:
                 permission_mode=self._resolve_permission_mode(config, permission_mode),
                 model=kwargs.get("model"),
                 cwd=kwargs.get("cwd"),
+                pax_model_resolver=self._pax_model_resolver,
             )
         if config.worker_type in ACP_WORKER_TYPES:
             # Local import on purpose: the ACP backend pulls httpx2 and

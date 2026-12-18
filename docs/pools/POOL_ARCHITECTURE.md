@@ -220,6 +220,23 @@ yields — the router refuses a pinned pool and makes the choice itself
 (`LEAST_LOADED`). That is the fail-closed default. The effective policy is
 logged once per process so an operator can see which one is live.
 
+**Pinning a pool for MCP callers.** A wire caller of `pool_route_execute`
+never passes an allowlist, so `pools.caller_pool_allowlist` (or the env var)
+*is* its allowlist. To make a pool pinnable, add its name to the list and
+restart the MCP server — settings are read once per process, and the env
+var is read from the server's own environment. The routing reason recorded
+for the dispatch (and the log line beside it) tells you which case applied:
+
+| Reason | Log line | Meaning |
+|---|---|---|
+| `affinity` | `affinity_honored` | The named pool is in the policy; the pin landed. |
+| `affinity_allowlist_filtered_fallback` | `affinity_not_in_allowlist` | A policy is declared but does not name this pool; the router chose instead. |
+| `affinity_no_caller_allowlist_fallback` | `affinity_no_caller_allowlist` | No policy is declared in this process; the router chose instead. The log line names the setting to add. |
+
+An in-process caller that passes its own `caller_pool_allowlist` to
+`route_task` is judged by that set alone; the operator's policy neither
+widens nor replaces it.
+
 **Architecture**:
 
 ```

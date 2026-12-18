@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-06
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-18
 topic: pydantic-ai-adoption
 title: "Pydantic AI posture: Agno stays, Prefect durability waits, and what may be replaced"
 related:
@@ -407,6 +407,18 @@ harness pins. The moments in the table above are what the cooldown would
 have allowed, and the cost the carve-out took is the fastmcp downgrade
 the cap carries and the package that downgrade adds — recorded there, and
 taken knowingly.
+
+**Deleted 2026-12-18.** The two class-4 entries expired at
+`2026-12-16T01:14:36Z` and were deleted from `[tool.uv.exclude-newer-package]`
+in `pyproject.toml` and from `[options.exclude-newer-package]` in `uv.lock`
+two days later. The plain seven-day cooldown governs `pydantic-ai-slim` and
+`pydantic-graph` again, so the ceiling is gone and every later release is
+scrutinised for a week. Both packages remain resolved at 2.80.0, because
+`pydantic-ai-slim` 2.81.0 (published 2026-12-11T20:50:45Z) is still inside
+the cooldown window; the next refresh after 2026-12-18T20:50:45Z admits it.
+`tests/unit/test_lock_clause_guards.py` now asserts that neither package is in
+either carve-out table, so a re-added entry fails the guard instead of
+passing it vacuously.
 
 ### 4. Oneiric adapters as Pax plugins: a candidate with a trigger
 

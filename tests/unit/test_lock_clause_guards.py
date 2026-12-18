@@ -32,9 +32,12 @@ relationship the lock move rests on:
 - the prefect floor is the first release that declares no orjson, the
   ceiling keeps the permanent cooldown carve-out from admitting an
   unreviewed 3.10, and the lock carries no orjson at all;
-- the class-4 carve-out reads the same in both files, is not stamped with
-  the repo's "no limit" sentinel, and has not expired -- a stamp in the
-  past means the entries freeze the package instead of exempting it.
+- the class-4 carve-out stays deleted: neither pydantic-ai-slim nor
+  pydantic-graph is in the carve-out table of either file, so the plain
+  cooldown governs them -- and a re-added entry, which would freeze the
+  package at the version it resolved to, fails loudly. Should an entry
+  ever stand, it reads the same in both files and is not stamped with the
+  repo's "no limit" sentinel.
 
 The helpers those checks rest on have their own guarantees, which one
 class pins: a declared package is matched by its exact name, so a sibling
@@ -94,8 +97,13 @@ ADVISORY_FLOOR = "4.1.2"
 LEAK_CEILING = "4.2.6"
 
 #: The two packages of the resolution's closure that the class-4 carve-out
-#: names. A resolution is gated by its whole closure, so both are exempt.
+#: named. A resolution is gated by its whole closure, so both were exempt.
+#: The carve-out expired on 2026-12-16 and was deleted on 2026-12-18; these
+#: are now the packages that must stay OUT of the carve-out table.
 CARVEOUT_PACKAGES = ("pydantic-ai-slim", "pydantic-graph")
+
+#: The stamp the two class-4 entries carried when they were deleted.
+EXPIRED_CLASS4_STAMP = "2026-12-16T01:14:36Z"
 
 #: The stamp this repo's carve-out table uses to mean "no limit". Class 4
 #: exists for one adoption, so it must not carry it.
@@ -495,13 +503,13 @@ class TestTheClass4Carveout:
     """The class-4 carve-out is bounded, and both files must say so."""
 
     def test_the_carveout_is_bounded_and_reads_the_same_in_both_files(self) -> None:
-        """While the class-4 entries stand they must be bounded and identical.
+        """Should a class-4 entry ever stand, it must be bounded and identical.
 
         `exclude-newer-package` is a ceiling, not a window: an unbounded
         stamp would make every future release of these two packages
         admissible the day it is published, with no scrutiny at all.
-        Once the entries are deleted -- the obligation the decision record
-        dates 2026-12-16 -- the carve-out is gone and this passes.
+        With the entries deleted this holds vacuously;
+        `test_the_expired_carveout_stays_deleted` is what forbids them.
         """
         declared, locked = _carveout_tables()
         for package in CARVEOUT_PACKAGES:
@@ -521,26 +529,38 @@ class TestTheClass4Carveout:
                 "stay bounded"
             )
 
-    def test_an_expired_carveout_has_been_deleted(self) -> None:
-        """A carve-out whose stamp has passed must be gone.
+    def test_the_expired_carveout_stays_deleted(self) -> None:
+        """The class-4 packages must be absent from both carve-out tables.
 
         `exclude-newer-package` is a ceiling, so once its stamp is in the
         past the entry freezes the package at whatever it resolved to.
-        The decision record dates the class-4 deletion 2026-12-16; this
-        is what makes that date an obligation rather than a note.
+        The class-4 stamp expired on 2026-12-16 and the entries were
+        deleted on 2026-12-18. Asserting absence, rather than skipping a
+        missing entry, is what keeps this from passing vacuously: a
+        re-added entry fails here whether or not its stamp has passed.
         """
-        declared, _ = _carveout_tables()
-        now = datetime.now(UTC)
+        declared, locked = _carveout_tables()
         for package in CARVEOUT_PACKAGES:
-            stamp = declared.get(package)
-            if stamp is None:
-                continue
-            assert _parse_stamp(stamp) > now, (
-                f"{package}'s carve-out expired at {stamp}; delete the entry "
-                "-- the plain seven-day cooldown now admits the release "
-                "unaided, and while the entry stands the package is frozen "
-                "at the version it resolved to"
+            assert package not in declared, (
+                f"{package} is back in pyproject.toml's "
+                "[tool.uv.exclude-newer-package]; the class-4 carve-out "
+                "expired on 2026-12-16 and the plain seven-day cooldown "
+                "governs it now, while an entry freezes the package at the "
+                "version it resolved to"
             )
+            assert package not in locked, (
+                f"{package} is back in uv.lock's "
+                "[options.exclude-newer-package]; delete it and re-lock"
+            )
+
+    def test_a_standing_carveout_stamp_would_be_expired(self) -> None:
+        """Any class-4 stamp this repo could re-add is already in the past.
+
+        The deleted entries carried 2026-12-16T01:14:36Z. Pinning that the
+        stamp has passed is what makes re-adding it a defect rather than a
+        valid bounded carve-out.
+        """
+        assert _parse_stamp(EXPIRED_CLASS4_STAMP) < datetime.now(UTC)
 
 
 class TestTheOrjsonFreeFloor:
@@ -597,9 +617,7 @@ class TestTheOrjsonFreeFloor:
         exclude the release rather than merely rank below it.
         """
         clause = _declared_pin("prefect")
-        assert not SpecifierSet(clause).contains(
-            Version(ORJSON_CARRYING_RELEASE)
-        ), (
+        assert not SpecifierSet(clause).contains(Version(ORJSON_CARRYING_RELEASE)), (
             f"the declared prefect clause '{clause}' admits "
             f"{ORJSON_CARRYING_RELEASE}, which still declared orjson; the "
             "floor must exclude that release, not merely rank below it"

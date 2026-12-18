@@ -1704,9 +1704,17 @@ class PoolManager:
             raise ValueError("pool_affinity required for AFFINITY strategy")
         requested = self._canonical_pool_ref(pool_affinity)
         if pin_allowlist is None:
+            # The refusal names the operator's remedy: a wire caller can
+            # never supply its own allowlist, so the only way to make
+            # this pin land is the server-side policy. Without the hint
+            # an operator reading the log cannot tell a missing policy
+            # from a bug in the selector.
             logger.warning(
                 "affinity_no_caller_allowlist: pool_affinity=%r — "
-                "refusing to honor affinity, falling back to LEAST_LOADED",
+                "refusing to honor affinity, falling back to LEAST_LOADED "
+                "(no pin policy declared; to make this pool pinnable add it "
+                "to pools.caller_pool_allowlist or "
+                "MAHAVISHNU_PEER_AFFINITY_ALLOWLIST)",
                 pool_affinity,
             )
             pool_id = await self._fallback_pool_id(dispatch_allowlist)
@@ -1726,6 +1734,15 @@ class PoolManager:
                     "No pools available for routing within caller_pool_allowlist"
                 )
             return pool_id, "affinity_allowlist_filtered_fallback"
+        # Logged so a granted pin is as visible as a refused one: an
+        # operator auditing why a task landed on a pool should not have
+        # to infer authorization from the absence of a warning.
+        logger.info(
+            "affinity_honored: pool_affinity=%r pool_id=%r — pool is in the "
+            "pin allowlist",
+            pool_affinity,
+            requested,
+        )
         return requested, "affinity"
 
     async def _route_by_peer_affinity(

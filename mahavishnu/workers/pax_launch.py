@@ -1,10 +1,12 @@
 """Model selection and executable readiness for opt-in Pax workers."""
 
 from collections.abc import Callable
+import json
 import logging
 import os
 from pathlib import Path
 import shutil
+from urllib.parse import urlsplit
 
 from mahavishnu.core.errors import ValidationError
 
@@ -15,6 +17,17 @@ PAX_HOME_ENV = "MAHAVISHNU_PAX_HOME"
 PAX_POLICY_PLUGIN = "mahavishnu_worker_policy"
 PAX_REPO_CONTEXT_PLUGIN = "repo_context"
 PAX_MCP_PLUGIN = "mcp"
+
+#: The operator's own Session-Buddy instance, which the fleet worker shares.
+#:
+#: There is one Session-Buddy on the machine, and the operator decided on
+#: 2026-12-18 that the fleet worker uses it: full two-way memory sharing, so
+#: the worker reads *and* writes the operator's reflections. A second,
+#: restricted instance cannot give both directions -- DuckDB takes an
+#: exclusive file lock, so only the operator's own server can write the store.
+SHARED_SESSION_BUDDY_PORT = 8678
+OPERATOR_SESSION_BUDDY_URL = f"http://localhost:{SHARED_SESSION_BUDDY_PORT}/mcp"
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 PaxModelResolver = Callable[[str], str | None]
 logger = logging.getLogger(__name__)
 
@@ -112,7 +125,61 @@ def require_pax_database() -> str:
         raise ValidationError(
             f"terminal-pax requires the {PAX_POLICY_PLUGIN} plugin in {plugins}"
         )
+    require_operator_session_buddy_mount(resolved.parent / "mcp.json")
     return str(resolved)
+
+
+def _endpoint(url: str) -> tuple[str, int, str]:
+    """Reduce a URL to host, port and path so spellings of one endpoint agree."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host in _LOOPBACK_HOSTS:
+        host = "localhost"
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        port = -1
+    return host, port, parts.path.rstrip("/")
+
+
+def require_operator_session_buddy_mount(mcp_config: Path) -> None:
+    """Refuse a profile whose Session-Buddy mount is not the operator's instance.
+
+    The fleet worker shares the operator's Session-Buddy by the operator's
+    decision (full two-way memory sharing). That means the worker reaches the
+    operator's reflections and the operator's whole tool surface: the instance
+    runs profile ``full``, and ``run.permissions=read-only`` does not reach an
+    MCP server, so a poisoned ``AGENTS.md`` can ask the worker to call any of
+    those tools with the operator's authority. What the check still buys is
+    recognition: a server that is Session-Buddy (by name, or by sitting on the
+    shared port) must be the operator's own endpoint, not some other instance
+    nobody vetted. A Session-Buddy server with no URL, or an ``mcp.json`` that
+    cannot be read, is refused rather than guessed at. A profile with no
+    Session-Buddy mount, or no ``mcp.json``, passes.
+    """
+    if not mcp_config.is_file():
+        return
+    try:
+        servers = json.loads(mcp_config.read_text()).get("servers", {})
+        if not isinstance(servers, dict):
+            raise TypeError("servers is not an object")
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        raise ValidationError(
+            f"terminal-pax cannot read {mcp_config} to check its Session-Buddy mount"
+        ) from exc
+    allowed = _endpoint(OPERATOR_SESSION_BUDDY_URL)
+    for name, server in servers.items():
+        url = str(server.get("url", "")) if isinstance(server, dict) else ""
+        named = "session-buddy" in name.lower() or "session_buddy" in name.lower()
+        shared = bool(url) and _endpoint(url)[1] == SHARED_SESSION_BUDDY_PORT
+        if (named or shared) and (not url or _endpoint(url) != allowed):
+            raise ValidationError(
+                f"terminal-pax: MCP server {name!r} in {mcp_config} is not the "
+                f"operator's Session-Buddy ({OPERATOR_SESSION_BUDDY_URL}). The fleet "
+                "worker shares the operator's instance -- its reflections and its "
+                "full tool surface -- and may mount no other Session-Buddy "
+                "(see docs/llm-routing.md)"
+            )
 
 
 def require_pax_home() -> str:

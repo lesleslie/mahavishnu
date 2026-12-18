@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -59,6 +60,7 @@ from mahavishnu.settle.state_machine import (
     legal_next,
     transition,
 )
+from mahavishnu.terminal.manager import resolve_env_allowlist
 from mahavishnu.workers.pax_launch import (
     PAX_DATABASE_ENV,
     PAX_HOME_ENV,
@@ -201,6 +203,22 @@ def _latest_transition(record: Any) -> dict[str, str]:
     }
 
 
+def _resolve_worker_cwd(cwd: str | None) -> str | None:
+    """Validate the requested working directory before anything spawns.
+
+    A relative path would be resolved against the server's directory --
+    the very directory the parameter exists to get away from -- so only
+    an existing absolute directory is accepted. It is resolved so the
+    recorded directory is the real one, not a symlink to it.
+    """
+    if cwd is None:
+        return None
+    path = Path(cwd)
+    if not cwd or "\x00" in cwd or not path.is_absolute() or not path.is_dir():
+        raise ValidationError("cwd must be an existing absolute directory")
+    return str(path.resolve())
+
+
 async def mahavishnu_launch_worker(
     prompt: str,
     *,
@@ -213,6 +231,7 @@ async def mahavishnu_launch_worker(
     max_wait_ms: int = 30_000,
     model: str | None = None,
     metadata: dict | None = None,
+    cwd: str | None = None,
 ) -> dict:
     """Spawn a durable worker with a tmux-backed session.
 
@@ -228,6 +247,16 @@ async def mahavishnu_launch_worker(
     without spawning a new one. When ``TMUX`` is unset, return
     ``{state: "tmux_unavailable"}`` — the caller must fall back to
     ``managed_tmux`` or ``no_tmux``.
+
+    ``cwd`` is the directory the worker starts in (an existing absolute
+    path). Without it the worker starts in the server's directory, so a
+    repository-aware worker is handed the server's repository instead of
+    the task's. The effective directory is returned as ``cwd`` either
+    way, so a canary can record it.
+
+    A ``terminal-pax`` worker inherits only the server variables on the
+    terminal manager's Pax allowlist; the service's credentials stay
+    behind.
     """
     _metrics.record("mahavishnu_launch_worker")
     if _durable_manager is None:
@@ -257,6 +286,7 @@ async def mahavishnu_launch_worker(
             "pty": pty,
         }
 
+    worker_cwd = _resolve_worker_cwd(cwd)
     worker_env: dict[str, str] = {}
     if worker_type == PAX_WORKER_TYPE:
         if command is not None:
@@ -299,6 +329,8 @@ async def mahavishnu_launch_worker(
         window_name=window_name,
         max_wait_ms=max_wait_ms,
         env=worker_env or None,
+        cwd=worker_cwd,
+        env_allowlist=resolve_env_allowlist(worker_type),
     )
     return {
         "worker_id": result.worker_id,
@@ -308,6 +340,7 @@ async def mahavishnu_launch_worker(
         "session_mode": session_mode,
         "model": model,
         "metadata": metadata or {},
+        "cwd": worker_cwd if worker_cwd is not None else os.getcwd(),
     }
 
 
@@ -598,6 +631,7 @@ async def mahavishnu_worker_run_with_settle(
     model: str | None = None,
     metadata: dict | None = None,
     run_ref: str | None = None,
+    cwd: str | None = None,
 ) -> dict:
     """Spawn a durable worker AND register a settle record BEFORE any file write.
 
@@ -606,6 +640,8 @@ async def mahavishnu_worker_run_with_settle(
     a process crash cannot leave a worker writing files without an
     audit trail. The returned ``run_ref`` is the durable handle for
     subsequent :func:`mahavishnu_worker_settle` calls.
+
+    ``cwd`` is forwarded to :func:`mahavishnu_launch_worker`.
 
     The ``bindings`` payload is a JSON-friendly list of ``{"path": str,
     "base": str}`` dicts — ``path`` is the binding's location relative
@@ -681,6 +717,7 @@ async def mahavishnu_worker_run_with_settle(
         max_wait_ms=max_wait_ms,
         model=model,
         metadata=metadata,
+        cwd=cwd,
     )
     # Re-stamp the record with the actual worker_id if it changed during launch.
     if (

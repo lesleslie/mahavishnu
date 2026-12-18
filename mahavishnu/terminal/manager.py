@@ -5,19 +5,92 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from logging import getLogger
+import os
 from typing import TYPE_CHECKING, Any
 import warnings
 
 from oneiric.adapters.llm.bifrost import RouteKind, get_router
 
+from ..workers.pax_launch import PAX_DATABASE_ENV, PAX_HOME_ENV, PAX_WORKER_TYPE
 from .config import TerminalSettings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from .adapters.base import TerminalAdapter
 
 logger = getLogger(__name__)
+
+#: The server variables a Pax worker may inherit (security finding 6).
+#:
+#: A worker's tmux server is started by this service, so without a list
+#: the worker inherits the service's whole environment -- the operator
+#: credential, the auth secret, and every other key the service holds.
+#: This is what the worker needs to run, and nothing else:
+#:
+#: - the process basics: PATH, HOME, TMPDIR, the login identity and the
+#:   shell a command string runs under;
+#: - the locale (``LANG``/``LANGUAGE`` here, every ``LC_*`` by prefix);
+#: - the MiniMax endpoint and key the installed Pax plugin authenticates
+#:   with, which ``resolve_catalogue_pax_model`` checks the route against;
+#: - the Pax profile, model, executable and prompt the launch hands it;
+#: - the XDG directories its config and shared state live in;
+#: - the Bifrost base URLs the routing path points CLI workers at.
+#:
+#: Variables Mahavishnu sets for the launch itself (the ``env`` it passes)
+#: are delivered on top regardless.
+PAX_ENV_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "LANGUAGE",
+        "MINIMAX_BASE_URL",
+        "MINIMAX_API_KEY",
+        PAX_HOME_ENV,
+        PAX_DATABASE_ENV,
+        "MAHAVISHNU_PAX_MODEL",
+        "MAHAVISHNU_PAX_EXECUTABLE",
+        "MAHAVISHNU_PROMPT",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_BASE_URL",
+    }
+)
+
+#: Locale categories are open-ended (``LC_CTYPE``, ``LC_ALL``, ...), so
+#: they are allowed by prefix rather than listed.
+_LOCALE_PREFIX = "LC_"
+
+
+def pax_env_allowlist(server_env: Mapping[str, str] | None = None) -> frozenset[str]:
+    """Name the server variables a Pax worker may inherit.
+
+    The fixed list plus every locale category present in ``server_env``
+    (the service environment by default), so the caller gets concrete
+    names it can hand to the durable worker manager.
+    """
+    env = os.environ if server_env is None else server_env
+    locale = {name for name in env if name.startswith(_LOCALE_PREFIX)}
+    return PAX_ENV_ALLOWLIST | locale
+
+
+def resolve_env_allowlist(
+    worker_type: str, server_env: Mapping[str, str] | None = None
+) -> frozenset[str] | None:
+    """The inheritance allowlist for ``worker_type``; ``None`` inherits all.
+
+    Only Pax workers are narrowed. The other CLI workers keep their
+    current behaviour, which the Bifrost-wired paths depend on.
+    """
+    if worker_type == PAX_WORKER_TYPE:
+        return pax_env_allowlist(server_env)
+    return None
 
 
 def _resolve_worker_env(worker_type: str) -> dict[str, str]:
@@ -292,6 +365,7 @@ class TerminalManager:
         *,
         worker_type: str = "terminal-claude",
         env_overrides: dict[str, str] | None = None,
+        cwd: str | None = None,
     ) -> list[str]:
         """Launch multiple terminal sessions concurrently.
 
@@ -317,6 +391,15 @@ class TerminalManager:
                 prompt as *data* (MAHAVISHNU_PROMPT) rather than
                 interpolating it into the command string, which would
                 make it shell-interpreted.
+            cwd: Directory the sessions start in. Forwarded to the
+                adapter only when set, so adapters and callers that
+                manage the directory themselves (the pool's
+                ``cd <dir> && (...)``) are unaffected.
+
+        A Pax worker's session is built from :data:`PAX_ENV_ALLOWLIST`
+        rather than from the server's environment: the adapter is told
+        which server variables the session may inherit, and strips the
+        rest. Other worker types inherit as before.
 
         Returns:
             List of session IDs
@@ -334,6 +417,14 @@ class TerminalManager:
                 worker_type,
                 sorted(env.keys()),
             )
+        # Only set keys travel, so adapters (and their tests) that predate
+        # these options see exactly the call they always did.
+        launch_options: dict[str, Any] = {}
+        allowlist = resolve_env_allowlist(worker_type)
+        if allowlist is not None:
+            launch_options["env_allowlist"] = allowlist
+        if cwd is not None:
+            launch_options["cwd"] = cwd
 
         async def launch_one() -> str:
             async with self._semaphore:
@@ -343,6 +434,7 @@ class TerminalManager:
                     rows,
                     worker_type=worker_type,
                     env=env,
+                    **launch_options,
                 )
 
         try:

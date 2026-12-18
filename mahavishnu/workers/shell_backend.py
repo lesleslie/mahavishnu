@@ -41,6 +41,7 @@ from .pax_launch import (
     PAX_DATABASE_ENV,
     PAX_HOME_ENV,
     PAX_WORKER_TYPE,
+    PaxModelResolver,
     require_pax_database,
     require_pax_executable,
     require_pax_home,
@@ -330,6 +331,7 @@ class ShellWorker(BaseWorker):
         permission_mode: str | None = None,
         cwd: str | Path | None = None,
         model: str | None = None,
+        pax_model_resolver: PaxModelResolver | None = None,
     ) -> None:
         super().__init__(worker_type=config.worker_type)
         self.config = config
@@ -342,6 +344,11 @@ class ShellWorker(BaseWorker):
         # worker edits the isolated checkout instead of the source repo.
         self._cwd = cwd
         self._model = model
+        # Route lookup for terminal-pax when no explicit model is given.
+        # Without one, resolve_pax_model refuses (fail closed) rather than
+        # inheriting Pax's saved model; the pool and MCP-tool paths hold the
+        # same resolver, so every entry point routes identically.
+        self._pax_model_resolver = pax_model_resolver
         # terminal_manager may be None at __init__ time when the
         # pool hasn't finished wiring it; the first ``start()``
         # call surfaces the diagnostic. We don't pre-validate
@@ -391,7 +398,7 @@ class ShellWorker(BaseWorker):
         env_overrides: dict[str, str] = {}
         if self.worker_type == PAX_WORKER_TYPE:
             env_overrides["MAHAVISHNU_PAX_MODEL"] = resolve_pax_model(
-                prompt or "", self._model
+                prompt or "", self._model, self._pax_model_resolver
             )
             env_overrides["MAHAVISHNU_PAX_EXECUTABLE"] = require_pax_executable()
             env_overrides[PAX_DATABASE_ENV] = require_pax_database()

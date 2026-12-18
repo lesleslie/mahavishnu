@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any
 from mahavishnu.terminal.adapters.base import TerminalAdapter
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from mahavishnu.workers.contract.manager import DurableWorkerManager
 
 
@@ -52,6 +54,8 @@ class TmuxTerminalAdapter(TerminalAdapter):
         worker_type: str = _DEFAULT_WORKER_TYPE,
         backend: str = "claude_tui",
         env: dict[str, str] | None = None,
+        cwd: str | None = None,
+        env_allowlist: Collection[str] | None = None,
         **kwargs: Any,
     ) -> str:
         """Launch one durable Claude terminal worker.
@@ -63,12 +67,24 @@ class TmuxTerminalAdapter(TerminalAdapter):
         resulting dict is forwarded here. ``backend`` is also
         explicit so non-Claude workers can be spawned in the
         future (e.g. terminal-crow).
+
+        ``cwd`` and ``env_allowlist`` go to the durable manager, which
+        starts the pane in ``cwd`` and strips every server variable not
+        on the allowlist (see ``DurableWorkerManager.spawn``). They are
+        forwarded only when set, so the spawn call is otherwise the one
+        it always was.
         """
+        options: dict[str, Any] = {}
+        if cwd is not None:
+            options["cwd"] = cwd
+        if env_allowlist is not None:
+            options["env_allowlist"] = env_allowlist
         result = self._manager.spawn(
             worker_type=worker_type,
             backend=backend,
             command=[command],
             env=env,
+            **options,
         )
         return result.worker_id
 
@@ -81,6 +97,8 @@ class TmuxTerminalAdapter(TerminalAdapter):
         *,
         worker_type: str = _DEFAULT_WORKER_TYPE,
         env: dict[str, str] | None = None,
+        cwd: str | None = None,
+        env_allowlist: Collection[str] | None = None,
     ) -> list[str]:
         """Launch multiple durable Claude terminal workers.
 
@@ -99,6 +117,8 @@ class TmuxTerminalAdapter(TerminalAdapter):
                 rows=rows,
                 worker_type=worker_type,
                 env=env,
+                cwd=cwd,
+                env_allowlist=env_allowlist,
             )
             for _ in range(count)
         ]

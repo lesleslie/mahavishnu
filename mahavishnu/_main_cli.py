@@ -47,6 +47,9 @@ from .cli.metrics_cli import add_metrics_commands
 # Import monitoring CLI
 from .cli.monitoring_cli import add_monitoring_commands
 
+# Import fleet Pax profile CLI
+from .cli.pax_cli import add_pax_commands
+
 # Import precommitment CLI (Spec #2)
 from .cli.precommit_cli import precommit_app as precommit_app_obj
 
@@ -1542,6 +1545,9 @@ add_team_commands(app)
 add_events_commands(app)
 # Add code indexing commands
 add_index_commands(app)
+
+# Add fleet Pax profile commands
+add_pax_commands(app)
 
 # Add model-evaluation commands
 add_eval_commands(app)
