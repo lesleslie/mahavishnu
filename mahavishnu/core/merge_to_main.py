@@ -2618,7 +2618,7 @@ def _check_sibling_worktree_state(
     worktree_root: Path,
     sibling_path: Path,
     base: str,
-    live_worktree_paths: frozenset[str],
+    live_worktree_paths: frozenset[str] | str,
 ) -> str | None:
     """Check if a sibling worktree is in one of the four acceptable states.
 
@@ -2627,7 +2627,13 @@ def _check_sibling_worktree_state(
 
     ``live_worktree_paths`` is ``_parse_worktree_paths`` of one cached
     ``git worktree list --porcelain`` run, shared across all siblings so
-    the caller makes a single subprocess call per gate run.
+    the caller makes a single subprocess call per gate run. The raw
+    porcelain *text* is also accepted and parsed here: this parameter
+    used to be that text, and a caller still handing it over would make
+    ``path in text`` a substring test again -- every container directory
+    (``docs/``, ``feat/``…) is a prefix of the worktrees nested inside
+    it, so it would fall through to ``rev-parse`` and be held back as
+    "not a git repository" although it holds no branch of its own.
 
     A directory that is not in that set is not a worktree of this
     repository, so it cannot hold unmerged work the push would strand.
@@ -2649,6 +2655,8 @@ def _check_sibling_worktree_state(
     # State (b): pruned — not in `git worktree list --porcelain` output.
     # Membership in the parsed set, not a substring of the raw text: a
     # container directory's path is a prefix of the worktrees inside it.
+    if isinstance(live_worktree_paths, str):
+        live_worktree_paths = _parse_worktree_paths(live_worktree_paths)
     if str(sibling_path.resolve()) not in live_worktree_paths:
         return None
 

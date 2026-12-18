@@ -1755,6 +1755,43 @@ def test_consolidation_gate_names_a_broken_registered_worktree(
     assert reason == "sibling broken: not a git repository"
 
 
+def test_consolidation_gate_raw_porcelain_keeps_membership_semantics(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Raw porcelain text is parsed, never substring-tested.
+
+    A caller passing the unparsed ``git worktree list --porcelain`` text
+    (the parameter's former type) must get the same verdicts as the
+    parsed set: a container directory holding live worktrees passes,
+    and a registered worktree whose ``.git`` link is gone still holds
+    the push back.
+    """
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    repo_dir = tmp_path / "base" / "repo"
+    self_wt = repo_dir / "self"
+    container = repo_dir / "docs"
+    broken = repo_dir / "broken"
+    _add_worktree(repo, self_wt, "self")
+    _add_worktree(repo, container / "inner", "docs/inner")
+    _add_worktree(repo, container / "other", "docs/other")
+    _add_worktree(repo, broken, "feat/broken")
+    (broken / ".git").unlink()
+    monkeypatch.chdir(repo)
+    porcelain = _git(repo, "worktree", "list", "--porcelain")
+    # The regression's precondition: the container is a substring.
+    assert str(container.resolve()) in porcelain
+
+    assert _check_sibling_worktree_state(self_wt, container, "main", porcelain) is None
+    assert (
+        _check_sibling_worktree_state(self_wt, broken, "main", porcelain)
+        == "sibling broken: not a git repository"
+    )
+
+
 def test_consolidation_gate_lineage_check_passes_on_squash_merge_commit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
