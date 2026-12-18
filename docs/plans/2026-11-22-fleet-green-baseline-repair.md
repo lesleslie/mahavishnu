@@ -815,9 +815,9 @@ exclusive lock:
 |---|---|---|---|
 | mcp-common | red, 4 failed | **green**, 2042 passed, 0 failed | — |
 | crackerjack | red, 3 failed | red, **1 failed** | `test_performance_thresholds` — a timing-ratio assertion that passes in isolation; the leg ran at machine load 34 |
-| mahavishnu | red, 2 failed | **green** | unit **0 failed**, integration **0 failed** (§4.35, §4.36) |
+| mahavishnu | red, 2 failed | **Dec 6:** unit repair checks and integration reported 0 failures | The quiet full unit run was still pending (§4.35, §4.36). The later Dec 16 sequential baseline below records a red full unit result in a different setup. |
 
-The mahavishnu row changed twice before it changed to green, and
+In the Dec 6 record, the mahavishnu row changed twice before the repair checks were green, and
 both of the earlier readings were honest at the time. Its two failures
 from the first leg — the TUI race (§4.19) and the Bifrost semantic-cache
 assertion (§4.25) — were gone by the second leg, and the three that
@@ -1952,7 +1952,7 @@ alone.
 
 | Repo | Failures | Note |
 |---|---|---|
-| mahavishnu | unit **0** (was 16), integration **0** (was 15) | The unit sixteen are the 2026-12-04/05 identity work's contracts that the tests did not follow (§4.35); the integration fifteen are the same shape (§4.36). |
+| mahavishnu | unit **0 in the repair checks** (was 16), integration **0** (was 15) | The full quiet unit rerun was still pending on Dec 6; see the Dec 16 sequential baseline below. The unit sixteen are the 2026-12-04/05 identity work's contracts that the tests did not follow (§4.35); the integration fifteen are the same shape (§4.36). |
 | mcp-common, akosha, oneiric, crackerjack | 0 | Unchanged |
 | session-buddy | 23 → **not re-measured** | The last measurement stands; this session did not touch session-buddy. |
 
@@ -1973,7 +1973,11 @@ in the fleet-standardisation plan, not here. **It landed** — oneiric
 module boundary) — and the fleet-standardisation plan's §3.2 now records
 it as fixed.
 
-**Next, in order**
+**Next as of Dec 6, in order**
+
+This is the historical checklist. The two measurements in items 1 and 2
+were run on Dec 16 and are recorded in the sequential baseline below.
+Both were red, so Phase 4 remains open.
 
 1. The sequential baseline in Phase 4, on a **quiet** machine. The
    sixteen were measured while a pool worker was building oneiric on the
@@ -2015,6 +2019,69 @@ it as fixed.
   what a clean clone would. Run the gate in the tree the change will be
   reviewed in, and treat a local-only green as a question rather than a
   result.
+
+## Sequential baseline — 2026-12-16
+
+The operator confirmed a quiet window. Both suites ran in separate external
+worktrees, in the order shown below. A Python wrapper in each worktree took
+an exclusive non-blocking `fcntl.flock` on `.fleet_baseline.lock` in the main
+checkout (the path `scripts/fleet_baseline_verify.py` uses when run from
+that checkout) before starting pytest and held it until pytest exited. These were direct pytest
+invocations, not invocations of the fleet runner. Neither result meets the
+Phase 4 requirement of zero failures and zero errors.
+
+| Suite | Commit | Passed | Failed | Errors | Skipped | Xfailed | Xpassed | Warnings | Pytest time | Wall time | Exit |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Mahavishnu full unit suite | `622e5cf8eb28fe8f94ef0e099cf2aca7c59bb944` | 19,954 | 51 | 19 | 127 | 4 | 0 | 19 | 580.94 s | 595.820 s | 1 |
+| Session-Buddy full suite | `19a2eb2ead6e2d978f3b7060c7dd0a063e612b54` | 15,865 | 16 | 0 | 94 | 1 | 6 | 33 | 5,406.08 s | 5,467.502 s | 1 |
+
+- **Mahavishnu:** `.venv/bin/pytest -q --no-cov -p no:randomly -n 4 tests/unit`
+  with the `dev` group. This is the full unit directory, not the 324 focused
+  Task 17 tests. The Dec 6 unit result in §4.35 is from an earlier commit
+  under contention, with the repair checks narrower than a quiet full-unit
+  rerun. The Dec 6 integration baseline in §4.36 was not repeated. The later
+  Crow commit `d884597c8` reports its own broader full-suite check (21,564
+  passed, 22 failed); it was not measured by this unit-only run. Treat the
+  counts as evidence for their respective commits and environments, not
+  like-for-like trends or counts of confirmed product defects.
+- **Session-Buddy:** `.venv/bin/pytest -q --no-cov -p no:randomly`
+  with `dev`, `storage`, `llm`, `telemetry` and `treesitter` installed. The
+  isolated lock was refreshed for the project's own `0.39.2` → `0.39.3`
+  version bump; dependency versions were unchanged. The initial `dev`-only
+  attempt could not collect the Redis publisher test: its `redis.asyncio`
+  import raised `ModuleNotFoundError: No module named 'redis'`
+  (1 collection error, pytest 175.50 s,
+  wall 199.748 s, exit 2). No test was excluded from the rerun. The earlier
+  23-failure result in §4.30 came from a subset of affected files and is not
+  directly comparable with this full-suite count. Session-Buddy ran serially;
+  Mahavishnu used four xdist workers. The timings are not comparable as
+  throughput measurements, and no Session-Buddy parallel run was measured.
+
+Both environments used CPython 3.14.11 and pytest 9.2.0. Raw evidence is in
+`~/.local/state/mahavishnu/baseline-results/2026-12-16-heron` on this host:
+`mahavishnu-unit.log`,
+`session-buddy.log` (collection attempt), and `session-buddy-full.log`. The
+Fleet Green Baseline Repair plan remains active; Fleet Memory Retrieval
+Quality remains blocked by it and Fleet Standardisation.
+
+### All-group development setup and focused Mahavishnu recheck
+
+All declared dependency groups were installed in isolated development
+worktrees for Mahavishnu, Session-Buddy, mcp-common, Crackerjack, Akosha and
+Oneiric. Each passed `uv pip check`, and a locked all-groups sync dry run
+reported no changes. Stale lockfiles were refreshed only in the affected
+external worktrees.
+
+With all groups installed, the same Mahavishnu commit was rechecked using
+only `test_widgets.py`, `test_otel_ingester_coverage.py`,
+`test_model_resolution.py` and `test_tasks_handoff_gate.py` from `tests/unit`,
+with the same pytest flags as the full unit run. Result: **145 passed,
+10 failed, 0 errors**, pytest 68.02 s, wall 80.495 s, exit 1. Of the 38
+previously failing or errored cases in those files, 28 no longer failed and
+none newly failed. The 10 remaining are six model-resolution assertions and
+four OTel initialisation cases reporting missing `akosha.storage`. See
+`mahavishnu-all-groups-focused.log` in the same results directory. This
+focused recheck does not supersede the full unit baseline above.
 
 ## References
 
