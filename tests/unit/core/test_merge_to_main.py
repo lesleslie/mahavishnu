@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import shutil
 import subprocess
 import threading
 from typing import TYPE_CHECKING, Any
@@ -33,6 +34,7 @@ from mahavishnu.core.merge_to_main import (
     _find_main_checkout_path,
     _head_attachment,
     _list_repo_worktrees,
+    _parse_worktree_paths,
     _resolve_base,
     _resolve_local_branch,
     _run_consolidation_gate,
@@ -1459,7 +1461,7 @@ def test_consolidation_gate_sibling_worktree_check_passes_on_merged_branch(
 
     monkeypatch.setattr("subprocess.run", fake_run)
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is None, "merged sibling (state a1) must pass the gate"
 
@@ -1496,7 +1498,7 @@ def test_consolidation_gate_sibling_worktree_check_passes_on_squash_merge(
 
     monkeypatch.setattr("subprocess.run", fake_run)
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is None, (
         "squash-merged sibling (state a2 via commit subject match) must pass the gate"
@@ -1535,7 +1537,7 @@ def test_consolidation_gate_sibling_worktree_check_holds_back_on_unrelated_branc
 
     monkeypatch.setattr("subprocess.run", fake_run)
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is not None
     assert "feat-unrelated" in result
@@ -1563,7 +1565,7 @@ def test_consolidation_gate_sibling_worktree_check_fails_on_wip_branch(
 
     monkeypatch.setattr("subprocess.run", fake_run)
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is not None
     assert "feat-wip" in result
@@ -1586,7 +1588,7 @@ def test_consolidation_gate_sibling_worktree_check_passes_on_sticky_failure(
     # rev-parse / merge-base would fail (WIP), but state (d) short-circuits
     # before they run. So no subprocess mocking needed.
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is None
 
@@ -1603,9 +1605,154 @@ def test_consolidation_gate_sibling_worktree_check_passes_on_no_worktree_entry(
     # directory still exists on disk — the gate tolerates this).
     worktree_list_output = ""
     result = _check_sibling_worktree_state(
-        tmp_path, sibling, "main", worktree_list_output
+        tmp_path, sibling, "main", _parse_worktree_paths(worktree_list_output)
     )
     assert result is None
+
+
+def _add_worktree(repo: Path, path: Path, branch: str) -> None:
+    """Register ``path`` as a worktree of ``repo`` on a new ``branch`` off main."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _git(repo, "worktree", "add", "-b", branch, str(path), "main")
+
+
+def test_parse_worktree_paths_is_membership_not_prefix(tmp_path: Path) -> None:
+    """Only ``worktree <path>`` lines count, and a parent path is not a member.
+
+    The defect this guards: ``.../docs`` is a substring of
+    ``.../docs/fleet-standardisation-blocker1`` in the raw porcelain
+    text, so the old substring test reported the container as live.
+    """
+    nested = tmp_path / "docs" / "inner"
+    porcelain = f"worktree {nested}\nHEAD 0123abcd\nbranch refs/heads/docs/inner\n\n"
+
+    paths = _parse_worktree_paths(porcelain)
+
+    assert paths == frozenset({str(nested.resolve())})
+    assert str((tmp_path / "docs").resolve()) not in paths
+
+
+def test_consolidation_gate_container_directory_does_not_hold_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A container directory holding a live worktree must not hold the push back.
+
+    ``docs/`` is not a git repository; it only holds the real worktree
+    ``docs/inner``. Its path is a prefix of a porcelain ``worktree``
+    line, which the old substring test mistook for liveness, so
+    ``rev-parse`` failed in it and every push was held back with
+    "cannot determine branch HEAD".
+    """
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    repo_dir = tmp_path / "base" / "repo"
+    self_wt = repo_dir / "self"
+    container = repo_dir / "docs"
+    _add_worktree(repo, self_wt, "self")
+    _add_worktree(repo, container / "inner", "docs/inner")
+    monkeypatch.chdir(repo)
+    porcelain = _git(repo, "worktree", "list", "--porcelain")
+    # The regression's precondition: the container is a substring.
+    assert str(container.resolve()) in porcelain
+
+    reason = _check_sibling_worktree_state(
+        self_wt, container, "main", _parse_worktree_paths(porcelain)
+    )
+    assert reason is None
+
+    # And end to end: the gate run from `self` sees `docs` as a sibling
+    # and clears.
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.get_worktree_base_path",
+        lambda: tmp_path / "base",
+    )
+    assert container in _list_repo_worktrees(self_wt)
+    gate_clear, held_back, ineligible = _run_consolidation_gate(self_wt, "main")
+    assert held_back == []
+    assert ineligible == []
+    assert gate_clear is True
+
+
+def test_consolidation_gate_live_sibling_with_unmerged_commits_holds_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A genuinely live sibling with unmerged commits still holds the push back.
+
+    The membership fix must not turn the check into a no-op: real WIP
+    is exactly what the gate exists to protect.
+    """
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    repo_dir = tmp_path / "base" / "repo"
+    self_wt = repo_dir / "self"
+    wip = repo_dir / "wip"
+    _add_worktree(repo, self_wt, "self")
+    _add_worktree(repo, wip, "feat/wip")
+    (wip / "wip.txt").write_text("wip\n")
+    _git(wip, "add", ".")
+    _git(wip, "commit", "-m", "wip: unmerged")
+    monkeypatch.chdir(repo)
+    paths = _parse_worktree_paths(_git(repo, "worktree", "list", "--porcelain"))
+
+    reason = _check_sibling_worktree_state(self_wt, wip, "main", paths)
+
+    assert reason == "sibling wip: branch 'feat/wip' has unmerged commits"
+
+
+def test_consolidation_gate_pruned_sibling_passes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pruned worktree whose directory was recreated passes (state b)."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    repo_dir = tmp_path / "base" / "repo"
+    self_wt = repo_dir / "self"
+    gone = repo_dir / "gone"
+    _add_worktree(repo, self_wt, "self")
+    _add_worktree(repo, gone, "feat/gone")
+    shutil.rmtree(gone)
+    _git(repo, "worktree", "prune")
+    gone.mkdir()
+    monkeypatch.chdir(repo)
+    paths = _parse_worktree_paths(_git(repo, "worktree", "list", "--porcelain"))
+
+    assert _check_sibling_worktree_state(self_wt, gone, "main", paths) is None
+
+
+def test_consolidation_gate_names_a_broken_registered_worktree(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A registered worktree that is not a git repository is named as such.
+
+    It still holds the push back -- its branch may carry WIP -- but the
+    report says "not a git repository", not the generic HEAD failure.
+    """
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    repo_dir = tmp_path / "base" / "repo"
+    self_wt = repo_dir / "self"
+    broken = repo_dir / "broken"
+    _add_worktree(repo, self_wt, "self")
+    _add_worktree(repo, broken, "feat/broken")
+    (broken / ".git").unlink()
+    monkeypatch.chdir(repo)
+    paths = _parse_worktree_paths(_git(repo, "worktree", "list", "--porcelain"))
+
+    reason = _check_sibling_worktree_state(self_wt, broken, "main", paths)
+
+    assert reason == "sibling broken: not a git repository"
 
 
 def test_consolidation_gate_lineage_check_passes_on_squash_merge_commit(

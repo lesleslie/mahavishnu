@@ -2587,20 +2587,58 @@ def _list_repo_worktrees(worktree_root: Path) -> list[Path]:
     return sorted(siblings)
 
 
+def _parse_worktree_paths(porcelain: str) -> frozenset[str]:
+    """The resolved path of every worktree in ``git worktree list --porcelain``.
+
+    The porcelain format emits exactly one ``worktree <path>`` line per
+    worktree, so the set of those paths is the authoritative list of
+    live worktrees. The gate must test *membership* in this set, never
+    substring presence in the raw text: the worktree base holds
+    container directories (``docs``, ``feat``, ``fix``, ``test``) whose
+    path is a prefix of the real worktrees nested inside them, and a
+    substring test mistook every such container for a live worktree.
+
+    Each path is resolved so it compares equal to a resolved sibling
+    path even when git recorded it through a symlink (``/var`` versus
+    ``/private/var`` on macOS).
+    """
+    paths: set[str] = set()
+    for line in porcelain.splitlines():
+        if not line.startswith("worktree "):
+            continue
+        raw = line.removeprefix("worktree ")
+        try:
+            paths.add(str(Path(raw).resolve()))
+        except OSError, RuntimeError:
+            paths.add(raw)
+    return frozenset(paths)
+
+
 def _check_sibling_worktree_state(
     worktree_root: Path,
     sibling_path: Path,
     base: str,
-    worktree_list_output: str,
+    live_worktree_paths: frozenset[str],
 ) -> str | None:
     """Check if a sibling worktree is in one of the four acceptable states.
 
     Returns ``None`` if the sibling passes (merge / pruned / mid-review /
     abandoned); returns a reason string if the sibling holds back the push.
 
-    The ``worktree_list_output`` parameter is the cached stdout of
-    ``git worktree list --porcelain`` — passed in so the caller can share
-    one subprocess invocation across all siblings.
+    ``live_worktree_paths`` is ``_parse_worktree_paths`` of one cached
+    ``git worktree list --porcelain`` run, shared across all siblings so
+    the caller makes a single subprocess call per gate run.
+
+    A directory that is not in that set is not a worktree of this
+    repository, so it cannot hold unmerged work the push would strand.
+    That covers a pruned worktree whose directory survived, and equally
+    a *container* directory (``docs/``, ``feat/``…) that only holds
+    worktrees nested inside it. Neither is held back.
+
+    The reason strings are distinct so a held-back report says what it
+    means: ``has unmerged commits`` is real WIP; ``not a git
+    repository`` is a registered worktree whose checkout is broken;
+    ``cannot determine branch HEAD`` is any other ``rev-parse`` failure.
     """
     try:
         if sibling_path.resolve() == worktree_root.resolve():
@@ -2609,9 +2647,9 @@ def _check_sibling_worktree_state(
         pass
 
     # State (b): pruned — not in `git worktree list --porcelain` output.
-    # The porcelain output lists paths; the sibling is "live" iff its
-    # resolved path appears in the output.
-    if str(sibling_path.resolve()) not in worktree_list_output:
+    # Membership in the parsed set, not a substring of the raw text: a
+    # container directory's path is a prefix of the worktrees inside it.
+    if str(sibling_path.resolve()) not in live_worktree_paths:
         return None
 
     # State (c) / (d): `.review-state.json` mid-review or sticky-failed.
@@ -2642,6 +2680,11 @@ def _check_sibling_worktree_state(
         check=False,
     )
     if branch_result.returncode != 0 or not branch_result.stdout.strip():
+        # A registered worktree whose `.git` link is gone still holds the
+        # push back (its branch may carry WIP), but the report names the
+        # actual fault rather than a generic HEAD failure.
+        if "not a git repository" in (branch_result.stderr or ""):
+            return f"sibling {sibling_path.name}: not a git repository"
         return f"sibling {sibling_path.name}: cannot determine branch HEAD"
     branch = branch_result.stdout.strip()
     ancestor_result = subprocess.run(  # nosec B603 — argv-list, no shell
@@ -3132,7 +3175,7 @@ def _run_consolidation_gate(
         check=False,
         cwd=worktree_root,
     )
-    worktree_list_output = (
+    live_worktree_paths = _parse_worktree_paths(
         wt_list_result.stdout if wt_list_result.returncode == 0 else ""
     )
 
@@ -3141,7 +3184,7 @@ def _run_consolidation_gate(
             worktree_root,
             sibling,
             base,
-            worktree_list_output,
+            live_worktree_paths,
         )
         if reason is not None:
             held_back_siblings.append(reason)
