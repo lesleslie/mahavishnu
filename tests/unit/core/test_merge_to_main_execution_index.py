@@ -36,6 +36,7 @@ import pytest
 from mahavishnu.core.merge_to_main import (
     EXECUTION_INDEX_CHECK,
     EXECUTION_INDEX_CHECK_TIMEOUT,
+    EXECUTION_INDEX_CHECK_UNJUDGEABLE,
     EXECUTION_INDEX_DOCUMENT,
     EXECUTION_INDEX_PROBE_TIMEOUT,
     EXIT_CRACKERJACK_FAILURE,
@@ -363,8 +364,11 @@ def test_the_candidate_package_is_never_imported(
     reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "THE CANDIDATE PACKAGE WAS IMPORTED" not in reason
-    # The trusted generator ran and reached a verdict about the index.
-    assert "is stale" in reason
+    # The trusted generator ran and reached a verdict. The fixture's
+    # bare ``.git`` directory is not a repository, so git cannot list the
+    # tracked corpus and the generator refuses to judge it (exit 2) --
+    # which the gate reports as "cannot be judged", not as "stale".
+    assert "cannot be judged" in reason
 
 
 # --------------------------------------------------------------------------
@@ -396,6 +400,41 @@ def test_a_stale_index_names_the_remediation(
     reason = check_execution_index_current(tree, "main")
     assert reason is not None
     assert "python scripts/regenerate_execution_index.py" in reason
+
+
+def test_a_corpus_the_generator_cannot_judge_is_not_called_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit 2 means "incomplete corpus", and regenerating cannot fix that.
+
+    The generator aborts the same way on a write, so telling the operator
+    to regenerate would send them in a circle. The reason carries the
+    generator's own message, which names the document.
+    """
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._generator_divergence",
+        lambda *args, **kwargs: [],
+    )
+
+    def generator(cmd: list[str], *args: object, **kwargs: object) -> _Captured:
+        if _is_applicability_probe(cmd):
+            return _tracked_probe()
+        result = _Captured(returncode=EXECUTION_INDEX_CHECK_UNJUDGEABLE)
+        result.stderr = (
+            "the corpus could not be read: tracked by git but absent from the "
+            "worktree: repo/docs/plans/gone.md. The index was NOT written.\n"
+        )
+        return result
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main.subprocess.run", generator)
+    reason = check_execution_index_current(tree, "main")
+    assert reason is not None
+    assert "cannot be judged" in reason
+    assert "repo/docs/plans/gone.md" in reason
+    assert "is stale" not in reason
+    assert "python scripts/regenerate_execution_index.py" not in reason
 
 
 # --------------------------------------------------------------------------
@@ -570,6 +609,11 @@ def test_the_check_agrees_with_the_generator_it_wraps() -> None:
     break when it did.
     """
     reason = check_execution_index_current(TRUSTED_REPO_ROOT, "main")
+    if reason is not None and "changes the generator" in reason:
+        # A branch that edits the generator cannot be refereed by the
+        # trusted one -- that refusal is the gate working, and there is
+        # no agreement to measure until the change lands on the target.
+        pytest.skip("this branch changes the generator; the gate defers it")
     result = subprocess.run(
         [
             sys.executable,
@@ -588,6 +632,9 @@ def test_the_check_agrees_with_the_generator_it_wraps() -> None:
     )
     if result.returncode == 0:
         assert reason is None
+    elif result.returncode == EXECUTION_INDEX_CHECK_UNJUDGEABLE:
+        assert reason is not None
+        assert "cannot be judged" in reason
     else:
         assert reason is not None
         assert "python scripts/regenerate_execution_index.py" in reason

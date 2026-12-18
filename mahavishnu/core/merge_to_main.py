@@ -406,6 +406,13 @@ EXECUTION_INDEX_DOCUMENT: Path = Path("docs") / "plans" / "EXECUTION_INDEX.md"
 #: check runs once before the rebase and once after it.
 EXECUTION_INDEX_CHECK_TIMEOUT: int = 300
 
+#: The generator's exit code for "I cannot judge this corpus" -- an
+#: unreadable or incomplete corpus, an unmappable status, a
+#: misconfiguration -- as opposed to exit 1, "judged, and stale". The
+#: gate reports the two differently: a stale document is fixed by
+#: regenerating it, and an unjudgeable corpus is not.
+EXECUTION_INDEX_CHECK_UNJUDGEABLE: int = 2
+
 #: Seconds an applicability *probe* may take before the check gives up
 #: on it. A probe is ``git ls-tree`` reading one path; it measures at
 #: roughly 17 ms on this machine. The ceiling is deliberately an order
@@ -1621,6 +1628,18 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
         return None
 
     detail = (result.stderr or result.stdout).strip()
+    if result.returncode == EXECUTION_INDEX_CHECK_UNJUDGEABLE:
+        # The generator refused to judge: the corpus is incomplete or
+        # unreadable (a tracked plan deleted without staging the
+        # deletion, an unreadable candidate, git failing). Regenerating
+        # would abort for the same reason, so "stale, regenerate it" is
+        # the wrong remediation; the generator's message names the path.
+        reason = (
+            f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} cannot "
+            "be judged -- the corpus is incomplete or unreadable, so the "
+            "merge is stopped rather than compared against a smaller corpus"
+        )
+        return f"{reason}\n{detail}" if detail else reason
     reason = (
         f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} is stale. "
         "Regenerate it with: python scripts/regenerate_execution_index.py"
