@@ -5,8 +5,7 @@ topic: worktree-cohort-consolidation
 date: 2026-12-18
 last_reviewed: 2026-12-18
 owner: operator
-scope: mahavishnu — the co-located worktree cohort, and the pre-push
-  consolidation gate that reads it
+scope: mahavishnu — the co-located worktree cohort, and the pre-push consolidation gate that reads it
 ---
 
 # Consolidate the co-located worktree cohort, and fix the gate's false positives
