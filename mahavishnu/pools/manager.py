@@ -1251,65 +1251,14 @@ class PoolManager:
         # nothing — silently, because the caller has no way to tell
         # from the result.
         requires_working_directory = bool(task.get("cwd"))
-        if requires_working_directory:
-            pool_id = await self._get_pool_for_working_directory(
-                pool_affinity,
-                pin_allowlist,
-                dispatch_allowlist,
-                selector,
-            )
-            if pool_id is None:
-                # A task that names a working directory cannot be
-                # routed anywhere safe, so the dispatch fails here.
-                # The refusal is counted: "every merge stopped at
-                # stage 2" is otherwise a silence, and the runbook
-                # that says how to detect it had no signal to cite.
-                WORKTREE_ISOLATION_REFUSALS_TOTAL.labels(reason="no_capable_pool").inc()
-                raise RuntimeError(
-                    "No pool available that can honour task['cwd']. A task "
-                    "naming a working directory needs a pool whose worker "
-                    "sessions start in that directory -- a one-shot SHELL "
-                    "worker pool -- and that the caller is authorized to "
-                    "use. Spawn one (for example "
-                    "mahavishnu pool spawn --type mahavishnu --name "
-                    "merge-review --worker-type terminal-claude) and retry. "
-                    "The spawn is idempotent by name: if a pool of that "
-                    "name already exists in a form that cannot honour a "
-                    "directory, the spawn reports 'exists' and changes "
-                    "nothing, so close that pool first "
-                    "(mahavishnu pool close <pool-id>)."
-                )
-            reason = "working_directory_capable"
-        elif selector == PoolSelector.AFFINITY:
-            pool_id, reason = await self._route_by_affinity(
-                pool_affinity, pin_allowlist, dispatch_allowlist
-            )
-        elif selector == PoolSelector.PEER_AFFINITY:
-            pool_id, reason = await self._route_by_peer_affinity(
-                task, pin_allowlist, dispatch_allowlist
-            )
-        elif selector == PoolSelector.LEAST_LOADED:
-            pool_id = await self._get_least_loaded_pool()
-            if pool_id is None:
-                raise RuntimeError("No pools available for routing")
-            logger.debug(f"Least loaded pool: {pool_id}")
-            reason = "least_loaded"
-        elif selector == PoolSelector.SIZE_AWARE:
-            pool_id = await self._get_size_aware_pool()
-            if pool_id is None:
-                raise RuntimeError("No pools available for routing")
-            logger.debug(f"Size-aware pool: {pool_id}")
-            reason = "size_aware"
-        elif selector == PoolSelector.ROUND_ROBIN:
-            pool_ids = list(self._pools.keys())
-            pool_id = pool_ids[self._round_robin_index % len(pool_ids)]
-            self._round_robin_index += 1
-            logger.debug(f"Round-robin pool: {pool_id}")
-            reason = "round_robin"
-        else:  # RANDOM
-            pool_id = random.choice(list(self._pools.keys()))
-            logger.debug(f"Random pool: {pool_id}")
-            reason = "random"
+        pool_id, reason = await self._select_pool_for_task(
+            selector,
+            task,
+            pool_affinity,
+            pin_allowlist,
+            dispatch_allowlist,
+            requires_working_directory,
+        )
 
         # S-5 (round-2 review): the queueing re-rank must run BEFORE
         # the GPU category override per spec §6 Phase 2 line 430.
@@ -1413,6 +1362,79 @@ class PoolManager:
         )
 
         return result
+
+    async def _select_pool_for_task(
+        self,
+        selector: PoolSelector,
+        task: dict[str, Any],
+        pool_affinity: str | None,
+        pin_allowlist: set[str] | None,
+        dispatch_allowlist: set[str] | None,
+        requires_working_directory: bool,
+    ) -> tuple[str, str]:
+        """Select a pool for the resolved selector, returning ``(pool_id, reason)``.
+
+        Extracted from :meth:`route_task` to keep its cyclomatic complexity
+        within budget; the selection semantics are unchanged.
+        """
+        if requires_working_directory:
+            pool_id = await self._get_pool_for_working_directory(
+                pool_affinity,
+                pin_allowlist,
+                dispatch_allowlist,
+                selector,
+            )
+            if pool_id is None:
+                # A task that names a working directory cannot be
+                # routed anywhere safe, so the dispatch fails here.
+                # The refusal is counted: "every merge stopped at
+                # stage 2" is otherwise a silence, and the runbook
+                # that says how to detect it had no signal to cite.
+                WORKTREE_ISOLATION_REFUSALS_TOTAL.labels(reason="no_capable_pool").inc()
+                raise RuntimeError(
+                    "No pool available that can honour task['cwd']. A task "
+                    "naming a working directory needs a pool whose worker "
+                    "sessions start in that directory -- a one-shot SHELL "
+                    "worker pool -- and that the caller is authorized to "
+                    "use. Spawn one (for example "
+                    "mahavishnu pool spawn --type mahavishnu --name "
+                    "merge-review --worker-type terminal-claude) and retry. "
+                    "The spawn is idempotent by name: if a pool of that "
+                    "name already exists in a form that cannot honour a "
+                    "directory, the spawn reports 'exists' and changes "
+                    "nothing, so close that pool first "
+                    "(mahavishnu pool close <pool-id>)."
+                )
+            return pool_id, "working_directory_capable"
+        if selector == PoolSelector.AFFINITY:
+            return await self._route_by_affinity(
+                pool_affinity, pin_allowlist, dispatch_allowlist
+            )
+        if selector == PoolSelector.PEER_AFFINITY:
+            return await self._route_by_peer_affinity(
+                task, pin_allowlist, dispatch_allowlist
+            )
+        if selector == PoolSelector.LEAST_LOADED:
+            pool_id = await self._get_least_loaded_pool()
+            if pool_id is None:
+                raise RuntimeError("No pools available for routing")
+            logger.debug(f"Least loaded pool: {pool_id}")
+            return pool_id, "least_loaded"
+        if selector == PoolSelector.SIZE_AWARE:
+            pool_id = await self._get_size_aware_pool()
+            if pool_id is None:
+                raise RuntimeError("No pools available for routing")
+            logger.debug(f"Size-aware pool: {pool_id}")
+            return pool_id, "size_aware"
+        if selector == PoolSelector.ROUND_ROBIN:
+            pool_ids = list(self._pools.keys())
+            pool_id = pool_ids[self._round_robin_index % len(pool_ids)]
+            self._round_robin_index += 1
+            logger.debug(f"Round-robin pool: {pool_id}")
+            return pool_id, "round_robin"
+        pool_id = random.choice(list(self._pools.keys()))  # RANDOM
+        logger.debug(f"Random pool: {pool_id}")
+        return pool_id, "random"
 
     def _record_arrival(self, pool_id: str) -> None:
         """Record one arrival timestamp on the per-pool observation buffer.
