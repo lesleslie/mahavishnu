@@ -9,7 +9,7 @@ description: Use when searching Session-Buddy for past conversations or stored r
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| session-buddy | 8678 | full | mcp__session-buddy__session_buddy_search_conversations, mcp__session-buddy__session_buddy_search_entities | 30s |
+| session-buddy | 8678 | full | mcp\_\_session-buddy\_\_session_buddy_search_conversations, mcp\_\_session-buddy\_\_session_buddy_search_entities | 30s |
 
 Session-Buddy provides semantic search across stored conversations and reflections. This skill guides you through the three search tools and what each returns.
 
@@ -18,6 +18,7 @@ Session-Buddy provides semantic search across stored conversations and reflectio
 ## When to Use
 
 **Use when:**
+
 - Finding past solutions or approaches
 - Searching by semantic similarity
 - Cross-project knowledge discovery
@@ -25,6 +26,7 @@ Session-Buddy provides semantic search across stored conversations and reflectio
 - Finding insights from previous work
 
 **Don't use when:**
+
 - Grepping for keywords (use simple text search)
 
 ## Search Types
@@ -33,9 +35,9 @@ Session-Buddy provides semantic search across stored conversations and reflectio
 
 | Mode | Purpose | Latency | Best For |
 |------|---------|---------|----------|
-| **Quick Search** | Fast results from top matches | <20ms | "I remember discussing X" |
-| **Concept Search** | Semantic meaning search | <50ms | "How do I..." queries |
-| **Temporal Search** | Time-bounded search | <30ms | "Last 30 days" |
+| **Quick Search** | Fast results from top matches | \<20ms | "I remember discussing X" |
+| **Concept Search** | Semantic meaning search | \<50ms | "How do I..." queries |
+| **Temporal Search** | Time-bounded search | \<30ms | "Last 30 days" |
 
 ## Quick Reference
 
@@ -64,6 +66,7 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_temporal
 ### Step 1: Quick Search
 
 **Fast top-N results:**
+
 ```python
 results = await mcp.call_tool("mcp__session-buddy__session_buddy_quick_search", {
     "query": "database optimization",
@@ -76,6 +79,7 @@ match's score and an excerpt, and a pointer to `session_buddy_get_more_results` 
 rest. Read the text; do not index it as an object.
 
 **When to use:**
+
 - You remember discussing something but not the exact context
 - Want the fastest possible search
 - Need quick reference, not comprehensive results
@@ -83,6 +87,7 @@ rest. Read the text; do not index it as an object.
 ### Step 2: Concept Search (Semantic)
 
 **Search by meaning:**
+
 ```python
 results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_concept", {
     "concept": "How do I handle async Rust borrowing errors?"
@@ -90,12 +95,14 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ```
 
 **How it works:**
+
 1. Query converted to vector embedding (local ONNX, all-MiniLM-L6-v2)
 2. Compared against all stored conversation embeddings
 3. Results ranked by semantic similarity (cosine similarity)
 4. Returns results above the similarity threshold (`min_score`, default 0.7)
 
 **Example semantic matches:**
+
 ```python
 # Query: "async Rust shared state"
 # Matches (with similarity scores):
@@ -164,6 +171,7 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ## Example Workflows
 
 **Finding Past Solutions:**
+
 ```python
 # User: "We're seeing the same JWT validation error"
 
@@ -177,6 +185,7 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ```
 
 **Cross-Project Discovery:**
+
 ```python
 # User: "How did we handle the database migration in auth-service?"
 
@@ -187,6 +196,7 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ```
 
 **Learning New Pattern:**
+
 ```python
 # User: "I want to understand async Rust patterns"
 
@@ -199,18 +209,21 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ## Privacy & Performance
 
 **100% Local Processing:**
+
 - ✅ No external API calls
 - ✅ Local ONNX embeddings (model set by `search.embedding_model` in settings)
 - ✅ No data leaves your machine
 - ✅ Search queries private
 
 **Performance:**
-- Quick search: <20ms
-- Concept search: <50ms
-- Temporal search: <30ms
-- Cross-project search: <100ms
+
+- Quick search: \<20ms
+- Concept search: \<50ms
+- Temporal search: \<30ms
+- Cross-project search: \<100ms
 
 **Storage:**
+
 - SQLite database: `.session_buddy/data.db`
 - Typical size: 10-100MB for 1 year of sessions
 - Embeddings compressed for efficiency
@@ -222,5 +235,5 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ## Related Documentation
 
 - [Session-Buddy README](https://github.com/lesleslie/session-buddy) - Complete documentation
-- [MCP Tools Spec](docs/MCP_TOOLS_SPECIFICATION.md) - Session-Buddy MCP tools
-- [Privacy Architecture](docs/PRIVACY.md) - Local embeddings, zero external calls
+- MCP Tools Spec (`docs/MCP_TOOLS_SPECIFICATION.md`) - Session-Buddy MCP tools
+- Privacy Architecture (`docs/PRIVACY.md`) - Local embeddings, zero external calls

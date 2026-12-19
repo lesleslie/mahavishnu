@@ -11,8 +11,8 @@ description: Use when managing Mahavishnu worker pools for horizontal scaling. U
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | mcp__mahavishnu__mahavishnu_pool_spawn, mcp__mahavishnu__mahavishnu_pool_route_execute, mcp__mahavishnu__mahavishnu_pool_health | 60s |
-| session-buddy | 8678 | grep | mcp__session-buddy__session_buddy_get_activity_summary | 30s |
+| mahavishnu | 8680 | summary | mcp\_\_mahavishnu\_\_mahavishnu_pool_spawn, mcp\_\_mahavishnu\_\_mahavishnu_pool_route_execute, mcp\_\_mahavishnu\_\_mahavishnu_pool_health | 60s |
+| session-buddy | 8678 | grep | mcp\_\_session-buddy\_\_session_buddy_get_activity_summary | 30s |
 
 Mahavishnu supports four pool types for different deployment scenarios. This skill guides you through selecting the right pool type, scaling appropriately, and monitoring pool health.
 
@@ -35,12 +35,14 @@ digraph pool_decision {
 ```
 
 **Use when:**
+
 - User mentions "pools", "workers", "scaling", "horizontal scaling"
 - Workflow execution fails due to capacity issues
 - User wants to distribute workloads across multiple workers
 - User needs cloud-native or distributed execution
 
 **Don't use when:**
+
 - Simple single-worker workflows (use direct workflow execution)
 - Pool already exists and healthy (use `orchestrate-workflow`)
 
@@ -54,6 +56,7 @@ digraph pool_decision {
 | **pi** | Model-agnostic one-shot CLI agent | None (`scale(n>1)` raises) | Medium | Direct |
 
 **Selection guidance:**
+
 - Local development/debugging → mahavishnu
 - Distributed across servers → session-buddy
 - GPU workloads in cloud → runpod
@@ -95,6 +98,7 @@ mahavishnu pool close-all
 ### Step 1: Choose Pool Type
 
 **MahavishnuPool (Local)**
+
 ```python
 from mahavishnu.pools import PoolManager, PoolConfig
 
@@ -107,6 +111,7 @@ config = PoolConfig(
 ```
 
 **SessionBuddyPool (Delegated)**
+
 ```python
 config = PoolConfig(
     name="distributed",
@@ -133,6 +138,7 @@ print(f"Pool spawned: {pool_id}")
 ```
 
 **Via MCP:**
+
 ```python
 pool_id = await mcp.call_tool("mcp__mahavishnu__mahavishnu_pool_spawn", {
     "pool_type": "mahavishnu",
@@ -145,6 +151,7 @@ pool_id = await mcp.call_tool("mcp__mahavishnu__mahavishnu_pool_spawn", {
 ### Step 3: Route Tasks
 
 **Option A: Execute on Specific Pool**
+
 ```python
 result = await pool_mgr.execute_on_pool(
     pool_id="pool_abc",
@@ -153,6 +160,7 @@ result = await pool_mgr.execute_on_pool(
 ```
 
 **Option B: Auto-Route (Recommended)**
+
 ```python
 from mahavishnu.pools import PoolSelector
 
@@ -163,6 +171,7 @@ result = await pool_mgr.route_task(
 ```
 
 **Routing strategies:**
+
 - `ROUND_ROBIN` - Distribute evenly
 - `LEAST_LOADED` - Send to the pool with the fewest tasks in flight
 - `RANDOM` - Random selection
@@ -182,6 +191,7 @@ await pool.scale(target_worker_count=3)
 ```
 
 **Via CLI:**
+
 ```bash
 mahavishnu pool scale pool_abc --target 10
 ```
@@ -199,6 +209,7 @@ status = await pool_mgr.health_check()
 ```
 
 **Via MCP:**
+
 ```python
 health = await mcp.call_tool("mcp__mahavishnu__mahavishnu_pool_health", {})
 ```
@@ -242,6 +253,7 @@ results = await aggregator.cross_pool_search(
 ## Validation Checklist
 
 Before spawning pool:
+
 - [ ] Pool type matches deployment scenario
 - [ ] Min/max workers appropriate for workload
 - [ ] Sufficient system resources (CPU, memory)
@@ -249,6 +261,7 @@ Before spawning pool:
 - [ ] Configuration loaded (Oneiric patterns)
 
 After spawning pool:
+
 - [ ] Pool status is "healthy"
 - [ ] Worker count matches target
 - [ ] No worker initialization errors
@@ -271,6 +284,6 @@ After spawning pool:
 
 ## Related Documentation
 
-- [Pool Architecture](docs/POOL_ARCHITECTURE.md) - Complete architecture guide
-- [Migration Guide](docs/POOL_MIGRATION.md) - From WorkerManager to pools
-- [MCP Tools Spec](docs/MCP_TOOLS_SPECIFICATION.md) - Pool MCP tool reference
+- Pool Architecture (`docs/POOL_ARCHITECTURE.md`) - Complete architecture guide
+- Migration Guide (`docs/POOL_MIGRATION.md`) - From WorkerManager to pools
+- MCP Tools Spec (`docs/MCP_TOOLS_SPECIFICATION.md`) - Pool MCP tool reference

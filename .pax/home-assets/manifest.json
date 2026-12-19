@@ -1,40 +1,58 @@
 {
-  "version": 1,
-  "description": "Home-scoped operator assets owned by the Mahavishnu fleet configuration. Copy-published to the user's home; never symlinked, never pruned.",
   "assets": [
     {
-      "name": "global-instructions",
       "kind": "file",
+      "name": "global-instructions",
       "source": "AGENTS.md",
       "target": "~/.agents/AGENTS.md"
     },
     {
+      "exclude": [
+        ".DS_Store",
+        "*.bak*",
+        "__pycache__/**"
+      ],
+      "kind": "tree",
       "name": "global-agents",
-      "kind": "tree",
       "source": "agents",
-      "target": "~/.agents/agents",
-      "exclude": [".DS_Store", "*.bak*", "__pycache__/**"]
+      "target": "~/.agents/agents"
     },
     {
+      "exclude": [
+        ".DS_Store",
+        "*.bak*",
+        "__pycache__/**",
+        ".archive/**"
+      ],
+      "kind": "tree",
       "name": "global-skills",
-      "kind": "tree",
       "source": "skills",
-      "target": "~/.agents/skills",
-      "exclude": [".DS_Store", "*.bak*", "__pycache__/**", ".archive/**"]
+      "target": "~/.agents/skills"
     },
     {
+      "exclude": [
+        "state/**",
+        ".DS_Store",
+        "*.bak*",
+        "__pycache__/**"
+      ],
+      "kind": "tree",
       "name": "pax-hooks",
-      "kind": "tree",
       "source": "pax/hooks",
-      "target": "~/.config/pydantic-ai-pax/hooks",
-      "exclude": ["state/**", ".DS_Store", "*.bak*", "__pycache__/**"]
+      "target": "~/.config/pydantic-ai-pax/hooks"
     },
     {
-      "name": "pax-plugins",
+      "exclude": [
+        ".DS_Store",
+        "*.bak*",
+        "__pycache__/**"
+      ],
       "kind": "tree",
+      "name": "pax-plugins",
       "source": "pax/plugins",
-      "target": "~/.config/pydantic-ai-pax/plugins",
-      "exclude": [".DS_Store", "*.bak*", "__pycache__/**"]
+      "target": "~/.config/pydantic-ai-pax/plugins"
     }
-  ]
+  ],
+  "description": "Home-scoped operator assets owned by the Mahavishnu fleet configuration. Copy-published to the user's home; never symlinked, never pruned.",
+  "version": 1
 }

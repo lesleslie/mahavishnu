@@ -9,9 +9,9 @@ description: Use when checking ecosystem health across all Bodai components. Use
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| session-buddy | 8678 | grep | mcp__session-buddy__session_buddy_get_activity_summary, mcp__session-buddy__session_buddy_checkpoint | 30s |
-| mahavishnu | 8680 | grep | mcp__mahavishnu__get_health, mcp__mahavishnu__mahavishnu_pool_health | 60s |
-| akosha | 8682 | summary | mcp__akosha__akosha_detect_anomalies, mcp__akosha__akosha_correlate_systems | 60s |
+| session-buddy | 8678 | grep | mcp\_\_session-buddy\_\_session_buddy_get_activity_summary, mcp\_\_session-buddy\_\_session_buddy_checkpoint | 30s |
+| mahavishnu | 8680 | grep | mcp\_\_mahavishnu\_\_get_health, mcp\_\_mahavishnu\_\_mahavishnu_pool_health | 60s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_detect_anomalies, mcp\_\_akosha\_\_akosha_correlate_systems | 60s |
 
 Provides a unified traffic-light health dashboard across the four Bodai components in a single command. Each component contributes its single best health signal, synthesized into a quick-to-read summary.
 
@@ -20,12 +20,14 @@ Provides a unified traffic-light health dashboard across the four Bodai componen
 ## When to Use
 
 **Use when:**
+
 - Starting a work session and want a quick ecosystem health check
 - Checking if any Bodai component is degraded or down
 - Getting a morning standup overview of the entire ecosystem
 - Verifying system health after a deployment or configuration change
 
 **Don't use when:**
+
 - Running quality checks (use `run-quality-checks`)
 - Analyzing quality trends over time (use `quality-pulse`)
 - Recovering past decisions or context (use `session-archaeologist`)
@@ -61,18 +63,21 @@ mcp__session-buddy__session_buddy_get_activity_summary(hours=2)
 For each component, classify the result into green, yellow, red, or grey (unavailable):
 
 **Crackerjack classification:**
+
 - Grey: No data returned (no recent Crackerjack runs)
 - Green: All quality metrics within normal range
 - Yellow: 1+ adapter showing degraded scores
 - Red: Adapter failures detected
 
 **Mahavishnu classification:**
+
 - Grey: `get_health` call failed or timed out
 - Green: Health status is "healthy" or equivalent
 - Yellow: One or more dependencies degraded
 - Red: Critical failure in workflow/pool system
 
 **Akosha classification:**
+
 - Grey: No metrics tracked yet or call failed
 - Green: No anomalies detected
 - Yellow: Anomaly detected between 2.0 and 2.9 standard deviations (unusual but not critical)
@@ -81,6 +86,7 @@ For each component, classify the result into green, yellow, red, or grey (unavai
 **Note:** Akosha's signal measures ecosystem activity anomalies (unusual patterns in conversation volume), not Akosha's own operational health. Yellow/red here means "Akosha detected something unusual in the ecosystem," not "Akosha is broken."
 
 **Session-Buddy classification:**
+
 - Grey: `get_activity_summary` call failed or timed out
 - Green: Normal session activity detected
 - Yellow: Low activity (fewer than expected sessions for the time window)
@@ -105,6 +111,7 @@ Format all four component signals into the unified dashboard:
 ```
 
 Status emojis:
+
 - Green: `:green_circle:`
 - Yellow: `:yellow_circle:`
 - Red: `:red_circle:`
@@ -115,15 +122,19 @@ Status emojis:
 Write the summary based on the overall dashboard state:
 
 **All green:**
+
 > All four components healthy. No action needed.
 
 **One or more yellow:**
+
 > N/4 components healthy. [Component] shows [signal detail]. Run `[recommended skill]` for details.
 
 **One or more red:**
+
 > N/4 components healthy. **[Component] requires attention**: [detail].
 
 **Components unavailable:**
+
 > N/4 components reachable. [Unavailable list]. Ensure all MCP servers are running.
 
 ### Step 5: Route to Related Skills

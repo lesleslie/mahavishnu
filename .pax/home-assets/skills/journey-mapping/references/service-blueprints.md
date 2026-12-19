@@ -9,7 +9,7 @@ A service blueprint is a diagram that visualizes the relationships between diffe
 
 Blueprints are the most operationally useful alignment diagram. They expose coordination failures, redundant processes, and the root causes of customer pain points.
 
----
+______________________________________________________________________
 
 ## The Five Swimlanes
 
@@ -20,6 +20,7 @@ A service blueprint is organized into horizontal lanes separated by three critic
 The tangible artifacts the customer encounters at each step. These are the "props" of the service performance.
 
 **Examples:**
+
 - Website landing page
 - Email confirmation
 - Paper invoice
@@ -35,23 +36,26 @@ The tangible artifacts the customer encounters at each step. These are the "prop
 What the customer does at each step. This lane mirrors the "Actions" row of a journey map.
 
 **Syntax:** Start each with a verb.
+
 - "Searches for product online"
 - "Enters shipping address"
 - "Calls customer support"
 - "Opens package"
 
----
+______________________________________________________________________
 
 #### Line of Interaction
+
 *Separates customer from frontstage. This is the interface — what the customer directly interacts with.*
 
----
+______________________________________________________________________
 
 ### 3. Frontstage (Onstage) Actions
 
 Actions by employees or systems that are **visible** to the customer.
 
 **Examples:**
+
 - Chatbot responds to question
 - Support agent answers phone call
 - Cashier scans items
@@ -60,18 +64,20 @@ Actions by employees or systems that are **visible** to the customer.
 
 **Key question:** Can the customer see or perceive this happening? If yes → frontstage.
 
----
+______________________________________________________________________
 
 #### Line of Visibility
+
 *Separates what the customer can see from what they cannot. This is the most important line in the blueprint — it defines the boundary of the customer's experience.*
 
----
+______________________________________________________________________
 
 ### 4. Backstage Actions
 
 Internal actions that **directly support** the frontstage experience but are invisible to the customer.
 
 **Examples:**
+
 - Database query retrieves customer order history
 - Support agent looks up internal knowledge base
 - Warehouse staff picks and packs order
@@ -80,18 +86,20 @@ Internal actions that **directly support** the frontstage experience but are inv
 
 **Key question:** Does this directly enable a frontstage action? If yes → backstage.
 
----
+______________________________________________________________________
 
 #### Line of Internal Interaction
+
 *Separates direct service delivery from support infrastructure.*
 
----
+______________________________________________________________________
 
 ### 5. Support Processes
 
 Infrastructure, systems, and third-party services that enable everything above.
 
 **Examples:**
+
 - Payment processing system (Stripe, PayPal)
 - CRM database
 - Inventory management system
@@ -102,13 +110,14 @@ Infrastructure, systems, and third-party services that enable everything above.
 
 **Key question:** Would this action/system exist even without this specific customer interaction? If yes → support process.
 
----
+______________________________________________________________________
 
 ## Building a Service Blueprint: Step-by-Step
 
 ### Step 1: Start with the Customer Journey
 
 A blueprint is built on top of a journey map. You need:
+
 - A defined persona
 - A defined scenario (specific journey, not the entire relationship)
 - Phases with customer actions already mapped
@@ -120,6 +129,7 @@ A blueprint is built on top of a journey map. You need:
 For each customer action, ask: "What does the customer see, touch, or receive at this step?"
 
 Walk through the journey yourself (or conduct a service safari) and document:
+
 - Every screen/page
 - Every email/notification
 - Every physical artifact
@@ -132,6 +142,7 @@ Take screenshots and photos — these become the physical evidence row.
 For each customer action, ask: "What does the organization do that the customer can see?"
 
 Sources:
+
 - Shadow customer-facing employees
 - Review automated responses and system messages
 - Walk through the customer experience yourself
@@ -140,6 +151,7 @@ Sources:
 ### Step 4: Draw the Line of Visibility
 
 This is a deliberate design decision, not just a description:
+
 - **What should the customer see?** Transparency builds trust
 - **What should stay hidden?** Internal complexity should be invisible
 - **Where does the line need to move?** Sometimes exposing backstage actions (like showing order fulfillment progress) improves the experience
@@ -149,6 +161,7 @@ This is a deliberate design decision, not just a description:
 For each frontstage action, ask: "What has to happen internally to make this possible?"
 
 Sources:
+
 - Interview frontline staff: "Walk me through what happens after a customer does X"
 - Review internal process documentation
 - Shadow operations teams
@@ -159,6 +172,7 @@ Sources:
 For each backstage action, ask: "What systems, tools, or partners enable this?"
 
 This is often where coordination failures hide. Common findings:
+
 - Team A uses System X; Team B uses System Y; they don't sync
 - A manual handoff between departments causes 24-hour delays
 - A third-party API is the bottleneck for a critical customer-facing feature
@@ -176,13 +190,14 @@ Enhance the blueprint with:
 | **Metric** | 📊 | Data point associated with this step |
 | **Opportunity** | 💡 | Potential improvement |
 
----
+______________________________________________________________________
 
 ## Blueprint Variations
 
 ### Current State Blueprint
 
 Maps the service as it exists today. Used for:
+
 - Diagnosing problems
 - Identifying coordination failures
 - Understanding operational cost
@@ -191,6 +206,7 @@ Maps the service as it exists today. Used for:
 ### Future State Blueprint
 
 Maps the intended service experience. Used for:
+
 - Communicating design vision
 - Planning implementation
 - Aligning teams on the target experience
@@ -201,13 +217,14 @@ Maps the intended service experience. Used for:
 ### Focused (Micro) Blueprint
 
 Zooms into one specific part of the journey. Used when:
+
 - The full blueprint is too complex
 - You need to redesign one specific interaction
 - A critical failure point needs detailed analysis
 
 **Example:** Blueprint just the "returns" flow, from customer initiating a return to receiving their refund.
 
----
+______________________________________________________________________
 
 ## Using Blueprints Organizationally
 
@@ -222,6 +239,7 @@ Blueprints make visible what each team owns and how their work connects to the c
 When a customer pain point appears in the journey map, the blueprint reveals the operational root cause.
 
 **Example chain:**
+
 - Customer pain point: "My order took 5 days instead of the promised 2"
 - Frontstage: Confirmation email said "2-day delivery"
 - Backstage: Warehouse flagged item as out-of-stock and triggered reorder
@@ -243,6 +261,7 @@ Use the blueprint to identify measurement points:
 ### Blueprint as Measurement Framework
 
 The blueprint helps you see connections between frontstage and backstage metrics:
+
 - **Touchpoint-level:** What happens at each interaction? How well does it work?
 - **Journey-level:** How long does the complete journey take? Where do people drop off?
 - **System-level:** How do all touchpoints work together? Where are the bottlenecks?
@@ -261,13 +280,14 @@ A structured way to measure service quality by comparing user expectations again
 
 **How to use:** Survey users on expectations (1-7 scale) and actual experience (1-7 scale) for each dimension. The gap between the two reveals where to focus improvement efforts. Map findings back to specific blueprint touchpoints.
 
----
+______________________________________________________________________
 
 ## Service Design Principles for Blueprints
 
 ### Co-Production
 
 Services are co-produced by providers and customers. The blueprint should show:
+
 - Where the customer contributes effort (data entry, self-service, providing feedback)
 - Where the organization contributes effort (processing, responding, delivering)
 - The balance — is the customer doing too much work? (Effort asymmetry = pain point)
@@ -275,6 +295,7 @@ Services are co-produced by providers and customers. The blueprint should show:
 ### Making the Invisible Visible
 
 Services are largely intangible. The blueprint makes abstract processes concrete by:
+
 - Showing the full chain of cause and effect
 - Revealing dependencies that no single team can see
 - Exposing where "it just works" actually requires 12 steps and 3 handoffs
@@ -284,13 +305,14 @@ Services are largely intangible. The blueprint makes abstract processes concrete
 A blueprint focuses on one journey through one service. But services exist in ecosystems:
 
 **Three core components of a service ecology:**
+
 1. **Enterprise** — Makes a promise to customers
 2. **Agents** — Deliver the promise through various channels
 3. **Customers** — Return value (payment, data, participation)
 
 When a blueprint reveals problems that can't be solved within the current service boundary, zoom out to the ecology level.
 
----
+______________________________________________________________________
 
 ## Taking Slices Through the Blueprint
 
@@ -305,12 +327,13 @@ A full blueprint can be overwhelming. Use "slices" to examine specific aspects o
 | **Time slice** | A vertical cut at one moment — what's happening in all lanes simultaneously | Understanding coordination requirements at critical moments |
 
 **How to slice:**
+
 1. Start with the full blueprint for orientation
 2. Choose the slice that answers your current question
 3. Trace through that lens, noting pain points and dependencies
 4. Present slices to different audiences — engineering sees the backstage slice, customer success sees the journey slice, leadership sees the full picture
 
----
+______________________________________________________________________
 
 ## Service Propositions: Three Essential Questions
 
@@ -324,7 +347,7 @@ When using a blueprint to design or evaluate a service, every touchpoint and flo
 
 These questions apply at every level — from the full service proposition down to individual touchpoints on the blueprint.
 
----
+______________________________________________________________________
 
 ## Experience Prototyping for Services
 
@@ -339,6 +362,7 @@ Services can't be held, inspected, or tested before purchase the way products ca
 | **Live prototype** | Real or near-real implementation, limited pilot, beta | Testing full service in context, operational feasibility | Medium-high — weeks |
 
 **Rules:**
+
 1. **Match fidelity to the question.** Testing comprehension? Discussion prototype is enough. Testing operational feasibility? You need a live prototype
 2. **Start low, increase as needed.** Don't build a pilot when a storyboard would answer the question
 3. **Test the three essential questions** at every fidelity level — comprehension, value, usability
@@ -353,7 +377,7 @@ Services can't be held, inspected, or tested before purchase the way products ca
 | **Behavior** | Do they do what you expect? Where do they get confused or create workarounds? |
 | **Emotional response** | What moments cause frustration or delight? Does reality match expectations? |
 
----
+______________________________________________________________________
 
 ## Common Blueprint Mistakes
 
@@ -367,17 +391,19 @@ Services can't be held, inspected, or tested before purchase the way products ca
 | Treating it as documentation | Becomes stale immediately | Use it as a living tool — update it, workshop with it |
 | Building alone | One person's perspective, not shared understanding | Blueprint in a workshop, not at your desk |
 
----
+______________________________________________________________________
 
 ## Blueprint Quick-Start Checklist
 
 Before starting:
+
 - [ ] Journey map exists (even a rough one)
 - [ ] Persona and scenario are defined
 - [ ] Frontline staff available for interviews
 - [ ] Access to internal process documentation or system owners
 
 While building:
+
 - [ ] Customer actions mapped first
 - [ ] Physical evidence documented (screenshots/photos)
 - [ ] Three lines drawn (interaction, visibility, internal interaction)
@@ -386,6 +412,7 @@ While building:
 - [ ] Handoffs between teams identified
 
 After building:
+
 - [ ] Walked through with frontline staff ("Is this accurate?")
 - [ ] Presented to stakeholders
 - [ ] Top 3 operational improvements identified

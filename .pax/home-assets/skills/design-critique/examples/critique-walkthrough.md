@@ -2,7 +2,7 @@
 
 End-to-end critique of a fictional SaaS dashboard for "MetricsPro," an analytics platform for marketing teams.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -11,11 +11,12 @@ End-to-end critique of a fictional SaaS dashboard for "MetricsPro," an analytics
 **Primary task:** Quickly assess today's campaign performance and identify anything that needs attention.
 **Fidelity:** High-fi mockup
 
----
+______________________________________________________________________
 
 ## Design Description
 
 The dashboard has:
+
 - **Top bar:** Logo, search icon, notification bell, profile avatar
 - **Left sidebar:** 8 navigation items with icons only (no labels): Dashboard, Campaigns, Audiences, Reports, Integrations, Settings, Help, What's New
 - **Main area:**
@@ -24,7 +25,7 @@ The dashboard has:
   - Two-column grid: Left = "Top Campaigns" table. Right = "Recent Activity" feed
 - **Color:** Dark mode. Purple primary. Gray cards on dark gray background.
 
----
+______________________________________________________________________
 
 ## Step 1: First Impression (5 Seconds)
 
@@ -35,7 +36,7 @@ The dashboard has:
 
 **First impression verdict:** The page communicates "analytics dashboard" but doesn't guide action. It's a display, not a tool.
 
----
+______________________________________________________________________
 
 ## Step 2: Findings
 
@@ -51,7 +52,7 @@ The dashboard has:
 
 **Recommendation:** Add text labels next to every icon. If sidebar width is a concern, show labels on hover or use a collapsible sidebar (icon-only by default, labeled on expand). At minimum, add labels to the non-standard icons.
 
----
+______________________________________________________________________
 
 ### Finding 2: KPI Cards — No Context or Direction
 
@@ -60,6 +61,7 @@ The dashboard has:
 **Location:** KPI cards row
 
 **What's wrong:** The 6 KPI cards show only current numbers with no comparison context:
+
 - "Sessions: 14,832" — Is that good? Bad? Up or down from yesterday?
 - "Bounce Rate: 47.3%" — Above or below target?
 - No trends, no percentage changes, no targets.
@@ -68,7 +70,7 @@ The dashboard has:
 
 **Recommendation:** Add comparison data to each card: percentage change vs. previous period (with up/down arrow and color coding), sparkline trend, and optional target indicator. Example: "Sessions: 14,832 ↑ 12% vs. last week" with a green up arrow.
 
----
+______________________________________________________________________
 
 ### Finding 3: Six KPI Cards — Choice Overload
 
@@ -81,10 +83,11 @@ The dashboard has:
 **Why it matters:** When everything is equally prominent, nothing is prominent. Jordan scans all 6 every time instead of immediately seeing the 2-3 that matter most. This slows her daily check.
 
 **Recommendation:** Two options:
+
 1. **Highlight the top 2-3:** Make the most important KPIs (likely Conversions and Revenue) visually larger or use accent color
 2. **Let users customize:** Allow users to choose which 3-4 KPIs appear in the top row and push the rest to a secondary area
 
----
+______________________________________________________________________
 
 ### Finding 4: Dark Mode — Contrast Issues
 
@@ -98,7 +101,7 @@ The dashboard has:
 
 **Recommendation:** Lighten the purple to at least #A78BFA (5.2:1) for primary text. Lighten gray text to at least #9CA3AF (4.6:1) for secondary text. Verify with WebAIM contrast checker.
 
----
+______________________________________________________________________
 
 ### Finding 5: No Empty or Error States Designed
 
@@ -107,6 +110,7 @@ The dashboard has:
 **Location:** Entire dashboard
 
 **What's wrong:** The mockup shows the dashboard fully populated with data. No designs for:
+
 - What happens when a new user has no campaigns yet?
 - What happens if the data API fails?
 - What happens during initial data loading?
@@ -115,12 +119,13 @@ The dashboard has:
 **Why it matters:** These states happen to every user. A blank dashboard with no guidance will confuse new users. A failed data load with no error message will make users think the product is broken.
 
 **Recommendation:** Design four states:
+
 1. **Empty state:** "Create your first campaign to see metrics here" + CTA button
 2. **Loading state:** Skeleton screens for each card and chart
 3. **Error state:** "Couldn't load campaign data. Check your integration settings or try again." + retry button
 4. **Partial data:** Individual card-level "No data" state (not a whole-page error)
 
----
+______________________________________________________________________
 
 ### Finding 6: Recent Activity Feed — Low Value
 
@@ -134,7 +139,7 @@ The dashboard has:
 
 **Recommendation:** Either (a) remove the activity feed from the dashboard and move it to a dedicated "Activity" page, or (b) reduce it to a narrow sidebar panel and give "Top Campaigns" the full width. The top campaigns table is what Jordan needs to act on.
 
----
+______________________________________________________________________
 
 ### Finding 7: No Keyboard Navigation Support Visible
 
@@ -146,7 +151,7 @@ The dashboard has:
 
 **Recommendation:** Add visible focus indicators, keyboard shortcut hints (press `?` to see shortcuts), and a skip-to-main link. For a dashboard used daily, keyboard shortcuts for common actions (e.g., `C` for campaigns, `R` for reports) significantly improve efficiency.
 
----
+______________________________________________________________________
 
 ## What's Working Well
 
@@ -156,7 +161,7 @@ The dashboard has:
 - **Top Campaigns table:** Sortable, shows key metrics per campaign — directly supports "what needs attention" task
 - **Sessions chart:** Clean, readable line chart with appropriate time range (30 days)
 
----
+______________________________________________________________________
 
 ## Missing States Check
 
@@ -171,7 +176,7 @@ The dashboard has:
 | Success | N/A | No success-triggering actions on this page |
 | Empty | No | No empty state for new users |
 
----
+______________________________________________________________________
 
 ## Summary
 

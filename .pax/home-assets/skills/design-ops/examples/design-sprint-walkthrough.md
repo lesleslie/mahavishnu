@@ -2,7 +2,7 @@
 
 Running a 5-day design sprint for a fictional onboarding problem.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -10,7 +10,7 @@ Running a 5-day design sprint for a fictional onboarding problem.
 **Challenge:** 60% of new users abandon the app before completing onboarding. The team has ideas but no consensus on the right approach. Engineering is about to commit 2 months to building onboarding v2.
 **Why a sprint:** High stakes (2 months of engineering), high uncertainty (multiple competing ideas), need evidence before committing.
 
----
+______________________________________________________________________
 
 ## Pre-Sprint
 
@@ -31,7 +31,7 @@ Running a 5-day design sprint for a fictional onboarding problem.
 - **Participants:** 5 users recruited for Friday (parents who cook 3+ times/week, installed a cooking or meal app in the past 6 months)
 - **Prototype tool:** Figma
 
----
+______________________________________________________________________
 
 ## Monday: Map
 
@@ -67,14 +67,17 @@ Running a 5-day design sprint for a fictional onboarding problem.
 ### Expert Interviews
 
 **Carlos (Data):**
+
 - The 6-question dietary preferences screen is the biggest drop-off. Average completion time for the full onboarding is 4 minutes 20 seconds. Users who complete it rate the app 4.2/5. Users who don't — 2.1/5
 - Insight: Users who reach the meal plan like it. The problem is getting them there
 
 **Nadia (Support):**
+
 - Top complaint: "The meal plan didn't feel personalized." Second: "I don't have time for all these questions." Third: "I couldn't figure out how to change a meal"
 - Insight: There's a tension between personalization (needs data) and speed (questions feel like work)
 
 **Guest expert — Lisa (Nutritionist):**
+
 - Only 2 preferences really matter for a good first plan: allergies and number of servings. Everything else can be refined later
 - Insight: We're asking 6 questions when 2 would work for a first plan
 
@@ -89,7 +92,7 @@ Running a 5-day design sprint for a fictional onboarding problem.
 
 > **We're focusing on:** The journey from "open app for the first time" to "see a meal plan that feels personal enough to try." Specifically, reducing the preferences barrier while maintaining plan quality.
 
----
+______________________________________________________________________
 
 ## Tuesday: Sketch
 
@@ -108,27 +111,32 @@ Running a 5-day design sprint for a fictional onboarding problem.
 ### Solution Sketches (5 individual sketches)
 
 **Jake's sketch: "Swipe to Plan"**
+
 - User sees 10 meal photos, swipes right (yes) or left (no) — Tinder-style
 - After 10 swipes, app generates a personalized plan
 - Allergies asked only if a swiped meal contains common allergens
 
 **Priya's sketch: "Quick Start Template"**
+
 - User picks one of 4 templates: "Family Favorites," "Quick & Easy," "Healthy," "Budget"
 - Plan generates instantly from template. User customizes by swapping meals
 - Preferences learned from swaps over the first week
 
 **Maria's sketch: "Guided First Meal"**
+
 - Skip all preferences. Show one great-looking meal with a recipe
 - After cooking it: "Want a full week of meals like this? Let's set up your plan"
 - Hook first, setup second
 
 **Nadia's sketch: "Visual Preferences"**
+
 - Instead of text questions, show grids of food photos
 - "Tap meals your family loves" — tap 5-10 photos
 - "Any allergies?" — single multi-select
 - Plan generated from food photos selected
 
 **Carlos's sketch: "Progressive Profile"**
+
 - 2 questions only: allergies + household size
 - Generate a "starter plan" immediately
 - Each day, one optional question appears (cooking time, cuisine preference, budget)
@@ -140,13 +148,14 @@ Running a 5-day design sprint for a fictional onboarding problem.
 - 3/5 sketches defer most preferences to after the first plan
 - The "meals first, questions later" theme from lightning demos came through strongly
 
----
+______________________________________________________________________
 
 ## Wednesday: Decide
 
 ### Heat Map
 
 Heaviest dot clusters on:
+
 - Nadia's "Visual Preferences" — the photo grid for food selection got 15+ dots
 - Carlos's "Progressive Profile" — the "2 questions + starter plan" got 12+ dots
 - Jake's "Swipe to Plan" — the swipe mechanic got 10+ dots, but concerns about being gimmicky
@@ -169,18 +178,18 @@ Rationale: "We need the first plan to feel personal — that's what Carlos's dat
 
 ### Storyboard (10 frames)
 
-1. **Open app** — Warm welcome screen. "Let's find meals your family will love." One CTA: "Get Started"
-2. **Allergies** — "Any allergies in your household?" Multi-select chips: Dairy, Gluten, Nuts, Eggs, Shellfish, Soy, None. 1 tap to 3 taps
-3. **Family size** — "How many are you feeding?" Stepper: 1-8. Default: 4
-4. **Photo grid** — "Tap meals that look good to you" — Grid of 12 meal photos (diverse cuisines, complexities). User taps 3-5. Each tap adds a subtle heart animation. Progress: "3 of 5 selected"
-5. **Generating** — Brief loading animation: "Creating your meal plan..." with a fun illustration of ingredients assembling
-6. **Your plan** — Weekly view with 5 dinner meals. Each card shows photo, title, time, servings. Header: "Your Starter Plan — swipe any meal to swap it"
-7. **Swap interaction** — User taps a meal they don't like → slides out, 3 alternatives slide in → tap to select. The app learns from swaps
-8. **Grocery list** — "Your grocery list is ready" — organized by store section. Badge shows "23 items for 5 meals"
-9. **Cook prompt** — Next day notification: "Tonight's meal: Chicken Stir Fry. Ready in 25 min." Deep link to recipe
+01. **Open app** — Warm welcome screen. "Let's find meals your family will love." One CTA: "Get Started"
+02. **Allergies** — "Any allergies in your household?" Multi-select chips: Dairy, Gluten, Nuts, Eggs, Shellfish, Soy, None. 1 tap to 3 taps
+03. **Family size** — "How many are you feeding?" Stepper: 1-8. Default: 4
+04. **Photo grid** — "Tap meals that look good to you" — Grid of 12 meal photos (diverse cuisines, complexities). User taps 3-5. Each tap adds a subtle heart animation. Progress: "3 of 5 selected"
+05. **Generating** — Brief loading animation: "Creating your meal plan..." with a fun illustration of ingredients assembling
+06. **Your plan** — Weekly view with 5 dinner meals. Each card shows photo, title, time, servings. Header: "Your Starter Plan — swipe any meal to swap it"
+07. **Swap interaction** — User taps a meal they don't like → slides out, 3 alternatives slide in → tap to select. The app learns from swaps
+08. **Grocery list** — "Your grocery list is ready" — organized by store section. Badge shows "23 items for 5 meals"
+09. **Cook prompt** — Next day notification: "Tonight's meal: Chicken Stir Fry. Ready in 25 min." Deep link to recipe
 10. **Progressive question** — After cooking first meal: "How'd it go? Quick question to improve next week's plan" — one refinement question (cooking time preference)
 
----
+______________________________________________________________________
 
 ## Thursday: Prototype
 
@@ -210,7 +219,7 @@ Rationale: "We need the first plan to feel personal — that's what Carlos's dat
 - [x] Swap interaction works (tap to reveal alternatives, tap to select)
 - [x] One issue found: the "generating" screen felt too fast — couldn't read the text. Added 2-second minimum display time
 
----
+______________________________________________________________________
 
 ## Friday: Test
 
@@ -255,11 +264,12 @@ Rationale: "We need the first plan to feel personal — that's what Carlos's dat
 **Reasoning:** 5/5 users completed the flow in under 3 minutes (answering sprint question #1). 4/5 felt the plan was personalized enough to try (answering #2). The grocery list emerged as the retention hook (partially answering #3 — it's the list, not the suggestions). Two adjustments needed: make swap discoverable, add prep time to cards.
 
 **Sprint questions answered:**
+
 1. Can we get users to their first meal plan in under 3 minutes? **Yes — average 2:10**
 2. Will users provide dietary preferences upfront? **Yes, when visual. Photo grid averaged 45 seconds and felt fun, not like work**
 3. Is the grocery list the hook? **Yes — 4/5 users called it out as the most valuable part**
 
----
+______________________________________________________________________
 
 ## Next Steps
 
@@ -272,7 +282,7 @@ Rationale: "We need the first plan to feel personal — that's what Carlos's dat
 | Plan a follow-up test for the progressive question (frame 10) | Maria | 2 weeks |
 | Sprint retro | Jake (facilitator) | Next Friday |
 
----
+______________________________________________________________________
 
 ## Key Takeaways
 

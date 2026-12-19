@@ -98,6 +98,6 @@ Each migration PR should state deployment order, rollback behavior, validation s
 - Hiding risky behavior change inside a "refactor" PR.
 - Waiting for one PR to merge before starting the next when a safe stacked workflow is available.
 
----
+______________________________________________________________________
 
-*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: [`NOTICE.md`](../../NOTICE.md).*
+*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: `../../NOTICE.md`.*

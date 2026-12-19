@@ -77,8 +77,7 @@ Output shapes, error codes and env vars are in
 | two budgets | `--wait` bounds the whole job; the shared `timeout` config key (30s) bounds one api call. A call inside a wait is clamped to what is left, never below 1s |
 | `/run`, never `/runsync` | `/runsync` is not synchronous: the connection is released after ~90s with the job still running, no job id exists until it answers (so a slow response strands a billed, unpollable job), and a `sync-` job's result expires after 1 minute vs 30 for `/run` |
 
-`serverless status <endpoint-id> <job-id>` polls a job submitted earlier; `serverless health
-<endpoint-id>` returns worker + job counts.
+`serverless status <endpoint-id> <job-id>` polls a job submitted earlier; `serverless health <endpoint-id>` returns worker + job counts.
 
 ### Reading worker logs (`serverless logs`, v2.10.0+)
 
@@ -95,8 +94,7 @@ Same flags and semantics as `pod logs` above, plus:
 `serverless update` sends **zero values** as of **v2.10.0** (`--workers-min 0`,
 `--idle-timeout 0`, `--workers-max 0`, `--scaler-value 0`). On **v2.9.0 and earlier those were
 silently dropped** from the request, so resetting a dev endpoint back to scale-to-zero looked
-like it applied and the endpoint kept billing. On an older binary verify with `serverless get
-<id>`, or `PATCH https://api.runpod.io/v2/serverless/<id>` with an explicit `{"workers":{"min":0}}`.
+like it applied and the endpoint kept billing. On an older binary verify with `serverless get <id>`, or `PATCH https://api.runpod.io/v2/serverless/<id>` with an explicit `{"workers":{"min":0}}`.
 
 `serverless update` has **no `--gpu-id` flag** — change an existing endpoint's GPU pool with
 that same `PATCH` and `{"gpu":{"pools":[...]}}`.

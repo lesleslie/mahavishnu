@@ -1,32 +1,30 @@
-
 # RedisVL — Redis Search quick reference
 
 This reference covers the **search / index / query surface** of RedisVL — the higher-level, schema-first Python SDK that builds on `redis-py`. It shows how RedisVL *expresses* the canonical CLI form via `IndexSchema`, `SearchIndex`, the query classes, and the `FilterExpression` DSL. It does not re-explain the query DSL grammar — that lives in [`../search-syntax-primitives.md`](../search-syntax-primitives.md).
 
 - **redis-py (raw) equivalents** for the same operations: [`python-redis-py.md`](./python-redis-py.md). RedisVL is built on `redis-py`; an `FT.*` command that RedisVL does not wrap is reachable by calling `redis-py` directly through the index's underlying client (see §3). For tasks that are not RedisVL-specific (no schema, no vectorizer, no LLM primitive), prefer the `redis-py` reference.
 - **Query DSL vocabulary** (delimiters, operators, escaping): [`../search-syntax-primitives.md`](../search-syntax-primitives.md). RedisVL's `FilterExpression` is a typed builder for that DSL — the grammar itself is not duplicated here.
-- **Jedis (Java) equivalents** for cross-language verification of FT.* behaviour: [`java-jedis.md`](./java-jedis.md). RedisVL is Python-only; there is no Java equivalent.
+- **Jedis (Java) equivalents** for cross-language verification of FT.\* behaviour: [`java-jedis.md`](./java-jedis.md). RedisVL is Python-only; there is no Java equivalent.
 
 Examples below trace to the upstream **RedisVL user-guide notebooks** under `redis/redis-vl-python/docs/user_guide/`. Each section cites the originating notebook. The shared **Bicycle dataset** is reused where it fits (filters, ranges, RAG-shape examples). For vectorizer demos that need text-embedding-friendly prose, the upstream notebook's small sentence/document dataset is preserved verbatim.
 
 ## Table of contents
 
-1. [When to choose RedisVL over raw redis-py](#1-when-to-choose-redisvl-over-raw-redis-py)
-2. [Minimum supported versions](#2-minimum-supported-versions)
-3. [Connection](#3-connection)
-4. [Schema definition — Python dict](#4-schema-definition--python-dict)
-5. [Schema definition — YAML](#5-schema-definition--yaml)
-6. [Storage type: HASH vs JSON](#6-storage-type-hash-vs-json)
-7. [Index lifecycle](#7-index-lifecycle)
-8. [FilterExpression DSL](#8-filterexpression-dsl)
-9. [Query classes](#9-query-classes)
+01. [When to choose RedisVL over raw redis-py](#1-when-to-choose-redisvl-over-raw-redis-py)
+02. [Minimum supported versions](#2-minimum-supported-versions)
+03. [Connection](#3-connection)
+04. [Schema definition — Python dict](#4-schema-definition--python-dict)
+05. [Schema definition — YAML](#5-schema-definition--yaml)
+06. [Storage type: HASH vs JSON](#6-storage-type-hash-vs-json)
+07. [Index lifecycle](#7-index-lifecycle)
+08. [FilterExpression DSL](#8-filterexpression-dsl)
+09. [Query classes](#9-query-classes)
 10. [Vectorizers](#10-vectorizers)
 11. [Hybrid retrieval](#11-hybrid-retrieval)
 12. [Async](#12-async)
 13. [LLM primitives (summary level)](#13-llm-primitives-summary-level)
 14. [Common errors & version gotchas](#14-common-errors--version-gotchas)
 15. [Upstream examples index](#15-upstream-examples-index)
-
 
 ## 1. When to choose RedisVL over raw redis-py
 
@@ -44,7 +42,6 @@ redis-py equivalent: not applicable — see [`python-redis-py.md`](./python-redi
 
 RedisVL builds on `redis-py`. The two are not mutually exclusive: when an `FT.*` command isn't wrapped at the RedisVL level, the same `SearchIndex` exposes its raw client via the public `index.client` property so an agent can fall through to the `redis-py` patterns described in [`python-redis-py.md`](./python-redis-py.md) without constructing a second connection. (The `index._redis_client` attribute also returns a client but is the internal lazy-init accessor — use `.client` in user code.)
 
-
 ## 2. Minimum supported versions
 
 redis-py equivalent: see [`python-redis-py.md#1-minimum-supported-versions`](./python-redis-py.md#1-minimum-supported-versions).
@@ -59,7 +56,6 @@ redis-py equivalent: see [`python-redis-py.md#1-minimum-supported-versions`](./p
 | Python | 3.9+ | RedisVL 0.18 targets 3.9+. |
 
 **DIALECT default:** RedisVL passes `DIALECT 2` on every query by default — every query class accepts a `dialect=` parameter that defaults to `2` (`VectorQuery`, `FilterQuery`, `RangeQuery`, `VectorRangeQuery`, `CountQuery`, `TextQuery`). You do **not** need to set it explicitly. GEOSHAPE `WITHIN`/`CONTAINS` predicates still require manually overriding to `dialect=3`.
-
 
 ## 3. Connection
 
@@ -99,7 +95,6 @@ raw.ft("idx:bicycle").execute_command("FT.SOMETHING", ...)
 ```
 
 When you reach for `index.client`, switch to [`python-redis-py.md`](./python-redis-py.md) for the idioms.
-
 
 ## 4. Schema definition — Python dict
 
@@ -175,7 +170,6 @@ schema = {
 
 The `name` is the query alias (`@metadata.brand`); the `path` is the underlying JSONPath. For top-level JSON fields the `path` defaults to `$.<name>`.
 
-
 ## 5. Schema definition — YAML
 
 redis-py equivalent: not applicable. Raw `redis-py` has no YAML schema concept; you compose fields in code.
@@ -214,7 +208,6 @@ index = SearchIndex.from_yaml(
 ```
 
 Field shape under `fields:` mirrors the dict form in §4 — same `type`, `attrs`, `path`. The top-level `version:` field is the **schema-format** version, not the data version; upstream `docs/user_guide/schema.yaml` at tag `v0.18.2` pins it to `'0.1.0'`. RedisVL validates this format-version string at parse time — keep it `'0.1.0'` for RedisVL 0.18.x and bump only when a future RedisVL release introduces a new schema-format major.
-
 
 ## 6. Storage type: HASH vs JSON
 
@@ -264,7 +257,6 @@ jindex.create(overwrite=True)
 | Querying nested arrays | Not supported | `$.tags[*]` projections |
 
 When in doubt for AI/RAG workloads, **JSON**: it preserves the natural shape of LLM outputs and allows nested metadata without flattening conventions. HASH wins when documents are already flat key-value structures.
-
 
 ## 7. Index lifecycle
 
@@ -328,7 +320,6 @@ for batch in index.paginate(query, page_size=100):
 ```
 
 **Mirrors `01_getting_started.ipynb` cells 13, 18, 23, 26, 28, 30, 32, 33.**
-
 
 ## 8. FilterExpression DSL
 
@@ -437,7 +428,6 @@ v.set_filter(Tag("credit_score") != "high")
 ```
 
 `str(filter_expression)` returns the compiled query string — useful for logging or for verifying what RedisVL emits before sending it to Redis.
-
 
 ## 9. Query classes
 
@@ -599,7 +589,6 @@ Route through `index.aggregate(...)` when you want the RedisVL result-shape norm
 
 `09_svs_vamana.ipynb` covers Intel's SVS Vamana vector algorithm. Treat it as advanced/optional in v1: it requires a Redis build with SVS support (Intel-optimised) and adds tuning parameters orthogonal to the HNSW/FLAT trade-offs. Declare it via `"algorithm": "svs-vamana"` in the vector field's `attrs`. Most agents should pick FLAT (≤ ~1M vectors) or HNSW (ANN at scale) and only reach for SVS Vamana when explicitly asked.
 
-
 ## 10. Vectorizers
 
 redis-py equivalent: not applicable. Raw `redis-py` has no vectorizer concept — you compute the embedding yourself and pass the raw `bytes` blob into the query (`np.array(...).astype(np.float32).tobytes()`). RedisVL's vectorizers wrap that pattern plus the provider-specific HTTP/SDK call.
@@ -648,7 +637,6 @@ All providers live under `redisvl.utils.vectorize`. Mirrors `redisvl/utils/vecto
 | `CustomTextVectorizer` (`CustomVectorizer`) | Your own callable | n/a — you pass a `embed` function | Your model | custom-vectorizer section |
 
 RedisVL vectorizers auto-detect the model's dim on first call for known providers — you only need to set `dims` in the schema when the vectorizer doesn't expose it (e.g., custom). When `dims` in the schema disagrees with what the vectorizer produces, `.load()` raises a dimension-mismatch error at write time.
-
 
 ## 11. Hybrid retrieval
 
@@ -743,7 +731,6 @@ results = index.query(query)
 
 This is **not** the same operation as `FT.HYBRID`: it filters by text but ranks purely by vector distance. Use it when (a) the Redis version doesn't support `FT.HYBRID`, or (b) the workload only needs filtered KNN, not blended ranking. The upstream `02_complex_filtering.ipynb` cell 8 demonstrates the pattern in its native shape.
 
-
 ## 12. Async
 
 redis-py equivalent: see [`python-redis-py.md`](./python-redis-py.md) footer (async out of scope for v1).
@@ -779,7 +766,6 @@ Mirrors `01_getting_started.ipynb` cells 41–47.
 - No context-manager support equivalent to `SearchIndex.__enter__` / `__exit__` — manage lifetime manually with `await index.disconnect()`.
 
 Vectorizers expose `.aembed(text)` and `.aembed_many(texts)` for the embedding call itself — pair them with `AsyncSearchIndex` for end-to-end async pipelines (see §10).
-
 
 ## 13. LLM primitives (summary level)
 
@@ -861,7 +847,6 @@ Defer to `08_semantic_router.ipynb` for multi-route disambiguation, `from_dict` 
 - **EmbeddingsCache** (`redisvl.extensions.cache.embeddings.EmbeddingsCache`) — cache for `embed()` calls to avoid recomputation. See `10_embeddings_cache.ipynb`.
 - **Rerankers** (`redisvl.utils.rerank`) — `HFCrossEncoderReranker`, `CohereReranker`, `VoyageAIReranker` for second-stage cross-encoder reranking after initial vector retrieval. See `06_rerankers.ipynb`.
 
-
 ## 14. Common errors & version gotchas
 
 redis-py equivalent: see [`python-redis-py.md#13-common-errors--version-gotchas`](./python-redis-py.md#13-common-errors--version-gotchas).
@@ -884,7 +869,6 @@ redis-py equivalent: see [`python-redis-py.md#13-common-errors--version-gotchas`
 **DIALECT defaults:** RedisVL passes `dialect=2` on every query class by default. You do not need to set it. Override to `dialect=3` for GEOSHAPE `WITHIN`/`CONTAINS`. The Redis server default (DIALECT 2 from Redis 8.0+) does not affect RedisVL because RedisVL always sends DIALECT explicitly.
 
 **`rvl` CLI tool:** the `rvl` CLI (`rvl index info`, `rvl stats`, `rvl index list`) is a productivity tool for inspecting indexes from the shell. Deferred from v1 of this reference — agents generating Python code rarely need it. See `cli.ipynb` upstream.
-
 
 ## 15. Upstream examples index
 

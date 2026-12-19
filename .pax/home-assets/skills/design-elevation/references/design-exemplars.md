@@ -5,7 +5,9 @@ Study these examples and principles when elevating designs. Each represents exce
 ## Digital Product Excellence
 
 ### Stripe
+
 **What they do exceptionally**:
+
 - Gradient mesh backgrounds with subtle animation
 - Perfect typography with custom typefaces
 - Micro-interactions that feel precise
@@ -13,6 +15,7 @@ Study these examples and principles when elevating designs. Each represents exce
 - Technical concepts made visually beautiful
 
 **Key techniques to borrow**:
+
 ```css
 /* Stripe-style gradient */
 background: linear-gradient(
@@ -24,7 +27,7 @@ background: linear-gradient(
 );
 
 /* Their shadow system */
-box-shadow: 
+box-shadow:
   0 5px 10px rgba(50, 50, 93, 0.12),
   0 3px 6px rgba(0, 0, 0, 0.08);
 
@@ -36,7 +39,9 @@ letter-spacing: -0.01em;
 ```
 
 ### Linear
+
 **What they do exceptionally**:
+
 - Dark mode that feels premium
 - Keyboard-first interactions
 - Precise, minimal interface
@@ -44,6 +49,7 @@ letter-spacing: -0.01em;
 - Consistent 4px grid system
 
 **Key techniques to borrow**:
+
 ```css
 /* Linear-style dark theme */
 --background: #0c0c0c;
@@ -61,7 +67,9 @@ background: rgba(12, 12, 12, 0.7);
 ```
 
 ### Notion
+
 **What they do exceptionally**:
+
 - Clean, readable typography
 - Flexible layouts that don't feel chaotic
 - Subtle interactions
@@ -69,6 +77,7 @@ background: rgba(12, 12, 12, 0.7);
 - Emoji as functional elements
 
 **Key techniques to borrow**:
+
 - 40px line height for comfortable reading
 - Serif for headings, sans for body
 - Generous padding (20-40px)
@@ -76,7 +85,9 @@ background: rgba(12, 12, 12, 0.7);
 - Light borders (1px, 10% opacity)
 
 ### Apple
+
 **What they do exceptionally**:
+
 - Photography and type integration
 - Dramatic scale contrasts
 - Perfect technical specifications
@@ -84,6 +95,7 @@ background: rgba(12, 12, 12, 0.7);
 - Premium feel through restraint
 
 **Key techniques to borrow**:
+
 - SF Pro Display for headlines
 - Massive type (80-120px) for impact
 - Pure black/white for drama
@@ -91,7 +103,9 @@ background: rgba(12, 12, 12, 0.7);
 - Generous margins (10-15% of viewport)
 
 ### IBM Carbon
+
 **What they do exceptionally**:
+
 - Structured, geometric aesthetic with sharp corners (0px radius)
 - IBM Plex type family (Sans, Mono, Serif) — one of the best open-source type families
 - 2x grid system with rigorous spatial logic
@@ -99,6 +113,7 @@ background: rgba(12, 12, 12, 0.7);
 - Information-dense enterprise interfaces that remain clear
 
 **Key techniques to borrow**:
+
 ```css
 /* Carbon foundations */
 font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -112,7 +127,9 @@ color: #161616; /* Gray 100 */
 **Full reference**: See `references/carbon-design-system.md` for complete token tables, component specs, theme values, and data visualization palettes.
 
 ### Shopify Polaris
+
 **What they do exceptionally**:
+
 - Merchant-friendly, approachable-yet-professional aesthetic
 - Warm neutral palette with subtle shadows and beveled buttons
 - Dark primary buttons (#303030, not blue) — distinctive choice
@@ -120,6 +137,7 @@ color: #161616; /* Gray 100 */
 - Skeleton loading states and progressive disclosure
 
 **Key techniques to borrow**:
+
 ```css
 /* Polaris foundations */
 font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -133,7 +151,9 @@ color: #303030; /* Primary text */
 **Full reference**: See `references/polaris-design-system.md` for complete token tables, component specs, dark mode values, and data visualization palettes.
 
 ### Adobe Spectrum
+
 **What they do exceptionally**:
+
 - Four color themes (Lightest, Light, Dark, Darkest) with seamless switching
 - Two scale modes (Medium for desktop, Large for touch)
 - Three-layer token architecture (global → alias → component)
@@ -141,6 +161,7 @@ color: #303030; /* Primary text */
 - Comprehensive motion and animation system
 
 **Key techniques to borrow**:
+
 ```css
 /* Spectrum foundations */
 font-family: 'Adobe Clean', adobe-clean, 'Source Sans Pro', sans-serif;
@@ -154,7 +175,9 @@ color: #222222; /* Body text */
 **Full reference**: See `references/spectrum-design-system.md` for complete token tables, component specs, theme values, and data visualization palettes.
 
 ### Salesforce Lightning (SLDS)
+
 **What they do exceptionally**:
+
 - Massive enterprise design system serving the world's largest CRM ecosystem
 - Distinctive brand blue (#0176d3) with confident page headers
 - Comprehensive utility class system (`slds-` prefix)
@@ -162,6 +185,7 @@ color: #222222; /* Body text */
 - Robust icon system with standard object colors
 
 **Key techniques to borrow**:
+
 ```css
 /* Lightning/SLDS foundations */
 font-family: 'Salesforce Sans', Arial, sans-serif;
@@ -177,7 +201,9 @@ color: #181818; /* Primary text */
 ## Design Movements & Principles
 
 ### Swiss/International Style
+
 **Core principles**:
+
 - Grid-based layouts
 - Sans-serif typography
 - Objective photography
@@ -185,6 +211,7 @@ color: #181818; /* Primary text */
 - Mathematical spacing
 
 **Application**:
+
 ```
 Grid: 12 columns, 20px gutters
 Type: Helvetica Neue, single weight variations
@@ -194,7 +221,9 @@ Spacing: Multiples of base unit
 ```
 
 ### Bauhaus
+
 **Core principles**:
+
 - Form follows function
 - Geometric shapes
 - Primary colors
@@ -202,6 +231,7 @@ Spacing: Multiples of base unit
 - Industrial materials
 
 **Application**:
+
 - Use circles, squares, triangles as design elements
 - Bold color blocks
 - Overlapping transparent shapes
@@ -209,7 +239,9 @@ Spacing: Multiples of base unit
 - Visible structure/grid
 
 ### Japanese Minimalism
+
 **Core principles**:
+
 - Ma (negative space)
 - Wabi-sabi (imperfect beauty)
 - Asymmetric balance
@@ -217,6 +249,7 @@ Spacing: Multiples of base unit
 - Single focal points
 
 **Application**:
+
 - 60%+ white space
 - One hero element
 - Muted, natural palette
@@ -224,7 +257,9 @@ Spacing: Multiples of base unit
 - Careful typography placement
 
 ### Brutalist Web Design
+
 **Core principles**:
+
 - Raw, unpolished aesthetic
 - Bold, uncomfortable typography
 - Harsh contrasts
@@ -232,6 +267,7 @@ Spacing: Multiples of base unit
 - Anti-beauty
 
 **Application**:
+
 - Monospace fonts
 - Black borders
 - Clashing colors
@@ -243,6 +279,7 @@ Spacing: Multiples of base unit
 ### Presentation Design
 
 **McKinsey Style**
+
 - Navy and gray palette
 - Strictly aligned elements
 - Data-heavy but clear
@@ -250,6 +287,7 @@ Spacing: Multiples of base unit
 - Build complexity gradually
 
 **Apple Keynote Style**
+
 - One idea per slide
 - Massive typography
 - Full-bleed imagery
@@ -257,6 +295,7 @@ Spacing: Multiples of base unit
 - Perfect center alignment
 
 **Pitch Deck Style**
+
 - Bold statement slides
 - Consistent icon style
 - Strong color coding
@@ -266,6 +305,7 @@ Spacing: Multiples of base unit
 ### Dashboard Design
 
 **Analytics Excellence**
+
 - Clear KPI hierarchy
 - Consistent card system
 - Muted color palette
@@ -273,6 +313,7 @@ Spacing: Multiples of base unit
 - Progressive disclosure
 
 **Executive Dashboard**
+
 - High-level metrics first
 - Traffic light colors
 - Minimal interaction needed
@@ -280,6 +321,7 @@ Spacing: Multiples of base unit
 - Clear period comparisons
 
 **Operational Dashboard**
+
 - Real-time indicators
 - Dense but organized
 - Interactive filtering
@@ -289,6 +331,7 @@ Spacing: Multiples of base unit
 ### Document Design
 
 **Annual Report Style**
+
 - Strong typographic hierarchy
 - Professional photography
 - Infographic integration
@@ -296,6 +339,7 @@ Spacing: Multiples of base unit
 - Clear section breaks
 
 **Technical Documentation**
+
 - Structured layouts
 - Code highlighting
 - Numbered sections
@@ -303,6 +347,7 @@ Spacing: Multiples of base unit
 - Comprehensive indexes
 
 **Editorial Design**
+
 - Beautiful typography
 - Pull quotes
 - Drop caps
@@ -314,6 +359,7 @@ Spacing: Multiples of base unit
 ### Sophisticated Palettes
 
 **Monochromatic Executive**
+
 ```
 #000814 - Deep navy
 #001D3D - Navy
@@ -323,6 +369,7 @@ Spacing: Multiples of base unit
 ```
 
 **Tech Gradient**
+
 ```
 #667EEA - Purple
 #764BA2 - Magenta
@@ -331,6 +378,7 @@ Spacing: Multiples of base unit
 ```
 
 **Earth Tone Professional**
+
 ```
 #3D405B - Charcoal
 #81B29A - Sage
@@ -339,6 +387,7 @@ Spacing: Multiples of base unit
 ```
 
 **Data Visualization**
+
 ```
 #003F5C - Deep blue
 #2F4B7C - Royal
@@ -353,18 +402,21 @@ Spacing: Multiples of base unit
 ## Typography Combinations
 
 ### Classic Pairings
+
 - **Helvetica Neue + Georgia**: Clean and trustworthy
 - **Futura + Sabon**: Geometric and humanist
 - **Inter + Merriweather**: Modern web standard
 - **SF Pro + New York**: Apple's system
 
 ### Modern Pairings
+
 - **Pangram Sans + Pangram Display**: Trendy and bold
 - **GT America + GT Super**: Contemporary American
 - **Founders Grotesk + Tiempos**: Hip and editorial
 - **Akkurat + Akkurat Mono**: Systematic precision
 
 ### Display Combinations
+
 - **Bebas Neue + Open Sans**: Impact and clarity
 - **Playfair Display + Lato**: Editorial elegance
 - **Montserrat + Crimson**: Modern classic
@@ -373,6 +425,7 @@ Spacing: Multiples of base unit
 ## Animation & Motion References
 
 ### Meaningful Transitions
+
 ```css
 /* Apple-style snap */
 transition: all 0.3s cubic-bezier(0.4, 0, 0, 1);
@@ -388,6 +441,7 @@ transition: all 0.03s linear;
 ```
 
 ### Loading States
+
 - Skeleton screens over spinners
 - Progressive image loading
 - Staggered list appearance
@@ -395,6 +449,7 @@ transition: all 0.03s linear;
 - Pulsing placeholders
 
 ### Micro-Interactions
+
 - Button depth on hover
 - Link underline reveal
 - Card lift on hover
@@ -404,7 +459,9 @@ transition: all 0.03s linear;
 ## Specific Technique References
 
 ### For "Make it feel premium"
+
 Reference: Apple, Stripe, Rolls Royce
+
 - Generous white space
 - Perfect typography
 - Subtle animations
@@ -412,7 +469,9 @@ Reference: Apple, Stripe, Rolls Royce
 - Exceptional photography
 
 ### For "Make it feel technical"
+
 Reference: Bloomberg Terminal, GitHub, Linear
+
 - Monospace accents
 - Data density
 - Muted colors
@@ -420,7 +479,9 @@ Reference: Bloomberg Terminal, GitHub, Linear
 - Technical annotations
 
 ### For "Make it feel approachable"
+
 Reference: Mailchimp, Duolingo, Headspace
+
 - Rounded corners
 - Friendly colors
 - Hand-drawn elements
@@ -428,7 +489,9 @@ Reference: Mailchimp, Duolingo, Headspace
 - Playful interactions
 
 ### For "Make it feel trustworthy"
+
 Reference: IBM, Microsoft, Government
+
 - Conservative colors
 - Traditional typography
 - Symmetric layouts
@@ -438,18 +501,20 @@ Reference: IBM, Microsoft, Government
 ## Rules from the Masters
 
 ### Dieter Rams' Principles
-1. Good design is innovative
-2. Good design makes a product useful
-3. Good design is aesthetic
-4. Good design makes a product understandable
-5. Good design is unobtrusive
-6. Good design is honest
-7. Good design is long-lasting
-8. Good design is thorough down to the last detail
-9. Good design is environmentally friendly
+
+01. Good design is innovative
+02. Good design makes a product useful
+03. Good design is aesthetic
+04. Good design makes a product understandable
+05. Good design is unobtrusive
+06. Good design is honest
+07. Good design is long-lasting
+08. Good design is thorough down to the last detail
+09. Good design is environmentally friendly
 10. Good design is as little design as possible
 
 ### Massimo Vignelli's Rules
+
 - Use few typefaces
 - Use few type sizes
 - Limit line length
@@ -460,6 +525,7 @@ Reference: IBM, Microsoft, Government
 - Be consistent
 
 ### Paul Rand's Wisdom
+
 - "Design is so simple, that's why it's so complicated"
 - "Everything is design. Everything!"
 - "Simplicity is not the goal. It is the by-product of a good idea and modest expectations"
@@ -467,6 +533,7 @@ Reference: IBM, Microsoft, Government
 ## Quick Reference Checklist
 
 When elevating, ask:
+
 - What would Jony Ive remove?
 - How would Dieter Rams simplify this?
 - What would Massimo Vignelli's grid be?

@@ -1,16 +1,14 @@
 {
-  "version": 1,
   "hooks": [
     {
-      "event": "session_start",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/superpowers-session-start.sh"
       ],
+      "event": "session_start",
       "timeout": 10
     },
     {
-      "event": "session_start",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-onboard-inject.sh",
@@ -18,47 +16,47 @@
         "Bodai",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "session_start",
       "timeout": 15
     },
     {
-      "event": "session_start",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/scripts/mcp-health-monitor-bg.sh"
       ],
+      "event": "session_start",
       "timeout": 5
     },
     {
-      "event": "before_tool",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-wake-gate.sh",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "before_tool",
       "timeout": 10
     },
     {
-      "event": "before_tool",
-      "tools": [
-        "Bash"
-      ],
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/pre-tooluse-license-guard.sh"
       ],
-      "timeout": 10
+      "event": "before_tool",
+      "timeout": 10,
+      "tools": [
+        "Bash"
+      ]
     },
     {
-      "event": "before_tool",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-hard-rules.sh",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "before_tool",
       "timeout": 10
     },
     {
-      "event": "user_prompt_submit",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-recall-first.sh",
@@ -66,45 +64,47 @@
         "Bodai",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "user_prompt_submit",
       "timeout": 20
     },
     {
-      "event": "turn_end",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-capture.sh",
         "pax",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "turn_end",
       "timeout": 20
     },
     {
-      "event": "pre_compact",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/scripts/mcp-pre-checkpoint-sync.sh"
       ],
-      "timeout": 20
-    },
-    {
       "event": "pre_compact",
-      "command": [
-        "/bin/bash",
-        "{home}/.config/pydantic-ai-pax/hooks/kit/kit-capture.sh",
-        "pax",
-        "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
-      ],
       "timeout": 20
     },
     {
-      "event": "session_end",
       "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-capture.sh",
         "pax",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
+      "event": "pre_compact",
+      "timeout": 20
+    },
+    {
+      "command": [
+        "/bin/bash",
+        "{home}/.config/pydantic-ai-pax/hooks/kit/kit-capture.sh",
+        "pax",
+        "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
+      ],
+      "event": "session_end",
       "timeout": 20
     }
-  ]
+  ],
+  "version": 1
 }

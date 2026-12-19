@@ -115,11 +115,14 @@ the authorization above:
 2. Record the returned download ID and monitor `/server_download/status/<id>` with a
    declared timeout/poll limit. Do not start duplicate downloads after a transient poll
    failure.
+
 3. On timeout, report the current state and leave the queue alone unless the user also
    authorized cancellation.
+
 4. After completion, call the integrity route with the approved SHA-256. Tell a
    non-technical user that the file's integrity was checked. Only explain weaker
    presence/size verification or expose the digest when requested or materially relevant.
+
 5. Re-run the missing-model check and, when requested, one controlled workflow smoke test.
 
 ## URL, redirect, and secret safety

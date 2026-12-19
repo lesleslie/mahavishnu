@@ -1,4 +1,3 @@
-
 ## Create Long-Term Memories in Bulk with Idempotent IDs
 
 `bulk_create_long_term_memories` (Python) / `bulkCreateLongTermMemories` (TypeScript) accepts up to **100 records per call**. The client supplies the `id` for each record so a retry never creates a duplicate. The response splits into `created` (IDs that landed) and `errors` (per-ID failures).
@@ -103,6 +102,7 @@ if (res.errors?.length) {
 ```
 
 **Constraints:**
+
 - `memories`: 1–100 items per call.
 - `id`: 1–64 chars, `[a-zA-Z0-9-]`.
 - `text`: 1–50000 chars.

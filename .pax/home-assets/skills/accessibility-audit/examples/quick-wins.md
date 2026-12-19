@@ -2,7 +2,7 @@
 
 The 20% of fixes that solve 80% of accessibility problems. Each fix is small effort, high impact. Sorted by expected improvement to your accessibility score.
 
----
+______________________________________________________________________
 
 ## 1. Add `lang` to `<html>`
 
@@ -19,11 +19,12 @@ The 20% of fixes that solve 80% of accessibility problems. Each fix is small eff
 ```
 
 If your page includes content in other languages:
+
 ```html
 <p>The German word <span lang="de">Schadenfreude</span> has no English equivalent.</p>
 ```
 
----
+______________________________________________________________________
 
 ## 2. Fix Color Contrast
 
@@ -42,7 +43,7 @@ If your page includes content in other languages:
 
 **Quick fix:** Search your CSS for any color lighter than `#767676` used for text on white backgrounds. Darken them.
 
----
+______________________________________________________________________
 
 ## 3. Add Labels to All Form Inputs
 
@@ -51,17 +52,19 @@ If your page includes content in other languages:
 **Impact:** Screen reader users can identify every form field
 
 **Pattern to use everywhere:**
+
 ```html
 <label for="fieldname">Label text</label>
 <input type="text" id="fieldname">
 ```
 
 **Checklist:**
+
 - Search code for `<input>` without matching `<label for="...">`
 - Search for inputs relying on `placeholder` as the only label
 - Search for `<textarea>` and `<select>` without labels
 
----
+______________________________________________________________________
 
 ## 4. Add Alt Text to Images
 
@@ -70,13 +73,14 @@ If your page includes content in other languages:
 **Impact:** Screen reader users understand image content
 
 **Quick decision:**
+
 - **Decorative?** → `alt=""`
 - **Conveys information?** → Describe the content: `alt="Bar chart showing revenue grew 40% in Q3"`
 - **Is a link/button?** → Describe the action: `alt="Download report as PDF"`
 
 **Find all images missing alt:** Run axe DevTools or search code for `<img` without `alt=`.
 
----
+______________________________________________________________________
 
 ## 5. Add a Skip Link
 
@@ -110,7 +114,7 @@ If your page includes content in other languages:
 }
 ```
 
----
+______________________________________________________________________
 
 ## 6. Use Semantic Landmarks
 
@@ -119,6 +123,7 @@ If your page includes content in other languages:
 **Impact:** Screen reader users can jump between page sections
 
 Replace:
+
 ```html
 <div class="header">...</div>
 <div class="nav">...</div>
@@ -128,6 +133,7 @@ Replace:
 ```
 
 With:
+
 ```html
 <header>...</header>
 <nav aria-label="Main">...</nav>
@@ -136,7 +142,7 @@ With:
 <footer>...</footer>
 ```
 
----
+______________________________________________________________________
 
 ## 7. Fix Heading Hierarchy
 
@@ -145,13 +151,14 @@ With:
 **Impact:** Screen reader users navigate by heading structure
 
 **Rules:**
+
 - One `<h1>` per page (the page title)
 - Never skip levels going down
 - Use headings for structure, CSS for visual size
 
 **Quick check:** Install the HeadingsMap browser extension — it shows your heading tree instantly.
 
----
+______________________________________________________________________
 
 ## 8. Add Visible Focus Indicators
 
@@ -169,7 +176,7 @@ With:
 
 **Find and remove:** Search CSS for `outline: none` or `outline: 0`. Remove them, or replace with the rule above.
 
----
+______________________________________________________________________
 
 ## 9. Make Icon Buttons Accessible
 
@@ -189,7 +196,7 @@ With:
 
 **Find all:** Search for `<button>` elements that contain only `<svg>`, `<i>`, or `<img>` with no text content.
 
----
+______________________________________________________________________
 
 ## 10. Add `aria-live` to Dynamic Messages
 
@@ -205,7 +212,7 @@ With:
 <div role="alert" aria-live="assertive">Payment failed. Please try again.</div>
 ```
 
----
+______________________________________________________________________
 
 ## Quick Wins Cheat Sheet
 

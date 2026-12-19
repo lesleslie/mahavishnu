@@ -11,7 +11,7 @@ A screener identifies good research participants and filters out anyone who woul
 3. Send via Google Forms, Typeform, or similar tool
 4. Score responses and invite qualifying participants
 
----
+______________________________________________________________________
 
 ## Screener Questions
 
@@ -20,6 +20,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Adjust based on your participant criteria. Only ask what's relevant.
 
 **Q1.** What is your age range?
+
 - [ ] 18-24
 - [ ] 25-34
 - [ ] 35-44
@@ -28,13 +29,15 @@ A screener identifies good research participants and filters out anyone who woul
 - [ ] 65+
 
 **Q2.** What best describes your current role?
+
 - [ ] [Role A — target]
 - [ ] [Role B — target]
 - [ ] [Role C — not target]
 - [ ] [Role D — not target]
-- [ ] Other: ___
+- [ ] Other: \_\_\_
 
 **Q3.** How long have you been in this role?
+
 - [ ] Less than 1 year
 - [ ] 1-3 years
 - [ ] 3-5 years
@@ -45,6 +48,7 @@ A screener identifies good research participants and filters out anyone who woul
 > These questions identify whether the person actually exhibits the behaviors you're studying. Focus on what they DO, not what they think.
 
 **Q4.** How often do you [relevant activity]?
+
 - [ ] Daily
 - [ ] A few times a week
 - [ ] A few times a month
@@ -54,6 +58,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Target answer: [e.g., Daily or A few times a week]
 
 **Q5.** Which of the following tools do you currently use? (Select all that apply)
+
 - [ ] [Your product]
 - [ ] [Competitor A]
 - [ ] [Competitor B]
@@ -63,6 +68,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Target answer: [e.g., Uses your product OR Competitor A]
 
 **Q6.** When was the last time you [specific task related to your study]?
+
 - [ ] Within the last week
 - [ ] Within the last month
 - [ ] Within the last 3 months
@@ -76,6 +82,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Only include if tech proficiency matters for your study.
 
 **Q7.** How would you describe your comfort level with technology?
+
 - [ ] I try new apps and tools frequently
 - [ ] I'm comfortable with common apps but don't seek out new ones
 - [ ] I use technology when I have to but prefer other methods
@@ -88,6 +95,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Include questions that help you filter out people who shouldn't participate.
 
 **Q8.** Do you or does anyone in your household work in any of the following industries? (Select all that apply)
+
 - [ ] UX Design or Research
 - [ ] Software Development
 - [ ] Marketing or Advertising
@@ -97,6 +105,7 @@ A screener identifies good research participants and filters out anyone who woul
 > Disqualify: Anyone who selects a conflicting industry
 
 **Q9.** Have you participated in a research study or focus group in the past 6 months?
+
 - [ ] Yes
 - [ ] No
 
@@ -105,10 +114,12 @@ A screener identifies good research participants and filters out anyone who woul
 ### Section 5: Logistics
 
 **Q10.** Are you available for a [duration] session between [date range]?
+
 - [ ] Yes
 - [ ] No
 
 **Q11.** [If remote] Do you have access to a computer with a webcam and stable internet connection?
+
 - [ ] Yes
 - [ ] No
 
@@ -118,7 +129,7 @@ A screener identifies good research participants and filters out anyone who woul
 **Q13.** What is your preferred name?
 [Open field]
 
----
+______________________________________________________________________
 
 ## Scoring Guide
 
@@ -135,7 +146,7 @@ A screener identifies good research participants and filters out anyone who woul
 
 **Qualifying score:** [e.g., 5+ points with no disqualifiers]
 
----
+______________________________________________________________________
 
 ## Invitation Template
 
@@ -148,6 +159,7 @@ Hi [Name],
 Thanks for completing our survey! Based on your responses, we'd love to invite you to a [duration] session where we'll ask you about your experience with [topic — keep vague].
 
 **Details:**
+
 - **When:** [Date/time options]
 - **Where:** [Location or video call link]
 - **Duration:** [Length]

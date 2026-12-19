@@ -39,6 +39,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 ## Key functions
 
 ### Construction
+
 | Function | Description |
 |----------|-------------|
 | `ST_Point(x, y)` | Create point from lon, lat |
@@ -48,6 +49,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_MakeLine(geom_array)` | Create line from points |
 
 ### Distance & proximity
+
 | Function | Description |
 |----------|-------------|
 | `ST_Distance(a, b)` | Planar distance (units depend on CRS). Accepts any `GEOMETRY`. |
@@ -56,11 +58,13 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_DWithin_Spheroid(a, b, dist)` | Is geodesic distance ≤ dist meters? **Requires `POINT_2D` inputs.** |
 
 > **`POINT_2D` requirement:** Spheroid functions (`ST_Distance_Spheroid`, `ST_Area_Spheroid`, `ST_Length_Spheroid`, `ST_DWithin_Spheroid`) only accept `POINT_2D`, not generic `GEOMETRY`. Overture Maps and `ST_Read()` return `GEOMETRY` types that cannot be cast directly. Extract and rebuild:
+>
 > ```sql
 > ST_Point(ST_X(geometry), ST_Y(geometry))::POINT_2D
 > ```
 
 ### Spatial relationships
+
 | Function | Returns true when |
 |----------|-------------------|
 | `ST_Contains(a, b)` | a fully contains b |
@@ -71,6 +75,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_Touches(a, b)` | a and b touch at boundary only |
 
 ### Measurement
+
 | Function | Description |
 |----------|-------------|
 | `ST_Area(geom)` | Planar area |
@@ -81,6 +86,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_NPoints(geom)` | Number of vertices |
 
 ### Transformation
+
 | Function | Description |
 |----------|-------------|
 | `ST_Transform(geom, 'EPSG:from', 'EPSG:to')` | Reproject |
@@ -94,6 +100,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_FlipCoordinates(geom)` | Swap x/y (for axis order issues) |
 
 ### Aggregation
+
 | Function | Description |
 |----------|-------------|
 | `ST_Extent_Agg(geom)` | Bounding box of all geometries |
@@ -101,6 +108,7 @@ Set `geometry_always_xy = true` before writing to avoid axis order issues with K
 | `ST_Collect(array)` | Create GeometryCollection |
 
 ### Accessors
+
 | Function | Description |
 |----------|-------------|
 | `ST_X(point)` | Get longitude |
@@ -125,6 +133,7 @@ H3 converts lat/lng to hexagonal cells at different resolutions. Great for densi
 | 13 | ~3.3 m | Parking spots |
 
 Key functions:
+
 ```sql
 -- Point to hex cell
 h3_latlng_to_cell(lat, lng, resolution) → UBIGINT
@@ -150,11 +159,13 @@ ORDER BY cnt DESC;
 ## Common patterns
 
 ### CSV with lat/lng → spatial queries
+
 ```sql
 SELECT *, ST_Point(longitude, latitude) AS geom FROM 'data.csv';
 ```
 
 ### Distance matrix between all pairs
+
 ```sql
 SELECT a.name, b.name,
        ST_Distance_Spheroid(a.geom, b.geom) AS dist_m
@@ -163,6 +174,7 @@ WHERE a.name < b.name;
 ```
 
 ### Points inside polygons
+
 ```sql
 SELECT p.name, z.zone_name
 FROM points p, zones z
@@ -170,6 +182,7 @@ WHERE ST_Contains(z.geom, p.geom);
 ```
 
 ### Nearest neighbor (top-K per row)
+
 ```sql
 SELECT a.name, b.name AS nearest,
        ST_Distance_Spheroid(a.geom, b.geom) AS dist_m

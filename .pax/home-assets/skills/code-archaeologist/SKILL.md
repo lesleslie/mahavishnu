@@ -11,8 +11,8 @@ description: Use when searching for code patterns, implementations, or solutions
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| akosha | 8682 | summary | mcp__akosha__akosha_search_all_systems, mcp__akosha__akosha_find_function_usage, mcp__akosha__akosha_search_code_patterns | 60s |
-| session-buddy | 8678 | full | mcp__session-buddy__session_buddy_search_conversations, mcp__session-buddy__session_buddy__code_search_symbols_impl | 30s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_search_all_systems, mcp\_\_akosha\_\_akosha_find_function_usage, mcp\_\_akosha\_\_akosha_search_code_patterns | 60s |
+| session-buddy | 8678 | full | mcp\_\_session-buddy\_\_session_buddy_search_conversations, mcp\_\_session-buddy\_\_session_buddy\_\_code_search_symbols_impl | 30s |
 
 Discovers implementations, shared patterns, and past decisions across all repositories ingested into Akosha's code graph. Combines structural code similarity with conversation context from Session-Buddy to answer "how did someone else solve this?"
 
@@ -21,6 +21,7 @@ Discovers implementations, shared patterns, and past decisions across all reposi
 ## When to Use
 
 **Use when:**
+
 - Searching for how other repos implemented a specific pattern
 - Finding which repos use a specific function, class, or module
 - Discovering similar implementations across the ecosystem
@@ -28,6 +29,7 @@ Discovers implementations, shared patterns, and past decisions across all reposi
 - Understanding cross-repo dependencies and shared code
 
 **Don't use when:**
+
 - Searching within a single repo (use Grep/Glob directly)
 - Searching for past conversations without code context (use `search-insights`)
 - Running quality checks (use `run-quality-checks`)
@@ -64,6 +66,7 @@ mcp__akosha__akosha_search_code_patterns(pattern="def ", limit=5)
 ```
 
 If it returns nothing, inform the user:
+
 > "No code graphs are ingested yet. Run `code_ingest_directory` on your target repos via Session-Buddy to enable cross-repo search."
 
 ### Step 3: Route to Sub-Mode
@@ -135,4 +138,6 @@ If Akosha MCP tools are not available, fall back to direct filesystem search acr
 
 - **REQUIRED:** `ecosystem-awareness` - Discover which repos exist before searching
 - **RELATED:** `quality-pulse` - After finding patterns, check if quality is degrading
+
+```
 ```

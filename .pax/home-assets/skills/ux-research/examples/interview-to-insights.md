@@ -2,7 +2,7 @@
 
 This example walks through the complete process of turning raw interview data into actionable design insights, using a fictional project: improving the onboarding experience for a project management tool called "TaskFlow."
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -11,7 +11,7 @@ This example walks through the complete process of turning raw interview data in
 **Participants:** 6 new users who signed up in the past 30 days
 **Goal:** Identify why 55% of new users don't complete onboarding
 
----
+______________________________________________________________________
 
 ## Step 1: Raw Interview Data
 
@@ -37,7 +37,7 @@ Here are excerpts from three of the six interviews:
 
 > "I wanted to just track my client projects. I don't need sprints or retrospectives. I need deadlines and a way to share progress with clients."
 
----
+______________________________________________________________________
 
 ## Step 2: Extract Observations
 
@@ -58,37 +58,41 @@ Write one observation per sticky note. Code each to its source participant.
 | 11 | Doesn't need sprints/retrospectives — needs deadlines and client sharing | P3 | Goal |
 | 12 | Signed up because boss told them to, not self-motivated | P1 | Context |
 
----
+______________________________________________________________________
 
 ## Step 3: Group into Themes
 
 After placing all sticky notes on the wall (from all 6 interviews), clusters emerge:
 
 ### Cluster A: "The onboarding assumes too much expertise"
+
 - Observation 2: Didn't understand methodology options
 - Observation 5: Doesn't understand features after 2 weeks
-- [P4]: "I picked Kanban because it sounded familiar but I don't know what it means"
-- [P5]: "The tutorial was about sprints and I don't use sprints"
+- \[P4\]: "I picked Kanban because it sounded familiar but I don't know what it means"
+- \[P5\]: "The tutorial was about sprints and I don't use sprints"
 
 ### Cluster B: "Key features are hidden"
+
 - Observation 7: Couldn't find invite function
 - Observation 8: Team members couldn't find board view
-- [P4]: "I didn't know there was a calendar view until my coworker showed me"
-- [P6]: "Where do I add a deadline? I still haven't figured that out"
+- \[P4\]: "I didn't know there was a calendar view until my coworker showed me"
+- \[P6\]: "Where do I add a deadline? I still haven't figured that out"
 
 ### Cluster C: "The product assumes you're a team, not an individual"
+
 - Observation 9: "Company name" field wrong for solo users
 - Observation 10: Flow designed for teams
 - Observation 11: Needs deadlines and client sharing, not sprints
-- [P5]: "I work alone, the collaboration features are just noise for me"
+- \[P5\]: "I work alone, the collaboration features are just noise for me"
 
 ### Cluster D: "Users satisfice rather than explore"
+
 - Observation 3: Closed tab, returned days later
 - Observation 4: Uses as simple to-do list
 - Observation 6: Experienced user had no trouble (prior mental model)
-- [P6]: "I just picked the first option that seemed okay"
+- \[P6\]: "I just picked the first option that seemed okay"
 
----
+______________________________________________________________________
 
 ## Step 4: Write Insight Statements
 
@@ -105,7 +109,7 @@ Each cluster becomes an insight with three parts: observation, interpretation, a
 **Severity:** High — directly causes abandonment
 **Frequency:** High — 4 of 6 participants
 
----
+______________________________________________________________________
 
 ### Insight 2: Core features lack discoverability
 
@@ -118,7 +122,7 @@ Each cluster becomes an insight with three parts: observation, interpretation, a
 **Severity:** High — prevents core feature adoption
 **Frequency:** High — 5 of 6 participants
 
----
+______________________________________________________________________
 
 ### Insight 3: Solo users feel the product isn't for them
 
@@ -131,7 +135,7 @@ Each cluster becomes an insight with three parts: observation, interpretation, a
 **Severity:** Moderate — doesn't cause abandonment but reduces engagement
 **Frequency:** Moderate — 2 of 6 participants (but may represent a larger unseen segment)
 
----
+______________________________________________________________________
 
 ### Insight 4: Users adopt the minimum viable workflow and stop exploring
 
@@ -144,7 +148,7 @@ Each cluster becomes an insight with three parts: observation, interpretation, a
 **Severity:** Moderate — doesn't prevent task completion but limits product value and retention
 **Frequency:** High — 4 of 6 participants
 
----
+______________________________________________________________________
 
 ## Step 5: Prioritize and Recommend
 
@@ -155,7 +159,7 @@ Each cluster becomes an insight with three parts: observation, interpretation, a
 | 3 | Solo users alienated | Moderate | Moderate | 2 | Add solo/team branching in onboarding | Medium |
 | 4 | Users stop exploring | Moderate | High | 2 | Progressive feature introduction (week 1+) | Large |
 
----
+______________________________________________________________________
 
 ## Step 6: Build the Opportunity Solution Tree
 
@@ -174,7 +178,7 @@ Desired Outcome: Increase onboarding completion from 45% to 75%
     └── Usage-based suggestions ("You have 15 tasks...")
 ```
 
----
+______________________________________________________________________
 
 ## What Made This Analysis Effective
 

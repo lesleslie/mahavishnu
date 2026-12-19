@@ -30,7 +30,9 @@ When the Hub worker-vllm release already supports the model, the queue endpoint 
 ## Walkthrough
 
 1. **Size.** `Qwen/Qwen3-8B` is about 8 B parameters in bf16: about 16 GB of weights, plus KV cache for an 8192-token context. One 24 GB card fits it; the Pod used a 48 GB A40 because 24 GB Pods had no stock at the CUDA floor.
+
 2. **Read stock at the image floor.** The image sets `NVIDIA_REQUIRE_CUDA=cuda>=13.0`. Read Pod stock with `get-capacity` (`cudaVersions:["13.2"]`, `secureCloudOnly:true`): the RTX A5000 was `Out` for Pods while the A40 had stock at $0.59/hr. Serverless stock is a separate read.
+
 3. **Create the Pod in one call.**
 
    ```json
@@ -48,7 +50,9 @@ When the Hub worker-vllm release already supports the model, the queue endpoint 
    ```
 
    Observed: `status: RUNNING`, `cudaVersion: "13.2"`, `dataCenterId: "CA-MTL-1"`, `cost: 0.59`, and `cmd` split from `args`.
+
 4. **Watch the boot** with `stream-pod-logs`. Observed in order: `non-default args: {'model_tag': 'Qwen/Qwen3-8B', 'enable_auto_tool_choice': True, 'tool_call_parser': 'hermes', ... 'reasoning_parser': 'qwen3', 'gpu_memory_utilization': 0.9, 'enable_prefix_caching': True}`, `Resolved architecture: Qwen3ForCausalLM`, `Using max model len 8192`, the weight fetch, then the engine init. The API answered about 2.5 minutes after the create.
+
 5. **Verify the Pod.**
 
    ```bash
@@ -57,6 +61,7 @@ When the Hub worker-vllm release already supports the model, the queue endpoint 
    ```
 
    Observed: `chat` 33.3 tok/s, `stream` TTFT 0.28 s, `tool_call` `get_weather({"city": "Reykjavik"})`, `thinking_off` answered `391`.
+
 6. **Create the load-balancing endpoint** with the same image and arguments, plus the health contract:
 
    ```json
@@ -77,6 +82,7 @@ When the Hub worker-vllm release already supports the model, the queue endpoint 
    ```
 
    Observed: `requestUrls.health` = `https://<endpoint-id>.api.runpod.ai/health`; the first worker (RTX A5000, EU-SE-1) started 7 s after the create, and the API answered about 2.5 minutes after the create. No vLLM API key: the gateway checks the Runpod API key.
+
 7. **Verify the endpoint** with the Runpod API key:
 
    ```bash

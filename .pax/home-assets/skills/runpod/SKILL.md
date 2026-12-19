@@ -233,6 +233,7 @@ because infra can only reference artifacts that already exist. Keep each step in
 one lane, and switch lanes at credential boundaries.
 
 Example — "deploy `openai/gpt-oss-20b` to a serverless endpoint":
+
 1. **runpod-usage** — serverless vs pod, GPU tier for 20B, bake vs mount vs cache.
 2. **runpod-companion-clis** — `hf download …`, `docker build --platform=linux/amd64 …`, `docker push`.
 3. **runpod-mcp** or **runpodctl** — create the endpoint referencing the image + GPU pool.

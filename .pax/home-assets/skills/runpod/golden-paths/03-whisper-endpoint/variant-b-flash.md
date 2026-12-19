@@ -35,6 +35,7 @@ and cost notes live in the [folder README](README.md); the flash skill is at
 ## Walkthrough
 
 1. **Write the app — declare dependencies and GPU on the decorator.**
+
    ```python
    # main.py
    import runpod
@@ -74,6 +75,7 @@ and cost notes live in the [folder README](README.md); the flash skill is at
        print(out)
        assert "four score" in out["text"].lower(), out
    ```
+
    Two rules matter here (both in [../../../runpod-flash/SKILL.md](../../../runpod-flash/SKILL.md)):
    **native CUDA libraries go in `dependencies` too** — `nvidia-cublas-cu12` +
    `nvidia-cudnn-cu12`, or faster-whisper silently falls back to CPU; and **load the model
@@ -81,20 +83,24 @@ and cost notes live in the [folder README](README.md); the flash skill is at
    global works in dev and deploy alike.
 
 2. **Check the build offline** (no account changes):
+
    ```bash
    rp flash deploy main.py --build-only
    ```
 
 3. **Iterate on a real remote GPU.** This is where you catch the payload shape and the CUDA
    libraries before shipping:
+
    ```bash
    rp flash dev main.py --once           # temporary endpoint, runs main(), cleans up
    ```
+
    For repeated edits, run a background session as shown in the flash skill's *Autonomous dev
    loop* (`kill` stops it and deletes its endpoint); each save re-runs `main()` against the
    refreshed endpoint.
 
 4. **Ship it:**
+
    ```bash
    rp flash deploy main.py               # app "whisper", environment "default"
    rp flash env get default --app whisper   # shows the endpoint id
@@ -119,10 +125,12 @@ curl -s https://api.runpod.ai/v2/<endpoint-id>/runsync \
 ```
 
 Verified result (2026-10-16, dev session, cold):
+
 ```
 {'language': 'en', 'text': 'Four score and seven years ago, our fathers brought forth on this continent a new nation, ...'}
 ```
-The `runpod-flash` run measured cold ~55–75 s (image pull + model download) and warm <1 s.
+
+The `runpod-flash` run measured cold ~55–75 s (image pull + model download) and warm \<1 s.
 For the first, cold call use `/run` + poll `/status/<id>`, or `.remote()` from the SDK, which
 waits up to 300 s; beyond that, `.spawn()` and `job.result(timeout=...)`.
 
@@ -134,8 +142,7 @@ waits up to 300 s; beyond that, `.spawn()` and `job.result(timeout=...)`.
 - **Arguments must be JSON-serializable** — pass a URL or base64, not bytes.
 - **Native CUDA libraries must be listed in `dependencies`** — or faster-whisper runs on CPU.
 - **Pin `av<19`.** PyAV 19 removed the `metadata_errors` argument that faster-whisper passes
-  to `av.open`, so an unpinned install fails with `open() got an unexpected keyword argument
-  'metadata_errors'`.
+  to `av.open`, so an unpinned install fails with `open() got an unexpected keyword argument 'metadata_errors'`.
 - **10 MB payload limit** — pass a URL for large audio.
 - **The artifact is ~1.05 GB of the 1,500 MB cap**, mostly the cuDNN and cuBLAS wheels. Adding
   another large package can push it over; check with `--build-only`.

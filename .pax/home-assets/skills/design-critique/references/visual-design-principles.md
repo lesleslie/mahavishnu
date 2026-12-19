@@ -2,7 +2,7 @@
 
 How to evaluate the visual quality of a design using objective principles rather than personal taste.
 
----
+______________________________________________________________________
 
 ## Visual Hierarchy
 
@@ -34,7 +34,7 @@ The most important design principle. It determines what users see first, second,
 | **Primary CTA isn't dominant** | Secondary buttons same visual weight as primary | Primary: filled, bold. Secondary: outlined or text-only |
 | **Content hierarchy contradicts importance** | Decorative element is more prominent than the task | Reduce decorative elements; increase task prominence |
 
----
+______________________________________________________________________
 
 ## Typography
 
@@ -63,7 +63,7 @@ A workable type scale for most interfaces:
 | Secondary / Caption | 13-14px | Regular (400) | Supplementary info |
 | Label / Overline | 11-12px | Medium (500), uppercase | Categories, metadata |
 
----
+______________________________________________________________________
 
 ## Color
 
@@ -88,7 +88,7 @@ A workable type scale for most interfaces:
 | **Destructive action** | Red/danger color, but still lower prominence than primary | "Delete" (unless it's the primary action) |
 | **Disabled** | Gray, low opacity, no hover state | Unavailable option |
 
----
+______________________________________________________________________
 
 ## Spacing and Layout
 
@@ -106,6 +106,7 @@ A workable type scale for most interfaces:
 ### The 8px Grid
 
 Most design systems use an 8px base unit:
+
 - **4px** — Tight spacing (within components: icon to label)
 - **8px** — Default spacing (between related elements)
 - **16px** — Section spacing (between groups)
@@ -115,12 +116,13 @@ Most design systems use an 8px base unit:
 ### Whitespace as Design Tool
 
 Whitespace isn't empty — it's functional:
+
 - **Micro whitespace** (2-8px): Between letters, within components
 - **Macro whitespace** (16-48px): Between sections, around focal elements
 
 **More whitespace around an element = more perceived importance.**
 
----
+______________________________________________________________________
 
 ## Consistency
 
@@ -135,33 +137,38 @@ Whitespace isn't empty — it's functional:
 ### Consistency Audit Checklist
 
 **Buttons:**
+
 - [ ] Primary/secondary/tertiary have distinct, consistent styles
 - [ ] Same label for same action throughout
 - [ ] Same size in same context
 - [ ] Consistent border-radius
 
 **Forms:**
+
 - [ ] Label position consistent (all above, or all beside)
 - [ ] Input height consistent
 - [ ] Error style consistent
 - [ ] Required field indicator consistent
 
 **Cards/Containers:**
+
 - [ ] Same padding, border-radius, shadow
 - [ ] Same image aspect ratio
 - [ ] Same content order (title, description, metadata)
 
 **Icons:**
+
 - [ ] Same style (all outlined or all filled, same weight)
 - [ ] Same size in same context
 - [ ] Same meaning — gear always means settings
 
 **Navigation:**
+
 - [ ] Same placement on every page
 - [ ] Active state consistent
 - [ ] Same items in same order
 
----
+______________________________________________________________________
 
 ## State Design
 

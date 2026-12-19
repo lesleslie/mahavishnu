@@ -6,7 +6,7 @@
 
 Use this during sprint reviews, PR reviews, or quick spot-checks. Each item maps to a WCAG criterion.
 
----
+______________________________________________________________________
 
 ## Structure and Semantics
 
@@ -79,7 +79,7 @@ Use this during sprint reviews, PR reviews, or quick spot-checks. Each item maps
 - [ ] No CAPTCHAs or puzzles without alternatives — (3.3.8 AA)
 - [ ] Help in consistent location across pages — (3.2.6 A)
 
----
+______________________________________________________________________
 
 ## Results
 

@@ -10,152 +10,134 @@
 - **Date:** [Created or last updated]
 - **Based on:** [Data sources]
 
----
+______________________________________________________________________
 
 ## Blueprint
 
 ### Step 1: [Step Name]
 
 **Physical Evidence:**
+
 - [Tangible artifact the customer encounters]
 - [Screen, email, document, signage, etc.]
 
 **Customer Action:**
+
 - [Verb-first: what the customer does]
 
 --- Line of Interaction ---
 
 **Frontstage Action:**
+
 - [Visible employee/system action]
 
 --- Line of Visibility ---
 
 **Backstage Action:**
+
 - [Internal action not visible to customer]
 
 --- Line of Internal Interaction ---
 
 **Support Process:**
+
 - [System, tool, or third-party service involved]
 
 **Annotations:**
+
 - ⏱ Wait time: [Duration, if applicable]
 - ⚠️ Pain point: [Description, if applicable]
 - 💡 Opportunity: [Description, if applicable]
 
----
+______________________________________________________________________
 
 ### Step 2: [Step Name]
 
-**Physical Evidence:**
--
+## **Physical Evidence:**
 
-**Customer Action:**
--
+## **Customer Action:**
 
 --- Line of Interaction ---
 
-**Frontstage Action:**
--
+## **Frontstage Action:**
 
 --- Line of Visibility ---
 
-**Backstage Action:**
--
+## **Backstage Action:**
 
 --- Line of Internal Interaction ---
 
-**Support Process:**
--
+## **Support Process:**
 
-**Annotations:**
--
+## **Annotations:**
 
----
+______________________________________________________________________
 
 ### Step 3: [Step Name]
 
-**Physical Evidence:**
--
+## **Physical Evidence:**
 
-**Customer Action:**
--
+## **Customer Action:**
 
 --- Line of Interaction ---
 
-**Frontstage Action:**
--
+## **Frontstage Action:**
 
 --- Line of Visibility ---
 
-**Backstage Action:**
--
+## **Backstage Action:**
 
 --- Line of Internal Interaction ---
 
-**Support Process:**
--
+## **Support Process:**
 
-**Annotations:**
--
+## **Annotations:**
 
----
+______________________________________________________________________
 
 ### Step 4: [Step Name]
 
-**Physical Evidence:**
--
+## **Physical Evidence:**
 
-**Customer Action:**
--
+## **Customer Action:**
 
 --- Line of Interaction ---
 
-**Frontstage Action:**
--
+## **Frontstage Action:**
 
 --- Line of Visibility ---
 
-**Backstage Action:**
--
+## **Backstage Action:**
 
 --- Line of Internal Interaction ---
 
-**Support Process:**
--
+## **Support Process:**
 
-**Annotations:**
--
+## **Annotations:**
 
----
+______________________________________________________________________
 
 ### Step 5: [Step Name]
 
-**Physical Evidence:**
--
+## **Physical Evidence:**
 
-**Customer Action:**
--
+## **Customer Action:**
 
 --- Line of Interaction ---
 
-**Frontstage Action:**
--
+## **Frontstage Action:**
 
 --- Line of Visibility ---
 
-**Backstage Action:**
--
+## **Backstage Action:**
 
 --- Line of Internal Interaction ---
 
-**Support Process:**
--
+## **Support Process:**
 
-**Annotations:**
--
+## **Annotations:**
 
----
+______________________________________________________________________
 
 ## Annotation Summary
 
@@ -188,7 +170,7 @@
 | 1 | [Team/System] | [Team/System] | [Step] | [What can go wrong at this handoff] | |
 | 2 | | | | | |
 
----
+______________________________________________________________________
 
 ## Systems and Tools Inventory
 
@@ -198,7 +180,7 @@
 | | | | |
 | | | | |
 
----
+______________________________________________________________________
 
 ## Prioritized Improvements
 
@@ -208,12 +190,12 @@
 | 2 | | | | | | |
 | 3 | | | | | | |
 
----
+______________________________________________________________________
 
 ## Next Steps
 
 - [ ] [Validate with frontline staff — "Is this accurate?"]
 - [ ] [Present to stakeholders]
 - [ ] [Address top pain point]
-- [ ] [Investigate [specific failure point] further]
-- [ ] [Schedule follow-up review in [timeframe]]
+- [ ] \[Investigate [specific failure point] further\]
+- [ ] \[Schedule follow-up review in [timeframe]\]

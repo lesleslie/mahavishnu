@@ -5,6 +5,7 @@ This reference is the canonical vocabulary for the Redis Search query DSL. Actio
 The terms below describe what Redis Search understands when it parses the query string passed to `FT.SEARCH`, `FT.AGGREGATE`, or `FT.HYBRID`.
 
 ## Query Expression
+
 <a id="query-expression"></a>
 
 The complete text input submitted to Redis Search that defines the search criteria — terms, fields, operators, and modifiers combined to retrieve relevant documents.
@@ -14,6 +15,7 @@ The complete text input submitted to Redis Search that defines the search criter
 ```
 
 ## Query Term
+
 <a id="query-term"></a>
 
 A single word or phrase that represents a discrete unit of search. Terms can be simple words, quoted phrases, prefixes with wildcards, fuzzy matches, or vector clauses. The canonical shape of a query term is **field identifier → delimiter → term**.
@@ -25,6 +27,7 @@ smartphone
 ```
 
 ## Field Identifier
+
 <a id="field-identifier"></a>
 
 A prefix that scopes a query term to a specific indexed field. Without a field identifier, Redis Search searches across all TEXT fields. The syntax is `@<alias>:` where `<alias>` is the field name (or `AS` alias for JSON paths).
@@ -36,6 +39,7 @@ A prefix that scopes a query term to a specific indexed field. Without a field i
 ```
 
 ## Query Delimiters
+
 <a id="query-delimiters"></a>
 
 The bracket type tells Redis Search what kind of match to perform — **this is the single most common source of "empty result" bugs**.
@@ -50,6 +54,7 @@ The bracket type tells Redis Search what kind of match to perform — **this is 
 Putting `()` around a TAG value or `{}` around a NUMERIC value silently returns zero results.
 
 ## Query Attributes
+
 <a id="query-attributes"></a>
 
 Modifiers attached to a term or group via the `=> { $key: value; ... }` form. They include text-search modifiers like `$weight`, `$slop`, and `$inorder`, and the vector-query attribute form `=>[KNN k @field $vec AS score]`.
@@ -60,6 +65,7 @@ Modifiers attached to a term or group via the `=> { $key: value; ... }` form. Th
 ```
 
 ## Weight
+
 <a id="weight"></a>
 
 A multiplier applied to a term or group of terms to increase their contribution to the document's relevance score. Higher weight = more influence.
@@ -71,6 +77,7 @@ A multiplier applied to a term or group of terms to increase their contribution 
 Field-level weight is set at index time via `TEXT WEIGHT n`; query-level weight overrides per-query.
 
 ## Scoring
+
 <a id="scoring"></a>
 
 The numerical calculation that assigns a relevance value to each document based on how well it matches the query. Scoring combines factors like term frequency, inverse document frequency (BM25 or TFIDF), field weights, and explicit boosts.
@@ -78,21 +85,25 @@ The numerical calculation that assigns a relevance value to each document based 
 The default scorer is BM25 on Redis 8 (TFIDF historically). Use `WITHSCORES` to return the score per result.
 
 ## Ranking
+
 <a id="ranking"></a>
 
 The ordering of search results by their scores. Scoring is the math; ranking is the application of that math to determine output order. By default `FT.SEARCH` returns documents ranked by descending score.
 
 ## Sorting
+
 <a id="sorting"></a>
 
 Explicit ordering by a field value rather than relevance, specified with `SORTBY <field> [ASC|DESC]`. To use `SORTBY` efficiently the field must be declared `SORTABLE` at index time; otherwise Redis Search falls back to an in-page sort.
 
 ## Grouping
+
 <a id="grouping"></a>
 
 The process of collecting documents that share field values, implemented in `FT.AGGREGATE` via `GROUPBY n @f1 @f2 ... REDUCE <fn> ... AS <alias>`. Reducers include `COUNT`, `COUNT_DISTINCT`, `SUM`, `AVG`, `MIN`, `MAX`, `STDDEV`, `QUANTILE`, `TOLIST`, `FIRST_VALUE`, `RANDOM_SAMPLE`.
 
 ## Similarity
+
 <a id="similarity"></a>
 
 The degree of approximate matching allowed:
@@ -102,6 +113,7 @@ The degree of approximate matching allowed:
 - **Vector** — distance between embeddings under `COSINE`, `L2`, or `IP` metric, queried with `=>[KNN ...]` or `[VECTOR_RANGE ...]`.
 
 ## Filtering
+
 <a id="filtering"></a>
 
 Narrowing the candidate set by NUMERIC, TAG, or GEO criteria rather than text relevance. Filtering happens in the query expression itself (the left side of a query like `(@type:{mountain} @price:[100 500])=>[KNN ...]`) and prunes documents *before* the more expensive scoring stages.
@@ -113,6 +125,7 @@ Narrowing the candidate set by NUMERIC, TAG, or GEO criteria rather than text re
 ```
 
 ## Operators
+
 <a id="operators"></a>
 
 Operators combine multiple query terms in a single expression:

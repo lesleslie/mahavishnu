@@ -1,6 +1,6 @@
 ---
 name: persistent-state
-description: >
+description: >-
   Proactive durable storage skill. Use automatically when state needs to survive beyond the
   current session. Captures notes through the Mahavishnu jot store, tracks metrics over time
   through the observability feeds, manages adapters through the Oneiric registry, and records
@@ -16,9 +16,9 @@ description: >
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | grep | mcp__mahavishnu__mahavishnu_jot_add, mcp__mahavishnu__mahavishnu_jot_search, mcp__mahavishnu__mahavishnu_record_event, mcp__mahavishnu__mahavishnu_upsert_service | 30s |
-| oneiric | 8681 | grep | mcp__oneiric__oneiric_list_adapters, mcp__oneiric__oneiric_get_adapter, mcp__oneiric__oneiric_validate_adapter | 30s |
-| session-buddy | 8678 | grep | mcp__session-buddy__session_buddy_store_reflection, mcp__session-buddy__session_buddy_quick_search | 30s |
+| mahavishnu | 8680 | grep | mcp\_\_mahavishnu\_\_mahavishnu_jot_add, mcp\_\_mahavishnu\_\_mahavishnu_jot_search, mcp\_\_mahavishnu\_\_mahavishnu_record_event, mcp\_\_mahavishnu\_\_mahavishnu_upsert_service | 30s |
+| oneiric | 8681 | grep | mcp\_\_oneiric\_\_oneiric_list_adapters, mcp\_\_oneiric\_\_oneiric_get_adapter, mcp\_\_oneiric\_\_oneiric_validate_adapter | 30s |
+| session-buddy | 8678 | grep | mcp\_\_session-buddy\_\_session_buddy_store_reflection, mcp\_\_session-buddy\_\_session_buddy_quick_search | 30s |
 
 State that should survive session restarts deserves durable storage, not in-memory variables or temp files. This skill teaches Claude to use the fleet's durable stores whenever it encounters a "durability moment" — any point where ephemeral state would be more valuable if persisted.
 
@@ -38,6 +38,7 @@ Metrics that change over time are not written by hand — they are read from the
 ## Activation
 
 **Reactive** — triggers automatically when Claude is about to:
+
 - Capture a note, follow-up or decision that should survive session restart
 - Store what was learned so a later session can find it by meaning
 - Track a metric or value that changes over time

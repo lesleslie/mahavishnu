@@ -9,8 +9,8 @@ description: Use when orchestrating workflows across multiple repositories with 
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | mcp__mahavishnu__mahavishnu_trigger_workflow, mcp__mahavishnu__mahavishnu_get_workflow_status, mcp__mahavishnu__mahavishnu_list_workflows | 60s |
-| crackerjack | 8676 | grep | mcp__crackerjack__crackerjack_execute | 120s |
+| mahavishnu | 8680 | summary | mcp\_\_mahavishnu\_\_mahavishnu_trigger_workflow, mcp\_\_mahavishnu\_\_mahavishnu_get_workflow_status, mcp\_\_mahavishnu\_\_mahavishnu_list_workflows | 60s |
+| crackerjack | 8676 | grep | mcp\_\_crackerjack\_\_crackerjack_execute | 120s |
 
 Mahavishnu provides three orchestration adapters, each optimized for specific use cases. This skill guides you through selecting the right adapter, targeting appropriate repositories, and executing workflows with proper validation.
 
@@ -33,12 +33,14 @@ digraph orchestrate_decision {
 ```
 
 **Use when:**
+
 - User asks to "orchestrate", "run workflows", "sweep repos", "execute tasks"
 - User mentions specific adapters (LlamaIndex, Prefect, Agno) but unclear on process
 - User wants to coordinate operations across multiple repositories
 - User needs to choose between orchestration engines
 
 **Don't use when:**
+
 - Simple single-repository operations (use repo-specific commands)
 - Manual task execution without orchestration
 - Pool/worker management (use `manage-pools` skill)
@@ -52,6 +54,7 @@ digraph orchestrate_decision {
 | **Agno** | Agent execution, multi-step reasoning | Implemented; agent loops with tools and memory | `adapters.agno_enabled: true` |
 
 **Selection guidance:**
+
 - RAG/document workflows → LlamaIndex
 - Complex DAG orchestration → Prefect
 - Agent-based workflows → Agno
@@ -94,6 +97,7 @@ if not settings.adapters.llamaindex_enabled:
 ```
 
 **Available via MCP:**
+
 ```python
 await mcp.call_tool("mcp__mahavishnu__get_health", {})
 ```
@@ -114,6 +118,7 @@ mahavishnu list-repos --tag ml
 ```
 
 **Available via MCP:**
+
 ```python
 # list_repos filters by tag only, and returns {path, exists};
 # role and tags come from settings/ecosystem.yaml.
@@ -158,6 +163,7 @@ stats = await mcp.call_tool("mcp__mahavishnu__mahavishnu_get_workflow_statistics
 ## Validation Checklist
 
 Before executing workflows:
+
 - [ ] Adapter enabled in `settings/mahavishnu.yaml`
 - [ ] Target repositories identified (role/tag query)
 - [ ] Adapter supports requested workflow type
@@ -165,6 +171,7 @@ Before executing workflows:
 - [ ] Required configuration loaded (Oneiric patterns)
 
 After workflow execution:
+
 - [ ] Workflow status is "completed" (not "failed" or "timeout")
 - [ ] Results aggregated from all target repositories
 - [ ] Errors logged and reviewed
@@ -187,6 +194,6 @@ After workflow execution:
 
 ## Related Documentation
 
-- [MCP Tools Specification](docs/mcp/MCP_TOOLS_SPECIFICATION.md) - Complete tool reference
-- [ADR 004: Adapter Architecture](docs/adr/004-adapter-architecture.md) - Design decisions
-- [Pool Architecture](docs/pools/POOL_ARCHITECTURE.md) - Pool-based execution
+- MCP Tools Specification (`docs/mcp/MCP_TOOLS_SPECIFICATION.md`) - Complete tool reference
+- ADR 004: Adapter Architecture (`docs/adr/004-adapter-architecture.md`) - Design decisions
+- Pool Architecture (`docs/pools/POOL_ARCHITECTURE.md`) - Pool-based execution

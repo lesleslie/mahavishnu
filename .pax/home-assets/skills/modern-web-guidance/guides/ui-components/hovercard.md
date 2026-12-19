@@ -25,7 +25,7 @@ Use the **Interest Invokers** API to trigger the hovercard. This ensures the car
 </div>
 ```
 
-You do not need to include an additional link to the content inside of the hovercard, as it is redundant to the triggering link. 
+You do not need to include an additional link to the content inside of the hovercard, as it is redundant to the triggering link.
 
 ### Accessibility built in to `interestfor`
 

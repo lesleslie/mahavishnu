@@ -34,16 +34,19 @@ Composes the verified network-volume handoff (golden path [07](07-network-volume
 **Lane(s):** runpodctl (pod + volume) + flash (serverless) + Runpod MCP (`stream-worker-logs`, for diagnosis)
 
 ## The loop in one picture
+
 ```
 [pod: axolotl train]  --writes-->  /workspace/outputs/lora-out   (network volume)
                                           | same volume, different mount path
 [serverless worker]   --reads-->   /runpod-volume/outputs/lora-out  --> base+adapter --> generate
 ```
+
 This is golden path 07's handoff with a LoRA adapter as the payload instead of a text file.
 Read [07](07-network-volume-handoff.md) first — the `/workspace` (pod) vs `/runpod-volume`
 (serverless) mount-path rule and the flash handler contract are the two things that bite.
 
 ## Why start tiny
+
 Pick the **smallest model that proves the pipeline**, get the whole loop green, then scale
 only the model id + GPU. Validation defaults:
 
@@ -58,12 +61,14 @@ A 1.1B LoRA on a 4090 trains in **minutes** — fast enough to iterate the loop 
 spending on a real run.
 
 ## Prerequisites
+
 - `RUNPOD_API_KEY` resolvable; `runpodctl` + the Runpod SDK installed (`pip install "runpod>=2.0.0"`, which provides `rp`).
 - An SSH key registered **before** creating the pod (`runpodctl ssh list-keys`; see
   `../../runpod-usage/reference/getting-started.md`).
 - `HF_TOKEN` only if you scale to a **gated** base model (TinyLlama is ungated).
 
 ## 1. Storage — one volume, reused across both phases
+
 ```bash
 runpodctl datacenter list          # per-DC GPU availability → <dc> is one with the GPU in stock
 runpodctl network-volume create --name ft-loop --size 30 --data-center-id <dc>
@@ -71,6 +76,7 @@ runpodctl network-volume create --name ft-loop --size 30 --data-center-id <dc>
 ```
 
 ## 2. Train on a pod (axolotl → adapter on the volume)
+
 ```bash
 runpodctl pod create --name ft-train \
   --template-id runpod-torch-v280 --gpu-id "NVIDIA GeForce RTX 4090" \
@@ -78,20 +84,24 @@ runpodctl pod create --name ft-train \
   --network-volume-id <vol-id> --volume-mount-path /workspace \
   --ssh                                                      # no --ports: training serves nothing
 ```
+
 Poll until the runtime is up, then read ip / port / key from `ssh info` into shell vars — the
 SSH-over-TCP form from golden path [07](07-network-volume-handoff.md)/[06](06-dev-pod.md).
 Every `ssh` below uses `"$IP"`/`"$PORT"`/`"$KEY"`:
+
 ```bash
 runpodctl pod get <pod-id>                             # poll until it has a runtime
 eval "$(runpodctl ssh info <pod-id> | python3 -c \
   'import sys,json; d=json.load(sys.stdin); print(f"IP={d[\"ip\"]} PORT={d[\"port\"]} KEY={d[\"ssh_key\"][\"path\"]}")')"
 ```
+
 Two options for the training run itself:
 
 **Option A — minimal `peft` + `transformers` Trainer (what the live run used; fastest, most
 robust).** Reuses the template's torch, installs only `peft` + `datasets`, trains ~20 steps
 on a 200-row slice of `mhenrichsen/alpaca_2k_test`. Whole thing (install + download + train)
 ran in **~5 min** on one 4090:
+
 ```bash
 export HF_HOME=/workspace/hf-cache                     # cache base model on the VOLUME (the runpod-flash serve run reused it)
 pip install --break-system-packages -q peft datasets
@@ -115,9 +125,11 @@ Trainer(model=m, args=TrainingArguments(output_dir=OUT, max_steps=20, per_device
 m.save_pretrained(OUT); tok.save_pretrained(OUT); print("TRAIN_DONE")
 PY
 ```
+
 For a real (longer) run, don't paste it interactively — **write it to `/workspace/train.py`**,
 launch it **detached** so it survives SSH disconnect, and poll the log (same pattern as golden
 path [04](04-finetune-pod.md)):
+
 ```bash
 ssh -i "$KEY" -o StrictHostKeyChecking=no -p "$PORT" root@"$IP" \
   'export HF_HOME=/workspace/hf-cache; pip install --break-system-packages -q peft datasets'
@@ -148,23 +160,28 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no -p "$PORT" root@"$IP" 'tail -n 30 /wor
 
 **Option B — axolotl (richer config-driven flow, for scaling).** Heavier install; pin the
 config's `flash_attention:false` if you skip flash-attn:
+
 ```bash
 export HF_HOME=/workspace/hf-cache
 pip install --break-system-packages "axolotl[flash-attn]" || pip install --break-system-packages axolotl
 axolotl fetch examples
 axolotl train examples/tiny-llama/lora.yml --output_dir /workspace/outputs/lora-out
 ```
+
 Success = the log ends with a "training complete / saving model" line and the adapter files
 exist: `ls /workspace/outputs/lora-out` shows `adapter_config.json` + `adapter_model.safetensors`.
 Then free the GPU — the volume keeps the adapter:
+
 ```bash
 runpodctl pod remove <pod-id>
 ```
+
 > Training is a **batch job**, not a server: monitor by tailing the log, not by polling a URL
 > (golden path [04](04-finetune-pod.md)). Launch it detached (`setsid … </dev/null &`) for a
 > long run so it survives SSH disconnect.
 
 ## 3. Serve on serverless (load base + adapter from `/runpod-volume`)
+
 A Runpod SDK app attaches the **same volume** and loads the adapter once per worker.
 Mind the two things from 07: mount path is `/runpod-volume`, and the worker calls the function
 as `generate(**job_input)`, so the `input` keys are its parameter names (empty input is
@@ -183,6 +200,7 @@ the GPU image (flash SKILL gotcha 13).
 The `runpod-flash` handler that ran used a function with a `global` cache and `**kwargs`.
 The SDK version keeps the same model code; the whole module ships, so the paths can be
 module-level constants:
+
 ```python
 # main.py
 import runpod
@@ -222,28 +240,35 @@ def generate(prompt: str = "Hello", max_new_tokens: int = 64) -> dict:
 def main():
     print(generate.remote(prompt="Give me one tip about GPUs."))
 ```
+
 ```bash
 rp flash deploy main.py          # app "ft-serve", environment "default"
 runpodctl serverless list        # confirm the endpoint's networkVolumeId == <vol-id>
 ```
 
 ## 4. Verify with a real request
+
 Send a **non-empty** input (empty `{}` is rejected — see 07):
+
 ```bash
 curl -s https://api.runpod.ai/v2/<endpoint-id>/run -H "Authorization: Bearer $RUNPOD_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"input":{"prompt":"Give me one tip about GPUs."}}'    # then poll /status/<job-id>
 ```
+
 From Python: `runpod.Queue(app="ft-serve", name="generate").remote(prompt="...")`.
 
 Verified result with `runpod-flash` (2026-07-10): cold call `COMPLETED` in ~48 s queue + 9.7 s exec (fast — the
 base model was already cached on the volume from training), output:
+
 ```json
 "output": {"output": "Sure, here's a tip for training LLMs:\n\n1. Start with small models: ..."}
 ```
+
 Green when the first (cold) call returns generated text. The pipeline is proven; now scale.
 
 ## Scaling to a larger model (what changes — and what doesn't)
+
 **Changes:** `BASE` (model id in the axolotl config + the serve handler), the `--gpu-id` /
 `GpuGroup` to a bigger-VRAM tier, and dataset/steps. Add `HF_TOKEN` for gated models. Use
 **QLoRA** (axolotl `load_in_4bit: true`) when the base won't fit for full LoRA.
@@ -253,15 +278,18 @@ parameters, non-empty input. For high-throughput serving, swap the transformers 
 (load the base once, hot-swap adapters) — same volume handoff.
 
 ## Cost & cleanup
+
 ```bash
 rp flash app delete ft-serve --yes            # SDK serve step; or delete the endpoint by id:
 runpodctl serverless delete <endpoint-id>     # (undeploy+redeploy for fresh workers if a code change is stuck — see 07)
 runpodctl network-volume delete <vol-id>      # pod already removed; deletes the adapter + cache
 ```
+
 Pod cost guard: `runpodctl pod remove <pod-id>` when done (`--terminate-after` never worked). Endpoint is
 scale-to-zero (`workers=(0,1)`), ~$0 idle. Keep the volume only while iterating.
 
 ## Gotchas this path inherits
+
 - **Mount-path swap:** `/workspace` on the pod == `/runpod-volume` on serverless — same volume,
   different path ([07](07-network-volume-handoff.md), `storage.md`).
 - **Handler contract:** the worker calls `generate(**job_input)` — `input` keys are the
@@ -270,6 +298,5 @@ scale-to-zero (`workers=(0,1)`), ~$0 idle. Keep the volume only while iterating.
   function, or `@runpod.init` in an `@app.api` class (runpod-flash `reference/patterns.md`).
 - **PEP 668** on the training pod: `pip install --break-system-packages …` (`on-pod-setup.md`).
 - **Diagnosis:** if the endpoint job times out, pull worker logs before assuming a broken
-  worker — it's usually a payload/handler issue. `runpodctl serverless logs <id> --source
-  container` (v2.10.0+) or MCP `stream-worker-logs`.
+  worker — it's usually a payload/handler issue. `runpodctl serverless logs <id> --source container` (v2.10.0+) or MCP `stream-worker-logs`.
 - **Same DC** for volume + pod + endpoint (the volume is DC-pinned).

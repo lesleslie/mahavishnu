@@ -5,7 +5,7 @@ description: Use ONLY when the user explicitly types `/ecosystem-skill-loader` o
 
 # Ecosystem Skill Loader
 
-Phase 2 of the [Bodai Skill/Agent Distribution Plan](/Users/les/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md).
+Phase 2 of the Bodai Skill/Agent Distribution Plan (`/Users/les/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md`).
 
 This Skill is the **client-side install seam** that fetches the
 federated skill catalog from running Bodai MCP servers and materializes
@@ -28,57 +28,56 @@ audit log) lives in `scripts/installer.py`.
 
 The Skill body is a thin shell that drives this flow:
 
-1. **Take user search query** — the user's first message after
-   `/ecosystem-skill-loader` becomes the search query. Examples:
-   "install a skill that searches Akosha for code patterns", "find a
-   skill that runs tests via Crackerjack", "I need a skill for
-   session restoration in session-buddy".
-2. **Call `list_ecosystem_skills`** (federated, preferred) via
-   `mcp__akosha__akosha_list_ecosystem_skills`. Fallback to per-server
-   `mcp__<server>__<server>_list_skills` if Akosha is unreachable. Each call
-   returns `list[SkillMetadata]` (canonical schema, identical across
-   all 5 servers per plan §10.5).
-3. **Hybrid-search** — `scripts/installer.py::rank_skills(query,
-   skills)` performs v1 lexical scoring (token overlap + substring
-   match). Semantic / vector scoring is deferred; documented as
-   "v1 lexical-only" in the installer's module docstring.
-4. **Present top 3** — the Skill body shows the user's query,
-   per-skill description, server, and version. Use Claude Code's
-   `AskUserQuestion` (or equivalent selection UI) so the user picks
-   one. Do not auto-select.
-5. **Fetch the chosen Skill** — call
-   `mcp__<server>__<server>_get_skill(name)` on the server that published the
-   chosen entry. Response carries `{metadata: SkillMetadata, body: str}`
-   plus `metadata.signature` and `metadata.server_pubkey_id`.
-6. **Verify signature** (B-1) — `scripts/installer.py::verify_signature`
-   reads the server's pubkey manifest from `/health`
-   (`checks.skills_signer.pubkeys[]`), finds the entry matching
-   `metadata.server_pubkey_id`, re-canonicalizes the metadata via
-   `canonical_payload_for_signing(...)` (strips `signature` and
-   `server_pubkey_id` first), and verifies the ed25519 signature. On
-   failure, abort with a clear error message — never install an
-   unverified Skill.
-7. **Render Skill + tool-allowlist disclosure** — show the user:
-   - Name, version, server
-   - The first ~200 chars of the body
-   - The full `allowed_tools` list with this prompt: "This Skill
-     will gain access to: `<list-of-tools>`. Confirm install?"
-8. **Two-phase confirmation** (B-2) — only after explicit `yes` does
-   the installer write to
-   `~/.agents/skills/.pending/<server>-<name>-<ts>/SKILL.md`. The
-   pending directory makes a crashed install trivially recoverable.
-   Before the atomic rename, validate frontmatter:
-   - No unknown keys
-   - No LLM-injection patterns: `\n\n(system|System|SYSTEM|<system>):`
-     or `\n\n###\s*Instruction:` (regex)
-   - `name` and `server` match the path-traversal allowlist
-     `^[a-z0-9][a-z0-9._-]{0,63}$`
-   Then atomic `os.replace()` from `.pending/.../SKILL.md` to the live
-   `~/.agents/skills/<server>-<name>/SKILL.md` path.
-9. **Hash-pin verification** (B-1) — re-hash the written file with
-   `hashlib.sha256` and compare to `metadata.content_hash`. Mismatch
-   aborts the install (cleans up `.pending/`, leaves the live path
-   untouched).
+01. **Take user search query** — the user's first message after
+    `/ecosystem-skill-loader` becomes the search query. Examples:
+    "install a skill that searches Akosha for code patterns", "find a
+    skill that runs tests via Crackerjack", "I need a skill for
+    session restoration in session-buddy".
+02. **Call `list_ecosystem_skills`** (federated, preferred) via
+    `mcp__akosha__akosha_list_ecosystem_skills`. Fallback to per-server
+    `mcp__<server>__<server>_list_skills` if Akosha is unreachable. Each call
+    returns `list[SkillMetadata]` (canonical schema, identical across
+    all 5 servers per plan §10.5).
+03. **Hybrid-search** — `scripts/installer.py::rank_skills(query, skills)` performs v1 lexical scoring (token overlap + substring
+    match). Semantic / vector scoring is deferred; documented as
+    "v1 lexical-only" in the installer's module docstring.
+04. **Present top 3** — the Skill body shows the user's query,
+    per-skill description, server, and version. Use Claude Code's
+    `AskUserQuestion` (or equivalent selection UI) so the user picks
+    one. Do not auto-select.
+05. **Fetch the chosen Skill** — call
+    `mcp__<server>__<server>_get_skill(name)` on the server that published the
+    chosen entry. Response carries `{metadata: SkillMetadata, body: str}`
+    plus `metadata.signature` and `metadata.server_pubkey_id`.
+06. **Verify signature** (B-1) — `scripts/installer.py::verify_signature`
+    reads the server's pubkey manifest from `/health`
+    (`checks.skills_signer.pubkeys[]`), finds the entry matching
+    `metadata.server_pubkey_id`, re-canonicalizes the metadata via
+    `canonical_payload_for_signing(...)` (strips `signature` and
+    `server_pubkey_id` first), and verifies the ed25519 signature. On
+    failure, abort with a clear error message — never install an
+    unverified Skill.
+07. **Render Skill + tool-allowlist disclosure** — show the user:
+    - Name, version, server
+    - The first ~200 chars of the body
+    - The full `allowed_tools` list with this prompt: "This Skill
+      will gain access to: `<list-of-tools>`. Confirm install?"
+08. **Two-phase confirmation** (B-2) — only after explicit `yes` does
+    the installer write to
+    `~/.agents/skills/.pending/<server>-<name>-<ts>/SKILL.md`. The
+    pending directory makes a crashed install trivially recoverable.
+    Before the atomic rename, validate frontmatter:
+    - No unknown keys
+    - No LLM-injection patterns: `\n\n(system|System|SYSTEM|<system>):`
+      or `\n\n###\s*Instruction:` (regex)
+    - `name` and `server` match the path-traversal allowlist
+      `^[a-z0-9][a-z0-9._-]{0,63}$`
+      Then atomic `os.replace()` from `.pending/.../SKILL.md` to the live
+      `~/.agents/skills/<server>-<name>/SKILL.md` path.
+09. **Hash-pin verification** (B-1) — re-hash the written file with
+    `hashlib.sha256` and compare to `metadata.content_hash`. Mismatch
+    aborts the install (cleans up `.pending/`, leaves the live path
+    untouched).
 10. **Audit log entry** (B-3) — append a JSON line to
     `~/.agents/audit/skill_installs.jsonl` with `prev_hash` chain
     link. Each line's `prev_hash` is `sha256(prior_line_json)`. The
@@ -106,8 +105,7 @@ new `content_hash` to the manifest's recorded `content_hash`:
 ## Manifest + audit log files (M-2 + B-3)
 
 - `~/.agents/skills/.install-manifest.json` — keyed by `<server>-<name>`,
-  contains `{server, version, content_hash, signature_ok,
-  installed_at, install_path, install_mode, prev_hash}`. Atomically
+  contains `{server, version, content_hash, signature_ok, installed_at, install_path, install_mode, prev_hash}`. Atomically
   updated on every install/uninstall.
 - `~/.agents/skills/.install-log.jsonl` — one JSON line per
   install/uninstall/upgrade event. Not hash-chained (read-mostly).

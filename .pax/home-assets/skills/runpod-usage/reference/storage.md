@@ -1,6 +1,7 @@
 ---
 concepts: [network-volume, global-volume, container-disk, pod-volume-disk, model-store, volume-cache, pod-deployment]
 ---
+
 # Where data lives on Runpod
 
 Pick storage based on whether data must survive a stop, be shared across
@@ -65,8 +66,7 @@ above is about datasets, checkpoints, and everything else worth keeping.
   - **Picking the tier:** the runpod-mcp `create-network-volume` tool takes
     `volumeType` (`STANDARD` | `HIGH_PERFORMANCE`); omit it for the data center's default.
     `runpodctl` has no tier flag, so from the CLI request **High-Performance** via the
-    console (a ⚡ data center → toggle) or a raw v2 REST call (`POST
-    https://api.runpod.io/v2/network-volumes` with `"type":"HIGH_PERFORMANCE"`); the tier
+    console (a ⚡ data center → toggle) or a raw v2 REST call (`POST https://api.runpod.io/v2/network-volumes` with `"type":"HIGH_PERFORMANCE"`); the tier
     is immutable after creation. High-Performance (~3× throughput / 4× IOPS) is worth it when
     I/O is the bottleneck — training, checkpointing, many small files. Launch: golden path
     [21 — storage tiers](../../runpod/golden-paths/21-storage-tiers.md); more:

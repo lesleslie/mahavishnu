@@ -2,7 +2,7 @@
 
 The 15 most frequent accessibility failures with before/after code examples. Ordered by prevalence (based on WebAIM Million analysis).
 
----
+______________________________________________________________________
 
 ## 1. Low Text Contrast
 
@@ -11,6 +11,7 @@ The 15 most frequent accessibility failures with before/after code examples. Ord
 The #1 accessibility issue on the web. Usually caused by light gray text on white, or colored text on colored backgrounds.
 
 **Before (fails):**
+
 ```css
 /* Gray text on white — ratio 2.7:1 */
 .subtitle {
@@ -20,6 +21,7 @@ The #1 accessibility issue on the web. Usually caused by light gray text on whit
 ```
 
 **After (passes):**
+
 ```css
 /* Darkened gray — ratio 4.6:1 */
 .subtitle {
@@ -32,19 +34,20 @@ The #1 accessibility issue on the web. Usually caused by light gray text on whit
 
 | Text Size | AA Minimum | AAA Minimum |
 |---|---|---|
-| Normal text (<18pt) | 4.5:1 | 7:1 |
+| Normal text (\<18pt) | 4.5:1 | 7:1 |
 | Large text (≥18pt or ≥14pt bold) | 3:1 | 4.5:1 |
 | UI components and graphical objects | 3:1 | 3:1 |
 
 **Tools:** WebAIM Contrast Checker, Chrome DevTools (inspect → color picker shows ratio), axe DevTools.
 
----
+______________________________________________________________________
 
 ## 2. Missing Image Alt Text
 
 **WCAG:** 1.1.1 (A) | **Prevalence:** 55% of pages | **Severity:** Critical (functional images) / Low (decorative)
 
 **Before (fails):**
+
 ```html
 <!-- No alt attribute at all -->
 <img src="product-photo.jpg">
@@ -54,6 +57,7 @@ The #1 accessibility issue on the web. Usually caused by light gray text on whit
 ```
 
 **After (passes):**
+
 ```html
 <!-- Descriptive alt for functional image -->
 <img src="product-photo.jpg" alt="Blue wireless headphones, side view">
@@ -76,12 +80,13 @@ The #1 accessibility issue on the web. Usually caused by light gray text on whit
 5. Is it an image of text? → Alt text = the text in the image
 
 **Common mistakes:**
+
 - `alt="image"` or `alt="photo"` — tells the user nothing
 - `alt="IMG_2847.jpg"` — filename as alt
 - Long alt text on decorative images — adds noise for screen reader users
 - Missing alt on linked images — link becomes "unlabeled" for screen readers
 
----
+______________________________________________________________________
 
 ## 3. Missing Form Labels
 
@@ -90,6 +95,7 @@ The #1 accessibility issue on the web. Usually caused by light gray text on whit
 Screen reader users hear "edit text" with no indication of what to type.
 
 **Before (fails):**
+
 ```html
 <!-- Placeholder is not a label -->
 <input type="email" placeholder="Enter your email">
@@ -106,6 +112,7 @@ Screen reader users hear "edit text" with no indication of what to type.
 ```
 
 **After (passes):**
+
 ```html
 <!-- Explicit label with for/id -->
 <label for="email">Email address</label>
@@ -123,6 +130,7 @@ Screen reader users hear "edit text" with no indication of what to type.
 ```
 
 **The visually-hidden class** (use this instead of `display: none` or `visibility: hidden`, which hide from screen readers too):
+
 ```css
 .visually-hidden {
   position: absolute;
@@ -137,7 +145,7 @@ Screen reader users hear "edit text" with no indication of what to type.
 }
 ```
 
----
+______________________________________________________________________
 
 ## 4. Empty Links
 
@@ -146,6 +154,7 @@ Screen reader users hear "edit text" with no indication of what to type.
 Links with no text are announced as "link" with no destination — useless for screen reader users.
 
 **Before (fails):**
+
 ```html
 <!-- Icon-only link with no accessible name -->
 <a href="/settings">
@@ -159,6 +168,7 @@ Links with no text are announced as "link" with no destination — useless for s
 ```
 
 **After (passes):**
+
 ```html
 <!-- aria-label provides the accessible name -->
 <a href="/settings" aria-label="Settings">
@@ -177,7 +187,7 @@ Links with no text are announced as "link" with no destination — useless for s
 </a>
 ```
 
----
+______________________________________________________________________
 
 ## 5. Empty Buttons
 
@@ -186,6 +196,7 @@ Links with no text are announced as "link" with no destination — useless for s
 Same problem as empty links — buttons with no text are announced as "button" with no purpose.
 
 **Before (fails):**
+
 ```html
 <!-- Icon button with no accessible name -->
 <button>
@@ -197,6 +208,7 @@ Same problem as empty links — buttons with no text are announced as "button" w
 ```
 
 **After (passes):**
+
 ```html
 <!-- aria-label on button -->
 <button aria-label="Close dialog">
@@ -207,7 +219,7 @@ Same problem as empty links — buttons with no text are announced as "button" w
 <button type="submit">Submit application</button>
 ```
 
----
+______________________________________________________________________
 
 ## 6. Missing Document Language
 
@@ -216,11 +228,13 @@ Same problem as empty links — buttons with no text are announced as "button" w
 Without `lang`, screen readers may use wrong pronunciation rules for the entire page.
 
 **Before (fails):**
+
 ```html
 <html>
 ```
 
 **After (passes):**
+
 ```html
 <html lang="en">
 
@@ -228,7 +242,7 @@ Without `lang`, screen readers may use wrong pronunciation rules for the entire 
 <p>The French word <span lang="fr">bonjour</span> means hello.</p>
 ```
 
----
+______________________________________________________________________
 
 ## 7. Missing Skip Navigation
 
@@ -237,6 +251,7 @@ Without `lang`, screen readers may use wrong pronunciation rules for the entire 
 Keyboard users must Tab through the entire navigation on every page without a skip link.
 
 **Before (fails):**
+
 ```html
 <body>
   <nav><!-- 20+ navigation links --></nav>
@@ -245,6 +260,7 @@ Keyboard users must Tab through the entire navigation on every page without a sk
 ```
 
 **After (passes):**
+
 ```html
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -270,7 +286,7 @@ Keyboard users must Tab through the entire navigation on every page without a sk
 }
 ```
 
----
+______________________________________________________________________
 
 ## 8. No Visible Focus Indicator
 
@@ -279,6 +295,7 @@ Keyboard users must Tab through the entire navigation on every page without a sk
 Keyboard users lose track of where they are on the page.
 
 **Before (fails):**
+
 ```css
 /* Common CSS reset that kills accessibility */
 *:focus {
@@ -293,6 +310,7 @@ a:focus {
 ```
 
 **After (passes):**
+
 ```css
 /* Custom focus style that's visible and attractive */
 :focus-visible {
@@ -308,11 +326,12 @@ a:focus {
 ```
 
 **Focus indicator requirements (2.4.13 — AAA):**
+
 - At least 2px thick perimeter
 - At least 3:1 contrast between focused and unfocused states
 - Area: (width × 4) + (height × 4) minimum pixels of change
 
----
+______________________________________________________________________
 
 ## 9. Incorrect Heading Hierarchy
 
@@ -321,6 +340,7 @@ a:focus {
 Screen reader users navigate by headings. Skipped levels create confusion.
 
 **Before (fails):**
+
 ```html
 <h1>Product Page</h1>
 <h3>Features</h3>        <!-- Skipped h2 -->
@@ -329,6 +349,7 @@ Screen reader users navigate by headings. Skipped levels create confusion.
 ```
 
 **After (passes):**
+
 ```html
 <h1>Product Page</h1>
   <h2>Features</h2>
@@ -339,12 +360,13 @@ Screen reader users navigate by headings. Skipped levels create confusion.
 ```
 
 **Rules:**
+
 - One `<h1>` per page
 - Never skip levels going down (h1 → h3)
 - Can skip levels going back up (h3 → h2 is fine)
 - Use headings for structure, not for styling (use CSS for visual size)
 
----
+______________________________________________________________________
 
 ## 10. Inaccessible Custom Components
 
@@ -353,6 +375,7 @@ Screen reader users navigate by headings. Skipped levels create confusion.
 Custom dropdowns, modals, tabs, and toggles that don't expose role, state, or keyboard support.
 
 **Before (fails) — Custom dropdown:**
+
 ```html
 <div class="dropdown" onclick="toggle()">
   <div class="selected">Choose an option</div>
@@ -364,6 +387,7 @@ Custom dropdowns, modals, tabs, and toggles that don't expose role, state, or ke
 ```
 
 **After (passes) — Use native HTML first:**
+
 ```html
 <label for="options">Choose an option</label>
 <select id="options">
@@ -373,6 +397,7 @@ Custom dropdowns, modals, tabs, and toggles that don't expose role, state, or ke
 ```
 
 **If custom is required — ARIA combobox pattern:**
+
 ```html
 <label id="combo-label">Choose an option</label>
 <div role="combobox"
@@ -388,7 +413,7 @@ Custom dropdowns, modals, tabs, and toggles that don't expose role, state, or ke
 </ul>
 ```
 
----
+______________________________________________________________________
 
 ## 11. Inaccessible Modal Dialogs
 
@@ -397,6 +422,7 @@ Custom dropdowns, modals, tabs, and toggles that don't expose role, state, or ke
 Modals that don't trap focus, don't return focus, or aren't announced.
 
 **After (passes):**
+
 ```html
 <div role="dialog"
      aria-modal="true"
@@ -410,13 +436,14 @@ Modals that don't trap focus, don't return focus, or aren't announced.
 ```
 
 **Required behaviors:**
+
 1. Move focus to dialog (or first focusable element) on open
 2. Trap Tab cycling within the dialog
 3. Close on Escape
 4. Return focus to the trigger element on close
 5. Make content behind dialog inert (`aria-hidden="true"` on the rest of the page, or use `<dialog>` element)
 
----
+______________________________________________________________________
 
 ## 12. Missing Status Messages
 
@@ -425,12 +452,14 @@ Modals that don't trap focus, don't return focus, or aren't announced.
 Success messages, error counts, search results — if focus doesn't move there, screen readers don't know about them.
 
 **Before (fails):**
+
 ```html
 <!-- Visually appears but screen reader doesn't announce it -->
 <div class="toast success">Item saved successfully!</div>
 ```
 
 **After (passes):**
+
 ```html
 <!-- Polite announcement (doesn't interrupt) -->
 <div role="status" aria-live="polite">Item saved successfully!</div>
@@ -447,7 +476,7 @@ Success messages, error counts, search results — if focus doesn't move there, 
 </script>
 ```
 
----
+______________________________________________________________________
 
 ## 13. Insufficient Touch Target Size
 
@@ -456,6 +485,7 @@ Success messages, error counts, search results — if focus doesn't move there, 
 Small targets cause mis-taps, especially for users with motor impairments.
 
 **Before (fails):**
+
 ```css
 /* 16×16px icon button */
 .icon-btn {
@@ -466,6 +496,7 @@ Small targets cause mis-taps, especially for users with motor impairments.
 ```
 
 **After (passes):**
+
 ```css
 /* Meets AA minimum of 24×24px */
 .icon-btn {
@@ -484,7 +515,7 @@ Small targets cause mis-taps, especially for users with motor impairments.
 
 **Exceptions:** Inline links in text, browser-default controls, targets where size is essential.
 
----
+______________________________________________________________________
 
 ## 14. Focus Hidden Behind Sticky Elements
 
@@ -493,6 +524,7 @@ Small targets cause mis-taps, especially for users with motor impairments.
 Sticky headers, footers, or cookie banners can obscure the focused element.
 
 **Fix approaches:**
+
 ```css
 /* Ensure scroll-padding accounts for sticky header */
 html {
@@ -508,7 +540,7 @@ html {
 
 **Also check:** Cookie consent banners, floating action buttons, chat widgets, notification bars.
 
----
+______________________________________________________________________
 
 ## 15. Drag Without Alternative
 
@@ -517,6 +549,7 @@ html {
 Drag-and-drop must have non-drag alternatives for users who can't perform dragging movements.
 
 **Before (fails):**
+
 ```html
 <!-- Only drag-and-drop to reorder -->
 <ul class="sortable">
@@ -527,6 +560,7 @@ Drag-and-drop must have non-drag alternatives for users who can't perform draggi
 ```
 
 **After (passes):**
+
 ```html
 <!-- Drag-and-drop PLUS move buttons -->
 <ul class="sortable">

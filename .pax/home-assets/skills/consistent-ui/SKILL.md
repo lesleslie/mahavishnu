@@ -13,10 +13,11 @@ If the user provides a scope argument, restrict analysis to that path or feature
 The same drift exists in every stack — only the file extensions and syntax change. Identify what you're scanning before you scan it.
 
 1. **Inventory file types** present in the project. Map to a stack profile:
+
    - **Web — component frameworks**: `.tsx .jsx .vue .svelte .astro .qwik .solid` (React, Vue, Svelte, Astro, Qwik, Solid)
    - **Web — Angular**: `.ts` paired with `.html` and `.scss`/`.css` templates
    - **Web — plain**: `.html .css .scss .less .styl` and any `<style>` blocks
-   - **Web — CSS-in-JS**: `styled-components`, `emotion`, `vanilla-extract`, `panda`, `stitches` (look for `styled.`, `css\``, `sva(`, `cva(`)
+   - **Web — CSS-in-JS**: `styled-components`, `emotion`, `vanilla-extract`, `panda`, `stitches` (look for `styled.`, ``` css\``,  ```sva(`, `cva(\`)
    - **Utility CSS**: Tailwind, UnoCSS, Windi (look for `tailwind.config.*`, `uno.config.*`, `class=` strings dense with utility tokens)
    - **Server templates**: `.erb .haml .slim` (Rails) · `.blade.php` (Laravel) · `.twig` (Symfony) · `.cshtml .razor` (.NET) · `.jsp .jspx` (Java) · `.pug .jade` (Pug) · `.liquid` (Shopify/Jekyll) · `.hbs .mustache` · `.html.heex .html.eex` (Phoenix) · `.djhtml` (Django)
    - **Native iOS**: `.swift` with SwiftUI (`View`, `.padding`, `.font`, `Color`) or UIKit (`UIView`, `NSLayoutConstraint`)
@@ -36,6 +37,7 @@ State the detected stacks and locales back to the user before scanning.
 Before judging drift, establish the source of truth. Files to look for vary by stack — search broadly, not just for the patterns most common in the stack you saw first.
 
 1. **Locate the design system** — try all that apply:
+
    - **Tokens**: `tokens.{ts,js,css,json,scss,yaml}`, `theme.{ts,js,css,scss}`, `:root` CSS variables, `design-tokens.json`, Style Dictionary configs, `tailwind.config.*`, `uno.config.*`, `panda.config.*`
    - **Web components**: `components/ui/`, `packages/ui/`, `src/components/`, shadcn registry (`components.json`), MUI/Chakra/Mantine/Ant theme files, Radix wrappers
    - **Native iOS**: `Theme.swift`, `Colors.swift`, `Typography.swift`, `DesignSystem/`, `Assets.xcassets/Colors`, SwiftUI `Environment` extensions
@@ -45,6 +47,7 @@ Before judging drift, establish the source of truth. Files to look for vary by s
    - **Other**: Sass partials (`_variables.scss`, `_tokens.scss`), Less variables, design system READMEs in `docs/`
 
 2. **Extract the canon** — record what *should* be used:
+
    - Spacing scale (e.g., `4, 8, 12, 16, 24, 32, 48, 64` — same scale whether expressed as `space-md`, `EdgeInsets.all(16)`, `.padding(16)`, or `dimen/spacing_md`)
    - Color tokens (semantic names: `bg-primary`, `colorPrimary`, `MaterialTheme.colorScheme.primary`)
    - Typography scale (sizes, weights, line-heights, families)
@@ -64,6 +67,7 @@ Walk the UI surface area. For each dimension, log every deviation from the canon
 Each dimension below describes the **role** to check; concrete patterns by stack live in Appendix A. When checking a mixed-stack repo, run each dimension across every detected profile.
 
 ### 1. Spacing & Layout
+
 - **Off-scale values**: any padding/margin/gap/inset that isn't in the spacing scale, regardless of how it's expressed (utility class, CSS px/rem, `EdgeInsets`, `Modifier.padding`, `dimen` resource, SwiftUI `.padding`)
 - **Inconsistent rhythm**: same section type using different vertical spacing across pages (e.g., page header → body gap is one value here, another there)
 - **Container widths**: pages using different max widths for the same content type
@@ -71,6 +75,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Mixing units**: `px`, `rem`, `em`, `dp`, `pt`, `sp`, raw points used inconsistently for the same role
 
 ### 2. Typography
+
 - **Font families**: more than one sans/serif/mono in use without intent (includes mixing system fonts with bundled fonts, or `SF Pro` with `Roboto` in cross-platform code)
 - **Off-scale sizes**: any font size outside the canonical type scale
 - **Heading drift**: page titles / H1 / H2 styled differently across pages or screens
@@ -80,6 +85,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Native-specific**: SwiftUI `.font(.system(size:))` raw values vs `Font` extensions; Android `sp` literals vs `MaterialTheme.typography`; Flutter inline `TextStyle` vs `Theme.of(context).textTheme`
 
 ### 3. Color & Theme
+
 - **Hard-coded values**: any literal hex/rgb/hsl/`Color(red:green:blue:)` / `Color(0xFF...)` / hex in XML outside the token/asset catalog
 - **Token bypass**: arbitrary color escape hatches (`text-[#1a1a1a]`, inline `style="color:..."`, `Color.fromARGB`, `UIColor(red:...)`)
 - **Token misuse**: same color role used for two different semantics (e.g., red used for both errors AND brand accents)
@@ -88,6 +94,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Opacity hacks**: arbitrary alphas (`bg-black/40`, `Color.black.opacity(0.4)`, `Colors.black54`) instead of defined overlay tokens
 
 ### 4. Components & Composition
+
 - **Duplicate components**: multiple implementations of the same role (Button, Modal, Card, Avatar, Tooltip) anywhere in the repo, regardless of file type
 - **Inline reimplementation**: pages building a component out of primitives when a shared component exists (`<div onClick>` instead of `<Button>`; `Container + GestureDetector` instead of `ElevatedButton`; `HStack` with raw shadow instead of a `Card` view)
 - **API drift**: same shared component called with different prop/parameter conventions across files
@@ -95,17 +102,20 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Wrapper sprawl**: thin wrappers around shared components that each diverge slightly
 
 ### 5. Iconography
+
 - **Multiple icon libraries** mixed without intent (lucide + heroicons + custom SVGs; SF Symbols + bundled PNGs; Material Icons + custom drawables)
 - **Size drift**: same icon role rendered at varying sizes across pages
 - **Stroke weight / fill style** mismatch: outline icons next to filled icons in the same role
 - **Color treatment**: icons inheriting different colors for the same role
 
 ### 6. Borders, Radius, Shadows / Elevation
+
 - **Radius / shape drift**: same surface type using different corner radii (CSS `rounded-*`, SwiftUI `.cornerRadius`, Compose `RoundedCornerShape`, Flutter `BorderRadius`)
 - **Shadow / elevation inconsistency**: varying shadow intensity for the same element type (CSS `shadow-*`, SwiftUI `.shadow`, Compose `elevation`, Flutter `BoxShadow`/`Material elevation`)
 - **Border thickness/style**: inconsistent stroke for the same role
 
 ### 7. Interaction & Motion
+
 - **Hover/press/focus states**: inconsistent treatment for the same element type (web hover/focus, native press effects, ripples, scale animations)
 - **Transition durations**: varying durations for the same interaction across surfaces
 - **Easing functions** mixed without intent (CSS `ease`, SwiftUI `.spring`/`.easeInOut`, Compose `tween`/`spring`, Flutter `Curves.*`)
@@ -114,6 +124,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Reduced-motion**: respected on some surfaces, ignored on others
 
 ### 8. Form Elements
+
 - **Input heights / touch targets**: varied for the same input role; mobile minimums (44pt iOS, 48dp Android) honored inconsistently
 - **Label placement**: above on one form, beside on another, floating on a third
 - **Error message** styling that varies form-to-form
@@ -121,6 +132,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Keyboard / IME types**: same input role using different keyboard configs across screens
 
 ### 9. Navigation & Page Chrome
+
 - **Page / screen header** patterns differing across routes
 - **Breadcrumb / back affordance** style/presence inconsistent
 - **Empty states**, **loading states**, **error states** styled differently per surface
@@ -128,6 +140,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 - **Tab bar / bottom nav / sidebar** items styled inconsistently
 
 ### 10. Copy & Microcopy (per locale)
+
 - **Capitalization**: Title Case vs Sentence case for the same role (button labels, headings) — apply within each locale
 - **Terminology**: same concept named differently ("User" vs "Member" vs "Account") within a locale
 - **Punctuation in labels** inconsistent (some end in `:`, some don't)
@@ -154,6 +167,7 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 | **Total** | | **??/40** | |
 
 **Score guide per dimension**:
+
 - 0 = anarchy (no consistent pattern detectable)
 - 1 = mostly inconsistent (scattered tokens, frequent drift)
 - 2 = partial system (canon exists but bypassed often)
@@ -165,12 +179,14 @@ Each dimension below describes the **role** to check; concrete patterns by stack
 ### Findings by severity
 
 Tag every finding with **P0-P3**:
+
 - **P0**: Breaks the design system contract or causes user-visible inconsistency on critical surfaces (login, checkout, primary CTAs)
 - **P1**: Same role rendered differently on 3+ surfaces, or token bypass in shared components
 - **P2**: Localized drift, low traffic surface, or single-instance deviation
 - **P3**: Micro-inconsistencies (1px difference, near-identical shades) — fix opportunistically
 
 For each finding:
+
 - **[P?] What's drifting** (e.g., "Card radius: 3 different values")
 - **Locations**: file:line for each occurrence
 - **Canon**: what the design system says (or what the majority pattern is)
@@ -180,6 +196,7 @@ For each finding:
 ### Systemic patterns
 
 Group recurring drift to expose root causes:
+
 - "Buttons reimplemented in 8 places — extract or migrate to `<Button>`"
 - "Spacing scale exists but 40% of paddings bypass it via arbitrary values"
 - "No semantic color tokens — every component picks raw palette colors"
@@ -222,30 +239,34 @@ When fixing, follow these rules:
 
 Remember: consistency is what makes a product feel like one product. Drift accumulates silently — your job is to surface it, prioritize it, and (when asked) eliminate it without collateral damage.
 
----
+______________________________________________________________________
 
 ## Appendix A — Detection patterns by stack
 
 Use these as starting points for grep/search. They are not exhaustive — adapt to the codebase. For mixed stacks, run patterns from each profile that applies.
 
 ### Web — utility CSS (Tailwind / UnoCSS / Windi)
+
 - Off-scale spacing: `p-\[`, `m-\[`, `gap-\[`, `space-[xy]-\[`
 - Hard-coded color: `(text|bg|border|ring|fill|stroke)-\[#`, `(text|bg|border)-\[(rgb|hsl)`
 - Off-scale type: `text-\[\d+px\]`, `leading-\[`, `tracking-\[`
 - Radius / shadow drift: collect all `rounded-\w+` and `shadow-\w+` per role, compare counts
 
 ### Web — CSS / SCSS / Less
+
 - Hard-coded color: `#[0-9a-fA-F]{3,8}\b`, `rgba?\(`, `hsla?\(` outside the token file
 - Off-scale spacing: numeric values in `padding|margin|gap|inset|top|left|right|bottom` not matching the scale
 - Off-scale type: `font-size:\s*\d+(px|rem|em)` outside type-scale mixins
 - Mixed units: `px` vs `rem` vs `em` for the same property family
 
 ### Web — CSS-in-JS
+
 - styled-components / emotion: `` styled\.\w+`...` `` blocks; check for inline literals not pulled from `theme`
 - vanilla-extract / panda / stitches: arbitrary values inside `style({...})`, `css({...})`, `sva({...})`, `cva({...})` not coming from token recipes
 - Inline `style={{...}}` props (any framework) — almost always a drift signal
 
 ### Web — components (React / Vue / Svelte / Angular / Solid / Astro / Qwik)
+
 - Component duplication: multiple files exporting the same role name (`Button`, `Modal`, etc.); use `git ls-files` + grep `export (default )?(function|const) (Button|Card|Modal|Input|Avatar|Badge|Tooltip|Dialog|Dropdown|Menu|Tabs|Toast|Toggle|Switch|Spinner|Skeleton)`
 - Inline reimplementation: `<div role="button"`, `<div onClick`, `<a class="btn"` outside the shared component layer
 - Vue: `<v-btn>` vs `<el-button>` vs `<a-button>` (multiple component libraries coexisting)
@@ -253,11 +274,13 @@ Use these as starting points for grep/search. They are not exhaustive — adapt 
 - Svelte: `.svelte` files exporting the same component name in multiple locations
 
 ### Server-rendered templates
+
 - Repeated markup that should be a partial: same `<button class="...">` markup in many `.erb` / `.blade.php` / `.twig` / `.cshtml` / `.jsp` / `.pug` / `.liquid` / `.hbs` / `.html.heex` / `.djhtml` files
 - Inline `style="..."` attributes
 - Hard-coded color and font literals inside templates rather than CSS classes
 
 ### Native iOS — SwiftUI / UIKit
+
 - Hard-coded color: `Color\(red:`, `UIColor\(red:`, `Color\(0x`, `#colorLiteral`, hex strings parsed at runtime — flag any not coming from a `Color` extension or asset catalog
 - Off-scale spacing: `\.padding\(\d+\)`, `Spacer\(minLength: \d+\)`, raw `CGFloat` literals in layout
 - Off-scale type: `\.font\(\.system\(size:\s*\d+`, `UIFont\.systemFont\(ofSize: \d+`
@@ -265,6 +288,7 @@ Use these as starting points for grep/search. They are not exhaustive — adapt 
 - Asset catalog vs hex literals: prefer named colors in `Assets.xcassets`; flag hex literals in code
 
 ### Native Android — Jetpack Compose / Views
+
 - Hard-coded color: `Color\(0x`, `Color\.\w+` outside theme, hex in XML `android:textColor`/`background` outside `colors.xml`
 - Off-scale spacing: `\.padding\(\d+\.dp\)`, `Modifier\.size\(\d+\.dp\)`, `dp` literals not from `Dimens`
 - Off-scale type: `fontSize\s*=\s*\d+\.sp`, `android:textSize="\d+sp"` outside `MaterialTheme.typography`
@@ -272,6 +296,7 @@ Use these as starting points for grep/search. They are not exhaustive — adapt 
 - XML resources: `<color>`, `<dimen>`, `<style>` defined inconsistently across modules
 
 ### Flutter
+
 - Hard-coded color: `Color\(0x`, `Color\.fromARGB`, `Colors\.\w+` outside theme
 - Off-scale spacing: `EdgeInsets\.(all|symmetric|only|fromLTRB)\(\d+`, `SizedBox\(width:\s*\d+`
 - Off-scale type: inline `TextStyle\(fontSize: \d+` rather than `Theme.of(context).textTheme.*`
@@ -279,15 +304,18 @@ Use these as starting points for grep/search. They are not exhaustive — adapt 
 - Theme bypass: widgets ignoring `Theme.of(context)` and inlining values
 
 ### React Native
+
 - Off-scale spacing: numeric literals in `StyleSheet.create({ padding: \d+, margin: \d+ })`
 - Hard-coded color: hex/rgb literals in styles; flag any not coming from a theme module
 - Component duplication: multiple `Button` exports across screens
 - Inline styles in JSX (`style={{ ... }}`) with raw values
 
 ### Localization files
+
 - Compare keysets across `*.strings` (iOS), `strings.xml` (Android), `*.arb` (Flutter), `i18n/*.json`, `*.po` (gettext), `*.resx` (.NET) — missing keys in one locale = translation gap
 - Search for hard-coded UI strings in code that are NOT wrapped in the project's i18n function (e.g., `t(`, `i18n.t(`, `NSLocalizedString`, `getString(R.string.`, `AppLocalizations.of(context)`, `gettext(`)
 
 ### General (any stack)
+
 - **Frequency table technique**: for each property of interest (radius, shadow, font-size, padding step), produce a histogram across the codebase. The mode is the de-facto canon; outliers are drift candidates.
 - **Cluster by role, not by file**: group occurrences by what the element *does* (primary action button, list row, page header) rather than where it lives. Drift is "same role, different look", which only surfaces after grouping.

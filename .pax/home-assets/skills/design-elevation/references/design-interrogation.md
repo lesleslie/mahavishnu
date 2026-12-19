@@ -5,12 +5,14 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Foundation Questions
 
 ### Purpose & Context
+
 - [ ] Does the design serve its primary purpose without distraction?
 - [ ] Is the visual language appropriate for the audience and context?
 - [ ] Have I considered the viewing environment (screen, print, projection)?
 - [ ] Does it work at different sizes/resolutions?
 
 ### First Impressions
+
 - [ ] What would a designer from Pentagram think of this?
 - [ ] Does it feel crafted or templated?
 - [ ] Is there a clear focal point within 2 seconds?
@@ -19,18 +21,21 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Typography Interrogation
 
 ### Hierarchy
+
 - [ ] Can I scan the content structure in 3 seconds?
 - [ ] Are there more than 3 levels of hierarchy? (Usually too many)
 - [ ] Is the hierarchy achieved through size, weight, AND spacing?
 - [ ] Could I remove a level of hierarchy?
 
 ### Type Choices
+
 - [ ] Am I using system fonts by default or by choice?
 - [ ] Do the typefaces have the right voice?
 - [ ] Is the contrast between sizes dramatic enough?
 - [ ] Have I considered optical sizing for display text?
 
 ### Refinement
+
 - [ ] Is the line height appropriate for the measure?
 - [ ] Are there orphans or widows that break reading flow?
 - [ ] Is tracking adjusted for display sizes?
@@ -39,18 +44,21 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Color Interrogation
 
 ### System
+
 - [ ] Is there a clear color logic or is it arbitrary?
 - [ ] Am I using pure black (#000000)? (Usually wrong)
 - [ ] Do neutrals have subtle temperature?
 - [ ] Is the palette accessibility compliant?
 
 ### Application
+
 - [ ] Does color serve function or just decoration?
 - [ ] Is there semantic meaning to color choices?
 - [ ] Could I remove a color and improve clarity?
 - [ ] Is color used consistently across similar elements?
 
 ### Sophistication
+
 - [ ] Are there subtle color relationships (analogous, triadic)?
 - [ ] Do backgrounds use near-whites or near-blacks?
 - [ ] Are shadows colored (not just black opacity)?
@@ -59,18 +67,21 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Layout Interrogation
 
 ### Grid
+
 - [ ] Is there an underlying grid or is placement arbitrary?
 - [ ] Are elements aligned to each other intentionally?
 - [ ] Does the grid create clear zones and relationships?
 - [ ] Is the grid invisible but felt?
 
 ### Balance
+
 - [ ] Is visual weight distributed intentionally?
 - [ ] Does asymmetry feel deliberate or accidental?
 - [ ] Are there dead zones that need activation?
 - [ ] Is there enough negative space?
 
 ### Flow
+
 - [ ] Is the reading path clear and logical?
 - [ ] Do elements lead the eye deliberately?
 - [ ] Are related items grouped effectively?
@@ -79,18 +90,21 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Detail Interrogation
 
 ### Consistency
+
 - [ ] Are similar elements treated identically?
 - [ ] Is there a clear system for variations?
 - [ ] Do patterns repeat with intention?
 - [ ] Are corner radii, shadows, borders systematic?
 
 ### Refinement
+
 - [ ] Are there default software elements showing?
 - [ ] Have I replaced generic icons with specific ones?
 - [ ] Are transitions and animations purposeful?
 - [ ] Do interactive states feel considered?
 
 ### Polish
+
 - [ ] Would this look good printed and framed?
 - [ ] Are there tiny details that show craft?
 - [ ] Does zooming in reveal attention to detail?
@@ -99,6 +113,7 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Data Visualization Interrogation
 
 ### Data Integrity (Tufte)
+
 - [ ] Does the visual representation honestly match the numerical data?
 - [ ] Is the lie factor between 0.95 and 1.05?
 - [ ] Do bar charts start at zero?
@@ -107,6 +122,7 @@ A systematic framework for questioning and elevating every design decision. Appl
 - [ ] Is a dual-axis chart creating false correlations? (Use small multiples instead)
 
 ### Data-Ink Ratio
+
 - [ ] Can I remove this gridline without losing clarity?
 - [ ] Can I remove the chart border/box?
 - [ ] Can I remove the background fill?
@@ -115,6 +131,7 @@ A systematic framework for questioning and elevating every design decision. Appl
 - [ ] Are there decorative elements competing with the data?
 
 ### Chart Selection
+
 - [ ] Is this the right chart type for this data relationship?
 - [ ] Would small multiples be clearer than a multi-series chart?
 - [ ] Am I using a pie chart with more than 5 slices? (Switch to bar chart)
@@ -122,6 +139,7 @@ A systematic framework for questioning and elevating every design decision. Appl
 - [ ] Does the chart need to exist, or can a single number tell the story?
 
 ### Storytelling
+
 - [ ] Does the title state the finding, not the chart type?
 - [ ] Is there a clear "so what?" for the viewer?
 - [ ] Are key data points annotated with context?
@@ -129,6 +147,7 @@ A systematic framework for questioning and elevating every design decision. Appl
 - [ ] Are numbers formatted consistently (currency, %, abbreviation)?
 
 ### Accessibility
+
 - [ ] Can the data be understood without color alone?
 - [ ] Do graphical elements have 3:1 contrast against background?
 - [ ] Is a text alternative provided (data table, alt text)?
@@ -138,18 +157,21 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Comparison Questions
 
 ### Against Excellence
+
 - [ ] How does this compare to Apple's presentations?
 - [ ] Would this fit in Stripe's design system?
 - [ ] Does it have Linear's attention to detail?
 - [ ] Could this be in a Dieter Rams exhibition?
 
 ### Against Defaults
+
 - [ ] What would the generic version look like?
 - [ ] How far have I pushed from the template?
 - [ ] Which decisions are uniquely mine?
 - [ ] What makes this feel expensive?
 
 ### Against Expectations
+
 - [ ] Does this exceed what was asked for?
 - [ ] Are there delightful surprises?
 - [ ] Will the user notice the quality immediately?
@@ -158,21 +180,25 @@ A systematic framework for questioning and elevating every design decision. Appl
 ## Final Checks
 
 ### The Squint Test
+
 - [ ] Does the hierarchy survive squinting?
 - [ ] Are the main zones clear when blurred?
 - [ ] Is contrast sufficient throughout?
 
 ### The Reduction Test
+
 - [ ] What happens if I remove this element?
 - [ ] Can I simplify further without losing function?
 - [ ] Is every element earning its space?
 
 ### The Context Test
+
 - [ ] Does this feel right for the brand/company?
 - [ ] Is it appropriate for the use case?
 - [ ] Will it age well or feel dated quickly?
 
 ### The Pride Test
+
 - [ ] Would I put this in my portfolio?
 - [ ] Would I show this to a design hero?
 - [ ] Does this represent excellent craft?

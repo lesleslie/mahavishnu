@@ -1,6 +1,7 @@
 ---
 concepts: [model-store, network-volume, container-disk, serverless-endpoint, volume-cache]
 ---
+
 # Getting a model to a serverless worker
 
 Four ways to make model weights available to a Runpod serverless worker. Pick by
@@ -70,8 +71,7 @@ large model's residency is a coin flip rather than a guarantee; and a network vo
 **pinned to one data center**, so multi-region means one pre-loaded volume per DC
 (golden path [10](../../runpod/golden-paths/10-multi-region-ha-serverless.md)).
 
-To measure it, watch the worker logs on a cold start in a fresh region (`runpodctl
-serverless logs <endpoint-id>`, or the MCP `stream-worker-logs`). Weight-download time in
+To measure it, watch the worker logs on a cold start in a fresh region (`runpodctl serverless logs <endpoint-id>`, or the MCP `stream-worker-logs`). Weight-download time in
 **minutes** rather than seconds means that region isn't carrying the model for you.
 
 ### Regional availability — unknown, don't guess
@@ -142,18 +142,23 @@ runpod.serverless.start({"handler": handler})
 
 - **Your code only.** It runs where your handler wraps it. A prebuilt worker image (a
   stock vLLM or ComfyUI worker) reads its model path from the mount as before.
+
 - **Best-effort hides failures.** By default any cache error is logged and swallowed and
   the worker cold-starts normally, so a broken cache looks like a slow cold start. Use
   `best_effort=False` while you set it up.
+
 - **Keep Hub access on.** It never copies symlinks, and the HF cache's `snapshots/` entries
   are symlinks, so `from_pretrained` re-links them with a metadata call. Don't set
   `HF_HUB_OFFLINE=1` on a cache that `VolumeCache` restores.
+
 - **Size the container disk for the whole local cache** plus runtime headroom: the hydrate
   and any fallback download both write there. Set it on the template
   (`runpodctl template create --container-disk-in-gb`), or with `container_disk_gb=` on a Runpod
   SDK decorator, which defaults to 30 GB on GPU.
+
 - **Size the volume for the mirror** (`/runpod-volume/.cache/<RUNPOD_ENDPOINT_ID>`). Large
   files you delete or rename locally stay on the volume, so usage grows as you swap models.
+
 - **Populate with one worker.** Workers that cold-start together on an empty mirror each
   download and sync a full copy back.
 
@@ -234,8 +239,7 @@ runpodctl model remove --name "my-model" --owner <owner>     # remove a model
 private source). Run it before relying on exact syntax — it is authoritative.
 
 **Coming from a baked-in model?** The easiest migration is to stop `COPY`-ing weights
-into the image and instead `runpodctl model add --model-path <the same dir you used to
-COPY>`, then reference the uploaded model from the endpoint. This shrinks the image and
+into the image and instead `runpodctl model add --model-path <the same dir you used to COPY>`, then reference the uploaded model from the endpoint. This shrinks the image and
 lets you version the weights independently of the code.
 
 **vs a network volume:** a network volume is a raw filesystem you manage and is **pinned

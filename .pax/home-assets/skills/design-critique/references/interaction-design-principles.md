@@ -2,7 +2,7 @@
 
 Core principles from established interaction design theory. These frameworks go beyond individual patterns to evaluate the overall quality of an interface's behavior.
 
----
+______________________________________________________________________
 
 ## Product Posture
 
@@ -19,6 +19,7 @@ Every product has a behavioral stance — how much attention it demands and how 
 ### Design Implications by Posture
 
 **Sovereign posture (full-screen, long-session apps):**
+
 - Target perpetual intermediates (not beginners)
 - Be generous with screen real estate — no other app competes
 - Use muted visual style (users stare at it for hours)
@@ -27,6 +28,7 @@ Every product has a behavioral stance — how much attention it demands and how 
 - Design for documents and workspaces, not wizards
 
 **Transient posture (come-and-go tools):**
+
 - Must be immediately obvious — users won't invest time learning
 - Bright, clear visual style with high contrast
 - Keep it simple — minimal features visible
@@ -34,6 +36,7 @@ Every product has a behavioral stance — how much attention it demands and how 
 - Fast in, fast out — no onboarding flow
 
 **Daemonic posture (invisible background processes):**
+
 - Normally no UI at all
 - Configuration via a transient settings panel
 - Surface only when something needs human attention
@@ -52,7 +55,7 @@ Ask these questions during critique:
 | Are keyboard shortcuts available for sovereign apps? | Power users will be frustrated without them |
 | Can transient tools be dismissed instantly? | If not, they're blocking the user's actual task |
 
----
+______________________________________________________________________
 
 ## Perpetual Intermediates
 
@@ -69,6 +72,7 @@ Most users are intermediates, and they stay that way. Design for them.
 ### Design Strategies
 
 **For beginners (goal: move them to intermediate fast):**
+
 - Provide multiple command modalities: pedagogic (menu items with labels) + immediate (toolbar buttons) + invisible (keyboard shortcuts)
 - Use memorization vectors: show the shortcut next to the menu item so users naturally learn it
 - Guided tours for complex features, but always skippable
@@ -76,6 +80,7 @@ Most users are intermediates, and they stay that way. Design for them.
 - Don't dumb down the interface — beginners become intermediates quickly
 
 **For perpetual intermediates (goal: keep them productive):**
+
 - Organize by frequency of use — most-used features most accessible
 - Use interface inflection: frequently used functions in toolbars/palettes, infrequent ones in menus
 - Progressive disclosure for advanced options
@@ -83,6 +88,7 @@ Most users are intermediates, and they stay that way. Design for them.
 - Contextual help available but not intrusive
 
 **For experts (goal: don't block them):**
+
 - Keyboard shortcuts for everything common
 - Customizable interface (toolbars, layouts, macros)
 - No unnecessary confirmation dialogs
@@ -96,7 +102,7 @@ Users memorize a personal subset of features (their "working set") through repet
 1. **The working set is idiosyncratic** — different users memorize different features. Design must support varied working sets.
 2. **The working set is small relative to total features** — even experts use maybe 30% of features regularly. The rest should be discoverable but not cluttering the main interface.
 
----
+______________________________________________________________________
 
 ## The Four Types of User Work
 
@@ -116,6 +122,7 @@ Every interaction imposes work on the user. Good design minimizes total work acr
 Excise is work the user must do that doesn't directly advance their goal. It's the tax the interface charges for using it.
 
 **Navigational excise** (most common, most damaging):
+
 - Navigation across multiple screens/views/pages
 - Navigation between panes within a screen
 - Navigation between tools and menus
@@ -124,6 +131,7 @@ Excise is work the user must do that doesn't directly advance their goal. It's t
 **Fix:** Reduce places to go. Provide signposts and overviews. Map controls to functions properly. Avoid unnecessary hierarchy. Put related functions on the same screen.
 
 **Modal excise:**
+
 - Unnecessary error messages that interrupt flow
 - Confirmation dialogs for reversible actions
 - Making users "ask permission" before editing
@@ -132,6 +140,7 @@ Excise is work the user must do that doesn't directly advance their goal. It's t
 **Fix:** Use modeless feedback (inline, non-blocking). Enable undo instead of confirm dialogs. Allow input wherever there is output (inline editing).
 
 **Stylistic excise:**
+
 - Decoding which elements are clickable vs. decorative
 - Figuring out where to start reading on a screen
 - Distinguishing between visually similar elements
@@ -139,6 +148,7 @@ Excise is work the user must do that doesn't directly advance their goal. It's t
 **Fix:** Clear affordances. Consistent interactive element styling. Visual hierarchy that guides the eye.
 
 **Skeuomorphic excise:**
+
 - Forcing digital interactions into physical-world metaphors that don't apply
 - File system navigation mimicking physical filing cabinets
 - "Save" as a manual action when autosave is possible
@@ -158,7 +168,7 @@ Use during design critique to identify unnecessary work:
 - [ ] Does the user need to format data in a specific way the system could handle?
 - [ ] Are there places where the user is doing work the computer should do (calculating, sorting, comparing)?
 
----
+______________________________________________________________________
 
 ## Orchestration and Flow
 
@@ -201,6 +211,7 @@ Flow is the state of complete concentration where users lose awareness of the to
 ### Motion and Transition Guidelines
 
 Animation should:
+
 - Focus attention on the right place after a state change
 - Show relationships between objects and their actions
 - Maintain spatial context during transitions between views
@@ -208,12 +219,13 @@ Animation should:
 - Be short (200-500ms), meaningful, and natural
 
 Animation should NOT:
+
 - Delay the user from reaching their goal
 - Be decorative without functional purpose
 - Be so fast it's missed or so slow it's annoying
 - Create motion sickness (large-scale parallax, constant movement)
 
----
+______________________________________________________________________
 
 ## Interface Paradigms
 
@@ -237,18 +249,20 @@ Understanding how users learn interfaces helps evaluate whether a design is lear
 ### Direct Manipulation and Affordances
 
 **Direct manipulation** means users act on objects directly rather than issuing commands about them. Three requirements:
+
 1. Visual representation of objects users care about
 2. Visible mechanisms for acting on them (handles, buttons, gestures)
 3. Immediately visible results
 
 **Pliancy** is the visual communication that an element can be manipulated:
+
 - Static affordances: the element looks interactive by default (button shape, underlined link)
 - Dynamic affordances: the element changes on hover/focus (color change, cursor change)
 - Cursor affordances: the cursor changes over interactive areas (pointer, resize handles)
 
 **Critique checkpoint:** For every interactive element, ask: "Is it visually obvious that this can be interacted with, and how?" If the answer is no, the element needs stronger affordances.
 
----
+______________________________________________________________________
 
 ## Designing for Different Needs
 

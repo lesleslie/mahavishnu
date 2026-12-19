@@ -1,4 +1,3 @@
-
 ## Authenticate the SDK with a Store API Key
 
 Every data-plane request carries `Authorization: Bearer <store-api-key>`. The SDKs add this header for you — just pass the key (and store ID) at client construction. Both SDKs follow the same convention:

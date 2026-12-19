@@ -1,12 +1,6 @@
 ---
 name: runpod-pod-deploy
-description: Provision a Runpod Pod for interactive, development or training use and tell the user exactly
-  how to connect to it. Reads stock before creating, picks the image and GPU class from the catalog reads,
-  exposes only the ports the workload needs, hands back the working proxy URL or SSH address, and for
-  training co-locates a network volume so checkpoints outlive the Pod. Also covers creating a Pod and
-  stopping it immediately, so that only its disk bills until the user comes back. Use when the user wants
-  a GPU or CPU machine of their own (a web app, Jupyter, SSH, a training box) rather than a Serverless
-  endpoint, through the Runpod MCP tools.
+description: Provision a Runpod Pod for interactive, development or training use and tell the user exactly how to connect to it. Reads stock before creating, picks the image and GPU class from the catalog reads, exposes only the ports the workload needs, hands back the working proxy URL or SSH address, and for training co-locates a network volume so checkpoints outlive the Pod. Also covers creating a Pod and stopping it immediately, so that only its disk bills until the user comes back. Use when the user wants a GPU or CPU machine of their own (a web app, Jupyter, SSH, a training box) rather than a Serverless endpoint, through the Runpod MCP tools.
 metadata:
   author: runpod
   version: "2.1.0" # x-release-please-version

@@ -9,8 +9,8 @@ description: Use when starting a Mahavishnu session to discover available reposi
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | mcp__mahavishnu__get_health, mcp__mahavishnu__mahavishnu_list_repos, mcp__mahavishnu__mahavishnu_list_workflows | 60s |
-| akosha | 8682 | summary | mcp__akosha__akosha_search_all_systems, mcp__akosha__akosha_correlate_systems | 60s |
+| mahavishnu | 8680 | summary | mcp\_\_mahavishnu\_\_get_health, mcp\_\_mahavishnu\_\_mahavishnu_list_repos, mcp\_\_mahavishnu\_\_mahavishnu_list_workflows | 60s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_search_all_systems, mcp\_\_akosha\_\_akosha_correlate_systems | 60s |
 
 This skill gives Claude persistent knowledge of the Mahavishnu repository ecosystem. On session start (or first Mahavishnu MCP tool call), it discovers all available repositories, builds a capability map, and caches it to Claude Code memory. Subsequent sessions use the cached map — no re-discovery needed.
 
@@ -51,6 +51,7 @@ digraph activation {
 ## When to Use
 
 **Use when:**
+
 - Starting a new Claude Code session with Mahavishnu MCP connected
 - First Mahavishnu MCP tool call in a session
 - User asks about available repositories, roles, or capabilities
@@ -58,6 +59,7 @@ digraph activation {
 - Standalone Mahavishnu users who need to discover their repo catalog
 
 **Don't use when:**
+
 - Deep capability queries (use `find-capability` skill)
 - Executing workflows across repos (use `orchestrate-workflow` skill)
 - Repo already known and targeted (proceed directly)
@@ -181,6 +183,7 @@ Once cached, Claude can use the map to:
 ## Validation Checklist
 
 After discovery:
+
 - [ ] All repos from `list_repos` appear in the cache
 - [ ] Role index covers all 12 defined roles (or roles present in config)
 - [ ] Tag index includes all unique tags across repos
@@ -189,6 +192,7 @@ After discovery:
 - [ ] Discovery timestamp recorded for staleness tracking
 
 After cache validation:
+
 - [ ] Fresh `list_repos` repo count matches cached count
 - [ ] No new repos missing from cache
 - [ ] No deleted repos still in cache
@@ -206,11 +210,13 @@ After cache validation:
 ## Real-World Impact
 
 **Before this skill:**
+
 - Claude called `list_repos` on every Mahavishnu operation (latency)
 - Standalone users couldn't discover their repo catalog
 - No cross-session memory of ecosystem layout
 
 **After this skill:**
+
 - One discovery call per session, cached for lifetime
 - Standalone users auto-discover repos from `settings/ecosystem.yaml`
 - Claude knows the ecosystem without being asked

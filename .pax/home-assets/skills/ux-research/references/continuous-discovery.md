@@ -9,6 +9,7 @@ Digital products are never finished. Customer needs and market conditions change
 ## The Product Trio
 
 Continuous discovery is driven by a **product trio**: product manager + designer + engineer. All three participate in:
+
 - Customer interviews
 - Opportunity mapping
 - Solution ideation
@@ -40,6 +41,7 @@ This isn't optional. Cross-functional participation ensures solutions are desira
 ### Automating Recruiting
 
 The biggest barrier to weekly interviews is recruiting. Automate it:
+
 - **In-product prompts:** "Help us improve — chat with our team for 15 min"
 - **Post-interaction surveys** with opt-in for follow-up
 - **Customer success team** referrals
@@ -72,27 +74,32 @@ Desired Outcome
 ### Building the OST
 
 **Step 1 — Set the desired outcome:**
+
 - Must be a product outcome (metric the team can directly influence)
 - Not a business outcome (lagging indicator like revenue)
 - Example: "Increase weekly active users who complete onboarding from 40% to 65%"
 
 **Step 2 — Map the opportunity space:**
+
 - Opportunities come from customer interviews — they are needs, pain points, and desires
 - Structure opportunities hierarchically (big problems → sub-problems)
 - Break down until opportunities are specific enough to address with a single solution
 - Target "leaf nodes" — opportunities with no children
 
 **Step 3 — Ideate solutions:**
+
 - Generate 15-20 ideas per target opportunity (volume drives quality)
 - Use group evaluation (dot-voting) to select ~3 diverse solutions for further exploration
 - Don't converge too early — diversity of solutions is important
 
 **Step 4 — Identify assumptions:**
+
 - For each solution, enumerate what must be true for it to work
 - Categories: desirability, viability, feasibility, usability, ethical
 - Use story mapping and pre-mortems to surface hidden assumptions
 
 **Step 5 — Test assumptions:**
+
 - Prioritize "leap of faith" assumptions (riskiest ones)
 - Use assumption mapping: plot assumptions on importance vs. certainty
 - Test the riskiest, most important assumptions first
@@ -111,9 +118,11 @@ The backbone of continuous discovery. Collect stories about actual past behavior
 ### Interview Structure for Continuous Discovery
 
 **Opening (5 min):**
+
 > "Tell me about the last time you [did relevant activity]."
 
 **Story collection (20-30 min):**
+
 - Follow the story chronologically: "What happened next?"
 - Dig into key moments: "Tell me more about that."
 - Capture emotions: "How did that make you feel?"
@@ -121,6 +130,7 @@ The backbone of continuous discovery. Collect stories about actual past behavior
 - Explore alternatives: "What did you try before that?"
 
 **Closing (5 min):**
+
 - "Is there anything else about this experience you'd like to share?"
 - Thank them and explain how their input will be used
 
@@ -138,6 +148,7 @@ After each interview, create a quick-reference summary:
 ### Synthesizing Across Interviews
 
 After every 3-5 interviews:
+
 1. Review all interview snapshots
 2. Look for patterns across stories
 3. Add new opportunities to the OST
@@ -181,6 +192,7 @@ Plot assumptions on a 2x2:
 ### Designing Tests
 
 **Principles:**
+
 - Test assumptions, not whole ideas
 - Define success criteria BEFORE running the test
 - Design the smallest possible experiment

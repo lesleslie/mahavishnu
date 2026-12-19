@@ -6,14 +6,15 @@ Large data tables often become unreadable on small screens as columns overflow o
 
 The core of a responsive table is maintaining the relationship between data cells and their headers.
 
-1.  **Semantic Foundation**: Use standard `<table>` elements with `<thead>`, `<tbody>`, and `<th>` elements.
-2.  **Sticky Context**: Apply `position: sticky` to both column headers and row headers. This ensures that no matter how far a user scrolls in any direction, they never lose the context of what the data represents.
-3.  **Adaptive Transformations**: Use `@container` queries instead of `@media` queries. This allows the table to adapt based on its own width (e.g., when placed in a sidebar or a narrow dashboard widget) rather than the entire viewport.
-4.  **Label Injection**: In the stacked layout, the `<thead>` is hidden, and accessible headers are injected into each cell using `::before` pseudo-elements and CSS variables.
+1. **Semantic Foundation**: Use standard `<table>` elements with `<thead>`, `<tbody>`, and `<th>` elements.
+2. **Sticky Context**: Apply `position: sticky` to both column headers and row headers. This ensures that no matter how far a user scrolls in any direction, they never lose the context of what the data represents.
+3. **Adaptive Transformations**: Use `@container` queries instead of `@media` queries. This allows the table to adapt based on its own width (e.g., when placed in a sidebar or a narrow dashboard widget) rather than the entire viewport.
+4. **Label Injection**: In the stacked layout, the `<thead>` is hidden, and accessible headers are injected into each cell using `::before` pseudo-elements and CSS variables.
 
 ## Implementation Steps
 
 ### 1. Markup and Layout
+
 Structure your table with standard semantic headers. Use a `.table-wrapper` to handle overflow and provide a container for queries.
 
 ```html
@@ -28,7 +29,7 @@ Structure your table with standard semantic headers. Use a `.table-wrapper` to h
     </thead>
     <tbody>
       <tr>
-        <!-- Row header remains sticky horizontally on desktop, 
+        <!-- Row header remains sticky horizontally on desktop,
              and becomes a sticky card header on mobile -->
         <th>Alex Rivera</th>
         <td>Engineer</td>
@@ -40,6 +41,7 @@ Structure your table with standard semantic headers. Use a `.table-wrapper` to h
 ```
 
 ### 2. Configure Sticky Headers
+
 Enable scrolling and make headers sticky. Use logical properties and explicit z-index values to manage the stacking order.
 
 ```css
@@ -71,6 +73,7 @@ tbody th {
 ```
 
 ### 3. Responsive Stacked Layout
+
 When space is limited, hide the original header row and transform the table into cards. Inject labels using pseudo-elements, providing the accessible name directly in CSS.
 
 ```css
@@ -106,7 +109,7 @@ When space is limited, hide the original header row and transform the table into
 
   /* Inject labels with accessible names */
   td:nth-child(2)::before {
-    /* MANDATORY: The accessible name (after the /) ensures screen readers 
+    /* MANDATORY: The accessible name (after the /) ensures screen readers
        announce the label correctly without the trailing colon. */
     content: var(--label-2) ": " / var(--label-2);
   }

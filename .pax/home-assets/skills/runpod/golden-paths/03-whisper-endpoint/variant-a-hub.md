@@ -30,9 +30,11 @@ cost notes live in the [folder README](README.md).
 ## Walkthrough
 
 1. **Search the Hub for a Whisper worker.**
+
    ```bash
    runpodctl hub search whisper --type SERVERLESS   # find deployable transcription workers
    ```
+
    There is **no** official `runpod-workers/worker-faster_whisper` in the Hub; the
    dedicated transcription workers are community WhisperX images.
 
@@ -43,12 +45,14 @@ cost notes live in the [folder README](README.md).
 
 3. **Deploy it scale-to-zero with runpodctl.** The Hub config supplies the GPU
    pool, container disk, and CUDA version automatically — you only set scaling.
+
    ```bash
    runpodctl serverless create \
      --hub-id cmpo4s6ma000008jl2x6y49hh \
      --name whisperx-v2 \
      --workers-min 0 --workers-max 3        # min 0 = scale-to-zero, ~0 idle cost
    ```
+
    Returns an endpoint id (this run: `tlftkn7v2ixdw0`).
 
 4. **First call cold-starts — use `/run` + poll for it, then `runsync` once warm.**

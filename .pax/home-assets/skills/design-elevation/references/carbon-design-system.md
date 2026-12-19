@@ -4,7 +4,7 @@ A comprehensive reference for building interfaces that conform to IBM's Carbon D
 
 Source: [carbondesignsystem.com](https://carbondesignsystem.com) and [@carbon/themes](https://github.com/carbon-design-system/carbon)
 
----
+______________________________________________________________________
 
 ## Design Philosophy
 
@@ -19,11 +19,12 @@ Carbon is IBM's open-source design system — built for enterprise products acro
 
 The aesthetic is clean, geometric, and information-dense. Sharp corners, structured grids, and IBM Plex typography define the visual character.
 
----
+______________________________________________________________________
 
 ## Typography
 
 ### Font Families
+
 ```css
 /* Primary — all UI text */
 font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -36,11 +37,13 @@ font-family: 'IBM Plex Serif', 'Georgia', Times, serif;
 ```
 
 When using Google Fonts:
+
 ```html
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 ```
 
 ### Type Scale
+
 | Token | Size | Line Height | Weight | Use |
 |-------|------|-------------|--------|-----|
 | `caption-01` | 12px | 16px | 400 | Captions, labels |
@@ -64,6 +67,7 @@ When using Google Fonts:
 | `heading-07` | 54px | 64px | 300 | Hero headings |
 
 ### Font Weights
+
 | Weight | Value | Use |
 |--------|-------|-----|
 | Light | 300 | Large display headings (heading-05+) |
@@ -72,11 +76,12 @@ When using Google Fonts:
 | SemiBold | 600 | Headings, labels, buttons |
 | Bold | 700 | Rarely used in UI — reserve for marketing |
 
----
+______________________________________________________________________
 
 ## Color System
 
 ### Brand Colors
+
 | Token | Hex | Use |
 |-------|-----|-----|
 | `blue-60` | `#0f62fe` | **Primary interactive** — buttons, links, focus |
@@ -87,6 +92,7 @@ When using Google Fonts:
 | `blue-10` | `#edf5ff` | Lightest blue background |
 
 ### Gray Scale (Cool Gray)
+
 | Token | Hex | Use |
 |-------|-----|-----|
 | `cool-gray-10` | `#f2f4f8` | Subtle backgrounds |
@@ -101,6 +107,7 @@ When using Google Fonts:
 | `cool-gray-100` | `#121619` | Darkest surface |
 
 ### Gray Scale (Neutral Gray)
+
 | Token | Hex |
 |-------|-----|
 | `gray-10` | `#f4f4f4` |
@@ -115,6 +122,7 @@ When using Google Fonts:
 | `gray-100` | `#161616` |
 
 ### Semantic / Status Colors
+
 | Role | Token | Hex |
 |------|-------|-----|
 | Success | `green-40` | `#42be65` |
@@ -128,6 +136,7 @@ When using Google Fonts:
 | Magenta | `magenta-60` | `#d02670` |
 
 ### Theme Tokens (White Theme — Default)
+
 | Token | Value | Use |
 |-------|-------|-----|
 | `background` | `#ffffff` | Page background |
@@ -157,6 +166,7 @@ When using Google Fonts:
 | `interactive` | `#0f62fe` | Interactive elements |
 
 ### Theme Tokens (Gray 100 — Dark)
+
 | Token | Value |
 |-------|-------|
 | `background` | `#161616` |
@@ -173,13 +183,14 @@ When using Google Fonts:
 | `focus` | `#ffffff` |
 | `interactive` | `#4589ff` |
 
----
+______________________________________________________________________
 
 ## Spacing
 
 Carbon uses a **2x grid** system — all spacing derives from multiples of 2px, with the primary scale at 8px intervals.
 
 ### Spacing Scale
+
 | Token | Value | Use |
 |-------|-------|-----|
 | `spacing-01` | 2px (0.125rem) | Tight icon gaps |
@@ -197,6 +208,7 @@ Carbon uses a **2x grid** system — all spacing derives from multiples of 2px, 
 | `spacing-13` | 160px (10rem) | Extra-large layout spacing |
 
 ### Container Spacing
+
 | Token | Value | Use |
 |-------|-------|-----|
 | `container-01` | 24px | Small containers |
@@ -205,11 +217,12 @@ Carbon uses a **2x grid** system — all spacing derives from multiples of 2px, 
 | `container-04` | 48px | Large containers |
 | `container-05` | 64px | Extra-large containers |
 
----
+______________________________________________________________________
 
 ## Borders & Radius
 
 ### Border Radius
+
 Carbon is distinctive for its **sharp corners**:
 
 | Token | Value | Use |
@@ -223,13 +236,14 @@ Carbon is distinctive for its **sharp corners**:
 **Key distinction**: Unlike most design systems, Carbon uses **0px border-radius by default** for most components. This gives IBM products their characteristic angular, structured look.
 
 ### Border Widths
+
 | Value | Use |
 |-------|-----|
 | `1px` | Standard borders, dividers |
 | `2px` | Focus rings (inset) |
 | `3px` | Strong emphasis borders |
 
----
+______________________________________________________________________
 
 ## Shadows
 
@@ -244,11 +258,12 @@ Carbon uses minimal shadow — preferring border and layer color to create depth
 
 **Key distinction**: Carbon relies on layer tokens (`layer-01`, `layer-02`, `layer-03`) rather than shadows for most elevation hierarchy.
 
----
+______________________________________________________________________
 
 ## Component Patterns
 
 ### Buttons
+
 | Variant | Background | Text | Border |
 |---------|-----------|------|--------|
 | Primary | `#0f62fe` (blue-60) | `#ffffff` | none |
@@ -271,6 +286,7 @@ Carbon uses minimal shadow — preferring border and layer color to create depth
 **Note**: Carbon buttons are wider than most — they include icon space on the right side and use full-width in many contexts.
 
 ### Tiles (Cards)
+
 ```css
 /* Clickable tile */
 background: var(--layer-01); /* #f4f4f4 on white theme */
@@ -287,6 +303,7 @@ border: 1px solid var(--border-interactive); /* #0f62fe */
 ```
 
 ### Data Tables
+
 ```css
 /* Table header */
 background: var(--layer-accent-01); /* #e0e0e0 */
@@ -311,6 +328,7 @@ background: var(--layer-selected-01); /* rgba(141,141,141,0.20) */
 ```
 
 ### Text Inputs
+
 ```css
 /* Default input */
 background: var(--field-01); /* #f4f4f4 */
@@ -330,6 +348,7 @@ outline: 2px solid var(--support-error); /* #da1e28 */
 ```
 
 ### Notifications
+
 | Type | Background | Left border |
 |------|-----------|-------------|
 | Info | `#edf5ff` (blue-10) | `3px solid #0f62fe` |
@@ -338,6 +357,7 @@ outline: 2px solid var(--support-error); /* #da1e28 */
 | Error | `#fff1f1` (red-10) | `3px solid #da1e28` |
 
 ### Header / Navigation
+
 ```css
 /* UI Shell header */
 background: #161616; /* Always dark */
@@ -353,6 +373,7 @@ width: 48px; /* collapsed rail */
 ```
 
 ### Tabs
+
 ```css
 /* Tab (contained) */
 background: var(--layer-accent-01); /* #e0e0e0 */
@@ -372,6 +393,7 @@ border-bottom: 2px solid var(--border-subtle);
 ```
 
 ### Tags / Badges
+
 ```css
 /* Tag */
 height: 24px; /* sm: 18px, md: 24px, lg: 32px */
@@ -390,6 +412,7 @@ font-weight: 400;
 ```
 
 ### Modals / Dialogs
+
 ```css
 /* Modal */
 background: var(--layer-01);
@@ -407,6 +430,7 @@ background: rgba(22, 22, 22, 0.5);
 ```
 
 ### Toggle / Switch
+
 ```css
 /* Toggle off */
 background: #8d8d8d;
@@ -422,13 +446,14 @@ width: 32px;
 height: 16px;
 ```
 
----
+______________________________________________________________________
 
 ## Data Visualization Colors
 
 Carbon has a dedicated data visualization palette:
 
 ### Categorical (1-color to 5-color sequences)
+
 ```
 1 color:  #6929c4 (Purple 70)
 2 colors: #6929c4, #1192e8
@@ -438,6 +463,7 @@ Carbon has a dedicated data visualization palette:
 ```
 
 ### Extended palette (14 hues)
+
 ```
 Purple 70:  #6929c4    Cyan 50:    #1192e8
 Teal 70:    #005d5d    Magenta 70: #9f1853
@@ -449,15 +475,17 @@ Purple 50:  #a56eff    Orange 40:  #eb6200
 ```
 
 ### Sequential (single-hue gradient)
+
 ```
 Blue:  #edf5ff → #d0e2ff → #a6c8ff → #78a9ff → #4589ff → #0f62fe → #0043ce → #002d9c
 ```
 
----
+______________________________________________________________________
 
 ## Layout Patterns
 
 ### Grid System
+
 Carbon uses a responsive 16-column grid:
 
 | Breakpoint | Columns | Margin | Gutter |
@@ -469,6 +497,7 @@ Carbon uses a responsive 16-column grid:
 | max (1584px) | 16 | 24px | 32px |
 
 ### UI Shell Dimensions
+
 | Element | Value |
 |---------|-------|
 | Header height | 48px |
@@ -477,7 +506,7 @@ Carbon uses a responsive 16-column grid:
 | Footer | Custom (no standard) |
 | Content max-width | 1584px |
 
----
+______________________________________________________________________
 
 ## Interaction States
 
@@ -492,6 +521,7 @@ Carbon uses a responsive 16-column grid:
 | Danger hover | `#b81921` (red-70) |
 
 ### Motion / Transitions
+
 Carbon defines two motion modes:
 | Mode | Duration | Easing | Use |
 |------|----------|--------|-----|
@@ -508,7 +538,7 @@ Common durations:
 | `slow-01` | 400ms |
 | `slow-02` | 700ms |
 
----
+______________________________________________________________________
 
 ## Quick Implementation Checklist
 
@@ -529,7 +559,7 @@ When building Carbon-styled interfaces:
 - [ ] Tags use pill shape (border-radius: 24px) — exception to no-radius rule
 - [ ] Minimal shadows — use layer color shifts for depth
 
----
+______________________________________________________________________
 
 ## Tailwind CSS Mapping
 
@@ -550,6 +580,7 @@ When translating Carbon tokens to Tailwind:
 | Focus ring | `ring-2 ring-blue-600 ring-inset` |
 
 **Custom Tailwind config for Carbon:**
+
 ```js
 // tailwind.config.js
 module.exports = {

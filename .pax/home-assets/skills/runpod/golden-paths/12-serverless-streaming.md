@@ -21,8 +21,10 @@ words **as they were generated** (chunks at t≈11s, 18s, 20s, 21s), and the sam
 **Lane(s):** custom handler image (`python:3.11-slim` + `runpod`) + runpodctl (template + CPU endpoint) + REST invoke (`/run` → `/stream` → `/status`)
 
 ## When to use this
+
 Reach for `/stream` when output is produced **progressively** and you want to show it
 early:
+
 - **LLM token streaming** — render tokens as they generate (chat UIs, "typing" effect).
 - **Long jobs with progress** — emit step/percentage updates while work continues.
 - **Batch fan-out** — yield each item's result the moment it's done instead of after all.
@@ -33,6 +35,7 @@ when you only need the **final** result — it's simpler and there's nothing to 
 Use **`/runsync`** for a short warm job where you'll block for the whole answer anyway.
 
 ## The one thing to get right: a *generator* handler
+
 Streaming is a property of the **handler**, not a flag on the request. A handler that
 `return`s a value is one-shot; a handler that **`yield`s** is a stream — Runpod exposes
 each yielded value as a `/stream` chunk. (Async handlers may `yield` too.)
@@ -62,12 +65,15 @@ Runpod also collects every yield into a single list you can fetch the normal way
 on unless the result set is huge (see [Gotchas](#gotchas)).
 
 ## Prerequisites
+
 - The [shared prerequisites](README.md#before-you-run-any-path-shared-prerequisites): a verified `RUNPOD_API_KEY`, Docker running and logged in to a registry, `runpodctl` installed.
 
 ## Walkthrough (verified commands)
 
 ### 1. Build & push a tiny handler image
+
 `Dockerfile` (CPU, ~150 MB base):
+
 ```dockerfile
 FROM python:3.11-slim
 WORKDIR /app
@@ -75,12 +81,14 @@ RUN pip install --no-cache-dir runpod
 COPY handler.py /app/handler.py
 CMD ["python", "-u", "handler.py"]
 ```
+
 ```bash
 docker build --platform linux/amd64 -t <your-registry>/gp12-stream:v1 .   # amd64 is required
 docker push <your-registry>/gp12-stream:v1                                 # explicit tag, never :latest
 ```
 
 ### 2. Create a template, then a CPU scale-to-zero endpoint
+
 ```bash
 runpodctl template create --name gp12-stream-tmpl --serverless \
   --image <your-registry>/gp12-stream:v1 --container-disk-in-gb 10        # → template id
@@ -88,10 +96,12 @@ runpodctl template create --name gp12-stream-tmpl --serverless \
 runpodctl serverless create --template-id <template-id> --name gp12-stream-ep \
   --compute-type CPU --workers-min 0 --workers-max 1 --data-center-ids EU-RO-1  # → endpoint id
 ```
+
 Use `runpodctl serverless create --compute-type CPU` (or REST v2 with a `cpu` block), not
 REST v1 `"computeType":"CPU"`, which provisions a **GPU** endpoint ([evidence](../../runpodctl/reference/command-reference.md#cpu-endpoints-and-rest-v1)).
 
 ### 3. Submit a job, then read the stream
+
 ```bash
 EP=<endpoint-id>
 # Async submit — returns a job id immediately:
@@ -106,6 +116,7 @@ curl -s https://api.runpod.ai/v2/$EP/stream/<job-id> -H "Authorization: Bearer $
 ```
 
 ## Verify it works (actual output)
+
 Polling `/stream/<jobId>` once per second while the handler yielded a word every 0.5s.
 The response shape is `{"status": ..., "stream": [ {"output": <your yield>}, ... ]}`, and
 each poll drains only the chunks buffered since the previous poll — proving incremental
@@ -119,26 +130,32 @@ delivery (not a single dump at the end):
 [t= 20.7s] {"status":"IN_PROGRESS","stream":[{"output":{"index":4,"word":"serverless"}},{"output":{"index":5,"word":"handler"}}]}
 [t= 21.8s] {"status":"COMPLETED","stream":[{"output":{"index":6,"word":"works"}}]}
 ```
+
 (The ~11s to the first chunk is the cold start — image pull + worker boot. Once warm,
 chunks arrive at the handler's own pace.)
 
 Because `return_aggregate_stream` was on, the **same job** also exposes the full list via
 `/status` (and any streaming job via `/runsync`):
+
 ```bash
 curl -s https://api.runpod.ai/v2/$EP/status/<job-id> -H "Authorization: Bearer $RUNPOD_API_KEY"
 ```
+
 ```json
 {"status":"COMPLETED","delayTime":24422,"executionTime":4574,
  "output":[{"index":0,"word":"streaming"},{"index":1,"word":"from"},{"index":2,"word":"a"},
            {"index":3,"word":"runpod"},{"index":4,"word":"serverless"},
            {"index":5,"word":"handler"},{"index":6,"word":"works"}]}
 ```
+
 A warm `/runsync` returned the aggregated list directly in ~2.5s:
+
 ```json
 {"status":"COMPLETED","output":[{"index":0,"word":"aggregate"},{"index":1,"word":"works"},{"index":2,"word":"too"}]}
 ```
 
 ## Gotchas
+
 - **`yield`, not `return`.** A `return` handler is one-shot; only a generator streams.
   If `/stream` is always empty, the handler isn't yielding.
 - **`/stream` is poll-drain, not one long SSE.** Each GET returns the chunks buffered
@@ -157,16 +174,20 @@ A warm `/runsync` returned the aggregated list directly in ~2.5s:
   `POST /v1/endpoints` with `"computeType":"CPU"` provisioned a GPU endpoint in testing.
 
 ## Cost & cleanup
+
 Scale-to-zero (`--workers-min 0`), tiny CPU worker → ~$0 idle; the whole live run was a
 few seconds of CPU execution.
+
 ```bash
 runpodctl serverless delete <endpoint-id>
 runpodctl template delete <template-id>
 runpodctl serverless list && runpodctl network-volume list && runpodctl pod list  # confirm clean
 ```
+
 Keep the image `<your-registry>/gp12-stream:v1` for re-runs.
 
 ## Skill gaps folded back
+
 - `endpoint-workflows.md` documented `/runsync` and `/run`+`/status` but **not**
   `/stream`. Added a streaming note there (generator handler + poll-drain contract +
   `return_aggregate_stream`) so the invoke section covers all three modes.
@@ -174,6 +195,5 @@ Keep the image `<your-registry>/gp12-stream:v1` for re-runs.
   `{"status", "stream":[{"output":...}]}` and drains incrementally, and
   `return_aggregate_stream: True` is what makes a streaming job's output also readable via
   `/run`/`/runsync`/`/status`.
-- Confirmed the CPU-endpoint creation caveat (use `runpodctl serverless create
-  --compute-type CPU`, not the REST `computeType` field) — same finding applies to any
+- Confirmed the CPU-endpoint creation caveat (use `runpodctl serverless create --compute-type CPU`, not the REST `computeType` field) — same finding applies to any
   CPU serverless golden path.

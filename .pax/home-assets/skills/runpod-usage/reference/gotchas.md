@@ -78,9 +78,7 @@ symptom → cause → fix. See `docker.md` and `storage.md` for the full mechani
 
 ## `pip install runpod` fails on a `runpod/pytorch` base ("Cannot uninstall cryptography")
 
-- **Symptom:** building/setting up on an official `runpod/pytorch` image, `pip install
-  runpod` (or `-r requirements.txt`) aborts with `Cannot uninstall cryptography 41.0.7 …
-  no RECORD file was found` (and/or `error: externally-managed-environment`).
+- **Symptom:** building/setting up on an official `runpod/pytorch` image, `pip install runpod` (or `-r requirements.txt`) aborts with `Cannot uninstall cryptography 41.0.7 … no RECORD file was found` (and/or `error: externally-managed-environment`).
 - **Cause:** the base ships a **Debian-managed** `cryptography`, so pip can't uninstall
   it to install the newer version `runpod` depends on. PEP-668 also marks the base pip
   "externally managed".
@@ -191,10 +189,12 @@ symptom → cause → fix. See `docker.md` and `storage.md` for the full mechani
 
 - **Symptom:** preprocessing, decoding, CPU inference or a data loader runs slowly,
   and gets worse when you add threads or workers.
+
 - **Cause:** the pod can see every core on the machine (`nproc` and
   `os.cpu_count()` may say 48 or 96), but it can only use the vCPUs it rents.
   PyTorch, OpenMP, MKL and similar libraries start a thread per visible core,
   and the extra threads get throttled.
+
 - **Fix:** read the real limit from the cgroup and cap threads to it. Rising
   `nr_throttled` in the cgroup's `cpu.stat` confirms the problem. A test pod with
   5.1 cores of CPU ran a CPU matmul about 1.7 times faster at 5 threads than at

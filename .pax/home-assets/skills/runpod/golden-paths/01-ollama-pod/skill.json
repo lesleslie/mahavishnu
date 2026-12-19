@@ -1,7 +1,9 @@
 {
-  "id": "01-ollama-pod",
-  "name": "Ollama server on a pod",
+  "createdAt": "2026-07-07T17:20:15Z",
   "description": "Provisions a GPU pod, installs and starts Ollama, pulls a model onto persistent storage, and returns an HTTPS proxy URL for the Ollama API.",
+  "id": "01-ollama-pod",
+  "mcp": "partial",
+  "name": "Ollama server on a pod",
   "skill": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/01-ollama-pod/README.md",
   "supplementalSkills": [
     {
@@ -25,8 +27,10 @@
       "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod-usage/reference/networking.md"
     }
   ],
-  "tags": ["ollama", "llm", "pod"],
-  "mcp": "partial",
-  "createdAt": "2026-07-07T17:20:15Z",
+  "tags": [
+    "ollama",
+    "llm",
+    "pod"
+  ],
   "updatedAt": "2026-10-13T14:51:26Z"
 }

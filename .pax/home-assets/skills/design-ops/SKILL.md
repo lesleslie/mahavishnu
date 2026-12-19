@@ -7,7 +7,7 @@ description: Run design sprints, manage handoff, establish team rituals, documen
 
 Operational processes that make design teams effective — sprints, handoff, rituals, documentation, and quality assurance.
 
----
+______________________________________________________________________
 
 ## Design Sprints
 
@@ -52,7 +52,7 @@ A 5-day process for solving big problems and testing ideas before committing eng
 4. **Prototype, don't build** — facade quality, not production quality
 5. **5 users is enough** — you'll see 85% of usability issues with 5 participants
 
----
+______________________________________________________________________
 
 ## Design-to-Development Handoff
 
@@ -97,7 +97,7 @@ Every screen or component handoff must cover:
 | Big-bang handoff | Entire feature dropped on engineering at once | Hand off in slices that match sprint stories |
 | No error states | "We'll figure out errors later" | Error states are designed first, not last |
 
----
+______________________________________________________________________
 
 ## Team Rituals and Cadences
 
@@ -118,6 +118,7 @@ Every screen or component handoff must cover:
 **Format:** Presenter shares context (2 min) → Group reviews silently (3 min) → Structured feedback (15-20 min per piece) → Next steps (2 min)
 
 **Critique rules:**
+
 1. Presenter states what feedback they want — "I need help with the empty state" not "What do you think?"
 2. Feedback references principles, not preferences — "This violates Fitts's Law" not "I don't like the button placement"
 3. Describe problems, don't prescribe solutions — "Users might miss this action" not "Make the button bigger"
@@ -133,7 +134,7 @@ Every screen or component handoff must cover:
 5. **Questions** (10 min) — Engineers ask anything unclear
 6. **Action items** — What needs clarification before build starts
 
----
+______________________________________________________________________
 
 ## Documentation Standards
 
@@ -173,7 +174,7 @@ project-name/
 4. **Single source of truth** — one canonical file per feature. No "copy of" files
 5. **Archive, don't delete** — move outdated designs to archive with a date stamp
 
----
+______________________________________________________________________
 
 ## Design QA
 
@@ -205,6 +206,7 @@ Every issue needs:
 ```
 
 **Severity scale:**
+
 - **Critical** — Functionality broken. User can't complete the task
 - **Major** — Wrong behavior. User can complete the task but with confusion or errors
 - **Minor** — Visual discrepancy. User isn't affected functionally but quality feels off
@@ -225,7 +227,7 @@ Design acceptance criteria:
 - [ ] Edge-case content tested (empty, long strings, special characters)
 ```
 
----
+______________________________________________________________________
 
 ## Process Metrics
 
@@ -235,12 +237,12 @@ Track these to measure design ops health:
 |--------|-----------------|--------|----------------|
 | **Handoff completeness** | % of handoffs with all states, tokens, responsive specs | >90% | Audit handoff docs quarterly |
 | **Design QA pass rate** | % of stories passing design QA on first review | >80% | Track QA issues per story |
-| **Rework rate** | % of design work that gets redone after handoff | <15% | Count post-handoff design changes |
+| **Rework rate** | % of design work that gets redone after handoff | \<15% | Count post-handoff design changes |
 | **Sprint velocity impact** | How often missing specs block engineering | 0 blocks/sprint | Track blocker tags in standup |
 | **Design debt** | Known visual/interaction inconsistencies in production | Decreasing trend | Maintain a design debt backlog |
 | **Critique participation** | Designers bringing work to critique regularly | 100% monthly | Track critique presenters |
 
----
+______________________________________________________________________
 
 ## Scaled-Down Operations for Lean Teams
 
@@ -270,11 +272,13 @@ When you don't have budget, time, or formal research infrastructure:
 As a solo or lean-team designer, your effectiveness depends on relationships more than process.
 
 **Earn a seat at the table:**
+
 - Start by meeting the team's immediate needs — even grunt work builds goodwill
 - Show, don't tell. A quick prototype that surfaces a problem is worth more than a presentation about UX maturity
 - Connect UX work to metrics leadership already cares about (conversion, support tickets, retention)
 
 **Influence without authority:**
+
 - Frame recommendations as experiments, not mandates: "Can we test this with 3 users before committing?"
 - Share research findings in the format your audience consumes — Slack summary for engineers, dashboard for leadership, annotated screenshots for PMs
 - Present findings with confidence but invite collaboration: "Here's what we learned — what does this mean for your area?"
@@ -308,7 +312,7 @@ Track and communicate your impact, even informally:
 
 Small wins compound. Each one makes the next conversation about investing in design easier.
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 

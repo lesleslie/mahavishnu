@@ -36,6 +36,7 @@ prompt on the *same* connection and getting a second stream back. HTTP `/ping`,
 > `@app.websocket` route, the `wss://` scheme, and the raised client `open_timeout`.
 
 ## Prerequisites
+
 - Shared setup first: [../README.md](README.md#before-you-run-any-path-shared-prerequisites) and
   [getting-started.md](../../runpod-usage/reference/getting-started.md) (auth resolution, SSH,
   companion-CLI credentials).
@@ -165,27 +166,33 @@ CMD ["python3", "app.py"]
 ## Walkthrough
 
 ### 1. Build & push the image (`--platform linux/amd64`)
+
 ```bash
 docker build --platform linux/amd64 -t <your-registry>/gp17-ws:v1 .
 docker push <your-registry>/gp17-ws:v1
 ```
+
 ✅ Live: pushed `<your-registry>/gp17-ws:v1` (digest `sha256:66453f…`). Tested locally first
 (`docker run -p 8080:80 …` → `ws://localhost:8080/ws` streamed correctly) before deploying.
 
 ### 2. Create a template — **expose the HTTP port your app binds, and set `PORT` to match**
+
 This is the crux. `runpodctl template create` defaults its exposed HTTP port to `8888`,
 but the app binds `80`. If they disagree, the LB health check can never reach `/ping`,
 the worker never becomes "ready", and every request to `<ep>.api.runpod.ai` hangs/`000`
 even though the worker shows `running`. Align them explicitly:
+
 ```bash
 runpodctl template create --name gp17-ws-tpl --serverless \
   --image <your-registry>/gp17-ws:v1 --container-disk-in-gb 10 \
   --ports '80/http' --env '{"PORT":"80"}'            # → template id (e.g. <template-id>)
 ```
+
 ✅ Live: template reported `ports ['80/http']`, `env {'PORT': '80'}`. (Equivalently, keep
 the `8888/http` default and set `--env '{"PORT":"8888"}'` — the two just have to match.)
 
 ### 3. Create the endpoint as **type `LB`** (GraphQL `saveEndpoint`)
+
 The REST **v1** `POST /v1/endpoints` schema has **no endpoint-type field**; it only makes
 queue-based (`QB`) endpoints. REST **v2** `POST /v2/serverless` (and MCP `create-endpoint`)
 takes `"type": "LOAD_BALANCER"` with a `REQUEST_COUNT` scaler: the preferred route in golden
@@ -193,6 +200,7 @@ path [14, step 3a](14-load-balancing-endpoint.md). This path's live run (below) 
 GraphQL `saveEndpoint` mutation with `type: "LB"` (Console: New Endpoint → **Endpoint Type →
 Load Balancer** does the same). `api.runpod.io/graphql` needs a browser-ish `User-Agent`
 (Cloudflare), and LB endpoints require a **GPU tier** (`gpuIds`, e.g. `AMPERE_16`):
+
 ```bash
 curl -s -X POST "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" \
   -H 'Content-Type: application/json' -H 'User-Agent: Mozilla/5.0' \
@@ -202,7 +210,9 @@ curl -s -X POST "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" \
          "scalerType":"REQUEST_COUNT","scalerValue":1,"idleTimeout":5,
          "workersMin":1,"workersMax":1}}}'
 ```
+
 ✅ Live: returned `{"id":"<endpoint-id>","type":"LB","gpuIds":"AMPERE_16", …}`.
+
 > **`workersMin: 1` for a reliable first test.** Runpod's LB does **not** reliably count
 > open WebSocket connections as "active work" for autoscaling — a scale-to-zero endpoint
 > can leave you with `no workers available`/timeouts on the WS upgrade. Keeping one warm
@@ -211,9 +221,11 @@ curl -s -X POST "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" \
 > Delete promptly after testing to stop the bill.
 
 ### 4. Wait for the worker to be routable (poll `/ping`)
+
 `workers.running` in `GET https://api.runpod.ai/v2/<ep>/health` flips to `1` well before
 the app answers — wait for `/ping` to return **HTTP 200**, not just for the worker to
 exist. Always bound the client timeout (a not-yet-ready LB URL hangs, returning `000`):
+
 ```bash
 EP=<endpoint-id>
 for i in $(seq 1 9); do
@@ -222,12 +234,14 @@ for i in $(seq 1 9); do
   echo "try $i: $out"; case "$out" in *HTTP200*) break;; esac; sleep 8
 done
 ```
+
 ✅ Live: `try 1/2: |HTTP000` → `try 3: {"status":"healthy"}|HTTP200` (ready ~20 s after
 the image was already cached on the host).
 
 ## Verify it works — ✅ live 2026-07-13
 
 **HTTP routes on the same endpoint URL:**
+
 ```
 $ curl -s -X POST https://<endpoint-id>.api.runpod.ai/generate \
     -H "Authorization: Bearer $RUNPOD_API_KEY" -H 'Content-Type: application/json' \
@@ -240,6 +254,7 @@ $ curl -s https://<endpoint-id>.api.runpod.ai/stats -H "Authorization: Bearer $R
 
 **The WebSocket** — Python `websockets` client to `wss://<ep>.api.runpod.ai/ws`, Bearer
 token as a connection header, `open_timeout` raised so the connect survives scale-up:
+
 ```python
 import asyncio, json, websockets
 async def main():
@@ -253,7 +268,9 @@ async def main():
             if msg.get("done"): break
 asyncio.run(main())
 ```
+
 Observed stream (token frames → done frame):
+
 ```
 {'token': 'Streaming', 'index': 0}
 {'token': 'response', 'index': 1}
@@ -268,12 +285,14 @@ Observed stream (token frames → done frame):
 
 **Persistent / bidirectional** — two prompts sent on **one** open socket, each streamed
 back independently (proves it's a live duplex connection, not a one-shot request):
+
 ```
 sent='first message'                  -> recv 5 tokens: Streaming response for: 'first message'
 sent='second message on same socket'  -> recv 8 tokens: Streaming response for: 'second message on same socket'
 ```
 
 **Auth enforced at the gateway:**
+
 ```
 $ curl -s -w '|HTTP%{http_code}' https://<endpoint-id>.api.runpod.ai/ping
 {"status":401,"title":"Unauthorized","detail":"no token provided"}|HTTP401
@@ -321,11 +340,13 @@ and type a JSON line — same token/done frames come back.
   and an un-ready LB URL hangs — always `--max-time` your health poll or it blocks.
 
 ## Cost & cleanup
+
 ```bash
 runpodctl serverless delete <endpoint-id>     # the LB endpoint (stops the warm worker's bill)
 runpodctl template delete   <template-id>         # the template (delete any earlier attempts too)
 runpodctl serverless list && runpodctl network-volume list && runpodctl pod list   # confirm clean
 ```
+
 ✅ All returned `{"deleted": true}` on the live run; no `gp17` endpoints/templates/pods
 remained. **Keep costs near zero:** LB endpoints require a GPU tier, so a warm
 `workersMin: 1` worker bills continuously — delete the moment you've verified. The pushed
@@ -333,6 +354,7 @@ image `<your-registry>/gp17-ws:v1` (~150 MB `python:3.10-slim` + FastAPI) was **
 so this doc references a real, pullable tag; storage-only, costs nothing to keep.
 
 ## Relation to other paths & skill gaps
+
 - **[14 — load-balancing endpoint](14-load-balancing-endpoint.md)** is the shared substrate
   and the **prerequisite read** for this path: it stands up the same `LB` endpoint
   (v2 `"type":"LOAD_BALANCER"`, or `type:"LB"` via `saveEndpoint`), the exposed-port == `PORT` == `PORT_HEALTH` routing
@@ -350,4 +372,6 @@ so this doc references a real, pullable tag; storage-only, costs nothing to keep
   [endpoint-workflows.md](../../runpod-usage/reference/endpoint-workflows.md), and the
   **exposed-port must equal `PORT`** rule is the load-balancing worker's cardinal setup
   step.
+
+```
 ```

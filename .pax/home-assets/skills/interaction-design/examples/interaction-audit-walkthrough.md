@@ -2,7 +2,7 @@
 
 Auditing and improving interactions in a fictional task management product.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -10,7 +10,7 @@ Auditing and improving interactions in a fictional task management product.
 **Trigger:** Users complain the app "feels clunky" despite the UI looking clean. Support tickets about lost work and confusing behavior are rising. The team suspects interaction design issues rather than visual design problems.
 **Scope:** The main task list view — the screen users spend 80% of their time on.
 
----
+______________________________________________________________________
 
 ## Step 1: Identify All Interactive Elements
 
@@ -31,7 +31,7 @@ Walk through the task list screen and catalog every element that responds to use
 | 11 | Search input | Text field | Top of page |
 | 12 | Keyboard shortcuts | Hidden | Global |
 
----
+______________________________________________________________________
 
 ## Step 2: State Inventory
 
@@ -83,24 +83,28 @@ Audit each element's states. Mark gaps.
 | **Keyboard alternative** | **Missing entirely** | No way to reorder with keyboard |
 | **Touch alternative** | **Missing** | No drag affordance on mobile. Long-press doesn't work |
 
----
+______________________________________________________________________
 
 ## Step 3: Identify Excise
 
 ### Navigational Excise
+
 - **Editing a task requires opening the detail panel:** Click task → panel opens on right → make changes → close panel. For quick edits (changing a due date), this is 3 extra clicks. The due date picker is visible on the row but only for display — can't edit inline
 - **Assigning a task requires 4 clicks:** Click assignee → popover opens → search for person → click person → popover closes. Most teams have 5-10 people. A simple dropdown would be 2 clicks
 
 ### Modal Excise
+
 - **"Are you sure you want to delete this task?"** — Every single time. No undo option. The dialog doesn't even say which task is being deleted
 
 ### Cognitive Excise
+
 - **Priority levels are colors only:** Red, orange, yellow, gray. No labels. New users must learn the color code. Color-blind users can't distinguish orange from red
 
 ### Physical Excise
+
 - **"Add task" button is at the bottom of the list:** For long lists, user must scroll to the bottom to add a task. Should be at the top or accessible via keyboard shortcut
 
----
+______________________________________________________________________
 
 ## Step 4: Prioritize Improvements
 
@@ -117,7 +121,7 @@ Rank by frequency × severity:
 | 7 | Priority colors without labels | First use + ongoing for color-blind | Medium — accessibility | Add text labels alongside colors |
 | 8 | "Add task" at bottom only | Multiple times/day | Low-Medium — physical excise | Add to top + Cmd+N keyboard shortcut |
 
----
+______________________________________________________________________
 
 ## Step 5: Redesign Top Issues
 
@@ -126,6 +130,7 @@ Rank by frequency × severity:
 **Before:** Tab key skips the task list entirely. Only mouse interaction.
 
 **After:**
+
 - Tab enters the task list. Arrow keys navigate between tasks
 - Each task is a composite widget: Tab stops on the row, then Arrow Right moves between checkbox → title → priority → due date → assignee
 - Enter on checkbox: toggle complete. Enter on title: open detail. Space on priority: open dropdown
@@ -136,12 +141,14 @@ Rank by frequency × severity:
 **Before:** Click "Add task." Nothing visible happens for 500ms while the API creates the task. User clicks again. Two tasks created.
 
 **After:**
+
 - Click "Add task" → button immediately shows spinner + "Creating..." text → button is disabled
 - New task row appears with cursor in the title field (optimistic UI)
 - API confirms → spinner disappears → button re-enables
 - If API fails → task row shows error state ("Couldn't create task. Try again?")
 
 **State machine:**
+
 ```
 [Ready] --click--> [Creating] --success--> [Ready] + new task in list
                               --error--> [Ready] + error toast
@@ -152,6 +159,7 @@ Rank by frequency × severity:
 **Before:** User checks a task. Checkbox fills immediately. API call fails silently. User thinks the task is complete. It isn't.
 
 **After:**
+
 - User checks task → checkbox fills immediately (optimistic)
 - API call fires
 - If success: task gets a brief green flash (100ms) and subtitle shows "Just now"
@@ -163,13 +171,14 @@ Rank by frequency × severity:
 **Before:** Click delete → "Are you sure you want to delete this task?" → OK/Cancel
 
 **After:**
+
 - Click delete → task immediately fades out and collapses (200ms)
 - Toast appears at bottom: "[Task title] deleted. **Undo** (10s)"
 - If undo clicked: task smoothly expands back into its original position (200ms)
 - If 10 seconds pass: toast dismisses. Task is permanently deleted (soft-delete for 30 days, actually)
 - Keyboard: Cmd+Z also undoes the last delete within the 10-second window
 
----
+______________________________________________________________________
 
 ## Step 6: Measure Impact
 
@@ -177,13 +186,13 @@ Rank by frequency × severity:
 
 | Metric | Before | Target | How to Measure |
 |--------|--------|--------|---------------|
-| Duplicate task creation rate | ~8% of sessions | <1% | Count tasks created within 2 seconds of each other |
+| Duplicate task creation rate | ~8% of sessions | \<1% | Count tasks created within 2 seconds of each other |
 | Checkbox sync failure rate (unnoticed) | Unknown — no tracking | 0% unnoticed | Track revert events vs. silent failures |
 | Delete confirmation dialog dismissal | 73% always click OK | N/A (dialog removed) | Track undo usage rate (expect 5-10% of deletes are undone) |
 | Tasks completed via keyboard | 0% | Measurable usage | Track completion events with keyboard flag |
-| "Feels clunky" support tickets | 12/month | <3/month | Tag and count support tickets |
+| "Feels clunky" support tickets | 12/month | \<3/month | Tag and count support tickets |
 
----
+______________________________________________________________________
 
 ## Key Takeaways
 

@@ -1,4 +1,3 @@
-
 ## Choose Session Events vs Long-Term Memory
 
 Redis Agent Memory has two tiers. They serve different jobs — picking the wrong one is the single biggest source of cost and correctness problems.

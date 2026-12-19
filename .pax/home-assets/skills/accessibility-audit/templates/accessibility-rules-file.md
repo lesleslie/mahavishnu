@@ -19,7 +19,7 @@ Paste the block below into whichever file your agent reads as standing instructi
 
 Keep it in version control so every contributor's agent inherits the same constraints. Trim any sections that don't apply to your stack (e.g., drop the React-library guidance for a Vue project).
 
----
+______________________________________________________________________
 
 ## The rules block (copy from here)
 
@@ -82,7 +82,7 @@ correct roles, states, and keyboard behavior into the component contract.
   is probably not accessible — fix the markup, not the test.
 ```
 
----
+______________________________________________________________________
 
 ## After you add the rules
 

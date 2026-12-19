@@ -2,20 +2,21 @@
 
 Specifying a Card component from purpose through accessibility — demonstrating the full spec process.
 
----
+______________________________________________________________________
 
 ## Context
 
 **System:** A B2B SaaS product's design system (Level 3 — Managed)
 **Request:** Three product teams independently built card-like components. The interface inventory found 5 different card implementations. The design system team needs to define a canonical Card pattern that replaces all five.
 
----
+______________________________________________________________________
 
 ## Step 1: Define the Purpose
 
 Before looking at any visual design, answer: **what does this pattern help users do?**
 
 Reviewing the 5 existing implementations:
+
 1. **Dashboard widget** — Shows a metric with trend. Purpose: *Monitor a KPI at a glance*
 2. **Project card** — Shows project name, status, team. Purpose: *Browse and select a project*
 3. **Notification card** — Shows message and timestamp. Purpose: *Scan and act on a notification*
@@ -25,12 +26,13 @@ Reviewing the 5 existing implementations:
 **Analysis:** Items 2, 4, and 5 share the same core purpose: *Present a scannable summary that acts as an entry point to more detail.* They're the same pattern.
 
 Items 1 and 3 serve different purposes:
+
 - The dashboard widget is a **Stat** (a molecule — label + value + trend). It doesn't navigate anywhere.
 - The notification card is a **Feed Item** — it has temporal ordering, read/unread state, and inline actions. Different enough to be its own pattern.
 
 **Decision:** Define one **Card** pattern (covers project, resource, and user cases) and two separate patterns: **Stat** and **Feed Item**.
 
----
+______________________________________________________________________
 
 ## Step 2: Identify the Anatomy
 
@@ -58,13 +60,14 @@ Looking at the three "Card" use cases, identify every sub-part:
 ```
 
 Maps to the system:
+
 1. **Visual** → Image atom or Avatar atom (slot-based — accepts either)
 2. **Title** → Heading atom (heading-sm token)
 3. **Description** → Text atom (body-sm token)
 4. **Metadata** → Metadata molecule (icon + text pairs, badges)
 5. **Secondary action** → Icon Button atom (optional slot)
 
----
+______________________________________________________________________
 
 ## Step 3: Define Variants
 
@@ -80,7 +83,7 @@ Three variants. Each maps clearly to a use case. No overlap.
 
 **Rejected variant:** "Horizontal card" (image left, content right) — this is the Compact variant at larger sizes. Responsive behavior handles it — no separate variant needed.
 
----
+______________________________________________________________________
 
 ## Step 4: Specify States
 
@@ -96,7 +99,7 @@ Three variants. Each maps clearly to a use case. No overlap.
 | **Empty** | N/A — cards are not rendered when empty. The **grid/list** shows an empty state | Empty state is the parent's responsibility, not the card's |
 | **Error** | N/A — if card data fails to load, show skeleton → then error message in grid | Same as empty — error handling is at the container level |
 
----
+______________________________________________________________________
 
 ## Step 5: Content Guidelines
 
@@ -108,7 +111,7 @@ Three variants. Each maps clearly to a use case. No overlap.
 | **Metadata** | 1 item | 3 items | Overflow hidden | Keep metadata scannable — icons help. No full sentences |
 | **Secondary action label** | — | — | Icon-only at mobile | Tooltip on icon buttons. `aria-label` required |
 
----
+______________________________________________________________________
 
 ## Step 6: Behavior Specification
 
@@ -124,14 +127,14 @@ Three variants. Each maps clearly to a use case. No overlap.
 |-----------|----------------|-----------------|---------------|
 | Desktop (>1024px) | 3-4 column grid, `space-6` gap | Single column list, `space-3` gap | 3 column grid, `space-6` gap |
 | Tablet (768-1024px) | 2 column grid, `space-4` gap | Single column, `space-2` gap | 2 column grid, `space-4` gap |
-| Mobile (<768px) | Single column, full width, `space-4` gap | Single column, `space-2` gap | Single column, full width, `space-4` gap |
+| Mobile (\<768px) | Single column, full width, `space-4` gap | Single column, `space-2` gap | Single column, full width, `space-4` gap |
 
 ### Animation
 
 - Hover elevation: `transition: box-shadow 200ms {motion-easing-standard}, transform 200ms {motion-easing-standard}`
 - `@media (prefers-reduced-motion: reduce)`: Remove transform, keep instant shadow change
 
----
+______________________________________________________________________
 
 ## Step 7: Accessibility Specification
 
@@ -147,7 +150,7 @@ Three variants. Each maps clearly to a use case. No overlap.
 | Reduced motion | Transform removed, shadow change instant | 2.3.3 | Toggle `prefers-reduced-motion` |
 | Screen reader flow | Reads: "[Title]. [Description]. [Metadata]. Link to [detail]." | 4.1.2 | VoiceOver/NVDA test |
 
----
+______________________________________________________________________
 
 ## Step 8: Token Mapping
 
@@ -175,7 +178,7 @@ Hover transition:      motion-duration-normal, motion-easing-standard
 Active transition:     motion-duration-fast, motion-easing-standard
 ```
 
----
+______________________________________________________________________
 
 ## Step 9: Code Example
 
@@ -215,7 +218,7 @@ Active transition:     motion-duration-fast, motion-easing-standard
 />
 ```
 
----
+______________________________________________________________________
 
 ## Step 10: Related Patterns
 
@@ -227,13 +230,14 @@ Active transition:     motion-duration-fast, motion-easing-standard
 | **Tile** | Use instead of Card for interactive selection (toggle, radio-like behavior) rather than navigation |
 | **Modal** | Cards navigate to detail pages. Modals show detail inline. Don't put a modal trigger inside a card |
 
----
+______________________________________________________________________
 
 ## Outcome
 
 The Card specification replaced 5 ad-hoc implementations with 3 well-defined variants. The spec took 3 hours to write (1 hour purpose analysis, 1 hour spec writing, 1 hour design + dev review). Implementation took 2 days. Migration of existing card instances across the product took 2 sprints.
 
 **Measured impact:**
+
 - CSS reduced by ~400 lines (removed 5 bespoke card stylesheets)
 - Accessibility violations in card components dropped from 8 to 0
 - New features using cards now take hours instead of days to implement

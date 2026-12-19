@@ -2,7 +2,7 @@
 
 Deep reference for organizing, naming, versioning, and maintaining design files and documentation.
 
----
+______________________________________________________________________
 
 ## File Organization
 
@@ -79,7 +79,7 @@ Every Figma file should have a cover page with:
 | **Links** | PRD, Sprint board, Research findings, Prototype |
 | **Changelog** | v2.1 — Added error states for payment flow (2026-03-15) |
 
----
+______________________________________________________________________
 
 ## Naming Conventions
 
@@ -102,6 +102,7 @@ Frames are the most important naming level — they appear in links, handoff too
 | `[Component] / [Variant] / [State]` | `Button / Primary / Hover` |
 
 **Rules:**
+
 - Use `/` as a separator (Figma auto-nests in the layers panel)
 - Use title case: `Payment Method` not `payment method` or `PAYMENT METHOD`
 - Use real names: `Checkout / Cart Summary` not `Frame 47` or `Screen 3`
@@ -134,6 +135,7 @@ Components should match the code component names exactly:
 | Input | TextInput | No — match the code name |
 
 **Variant naming** uses `property=value` pairs:
+
 ```
 Button
   size=small, variant=primary, state=default
@@ -142,7 +144,7 @@ Button
   ...
 ```
 
----
+______________________________________________________________________
 
 ## Version Control
 
@@ -184,7 +186,7 @@ Link: [Sprint review notes]
 | **Track changes** | Use the changelog on the cover page for human-readable history. Figma version history for granular changes |
 | **Resolve conflicts** | When two designers edit the same file, review changes together before continuing. Figma's multiplayer handles most cases, but conflicting design decisions need human resolution |
 
----
+______________________________________________________________________
 
 ## Documentation Types
 
@@ -252,7 +254,7 @@ When research findings inform design work, document the connection:
 - [Question that needs further research]
 ```
 
----
+______________________________________________________________________
 
 ## Documentation Maintenance
 

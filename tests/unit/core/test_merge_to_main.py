@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from mahavishnu.core import merge_review_dispatcher
+from mahavishnu.core.gate_format_drift import DriftFinding, DriftScanResult
 from mahavishnu.core.merge_to_main import (
     _CODE_QUALITY_AGENT,
     AGENT_POOL,
@@ -24,6 +25,7 @@ from mahavishnu.core.merge_to_main import (
     DISPATCH_FAILED_PREFIX,
     EXIT_CLEANUP_FAILURE,
     EXIT_CRACKERJACK_FAILURE,
+    EXIT_FORMATTER_DRIFT,
     EXIT_OK,
     EXIT_REBASE_CONFLICT,
     EXIT_REVIEW_FAILURE,
@@ -44,6 +46,7 @@ from mahavishnu.core.merge_to_main import (
     _ReviewAttempt,
     _run_consolidation_gate,
     _run_crackerjack_stage,
+    _run_formatter_drift_preflight,
     _write_sticky_failure_marker,
     aggregate_verdicts,
     parse_verdict,
@@ -1002,6 +1005,10 @@ def _stub_helpers_for_pipeline(
         lambda *args, **kwargs: (0, ""),
     )
     monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._run_formatter_drift_preflight",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
         "mahavishnu.core.merge_to_main.run_squash_merge",
         lambda *args, **kwargs: (0, ""),
     )
@@ -1590,6 +1597,95 @@ def test_run_pipeline_review_none_skips_stage_two(
     rc = run_pipeline(tmp_path, branch="feat-test", base="main", review_mode="none")
     assert rc == EXIT_OK
     assert review_called == [], "stage 2 must not run when review_mode='none'"
+
+
+def test_run_pipeline_stops_before_review_when_formatters_would_rewrite(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Formatter drift is caught before the review is spent."""
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=[])
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._run_formatter_drift_preflight",
+        lambda *args, **kwargs: "drift on a.py",
+    )
+    review_called: list[bool] = []
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._run_review_stage",
+        lambda *args, **kwargs: review_called.append(True) or (None, None, None),
+    )
+
+    outcome = run_pipeline_detailed(tmp_path, branch="feat-test", base="main")
+
+    assert outcome["exit_code"] == EXIT_FORMATTER_DRIFT
+    assert outcome["reason"] == "drift on a.py"
+    assert review_called == []
+
+
+def test_the_formatter_preflight_reports_drift_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = DriftScanResult(
+        findings=(
+            DriftFinding(path="a.py", hook="ruff-format", change_kind="formatting"),
+            DriftFinding(path="b.json", hook="format-json", change_kind="formatting"),
+        ),
+        problems=(),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.scan_gate_formatter_drift",
+        lambda _root: result,
+    )
+
+    reason = _run_formatter_drift_preflight(tmp_path)
+
+    assert reason is not None
+    assert "2 tracked file(s)" in reason
+    assert "a.py" in reason
+    assert "b.json" in reason
+    assert "format-json, ruff-format" in reason
+    err = capsys.readouterr().err
+    assert "a.py: ruff-format would rewrite it (formatting)" in err
+    assert not (tmp_path / "a.py").exists()
+
+
+def test_the_formatter_preflight_allows_a_clean_scan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.scan_gate_formatter_drift",
+        lambda _root: DriftScanResult(findings=(), problems=()),
+    )
+    assert _run_formatter_drift_preflight(tmp_path) is None
+
+
+def test_the_formatter_preflight_reports_problems_without_blocking(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.scan_gate_formatter_drift",
+        lambda _root: DriftScanResult(findings=(), problems=("no git",)),
+    )
+    assert _run_formatter_drift_preflight(tmp_path) is None
+    assert "formatter pre-flight problem: no git" in capsys.readouterr().err
+
+
+def test_the_formatter_preflight_does_not_mask_a_scan_exception(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def explode(_root: Path) -> DriftScanResult:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.scan_gate_formatter_drift", explode
+    )
+    assert _run_formatter_drift_preflight(tmp_path) is None
+    assert "could not run: boom" in capsys.readouterr().err
 
 
 def test_run_pipeline_crackerjack_failure_blocks_merge(

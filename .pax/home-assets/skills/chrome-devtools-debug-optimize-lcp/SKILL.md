@@ -17,12 +17,12 @@ LCP is a Core Web Vital that directly affects user experience and search ranking
 
 Every page's LCP breaks down into four sequential subparts with no gaps or overlaps. Understanding which subpart is the bottleneck is the key to effective optimization.
 
-| Subpart                       | Ideal % of LCP | What it measures                               |
+| Subpart | Ideal % of LCP | What it measures |
 | ----------------------------- | -------------- | ---------------------------------------------- |
-| **Time to First Byte (TTFB)** | ~40%           | Navigation start → first byte of HTML received |
-| **Resource load delay**       | <10%           | TTFB → browser starts loading the LCP resource |
-| **Resource load duration**    | ~40%           | Time to download the LCP resource              |
-| **Element render delay**      | <10%           | LCP resource downloaded → LCP element rendered |
+| **Time to First Byte (TTFB)** | ~40% | Navigation start → first byte of HTML received |
+| **Resource load delay** | \<10% | TTFB → browser starts loading the LCP resource |
+| **Resource load duration** | ~40% | Time to download the LCP resource |
+| **Element render delay** | \<10% | LCP resource downloaded → LCP element rendered |
 
 The "delay" subparts should be as close to zero as possible. If either delay subpart is large relative to the total LCP, that's the first place to optimize.
 
@@ -78,7 +78,7 @@ Use `evaluate_script` (with `pageId`) and the **"Audit Common Issues" snippet** 
 
 After identifying the bottleneck subpart, apply these prioritized fixes.
 
-### 1. Eliminate Resource Load Delay (target: <10%)
+### 1. Eliminate Resource Load Delay (target: \<10%)
 
 The most common bottleneck. The LCP resource should start loading immediately.
 
@@ -87,7 +87,7 @@ The most common bottleneck. The LCP resource should start loading immediately.
 - **Fix**: Add `<link rel="preload" fetchpriority="high">` if the image isn't discoverable in HTML.
 - **Fix**: Add `fetchpriority="high"` to the LCP `<img>` tag.
 
-### 2. Eliminate Element Render Delay (target: <10%)
+### 2. Eliminate Element Render Delay (target: \<10%)
 
 The element should render immediately after loading.
 

@@ -15,13 +15,14 @@ description: Use when designing test suites, choosing testing approaches, or imp
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| crackerjack | 8676 | summary | mcp__crackerjack__crackerjack_execute, mcp__crackerjack__crackerjack_analyze_errors, mcp__crackerjack__crackerjack_get_stage_status | 120s |
-| session-buddy | 8678 | full | mcp__session-buddy__session_buddy_search_conversations, mcp__session-buddy__session_buddy_store_reflection | 30s |
-| akosha | 8682 | summary | mcp__akosha__akosha_search_code_patterns, mcp__akosha__akosha_detect_anomalies | 60s |
+| crackerjack | 8676 | summary | mcp\_\_crackerjack\_\_crackerjack_execute, mcp\_\_crackerjack\_\_crackerjack_analyze_errors, mcp\_\_crackerjack\_\_crackerjack_get_stage_status | 120s |
+| session-buddy | 8678 | full | mcp\_\_session-buddy\_\_session_buddy_search_conversations, mcp\_\_session-buddy\_\_session_buddy_store_reflection | 30s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_search_code_patterns, mcp\_\_akosha\_\_akosha_detect_anomalies | 60s |
 
 ## When to Use
 
 **Use when:**
+
 - Designing a new test suite or testing architecture
 - Choosing between unit, integration, and E2E tests
 - Implementing property-based testing with Hypothesis
@@ -31,6 +32,7 @@ description: Use when designing test suites, choosing testing approaches, or imp
 - Setting up test coverage and metrics
 
 **Don't use when:**
+
 - Writing individual test cases (use test framework docs)
 - Debugging specific test failures (use systematic-debugging)
 - Simple code that doesn't warrant complex testing

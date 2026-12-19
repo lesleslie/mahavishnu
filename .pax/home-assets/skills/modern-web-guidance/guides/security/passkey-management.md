@@ -6,10 +6,10 @@ This guide details how to enable users to view, rename, and delete their registe
 
 Your backend database layer and endpoints MUST support common CRUD actions for registered credentials as well as updating user profile details. Decoupled from framework-specific libraries, the server exposes endpoints to:
 
-1.  **List all user credentials**: Fetch all `StoredPasskeyCredential` records matching the signed-in user's ID.
-2.  **Update credential names**: Accept a new custom nickname for a specific credential ID and persist the update on the server.
-3.  **Delete credentials**: Remove a specific credential ID from the database.
-4.  **Update user account details**: Accept updated `name` (username) and `displayName` values for the signed-in user's profile so the client can synchronize them with the passkey provider.
+1. **List all user credentials**: Fetch all `StoredPasskeyCredential` records matching the signed-in user's ID.
+2. **Update credential names**: Accept a new custom nickname for a specific credential ID and persist the update on the server.
+3. **Delete credentials**: Remove a specific credential ID from the database.
+4. **Update user account details**: Accept updated `name` (username) and `displayName` values for the signed-in user's profile so the client can synchronize them with the passkey provider.
 
 ```javascript
 // Node.js routing example for credential CRUD and user profile rename
@@ -51,33 +51,33 @@ router.put('/api/user', checkUserAuthenticated, async (req, res) => {
 
 Render a dedicated settings panel allowing users to easily audit and manage their registered authentication options and account profile details:
 
-1.  **Display saved list**: Fetch list from your endpoint and render individual credential rows. If the response is empty, render a helpful empty-state message (e.g., "No passkeys found").
-2.  **Map AAGUID Metadata**: For each passkey, lookup its `aaguid` property against your local registry to render its provider details. See [Determine the passkey provider from AAGUID](#aaguid) section for more details.
-3.  **Per-Item UI Requirements**: Every row inside the list container MUST render:
-    *   **Provider Icon**: AAGUID-derived image or data URI.
-    *   **Provider/Custom Name**: AAGUID-derived name or user-renamed string.
-    *   **Registration Date**: The database-persisted raw epoch timestamp `registeredAt` formatted to a human-readable date for client display.
-    *   **Last Used Date**: The database-persisted raw epoch timestamp `lastUsedAt` formatted to a human-readable date (if present) for client display.
-    *   **Rename Button**: Triggers a rename action to update the credential's custom nickname on the server (`PUT /api/credential/:id`). Note: Renaming an individual passkey's nickname is a server-side label change and does NOT invoke `signalCurrentUserDetails()`.
-    *   **Delete Button**: Triggers deletion of the credential (`DELETE /api/credential/:id`) and synchronizes the remaining credential IDs via `signalAllAcceptedCredentials()`.
-4.  **User Account Rename UI**:
-    *   Provide a control allowing the user to update their account username (`name`) or `displayName` (`PUT /api/user`), and immediately synchronize the updated user details with the password manager via `PublicKeyCredential.signalCurrentUserDetails()`.
-5.  **Conditional "Create Passkey" Button**:
-    *   Offer a prominent "Create passkey" registration trigger button on the management page. Before rendering this UI element, the page MUST feature-detect capabilities using `PublicKeyCredential.getClientCapabilities()` to verify platform authenticator is supported. If passkeys are unsupported, hide this button and gracefully encourage standard MFA enrollments instead.
-    *   Allow registering a security key by omitting `authenticatorSelection.authenticatorAttachment` on `navigator.credentials.create()` call.
+1. **Display saved list**: Fetch list from your endpoint and render individual credential rows. If the response is empty, render a helpful empty-state message (e.g., "No passkeys found").
+2. **Map AAGUID Metadata**: For each passkey, lookup its `aaguid` property against your local registry to render its provider details. See [Determine the passkey provider from AAGUID](#aaguid) section for more details.
+3. **Per-Item UI Requirements**: Every row inside the list container MUST render:
+   - **Provider Icon**: AAGUID-derived image or data URI.
+   - **Provider/Custom Name**: AAGUID-derived name or user-renamed string.
+   - **Registration Date**: The database-persisted raw epoch timestamp `registeredAt` formatted to a human-readable date for client display.
+   - **Last Used Date**: The database-persisted raw epoch timestamp `lastUsedAt` formatted to a human-readable date (if present) for client display.
+   - **Rename Button**: Triggers a rename action to update the credential's custom nickname on the server (`PUT /api/credential/:id`). Note: Renaming an individual passkey's nickname is a server-side label change and does NOT invoke `signalCurrentUserDetails()`.
+   - **Delete Button**: Triggers deletion of the credential (`DELETE /api/credential/:id`) and synchronizes the remaining credential IDs via `signalAllAcceptedCredentials()`.
+4. **User Account Rename UI**:
+   - Provide a control allowing the user to update their account username (`name`) or `displayName` (`PUT /api/user`), and immediately synchronize the updated user details with the password manager via `PublicKeyCredential.signalCurrentUserDetails()`.
+5. **Conditional "Create Passkey" Button**:
+   - Offer a prominent "Create passkey" registration trigger button on the management page. Before rendering this UI element, the page MUST feature-detect capabilities using `PublicKeyCredential.getClientCapabilities()` to verify platform authenticator is supported. If passkeys are unsupported, hide this button and gracefully encourage standard MFA enrollments instead.
+   - Allow registering a security key by omitting `authenticatorSelection.authenticatorAttachment` on `navigator.credentials.create()` call.
 
 ## Signal API Synchronization
 
 The Signal API lets the application communicate credential states to password managers, keeping the user's synced vaults and your backend database in lockstep.
 
-*   **Feature Detection & Parameter Encoding Rule**:
-    *   Always feature-detect Signal API methods before invoking them (`if (PublicKeyCredential.signalAllAcceptedCredentials)` and `if (PublicKeyCredential.signalCurrentUserDetails)`).
-    *   All `userId` and credential ID parameters passed to Signal API methods (`signalAllAcceptedCredentials`, `signalCurrentUserDetails`) MUST be **Base64URL-encoded strings**.
-*   **Initiating Page Load Sync**:
-    *   The application MUST invoke `signalAllAcceptedCredentials()` automatically when the management page loads (for example, inside a `DOMContentLoaded` event listener, module initialization, or framework component mount hook such as `useEffect`).
-*   **Management Updates Sync**:
-    *   The application MUST invoke `signalAllAcceptedCredentials()` immediately within your delete credential click handler post-fetch.
-    *   The application MUST invoke `signalCurrentUserDetails()` immediately within your user account rename (`name` or `displayName`) click handler post-fetch.
+- **Feature Detection & Parameter Encoding Rule**:
+  - Always feature-detect Signal API methods before invoking them (`if (PublicKeyCredential.signalAllAcceptedCredentials)` and `if (PublicKeyCredential.signalCurrentUserDetails)`).
+  - All `userId` and credential ID parameters passed to Signal API methods (`signalAllAcceptedCredentials`, `signalCurrentUserDetails`) MUST be **Base64URL-encoded strings**.
+- **Initiating Page Load Sync**:
+  - The application MUST invoke `signalAllAcceptedCredentials()` automatically when the management page loads (for example, inside a `DOMContentLoaded` event listener, module initialization, or framework component mount hook such as `useEffect`).
+- **Management Updates Sync**:
+  - The application MUST invoke `signalAllAcceptedCredentials()` immediately within your delete credential click handler post-fetch.
+  - The application MUST invoke `signalCurrentUserDetails()` immediately within your user account rename (`name` or `displayName`) click handler post-fetch.
 
 ```javascript
 // Client-side management synchronization ES module
@@ -90,7 +90,7 @@ async function syncAcceptedCredentials(currentCredentialsList) {
   if (!window.PublicKeyCredential || !PublicKeyCredential.signalAllAcceptedCredentials) return;
   try {
     const credentialIds = currentCredentialsList.map(c => c.id); // Array of Base64URL credential ID strings
-    
+
     await PublicKeyCredential.signalAllAcceptedCredentials({
       rpId, // RP ID must match the one defined on the server
       userId: base64UrlUserId, // User ID Base64URL-encoded string
@@ -104,7 +104,7 @@ async function syncAcceptedCredentials(currentCredentialsList) {
 async function loadManagementPanel() {
   const response = await listFetch();
   const list = await response.json();
-  
+
   renderUI(list);
   // Sync accepted credentials on initial load
   await syncAcceptedCredentials(list);
@@ -115,7 +115,7 @@ async function performDelete(credentialId) {
   if (response.ok) {
     const updatedResponse = await listFetch();
     const updatedList = await updatedResponse.json();
-    
+
     renderUI(updatedList);
     // Sync remaining accepted credentials after deletion
     await syncAcceptedCredentials(updatedList);
@@ -210,26 +210,25 @@ Baseline status for the api.PublicKeyCredential.getClientCapabilities_static cap
 Supported by: Chrome 133 (Feb 2025), Edge 133 (Feb 2025), Firefox 135 (Feb 2025), and Safari 17.4 (Mar 2024).
 
 Always install 'webauthn-polyfills' and import it in the context.
-Consider as long as  `PublicKeyCredential` is supported, `PublicKeyCredential.getClientCapabilities` is also supported. 
+Consider as long as `PublicKeyCredential` is supported, `PublicKeyCredential.getClientCapabilities` is also supported.
 
-```js 
+```js
 import 'webauthn-polyfills';
-``` 
+```
 
 ### Signal API Synchronization Fallback
 
 Browser support for Web authentication signal methods: Limited availability.
 Supported by: Chrome 132 (Jan 2025), Edge 132 (Jan 2025), and Safari 26 (Sep 2025).
 Unsupported in: Firefox.
-If the browser does not support `PublicKeyCredential.parseRequestOptionsFromJSON`, use the 'webauthn-polyfills': 
-  
-```html 
-<script type="module"> 
-  if (!PublicKeyCredential.parseRequestOptionsFromJSON) { 
-     await import('https://unpkg.com/webauthn-polyfills'); 
-   } 
- </script> 
- ``` 
+If the browser does not support `PublicKeyCredential.parseRequestOptionsFromJSON`, use the 'webauthn-polyfills':
+
+```html
+<script type="module">
+  if (!PublicKeyCredential.parseRequestOptionsFromJSON) {
+     await import('https://unpkg.com/webauthn-polyfills');
+   }
+ </script>
+```
 
 This will also add support for `PublicKeyCredential.prototype.toJSON`.
-

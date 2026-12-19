@@ -14,6 +14,7 @@ Follow Alla Kholmatova's design systems framework: every design decision is eith
 ### Canonical Design Tokens: Tailwind CSS
 
 All design decisions should map to **Tailwind CSS** as the shared design language. This means:
+
 - Colors from Tailwind's palette (gray, blue, emerald, amber, rose, violet, etc.)
 - Spacing from Tailwind's scale (1 = 0.25rem/4px, 2 = 0.5rem/8px, 4 = 1rem/16px, etc.)
 - Typography from Tailwind's type scale (text-xs through text-9xl)
@@ -37,12 +38,14 @@ When creating ANY visual output:
 ## Functional Patterns by Output Type
 
 ### For Presentations (PPTX)
+
 - Start with information hierarchy, not decoration
 - Apply grid systems from `references/grid-systems.md`
 - One idea per slide — if it needs two ideas, it needs two slides
 - Build complexity gradually across the slide sequence
 
 ### For Dashboards & Data Visualization
+
 - Begin with data relationships, not chart types
 - Apply Tufte's data-ink ratio from `references/data-visualization.md`
 - Structure: KPI bar → Primary chart → Supporting charts → Detail tables
@@ -50,11 +53,13 @@ When creating ANY visual output:
 - Default to Tailwind's gray scale for non-data elements; reserve color for data
 
 ### For Documents & Reports
+
 - Structure with clear typographic hierarchy
 - Apply document grids from `references/grid-systems.md`
 - Use Tailwind's type scale for consistent sizing
 
 ### For Web/HTML Artifacts
+
 - Design with responsive grid foundations (Tailwind's grid/flex utilities)
 - Use Tailwind utility classes directly
 - Apply animation restraint — `transition-all duration-200 ease-out` as default
@@ -62,7 +67,9 @@ When creating ANY visual output:
 ## Perceptual Patterns
 
 ### Typography Excellence
+
 Tailwind's type scale is the foundation. Layer these refinements:
+
 - Use `font-sans` (Inter/system) for UI, `font-serif` for editorial
 - Apply `tracking-tight` for display text (text-3xl and above)
 - Apply `leading-relaxed` for body text
@@ -71,7 +78,9 @@ Tailwind's type scale is the foundation. Layer these refinements:
 - Refer to `references/typography-scales.md` for scale selection
 
 ### Color Sophistication
+
 Tailwind's palette is the source of truth:
+
 - Build from `gray` neutrals (not pure black/white)
 - `text-gray-900` for primary text, `text-gray-500` for secondary, `text-gray-400` for tertiary
 - `bg-white` or `bg-gray-50` for backgrounds — never stark white with stark black
@@ -80,7 +89,9 @@ Tailwind's palette is the source of truth:
 - Refer to `references/color-systems.md` for full system
 
 ### Spatial Systems
+
 Tailwind's spacing scale provides the rhythm:
+
 - Base unit: `4` (1rem / 16px) for most UI
 - Component padding: `p-4` to `p-6` (16-24px)
 - Section spacing: `py-12` to `py-20` (48-80px)
@@ -89,6 +100,7 @@ Tailwind's spacing scale provides the rhythm:
 - Refer to `references/spacing-systems.md` for patterns
 
 ### Visual Refinement
+
 - Border radius: `rounded-lg` as default for cards, `rounded-md` for buttons
 - Borders: `border border-gray-100` for subtle card separation
 - Shadows: `shadow-sm` for cards; reserve `shadow-lg` for modals/overlays
@@ -113,6 +125,7 @@ Refer to `references/design-exemplars.md` for specific techniques to borrow.
 ### IBM Carbon Override
 
 When building for IBM products or when Carbon styling is requested, **Carbon tokens override Tailwind defaults**:
+
 - Font: IBM Plex Sans (not Inter), body at 14px
 - Primary: `#0f62fe` Blue 60 (not Tailwind blue-600)
 - Border radius: `0` everywhere (not `rounded-lg`) — Carbon's signature sharp corners
@@ -123,6 +136,7 @@ When building for IBM products or when Carbon styling is requested, **Carbon tok
 ### Shopify Polaris Override
 
 When building Shopify apps or when Polaris styling is requested, **Polaris tokens override Tailwind defaults**:
+
 - Font: Inter, body at 13px (not 16px)
 - Primary buttons: `#303030` dark (not blue!)
 - Interactive/links: `#005bd3`
@@ -133,6 +147,7 @@ When building Shopify apps or when Polaris styling is requested, **Polaris token
 ### Adobe Spectrum Override
 
 When building Adobe products or when Spectrum styling is requested, **Spectrum tokens override Tailwind defaults**:
+
 - Font: Adobe Clean / Source Sans Pro, body at 14px
 - Accent: `#0D80D8` (light) / `#2A9AF4` (dark)
 - Border radius: `4px` for controls, `8px` for cards
@@ -143,6 +158,7 @@ When building Adobe products or when Spectrum styling is requested, **Spectrum t
 ### Salesforce Lightning Override
 
 When building Salesforce apps or when Lightning/SLDS styling is requested, **SLDS tokens override Tailwind defaults**:
+
 - Font: Salesforce Sans, body at 13px
 - Brand: `#0176d3` (not Tailwind blue-600)
 - Border radius: `4px` (0.25rem) everywhere
@@ -153,24 +169,28 @@ When building Salesforce apps or when Lightning/SLDS styling is requested, **SLD
 ## Critical Design Moves (Quick Reference)
 
 ### Make it feel intentional
+
 - Replace `#000000` with `text-gray-900`
 - Replace `#ffffff` with `bg-gray-50` for backgrounds
 - Use `rounded-lg` consistently, not mixed radii
 - Apply one spacing scale throughout
 
 ### Make it feel premium
+
 - Generous whitespace — `p-8` or `p-12` on hero sections
 - Tight tracking on display text: `tracking-tight`
 - Colored shadows: `shadow-blue-500/10` instead of black
 - Subtle borders: `border-gray-100` instead of `border-gray-300`
 
 ### Make it feel clean
+
 - Remove borders and use whitespace to separate
 - Reduce to 2-3 type sizes maximum per view
 - Single accent color
 - `text-gray-500` for supporting text, not smaller type
 
 ### Make data feel clear
+
 - Title states the finding, not the chart type
 - Direct labels over legends
 - Gray out non-essential series
@@ -180,6 +200,7 @@ When building Salesforce apps or when Lightning/SLDS styling is requested, **SLD
 ## Resource Loading Priority
 
 For efficiency, load resources in this order:
+
 1. `references/elevation-protocol.md` — Always load first
 2. `references/data-visualization.md` — Load when any data/charts involved
 3. `references/technique-catalog.md` — Load for specific techniques
@@ -193,6 +214,7 @@ For efficiency, load resources in this order:
 ## Output Standards
 
 Every delivered visual should:
+
 - Use Tailwind's design tokens consistently (or their translated equivalents)
 - Show clear functional patterns (structure, hierarchy, interaction)
 - Express coherent perceptual patterns (color, type, spacing, motion)

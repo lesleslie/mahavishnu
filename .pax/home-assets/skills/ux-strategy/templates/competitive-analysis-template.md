@@ -4,7 +4,7 @@
 **Analyst(s):** [Names]
 **Scope:** [What job or product category is being analyzed]
 
----
+______________________________________________________________________
 
 ## 1. Competitor Inventory
 
@@ -30,7 +30,7 @@
 | 1 | [Name/Description] | [Product/Manual/Workaround] | [How customers use it for this job] |
 | 2 | [Name/Description] | [Category] | [Description] |
 
----
+______________________________________________________________________
 
 ## 2. Feature Comparison Matrix
 
@@ -57,7 +57,7 @@
 
 Color-code: Green = strong, Yellow = adequate, Red = weak, Gray = N/A
 
----
+______________________________________________________________________
 
 ## 3. Job Performance Comparison
 
@@ -76,11 +76,12 @@ Rate each competitor on how well they perform each stage of the main job (1-5 sc
 | Modify | | | | |
 | Conclude | | | | |
 
----
+______________________________________________________________________
 
 ## 4. Positioning Map
 
 ### Dimensions
+
 - **X-axis:** [Most differentiating attribute — e.g., "Ease of use"]
 - **Y-axis:** [Second most differentiating attribute — e.g., "Feature depth"]
 
@@ -102,13 +103,15 @@ Low  [Y]  │
 ```
 
 ### Empty Quadrants
+
 [Are there unoccupied positions? Why might they be empty — opportunity or dead zone?]
 
----
+______________________________________________________________________
 
 ## 5. Analysis
 
 ### Table Stakes
+
 [Features/attributes every competitor has. Customers expect these as baseline.]
 
 1. [Attribute]
@@ -116,12 +119,14 @@ Low  [Y]  │
 3. [Attribute]
 
 ### Differentiators
+
 [Features/attributes only 1-2 competitors have that receive positive reception.]
 
 1. [Competitor] — [Differentiator] — [Customer reception]
 2. [Competitor] — [Differentiator] — [Customer reception]
 
 ### Gaps
+
 [Customer needs no competitor addresses well. Sourced from reviews, interviews, support data.]
 
 1. [Gap] — Evidence: [Source]
@@ -129,11 +134,12 @@ Low  [Y]  │
 3. [Gap] — Evidence: [Source]
 
 ### Over-Served Areas
+
 [Attributes heavily invested in across the market but rated low-importance by customers.]
 
 1. [Attribute] — [Why it's over-served]
 
----
+______________________________________________________________________
 
 ## 6. Value Innovation Opportunity
 
@@ -146,11 +152,12 @@ Low  [Y]  │
 | **Raise** | [What to do better] | [Why this matters more than competitors realize] |
 | **Create** | [What to introduce] | [Why no one has done this and why customers need it] |
 
----
+______________________________________________________________________
 
 ## 7. Competitive Findings Brief
 
 ### Market Landscape Summary
+
 [2-3 sentences: what is the overall state of competition? Blue/red/purple ocean?]
 
 ### Key Findings
@@ -166,15 +173,17 @@ Low  [Y]  │
 | [Description] | [Who] | [What would indicate this is happening] | [When to re-evaluate] |
 
 ### Strategic Recommendation
+
 [Take a clear stand. What should we do based on this analysis? 2-3 sentences.]
 
----
+______________________________________________________________________
 
 ## 8. Appendix
 
 ### Individual Competitor Profiles
 
 #### [Competitor 1 Name]
+
 - **Overview:** [2-3 sentences]
 - **Target segment:** [Who they serve]
 - **Key experience:** [What makes them notable]
@@ -185,6 +194,7 @@ Low  [Y]  │
 [Repeat for each competitor]
 
 ### Sources
+
 - [Source 1]
 - [Source 2]
 - [Source 3]

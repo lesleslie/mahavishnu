@@ -2,7 +2,7 @@
 
 Deep reference for preparing, delivering, and following through on design handoff. The goal: engineers should never have to guess.
 
----
+______________________________________________________________________
 
 ## Handoff Preparation
 
@@ -29,6 +29,7 @@ Before scheduling a handoff session, every design must pass this checklist:
 Annotations explain what the static design can't show. Every handoff frame should include notes for:
 
 **Behavior annotations:**
+
 - What happens on click/tap (navigation, state change, API call)
 - Keyboard interaction (Tab, Enter, Escape, Arrow keys)
 - What triggers loading states and how long they persist
@@ -36,6 +37,7 @@ Annotations explain what the static design can't show. Every handoff frame shoul
 - Scroll behavior (sticky headers, infinite scroll, pagination)
 
 **Content annotations:**
+
 - Maximum character counts for text fields
 - Truncation rules (ellipsis, word break, fade)
 - Dynamic content sources (what comes from the API vs. what's static)
@@ -43,12 +45,13 @@ Annotations explain what the static design can't show. Every handoff frame shoul
 - Pluralization rules ("1 item" vs. "2 items")
 
 **Layout annotations:**
+
 - Container behavior (fixed width, fluid, max-width)
 - What happens when content exceeds the container
 - Responsive breakpoint behavior (reflow, stack, hide, change)
 - Spacing tokens used (not pixel values)
 
----
+______________________________________________________________________
 
 ## Handoff Documentation Formats
 
@@ -160,7 +163,7 @@ Figma: [Link to flow page]
 | Flow abandoned | flow_abandoned | flow_name, last_step, reason |
 ```
 
----
+______________________________________________________________________
 
 ## Handoff Tools and Workflows
 
@@ -196,7 +199,7 @@ For mature teams, Code Connect links Figma components directly to code:
 - Reduces spec ambiguity to near zero for existing components
 - New components still need full specs
 
----
+______________________________________________________________________
 
 ## Handoff Workflow by Team Size
 
@@ -230,7 +233,7 @@ For mature teams, Code Connect links Figma components directly to code:
 | **QA** | Design QA as a formal phase in the pipeline, with QA engineer support |
 | **Overhead** | Higher — more documentation, but shared language reduces ambiguity |
 
----
+______________________________________________________________________
 
 ## Handling Handoff Conflicts
 

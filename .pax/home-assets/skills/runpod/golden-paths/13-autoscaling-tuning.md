@@ -24,11 +24,11 @@ that sleeps 8 s/job (`<your-registry>/gp13-scale:v1`), deployed one endpoint
 and with 3 workers already warm reached **running = 3 (= max)**; **Queue Delay (4 s)** on
 the same burst stayed **conservative at 2 running**. Reconfigured live between runs with
 `runpodctl serverless update --scale-by`. Real `/health` snapshots below.
-**Lane(s):** docker (tiny handler) + runpodctl **v2.3+** (`serverless create/update
---scale-by requests|delay --scale-threshold N`, `--workers-min/-max`, `--idle-timeout`) +
+**Lane(s):** docker (tiny handler) + runpodctl **v2.3+** (`serverless create/update --scale-by requests|delay --scale-threshold N`, `--workers-min/-max`, `--idle-timeout`) +
 Runpod REST (`/run`, `/health`, `GET /v1/endpoints/<id>`)
 
 ## Prerequisites
+
 - Shared setup first: [../README.md](README.md#before-you-run-any-path-shared-prerequisites) and
   [getting-started.md](../../runpod-usage/reference/getting-started.md) (auth resolution, SSH,
   companion-CLI credentials).
@@ -37,6 +37,7 @@ Runpod REST (`/run`, `/health`, `GET /v1/endpoints/<id>`)
 - `runpodctl` installed + authenticated, **v2.3+** for the `--scale-by`/`--scale-threshold` flags.
 
 ## When to use this
+
 Whenever an endpoint is **too slow under load** (requests pile up before workers appear)
 or **too expensive** (workers stay warm doing nothing). Before adding workers, check
 whether **per-worker concurrency** ([18](18-concurrent-handler.md)) fixes
@@ -115,8 +116,10 @@ runpodctl does not make you write it. The two lanes differ, and the distinction 
 ## Walkthrough (verified commands)
 
 ### 1. A tiny handler that sleeps (so a burst actually queues)
+
 The whole point is to make jobs *last* long enough to watch the queue build and workers
 appear. `python:3.11-slim` + `runpod`, ~8 s/job:
+
 ```python
 # handler.py
 import runpod, time, os, socket
@@ -127,6 +130,7 @@ def handler(job):
     return {"worker": socket.gethostname(), "slept": s, "elapsed": round(time.time()-start, 3)}
 runpod.serverless.start({"handler": handler})
 ```
+
 ```dockerfile
 # Dockerfile
 FROM python:3.11-slim
@@ -135,7 +139,9 @@ RUN pip install --no-cache-dir runpod~=1.7.6
 COPY handler.py .
 CMD ["python", "-u", "/handler.py"]
 ```
+
 Build (amd64 always), test locally, push:
+
 ```bash
 docker build --platform=linux/amd64 -t <your-registry>/gp13-scale:v1 .
 echo '{ "input": { "sleep": 1 } }' > test_input.json
@@ -145,7 +151,9 @@ docker push <your-registry>/gp13-scale:v1
 ```
 
 ### 2. Deploy: scale-to-zero, max 3, Request Count value 1
+
 Two-step (template → endpoint), exactly like [05](05-model-to-endpoint-pipeline.md):
+
 ```bash
 runpodctl template create --name gp13-tpl --serverless \
   --image <your-registry>/gp13-scale:v1 --container-disk-in-gb 10        # → template id <template-id>
@@ -155,7 +163,9 @@ runpodctl serverless create --template-id <template-id> --name gp13-reqcount \
   --scale-by requests --scale-threshold 1 --idle-timeout 5 \
   --data-center-ids EU-RO-1                                            # → endpoint id <endpoint-id>
 ```
+
 ✅ The create response echoes the stored config — proving the flag→field mapping:
+
 ```json
 { "id": "<endpoint-id>", "scalerType": "REQUEST_COUNT", "scalerValue": 1,
   "idleTimeout": 5, "workersMax": 3, "flashboot": true }
@@ -168,6 +178,7 @@ runpodctl serverless create --template-id <template-id> --name gp13-reqcount \
 > `idleTimeout`, or scale on `requestCount` and drop it.
 
 ### 3. Fire a burst and WATCH `/health`
+
 ```bash
 EP=<endpoint-id>
 for i in $(seq 1 6); do
@@ -181,7 +192,9 @@ curl -s "https://api.runpod.ai/v2/$EP/health" -H "Authorization: Bearer $RUNPOD_
 ## Verify it works (the actual scale-up, observed)
 
 ### Request Count (value 1), from **cold** — 6 jobs, 8 s each
+
 The worker count climbs as the backlog persists (`init` → `running`, one then two):
+
 ```
 t+2s   inQueue=6 inProgress=0 | ready=0 running=0                 # cold: all queued, 0 workers
 t+8s   inQueue=5 inProgress=1 | ready=0 running=0                 # first job dispatched
@@ -190,49 +203,59 @@ t+18s  inQueue=4 inProgress=1 | ready=1 running=1  idle=1         # 2 workers
 t+32s  inQueue=3 inProgress=1 | running=2                         # scaled to 2 concurrently
 t+52s  inQueue=0 completed=6   | ready=1 running=1                # 6/6 done, draining back down
 ```
+
 ✅ **0 → 1 → 2 running**: Request Count provisioned workers as fast as it could get them.
 
 ### Request Count (value 1), reaching **max** — 9 jobs, 3 workers already warm
+
 With 3 workers warm (`ready=3`) the scaler put **all three to work**:
+
 ```
 t+2s   inQueue=7 inProgress=2 | ready=3 running=0 idle=3
 t+16s  inQueue=6 inProgress=3 | running=3                         # running = max (3)
 t+34s  inQueue=1 inProgress=3 | running=3                         # held at the ceiling, draining 3-at-a-time
 ```
+
 ✅ **running = 3 = `workersMax`** — the cap is what stops it, exactly as intended.
 
 ### Queue Delay (4 s) — same 6-job burst
+
 Reconfigured live, no redeploy:
+
 ```bash
 runpodctl serverless update $EP --scale-by delay --scale-threshold 4
 # → scalerType QUEUE_DELAY  scalerValue 4
 ```
+
 With ~2 workers warm, Queue Delay **stayed at 2 running** and let the queue drain instead
 of racing to add workers — the whole burst cleared 2-at-a-time:
+
 ```
 t+2s   inQueue=6 inProgress=0 | ready=2 running=0 idle=2
 t+8s   inQueue=4 inProgress=2 | running≈2                         # tolerates the queue, no aggressive add
 t+24s  inQueue=1 inProgress=1 | running=2
 t+34s  inQueue=0 completed=24 | draining                          # cleared with 2 workers
 ```
+
 ✅ **Contrast, proven:** same burst, same endpoint — Request Count reaches for workers per
 pending job; Queue Delay tolerates a few seconds of wait and holds steady. Request Count =
 lower latency, more workers spun; Queue Delay = higher utilization, fewer workers.
 
 A warm `/runsync` confirms jobs complete cleanly throughout:
+
 ```json
 { "delayTime": 1001, "executionTime": 2146, "status": "COMPLETED",
   "output": { "elapsed": 2, "slept": 2, "worker": "935cb63f5219" } }
 ```
 
 ## Gotchas
+
 - **runpodctl v2.3 flags changed.** Use `--scale-by requests|delay` + `--scale-threshold N`
   on both `serverless create` and `serverless update`. The old
   `--scaler-type REQUEST_COUNT` / `--scaler-value` flags were removed; passing the enum
   values won't work. (Stored fields are still `scalerType`/`scalerValue` in **v1** REST and
   GraphQL; v2 REST nests them per scaler — see the mapping table above.)
-- **Reconfigure without redeploying.** `runpodctl serverless update <id> --scale-by …
-  --scale-threshold … --workers-max … --idle-timeout …` changes scaling on a live endpoint;
+- **Reconfigure without redeploying.** `runpodctl serverless update <id> --scale-by … --scale-threshold … --workers-max … --idle-timeout …` changes scaling on a live endpoint;
   no new template/endpoint needed.
 - **Max workers is a ceiling, not a guarantee.** When the DC lacks free capacity, extra
   workers show up as **`throttled`** on `/health` (not `running`) and your effective peak
@@ -250,11 +273,13 @@ A warm `/runsync` confirms jobs complete cleanly throughout:
 - **`--compute-type CPU`** avoids GPU scarcity for CPU-only work (default is GPU).
 
 ## Cost & cleanup
+
 ```bash
 runpodctl serverless delete <endpoint-id>        # the endpoint
 runpodctl template   delete <template-id>            # the template
 runpodctl serverless list && runpodctl network-volume list && runpodctl pod list  # confirm clean
 ```
+
 ✅ On the live run the endpoint + template were deleted and the lists came back with no
 `gp13-*` resources. Scale-to-zero (`--workers-min 0`) means ~$0 idle, but delete anyway.
 The pushed image **`<your-registry>/gp13-scale:v1`** (a ~150 MB `python:3.11-slim` + `runpod`
@@ -262,6 +287,7 @@ sleep handler) was **left public** so this doc references a real, pullable tag; 
 nothing. No volume or pod is created by this path.
 
 ## Relation to other paths & skill gaps
+
 - **18 (concurrent handler)** is the *other half* of scaling: raise per-worker throughput
   (async concurrency modifier) **before** you add workers here. Concurrency changes *when
   you even need to scale out*; this path tunes *how* you scale out. Tune concurrency first,

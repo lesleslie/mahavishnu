@@ -2,7 +2,7 @@
 
 This reference covers three diagram types that go beyond a single product's customer journey: experience maps, mental model diagrams, and ecosystem models.
 
----
+______________________________________________________________________
 
 ## Experience Maps
 
@@ -61,7 +61,7 @@ The experience map reveals opportunities. To turn them into strategy:
 4. **Use Jobs to Be Done framing** — For each phase, articulate the job: "When I [situation], I want to [motivation], so I can [outcome]"
 5. **Prioritize** — Which opportunities align with your capabilities and business model?
 
----
+______________________________________________________________________
 
 ## Mental Model Diagrams
 
@@ -74,10 +74,12 @@ Mental model diagrams are hierarchical visualizations of how people think about 
 A mental model diagram has two halves:
 
 **Top half — The Mental Model:**
+
 - **Towers** — Vertical stacks of tasks, beliefs, and feelings extracted from interviews
 - **Mental spaces** — Groups of related towers that represent a theme in how users think
 
 **Bottom half — The Organization's Support:**
+
 - Features, content, and services that address each tower
 - Gaps where no support exists (these are opportunities)
 
@@ -108,7 +110,7 @@ The alignment between top and bottom halves is the diagnostic power of the diagr
 | Short tower, strong support | Over-invested — consider reallocating resources |
 | Gap between towers | Users don't connect these concepts — don't force them together |
 
----
+______________________________________________________________________
 
 ## Ecosystem Models
 
@@ -145,21 +147,24 @@ Ecosystem models visualize relationships between actors, systems, and content in
 ### Ecosystem Model Variations
 
 **Stakeholder map:**
+
 - Focus on people/organizations
 - Show power and influence
 - Map needs and expectations per stakeholder
 
 **Value network:**
+
 - Focus on value exchange
 - Show flows of money, information, and services
 - Identify where value is created and captured
 
 **Technology ecosystem:**
+
 - Focus on systems and platforms
 - Show integrations and data flows
 - Identify single points of failure
 
----
+______________________________________________________________________
 
 ## Service Ecology Mapping
 
@@ -199,7 +204,7 @@ The ecology map gives you the big picture. The blueprint gives you operational d
 3. **Blueprint** → Map how the organization delivers that specific journey
 4. **Cross-reference** → Do the blueprint's backstage dependencies match the ecology's relationships?
 
----
+______________________________________________________________________
 
 ## User Story Maps
 
@@ -222,6 +227,7 @@ A user story map has three layers:
 The backbone is the single most important element. It's the user's journey told as a sequence of activities — the "walking skeleton" of the experience.
 
 **Building the backbone:**
+
 1. Start with the user's goal — what are they trying to accomplish end-to-end?
 2. List the major activities in chronological order (left to right)
 3. Keep it to 5-12 activities — if you have more, you're too granular
@@ -229,6 +235,7 @@ The backbone is the single most important element. It's the user's journey told 
 5. Validate by reading it left to right — does it tell a coherent story?
 
 **Example backbone for a project management tool:**
+
 > Set up account → Create project → Define tasks → Assign work → Track progress → Review & report → Close project
 
 ### Building the Full Map
@@ -277,12 +284,13 @@ The power of story maps is in vertical slicing — cutting thin, end-to-end slic
 ### Collaborative Mapping
 
 Story maps work best as collaborative workshops:
+
 - **Who:** Product trio minimum (PM, designer, engineer). Include domain experts
 - **Materials:** Large wall, sticky notes, markers. Activities on one color, tasks on another, stories on a third
 - **Time:** 2-4 hours for initial map; 1 hour for refinement sessions
 - **Facilitation:** One person manages the backbone; everyone contributes stories. Read the map aloud as a story to validate
 
----
+______________________________________________________________________
 
 ## Choosing Between These Diagram Types
 
@@ -306,7 +314,7 @@ These diagrams complement each other. A typical progression:
 
 Each diagram answers different questions at different levels of zoom. Use the combination that serves your team's current needs.
 
----
+______________________________________________________________________
 
 ## Content Syntax Reference (All Diagram Types)
 

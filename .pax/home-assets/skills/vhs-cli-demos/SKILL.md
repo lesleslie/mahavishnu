@@ -50,8 +50,7 @@ these right and the rest is polish:
    Leave `Set Width`/`Set Height` alone and let VHS use its roomy defaults: a
    too-small capture renders fine on its own but turns soft and blurry the
    moment it's scaled up to fill a README or docs column. (See Determinism.)
-3. **Use the right output.** `Screenshot file.png` for a single still; `Output
-   file.gif`/`.mp4` for motion. `Output file.png` is a trap — it records a frame
+3. **Use the right output.** `Screenshot file.png` for a single still; `Output file.gif`/`.mp4` for motion. `Output file.png` is a trap — it records a frame
    *sequence*, not an image.
 
 Everything below explains the *why* and the edge cases. When in doubt, those
@@ -97,10 +96,8 @@ install those explicitly (`brew install ttyd ffmpeg`).
 
 ## The core workflow
 
-1. **Pick the output**: a still PNG (`Screenshot`) or a motion GIF (`Output
-   foo.gif`). Stills are for docs/feature shots; GIFs for workflows in motion.
-2. **Write the tape** — the scene. Start from `scripts/new_tape.sh demo
-   [--gif|--still]`, which scaffolds a tape with the determinism defaults below
+1. **Pick the output**: a still PNG (`Screenshot`) or a motion GIF (`Output foo.gif`). Stills are for docs/feature shots; GIFs for workflows in motion.
+2. **Write the tape** — the scene. Start from `scripts/new_tape.sh demo [--gif|--still]`, which scaffolds a tape with the determinism defaults below
    already filled in (rather than bare `vhs new`, which has none of them), or
    the annotated examples in the tape reference.
 3. **Make it deterministic** — pin time, lock the theme, pick a readable font
@@ -212,8 +209,7 @@ page or a README. Three levers, in order of impact:
    quantization): it rewrites only the pixels that change between frames.
    Typically a **20-30× reduction with zero visible difference** — e.g. a real
    demo went 15 MB → 0.4 MB. Use the bundled `scripts/optimize_gif.sh` (best-
-   effort: skips with a hint if gifsicle is absent), or wire `gifsicle -O3
-   --batch <file>` into your capture pipeline so regenerations stay small without
+   effort: skips with a hint if gifsicle is absent), or wire `gifsicle -O3 --batch <file>` into your capture pipeline so regenerations stay small without
    anyone remembering a manual step. **Do this in the pipeline, not by hand** —
    any "regenerate all captures" command will otherwise re-bloat everything.
 2. **Trim the story.** Less duration and fewer full-screen redraws mean

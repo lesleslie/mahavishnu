@@ -156,7 +156,7 @@ FROM your_table_name GROUP BY column_name;
 
 **order_by:** Usually `timestamp DESC`. The (segment_by, order_by) combination should form a natural time-series progression.
 
-- If column has <100 rows/chunk (too low for segment_by), prepend to order_by: `order_by='low_density_col, timestamp DESC'`
+- If column has \<100 rows/chunk (too low for segment_by), prepend to order_by: `order_by='low_density_col, timestamp DESC'`
 
 **sparse indexes:** add minmax on the columns that are used in the WHERE clauses but are not in the segment_by or order_by. Use minmax for columns used in range queries.
 
@@ -393,7 +393,7 @@ FROM _timescaledb_internal._hyper_X_Y_chunk  -- Use actual chunk name
 GROUP BY 1 ORDER BY 2 DESC;
 ```
 
-**Look for:** <20 rows per segment: Poor segment_by choice (should be >100) => Low compression potential.
+**Look for:** \<20 rows per segment: Poor segment_by choice (should be >100) => Low compression potential.
 
 #### Poor insert performance
 
@@ -457,7 +457,7 @@ WHERE hypertable_name = 'your_table_name';
 **❌ Investigate if:**
 
 - Query performance >20% worse
-- Compression <80%
+- Compression \<80%
 - No chunk exclusion
 - Insert performance degraded
 - Increased error rates

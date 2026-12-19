@@ -6,48 +6,48 @@ A shrinking header on scroll is a common UI pattern where a fixed header element
 
 Here’s how to create a shrinking header on scroll:
 
-1.  **Create a fixed header:** Start with a header element that is fixed to the top of the page and has a predefined height.
+1. **Create a fixed header:** Start with a header element that is fixed to the top of the page and has a predefined height.
 
-    ```html
-    <header>HEADER</header>
-    ```
+   ```html
+   <header>HEADER</header>
+   ```
 
-    ```css
-    header {
-      position: fixed;
-      height: 200px;
-      top: 0;
-      left: 0;
-      right: 0;
-    }
-    ```
+   ```css
+   header {
+     position: fixed;
+     height: 200px;
+     top: 0;
+     left: 0;
+     right: 0;
+   }
+   ```
 
-2.  **Define the shrink animation:** Create a CSS animation that changes the height of the header.
+2. **Define the shrink animation:** Create a CSS animation that changes the height of the header.
 
-    ```css
-    @keyframes shrink {
-      to {
-        height: 50px;
-      }
-    }
-    ```
+   ```css
+   @keyframes shrink {
+     to {
+       height: 50px;
+     }
+   }
+   ```
 
-3.  **Apply the animation and scroll timeline:** Attach the animation to the header and use the `scroll()` function to link it to the document’s scroll position.
+3. **Apply the animation and scroll timeline:** Attach the animation to the header and use the `scroll()` function to link it to the document’s scroll position.
 
-    ```css
-    header {
-      animation: shrink auto linear both;
-      animation-timeline: scroll(block root);
-    }
-    ```
+   ```css
+   header {
+     animation: shrink auto linear both;
+     animation-timeline: scroll(block root);
+   }
+   ```
 
-4.  **Set the `animation-range`:** Use the `animation-range` property to specify the scroll distance over which the animation should occur. For example, to shrink the header over the first 150 pixels of scrolling, you would use `animation-range: 0px 150px;`.
+4. **Set the `animation-range`:** Use the `animation-range` property to specify the scroll distance over which the animation should occur. For example, to shrink the header over the first 150 pixels of scrolling, you would use `animation-range: 0px 150px;`.
 
-    ```css
-    header {
-      animation-range: 0px 150px;
-    }
-    ```
+   ```css
+   header {
+     animation-range: 0px 150px;
+   }
+   ```
 
 **Tip:** To prevent the content following the header from being obscured by it, add a `padding-top` to the `body` (or the main content container) that is equal to the initial height of the header.
 

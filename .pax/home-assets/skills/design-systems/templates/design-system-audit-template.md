@@ -4,7 +4,7 @@
 **Auditor(s):** [Names and roles]
 **Scope:** [Which product/pages/screens are included]
 
----
+______________________________________________________________________
 
 ## 1. Current State Assessment
 
@@ -28,7 +28,7 @@
 | Dedicated design system team? | [Yes/No — size if yes] |
 | Current tools | [Figma/Storybook/etc.] |
 
----
+______________________________________________________________________
 
 ## 2. Interface Inventory
 
@@ -84,7 +84,7 @@ For each component category, count unique implementations:
 | Error states | [#] | | |
 | Tooltips | [#] | | |
 
----
+______________________________________________________________________
 
 ## 3. Consistency Score
 
@@ -101,13 +101,14 @@ Rate each area on a 1-5 scale:
 | **Overall** | **[Average]** | |
 
 **Scale:**
+
 - 1: Chaotic — no discernible pattern
 - 2: Emerging — some patterns, many exceptions
 - 3: Partial — patterns exist but aren't universally applied
 - 4: Consistent — clear system with minor deviations
 - 5: Systematic — fully governed, deviations are intentional and documented
 
----
+______________________________________________________________________
 
 ## 4. Accessibility Snapshot
 
@@ -122,7 +123,7 @@ Rate each area on a 1-5 scale:
 | Alt text on images | | |
 | Color not sole indicator | | |
 
----
+______________________________________________________________________
 
 ## 5. Findings Summary
 
@@ -148,29 +149,32 @@ Rate each area on a 1-5 scale:
 2. [Action item]
 3. [Action item]
 
----
+______________________________________________________________________
 
 ## 6. Recommended Roadmap
 
 ### Phase 1: Foundation (Weeks 1-4)
+
 - [ ] Define design tokens (colors, typography, spacing)
 - [ ] Document top 10 most-used components
 - [ ] Establish naming conventions
 - [ ] Set up pattern library tooling
 
 ### Phase 2: Core System (Weeks 5-12)
+
 - [ ] Build and publish core component library
 - [ ] Migrate first product area to use system components
 - [ ] Establish governance and contribution process
 - [ ] Create onboarding guide for consumers
 
 ### Phase 3: Scale (Weeks 13+)
+
 - [ ] Expand component coverage to 80%+
 - [ ] Add theming support (dark mode, brand variants)
 - [ ] Measure and publish adoption metrics
 - [ ] Establish quarterly audit cadence
 
----
+______________________________________________________________________
 
 ## 7. Appendix
 

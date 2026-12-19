@@ -2,21 +2,23 @@
 
 Design tokens are the single source of truth for design decisions — named, platform-agnostic values that replace hardcoded colors, sizes, and styles throughout a product.
 
----
+______________________________________________________________________
 
 ## Why Tokens Matter
 
 Without tokens:
+
 - A developer picks `#2563EB` from a mock-up. Another developer picks `#2564EA` from a different mock-up. Neither knows which is "right"
 - Changing the brand color requires finding and replacing hex codes across thousands of files
 - Dark mode, high contrast, and white-label variants each require a separate codebase
 
 With tokens:
+
 - Everyone references `color-action-primary`. The value is defined once
 - Changing the brand color means updating one token. Every product updates automatically
 - Themes swap token values. Components don't change
 
----
+______________________________________________________________________
 
 ## Three-Tier Token Architecture
 
@@ -105,7 +107,7 @@ Component-specific tokens referencing semantic tokens. These are optional — us
 }
 ```
 
----
+______________________________________________________________________
 
 ## Naming Convention
 
@@ -133,13 +135,14 @@ Not every segment is required. Use only what's needed:
 4. **Avoid abbreviations**: `background` not `bg`, `typography` not `typo` — clarity over brevity in token names (code aliases can abbreviate)
 5. **Match scales consistently**: If spacing uses t-shirt sizes (sm, md, lg), typography should too — don't mix t-shirt sizes with numbers
 
----
+______________________________________________________________________
 
 ## W3C Design Tokens Format
 
 The W3C Design Tokens Community Group is standardizing token format. Key aspects:
 
 ### File Structure
+
 ```json
 {
   "$name": "My Design System",
@@ -155,6 +158,7 @@ The W3C Design Tokens Community Group is standardizing token format. Key aspects
 ```
 
 ### Supported Types
+
 - `color` — CSS color values
 - `dimension` — Sizes with units (px, rem, em)
 - `fontFamily` — Font stack
@@ -169,6 +173,7 @@ The W3C Design Tokens Community Group is standardizing token format. Key aspects
 - `typography` — Composite type (family + size + weight + line-height + letter-spacing)
 
 ### Aliases
+
 ```json
 {
   "action-primary": {
@@ -180,7 +185,7 @@ The W3C Design Tokens Community Group is standardizing token format. Key aspects
 
 Curly braces `{}` denote references to other tokens — this is the standard alias syntax.
 
----
+______________________________________________________________________
 
 ## Theming with Tokens
 
@@ -215,7 +220,7 @@ Components reference `color-background-default`. They never know which theme is 
 - [ ] Focus indicators are visible against every background color in every theme
 - [ ] No information conveyed by color alone (WCAG 1.4.1)
 
----
+______________________________________________________________________
 
 ## Platform Delivery
 
@@ -243,7 +248,7 @@ tokens.json (source of truth)
 
 **Critical rule**: The token JSON file is the single source of truth. All platform outputs are generated artifacts. Never edit generated files directly.
 
----
+______________________________________________________________________
 
 ## Token Audit Checklist
 

@@ -21,6 +21,7 @@ First, follow all steps in `dark-mode` (via `npx -y modern-web-guidance@latest r
 ### Data model
 
 The data model for the dark mode toggle typically includes three states:
+
 1. System (no stored value): The UI follows the system color scheme. Ideally this should be the default.
 2. Light (stored as `"light"`): The UI uses the light theme regardless of the system color scheme.
 3. Dark (stored as `"dark"`): The UI uses the dark theme regardless of the system color scheme.
@@ -66,7 +67,7 @@ document.querySelector('meta[name="color-scheme"]').content = localStorage.getIt
 - In rare cases `localStorage` access can throw (e.g. site data blocked), but since this script does nothing else, the only side effect would be a console error. Wrap in `try .. catch` if this matters. Ensure the theme is still applied to the page, even if it cannot be persisted.
 - The override can change from another tab: handle `window`'s `storage` event to stay in sync.
 - **DO NOT** use `matchMedia()` to remove the stored value when the system preference changes to match it.
-Many users' OS switches schemes automatically based on time of day; removing the stored value whenever the two happen to coincide would make it impossible to pin a scheme at all.
+  Many users' OS switches schemes automatically based on time of day; removing the stored value whenever the two happen to coincide would make it impossible to pin a scheme at all.
 
 ### Branching for HTML and non-color values
 
@@ -134,5 +135,6 @@ When there is more space and users are already in the mindset of setting long-te
 In this case, the data model cleanly maps to the three UI options: system, light, and dark.
 
 To reduce cognitive load, the "system" option should also display what the current system setting is, for example via:
+
 - Icon, e.g. a sun icon at the bottom right of the system icon
 - Text, e.g. "System (Currently light)"

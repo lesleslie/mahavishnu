@@ -2,7 +2,7 @@
 
 The aesthetic and experiential properties that make a product feel like itself. Perceptual patterns express brand personality through color, typography, spacing, motion, and voice.
 
----
+______________________________________________________________________
 
 ## Color Systems
 
@@ -56,7 +56,7 @@ Each semantic color needs: base, light (backgrounds), dark (text), and border va
   - UI components and graphical objects: 3:1 minimum (AA)
   - Focus indicators: 3:1 against adjacent colors
 
----
+______________________________________________________________________
 
 ## Typography Scales
 
@@ -95,7 +95,7 @@ Choose a ratio and base size. Every size in the system is derived from `base × 
 5. **Weight range**: Use at minimum Regular (400), Medium (500), and Bold (700). Don't use more than 4 weights
 6. **Letter spacing**: Slightly increase (+0.01-0.02em) for all-caps text. Slightly decrease (-0.01em) for display sizes (>36px)
 
----
+______________________________________________________________________
 
 ## Spacing Systems
 
@@ -104,6 +104,7 @@ Choose a ratio and base size. Every size in the system is derived from `base × 
 Choose a base unit and build all spacing from multipliers of it:
 
 **Common base units:**
+
 - **4px**: Fine-grained control. Good for dense UIs (dashboards, data apps)
 - **8px**: Most common. Balances flexibility and simplicity
 - **Hybrid 4/8px**: 4px for internal component spacing, 8px for layout spacing
@@ -133,11 +134,12 @@ Choose a base unit and build all spacing from multipliers of it:
 | **Inline** | Horizontal (left/right) | Between side-by-side elements: icon → label, tag → tag |
 
 **Gestalt principles in spacing:**
+
 - **Proximity**: Related elements have less space between them than unrelated elements. A form label should be closer to its input (4-8px) than to the previous form field (16-24px)
 - **Consistency**: All cards in a grid use the same gap. All section dividers use the same margin
 - **Density intention**: More space = premium, editorial feel. Less space = efficient, data-dense feel
 
----
+______________________________________________________________________
 
 ## Motion Principles
 
@@ -187,7 +189,7 @@ motion-easing-enter:      cubic-bezier(0, 0, 0.2, 1)
 motion-easing-exit:       cubic-bezier(0.4, 0, 1, 1)
 ```
 
----
+______________________________________________________________________
 
 ## Voice and Tone
 
@@ -196,11 +198,13 @@ motion-easing-exit:       cubic-bezier(0.4, 0, 1, 1)
 Voice is the product's personality — it doesn't change. Define 3-4 voice attributes:
 
 **Template:**
+
 > We are **[attribute 1]** but not **[opposite extreme]**.
 > We are **[attribute 2]** but not **[opposite extreme]**.
 > We are **[attribute 3]** but not **[opposite extreme]**.
 
 **Example:**
+
 > We are **confident** but not arrogant.
 > We are **helpful** but not patronizing.
 > We are **clear** but not dumbed-down.
@@ -228,7 +232,7 @@ Tone adapts to the situation while voice stays the same:
 5. **No blame**: "We couldn't find that page" not "You entered an invalid URL"
 6. **Active voice**: "We saved your draft" not "Your draft has been saved"
 
----
+______________________________________________________________________
 
 ## Signature Moments
 
@@ -250,6 +254,7 @@ Signature moments are the distinctive, memorable interactions that express brand
 5. **Consistent**: The same moment should trigger the same expression every time — surprise is good, inconsistency isn't
 
 ### Examples from Real Products
+
 - Slack's loading messages (warm, human)
 - Mailchimp's high-five after sending a campaign (celebration)
 - Linear's smooth, precise transitions (craftsmanship)

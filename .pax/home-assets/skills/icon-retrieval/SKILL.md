@@ -12,6 +12,7 @@ This skill provides icon search and SVG string retrieval capabilities. It helps 
 ## Purpose
 
 This skill helps discover available icons by:
+
 - Searching the icon library by keywords
 - Retrieving SVG strings directly for use in your projects
 - Providing icon metadata including names and URLs
@@ -27,10 +28,12 @@ node ./scripts/search.js '<search_query>' [topK]
 ```
 
 **Parameters:**
+
 - `search_query` (required): The keyword or phrase to search for
 - `topK` (optional): Maximum number of results to return (default: 5)
 
 **Examples:**
+
 ```bash
 # Search for document icons (default 5 results)
 node ./scripts/search.js 'document'
@@ -45,6 +48,7 @@ node ./scripts/search.js 'tech' 20
 ### Understanding Results
 
 The script returns a JSON object containing:
+
 - `query`: The search query used
 - `topK`: Maximum number of results requested
 - `count`: Actual number of results returned (may be less than topK)
@@ -57,15 +61,17 @@ The script returns a JSON object containing:
 1. **Identify the Icon Need**: Determine what concept you want to represent with an icon (e.g., "security", "speed", "data")
 
 2. **Search for Icons**: Run the search script with relevant keywords
+
    ```bash
    # Default search (returns up to 5 results)
    node ./scripts/search.js 'security'
-   
+
    # Or specify a custom topK value
    node ./scripts/search.js 'security' 10
    ```
 
 3. **Review Results**: The script returns the requested number of matching icons with:
+
    - Icon source URLs
    - SVG content for preview or direct use
 

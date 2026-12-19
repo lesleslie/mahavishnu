@@ -230,6 +230,7 @@ Reranking is optional—hybrid RRF alone significantly improves over single-meth
 For large datasets (10M+ vectors) or workloads with selective metadata filters, consider [pgvectorscale](https://github.com/timescale/pgvectorscale)'s StreamingDiskANN index instead of HNSW for the semantic search component.
 
 **When to use StreamingDiskANN:**
+
 - Large datasets where HNSW doesn't fit in memory
 - Queries that filter by labels (e.g., tenant_id, category, tags)
 - When you need high-performance filtered vector search

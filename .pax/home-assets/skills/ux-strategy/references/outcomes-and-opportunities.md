@@ -2,7 +2,7 @@
 
 How to set meaningful outcomes, map the opportunity space, and run continuous discovery. Grounded in Teresa Torres's Continuous Discovery Habits and Jeff Gothelf & Josh Seiden's Lean UX.
 
----
+______________________________________________________________________
 
 ## The Product Trio
 
@@ -16,7 +16,7 @@ The ideal discovery unit is the **product trio** (Torres): a product manager, a 
 
 The trio should make product decisions together, not in sequential handoffs. All three participate in interviews, ideation, and assumption testing.
 
----
+______________________________________________________________________
 
 ## Setting Outcomes
 
@@ -31,6 +31,7 @@ Outcomes should emerge from a two-way conversation between leadership and the pr
 ### Outcome Quality Checklist
 
 A good product outcome:
+
 - [ ] Is a **leading indicator** of a business outcome (not lagging)
 - [ ] Can be **directly influenced** by the product team's work
 - [ ] Is **measurable** with data the team can access
@@ -48,7 +49,7 @@ A good product outcome:
 
 Learning goals are not weaker than performance goals. They're the appropriate first step when a team lacks sufficient understanding to set meaningful targets.
 
----
+______________________________________________________________________
 
 ## The Opportunity Solution Tree (OST)
 
@@ -65,6 +66,7 @@ Customer needs, pain points, and desires discovered through weekly interviews. S
 - **Leaf nodes**: Specific enough to address directly
 
 Example:
+
 ```
 Outcome: Reduce time-to-first-value for enterprise users
 ├── When I first sign up
@@ -90,6 +92,7 @@ For each solution, identify assumptions across all five types (desirability, via
 ### Maintaining the Tree
 
 The OST is a **living artifact**, not a one-time deliverable:
+
 - Update after every customer interview
 - Add new opportunities as they emerge
 - Archive opportunities that turn out to be less important than expected
@@ -105,7 +108,7 @@ The OST is a **living artifact**, not a one-time deliverable:
 | **Flat tree** (everything at one level) | 15 opportunities with no hierarchy | Group by moments in time or themes |
 | **Tree not updated in 2+ weeks** | Same tree from last month | Schedule weekly tree maintenance after synthesis |
 
----
+______________________________________________________________________
 
 ## Continuous Interviewing
 
@@ -120,6 +123,7 @@ Traditional research is project-based — commission a study, wait weeks, get a 
 The core technique: ask customers to share **specific stories about past behavior**, not opinions, preferences, or hypothetical futures.
 
 Why stories work:
+
 - People confabulate reasons for their behavior (the "left brain interpreter" phenomenon). Asking "Why did you...?" triggers rationalization, not truth
 - Stories about specific instances reveal actual behavior, workarounds, and pain points
 - Stories provide context that abstract questions miss
@@ -169,13 +173,13 @@ Set up a continuous pipeline rather than scrambling before each session:
 | **Customer panel** | Regular draws from an opt-in pool | Broad coverage |
 | **Post-support survey** | "Would you chat with our product team?" | Users with recent pain points |
 
----
+______________________________________________________________________
 
 ## Ideation
 
 ### Generate Alone, Share Together
 
-Group brainstorming has well-documented problems (Torres): social loafing, group conformity, production blocking, downward norm setting. The fix:
+Group brainstorming has well-documented problems (Torres): social loading, group conformity, production blocking, downward norm setting. The fix:
 
 1. Each trio member generates ideas **individually** — aim for 15-20 each
 2. Share all ideas with the group
@@ -185,6 +189,7 @@ Group brainstorming has well-documented problems (Torres): social loafing, group
 ### Getting Unstuck
 
 When ideas dry up:
+
 - **Incubation** — Take a break. Let the subconscious work
 - **Analogous products** — How do other industries solve similar problems?
 - **Extreme users** — What would a power user need? A complete novice?
@@ -195,19 +200,20 @@ When ideas dry up:
 
 Exploring three solutions (not one, not ten) forces **compare and contrast**, which produces better evaluation than a "whether or not" decision about a single idea. Three is enough for diversity while remaining manageable for assumption testing.
 
----
+______________________________________________________________________
 
 ## Co-Evolution of Problem and Solution
 
 An important insight from Torres: the problem space and solution space **evolve together**. Learning about opportunities suggests solutions. Exploring solutions reveals new opportunities.
 
 This means:
+
 - Don't finish mapping all opportunities before ideating solutions
 - Don't finalize solutions before exploring more opportunities
 - The tree grows in all directions simultaneously
 - This is expected behavior, not a process failure
 
----
+______________________________________________________________________
 
 ## Showing Your Work
 

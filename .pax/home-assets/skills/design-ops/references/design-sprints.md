@@ -2,24 +2,27 @@
 
 Deep reference for planning and facilitating design sprints. Based on Jake Knapp's Sprint methodology from Google Ventures, adapted with practical variations for different team contexts.
 
----
+______________________________________________________________________
 
 ## Pre-Sprint Preparation
 
 ### Choosing the Right Challenge
 
 A good sprint challenge is:
+
 - **Big enough** to matter — solving it would meaningfully move the business or product
 - **Urgent enough** to justify 5 days of focused time from 5-7 people
 - **Uncertain enough** that the team doesn't already know the answer
 - **Testable** within one week — you can build a prototype and get user feedback
 
 **Bad sprint challenges:**
+
 - "Redesign the homepage" — too broad, no specific problem
 - "Fix the button color" — too small, doesn't need a sprint
 - "Build the Q3 roadmap" — not a design problem
 
 **Good sprint challenges:**
+
 - "New users drop off during onboarding — 68% don't complete setup. Why, and what can we do?"
 - "Enterprise customers say our reporting is unusable. Can we find an approach that works before committing engineering?"
 - "We're entering a new market segment. What should the first experience look like?"
@@ -53,7 +56,7 @@ Recruit before the sprint. Friday testing can't slip.
 
 Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The team watches together.
 
----
+______________________________________________________________________
 
 ## Day-by-Day Deep Dive
 
@@ -64,16 +67,19 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 **Morning (10am-1pm):**
 
 1. **Set a long-term goal** (20 min)
+
    - Ask: "Why are we doing this sprint? If everything goes perfectly, what's true in 2 years?"
    - Write the goal on the whiteboard. It stays there all week
    - Example: "Become the go-to tool for small team task management by making setup effortless"
 
 2. **List sprint questions** (20 min)
+
    - Ask: "What questions do we need to answer this week? What could cause this to fail?"
    - Phrase as "Can we...?" or "Will users...?"
    - Example: "Can we get a team set up in under 5 minutes?" "Will managers adopt a tool their team chose?"
 
 3. **Make a map** (60-90 min)
+
    - Draw the user journey from left to right on the whiteboard
    - Actors on the left, end goal on the right, key steps in between
    - Keep it simple — 5-15 steps. This is a map, not a flowchart
@@ -82,15 +88,18 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 **Afternoon (2pm-5pm):**
 
 4. **Ask the experts** (60-90 min)
+
    - Bring in 2-4 people who aren't in the sprint but have relevant knowledge: customer support lead, sales, data analyst, subject matter expert
    - Each expert talks for 10-15 minutes. Team asks questions
    - As experts talk, team adds "How Might We" notes on stickies (one idea per sticky)
 
 5. **Organize HMW notes** (20 min)
+
    - Stick all HMWs on the wall. Silent clustering — group similar themes
    - Dot vote: each person gets 2 dots, Decider gets 4
 
 6. **Pick a target** (15 min)
+
    - Decider chooses one area of the map to focus on for the rest of the week
    - The target should align with the highest-voted HMWs and sprint questions
    - Announce: "This week, we're solving [target]"
@@ -102,11 +111,13 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 **Morning (10am-1pm):**
 
 1. **Lightning demos** (60 min)
+
    - Each person presents 2-3 examples of existing products or solutions that inspire them (3 min each)
    - Can be competitors, analogous products, or solutions from unrelated industries
    - Capture the big idea from each demo on the whiteboard
 
 2. **Divide or swarm** (10 min)
+
    - If the target can be split into parts, assign different parts to different people
    - If not, everyone tackles the same problem from different angles
 
@@ -122,6 +133,7 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
    | **Solution sketch** | 60-90 min | One detailed, three-panel solution sketch. This is the real output. Must be self-explanatory — no verbal presentation |
 
 **Rules for sketching:**
+
 - **No group brainstorming.** Research consistently shows individuals generate more and better ideas when working alone
 - **Self-explanatory sketches.** Include titles, annotations, callouts. Someone should understand it without explanation
 - **Words matter.** Use real headlines and labels, not "lorem ipsum"
@@ -134,21 +146,26 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 **Morning (10am-1pm):**
 
 1. **Art museum** (15 min)
+
    - Tape all solution sketches on the wall. Team walks around silently, reading each one
 
 2. **Heat map** (15 min)
+
    - Each person gets dot stickers (many — 20+). Place dots on parts of sketches they find interesting
    - No discussion. Dots are a signal, not a vote
 
 3. **Speed critique** (45-60 min)
+
    - For each sketch: facilitator narrates what they see (3 min) → team calls out standout ideas (2 min) → creator clarifies misunderstandings (1 min)
    - Capture big ideas on stickies. Stick them above each sketch
 
 4. **Straw poll** (10 min)
+
    - Each person gets one supervote sticker. Place it on the solution (or part of a solution) they think should be prototyped
    - This is advisory — the Decider makes the final call
 
 5. **Decider decides** (10 min)
+
    - The Decider places their supervote(s). That's the direction
    - If two strong solutions conflict: consider a "rumble" — prototype both and test head-to-head
 
@@ -165,6 +182,7 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 **Goal:** Build a realistic facade that can fool a user for 60 minutes.
 
 **Principles:**
+
 - **Goldilocks quality** — Real enough to get honest reactions, fake enough to build in one day
 - **Facade, not product** — It looks real but nothing works behind the scenes
 - **Focus on the test flow** — Only build what the user will interact with during Friday's test
@@ -218,6 +236,7 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 4. **Debrief** (10 min) — Overall impressions, comparisons, final questions
 
 **Observation setup:**
+
 - Interviewer is alone with participant (in person or video call)
 - Rest of the team watches from a separate room via screen share
 - Each observer has a note grid: rows = interview sections, columns = participants
@@ -232,7 +251,7 @@ Schedule 5 participants at 60-minute intervals: 9am, 10am, 11am, 1pm, 2pm. The t
 | **2/5 users** had the same reaction | Weak signal | Note it, but don't pivot on this alone |
 | **1/5 users** had a unique reaction | Noise or outlier | Ignore unless it reveals a new insight |
 
----
+______________________________________________________________________
 
 ## Sprint Variations
 
@@ -269,7 +288,7 @@ When the product already exists, adapt the sprint:
 - **Prototype** can be a modified version of the real product, not a from-scratch build
 - **Friday testing** compares the new approach against the existing experience (A/B within the test session)
 
----
+______________________________________________________________________
 
 ## Post-Sprint Actions
 

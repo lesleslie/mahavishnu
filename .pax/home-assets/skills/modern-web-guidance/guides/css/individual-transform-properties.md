@@ -7,6 +7,7 @@ The individual CSS transform properties (`translate`, `rotate`, and `scale`) all
 ### Key Implementation Details
 
 Individual transform properties are always applied in a **fixed order**, regardless of their order in your CSS:
+
 1. `translate`
 2. `rotate`
 3. `scale`
@@ -44,7 +45,7 @@ The primary benefit is the ability to define overlapping animations or transitio
 .card {
   /* Define independent animations that don't overwrite each other */
   animation: float 3s infinite ease-in-out;
-  
+
   /* Transition only the scale property for hover states */
   transition: scale 0.3s ease;
 
@@ -68,7 +69,7 @@ The primary benefit is the ability to define overlapping animations or transitio
 Baseline status for Individual transform properties: Widely available. It's been Baseline since 2022-08-05.
 Supported by: Chrome 104 (Aug 2022), Edge 104 (Aug 2022), Firefox 72 (Jan 2020), Safari 14.1 (Apr 2021), and Safari iOS 14.5 (Apr 2021).
 
-For browsers that do not support individual transform properties, use the traditional `transform` property. Note that this requires re-declaring the entire transform stack if you want to modify one part in a different state.
+For browsers that do not support individual transform properties, use the traditional `transform` property. Note that this requires redeclaring the entire transform stack if you want to modify one part in a different state.
 
 ```css
 .element {

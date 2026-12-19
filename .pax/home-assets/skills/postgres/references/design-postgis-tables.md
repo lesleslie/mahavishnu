@@ -24,7 +24,7 @@ metadata:
 - **Always use PostGIS geometry/geography types** instead of PostgreSQL's built-in geometric types (`POINT`, `LINE`, `POLYGON`, `CIRCLE`). PostGIS types provide true spatial capabilities.
 - **Choose between GEOMETRY and GEOGRAPHY** based on your use case: GEOMETRY for projected/local data with Cartesian math; GEOGRAPHY for global data requiring accurate spherical calculations.
 - **Always specify SRID** (Spatial Reference Identifier) when creating geometry columns. Use `4326` (WGS84) for GPS/global data, appropriate local projections for regional data.
-- **Create spatial indexes** on all geometry/geography columns using GiST (default). Consider BRIN only for very large **GEOMETRY** tables where rows are naturally ordered on disk and you can tolerate coarser filtering.
+- **Create spatial indexes** on all geometry/geography columns using GiST (default). Consider BRING only for very large **GEOMETRY** tables where rows are naturally ordered on disk and you can tolerate coarser filtering.
 - **Use constraint-based type enforcement** with `GEOMETRY(type, SRID)` syntax to ensure data integrity.
 
 ## Geometry vs Geography
@@ -76,16 +76,16 @@ WHERE a.id < b.id;
 
 ### Comparison Table
 
-| Aspect            | GEOMETRY                              | GEOGRAPHY                 |
+| Aspect | GEOMETRY | GEOGRAPHY |
 | ----------------- | ------------------------------------- | ------------------------- |
-| Coordinate system | Any SRID (projected or geodetic)      | WGS84 (SRID 4326) only    |
-| Distance units    | CRS units (degrees, meters, feet)     | Meters (always)           |
-| Distance accuracy | Depends on projection                 | True spheroidal distance  |
-| Area accuracy     | Accurate in projected CRS             | Accurate on sphere        |
-| Function support  | Full (300+ functions)                 | Limited (~40 functions)   |
-| Performance       | Faster (Cartesian math)               | Slower (spherical math)   |
-| Index type        | GiST, BRIN, SP-GiST                   | GiST only                 |
-| Best for          | Regional/local data, complex analysis | Global data, GPS tracking |
+| Coordinate system | Any SRID (projected or geodetic) | WGS84 (SRID 4326) only |
+| Distance units | CRS units (degrees, meters, feet) | Meters (always) |
+| Distance accuracy | Depends on projection | True spheroidal distance |
+| Area accuracy | Accurate in projected CRS | Accurate on sphere |
+| Function support | Full (300+ functions) | Limited (~40 functions) |
+| Performance | Faster (Cartesian math) | Slower (spherical math) |
+| Index type | GiST, BRING, SP-GiST | GiST only |
+| Best for | Regional/local data, complex analysis | Global data, GPS tracking |
 
 ## Geometry Types
 
@@ -157,13 +157,13 @@ features GEOMETRY(GEOMETRYCOLLECTION, 4326)
 
 ### Common SRIDs
 
-| SRID        | Name              | Use Case                     | Units   |
+| SRID | Name | Use Case | Units |
 | ----------- | ----------------- | ---------------------------- | ------- |
-| 4326        | WGS84             | GPS, global data, web maps   | Degrees |
-| 3857        | Web Mercator      | Web map tiles (display only) | Meters  |
-| 26910-26919 | UTM Zones (US)    | Regional analysis            | Meters  |
-| 32601-32660 | UTM Zones (North) | Regional analysis            | Meters  |
-| 32701-32760 | UTM Zones (South) | Regional analysis            | Meters  |
+| 4326 | WGS84 | GPS, global data, web maps | Degrees |
+| 3857 | Web Mercator | Web map tiles (display only) | Meters |
+| 26910-26919 | UTM Zones (US) | Regional analysis | Meters |
+| 32601-32660 | UTM Zones (North) | Regional analysis | Meters |
+| 32701-32760 | UTM Zones (South) | Regional analysis | Meters |
 
 ### SRID Best Practices
 
@@ -213,15 +213,15 @@ VACUUM ANALYZE your_table_name;
 **Supports:** All spatial operators (`&&`, `@>`, `<@`, `~=`, `<->`)
 **Best for:** General-purpose spatial queries, mixed query patterns
 
-### BRIN Index
+### BRING Index
 
 Block Range Index for very large, naturally ordered datasets.
 
 ```sql
--- BRIN for very large, append-only GEOMETRY tables (geography uses GiST)
+-- BRING for very large, append-only GEOMETRY tables (geography uses GiST)
 CREATE INDEX idx_your_table_geom_brin
     ON your_table_name
-    USING BRIN (geom)
+    USING BRING (geom)
     WITH (pages_per_range = 128);
 ```
 
@@ -245,13 +245,13 @@ CREATE INDEX idx_sensors_location_spgist
 
 ### Index Selection Guide
 
-| Scenario                         | Index Type    | Reasoning                                  |
+| Scenario | Index Type | Reasoning |
 | -------------------------------- | ------------- | ------------------------------------------ |
-| General spatial queries          | GiST          | Most versatile, supports all operators     |
-| Very large, append-only          | BRIN          | Tiny footprint, good for time-ordered data |
-| Point-only, uniform distribution | SP-GiST       | Efficient for point lookups                |
-| Geography columns                | GiST          | Only supported option                      |
-| Composite spatial + attribute    | GiST + B-tree | Separate indexes or expression index       |
+| General spatial queries | GiST | Most versatile, supports all operators |
+| Very large, append-only | BRING | Tiny footprint, good for time-ordered data |
+| Point-only, uniform distribution | SP-GiST | Efficient for point lookups |
+| Geography columns | GiST | Only supported option |
+| Composite spatial + attribute | GiST + B-tree | Separate indexes or expression index |
 
 ## Table Design Examples
 
@@ -340,7 +340,7 @@ CREATE INDEX idx_gps_device_time ON gps_tracks (device_id, recorded_at DESC);
 -- Spatial index for location queries
 CREATE INDEX idx_gps_location ON gps_tracks USING GIST (location);
 
--- Note: GEOGRAPHY supports GiST; BRIN is for GEOMETRY (when appropriate).
+-- Note: GEOGRAPHY supports GiST; BRING is for GEOMETRY (when appropriate).
 
 -- Create linestring from track points
 SELECT

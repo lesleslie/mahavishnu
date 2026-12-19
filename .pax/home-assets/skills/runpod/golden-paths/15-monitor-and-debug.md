@@ -24,8 +24,7 @@ against the identical upstream service). The 2026-07-13 pass deployed a tiny CPU
 ready → throttled → ready** while a job moved **`IN_QUEUE` → `IN_PROGRESS` → `COMPLETED`**, the
 completed `/status` carrying `delayTime`/`executionTime`/`workerId`, the **v2 REST worker-log
 SSE stream** returning `system` and `container` frames, and config toggles applied via v1
-`PATCH` (HTTP 200 each). The 2026-08-06 pass re-ran the read path with `runpodctl serverless
-health`/`status`/`run` against a live GPU endpoint and captured the **failure** branch end to
+`PATCH` (HTTP 200 each). The 2026-08-06 pass re-ran the read path with `runpodctl serverless health`/`status`/`run` against a live GPU endpoint and captured the **failure** branch end to
 end: one job walked `IN_QUEUE` → `IN_PROGRESS` → **`FAILED`** with a server-side retry, and the
 worker `container` log named the real cause the `/status` `error` string hid.
 **Lane(s):** runpodctl (`serverless health` / `run` / `status` / `update`, v2.9.0+;
@@ -35,7 +34,9 @@ v2 REST worker logs (`GET /v2/serverless/{id}/workers/{workerId}/logs`, SSE) + R
 (Logs/Workers/Metrics tabs)
 
 ## When to use this
+
 Reach for this path whenever a deployed endpoint isn't behaving:
+
 - A request sits `IN_QUEUE` far longer than expected (→ check worker counts for `throttled`
   or zero-`ready`).
 - A job returns `FAILED` and you need the handler-side traceback (→ worker container logs).
@@ -66,6 +67,7 @@ subcommand, and the worker-log signal has to come from the v2 REST SSE path, the
 `stream-worker-logs` tool, or the Console **Workers** tab. Check `runpodctl version` first.
 
 ## Prerequisites
+
 - `RUNPOD_API_KEY` resolvable (the same key authorizes `api.runpod.ai/v2` and the REST v2
   API at `api.runpod.io/v2`). `runpodctl` also reads the key saved by `runpodctl doctor`.
 - A deployed endpoint id. Below uses a tiny CPU echo endpoint (build any handler; see
@@ -78,15 +80,19 @@ runpodctl serverless health <endpoint-id>            # v2.9.0+, pretty-prints; -
 # zero-dependency equivalent:
 curl -s https://api.runpod.ai/v2/<endpoint-id>/health -H "Authorization: Bearer $RUNPOD_API_KEY"
 ```
+
 The CLI passes the invoke API's response through verbatim, so the two agree field for field —
 ✅ verified live 2026-08-06, run back to back against the same endpoint:
+
 ```jsonc
 // runpodctl serverless health <id>   (and curl, minus the indentation)
 {"jobs":{"completed":27,"failed":0,"inProgress":0,"inQueue":0,"retried":0},
  "workers":{"idle":0,"initializing":0,"ready":0,"running":0,"throttled":1,"unhealthy":0}}
 ```
+
 ✅ Live — a second endpoint idle, then holding a queued job, then running it, then after it
 failed:
+
 ```jsonc
 // idle, scale-to-zero
 {"jobs":{"completed":31,"failed":0,"inProgress":0,"inQueue":0,"retried":0},
@@ -117,6 +123,7 @@ failed:
 `retried`. SDK equivalents exist (`endpoint.health()` in the Python/JS SDKs).
 
 ### Reading it: healthy vs. stuck
+
 - **Healthy & scaled:** `ready`/`idle` ≥ 1 and `inQueue` draining. A request will be picked up.
 - **Stuck `IN_QUEUE`:** `inQueue` > 0 but `running`/`ready` = 0. Look at *why* no worker is
   free — the two common causes below.
@@ -126,15 +133,18 @@ failed:
 - **`unhealthy` > 0:** the worker crashed on start or mid-job — go straight to the logs.
 
 ### `/health` counts and the worker list are two different views
+
 `/health` is the scheduler's rolled-up gauge; the v2 worker list (next section) enumerates the
 actual worker records. They can disagree, and neither is wrong — ✅ observed live 2026-08-06,
 the two calls made back to back against the same endpoint:
+
 ```jsonc
 // GET /v2/<id>/health
 "workers":{"idle":1,"initializing":0,"ready":1,"running":1,"throttled":0,"unhealthy":0}
 // GET v2-rest.runpod.io/v2/serverless/<id>/workers  →  summary
 {"idle":1,"initializing":2,"running":0,"throttled":2,"total":5,"unhealthy":0}
 ```
+
 Use `/health` for "can this endpoint take work right now"; use the worker list when you need a
 specific `workerId`, its data center, or its image. Note the worker-list `summary` has **no
 `ready` key** — `ready` exists only on `/health`.
@@ -150,11 +160,13 @@ runpodctl serverless status <endpoint-id> <job-id> --wait 5m
 # zero-dependency equivalent:
 curl -s https://api.runpod.ai/v2/<endpoint-id>/status/<job-id> -H "Authorization: Bearer $RUNPOD_API_KEY"
 ```
+
 Job states: `IN_QUEUE` → `IN_PROGRESS` (a.k.a. `RUNNING`) → `COMPLETED`, or `FAILED` /
 `CANCELLED` / `TIMED_OUT`.
 
 ✅ Live 2026-08-06 — one async job (deliberately empty `--input '{}'`) walking the whole path to
 a **real failure**, with `/health` in lockstep:
+
 ```
 17:42:13  IN_QUEUE                                     health workers={idle:1,initializing:1,ready:1}  jobs={inQueue:1}
 17:42:49  IN_QUEUE     worker z3jr9rv2k3tt2y → RUNNING
@@ -162,7 +174,9 @@ a **real failure**, with `/health` in lockstep:
 17:43:48  IN_PROGRESS  delayTime=101050  retries=1     # server-side retry; delayTime was recomputed    jobs={retried:1}
 17:44:30  FAILED       delayTime=101050  executionTime=42078  retries=1                                 jobs={failed:1,retried:1}
 ```
+
 The terminal payload, straight from `runpodctl serverless status`:
+
 ```jsonc
 {"delayTime":101050,          // ms the job waited before its (final) attempt started
  "error":"job timed out after 1 retries",
@@ -172,6 +186,7 @@ The terminal payload, straight from `runpodctl serverless status`:
  "status":"FAILED",
  "workerId":"z3jr9rv2k3tt2y"} // which worker served it — feed this to worker logs
 ```
+
 On a terminal non-`COMPLETED` status the CLI still prints that payload on **stdout**, adds
 `{"error":"job … finished with status FAILED","code":"job_failed"}` on **stderr**, and exits
 **1** (observed). A `COMPLETED` job's payload additionally carries `output` with whatever the
@@ -201,6 +216,7 @@ in the Console (**Logs** and **Workers** tabs). For programmatic/agent access th
 routes, in preference order: the CLI (v2.10.0+), the MCP tool, or the raw v2 REST stream.
 
 ### Route A — `runpodctl serverless logs` (v2.10.0+, prefer this)
+
 ```bash
 # every worker's recent logs, json lines — one {source,line,ts,workerId} per line
 runpodctl serverless logs <endpoint-id>
@@ -214,10 +230,10 @@ runpodctl serverless logs <endpoint-id> --since 1h --source system
 # live tail; picks up workers that scale up while it runs
 runpodctl serverless logs <endpoint-id> --follow
 ```
+
 Logs belong to a **worker**, not the endpoint, so without `--worker` this resolves the
 endpoint's workers and reads them all at once, tagging each line with its `workerId` — which is
-what you want when you don't yet know which worker misbehaved. Flags: `--source
-container|system|both` (default `both`), `--tail 0-5000` (default 100, `0` = live only),
+what you want when you don't yet know which worker misbehaved. Flags: `--source container|system|both` (default `both`), `--tail 0-5000` (default 100, `0` = live only),
 `--since 30m|2h|7d|<rfc3339>` (overrides `--tail`), `--worker`, `--follow`, and `--max-wait`
 (default `5s`, how long to wait for output before exiting when *not* following).
 
@@ -241,11 +257,13 @@ first thing to run on a pod that never becomes usable, and `--source system` is 
 image pull or a `create container` that never reaches `start` shows up.
 
 ### Route B — v2 REST logs (SSE, or a pre-v2.10.0 binary)
+
 ```bash
 # workerId comes from /status.workerId or the workers list below
 curl -sN -m 20 "https://v2-rest.runpod.io/v2/serverless/<endpoint-id>/workers/<worker-id>/logs?source=container&tail=100" \
   -H "Authorization: Bearer $RUNPOD_API_KEY" -H 'Accept: text/event-stream'
 ```
+
 It's a **Server-Sent Events** stream — each frame is an `id:` line carrying the timestamp plus a
 `data: {"source","line","ts"}` line; bound it with `curl -m <sec>`. Query params:
 `source=container|system` (omit for both), `tail=<N>` (historical lines to backfill, API default
@@ -254,6 +272,7 @@ when it is set).
 
 ✅ Live 2026-08-06 — `source=container` on the worker that served the failed job, showing the
 fitness checks and then the real cause, twice (the original attempt and the retry):
+
 ```
 id: 2026-08-06T17:43:01.179039264Z
 data: {"source":"container","line":"--- Starting Serverless Worker |  Version 1.11.0 ---","ts":"2026-08-06T17:43:01.179039264Z"}
@@ -263,6 +282,7 @@ data: {"source":"container","line":"{\"requestId\": null, \"message\": \"All fit
 data: {"source":"container","line":"{\"requestId\": null, \"message\": \"Failed to get job. | Error Type: Exception | Error Message: Job has missing field(s): id or input.\", \"level\": \"ERROR\"}", "ts":"…T17:43:02.47Z"}
 data: {"source":"container","line":"{\"requestId\": null, \"message\": \"Failed to get job. | Error Type: Exception | Error Message: Job has missing field(s): id or input.\", \"level\": \"ERROR\"}", "ts":"…T17:43:42.14Z"}
 ```
+
 That is the whole point of this step: `/status` said *"job timed out after 1 retries"* on a
 worker whose seven fitness checks all passed. The container log says the worker was **healthy
 and rejected the payload**. When a handler does serve a request normally you get per-request
@@ -270,6 +290,7 @@ and rejected the payload**. When a handler does serve a request normally you get
 
 `source=system` carries the host/lifecycle view — ✅ live, the same worker's cold start and
 scale-down:
+
 ```
 data: {"source":"system","line":"create container justinrunpod/vo:v1","ts":"2026-08-06T17:42:52Z"}
 data: {"source":"system","line":"start container for justinrunpod/vo:v1: begin","ts":"2026-08-06T17:42:52Z"}
@@ -277,33 +298,38 @@ data: {"source":"system","line":"model ready","ts":"2026-08-06T17:44:37Z"}
 data: {"source":"system","line":"stop container a6a111ed…","ts":"2026-08-06T17:45:27Z"}
 data: {"source":"system","line":"remove container","ts":"2026-08-06T17:45:30Z"}
 ```
+
 Use `container` for your handler's stdout/stderr and the SDK's per-request lines; `system` to
 diagnose slow cold starts (image pull/extract progress shows up here frame by frame) and to
 confirm a worker actually went away.
 
 To find worker ids without a job in hand, list the endpoint's workers (also v2 REST):
+
 ```bash
 curl -s https://v2-rest.runpod.io/v2/serverless/<endpoint-id>/workers -H "Authorization: Bearer $RUNPOD_API_KEY"
 ```
+
 ✅ Live — returns `endpointVersion`, a `summary` (`idle`/`initializing`/`running`/`throttled`/
 `unhealthy`/`total`), and one object per worker with `id`, `status`
 (`RUNNING`/`IDLE`/`THROTTLED`/`INITIALIZING`/`UNHEALTHY`), `gpuTypeId`, `gpuCount`,
 `dataCenterId`, `image`, `startedAt`, `isStale`, `version`:
+
 ```json
 {"dataCenterId":"US-NC-1","gpuCount":1,"gpuTypeId":"NVIDIA GeForce RTX 4090",
  "id":"z3jr9rv2k3tt2y","image":"justinrunpod/vo:v1","isStale":false,
  "startedAt":"2026-08-05T21:42:31.705Z","status":"RUNNING","version":2}
 ```
+
 `runpodctl serverless get <id> --include-workers` also lists workers, but it goes through the
 v1 control plane and returns the raw worker records — far more fields, including the endpoint's
 `RUNPOD_AI_API_KEY`/`RUNPOD_ENDPOINT_SECRET` in `env`. Prefer the v2 list (or the MCP tool)
 when you just need ids and states, and don't paste `--include-workers` output into a ticket.
 
 ### Route C — Runpod MCP `stream-worker-logs`
+
 The hosted Runpod MCP (`https://mcp.runpod.io/`) wraps the exact same endpoint as a tool:
 `list-endpoint-workers` → pick a `workerId` → `stream-worker-logs` (params `source`, `tail`,
-`since`, `maxWaitMs`). It returns a bounded, already-parsed snapshot — `{"items":[{"source",
-"line","ts"}…],"count","truncated"}` — a convenient shape inside an agent (✅ used live
+`since`, `maxWaitMs`). It returns a bounded, already-parsed snapshot — `{"items":[{"source", "line","ts"}…],"count","truncated"}` — a convenient shape inside an agent (✅ used live
 2026-08-06). This is the same tool golden path
 [07](07-network-volume-handoff.md) used to distinguish a healthy worker from a bad payload.
 Since v2.10.0 it is a **convenience over Route A, not a capability the CLI lacks**; pick it when
@@ -321,6 +347,7 @@ MCP is already connected and you want parsed frames without shelling out.
 Endpoint config is edited with a `PATCH`; each applied change is a config-change event
 (the same events surface as endpoint alerts/notifications). `runpodctl serverless update` is
 the first-class wrapper; the raw call is `PATCH https://api.runpod.io/v2/serverless/<id>`:
+
 ```bash
 # scale ceiling — CLI
 runpodctl serverless update <endpoint-id> --workers-max 3
@@ -329,8 +356,10 @@ runpodctl serverless update <endpoint-id> --workers-max 3
 # confirm
 runpodctl serverless get <endpoint-id>
 ```
+
 The CLI has **no data-center flag**, so a region change is a raw `PATCH` against REST v2
 (`UpdateEndpointRequest`: `dataCenterIds`, and `workers.max` for the ceiling):
+
 ```bash
 # network region / data-center set
 curl -s -X PATCH https://api.runpod.io/v2/serverless/<endpoint-id> \
@@ -342,6 +371,7 @@ curl -s -X PATCH https://api.runpod.io/v2/serverless/<endpoint-id> \
   -d '{"workers":{"max":3}}'
 curl -s https://api.runpod.io/v2/serverless/<endpoint-id> -H "Authorization: Bearer $RUNPOD_API_KEY"
 ```
+
 Changing **max workers** (capacity) or the **network region / data-center** set are the two
 config changes worth watching — they directly move the `/health` worker counts and where jobs
 can schedule. Re-read `/health` right after a change to confirm workers redistribute.
@@ -357,10 +387,10 @@ can schedule. Re-read `/health` right after a change to confirm workers redistri
    `stream-worker-logs` or the v2 REST SSE path on an older binary) — read the fitness checks
    and the per-`requestId` lines. A `FAILED` job's real cause is here, and it is often *not*
    what `/status.error` says.
-4. **Config** — if capacity/region is the constraint, `runpodctl serverless update
-   --workers-max` (or `PATCH` `dataCenterIds`) and re-check health.
+4. **Config** — if capacity/region is the constraint, `runpodctl serverless update --workers-max` (or `PATCH` `dataCenterIds`) and re-check health.
 
 ## Gotchas
+
 - **`serverless logs` needs runpodctl ≥ v2.10.0** — it does not exist on v2.9.0, where the
   worker-log signal has to come from the v2 REST logs path, the Runpod MCP
   `stream-worker-logs`, or the Console Workers tab. `runpodctl version` first; the Homebrew tap
@@ -391,21 +421,25 @@ can schedule. Re-read `/health` right after a change to confirm workers redistri
   structured and modest.
 
 ## Cost & cleanup
+
 The endpoint is CPU scale-to-zero (`workersMin 0`) — ~$0 idle. All monitoring calls
 (`serverless health`/`status`/`get`, `/health`, `/status`, worker logs, `PATCH`/`GET`) are free;
 only the job itself bills, and the worker returns to idle on its own (✅ confirmed live: the
 worker's `stop container` / `remove container` system lines landed ~1 min after the job went
 terminal).
+
 ```bash
 runpodctl serverless delete <endpoint-id>
 runpodctl template delete <template-id>
 runpodctl serverless list && runpodctl pod list && runpodctl network-volume list   # confirm clean
 ```
+
 The pushed image `<your-registry>/gp15-echo:v1` (a ~150 MB `python:3.11-slim` + `runpod` echo
 handler that returns its input plus `RUNPOD_POD_ID`/`RUNPOD_DC_ID`) is left public so this doc
 cites a real, pullable tag; it costs nothing.
 
 ## Skill facts confirmed / folded back
+
 - **All four signals are first-class CLI commands as of v2.10.0** — `serverless health` and
   `serverless status` hit the invoke service (`api.runpod.ai/v2`) and pass its JSON through
   verbatim; `serverless update` `PATCH`es the v1 control plane; `serverless logs` (v2.10.0)

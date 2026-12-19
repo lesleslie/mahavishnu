@@ -23,7 +23,7 @@ manage infrastructure — deploy with **runpod-mcp** (if connected) or **runpodc
 
 ## Terms — "template" vs the Hub
 
-Two different products share the word "Hub", and conflating them derails discovery:
+Two different products share the word "Hub", and conflating them details discovery:
 
 | Term | What it is | Runs as | Discover with |
 | --- | --- | --- | --- |
@@ -78,8 +78,7 @@ cannot find, ask them for the template id rather than concluding it does not exi
 `source` slice you requested, not a flag on the record.
 
 Catalog entries carry **`allowedCudaVersions`**, which is the reliable way to pick between
-CUDA-line variants of the same template — pair it with `runpodctl pod create
---min-cuda-version` instead of inferring from the GPU name.
+CUDA-line variants of the same template — pair it with `runpodctl pod create --min-cuda-version` instead of inferring from the GPU name.
 
 ## The templates
 

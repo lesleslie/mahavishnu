@@ -2,7 +2,7 @@
 
 End-to-end handoff of a feature from design to engineering, including preparation, the handoff session, and post-handoff QA.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -14,7 +14,7 @@ End-to-end handoff of a feature from design to engineering, including preparatio
 
 **Why this feature:** The interaction audit (see interaction-design examples) identified that editing a task required opening a detail panel — 3 extra clicks for a quick change. Users edit tasks 12x/day on average. Reducing this to inline editing saves ~36 unnecessary clicks per day.
 
----
+______________________________________________________________________
 
 ## Step 1: Pre-Handoff Preparation
 
@@ -58,7 +58,7 @@ TaskPilot — Task List Inline Editing v1.0
     └── Full tab order and keyboard interaction diagram
 ```
 
----
+______________________________________________________________________
 
 ## Step 2: Behavior Documentation
 
@@ -69,6 +69,7 @@ Jamie writes behavior notes directly on the Figma frames AND in a summary docume
 **Trigger:** Double-click on task title text, or focus the title with Tab and press Enter.
 
 **Sequence:**
+
 1. Title text transforms into a TextInput field (200ms crossfade)
 2. Input is pre-filled with the current title, all text selected
 3. User edits the text
@@ -89,12 +90,14 @@ Jamie writes behavior notes directly on the Figma frames AND in a summary docume
 | Disabled | Static text, `text-tertiary`, no hover indicator | User doesn't have edit permission |
 
 **Edge cases:**
+
 - **Title > 200 characters:** TextInput shows character count after 180 characters. Hard limit at 200. "23 characters remaining"
 - **Empty title:** Prevent saving empty. Show inline validation: "Task title is required." Input border changes to `color-border-error`
 - **Title with only whitespace:** Trim whitespace. If empty after trim, treat as empty
 - **Concurrent edit:** Last write wins. If another user edited the title while this user was editing, show: "This title was just updated by [Name]. Your change will overwrite theirs." with Save/Cancel options
 
 **Tokens:**
+
 ```
 Background (editing): color-bg-input
 Border (editing): color-border-focus (2px)
@@ -109,6 +112,7 @@ Transition: duration-fast (150ms), easing-standard
 **Trigger:** Click on the due date text, or focus with Tab and press Enter/Space.
 
 **Sequence:**
+
 1. Date text is replaced by the DatePicker component (200ms, fade in from below)
 2. DatePicker opens with current date selected (or today if no date set)
 3. User selects a new date
@@ -116,6 +120,7 @@ Transition: duration-fast (150ms), easing-standard
 5. Cancel on: Escape or click outside the DatePicker
 
 **Edge cases:**
+
 - **Past dates:** Allowed (tasks may have missed deadlines). Past dates show in `color-feedback-error`
 - **No date set:** Shows "No due date" in `text-tertiary`. Click opens DatePicker with today highlighted
 - **Date picker overflow:** On mobile, if the DatePicker would overflow the screen, it opens as a bottom sheet instead of a dropdown
@@ -126,6 +131,7 @@ Transition: duration-fast (150ms), easing-standard
 **Trigger:** Click on the priority indicator, or focus with Tab and press Enter/Space.
 
 **Sequence:**
+
 1. Priority dropdown opens below the indicator (150ms, slide down)
 2. Current priority is highlighted
 3. Options: Urgent (red), High (orange), Medium (yellow), Low (gray) — each with color dot AND text label
@@ -139,6 +145,7 @@ Transition: duration-fast (150ms), easing-standard
 **Trigger:** Click on the assignee avatar, or focus with Tab and press Enter/Space.
 
 **Sequence:**
+
 1. Assignee popover opens (200ms, fade in) showing team members
 2. Current assignee is highlighted with a checkmark
 3. Search field at top for teams > 5 people (auto-focused)
@@ -148,12 +155,13 @@ Transition: duration-fast (150ms), easing-standard
 **Simplified from current design:** The current assignee flow requires 4 clicks (click → popover → search → select). The new design: click → popover with team visible → click to select. 2 clicks. Search is available but not required for small teams.
 
 **Edge cases:**
+
 - **Unassigned:** Shows a generic avatar placeholder with "+" icon. Click opens the same popover
 - **Team > 10 people:** Search field is visible by default. Type to filter
-- **Team <= 5 people:** No search field. All members visible at once
+- **Team \<= 5 people:** No search field. All members visible at once
 - **Removed team member:** If the assigned person left the team, show their avatar grayed out with a tooltip: "[Name] is no longer on this team. Reassign?"
 
----
+______________________________________________________________________
 
 ## Step 3: Keyboard Navigation Spec
 
@@ -175,7 +183,7 @@ Focus management:
 - After Tab from the last field in a row: focus moves to the next row's Checkbox
 ```
 
----
+______________________________________________________________________
 
 ## Step 4: Handoff Session
 
@@ -186,6 +194,7 @@ Focus management:
 ### Walkthrough (15 min)
 
 Jamie screen-shares Figma, walks through:
+
 1. The user flow diagram — entry points, happy path, error paths
 2. Each field's inline edit flow — title, due date, priority, assignee
 3. Each state — with annotations visible
@@ -193,6 +202,7 @@ Jamie screen-shares Figma, walks through:
 ### States and Edge Cases (10 min)
 
 Jamie specifically calls out:
+
 - The concurrent edit handling for titles (Sam asks: "How often does this actually happen?" Robin: "Rare for tasks, but we should handle it")
 - The date picker bottom sheet behavior on mobile (Sam: "We already have that pattern for the filter selector, so it's reusable")
 - The assignee simplified flow (Robin: "Backend is the same — just a PATCH to the task. No new endpoints needed")
@@ -200,6 +210,7 @@ Jamie specifically calls out:
 ### Tokens and Components (5 min)
 
 Jamie confirms:
+
 - All four inline editors use existing components: TextInput, DatePicker, PrioritySelector, AvatarSelector
 - No new components needed
 - Token list is in the Figma annotations
@@ -227,18 +238,19 @@ Jamie confirms:
 | Add 200-char validation to task title endpoint | Robin | Tue |
 | Create user stories in the sprint board (4 stories: title, date, priority, assignee) | Jamie + Maria (PM) | Mon afternoon |
 
----
+______________________________________________________________________
 
 ## Step 5: Implementation
 
 Sam and Robin build over the sprint. Jamie is available for questions.
 
 **Mid-sprint check-in (Wednesday):**
+
 - Sam shows the title inline edit working in Storybook
 - Jamie reviews: "The save animation is slightly too fast — it should be 300ms, looks like 150ms. And the TextInput width should match the original title width, not the full row width"
 - Sam adjusts. Jamie confirms in Storybook
 
----
+______________________________________________________________________
 
 ## Step 6: Design QA
 
@@ -253,7 +265,7 @@ Sam and Robin build over the sprint. Jamie is available for questions.
 | Check | Result | Issue? |
 |-------|--------|--------|
 | Double-click activates edit | Pass | — |
-| Text is pre-selected on edit | Pass | — |
+| Text is preselected on edit | Pass | — |
 | Enter saves | Pass | — |
 | Escape cancels | Pass | — |
 | Tab saves and moves to priority | Pass | — |
@@ -340,7 +352,7 @@ Sam and Robin build over the sprint. Jamie is available for questions.
 | Assignee | 1 | 1 Minor | Can ship, fix next sprint |
 | **Total** | **5** | **3 Major, 2 Minor** | **3 must-fix, 2 can-defer** |
 
----
+______________________________________________________________________
 
 ## Step 7: Fix and Re-QA
 
@@ -356,7 +368,7 @@ The 2 minor issues (focus ring clipping, assignee keyboard nav) are added to the
 
 **Feature ships in Sprint 14 release.**
 
----
+______________________________________________________________________
 
 ## Key Takeaways
 

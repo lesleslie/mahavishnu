@@ -19,25 +19,25 @@ Cookies marked `HttpOnly` cannot be accessed or modified by client-side JavaScri
 
 Choose the right session environment to avoid state contamination (e.g., residual analytics or auth tokens):
 
-| Strategy                            | When to Use                                                                   | Setup / Teardown                                                                                              |
+| Strategy | When to Use | Setup / Teardown |
 | :---------------------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| **Live Tab (Active Page)**          | Diagnosing an active user session, live 401/403 error, or current state.      | Operates on the user's existing page; get its `pageId` from `list_pages`.                                     |
+| **Live Tab (Active Page)** | Diagnosing an active user session, live 401/403 error, or current state. | Operates on the user's existing page; get its `pageId` from `list_pages`. |
 | **Clean-Slate (`isolatedContext`)** | Testing cookie consent banners, first-time visits, or zero-cookie guarantees. | Call `new_page` with a unique `isolatedContext` (e.g. `"consent-audit-1"`). When finished, call `close_page`. |
 
 ### Client-Side Capabilities & Limitations
 
-| Action                                                           | Client JavaScript (`cookieStore` / `document.cookie`) | DevTools Network & Context Tools                        |
+| Action | Client JavaScript (`cookieStore` / `document.cookie`) | DevTools Network & Context Tools |
 | :--------------------------------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------ |
-| **Read Non-HttpOnly**                                            | ✅ `async () => await cookieStore.getAll()`           | ✅ `get_network_request` (Request `Cookie`)             |
-| **Read HttpOnly**                                                | ❌ Blocked by browser security                        | ✅ `get_network_request` (Request `Cookie`)             |
-| **Inspect Attributes** (`Domain`, `Path`, `SameSite`, `Expires`) | ✅ `async () => await cookieStore.getAll()`           | ✅ `get_network_request` (Response `Set-Cookie`)        |
-| **Modify / Delete Non-HttpOnly**                                 | ✅ `async () => await cookieStore.set(...)`           | N/A                                                     |
-| **Modify / Delete HttpOnly**                                     | ❌ **Silent failure** in JavaScript                   | ✅ Use `new_page(isolatedContext: ...)` for clean state |
+| **Read Non-HttpOnly** | ✅ `async () => await cookieStore.getAll()` | ✅ `get_network_request` (Request `Cookie`) |
+| **Read HttpOnly** | ❌ Blocked by browser security | ✅ `get_network_request` (Request `Cookie`) |
+| **Inspect Attributes** (`Domain`, `Path`, `SameSite`, `Expires`) | ✅ `async () => await cookieStore.getAll()` | ✅ `get_network_request` (Response `Set-Cookie`) |
+| **Modify / Delete Non-HttpOnly** | ✅ `async () => await cookieStore.set(...)` | N/A |
+| **Modify / Delete HttpOnly** | ❌ **Silent failure** in JavaScript | ✅ Use `new_page(isolatedContext: ...)` for clean state |
 
 > [!WARNING]
 > Attempting to clear an `HttpOnly` cookie via JavaScript (`cookieStore.delete` or `document.cookie = "...; max-age=0"`) will silently fail. To test in an unauthenticated or fresh state, always spawn a new isolated context using `new_page` with `isolatedContext`.
 
----
+______________________________________________________________________
 
 ## Workflow Patterns
 
@@ -81,7 +81,7 @@ To verify that no non-essential or tracking cookies are set before consent or wh
    - Run `evaluate_script` with `async () => await cookieStore.getAll()` after clicking to assert that only strictly necessary or consent-state cookies exist.
 6. **Test Consent Revocation (Lifecycle Audit)**:
    - When auditing consent withdrawal or preference changes:
-     - Locate and click the "Cookie Settings", "Manage Preferences", or footer privacy trigger (`take_snapshot` $\rightarrow$ `click`).
+     - Locate and click the "Cookie Settings", "Manage Preferences", or footer privacy trigger (`take_snapshot` $\\rightarrow$ `click`).
      - Deselect non-essential categories or click "Revoke All" / "Save Preferences".
      - Re-query `cookieStore.getAll()` to verify previously accepted non-essential cookies were cleared or expired.
      - Call `list_network_requests` on subsequent actions to ensure tracking beacons are no longer fired.
@@ -137,7 +137,7 @@ For client-accessible, non-`HttpOnly` cookies (e.g., UI preferences, non-sensiti
      async () => await cookieStore.delete('theme');
      ```
 
----
+______________________________________________________________________
 
 ## Troubleshooting
 

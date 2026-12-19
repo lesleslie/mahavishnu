@@ -60,8 +60,7 @@ pod still bills for disk and any volume.
 
 > **`--stop-after` / `--terminate-after` never worked.** runpodctl before v2.12.0
 > accepts both flags, but the backend never enforced them, so the pod keeps running
-> and billing past the deadline. v2.12.0 removed them. If `runpodctl pod create
-> --help` still lists them, run `runpodctl update`.
+> and billing past the deadline. v2.12.0 removed them. If `runpodctl pod create --help` still lists them, run `runpodctl update`.
 
 Find a data center that has both your GPU and (for co-location) your volume with
 `runpodctl datacenter list` — its output includes per-DC GPU availability.

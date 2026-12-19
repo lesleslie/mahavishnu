@@ -5,14 +5,17 @@
   posting a click. `--app` or `--pid` refuses any click, scroll or drag on the
   Dock; start apps with `atlas open`. The helper disables click-wallpaper-to-show-desktop
   in its own preferences.
+
 - Drag-and-drop onto a target (selected text, files, list items) does not
   begin in the helper: macOS starts such a drag only from a real mouse.
   `atlas drag` still moves windows and sliders and selects text (a slider
   seldom takes keyboard focus from a click, so drag it rather than pressing
   arrow keys); put files where they belong with `run` instead, and report a
   drop you could not do as not checked.
+
 - `/Users/Shared/Atlas/Open` holds the copies `open` makes and is read-only
   for the helper: save or create files in the helper's home instead.
+
 - Native Save/Open panels can be inert without authenticated Screen Sharing.
   Compact `doctor` warns; `doctor --verbose` → `capabilities.nativeDialogs`
   gives dated `verify-native` evidence, not connection detection. `ready`
@@ -37,9 +40,11 @@
   bytes with `run`. Do not rely on read-only copies in
   `/Users/Shared/Atlas/Open`. Never press panel OK through app scripting.
   File workarounds do not qualify the panel flow; report it as not checked.
+
 - The helper's Desktop, Documents and Downloads are protected by macOS: `run`
   gets "Operation not permitted" there. Keep files elsewhere in its home, such
   as `$HOME/atlas-work`.
+
 - Google Chrome and Firefox draw web pages in the helper and take clicks and
   typing; test web pages there. Safari and other WebKit views (Dictionary,
   help windows, apps built on WebKit web views) can stay blank without
@@ -53,13 +58,17 @@
   `type --field LABEL` for controls. Use crops to check what's visible.
   Chrome may open a tab of its own in front of yours;
   switch to yours. Report a page that only a WebKit view shows as not checked.
+
 - Credentials and app sign-ins are never copied from the person's account.
+
 - Audio plays on the person's speakers, and there is no helper-only mute:
   close apps that make sound when you're done.
+
 - Apps run one copy per account, so the helper's Slack or browser is its own,
   signed out, and never the person's. An app that runs in one account at a
   time and is open in the person's refuses to open: tell them; don't retry it
   or quit theirs.
+
 - Some things are shared with the person's account. The process list is the
   whole Mac's: `pgrep -f` and `pkill -f` in `run` also match the person's
   processes and your own command line. Match the helper's by exact name,
@@ -68,11 +77,13 @@
   and `atlas job stop` rather than finding it by name. A disk image mounted
   in the helper shows in /Volumes for the person too: give it a distinct name
   and detach it.
+
 - The helper cannot read the unified log (`log show`); it is a standard
   account. The log holds the helper's messages too, so read it from your own
   shell (outside your sandbox, if it blocks this):
   `/usr/bin/log show --last 5m --predicate 'process == "App"'` (the full
   path: `log` is also a zsh builtin).
+
 - An app's notification prompt in the helper is a permission: never answer it
   yourself. Until the person allows it there, check a notification's effect
   instead.
@@ -80,8 +91,7 @@
 ### Screenshots
 
 `atlas screenshot` shrinks the picture to at most one pixel per display
-point and 1456 px on its longer side: enough to see layout. `--max-dimension
-N` allows up to N px instead (on a Retina display, up to two pixels per
+point and 1456 px on its longer side: enough to see layout. `--max-dimension N` allows up to N px instead (on a Retina display, up to two pixels per
 point) and `--max-dimension 0` keeps the full size, but a crop (`--app`,
 `--pid` or `--region`) reads small text better. `--app` shows
 that app's windows, sheets and open menus; `overlapping` names other windows

@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     # duck-typed (``text`` / ``cost``) rather than by isinstance.
     from .merge_review_dispatcher import DispatchReply
 
+from .gate_format_drift import format_drift_report, scan_gate_formatter_drift
 from .paths import get_worktree_base_path
 
 #: The deadline of the reviewer whose dispatch is currently running on
@@ -460,6 +461,11 @@ EXIT_REVIEW_UNAVAILABLE = 6
 #: nothing, so there was nothing to review and nothing to land. This is
 #: not a failure: the work is already merged.
 EXIT_NOTHING_TO_LAND = 7
+#: The gate's formatting hooks would rewrite tracked files in the worktree,
+#: leaving it dirty for stage 4's rebase (which has no autostash). The
+#: operator fixes it by committing the formatter's canonical output as a
+#: ``style:`` commit and running the merge again.
+EXIT_FORMATTER_DRIFT = 8
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
 #: the consolidation gate's eligibility range is anchored here rather
@@ -4786,6 +4792,48 @@ def _merge_would_change_anything(
     return bool(changed)
 
 
+def _run_formatter_drift_preflight(worktree_root: Path) -> str | None:
+    """Refuse a merge the gate's formatters would dirty the tree for.
+
+    Stage 3 runs ``crackerjack run -v -f``, whose formatting hooks rewrite
+    tracked files in place. Stage 4 then rebases without an autostash, so
+    any tracked file committed in a non-canonical form leaves the tree
+    dirty and the rebase refuses it -- on this merge and every later one.
+    The scan rewrites only a temporary mirror and reads the worktree.
+
+    Returns the failure reason when at least one tracked file would be
+    rewritten, otherwise ``None``. A scan that could not run is reported
+    on stderr and does not block: a probe that cannot tell is not a
+    reason to stop the merge, and stage 3 re-runs every hook anyway.
+    """
+    try:
+        result = scan_gate_formatter_drift(worktree_root)
+    except Exception as exc:  # noqa: BLE001 - a probe must not mask a merge
+        print(
+            f"[merge_to_main] formatter pre-flight could not run: {exc}",
+            file=sys.stderr,
+        )
+        return None
+    for problem in result.problems:
+        print(
+            f"[merge_to_main] formatter pre-flight problem: {problem}",
+            file=sys.stderr,
+        )
+    if not result.findings:
+        return None
+    report = format_drift_report(result)
+    print(f"[merge_to_main] {report}", file=sys.stderr)
+    paths = sorted({finding.path for finding in result.findings})
+    hooks = ", ".join(sorted({finding.hook for finding in result.findings}))
+    listed = ", ".join(paths[:10])
+    more = f" (+{len(paths) - 10} more)" if len(paths) > 10 else ""
+    return (
+        f"the gate's formatters would rewrite {len(paths)} tracked file(s) "
+        f"({hooks}): {listed}{more}; commit the formatter's canonical output "
+        "as a style: commit and run the merge again"
+    )
+
+
 def _run_review_stage(
     worktree_root: Path,
     branch: str,
@@ -5390,6 +5438,8 @@ def run_pipeline_detailed(
       be completed (no reviewer was asked, or a reply could not be
       read) and the quorum was not reached. An unreachable reviewer
       alone does not stop a merge: two passes reach the quorum.
+    - ``EXIT_FORMATTER_DRIFT = 8`` — the gate's formatters would rewrite
+      tracked files, so stage 4's rebase would refuse the dirty tree.
 
     ``review_mode`` selects the stage-2 behavior:
 
@@ -5444,6 +5494,18 @@ def run_pipeline_detailed(
                     "files, so there was nothing to review or land"
                 ),
             )
+
+    # Pre-flight — gate formatter drift (before the review is spent).
+    #
+    # Stage 3's fast hooks write to the tracked files they check and
+    # stage 4 rebases without an autostash. Any file committed in a form
+    # the gate's formatters would change leaves the tree dirty, so the
+    # rebase refuses it -- on this merge and on every later one. Catch it
+    # here, before the ensemble review spends its turns on a branch that
+    # cannot land as committed.
+    drift_reason = _run_formatter_drift_preflight(worktree_root)
+    if drift_reason is not None:
+        return _pipeline_outcome(EXIT_FORMATTER_DRIFT, reason=drift_reason)
 
     review_rc, review_reason, review_note = _run_review_stage(
         worktree_root, branch, base, review_mode

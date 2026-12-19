@@ -34,6 +34,7 @@ gotchas — just `serverless create --hub-id …`. That's why **Variant A (Hub) 
 default**.
 
 Rejected:
+
 - **flash** — great for *custom/small* code-first handlers you iterate on, but for a
   heavy, prebuilt model you'd be re-implementing a faster-whisper handler that the
   Hub already ships and maintains. More moving parts, no upside here. (Still fully

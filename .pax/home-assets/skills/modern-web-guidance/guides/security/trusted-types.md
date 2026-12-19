@@ -57,6 +57,7 @@ trustedTypes.createPolicy("default", {
 ```
 
 Common sinks that support Trusted Types include:
+
 - **HTML:** `element.innerHTML`, `element.outerHTML`, `document.write()`, `element.setHTMLUnsafe()`, `Document.parseHTMLUnsafe()`
 - **Script:** `<script>` text content, `eval()`
 - **ScriptURL:** `<script src>`, `Worker()`, `SharedWorker()`
@@ -79,15 +80,17 @@ Trusted Types should be rolled out incrementally to avoid breaking your applicat
 
 #### Rollout Strategy
 
-1.  **Report-Only**: First, roll out using the `Content-Security-Policy-Report-Only` header. This will log violations to your reporting endpoint without actually blocking the writes.
-    ```http
-    Content-Security-Policy-Report-Only: require-trusted-types-for 'script';
-    ```
-2.  **Enforcement**: Once you have integrated your policies and violation reports drop to zero, move to full enforcement.
+1. **Report-Only**: First, roll out using the `Content-Security-Policy-Report-Only` header. This will log violations to your reporting endpoint without actually blocking the writes.
 
-    ```http
-    Content-Security-Policy: require-trusted-types-for 'script';
-    ```
+   ```http
+   Content-Security-Policy-Report-Only: require-trusted-types-for 'script';
+   ```
+
+2. **Enforcement**: Once you have integrated your policies and violation reports drop to zero, move to full enforcement.
+
+   ```http
+   Content-Security-Policy: require-trusted-types-for 'script';
+   ```
 
 You can also restrict which policies are allowed to be created (include `dompurify` if your policy delegates to `DOMPurify.sanitize()`, which internally creates a `dompurify` policy, and `default` if you register a default policy during migration):
 

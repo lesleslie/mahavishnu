@@ -1,5 +1,7 @@
 # Global Claude Code Configuration
+
 # Primary configuration lives in the Mahavishnu project.
+
 # See: /Users/les/Projects/mahavishnu/.claude/CLAUDE.md
 
 # Worktree location preference (user-level)
@@ -45,6 +47,7 @@ the env var disables the **entire pipeline**; it does NOT bypass the
 consolidation gate (which runs inside the pipeline).
 
 For full design and implementation contracts, see:
+
 - Spec (shipped; archived): `~/Projects/mahavishnu/docs/specs/.archive/2026-10-03-agent-reviewed-trunk-based-dev.md`
 - Plan (shipped; archived): `~/Projects/mahavishnu/docs/plans/.archive/2026-10-03-trunk-based-agent-review.md`
 - Decisions (live):
@@ -69,11 +72,13 @@ there — they belong at the canonical `docs/{plans,specs}/` paths.
 See `~/Projects/mahavishnu/docs/decisions/2026-10-03-plans-specs-canonical-paths.md`.
 
 <!-- KIT PERSONAL MANAGED START kit-personal-id-f4d85e5e-7794-4cb9-91ff-3a65ac793b56 -->
+
 ## Bodai (Kit Personal)
 
 Managed by Kit (Bodai). To turn this off, use Kit Settings, Connected tools. If you delete it here, Kit adds it back.
 
 Bodai is my memory, on the `bodai` MCP server. Its session hook and the server's own instructions say how to use it; follow those.
+
 <!-- KIT PERSONAL MANAGED END kit-personal-id-f4d85e5e-7794-4cb9-91ff-3a65ac793b56 -->
 
 ## Bodai naming clarification

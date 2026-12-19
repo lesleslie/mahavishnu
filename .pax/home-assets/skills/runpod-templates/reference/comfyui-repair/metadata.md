@@ -104,44 +104,44 @@ The helper scripts are stdlib-only and need python3 >= 3.9.
 
 ## Patch rules
 
-1. Always write a new output file. Never edit, replace, or overwrite the supplied JSON or
-   PNG. Prefer `<workflow-stem>.repaired.json`; if it already exists, choose a
-   collision-safe numbered filename rather than overwriting it.
-2. Preserve node IDs, links, widget values, layout, subgraphs, unknown fields, JSON types,
-   and existing object-key order. The helper reserializes the workflow with indentation,
-   so whitespace and inline-array formatting can change; review semantic changes rather
-   than expecting a byte-minimal diff.
-3. Attach each record to its identified consuming loader, including loaders in nested
-   subgraphs. Requirement identifiers are occurrence-specific: do not attach by filename
-   alone when different nodes select same-name but different artifacts.
-4. Require `name`, direct `url`, and `directory`. Add `hash` and `hash_type` when a
-   trustworthy SHA-256 is available; do not invent a digest or hash algorithm.
-5. Keep `name` identical to the selected widget/input filename. A URL whose response is
-   renamed by `Content-Disposition` does not justify changing the workflow silently.
-   If the selected value contains a subfolder, do not flatten it to a basename: as of
-   2026-08 RunpodDirect's download contract accepts a simple filename (upstream
-   RunpodDirect ships no version tags to pin against), so report that requirement for
-   manual placement instead of generating misleading metadata.
-6. Reject URL fragments, credentials in URLs, local paths, path-traversal filenames, and
-   metadata whose directory is not accepted by the live instance. For metadata added
-   during a repair, validate the exact pinned trusted-host URL and hash without chasing
-   delivery-CDN redirects; outbound redirect validation happens at the download boundary
-   (see [runpoddirect.md](runpoddirect.md)).
-7. If an existing record conflicts with the approved record, surface the diff. The helper
-   refuses the replacement until that manifest item explicitly sets
-   `"replace_existing": true`; do not set the flag merely because the newly found source
-   is more popular. When confirmation is still needed, omit the replacement, publish the
-   partial workflow first, and ask in the same handoff.
-8. An existing record that already matches the resolved canonical fields is kept in
-   place verbatim — unknown fields such as `note` or `size` are preserved — and is not
-   rewritten merely to pin a revision or add a hash. Harden existing complete metadata
-   only when the user asks for verification/hardening or a live failure exposes a
-   problem.
-9. The apply helper never silently preserves an unsafe pre-existing entry: without
-   `--allow-unresolved` it refuses to publish (exit 2); with `--allow-unresolved` it
-   removes the unsafe entry from the published workflow, reports it in the unresolved
-   output, and preserves the loader selection itself. It likewise removes known invalid
-   metadata that has no approved replacement while preserving the selection.
+01. Always write a new output file. Never edit, replace, or overwrite the supplied JSON or
+    PNG. Prefer `<workflow-stem>.repaired.json`; if it already exists, choose a
+    collision-safe numbered filename rather than overwriting it.
+02. Preserve node IDs, links, widget values, layout, subgraphs, unknown fields, JSON types,
+    and existing object-key order. The helper reserializes the workflow with indentation,
+    so whitespace and inline-array formatting can change; review semantic changes rather
+    than expecting a byte-minimal diff.
+03. Attach each record to its identified consuming loader, including loaders in nested
+    subgraphs. Requirement identifiers are occurrence-specific: do not attach by filename
+    alone when different nodes select same-name but different artifacts.
+04. Require `name`, direct `url`, and `directory`. Add `hash` and `hash_type` when a
+    trustworthy SHA-256 is available; do not invent a digest or hash algorithm.
+05. Keep `name` identical to the selected widget/input filename. A URL whose response is
+    renamed by `Content-Disposition` does not justify changing the workflow silently.
+    If the selected value contains a subfolder, do not flatten it to a basename: as of
+    2026-08 RunpodDirect's download contract accepts a simple filename (upstream
+    RunpodDirect ships no version tags to pin against), so report that requirement for
+    manual placement instead of generating misleading metadata.
+06. Reject URL fragments, credentials in URLs, local paths, path-traversal filenames, and
+    metadata whose directory is not accepted by the live instance. For metadata added
+    during a repair, validate the exact pinned trusted-host URL and hash without chasing
+    delivery-CDN redirects; outbound redirect validation happens at the download boundary
+    (see [runpoddirect.md](runpoddirect.md)).
+07. If an existing record conflicts with the approved record, surface the diff. The helper
+    refuses the replacement until that manifest item explicitly sets
+    `"replace_existing": true`; do not set the flag merely because the newly found source
+    is more popular. When confirmation is still needed, omit the replacement, publish the
+    partial workflow first, and ask in the same handoff.
+08. An existing record that already matches the resolved canonical fields is kept in
+    place verbatim — unknown fields such as `note` or `size` are preserved — and is not
+    rewritten merely to pin a revision or add a hash. Harden existing complete metadata
+    only when the user asks for verification/hardening or a live failure exposes a
+    problem.
+09. The apply helper never silently preserves an unsafe pre-existing entry: without
+    `--allow-unresolved` it refuses to publish (exit 2); with `--allow-unresolved` it
+    removes the unsafe entry from the published workflow, reports it in the unresolved
+    output, and preserves the loader selection itself. It likewise removes known invalid
+    metadata that has no approved replacement while preserving the selection.
 10. Re-inventory the candidate before publishing the final path. The apply helper
     performs this check in memory and refuses invalid or API-only output. In its
     explicit `--allow-unresolved` handoff mode, it publishes a valid UI workflow with
@@ -182,8 +182,7 @@ For a recoverable UI workflow, use this order and keep it brief:
    Never imply everything is fixed when some model information remains missing.
 3. `Next: Drag this JSON into ComfyUI.`
 4. Exactly one automatic-download status, followed by one plain sentence explaining what
-   it means: `Automatic downloads: Ready`, `Automatic downloads: Not checked on your
-   ComfyUI`, or `Automatic downloads: Not available — RunpodDirect was not detected`.
+   it means: `Automatic downloads: Ready`, `Automatic downloads: Not checked on your ComfyUI`, or `Automatic downloads: Not available — RunpodDirect was not detected`.
 5. State plainly whether model files were downloaded and whether the workflow was run.
 
 The three automatic-download states:
@@ -196,8 +195,7 @@ The three automatic-download states:
   [ComfyUI-RunpodDirect](https://github.com/MadiatorLabs/ComfyUI-RunpodDirect) and that
   its installation/load status was not verified. Do not promise that the Missing Models
   window will appear.
-- **Unavailable or not detected** → `Automatic downloads: Not available — RunpodDirect
-  was not detected`. Say the workflow file is ready, but automatic downloading requires
+- **Unavailable or not detected** → `Automatic downloads: Not available — RunpodDirect was not detected`. Say the workflow file is ready, but automatic downloading requires
   RunpodDirect to be installed, enabled, and loaded. Offer setup help; do not install,
   update, or restart ComfyUI without authorization.
 

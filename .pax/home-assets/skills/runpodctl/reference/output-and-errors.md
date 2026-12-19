@@ -200,8 +200,7 @@ Every failure on the JSON path exits non-zero (`model` and `update` used to prin
 and exit **0**; they don't anymore). The exceptions are in
 [plaintext gaps](#plaintext-gaps) below.
 
-**Non-empty stderr is not a failure signal.** Deprecation notices (`warning: 'runpodctl
-get pod' is deprecated…`), `pod create` advisories (`note: …`) and config-migration lines
+**Non-empty stderr is not a failure signal.** Deprecation notices (`warning: 'runpodctl get pod' is deprecated…`), `pod create` advisories (`note: …`) and config-migration lines
 all go to stderr on successful runs. Gate on the exit code first, then parse stderr.
 
 ### Plaintext gaps

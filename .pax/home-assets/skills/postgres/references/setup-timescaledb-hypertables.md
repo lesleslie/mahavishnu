@@ -91,7 +91,7 @@ Must be time-based (TIMESTAMP/TIMESTAMPTZ/DATE) or integer (INT/BIGINT) with goo
 **Row density guidelines:**
 
 - Target: >100 rows per segment_by value within each chunk.
-- Poor: <10 rows per segment_by value per chunk → choose less granular column
+- Poor: \<10 rows per segment_by value per chunk → choose less granular column
 - What to do with low-density columns: prepend to order_by column list.
 
 **Query pattern drives choice:**
@@ -101,7 +101,7 @@ SELECT * FROM table WHERE entity_id = 'X' AND timestamp > ...
 -- ↳ segment_by: entity_id (if >100 rows per chunk)
 ```
 
-**Avoid:** timestamps, unique IDs, low-density columns (<100 rows/value/chunk), columns rarely used in filtering
+**Avoid:** timestamps, unique IDs, low-density columns (\<100 rows/value/chunk), columns rarely used in filtering
 
 ### Order_By Column Selection
 
@@ -121,7 +121,7 @@ Creates natural time-series progression when combined with segment_by for optima
 - `timestamp DESC, event_order DESC` for sub-ordering within same timestamp
 
 **Low-density column handling:**
-If a column has <100 rows per chunk (too low for segment_by), prepend it to order_by:
+If a column has \<100 rows per chunk (too low for segment_by), prepend it to order_by:
 
 - Example: `metric_name` has 20 rows/chunk → use `segment_by='service_name'`, `order_by='metric_name, timestamp DESC'`
 - Groups similar values together (all temperature readings, then pressure readings) for better compression
@@ -136,7 +136,7 @@ If a column has <100 rows per chunk (too low for segment_by), prepend it to orde
 
 **Types:**
 
-- **minmax:** Min/max values per batch - for range queries (>, <, BETWEEN) on numeric/temporal columns
+- **minmax:** Min/max values per batch - for range queries (>, \<, BETWEEN) on numeric/temporal columns
 
 **Use minmax for:** price, temperature, measurement, timestamp (range filtering)
 

@@ -5,18 +5,20 @@
 A Customer Journey Map is a chronological visualization of one persona's experience with a product or service across multiple touchpoints. It tells the story of what users do, think, and feel at each stage.
 
 **A CJM is:**
+
 - A diagnostic tool that reveals pain points, gaps, and opportunities
 - A shared reference for cross-functional teams
 - A conversation starter, not a conversation ender
 - Based on real user research, not stakeholder assumptions
 
 **A CJM is not:**
+
 - A user flow diagram (those show interface steps, not experiences)
 - A site map or information architecture
 - A process flow (those show business processes, not user experience)
 - A marketing funnel (those show conversion, not experience quality)
 
----
+______________________________________________________________________
 
 ## CJM Elements: The Full Catalog
 
@@ -39,6 +41,7 @@ High-level stages of the experience. 3-7 phases is the sweet spot.
 | **E-commerce** | Browse → Compare → Add to Cart → Checkout → Delivery → Use → Return/Reorder |
 
 **Rules for phases:**
+
 - Name them from the user's perspective, not the business's ("Research" not "Lead Qualification")
 - Each phase should represent a distinct user goal
 - Phases should be mutually exclusive — a user shouldn't be in two phases simultaneously
@@ -49,11 +52,13 @@ High-level stages of the experience. 3-7 phases is the sweet spot.
 What the user is trying to accomplish at each phase.
 
 **Good goals:**
+
 - "Find a solution that fits my budget" (Research phase)
 - "Get my team set up without disrupting their work" (Onboarding phase)
 - "Understand if this is working for us" (Use phase)
 
 **Bad goals (too vague):**
+
 - "Use the product"
 - "Be happy"
 - "Get value"
@@ -63,6 +68,7 @@ What the user is trying to accomplish at each phase.
 What the user actually does. Start each with a verb.
 
 **Examples:**
+
 - "Searches Google for 'project management tool for small teams'"
 - "Compares pricing pages of three competitors in separate tabs"
 - "Asks colleague in Slack if they've used this tool before"
@@ -75,6 +81,7 @@ What the user actually does. Start each with a verb.
 Which channels or interfaces the user interacts with at each phase.
 
 **Touchpoint categories:**
+
 - **Digital:** Website, mobile app, email, push notification, chatbot, social media
 - **Human:** Sales call, support chat, in-person meeting, phone call
 - **Physical:** Store, packaging, printed materials, hardware device
@@ -85,6 +92,7 @@ Which channels or interfaces the user interacts with at each phase.
 What's going through the user's mind. Phrase as questions — this reveals information gaps.
 
 **Examples:**
+
 - "Is this worth the price, or is there a free alternative?"
 - "Will my team actually adopt this?"
 - "Why can't I find the setting I'm looking for?"
@@ -109,6 +117,7 @@ The emotional state at each phase. This is the most diagnostic layer — pain po
 Barriers, frustrations, and friction at each phase. Start each with a gerund.
 
 **Examples:**
+
 - "Re-entering information already provided during signup"
 - "Waiting 24 hours for a response from support"
 - "Navigating a settings menu with 30+ options"
@@ -121,12 +130,13 @@ Barriers, frustrations, and friction at each phase. Start each with a gerund.
 How to improve each phase. Start each with a change verb.
 
 **Examples:**
+
 - "Pre-fill form fields from signup data"
 - "Add live chat during business hours for the first 7 days"
 - "Reduce settings to 10 most-used options; move rest to 'Advanced'"
 - "Enable full workflow completion on mobile"
 
----
+______________________________________________________________________
 
 ### Optional Elements
 
@@ -142,7 +152,7 @@ Add these when they strengthen the story:
 | **Competitor comparison** | When benchmarking | Side-by-side or overlay |
 | **Time** | When duration matters | Approximate time spent per phase |
 
----
+______________________________________________________________________
 
 ## Building a CJM: Step-by-Step Process
 
@@ -163,6 +173,7 @@ Write a one-sentence scope statement: "*[Persona] trying to [goal] from [startin
 ### Step 2: Gather Data
 
 Minimum viable data set:
+
 - **5+ user interviews** — Story-based, focused on the journey you're mapping
 - **Analytics** — Funnel data, feature usage, time-on-task, drop-off points
 - **Support data** — Top tickets, common complaints, FAQ patterns
@@ -191,6 +202,7 @@ Before analyzing research, have the team sketch the journey from memory.
 ### Step 4: Synthesize Research into the Map
 
 For each phase:
+
 1. Code interview transcripts by phase
 2. Extract actions (what they did), thoughts (what they said/wondered), feelings (emotional state)
 3. Identify pain points where multiple participants struggled
@@ -224,7 +236,7 @@ For each phase:
 4. Update based on feedback
 5. Only then move to a polished visual format
 
----
+______________________________________________________________________
 
 ## CJM Variations
 
@@ -249,11 +261,12 @@ For each phase:
 ### Comparative Journey Maps
 
 Side-by-side maps for:
+
 - **Two personas** — How does the journey differ for a novice vs. expert?
 - **Two channels** — How does the journey differ on mobile vs. desktop?
 - **Your product vs. competitor** — Where do you win and where do you lose?
 
----
+______________________________________________________________________
 
 ## Making CJMs Actionable
 
@@ -275,6 +288,7 @@ For each pain point, assess:
 ### Connect to the Backlog
 
 Map each opportunity to:
+
 - An existing backlog item (link them)
 - A new story/ticket (create it)
 - A future research question (if more investigation is needed)

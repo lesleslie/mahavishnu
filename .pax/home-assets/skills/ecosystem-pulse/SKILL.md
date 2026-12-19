@@ -14,6 +14,7 @@ Provides a time-windowed performance and trend summary across all 4 Bodai compon
 ## When to Use
 
 **Use when:**
+
 - User asks about performance trends, not just current status
 - Post-deploy: "Did things degrade after that change?"
 - Onboarding: "Give me context on how this ecosystem normally behaves"
@@ -21,6 +22,7 @@ Provides a time-windowed performance and trend summary across all 4 Bodai compon
 - Investigating gradual degradation that isn't yet a hard failure
 
 **Don't use when:**
+
 - Checking if something is currently up/down → use `bodai-radar`
 - Triggering quality gates right now → use `run-quality-checks`
 - Investigating a specific quality score → use `quality-pulse`
@@ -60,15 +62,18 @@ All calls are independent — a failure in one does not block others.
 Organize findings into three categories:
 
 **Trends (directional):**
+
 - Quality score trajectory from `get_crackerjack_quality_metrics` — improving, stable, or declining?
 - Akosha trend analysis — what patterns are strengthening or weakening?
 - Session-Buddy activity — is engagement increasing or dropping?
 
 **Anomalies (deviations from normal):**
+
 - Akosha `detect_anomalies` — any metric outside normal range?
 - Active alerts from `get_monitoring_dashboard` — what's currently flagged?
 
 **Structural health (steady-state):**
+
 - Graph statistics — knowledge graph growth or stagnation?
 - System metrics — capacity utilization patterns?
 
@@ -111,6 +116,7 @@ Direction symbols: `↑` improving, `→` stable, `↓` declining
 ## Graceful Degradation
 
 Each query is independent. If a tool call fails or returns no data:
+
 - Mark that signal as `grey — no data` rather than fabricating a trend
 - Continue with remaining signals
 - Note at the bottom: "N signal(s) unavailable: [list]. Ensure all MCP servers are running."

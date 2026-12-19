@@ -2,7 +2,7 @@
 
 State machines for UI, gesture patterns, keyboard interaction, drag-and-drop, and responsive behavior.
 
----
+______________________________________________________________________
 
 ## State Machines for UI
 
@@ -25,6 +25,7 @@ Guards:         Conditions that must be true for a transition to occur
 **Step 1: List all possible states**
 
 For a form submission:
+
 ```
 Idle → Editing → Validating → Submitting → Success → Error
 ```
@@ -53,6 +54,7 @@ server_responds_ok, server_responds_error, user_retries, user_resets
 **Step 4: Verify impossible states**
 
 Check that the machine prevents nonsensical combinations:
+
 - Can't submit while already submitting (no transition from Submitting on user_submits)
 - Can't show success and error simultaneously (they're different states)
 - Can't edit while submitting (Submitting only transitions on server events)
@@ -88,7 +90,7 @@ Authenticated
 
 The user is always in "Authenticated" AND one of its child states. Entering "Authenticated" defaults to "Dashboard > Overview." This reduces the number of transitions needed.
 
----
+______________________________________________________________________
 
 ## Gesture Patterns
 
@@ -118,6 +120,7 @@ For list items with swipe-to-reveal actions:
 | **Full swipe** | Execute most common action | Swipe fully right to mark as read |
 
 **Rules:**
+
 - Show a preview of the action during the swipe (icon + color + label)
 - Provide haptic feedback at the commitment threshold
 - Allow the user to cancel by reversing the swipe before releasing
@@ -126,23 +129,26 @@ For list items with swipe-to-reveal actions:
 ### Drag and Drop
 
 **During drag:**
+
 - Element elevates (shadow increase) to show it's "lifted"
 - Ghost/placeholder remains at origin to show where it came from
 - Valid drop targets highlight as the element passes over them
 - Invalid areas dim or show a "forbidden" cursor
 
 **On drop:**
+
 - Element animates to its new position (200-300ms ease-out)
 - Origin placeholder collapses
 - System provides feedback (haptic + visual) confirming the move
 
 **Keyboard alternative:**
+
 - Select item with Space/Enter
 - Move with Arrow keys
 - Confirm placement with Space/Enter
 - Cancel with Escape
 
----
+______________________________________________________________________
 
 ## Keyboard Interaction
 
@@ -172,11 +178,12 @@ For list items with swipe-to-reveal actions:
 ### Roving Tabindex
 
 For composite widgets (tab bars, toolbars, menus):
+
 - The component itself gets one tab stop
 - Arrow keys navigate between items within the component
 - This prevents Tab from walking through every item in a long list
 
----
+______________________________________________________________________
 
 ## Responsive Interaction Behavior
 
@@ -196,7 +203,7 @@ For composite widgets (tab bars, toolbars, menus):
 |-----------|-------------------|
 | **Desktop (>1024px)** | Multi-column layouts. Hover interactions. Side panels. Drag and drop. Keyboard shortcuts prominent |
 | **Tablet (768-1024px)** | Touch-optimized. Larger tap targets. Swipe gestures. Reduced hover dependency. Collapsible panels |
-| **Mobile (<768px)** | Single column. Bottom navigation. Full-screen modals. Sheet-style panels. Pull to refresh. Gesture-heavy |
+| **Mobile (\<768px)** | Single column. Bottom navigation. Full-screen modals. Sheet-style panels. Pull to refresh. Gesture-heavy |
 
 ### Interaction Breakpoints
 

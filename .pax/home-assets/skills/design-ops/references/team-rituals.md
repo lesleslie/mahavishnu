@@ -2,7 +2,7 @@
 
 Deep reference for design team rituals — critiques, syncs, reviews, retros, and how they fit together into a sustainable cadence.
 
----
+______________________________________________________________________
 
 ## Design Critique
 
@@ -56,7 +56,7 @@ The most important ritual for design quality. Done well, critique raises the bar
 | **Cross-team critique** | Invite designers from another team. Fresh perspectives, consistency check |
 | **Async critique** | Presenter shares a Loom video + Figma link. Team leaves written comments within 24 hours. For remote teams in different time zones |
 
----
+______________________________________________________________________
 
 ## Design-Engineering Sync
 
@@ -84,7 +84,7 @@ The bridge between design and engineering. Prevents surprises.
 - **Component reuse:** Is there an existing component? Does a new one need to be built? Does the design system need updating?
 - **Scope negotiation:** What can be simplified without losing the core experience? What can be deferred?
 
----
+______________________________________________________________________
 
 ## Design Review
 
@@ -114,7 +114,7 @@ Stakeholder alignment on design direction. Not a critique — it's a decision po
 5. **Timebox questions.** Stakeholders can ask endlessly. Facilitator manages time
 6. **Separate "I don't like it" from "users won't understand it."** The first is a preference. The second is a hypothesis to test
 
----
+______________________________________________________________________
 
 ## Retrospectives
 
@@ -133,6 +133,7 @@ Stakeholder alignment on design direction. Not a critique — it's a decision po
 | **Continue** | What's working well that we should keep doing? |
 
 **Process:**
+
 1. Silent brainstorm (5 min) — everyone writes stickies
 2. Share and cluster (10 min) — read aloud, group similar themes
 3. Dot vote (3 min) — each person gets 3 dots
@@ -150,7 +151,7 @@ Stakeholder alignment on design direction. Not a critique — it's a decision po
 | "We're always behind" | Design working 1 sprint ahead. Or reduce scope — doing less, better |
 | "No one reads the docs" | Docs are too long or in the wrong place. Move key info into Figma annotations and ticket descriptions |
 
----
+______________________________________________________________________
 
 ## Ritual Calendar
 
@@ -185,13 +186,14 @@ Stakeholder alignment on design direction. Not a critique — it's a decision po
 | **Quarter end** | Design debt review: What inconsistencies have accumulated? Prioritize fixes for next quarter |
 | **Ongoing** | Design system updates: New components, pattern changes, token updates |
 
----
+______________________________________________________________________
 
 ## Meeting-Free Time
 
 Protect deep work time. Designers need uninterrupted blocks for creative work.
 
 **Rules:**
+
 1. **One meeting-free day per week minimum** — Thursday is a common choice
 2. **No meetings before 10am or after 4pm** — protect morning and late-afternoon focus time
 3. **Maximum 2 hours of meetings per day** — anything more cuts into productive design time

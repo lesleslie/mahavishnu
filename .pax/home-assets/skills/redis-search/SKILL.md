@@ -129,7 +129,7 @@ FT.SEARCH idx:docs "*=>[KNN 5 @embedding $vec AS score]"
 | Algorithm | Speed | Accuracy | Memory | Use for |
 |---|---|---|---|---|
 | **HNSW** | Fast (approximate) | ~95%+ recall (tunable) | Higher | Production: >10k vectors, latency-sensitive |
-| **FLAT** | Slow (exact) | 100% | Lower | Small corpora (<10k), exact-match required |
+| **FLAT** | Slow (exact) | 100% | Lower | Small corpora (\<10k), exact-match required |
 
 HNSW tuning levers: `M` (16–64, connections per node), `EF_CONSTRUCTION` (100–500, build quality), `EF_RUNTIME` (query-time candidate list).
 

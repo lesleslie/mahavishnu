@@ -87,6 +87,6 @@ Do not keep arguing because you wrote the first comment. The goal is the best co
 - Turning every comment into a complete design assignment.
 - Treating educational notes as blockers.
 
----
+______________________________________________________________________
 
-*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: [`NOTICE.md`](../../NOTICE.md).*
+*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: `../../NOTICE.md`.*

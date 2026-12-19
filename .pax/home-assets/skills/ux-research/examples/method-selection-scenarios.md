@@ -2,7 +2,7 @@
 
 Real-world scenarios showing how to choose the right research method. For each situation, we explain the decision rationale and the expected output.
 
----
+______________________________________________________________________
 
 ## Scenario 1: "We're building a new product and don't know where to start"
 
@@ -11,6 +11,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Generative / Exploratory
 
 **Recommended methods:**
+
 1. **Stakeholder interviews** (first) — Understand business goals, constraints, and internal assumptions
 2. **User interviews** (5-8 per segment) — Discover real needs, goals, and pain points
 3. **Contextual inquiry** (3-5 sessions) — Observe actual behavior in context
@@ -21,7 +22,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 3-4 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 2: "We redesigned the navigation and need to know if it works"
 
@@ -30,6 +31,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Evaluative
 
 **Recommended methods:**
+
 1. **Tree testing** (20-30 participants) — Validate findability in the new structure without visual design influence
 2. **Usability testing** (5 users) — Test the prototype with realistic task scenarios
 
@@ -39,7 +41,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 1-2 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 3: "Users are dropping off during onboarding but we don't know why"
 
@@ -48,6 +50,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Evaluative + Generative (combined)
 
 **Recommended methods:**
+
 1. **Analytics review** (first) — Identify exactly where users drop off (which step, which screen)
 2. **Usability testing** (5 users) — Watch new users go through onboarding; identify confusion points
 3. **Post-abandonment interviews** (5-8 users who dropped off) — Understand why they left in their own words
@@ -58,7 +61,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 2-3 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 4: "The team is arguing about which feature to build next"
 
@@ -67,6 +70,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Generative
 
 **Recommended methods:**
+
 1. **User interviews** (5-8) focused on current workflows and pain points
 2. **Buy a Feature** exercise with 4-8 users — Force trade-off decisions to reveal true priorities
 3. **Opportunity Solution Tree** — Map interview findings to a structured framework for prioritization
@@ -77,7 +81,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 2 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 5: "We need quick feedback on two design directions"
 
@@ -86,6 +90,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Evaluative
 
 **Recommended methods:**
+
 1. **Comparative usability testing** (5 users) — Show both concepts to the same users in alternating order; ask them to complete the same tasks on each
 2. **Preference testing** (after tasks) — Ask which they preferred and why
 
@@ -95,7 +100,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 3-5 days
 
----
+______________________________________________________________________
 
 ## Scenario 6: "We launched 3 months ago and want to know how it's going"
 
@@ -104,6 +109,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Causal + Evaluative
 
 **Recommended methods:**
+
 1. **Analytics review** — Understand actual usage patterns, feature adoption, retention
 2. **Survey** (100+ users) — Measure satisfaction (SUS, NPS), identify top pain points at scale
 3. **Follow-up interviews** (5-8 from survey respondents) — Deep dive into the "why" behind survey patterns
@@ -114,7 +120,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 3-4 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 7: "We need to understand how our product fits into users' daily workflow"
 
@@ -123,6 +129,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 **Research type:** Descriptive
 
 **Recommended methods:**
+
 1. **Contextual inquiry** (5-8 sessions) — Visit users in their environment; watch them work
 2. **Diary study** (10-15 users, 1-2 weeks) — Capture daily tool usage and context over time
 3. **Journey mapping** (synthesis) — Visualize the full workflow with touchpoints, emotions, and pain points
@@ -133,13 +140,14 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** 3-5 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 8: "We're setting up continuous discovery for the first time"
 
 **Context:** The team wants to move from ad-hoc research to weekly customer touchpoints.
 
 **Recommended setup:**
+
 1. **Automate recruiting** — Add in-product prompts for research participation
 2. **Weekly story-based interviews** (1 per week minimum) — Focus on actual past behavior
 3. **Maintain an OST** — Update weekly with new opportunities from interviews
@@ -150,7 +158,7 @@ Real-world scenarios showing how to choose the right research method. For each s
 
 **Timeline:** Ongoing — expect 4-6 weeks to establish the rhythm
 
----
+______________________________________________________________________
 
 ## Quick Decision Matrix
 

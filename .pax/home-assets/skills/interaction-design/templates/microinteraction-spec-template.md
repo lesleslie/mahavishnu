@@ -5,20 +5,22 @@
 **Owner:** [Person]
 **Last updated:** [Date]
 
----
+______________________________________________________________________
 
 ## Goal
 
 [One sentence: What is the user trying to accomplish with this interaction?]
 
----
+______________________________________________________________________
 
 ## 1. Trigger
 
 ### Type
+
 [ ] Manual (user-initiated) / [ ] System (automatic)
 
 ### Mechanism
+
 [How is the interaction initiated? Button, toggle, gesture, keyboard shortcut, system event, time-based?]
 
 ### Trigger States
@@ -33,28 +35,34 @@
 | Updated | [Description] | Something changed since last interaction |
 
 ### Data Brought Forward
+
 [What information is shown on the trigger before activation? Badge count, current value, status?]
 
----
+______________________________________________________________________
 
 ## 2. Rules
 
 ### Primary Action
+
 [What happens when the trigger is activated?]
 
 ### Sequence
+
 1. [First thing that happens]
 2. [Second thing]
 3. [Third thing]
 4. [Final state]
 
 ### User Controls
+
 [What can the user adjust? Parameters, options, settings?]
 
 ### Constraints
+
 [What can't the user do? Limits, disabled actions, maximum values?]
 
 ### Smart Defaults
+
 [What values are pre-filled or remembered? What does the system infer?]
 
 ### Edge Cases
@@ -69,12 +77,14 @@
 | [Other edge case] | [What happens] |
 
 ### How It Ends
+
 [What state does the system return to after the interaction completes?]
 
 ### What the System Remembers
+
 [What values, settings, or choices does the system remember for next time?]
 
----
+______________________________________________________________________
 
 ## 3. Feedback
 
@@ -88,9 +98,11 @@
 | Error | [Description] | [Until resolved] | [Intensity] |
 
 ### Auditory Feedback
+
 [If applicable: What sounds play and when? Is there a mute option?]
 
 ### Haptic Feedback
+
 [If applicable: What vibration patterns and when?]
 
 ### Motion
@@ -101,15 +113,17 @@
 | [Description] | [ms] | [Curve] | [Alternative] |
 
 ### Tokens Used
+
 ```
 [Token references for colors, durations, easing curves]
 ```
 
----
+______________________________________________________________________
 
 ## 4. Loops & Modes
 
 ### Loops
+
 | Type | Behavior |
 |------|---------|
 | **Retry on failure** | [How many times? Backoff strategy?] |
@@ -117,6 +131,7 @@
 | **Repeat** | [Can the user repeat the action? How?] |
 
 ### Modes
+
 [Are there any modes? If so, describe each:]
 
 | Mode | Trigger | Indicator | How to Exit |
@@ -132,7 +147,7 @@
 | Return after absence | [Re-orientation? What's changed?] |
 | Power user | [Shortcuts? Advanced options?] |
 
----
+______________________________________________________________________
 
 ## 5. Accessibility
 
@@ -145,7 +160,7 @@
 | Reduced motion | [Alternative for prefers-reduced-motion] |
 | Touch target | [Minimum size] |
 
----
+______________________________________________________________________
 
 ## 6. State Machine
 
@@ -158,9 +173,10 @@ Example:
 [Complete] --reset--> [Idle]
 ```
 
----
+______________________________________________________________________
 
 ## Related Interactions
+
 | Interaction | Relationship |
 |------------|-------------|
 | [Name] | [How they relate — triggers after, alternative path, etc.] |

@@ -11,8 +11,8 @@ description: Use when discovering which repository has the capability needed for
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | mcp__mahavishnu__mahavishnu_list_repos, mcp__mahavishnu__get_health | 60s |
-| akosha | 8682 | summary | mcp__akosha__akosha_search_all_systems, mcp__akosha__akosha_search_code_patterns | 60s |
+| mahavishnu | 8680 | summary | mcp\_\_mahavishnu\_\_mahavishnu_list_repos, mcp\_\_mahavishnu\_\_get_health | 60s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_search_all_systems, mcp\_\_akosha\_\_akosha_search_code_patterns | 60s |
 
 Mahavishnu organizes repositories by role, tag, and capability. This skill guides you through discovering the right repository for a given task using role-based taxonomy and metadata queries.
 
@@ -21,12 +21,14 @@ Mahavishnu organizes repositories by role, tag, and capability. This skill guide
 ## When to Use
 
 **Use when:**
+
 - User asks "which repo handles X", "where is the Y feature"
 - User needs to find repository with specific capability
 - User doesn't know which repository to use for a task
 - Discovering repositories by domain/technology
 
 **Don't use when:**
+
 - Repository already known (use `orchestrate-workflow`)
 - Executing workflows (use appropriate workflow skill)
 
@@ -101,6 +103,7 @@ mahavishnu list-repos --role app          # End-user apps
 ```
 
 **Via MCP:**
+
 ```python
 repos = await mcp.call_tool("mcp__mahavishnu__mahavishnu_list_repos", {
     "tag": "integration"
@@ -116,6 +119,7 @@ mahavishnu list-repos --tag python
 ```
 
 **Via MCP:**
+
 ```python
 repos = await mcp.call_tool("mcp__mahavishnu__mahavishnu_list_repos", {
     "tag": "integration",
@@ -140,6 +144,7 @@ mahavishnu show-role <role>                  # role detail, including its repos
 ```
 
 **Via MCP:**
+
 ```python
 # Get repo metadata from settings/ecosystem.yaml
 repo_info = await mcp.call_tool("mcp__mahavishnu__mahavishnu_list_repos", {
@@ -166,6 +171,7 @@ mahavishnu show-role tool
 ## Discovery Patterns
 
 ### Pattern 1: Capability-First Discovery
+
 ```bash
 # User: "I need to send emails"
 # 1. Identify capability: email sending
@@ -175,6 +181,7 @@ mahavishnu list-repos --role tool --tag mailgun
 ```
 
 ### Pattern 2: Technology-First Discovery
+
 ```bash
 # User: "Find all Python repositories"
 # 1. Query by tag: python
@@ -185,6 +192,7 @@ mahavishnu list-repos --tag python --role backend
 ```
 
 ### Pattern 3: Domain-First Discovery
+
 ```bash
 # User: "Which repos handle ML/AI?"
 # 1. Query by tag: ml
@@ -254,6 +262,7 @@ repos:
 ## Validation Checklist
 
 After discovering repository:
+
 - [ ] Role matches expected capability
 - [ ] Tags confirm technology/stack
 - [ ] Description confirms purpose
@@ -277,5 +286,5 @@ After discovering repository:
 
 ## Related Documentation
 
-- [CLAUDE.md - Role-Based Organization](CLAUDE.md) - Complete role taxonomy
-- [settings/ecosystem.yaml](settings/ecosystem.yaml) - Repository manifest
+- CLAUDE.md - Role-Based Organization (`CLAUDE.md`) - Complete role taxonomy
+- settings/ecosystem.yaml - Repository manifest

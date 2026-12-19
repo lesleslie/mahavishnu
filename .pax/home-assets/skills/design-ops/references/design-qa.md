@@ -2,7 +2,7 @@
 
 Deep reference for verifying implementation matches design specs. Design QA is the last line of defense before users see your work.
 
----
+______________________________________________________________________
 
 ## Design QA Process
 
@@ -26,7 +26,7 @@ Review in this order — catch issues early where they're cheapest to fix:
 | 3 | **Staging** | Full flow, real data, responsive, cross-browser | After PR merge, before release |
 | 4 | **Production** | Final spot-check, real content, real users | After release |
 
----
+______________________________________________________________________
 
 ## Design QA Checklist (Detailed)
 
@@ -69,6 +69,7 @@ Review in this order — catch issues early where they're cheapest to fix:
 | **Ultra-wide** | 1920px+ | Content stays centered/contained. No layout breaks |
 
 **What to verify at each breakpoint:**
+
 - Elements reflow, stack, or hide as specified
 - Typography scales appropriately (or uses responsive tokens)
 - Images resize without distortion
@@ -124,7 +125,7 @@ Review in this order — catch issues early where they're cheapest to fix:
 | **Mobile Safari** | High | iOS devices. Test on real iPhone if possible |
 | **Chrome Android** | High | Android devices. Test on real device if possible |
 
----
+______________________________________________________________________
 
 ## Filing QA Issues
 
@@ -179,7 +180,7 @@ For efficiency, group QA issues by screen or component rather than filing indivi
 1. [Major] Tab order skips the "Edit" link on the shipping address section
 ```
 
----
+______________________________________________________________________
 
 ## Design QA Metrics
 
@@ -190,9 +191,9 @@ Track these to measure and improve QA effectiveness:
 | **First-pass QA rate** | >80% of stories pass on first review | Stories passing QA / total stories |
 | **QA issue density** | Decreasing trend | Issues filed per story over time |
 | **Critical issues caught** | 0 in production | Critical issues found in QA vs. found in production |
-| **Time to fix** | <3 days for Major, <1 sprint for Minor | Days from QA issue filed to fixed |
+| **Time to fix** | \<3 days for Major, \<1 sprint for Minor | Days from QA issue filed to fixed |
 | **QA coverage** | 100% of stories | Stories with design QA / total stories shipped |
-| **Regression rate** | <5% | Previously fixed issues that reappear |
+| **Regression rate** | \<5% | Previously fixed issues that reappear |
 
 ### Preventing QA Issues Upstream
 
@@ -207,7 +208,7 @@ Most QA issues originate earlier in the process:
 | **Animation missing or wrong** | Provide motion specs (duration, easing, trigger) |
 | **Content overflow** | Test with edge-case content in design |
 
----
+______________________________________________________________________
 
 ## Automated Design QA
 
@@ -223,6 +224,7 @@ Tools that automatically compare screenshots of the UI against reference images:
 | **Playwright** | Screenshot comparison built into E2E tests | Teams already using Playwright |
 
 **Workflow:**
+
 1. Designer approves a Storybook story or page screenshot as the reference baseline
 2. Every code change generates new screenshots
 3. Tool compares new screenshots against baseline

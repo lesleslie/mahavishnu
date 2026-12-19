@@ -2,7 +2,7 @@
 
 Animation principles adapted for UI, timing and easing guidelines, motion tokens, reduced motion, and platform motion patterns.
 
----
+______________________________________________________________________
 
 ## Purpose of Motion in UI
 
@@ -15,61 +15,85 @@ Motion serves four functions. If an animation doesn't serve at least one, remove
 | **Focus** | Directing attention to changes | 150-300ms | Medium — guides the eye to what matters |
 | **Delight** | Brand personality, celebration | 300-600ms | Lowest — earn it sparingly |
 
----
+______________________________________________________________________
 
 ## 12 Animation Principles Adapted for UI
 
 From Disney's principles (Thomas & Johnston), adapted for digital interfaces:
 
 ### 1. Timing
+
 Speed conveys weight and importance. Fast = light, responsive. Slow = heavy, significant.
+
 - **UI rule:** Direct-manipulation feedback under 200ms. Transitions 200-400ms. Never exceed 500ms for functional animation.
 
 ### 2. Easing (Slow In/Slow Out)
+
 Nothing in the physical world starts or stops instantly. Motion should accelerate and decelerate.
+
 - **UI rule:** Use ease-out for elements entering (arrive quickly, settle gently). Use ease-in for elements exiting (leave quickly). Use ease-in-out for elements moving on-screen.
 
 ### 3. Anticipation
+
 A preparatory movement before the main action.
+
 - **UI rule:** Use sparingly. A brief scale-up (102%) before a button bounce. A slight pull-back before a swipe animation. Overuse feels cartoonish.
 
 ### 4. Follow-Through
+
 Elements don't stop dead — they overshoot slightly and settle.
+
 - **UI rule:** Spring physics for playful interfaces. Subtle overshoot (2-5%) for toggle switches, modal appearances. Zero overshoot for data-heavy professional interfaces.
 
 ### 5. Staging
+
 Present information so the audience knows where to look.
+
 - **UI rule:** Animate one thing at a time. If multiple elements enter, stagger them (50-100ms delay between each). The most important element animates first.
 
 ### 6. Arcs
+
 Natural movement follows curved paths, not straight lines.
+
 - **UI rule:** Elements that move across the screen should follow a slight curve, especially for longer distances. Short movements (button press, toggle) can be linear.
 
 ### 7. Secondary Action
+
 Supporting motion that adds richness without distracting.
+
 - **UI rule:** When a card expands, its shadow grows as a secondary action. When a dialog opens, the background dims. These support but don't compete with the primary motion.
 
 ### 8. Squash and Stretch
+
 Objects deform to convey weight and elasticity.
+
 - **UI rule:** Very subtle in UI. A loading dot that stretches slightly as it bounces. A notification that squashes slightly on landing. Keep deformation under 10%.
 
 ### 9. Exaggeration
+
 Amplify to make an action clear.
+
 - **UI rule:** Error shake is exaggerated (wider displacement than a real head-shake would be). Success checkmark draws with emphasis. Subtle exaggeration makes intent clear.
 
 ### 10. Solid Drawing (Consistency)
+
 Objects maintain consistent dimensionality.
+
 - **UI rule:** Elements should maintain consistent proportions during animation. A card that scales up should scale uniformly. Shadows should remain physically plausible.
 
 ### 11. Appeal
+
 Animation should be pleasing to watch.
+
 - **UI rule:** Smooth easing curves. No jitter. No jarring speed changes. Motion should feel effortless.
 
 ### 12. Straight-Ahead vs. Pose-to-Pose
+
 Either animate continuously or define key poses and interpolate.
+
 - **UI rule:** Most UI animation is pose-to-pose (start state → end state, browser interpolates). Use straight-ahead only for physics simulations (drag, throw, bounce).
 
----
+______________________________________________________________________
 
 ## Timing Guidelines
 
@@ -112,7 +136,7 @@ Either animate continuously or define key poses and interpolate.
 - Tooltip appears: 150ms. Tooltip disappears: 100ms
 - Sidebar opens: 300ms. Sidebar closes: 200ms
 
----
+______________________________________________________________________
 
 ## Motion Tokens
 
@@ -131,7 +155,7 @@ motion-easing-exit:         cubic-bezier(0.4, 0, 1, 1)
 motion-easing-linear:       linear
 ```
 
----
+______________________________________________________________________
 
 ## Reduced Motion
 
@@ -140,12 +164,14 @@ motion-easing-linear:       linear
 Users who set "Reduce motion" in their OS settings have told you they don't want unnecessary animation. Respect it.
 
 **Minimum response (required):**
+
 - Remove all transform-based animations (slide, scale, bounce, rotate)
 - Remove parallax effects
 - Keep opacity fades (cross-fade is acceptable)
 - Instant state changes where animation existed
 
 **Ideal response:**
+
 - Replace motion with instant state changes
 - Replace slide-in panels with instant appearance
 - Replace animated progress with static progress bars
@@ -166,7 +192,7 @@ Users who set "Reduce motion" in their OS settings have told you they don't want
 
 Override selectively for truly essential animations (like a loading spinner that needs to spin).
 
----
+______________________________________________________________________
 
 ## Platform Motion Conventions
 

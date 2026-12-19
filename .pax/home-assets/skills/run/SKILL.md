@@ -71,10 +71,10 @@ python -m crackerjack run --run-tests
 **Iterative AI-Powered Auto-Fixing Process:**
 
 1. **Fast Hooks**: formatting, basic checks, retry logic
-1. **Test Suite**: comprehensive test execution and failure collection
-1. **Quality Checks**: type checking, security, complexity analysis
-1. **AI Fixing**: intelligent batch resolution of all detected issues
-1. **Iteration**: repeat until the quality gate passes or max iterations are reached
+2. **Test Suite**: comprehensive test execution and failure collection
+3. **Quality Checks**: type checking, security, complexity analysis
+4. **AI Fixing**: intelligent batch resolution of all detected issues
+5. **Iteration**: repeat until the quality gate passes or max iterations are reached
 
 ## Notes
 

@@ -2,15 +2,18 @@
 
 Detailed breakdown of the five levels of UI granularity from Brad Frost's Atomic Design, adapted for practical design system work.
 
----
+______________________________________________________________________
 
 ## Atoms
 
 ### Definition
+
 The smallest UI elements that can't be broken down further without losing their function. In web terms: HTML elements. In design system terms: base components and design tokens.
 
 ### Identifying Atoms
+
 An element is an atom if:
+
 - It has a single, indivisible purpose
 - Removing any part of it makes it non-functional
 - It appears as a building block inside multiple larger patterns
@@ -27,20 +30,24 @@ An element is an atom if:
 | **Tokens** | Colors, font families, font sizes, spacing values, shadows, border radii, animation durations |
 
 ### Atom Documentation Focus
+
 - Every state: default, hover, active, focus, disabled
 - Design token references (never raw values)
 - Accessibility: minimum touch target 44x44px (AAA) or 24x24px (AA), contrast ratios, ARIA attributes
 - Content constraints: min/max characters for text atoms
 
----
+______________________________________________________________________
 
 ## Molecules
 
 ### Definition
+
 Simple groups of atoms functioning together as a unit. A molecule does **one thing well**. It is portable and reusable across contexts.
 
 ### Identifying Molecules
+
 An element is a molecule if:
+
 - It combines 2-5 atoms into a functional unit
 - It has a single, clear purpose
 - It can be lifted out of its current context and placed elsewhere without modification
@@ -57,20 +64,24 @@ An element is a molecule if:
 | **List item** | Checkbox/radio + label + description | Present a selectable option |
 
 ### Molecule Design Principles
+
 1. **Do one thing**: If a molecule serves two purposes, split it
 2. **Self-contained data**: A molecule should make sense with its own content — don't rely on surrounding context
 3. **Minimal variants**: 1-3 variants maximum. More signals it's becoming an organism
 4. **Consistent internal spacing**: Use the same spacing tokens within a molecule regardless of where it appears
 
----
+______________________________________________________________________
 
 ## Organisms
 
 ### Definition
+
 Relatively complex UI components made of groups of molecules and atoms. Organisms form **distinct sections** of an interface. They give the page its shape and personality.
 
 ### Identifying Organisms
+
 An element is an organism if:
+
 - It combines multiple molecules (and possibly atoms) into a section
 - It serves a broader function than any single molecule
 - It often represents a recognizable "section" of a page (header, sidebar, content area)
@@ -87,20 +98,24 @@ An element is an organism if:
 | **Footer** | Nav items (molecules) + logo (atom) + social links (atoms) + legal text (atoms) | Secondary navigation and legal |
 
 ### Organism Design Principles
+
 1. **Composition over inheritance**: Build organisms by composing molecules, not by extending them
 2. **Slot-based flexibility**: Define which molecules can occupy which positions. A card organism might accept any molecule in its "action" slot
 3. **Context-agnostic naming**: "Card" not "Product card." The same card organism might display products, articles, or team members
 4. **Responsive behavior**: Organisms are where layout shifts typically occur — stack, reflow, hide/show at breakpoints
 
----
+______________________________________________________________________
 
 ## Templates
 
 ### Definition
+
 Page-level structures that arrange organisms into a layout. Templates use **placeholder content** to articulate the underlying structure without committing to specific data.
 
 ### Purpose in the System
+
 Templates answer: "How do organisms relate to each other on a page?" They define:
+
 - Content hierarchy and reading order
 - Grid and layout structure
 - Which organisms are required vs. optional
@@ -118,21 +133,25 @@ Templates answer: "How do organisms relate to each other on a page?" They define
 | **Scroll behavior** | Fixed elements, sticky headers, infinite scroll |
 
 ### Common Templates
+
 - Dashboard (sidebar + header + content grid + detail panel)
 - Settings (navigation + form sections + save bar)
 - Article/blog (header + hero + body + sidebar + related content + footer)
 - Search results (search bar + filters + results grid/list + pagination)
 - Checkout flow (stepper + form sections + order summary + actions)
 
----
+______________________________________________________________________
 
 ## Pages
 
 ### Definition
+
 Specific instances of templates filled with **real, representative content**. Pages are the highest fidelity view and the ultimate test of the system.
 
 ### Why Pages Matter
+
 Pages expose problems that templates and components hide:
+
 - What happens when a title is 5 words vs. 50 words?
 - What happens when the user has no avatar, no activity, no data?
 - What about internationalization — does the layout hold with German (30% longer) or Japanese text?
@@ -149,7 +168,7 @@ Pages expose problems that templates and components hide:
 - [ ] **Accessibility**: Screen reader flow, keyboard navigation, zoom to 200%
 - [ ] **Responsive**: Every defined breakpoint + in-between sizes
 
----
+______________________________________________________________________
 
 ## Hierarchy Decision Guide
 

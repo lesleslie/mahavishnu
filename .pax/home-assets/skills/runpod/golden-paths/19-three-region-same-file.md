@@ -28,11 +28,12 @@ sent a **32-request concurrent burst**: **32/32 `COMPLETED`, served by 10 worker
 across all three DCs** (EU-RO-1 ×4, EU-CZ-1 ×5, EUR-IS-1 ×1), each worker reading its
 **co-located** volume, and **every response byte-identical** (1 distinct marker + 1
 distinct payload across all 32). Image `<your-registry>/gp19-3region:v2` (`python:3.11-slim`
-+ `runpod`). All three volumes + endpoint + templates were deleted afterward.
-**Lane(s):** `runpodctl` (volumes) + `aws`/S3 API (sync, see
-[runpod-companion-clis → AWS CLI](../../runpod-companion-clis/SKILL.md#aws-cli)) + GraphQL
-`saveEndpoint` (multi-volume attach — required on runpodctl < v2.4.0; see
-[10](10-multi-region-ha-serverless.md))
+
+- `runpod`). All three volumes + endpoint + templates were deleted afterward.
+  **Lane(s):** `runpodctl` (volumes) + `aws`/S3 API (sync, see
+  [runpod-companion-clis → AWS CLI](../../runpod-companion-clis/SKILL.md#aws-cli)) + GraphQL
+  `saveEndpoint` (multi-volume attach — required on runpodctl < v2.4.0; see
+  [10](10-multi-region-ha-serverless.md))
 
 ## When to use
 
@@ -87,12 +88,15 @@ runpodctl network-volume create --name gp19-euro  --size 10 --data-center-id EU-
 runpodctl network-volume create --name gp19-eucz  --size 10 --data-center-id EU-CZ-1
 runpodctl network-volume create --name gp19-euris --size 10 --data-center-id EUR-IS-1
 ```
+
 ✅ Live output (each id becomes both the S3 bucket name and an attach arg):
+
 ```json
 { "dataCenterId": "EU-RO-1",  "id": "<vol-ro>", "name": "gp19-euro",  "size": 10 }
 { "dataCenterId": "EU-CZ-1",  "id": "<vol-cz>", "name": "gp19-eucz",  "size": 10 }
 { "dataCenterId": "EUR-IS-1", "id": "<vol-is>", "name": "gp19-euris", "size": 10 }
 ```
+
 > You pay storage **per volume** — three volumes = 3× the GB bill ($0.07/GB/mo to 1 TB).
 > Size only for the data you replicate.
 
@@ -124,7 +128,9 @@ for pair in "EU-RO-1:<vol-ro>" "EU-CZ-1:<vol-cz>" "EUR-IS-1:<vol-is>"; do
     --endpoint-url "https://s3api-$(echo "$DC" | tr 'A-Z' 'a-z').runpod.io/" "s3://$VOL/gp19-data/"
 done
 ```
+
 ✅ **Live 2026-07-13** — identical file set + sizes on all three independent disks:
+
 ```
 === EU-RO-1 (<vol-ro>) ===
 2026-07-13 11:32:49         23 marker.txt
@@ -172,6 +178,7 @@ def handler(event):
 
 runpod.serverless.start({"handler": handler})
 ```
+
 ```dockerfile
 FROM python:3.11-slim
 WORKDIR /app
@@ -179,6 +186,7 @@ RUN pip install --no-cache-dir runpod
 COPY handler.py .
 CMD ["python", "-u", "handler.py"]
 ```
+
 ```bash
 docker build --platform linux/amd64 -t <your-registry>/gp19-3region:v2 .
 docker push <your-registry>/gp19-3region:v2
@@ -200,6 +208,7 @@ curl -s -X POST https://rest.runpod.io/v1/endpoints \
        "networkVolumeId":"<vol-ro>","dataCenterIds":["EU-RO-1","EU-CZ-1","EUR-IS-1"],
        "workersMin":0,"workersMax":12}'                              # → endpoint id <endpoint-id>
 ```
+
 Now attach all three. `networkVolumeIds` takes **objects**, and `api.runpod.io/graphql`
 needs a browser-ish `User-Agent` (Cloudflare returns 403/1010 otherwise). To pin the
 endpoint to **CPU**, pass `instanceIds` (a CPU flavor, e.g. `cpu3c-2-4`) and an empty
@@ -218,6 +227,7 @@ curl -s -X POST "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" \
                              {"networkVolumeId":"<vol-is>"}],
          "workersMin":0,"workersMax":12,"scalerType":"QUEUE_DELAY","scalerValue":1,"idleTimeout":5}}}'
 ```
+
 ✅ **Live 2026-07-13** — returned `"computeType":"CPU","instanceIds":["cpu3c-2-4"]`, and
 `GET /v1/endpoints/<endpoint-id>` confirmed all three attached:
 `"networkVolumeIds":["<vol-is>","<vol-ro>","<vol-cz>"]`.
@@ -230,9 +240,7 @@ curl -s -X POST "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" \
 > and confirm all three volumes.
 >
 > On **runpodctl ≥ v2.4.0** you can skip the GraphQL step entirely:
-> `runpodctl serverless create --template-id <template-id> --compute-type CPU
-> --network-volume-ids <vol-ro>,<vol-cz>,<vol-is> --data-center-ids
-> EU-RO-1,EU-CZ-1,EUR-IS-1 --workers-min 0 --workers-max 12`. Check `runpodctl version`.
+> `runpodctl serverless create --template-id <template-id> --compute-type CPU --network-volume-ids <vol-ro>,<vol-cz>,<vol-is> --data-center-ids EU-RO-1,EU-CZ-1,EUR-IS-1 --workers-min 0 --workers-max 12`. Check `runpodctl version`.
 
 ### 6. Verify — one endpoint, three DCs, one payload ✅ live 2026-07-13
 
@@ -248,13 +256,16 @@ DC distribution:   {'EU-RO-1': 12, 'EU-CZ-1': 16, 'EUR-IS-1': 4}   # served from
 DISTINCT markers:  1   ('gp19-3region-marker-v1')             # identical regardless of DC
 DISTINCT payloads: 1   ('gp19 shared payload v1 … checksum-anchor: 3region-identical-42')
 ```
+
 Ten distinct workers answered, each reading its **co-located** volume — the same
 `/runpod-volume/gp19-data` on every worker resolves to *that worker's DC's* disk:
+
 ```
 DC=EU-CZ-1   VOL=<vol-cz>   (gp19-eucz)   × 5 workers
 DC=EU-RO-1   VOL=<vol-ro>   (gp19-euro)   × 4 workers
 DC=EUR-IS-1  VOL=<vol-is>   (gp19-euris)  × 1 worker
 ```
+
 This is the whole thesis proven at three-region scale: **every worker landed in one of
 three DCs and mounted that DC's own independent volume** (`RUNPOD_VOLUME_ID` = the
 co-located volume), yet **every one of the 32 responses was byte-identical** because all
@@ -271,6 +282,7 @@ a second distinct payload from that DC's workers.
 
 Same rules as [10](10-multi-region-ha-serverless.md#keeping-volumes-in-sync-operating-discipline),
 now across three disks:
+
 - **One source of truth** (a canonical local dir or your own bucket) → push to **all
   three** volumes. Never edit a volume ad hoc.
 - **Re-sync to all three on every data change**, then re-run the step-6 burst as a smoke
@@ -314,6 +326,7 @@ runpodctl network-volume delete <vol-cz>        # gp19-eucz  (EU-CZ-1)
 runpodctl network-volume delete <vol-is>        # gp19-euris (EUR-IS-1)
 runpodctl serverless list && runpodctl network-volume list && runpodctl pod list   # confirm clean
 ```
+
 ✅ All deletions returned `{"deleted": true}` on the live run; lists came back with only
 pre-existing resources. Scale-to-zero (`workersMin 0`) + tiny CPU workers kept the
 compute bill near $0; the three 10 GB volumes were the only meaningful cost and were

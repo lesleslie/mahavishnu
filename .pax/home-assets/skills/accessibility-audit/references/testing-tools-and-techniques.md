@@ -59,7 +59,7 @@ test('renders accessible form', async () => {
 });
 ```
 
----
+______________________________________________________________________
 
 ## Static Analysis (Linting)
 
@@ -115,7 +115,7 @@ export default [
 | Svelte | `svelte-check` (a11y warnings built into the Svelte compiler) |
 | HTML (any stack) | `html-validate` with accessibility rules, or `axe` in tests |
 
----
+______________________________________________________________________
 
 ## CI Gating
 
@@ -146,12 +146,13 @@ jobs:
 ```
 
 **Gating principles:**
+
 - Run `eslint` with `--max-warnings 0` so a11y warnings can't accumulate.
 - Assert `results.violations` is empty in axe tests — a non-empty array fails the job.
 - Test components in **each interactive state** (e.g. accordion collapsed *and* expanded); a single render misses state-dependent ARIA.
 - Automated CI covers ~70–85% of real-world issues. The remaining 15–30% (meaningful labels, focus order, live regions) still requires manual keyboard + screen reader passes — gate those with a review checklist, not the pipeline.
 
----
+______________________________________________________________________
 
 ## Keyboard Testing
 
@@ -188,7 +189,7 @@ jobs:
 | Custom component doesn't respond to keyboard | Only `onclick` handler, no `onkeydown` | Add `onkeydown` for Enter and Space, or use `<button>` |
 | Focus order doesn't match visual order | CSS reordering (flexbox `order`, grid, `position: absolute`) | Align DOM order with visual order |
 
----
+______________________________________________________________________
 
 ## Screen Reader Testing
 
@@ -212,6 +213,7 @@ jobs:
 | Stop reading | `Ctrl` |
 
 **Quick testing flow:**
+
 1. Turn on VoiceOver (`Cmd + F5`)
 2. Open the Rotor (`VO + U`), check headings list — are they logical?
 3. Check landmarks list — does the page have banner, navigation, main, contentinfo?
@@ -255,7 +257,7 @@ jobs:
 | Error | "Error: Email is required" (via alert or live region) | No announcement |
 | Modal | "Dialog: Confirm deletion" | No announcement of dialog |
 
----
+______________________________________________________________________
 
 ## Manual Visual Testing
 
@@ -288,7 +290,7 @@ javascript:void(function(){var s=document.createElement('style');s.textContent='
 2. Chrome DevTools: Rendering → Emulate CSS media feature `prefers-reduced-motion: reduce`
 3. Check: Do animations stop or simplify? Does the page still work?
 
----
+______________________________________________________________________
 
 ## Testing Cheat Sheet
 
@@ -313,7 +315,7 @@ javascript:void(function(){var s=document.createElement('style');s.textContent='
 | 100-120 min | Flow | Complete key user flows (signup, purchase, settings change) with keyboard + screen reader |
 | 120-150 min | Documentation | Write findings, assign severity, draft report |
 
----
+______________________________________________________________________
 
 ## Accessibility Testing in Design Phase
 

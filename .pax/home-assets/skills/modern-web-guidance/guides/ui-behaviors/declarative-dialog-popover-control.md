@@ -135,7 +135,7 @@ document.getElementById('action-target').addEventListener('command', (event) => 
 
   if (command === '--spin') {
     const isSpun = target.classList.toggle('is-spun');
-    
+
     // Polyfill tip: Manually update ARIA to match the new state
     source?.setAttribute('aria-pressed', isSpun);
   }
@@ -174,8 +174,8 @@ if (!globalThis.CommandEvent) {
     const command = button.getAttribute('command');
 
     if (target && command) {
-      target.dispatchEvent(new CommandEvent('command', { 
-        command, 
+      target.dispatchEvent(new CommandEvent('command', {
+        command,
         source: button,
       }));
     }

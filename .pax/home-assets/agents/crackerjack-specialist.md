@@ -3,6 +3,7 @@ name: crackerjack-specialist
 description: Use proactively for Crackerjack quality-gate operations — the full tool surface, autoconfigure, hook ordering, and quality-gate triage.
 model: sonnet
 ---
+
 ## Ecosystem
 
 - Full Crackerjack tool surface: pyright, ty, bandit, complexipy, ruff, pytest, semantic, otel, pycharm, language, monitoring.

@@ -13,6 +13,7 @@ The most fundamental synthesis technique. It externalizes observations and lets 
 ### Process
 
 **Materials needed:**
+
 - Large room with whiteboard wall space
 - Sticky notes (multiple colors help)
 - Markers
@@ -21,6 +22,7 @@ The most fundamental synthesis technique. It externalizes observations and lets 
 **Steps:**
 
 1. **Extract observations** from notes, recordings, and transcripts
+
    - Write one observation per sticky note
    - Use the participant's words when possible (direct quotes)
    - Code each note to its source participant (e.g., "P3" in the corner)
@@ -29,27 +31,32 @@ The most fundamental synthesis technique. It externalizes observations and lets 
 2. **Place all notes on the wall** without organizing
 
 3. **Group silently** — team members move notes into clusters without talking
+
    - Move notes that seem related together
    - It's okay to move notes others have placed
    - Don't create categories first — let them emerge
    - Aim for 5-15 groups (fewer = too abstract, more = too granular)
 
 4. **Name each cluster** with an insight statement
+
    - Bad: "Navigation" (too generic, just a label)
    - Good: "Users rely on search because they don't trust the navigation categories"
    - The name should be a finding, not a topic
 
 5. **Identify relationships** between clusters
+
    - Which clusters reinforce each other?
    - Which are in tension?
    - Are there cause-and-effect relationships?
 
 6. **Prioritize** based on:
+
    - Frequency: How many participants reflected this theme?
    - Impact: How much does this affect the user's ability to achieve their goal?
    - Business alignment: Does addressing this serve business goals?
 
 7. **Derive recommendations** from each prioritized insight
+
    - What design action does this insight suggest?
    - What should we do differently?
    - What should we investigate further?
@@ -59,6 +66,7 @@ The most fundamental synthesis technique. It externalizes observations and lets 
 **Duration:** 2-4 hours depending on data volume
 
 **Agenda:**
+
 1. **Context setting (10 min):** Summarize research goals, participants, methods
 2. **Individual review (20 min):** Each team member reviews their notes silently
 3. **Note creation (30 min):** Everyone writes observations on sticky notes
@@ -84,6 +92,7 @@ A more structured alternative to affinity diagramming, useful for larger data se
 ### Coding Framework
 
 When coding observations, tag them with:
+
 - **Behavior codes:** What users do (actions, workarounds, habits)
 - **Attitude codes:** What users think and feel (beliefs, frustrations, desires)
 - **Context codes:** Environmental factors (tools, constraints, relationships)
@@ -99,15 +108,15 @@ As few as possible while representing all relevant behavior patterns. Typically 
 
 ### Persona Elements
 
-1. **Photo:** A real, relatable photo — not stock photography
-2. **Name:** Something that fits the demographic naturally
-3. **Demographics:** Realistic without stereotyping
-4. **Role:** Closely matching one of your research participants
-5. **Quote:** An actual verbatim quote from interviews that embodies a core belief or attitude
-6. **Goals:** 3-4 key goals the product will serve or relate to
-7. **Behaviors and habits:** Specific, habitual behaviors that define this persona's pattern
-8. **Skills:** Level of technical expertise and domain experience
-9. **Environment:** Physical, social, and technological context affecting their product use
+01. **Photo:** A real, relatable photo — not stock photography
+02. **Name:** Something that fits the demographic naturally
+03. **Demographics:** Realistic without stereotyping
+04. **Role:** Closely matching one of your research participants
+05. **Quote:** An actual verbatim quote from interviews that embodies a core belief or attitude
+06. **Goals:** 3-4 key goals the product will serve or relate to
+07. **Behaviors and habits:** Specific, habitual behaviors that define this persona's pattern
+08. **Skills:** Level of technical expertise and domain experience
+09. **Environment:** Physical, social, and technological context affecting their product use
 10. **Relationships:** People who influence their decisions or are affected by them
 11. **Frustrations:** Current pain points and barriers
 12. **Motivations:** What drives their behavior
@@ -127,6 +136,7 @@ As few as possible while representing all relevant behavior patterns. Typically 
 If personas are your characters, scenarios are your plots. Each scenario tells how a persona interacts with your system to meet their goals.
 
 **Use scenarios to:**
+
 - Flesh out requirements
 - Explore potential solutions
 - Validate proposed solutions
@@ -141,6 +151,7 @@ If personas are your characters, scenarios are your plots. Each scenario tells h
 A visual framework for mapping the path from business outcomes to customer opportunities to solutions.
 
 **Structure:**
+
 ```
 Desired Outcome (business metric the team can influence)
 ├── Opportunity 1 (customer need/pain point/desire)
@@ -157,6 +168,7 @@ Desired Outcome (business metric the team can influence)
 ```
 
 **Rules:**
+
 - The desired outcome is a product metric, not a business metric (the team must be able to directly influence it)
 - Opportunities come from research — they are customer needs, pain points, and desires
 - Break large opportunities into smaller sub-opportunities until they're actionable
@@ -167,6 +179,7 @@ Desired Outcome (business metric the team can influence)
 ### Prioritizing Opportunities
 
 Consider:
+
 - **Opportunity size:** How many users are affected?
 - **Market factors:** Is this a growing need? Are competitors addressing it?
 - **Company factors:** Do we have the capability? Does it align with strategy?
@@ -231,13 +244,14 @@ Behavioral segments group people by how they *think* about a domain — not by d
 | Communicating user needs to stakeholders | Personas (easier to share) |
 | Both available | Use segments to inform persona creation |
 
----
+______________________________________________________________________
 
 ## Journey Map Synthesis
 
 ### When to Create Journey Maps
 
 After you have:
+
 - Interview data from 5+ participants about the same experience
 - A clear understanding of the stages of the experience
 - Observations about emotions, pain points, and touchpoints at each stage
@@ -245,6 +259,7 @@ After you have:
 ### Journey Map Structure
 
 **Header:**
+
 - Customer name/persona
 - Scenario description
 - Goals and expectations
@@ -267,6 +282,7 @@ After you have:
 A quicker synthesis tool for articulating what you know about a user type.
 
 **Four quadrants:**
+
 1. **Says** — Direct quotes and statements from research
 2. **Does** — Actions and behaviors observed
 3. **Thinks** — Thoughts, beliefs, concerns (may not be explicitly stated)
@@ -279,11 +295,13 @@ A quicker synthesis tool for articulating what you know about a user type.
 ### Insight Statement Format
 
 A good insight statement has three parts:
+
 1. **Observation:** What we saw (the pattern)
 2. **Interpretation:** What it means (the why)
 3. **Implication:** What we should do about it (the design direction)
 
 **Example:**
+
 - **Observation:** 4 of 5 participants ignored the sidebar navigation and used search instead
 - **Interpretation:** The navigation categories don't match users' mental models for finding content
 - **Implication:** We should restructure navigation using terminology from card sort results, and make search more prominent as a primary navigation strategy
@@ -291,6 +309,7 @@ A good insight statement has three parts:
 ### Recommendation Format
 
 Each recommendation should include:
+
 - **Finding:** The insight it addresses
 - **Severity:** Critical / High / Moderate / Low
 - **Recommendation:** Specific action to take

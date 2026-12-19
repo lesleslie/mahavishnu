@@ -90,7 +90,7 @@ DO: Select the fallback that best matches your design constraints if RCS is not 
 
 #### Option 1: Text Stroke
 
-Baseline status for Text stroke and fill  (compatibility prefixes): Widely available. It's been Baseline since 2017-04-05.
+Baseline status for Text stroke and fill (compatibility prefixes): Widely available. It's been Baseline since 2017-04-05.
 Supported by: Chrome 4 (Jan 2010), Edge 15 (Apr 2017), Firefox 49 (Sep 2016), Safari 3 (Oct 2007), and Safari iOS 2 (Jul 2008).
 
 ```css
@@ -98,7 +98,7 @@ Supported by: Chrome 4 (Jan 2010), Edge 15 (Apr 2017), Firefox 49 (Sep 2016), Sa
   -webkit-text-stroke: 4px black;
 }
 ```
-  
+
 #### Option 2: Text Stroke with `paint-order` to preserve letterforms
 
 Baseline status for paint-order: Widely available. It's been Baseline since 2024-03-22.

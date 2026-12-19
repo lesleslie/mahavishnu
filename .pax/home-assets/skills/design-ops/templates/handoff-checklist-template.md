@@ -6,7 +6,7 @@
 **Figma:** [Link to handoff frames]
 **Ticket:** [Link to user story / issue]
 
----
+______________________________________________________________________
 
 ## Pre-Handoff Verification
 
@@ -81,7 +81,7 @@ For each interactive element, verify these states exist:
 | Animation specs provided | [ ] | |
 | Fonts confirmed available | [ ] | |
 
----
+______________________________________________________________________
 
 ## Behavior Documentation
 
@@ -107,7 +107,7 @@ For each interactive element, verify these states exist:
 | [Screen] | [Endpoint] | [What shows] | [What shows] |
 | [Action] | [Endpoint] | [What shows] | [What shows] |
 
----
+______________________________________________________________________
 
 ## Handoff Session
 
@@ -129,7 +129,7 @@ For each interactive element, verify these states exist:
 | [Item] | [Name] | [Date] |
 | [Item] | [Name] | [Date] |
 
----
+______________________________________________________________________
 
 ## Post-Handoff
 
@@ -147,7 +147,7 @@ For each interactive element, verify these states exist:
 |--------|--------|--------|----------|
 | [What changed] | [Why] | [Which stories affected] | [Must-have / Nice-to-have] |
 
----
+______________________________________________________________________
 
 ## Sign-Off
 

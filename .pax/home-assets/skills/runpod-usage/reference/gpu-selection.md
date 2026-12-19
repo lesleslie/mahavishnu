@@ -144,8 +144,7 @@ the cheapest option, quote the Community rate but recommend Secure, and let them
 GPU (explicitly `null` when that cloud doesn't offer it) plus a
 `dataCenterAvailability[]` breakdown, so read cost and per-region stock straight from
 it rather than assuming a lower tier is cheaper. Top-level `stockStatus` is only the
-best status across DCs — use the per-DC breakdown when placement matters (`runpodctl
-datacenter list` gives the same view from the DC side). Two scope limits: those are **pod
+best status across DCs — use the per-DC breakdown when placement matters (`runpodctl datacenter list` gives the same view from the DC side). Two scope limits: those are **pod
 on-demand** rates (serverless bills per request-second), and the per-DC breakdown doesn't
 say *which cloud* has the stock, so cost and placement are two separate reads rather than
 one ranked list.
@@ -180,4 +179,3 @@ On-Demand pods take whatever GPUs are free when you deploy. Capacity held for yo
 arranged with Runpod's sales team, not created through the API. The console's default deploy
 flow has no Reserved option; in the legacy deploy flow, the **Reserved** pricing option points
 to *Talk to sales* instead of deploying. The rule is in [`reservation-pool`](../concepts/reservation-pool.yaml).
-

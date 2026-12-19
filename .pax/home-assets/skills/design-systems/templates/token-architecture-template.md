@@ -4,7 +4,7 @@
 **Last updated:** [Date]
 **Owner:** [Person or team]
 
----
+______________________________________________________________________
 
 ## Token Tiers
 
@@ -16,7 +16,7 @@ This system uses a three-tier token architecture:
 | **Semantic** | Purpose-mapped tokens | Components and layouts |
 | **Component** | Component-specific overrides | Individual components (optional tier) |
 
----
+______________________________________________________________________
 
 ## Naming Convention
 
@@ -32,7 +32,7 @@ This system uses a three-tier token architecture:
 | Variant | Sometimes | `primary`, `secondary`, `tertiary`, `inverse`, `subtle` |
 | State | Sometimes | `default`, `hover`, `active`, `focus`, `disabled`, `error` |
 
----
+______________________________________________________________________
 
 ## Color Tokens
 
@@ -103,7 +103,7 @@ This system uses a three-tier token architecture:
 | `color-feedback-info` | [value] | |
 | `color-feedback-info-bg` | [value] | |
 
----
+______________________________________________________________________
 
 ## Typography Tokens
 
@@ -153,7 +153,7 @@ This system uses a three-tier token architecture:
 | `font-body-sm` | `{font-size-sm}` | `{font-weight-regular}` | `{font-family-body}` | Secondary, labels |
 | `font-caption` | `{font-size-xs}` | `{font-weight-regular}` | `{font-family-body}` | Captions, footnotes |
 
----
+______________________________________________________________________
 
 ## Spacing Tokens
 
@@ -171,7 +171,7 @@ This system uses a three-tier token architecture:
 | `space-12` | [48px] | Major section breaks |
 | `space-16` | [64px] | Page margins, hero padding |
 
----
+______________________________________________________________________
 
 ## Border Tokens
 
@@ -184,7 +184,7 @@ This system uses a three-tier token architecture:
 | `border-radius-lg` | [12px] |
 | `border-radius-full` | [9999px] |
 
----
+______________________________________________________________________
 
 ## Shadow Tokens
 
@@ -195,7 +195,7 @@ This system uses a three-tier token architecture:
 | `shadow-lg` | [0 10px 15px rgba(0,0,0,0.1)] | Modals, popovers |
 | `shadow-xl` | [0 20px 25px rgba(0,0,0,0.15)] | Dialogs, toasts |
 
----
+______________________________________________________________________
 
 ## Motion Tokens
 
@@ -209,7 +209,7 @@ This system uses a three-tier token architecture:
 | `motion-easing-enter` | [cubic-bezier(0, 0, 0.2, 1)] | Elements appearing |
 | `motion-easing-exit` | [cubic-bezier(0.4, 0, 1, 1)] | Elements leaving |
 
----
+______________________________________________________________________
 
 ## Theme Overrides
 
@@ -228,7 +228,7 @@ This system uses a three-tier token architecture:
 | `color-border-default` | [light value] | [dark value] |
 | `shadow-sm` | [light value] | [dark value] |
 
----
+______________________________________________________________________
 
 ## Delivery
 

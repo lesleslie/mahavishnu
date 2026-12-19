@@ -84,6 +84,7 @@ so the graph is usable with no node edits. Three ways to add it:
   shows a **blue "download" / missing-models button** that fetches the model
   **straight into the correct Runpod folder** — no need to find the URL or the
   right `models/` subdirectory yourself.
+
 - **Programmatically (for an agent):** drop the file into
   `/workspace/runpod-slim/ComfyUI/models/checkpoints/` over SSH (same filename the
   default graph references); ComfyUI rescans on the next `/object_info` request —
@@ -94,6 +95,7 @@ so the graph is usable with no node edits. Three ways to add it:
     curl -L -o v1-5-pruned-emaonly-fp16.safetensors \
       https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors'
   ```
+
 - **From workflow metadata:** the current official image also bundles
   **ComfyUI-RunpodDirect**. When a loaded workflow contains trustworthy model
   metadata, it can download the approved file straight into the correct Pod model

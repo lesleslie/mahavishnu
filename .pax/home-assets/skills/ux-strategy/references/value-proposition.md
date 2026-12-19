@@ -2,13 +2,14 @@
 
 How to define, validate, and communicate the strategic promise your product makes to customers. Grounded in Jaime Levy's UX Strategy, Alexander Osterwalder's Value Proposition Canvas, Jeff Gothelf's Lean UX, and JTBD principles.
 
----
+______________________________________________________________________
 
 ## What Is a Value Proposition?
 
 A value proposition is the promise of value your product delivers to a specific customer segment. It answers: **Why should someone choose this over every alternative — including doing nothing?**
 
 A strong value proposition has three properties:
+
 1. **Specific** — Names the customer segment and their core need
 2. **Differentiated** — States why this is better than alternatives
 3. **Credible** — Can be substantiated with evidence
@@ -16,9 +17,11 @@ A strong value proposition has three properties:
 ### Value Proposition Statement
 
 **Template (Levy):**
+
 > It's [type of product] for [customer segment] that [key differentiator].
 
 **Template (Geoffrey Moore):**
+
 > For [target customer] who [key need/job], [product name] is a [category] that [key benefit]. Unlike [primary alternative], we [primary differentiation].
 
 **Examples:**
@@ -37,7 +40,7 @@ A strong value proposition has three properties:
 - [ ] Would a customer recognize the need as their own?
 - [ ] Is the differentiator something you can actually deliver?
 
----
+______________________________________________________________________
 
 ## The Value Proposition Canvas (Osterwalder)
 
@@ -62,17 +65,19 @@ A visual tool for aligning your offering with customer needs.
 ### Fit
 
 Value proposition fit occurs when:
+
 - Pain relievers address the **most important** pains (not all pains — the critical ones)
 - Gain creators deliver the **most desired** gains
 - Products & services get the **main job** done
 
 **Lack of fit signals:**
+
 - Pain relievers address pains customers don't have
 - Gain creators deliver gains customers don't value
 - The product does something well that nobody asked for
 - Customer interviews reveal needs your offering doesn't address
 
----
+______________________________________________________________________
 
 ## Validating the Value Proposition
 
@@ -97,6 +102,7 @@ Don't skip levels. A landing page test costs days; a failed MVP costs months.
 Validate that the problem exists and matters before designing anything.
 
 **Structure:**
+
 1. **Screening questions** (5 min) — Qualify that this person is your target segment
 2. **Current behavior** (10 min) — "How do you currently [get this job done]?" "What's the hardest part?"
 3. **Pain exploration** (10 min) — "Tell me about the last time [pain point] happened. What did you do?"
@@ -104,6 +110,7 @@ Validate that the problem exists and matters before designing anything.
 5. **Commitment test** (2 min) — "Would you sign up for early access?" "Would you pay for this?"
 
 **Key rules:**
+
 - Ask about past behavior, not hypothetical futures
 - Listen for workarounds — they signal genuine pain
 - The "money-shot question" (Levy): pitch your hypothetical solution and watch the reaction. Enthusiasm = signal. Politeness = noise
@@ -117,22 +124,25 @@ Hypothesis → Experiment → Evidence → Iterate
 ```
 
 **Hypothesis format:**
+
 > We believe that [doing this] for [these people] will achieve [this outcome].
 > We'll know we're right when [specific, measurable signal].
 
 **Rules:**
+
 - Define success criteria **before** running the experiment
 - Use specific numbers: "7 out of 10 participants will sign up" — not "70%"
 - Time-box experiments: 1-2 weeks maximum for early validation
 - One hypothesis per experiment. Don't test multiple things at once
 
----
+______________________________________________________________________
 
 ## Proto-Personas (Gothelf & Seiden)
 
 When you can't do full JTBD research yet, create proto-personas to align the team on assumptions.
 
 **Four components:**
+
 1. **Name and snapshot** — A name and rough sketch (humanizes the discussion)
 2. **Behavioral demographics** — Not age/gender but: tech savviness, frequency of need, budget, decision authority
 3. **Behaviors** — How they currently get the job done, what tools they use, what workarounds they employ
@@ -140,7 +150,7 @@ When you can't do full JTBD research yet, create proto-personas to align the tea
 
 **Important:** Proto-personas are **assumptions**, not research. Label them as such. Validate and update through actual customer interviews.
 
----
+______________________________________________________________________
 
 ## Business Model Alignment
 
@@ -170,7 +180,7 @@ The value proposition sits within a broader business model. UX strategy must acc
 | **Transaction** | Checkout flow is the bottleneck. Cart abandonment is the key metric. Trust signals (reviews, guarantees) matter enormously |
 | **Advertising** | User attention is the product. Ad experience quality affects retention. Balance monetization with user experience |
 
----
+______________________________________________________________________
 
 ## MVP Strategy (Gothelf & Seiden)
 
@@ -192,7 +202,7 @@ The value proposition sits within a broader business model. UX strategy must acc
 4. **Time-box it** — An MVP that takes 3 months to build isn't minimum. If it takes more than 2-4 weeks, scope is too large
 5. **Define what you'll learn** — Before building, state: "This MVP will tell us whether [assumption]. We'll know if [specific signal]"
 
----
+______________________________________________________________________
 
 ## Two-Sided Markets
 

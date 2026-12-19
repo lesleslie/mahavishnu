@@ -5,11 +5,12 @@
 The Visual Vocabulary is a standardized notation system for describing the structure and flow of websites and applications, created by Jesse James Garrett in 2000. It provides a minimal, tool-independent set of symbols for documenting information architecture and interaction design at a structural level — how pages relate to each other, how users navigate between them, and where the system makes decisions on the user's behalf.
 
 The vocabulary follows three design principles:
+
 - **Whiteboard-compatible** — Simple enough to sketch by hand in a meeting
 - **Tool-independent** — Works in any diagramming software, on paper, or on a whiteboard
 - **Minimal symbol set** — Strict one-to-one correlation between concepts and symbols, so the vocabulary can be learned and applied quickly
 
----
+______________________________________________________________________
 
 ## The Complete Symbol Set
 
@@ -23,6 +24,7 @@ The vocabulary follows three design principles:
 | **Stacked rectangles with folded corners** | File stack | A group of similar files (e.g., a set of PDF reports) |
 
 **Page labeling rules:**
+
 - Label every page with a short, descriptive name
 - Use the label the user would recognize, not the internal system name
 - For page stacks, label with the template name and note what varies (e.g., "Product Detail [varies by SKU]")
@@ -36,6 +38,7 @@ The vocabulary follows three design principles:
 | **Line without arrowhead** | Bidirectional link | Navigation that works in both directions (user can go back and forth) |
 
 **Flow direction conventions:**
+
 - Primary flow runs **top to bottom** or **left to right**
 - Keep the dominant direction consistent within a single diagram
 - Cross-links (navigation that breaks the primary flow) should be visually distinct — use curves or route around other elements rather than crossing through them
@@ -49,6 +52,7 @@ The vocabulary follows three design principles:
 | **Labeled outgoing arrows** | Conditional branches | Each branch from a decision point or conditional selector is labeled with the condition or choice it represents |
 
 **The distinction between decision points and conditional selectors is critical:**
+
 - **Decision point** = the user chooses (e.g., "Buy now" vs. "Add to wishlist")
 - **Conditional selector** = the system chooses (e.g., redirect based on user role, A/B test variant, geolocation)
 
@@ -62,6 +66,7 @@ In diagrams, differentiate these visually — use an open diamond for user decis
 | **Dashed rectangle with iteration mark** | Iterated area | An area that repeats — a section of the architecture that is replicated for different contexts (e.g., each product category has its own browse/filter/detail flow) |
 
 **Grouping rules:**
+
 - Areas should reflect the user's mental model of the site structure, not the organization's internal departments
 - Nesting areas is permitted but avoid more than two levels deep — if you need more, the diagram needs to be split into sub-diagrams
 - Every page should belong to at most one area
@@ -74,12 +79,13 @@ In diagrams, differentiate these visually — use an open diamond for user decis
 | **Bracket notation** | Concurrent set | Multiple pages or screens that appear simultaneously as a result of a single action (e.g., a page opens plus a modal, or a main view and a sidebar update together) |
 
 **Continuation point rules:**
+
 - Use when the diagram is too large for a single page or canvas
 - Label with a unique identifier (letter, number, or short name)
 - Always appear in pairs — one outgoing, one incoming
 - Place them at the edge of the diagram for clarity
 
----
+______________________________________________________________________
 
 ## Diagram Types
 
@@ -90,11 +96,13 @@ The Visual Vocabulary supports several diagram types at different levels of deta
 Shows the hierarchical organization of pages and sections. Focuses on **what exists and where it lives** in the architecture.
 
 **When to use:**
+
 - Documenting overall site structure
 - Planning navigation and information groupings
 - Communicating scope to stakeholders
 
 **Conventions:**
+
 - Home page at the top
 - Primary navigation sections as first-level branches
 - Page stacks for templated sections
@@ -105,11 +113,13 @@ Shows the hierarchical organization of pages and sections. Focuses on **what exi
 Shows the sequence of pages a user visits to complete a specific task. Focuses on **one path through the system** with no branching.
 
 **When to use:**
+
 - Documenting the happy path for a critical task
 - Communicating a specific user scenario
 - Reviewing whether a flow has unnecessary steps
 
 **Conventions:**
+
 - Linear, left-to-right or top-to-bottom
 - Every page in the sequence connected by arrows
 - No branches — this is one path, not a map of possibilities
@@ -119,11 +129,13 @@ Shows the sequence of pages a user visits to complete a specific task. Focuses o
 Shows all possible paths a user might take through a section of the site, including decision points and conditional logic. Focuses on **choices and their consequences**.
 
 **When to use:**
+
 - Designing interactive sequences with user decisions
 - Documenting conditional logic (login states, roles, permissions)
 - Identifying all possible states and paths through a process
 
 **Conventions:**
+
 - Decision diamonds at every branch point
 - Every branch labeled with its condition
 - Dead ends and error states included — not just the happy path
@@ -134,16 +146,18 @@ Shows all possible paths a user might take through a section of the site, includ
 Combines flow diagrams with wireframe-level page layouts. Each node in the flow is a simplified wireframe rather than a simple rectangle.
 
 **When to use:**
+
 - When the page layout is essential to understanding the flow (e.g., where on the page does the user click?)
 - Communicating both structure and interaction to developers
 - Reviewing flows where spatial layout affects decisions
 
 **Conventions:**
+
 - Keep wireframes low-fidelity — just enough to show layout zones and key elements
 - Highlight the interactive element that triggers navigation to the next step
 - Don't mix wireflow detail with site map breadth — wireflows are for focused sequences
 
----
+______________________________________________________________________
 
 ## When to Use Flow Diagrams Alongside Alignment Diagrams
 
@@ -179,7 +193,7 @@ An experience map reveals the broad activity and pain points. A site map shows h
 
 An ecosystem model shows entities and value flows at a high level. When a specific flow between entities involves conditional routing, multiple steps, or concurrent actions, a flow diagram documents the detail. This is especially useful for platform businesses where the flow between user types involves system-mediated decisions.
 
----
+______________________________________________________________________
 
 ## Constructing a Flow Diagram: Process
 
@@ -192,6 +206,7 @@ An ecosystem model shows entities and value flows at a high level. When a specif
 ### Step 2: Inventory the Pages
 
 List every page or screen involved. For each page:
+
 - Name it from the user's perspective
 - Note whether it's a unique page or part of a page stack (template)
 - Note any files associated with it
@@ -199,6 +214,7 @@ List every page or screen involved. For each page:
 ### Step 3: Map the Connections
 
 For each page, document:
+
 - Where can the user go from here? (outgoing arrows)
 - Are any paths conditional? (dashed arrows, decision points)
 - Does the system make any routing decisions? (conditional selectors)
@@ -207,6 +223,7 @@ For each page, document:
 ### Step 4: Group into Areas
 
 Look for clusters of related pages:
+
 - Do they share a navigation context?
 - Would the user think of them as "the same section"?
 - Draw area boundaries around them
@@ -214,6 +231,7 @@ Look for clusters of related pages:
 ### Step 5: Annotate
 
 Add annotations that connect the flow diagram to the broader experience context:
+
 - Flag pages that correspond to pain points from the journey map
 - Mark decision points that cause user confusion (from research)
 - Note pages with high drop-off rates (from analytics)
@@ -225,7 +243,7 @@ Add annotations that connect the flow diagram to the broader experience context:
 - Walk through with a designer: "Is this how it *should* work?"
 - Cross-reference with the journey map: "Does this flow support or undermine the experience we're trying to create?"
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 
@@ -238,7 +256,7 @@ Add annotations that connect the flow diagram to the broader experience context:
 | Using the flow diagram as the only artifact | Flow diagrams don't capture emotion, motivation, or experience quality | Pair with alignment diagrams — the flow shows structure, the journey map shows experience |
 | Inconsistent flow direction | Reader can't follow the diagram | Pick one dominant direction (top-to-bottom or left-to-right) and stick with it |
 
----
+______________________________________________________________________
 
 ## Source
 

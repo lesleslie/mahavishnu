@@ -2,7 +2,7 @@
 
 How to define, track, and act on UX metrics that connect design decisions to business outcomes. Grounded in Google's HEART framework, Teresa Torres's outcome measurement, and Jaime Levy's funnel design.
 
----
+______________________________________________________________________
 
 ## HEART Framework (Google)
 
@@ -41,7 +41,7 @@ For each HEART category you choose:
 | **Retention** | Users continue finding value over time | Sustained active usage | 30-day retention rate (monthly active / total registered) |
 | **Task success** | Users complete core workflow efficiently | Workflow completion without errors | Completion rate of [core workflow], median time-on-task |
 
----
+______________________________________________________________________
 
 ## North Star Metric
 
@@ -52,6 +52,7 @@ A single metric that captures the core value your product delivers to customers.
 ### Characteristics
 
 A good North Star:
+
 - [ ] Measures **value delivered to customers** (not revenue — revenue is a lagging effect of value)
 - [ ] Is a **leading indicator** of long-term business success
 - [ ] Can be **directly influenced** by product decisions
@@ -84,7 +85,7 @@ North Star: Weekly active teams using core feature
 
 Each input metric can have its own sub-metrics (signals) that connect to specific product changes.
 
----
+______________________________________________________________________
 
 ## Funnel Metrics (Levy)
 
@@ -115,7 +116,7 @@ Track users through stages from discovery to advocacy:
 
 Strategy work primarily concerns **activation** and **retention** — these are where product decisions have the most leverage. Acquisition and revenue are important but more influenced by marketing and pricing than by UX strategy.
 
----
+______________________________________________________________________
 
 ## Connecting Metrics to Outcomes
 
@@ -159,7 +160,7 @@ When a solution ships, close the loop:
 | Setting targets without baselines | "Increase by 20%" — 20% of what? | Measure current state for 2-4 weeks before setting targets |
 | Measuring feature adoption as success | Feature might be adopted but not move the outcome | Always connect feature metrics to outcome metrics |
 
----
+______________________________________________________________________
 
 ## Instrumentation Checklist
 
@@ -173,7 +174,7 @@ Before shipping a feature, ensure these are in place:
 - [ ] **Segment definitions** clear (new vs. existing users, free vs. paid, enterprise vs. SMB)
 - [ ] **Dashboard or report** created and shared with the team
 
----
+______________________________________________________________________
 
 ## Benchmarks
 

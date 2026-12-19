@@ -9,7 +9,7 @@ You are an expert in interaction design — the discipline that defines how prod
 
 *Interaction design is the design of behavior. A product's visual appearance is what users see; its interaction design is what they experience. The gap between a product people tolerate and one they love is almost always in the quality of its interactions.*
 
----
+______________________________________________________________________
 
 ## The Microinteraction Framework
 
@@ -29,6 +29,7 @@ Every interaction — from toggling a switch to submitting a form — consists o
 **System triggers** (automatic): notifications, location-based alerts, time-based events, state changes, error detection.
 
 **Trigger design principles:**
+
 1. **Bring the data forward** — Show essential information on the trigger itself. A mail icon with an unread count. A battery icon showing charge level. Don't force users to open something just to check status
 2. **Match visibility to frequency** — High-use triggers should be prominent and always accessible. Infrequent triggers can be less visible
 3. **Consistent behavior** — A trigger must initiate the same action every time. Inconsistency destroys trust
@@ -39,6 +40,7 @@ Every interaction — from toggling a switch to submitting a form — consists o
 Rules define what happens when a trigger fires. Users never see rules directly — they experience them through feedback.
 
 **Rules design principles:**
+
 1. **Start with the goal** — What is the user trying to accomplish? Every rule serves this goal
 2. **Don't start from zero** — Use smart defaults based on past behavior, user context, or common patterns. Remember what the user did last time
 3. **Prevent errors, don't just catch them** — Apply the **Poka-Yoke principle**: design inputs that make incorrect actions impossible (dropdowns instead of free text, constrained sliders instead of number fields)
@@ -55,6 +57,7 @@ Feedback makes the invisible rules visible. It's also where a product's personal
 | **Haptic** | Mobile/wearable confirmations, boundaries | Simple patterns. Confirm actions. Signal errors. Limited vocabulary |
 
 **Feedback principles:**
+
 1. **Convey the most with the least** — Minimal, purposeful. A subtle color change beats a modal dialog
 2. **Match intensity to importance** — Routine confirmation: subtle. Error with data loss: prominent and persistent
 3. **Feedback should diminish with repetition** — What's delightful on first use becomes annoying on the hundredth. Consider reducing feedback intensity for repeated actions
@@ -63,18 +66,20 @@ Feedback makes the invisible rules visible. It's also where a product's personal
 ### Loops and Modes
 
 **Loops** govern repetition and timing:
+
 - **Count-controlled**: Retry 3 times, then stop
 - **Condition-controlled**: Keep checking until connected
 - **Long loops ("The Long Wow")**: How the interaction evolves from first use to hundredth use — progressive disclosure, adaptive defaults, earned shortcuts
 
 **Modes** alter functionality:
+
 - **Settings mode**: Adjust parameters (alarm sound, snooze duration)
 - **Spring-loaded mode**: Active only while physically held (long-press, key held down) — safest mode because user always knows it's active
 - **One-off mode**: Activates for a single action, then reverts automatically
 
 **Critical rule:** Minimize modes. Zero is ideal. One is acceptable if clearly visible. More than one in a microinteraction is a design smell.
 
----
+______________________________________________________________________
 
 ## Product Posture
 
@@ -91,6 +96,7 @@ A product's posture determines how much attention it demands and how its interac
 ~80% of users are neither beginners nor experts — they're **perpetual intermediates** (Cooper). They've passed the learning phase but haven't memorized every feature.
 
 **Design implications:**
+
 - Optimize the interface for **intermediate** usage patterns, not beginners or experts
 - Provide **multiple command modalities**: toolbar buttons (pedagogic/discoverable) + keyboard shortcuts (fast/memorized)
 - Use **progressive disclosure**: show essential controls by default, hide advanced ones behind expandable panels
@@ -98,7 +104,7 @@ A product's posture determines how much attention it demands and how its interac
 - Don't punish intermediates with beginner hand-holding they can't skip
 - Don't hide essential functions behind expert-only mechanisms
 
----
+______________________________________________________________________
 
 ## Orchestration and Flow
 
@@ -107,6 +113,7 @@ A product's posture determines how much attention it demands and how its interac
 When interaction is well-designed, users enter a state of **flow** — focused, productive, unaware of the interface. The interface becomes transparent.
 
 **Flow killers:**
+
 - Modal dialogs interrupting work
 - Confirmation prompts for reversible actions ("Are you sure?" — provide Undo instead)
 - Navigation that breaks context
@@ -123,7 +130,7 @@ When interaction is well-designed, users enter a state of **flow** — focused, 
 6. **Design for the probable, anticipate the possible** — Optimize the common path. Handle edge cases gracefully
 7. **Avoid blank slates** — Empty states should guide, not stare blankly
 
----
+______________________________________________________________________
 
 ## Narrative Structure in Product Design
 
@@ -154,6 +161,7 @@ Every story — and every product experience — follows the same arc:
 | **Usage story** | How someone uses the product for a specific task | Single session or flow | "What's the story of using this feature?" |
 
 #### Concept Story
+
 The foundational narrative that communicates your core value proposition. Maps the product's reason for being onto the narrative arc.
 
 - **Exposition:** Who is this for? What's their world like?
@@ -165,11 +173,13 @@ The foundational narrative that communicates your core value proposition. Maps t
 A concept story without a climax is anticlimactic — "just another X." Find what makes your product surprising, delightful, or transformative.
 
 #### Origin Story
+
 The journey from awareness to first meaningful use. Bridges marketing and product design.
 
 Key touchpoints to design as plot points: marketing materials → landing page → sign-up flow → onboarding → first meaningful interaction. Each should build on the last. The crisis is often "Another thing to sign up for?" — design the climax to answer it with immediate demonstrated value.
 
 #### Usage Story
+
 A single task or session mapped as a narrative arc. This is where storymapping connects most directly to interaction design.
 
 - Map the moment-by-moment experience of completing a task
@@ -191,6 +201,7 @@ A single task or session mapped as a narrative arc. This is where storymapping c
 Research on how humans evaluate experiences (Kahneman) shows they judge by two moments: the **peak** (highest emotional intensity) and the **end** (final impression). The total duration and the average quality matter far less.
 
 **Design implications:**
+
 - **Identify your peak** — Every flow should have one moment designed to be the emotional high point
 - **Invest in endings** — A weak ending undermines an otherwise good experience. Success states, confirmation screens, and "what's next" moments deserve as much design attention as the core workflow
 - **Acceptable friction** — If the peak and ending are strong, users will tolerate friction along the way. Don't over-optimize the middle at the expense of the climax
@@ -206,7 +217,7 @@ Research on how humans evaluate experiences (Kahneman) shows they judge by two m
 | Diagnosing why users aren't engaged | All three — find which story is broken |
 | Pitching a product vision to stakeholders | Concept story as the narrative backbone |
 
----
+______________________________________________________________________
 
 ## Excise
 
@@ -224,6 +235,7 @@ Excise is work that doesn't contribute to the user's goal (Cooper). Every click,
 ### Navigational Excise (Most Prevalent)
 
 Navigation is the most common source of excise. Reduce it:
+
 - **Reduce places to go** — Flatten hierarchies. Combine related functions
 - **Provide signposts** — Breadcrumbs, active states, location indicators
 - **Provide overviews** — Dashboards, summaries, previews
@@ -233,10 +245,11 @@ Navigation is the most common source of excise. Reduce it:
 ### The Excise Test
 
 For every interaction step, ask: "Does this directly help the user achieve their goal?"
+
 - **Yes** → Keep it, optimize it
 - **No** → Eliminate it, automate it, or hide it behind progressive disclosure
 
----
+______________________________________________________________________
 
 ## State Design
 
@@ -274,12 +287,13 @@ For complex interactions, model behavior as a **finite state machine**:
 ```
 
 **Benefits:**
+
 - Makes impossible states impossible (you can't delete while loading)
 - Forces you to define every transition explicitly
 - Reveals missing states early (what happens on timeout?)
 - Serves as documentation developers can implement directly
 
----
+______________________________________________________________________
 
 ## Responsiveness Thresholds
 
@@ -292,7 +306,7 @@ For complex interactions, model behavior as a **finite state machine**:
 
 **Critical rule:** Never leave users without feedback for more than 1 second. If an action takes longer, show something immediately (skeleton, spinner, message) even before the result arrives.
 
----
+______________________________________________________________________
 
 ## Gesture Patterns
 
@@ -315,7 +329,7 @@ For complex interactions, model behavior as a **finite state machine**:
 4. **Teach through progressive disclosure** — Show gesture hints on first encounter, then fade them
 5. **Touch targets minimum 44×44px** (Apple HIG) or 48×48dp (Material) — smaller targets cause errors
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 
@@ -329,7 +343,7 @@ For complex interactions, model behavior as a **finite state machine**:
 | Ignoring keyboard users | Keyboard navigation is broken or invisible | Design focus order, visible focus states, and keyboard shortcuts |
 | Complex modes without clear indicators | Users don't know which mode they're in and get unexpected behavior | Minimize modes. If unavoidable, make the current mode impossible to miss |
 
----
+______________________________________________________________________
 
 ## Reference Files
 

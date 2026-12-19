@@ -2,7 +2,7 @@
 
 Error prevention hierarchy, undo patterns, inline validation, empty states, loading patterns, and recovery flows. Based on Cooper's About Face and Saffer's Microinteractions.
 
----
+______________________________________________________________________
 
 ## The Error Prevention Hierarchy
 
@@ -19,7 +19,7 @@ Address errors in this order — prevention is always cheaper than recovery:
 
 Never design at Level 5-6 when you could design at Level 1-2.
 
----
+______________________________________________________________________
 
 ## Inline Validation
 
@@ -55,12 +55,13 @@ Never design at Level 5-6 when you could design at Level 1-2.
 | "Something went wrong" | "We couldn't connect to the server. Check your internet connection and try again" |
 
 **Principles:**
+
 1. **Say what happened** (briefly)
 2. **Say what the user can do about it** (specifically)
 3. **Never blame the user** ("We couldn't process" not "You entered an invalid")
 4. **Never use jargon** (no error codes, no "validation", no "exception")
 
----
+______________________________________________________________________
 
 ## Undo Patterns
 
@@ -79,6 +80,7 @@ Confirmation dialogs ("Are you sure?") are excise. They interrupt flow, and user
 ### When Confirmation IS Appropriate
 
 Some actions genuinely warrant confirmation because they're:
+
 - **Truly irreversible** — Permanently deleting data (not just moving to trash)
 - **High-consequence** — Publishing to production, sending to 10,000 users, financial transactions
 - **Affect others** — Removing someone's access, deleting shared resources
@@ -95,7 +97,7 @@ Even then, state the consequences specifically: "This will permanently delete 23
 | **Version history** | Every save creates a version that can be restored | Persistent |
 | **Draft recovery** | Work-in-progress is auto-saved. Can be restored if lost | 30 days (typical) |
 
----
+______________________________________________________________________
 
 ## Empty States
 
@@ -119,7 +121,7 @@ Every screen that can display data must also handle having **no data**. Empty st
 4. **Match the tone** — First-use empty states can be welcoming. Error empty states should be empathetic
 5. **Include educational content** — "Projects help you organize your team's work" — briefly explain the concept for new users
 
----
+______________________________________________________________________
 
 ## Loading Patterns
 
@@ -127,7 +129,7 @@ Every screen that can display data must also handle having **no data**. Empty st
 
 | Pattern | Duration | Best For |
 |---------|----------|----------|
-| **No indicator** | <100ms | Instant responses. No feedback needed |
+| **No indicator** | \<100ms | Instant responses. No feedback needed |
 | **Skeleton screen** | 100ms-3s | Content areas. Preserves layout. Reduces perceived wait time |
 | **Spinner** | 500ms-10s | Indeterminate processes. Small area (button, card) |
 | **Progress bar** | 2s-60s | Determinate processes. Upload, download, multi-step |
@@ -150,7 +152,7 @@ Every screen that can display data must also handle having **no data**. Empty st
 5. **Show what's happening** — "Uploading photo 3 of 7..." is better than just a progress bar
 6. **Don't restart progress** — If a process has multiple stages, keep the bar moving forward, don't reset to 0%
 
----
+______________________________________________________________________
 
 ## Recovery Flows
 

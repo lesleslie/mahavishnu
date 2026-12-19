@@ -65,7 +65,7 @@ class SkillMetadata:
 
 ### File: `skill_parser.py`
 
-```python
+````python
 import re
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -389,7 +389,7 @@ def build_reverse_references(skills: List[SkillMetadata]) -> None:
             target_skill = skill_map.get(related.name)
             if target_skill:
                 target_skill.referenced_by.append(skill.name)
-```
+````
 
 ## Tests
 
@@ -575,18 +575,20 @@ Phase 1 is complete when:
 - [x] Unit tests cover 90%+ of parser code (17 tests pass)
 - [x] CLI can display summary table
 - [x] JSON export works for all skills
-- [x] Performance: Parse all 23 skills in <1 second (0.427s achieved)
+- [x] Performance: Parse all 23 skills in \<1 second (0.427s achieved)
 
 ## Phase 1 Status: ✅ COMPLETE
 
 **Implementation Date:** 2025-02-10
 **Files Created:**
+
 - `/Users/les/.claude/skills/tools/skill_parser/__init__.py`
 - `/Users/les/.claude/skills/tools/skill_parser/parser.py`
 - `/Users/les/.claude/skills/tools/cli.py`
 - `/Users/les/.claude/skills/tools/tests/test_skill_parser.py`
 
 **Key Features Implemented:**
+
 - YAML frontmatter parsing with validation
 - Related skills extraction with backtick support
 - Automatic system classification with scoring-based approach
@@ -599,6 +601,7 @@ Phase 1 is complete when:
 ## Next Phase
 
 After Phase 1 completion, we'll have:
+
 - Reliable parser for all skills
 - Structured metadata for search and mapping
 - Foundation for skill-finder and skill-map

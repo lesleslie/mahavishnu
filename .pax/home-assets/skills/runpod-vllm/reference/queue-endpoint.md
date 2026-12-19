@@ -41,7 +41,9 @@ deploy-hub-repo
 ```
 
 - **Always pass `gpuIds`.** Without it the endpoint gets the release's pools, which can be the most expensive cards.
+
 - **Env names.** Each `vllm serve` flag maps to an env key: upper case, `-` becomes `_` (`--max-model-len` → `MAX_MODEL_LEN`). Use the keys `config.env` lists. Multi-GPU: `TENSOR_PARALLEL_SIZE` = `gpuCount`.
+
 - **Read the endpoint back.** `get-endpoint` shows the merged env and the `gpu` block the deploy set. The deploy copies the release's `allowedCudaVersions` as an exact list. When no worker starts (`list-endpoint-workers` total 0, or throttled) and `get-capacity` shows stock only at other CUDA versions, replace the list with the open floor:
 
   ```text

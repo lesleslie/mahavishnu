@@ -46,4 +46,10 @@ ignore-words-list = iTerm, ND, retuned, asend, Ned
 # relative paths from ``git ls-files``, while a developer running
 # codespell by hand usually gives it an absolute path. A pattern
 # matches only one of the two.
-skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/content-quality-samples.jsonl,*/data/ml/content-quality-samples.jsonl,data/ml/content-quality-verification-labels.jsonl,*/data/ml/content-quality-verification-labels.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md
+#
+# ``.pax/home-assets`` is a verbatim copy of the home-scoped skills and
+# agents published by Pax. It carries test fixtures and product names
+# codespell cannot resolve (``te`` as a language code, ``Slite`` as a
+# product). Keep the spell-checker from rewriting published copies, as
+# with the harvested corpus above.
+skip = data/ml/content-quality-candidates.jsonl,*/data/ml/content-quality-candidates.jsonl,data/ml/content-quality-samples.jsonl,*/data/ml/content-quality-samples.jsonl,data/ml/content-quality-verification-labels.jsonl,*/data/ml/content-quality-verification-labels.jsonl,data/ml/quality-labelling-worksheet.md,*/data/ml/quality-labelling-worksheet.md,.pax/home-assets/*,*/.pax/home-assets/*

@@ -5,6 +5,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Base Spacing Systems
 
 ### Linear Scale (Arithmetic)
+
 ```css
 /* Simple addition - predictable, stable */
 :root {
@@ -20,6 +21,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Exponential Scale (Geometric)
+
 ```css
 /* Multiplied by constant - dramatic, dynamic */
 :root {
@@ -34,6 +36,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### T-Shirt Sizing
+
 ```css
 /* Intuitive naming */
 :root {
@@ -54,6 +57,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Advanced Spacing Systems
 
 ### Material Design Spacing
+
 ```css
 /* 8dp grid system */
 :root {
@@ -78,6 +82,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Tailwind Spacing
+
 ```css
 /* 0.25rem increments */
 :root {
@@ -104,6 +109,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Component-Specific Spacing
 
 ### Button Spacing
+
 ```css
 /* Optimal button padding */
 .btn-small {
@@ -133,6 +139,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Card Spacing
+
 ```css
 .card {
   padding: 24px;
@@ -168,6 +175,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Form Spacing
+
 ```css
 .form-group {
   margin-bottom: 24px;
@@ -204,6 +212,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Layout Spacing Patterns
 
 ### Section Spacing
+
 ```css
 /* Page sections */
 .section {
@@ -234,6 +243,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Stack Spacing
+
 ```css
 /* Vertical stacks */
 .stack-xs > * + * { margin-top: 4px; }
@@ -264,6 +274,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Grid Gaps
+
 ```css
 /* Standard grid gaps */
 .gap-xs { gap: 4px; }
@@ -298,6 +309,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Typography Spacing
 
 ### Line Height Relationships
+
 ```css
 /* Optimal line height by font size */
 .text-xs {
@@ -347,6 +359,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Paragraph Spacing
+
 ```css
 /* Article typography */
 .article {
@@ -387,6 +400,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## White Space Principles
 
 ### Micro White Space
+
 ```css
 /* Between letters and words */
 .tight-tracking { letter-spacing: -0.05em; }
@@ -401,6 +415,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Macro White Space
+
 ```css
 /* Major sections */
 .breathing-room {
@@ -420,6 +435,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Active vs Passive Space
+
 ```css
 /* Active space - intentional emphasis */
 .hero-space {
@@ -442,6 +458,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Responsive Spacing Strategies
 
 ### Fluid Spacing
+
 ```css
 /* Viewport-based spacing */
 .fluid-padding {
@@ -458,6 +475,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Container Query Spacing
+
 ```css
 @container (min-width: 400px) {
   .card {
@@ -473,6 +491,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Aspect Ratio Spacing
+
 ```css
 /* Maintain proportional spacing */
 .square {
@@ -494,6 +513,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Platform-Specific Spacing
 
 ### iOS/Apple Design
+
 ```css
 :root {
   --ios-spacing-xs: 8px;
@@ -507,6 +527,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Material Design
+
 ```css
 :root {
   --material-baseline: 8px;
@@ -519,6 +540,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Microsoft Fluent
+
 ```css
 :root {
   --fluent-spacing-xs: 4px;
@@ -533,6 +555,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Spacing in Data Visualization
 
 ### Chart Spacing
+
 ```css
 .chart-container {
   padding: 20px;
@@ -560,6 +583,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ```
 
 ### Table Spacing
+
 ```css
 .table {
   border-spacing: 0;
@@ -589,6 +613,7 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Spacing Debugging Tools
 
 ### Visual Spacing Guides
+
 ```css
 /* Show all spacing */
 * {
@@ -621,24 +646,28 @@ Systematic approaches to spacing that create consistent, harmonious layouts.
 ## Quick Spacing Decisions
 
 ### For Dense Interfaces
+
 - Base: 4px grid
 - Components: 8-12px padding
 - Gaps: 4-8px
 - Sections: 16-24px
 
 ### For Reading-Focused
+
 - Base: 8px grid
 - Paragraphs: 1.5-1.7em line height
 - Margins: 1.5em between blocks
 - Max width: 65-75 characters
 
 ### For Marketing/Landing
+
 - Base: 8px grid
 - Sections: 80-120px padding
 - Components: 24-32px padding
 - Generous white space (30-40%)
 
 ### For Documentation
+
 - Base: 8px grid
 - Code blocks: 16px padding
 - Headings: 2em top margin

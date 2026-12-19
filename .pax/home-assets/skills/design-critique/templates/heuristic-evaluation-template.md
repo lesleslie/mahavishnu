@@ -9,7 +9,7 @@
 - **Scenario:** [What the user is trying to do]
 - **Evaluation pass:** 1st / 2nd (recommend 2 passes minimum)
 
----
+______________________________________________________________________
 
 ## Findings by Heuristic
 
@@ -84,7 +84,7 @@
 | 1 | | | | |
 | 2 | | | | |
 
----
+______________________________________________________________________
 
 ## Summary
 
@@ -102,29 +102,29 @@
 | H8: Aesthetic and minimalist | _ | _ |
 | H9: Error recovery | _ | _ |
 | H10: Help and documentation | _ | _ |
-| **Total** | **_** | **_** |
+| **Total** | **\_** | **\_** |
 
 ### Issue Count by Severity
 
 | Severity | Count | % |
 |---|---|---|
-| 4 — Catastrophe | _ | _% |
-| 3 — Major | _ | _% |
-| 2 — Moderate | _ | _% |
-| 1 — Minor | _ | _% |
-| 0 — Cosmetic | _ | _% |
+| 4 — Catastrophe | _ | \_% |
+| 3 — Major | _ | \_% |
+| 2 — Moderate | _ | \_% |
+| 1 — Minor | _ | \_% |
+| 0 — Cosmetic | _ | \_% |
 
 ### Top 5 Issues (Highest Severity)
 
 | # | Heuristic | Issue | Severity | Recommendation |
 |---|---|---|---|---|
-| 1 | H_ | [Issue] | _ | [Fix] |
-| 2 | H_ | [Issue] | _ | [Fix] |
-| 3 | H_ | [Issue] | _ | [Fix] |
-| 4 | H_ | [Issue] | _ | [Fix] |
-| 5 | H_ | [Issue] | _ | [Fix] |
+| 1 | H\_ | [Issue] | _ | [Fix] |
+| 2 | H\_ | [Issue] | _ | [Fix] |
+| 3 | H\_ | [Issue] | _ | [Fix] |
+| 4 | H\_ | [Issue] | _ | [Fix] |
+| 5 | H\_ | [Issue] | _ | [Fix] |
 
----
+______________________________________________________________________
 
 ## Multi-Evaluator Aggregation
 

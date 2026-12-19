@@ -9,8 +9,8 @@ description: Use when analyzing quality trends, adapter performance, or degradat
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| akosha | 8682 | summary | mcp__akosha__akosha_analyze_trends, mcp__akosha__akosha_detect_anomalies | 60s |
-| crackerjack | 8676 | summary | mcp__crackerjack__crackerjack_get_comprehensive_status, mcp__crackerjack__crackerjack_get_stage_status | 120s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_analyze_trends, mcp\_\_akosha\_\_akosha_detect_anomalies | 60s |
+| crackerjack | 8676 | summary | mcp\_\_crackerjack\_\_crackerjack_get_comprehensive_status, mcp\_\_crackerjack\_\_crackerjack_get_stage_status | 120s |
 
 Analyzes quality trends, anomalies, and cross-system correlations using Akosha's time-series analytics. Answers "is something getting worse?" across adapter execution, error rates, and workflow metrics collected by Crackerjack's adapter learning system.
 
@@ -19,6 +19,7 @@ Analyzes quality trends, anomalies, and cross-system correlations using Akosha's
 ## When to Use
 
 **Use when:**
+
 - Checking quality trends across repos or adapters
 - Detecting unusual patterns or anomalies in quality metrics
 - Correlating quality metrics between systems
@@ -26,6 +27,7 @@ Analyzes quality trends, anomalies, and cross-system correlations using Akosha's
 - After activating adapter learning in Crackerjack, to verify data is flowing
 
 **Don't use when:**
+
 - Running quality checks (use `run-quality-checks`)
 - Searching for cross-repo code patterns (use `code-archaeologist`)
 - Discovering available repos (use `ecosystem-awareness`)
@@ -33,6 +35,7 @@ Analyzes quality trends, anomalies, and cross-system correlations using Akosha's
 ## Data Source
 
 Quality data flows through this pipeline:
+
 1. Crackerjack runs adapters with timing (`HookExecutor`, `AutofixCoordinator`)
 2. Adapter execution data stored in `.crackerjack/adapter_learning.db` (SQLite)
 3. Session-Buddy syncs memories to Akosha (cloud or HTTP)
@@ -69,11 +72,13 @@ mcp__akosha__akosha_get_system_metrics()
 ```
 
 This returns all metric names currently being tracked. Common metrics include:
+
 - `conversation_count` — sessions per system
 - `quality_score` — aggregate quality (if tracked)
 - `error_rate` — failure frequency
 
 If no metrics are returned, inform the user:
+
 > "No metrics are tracked yet. Quality data comes from Crackerjack's adapter learning. Run `crackerjack run` a few times to generate data, then retry."
 
 ### Step 3: Route to Sub-Mode
@@ -164,4 +169,6 @@ If Akosha MCP tools are not available:
 
 - **RELATED:** `code-archaeologist` - After Quality Pulse surfaces degradation, find how other repos solved it
 - **RELATED:** `run-quality-checks` - Trigger quality data collection before analyzing trends
+
+```
 ```

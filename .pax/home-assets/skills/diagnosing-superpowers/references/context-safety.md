@@ -17,6 +17,8 @@ every file, every time.
    then small fields from specific lines (`sed -n Np | jq -c '{…}'` or
    `| cut -c1-500`). Use the field-extraction commands established during
    discovery for the source in front of you.
+
 3. **Narrow anything over 500 characters.** If a command returns more than
    500 characters for one record, tighten the field or the slice.
+
 4. **Read-only.** Never modify, move, or delete a session file.

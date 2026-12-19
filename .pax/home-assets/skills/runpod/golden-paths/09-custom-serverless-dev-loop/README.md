@@ -75,14 +75,16 @@ A trimmed, whisper-flavored version of the base repo. Four files:
 | [`handler.py`](template/handler.py) | Loads whisper once at import; `handler(event)` transcribes `audio_url`/`audio_base64`; `pod` mode runs it once on a sample, `serverless` mode hands it to the SDK. |
 | [`start.sh`](template/start.sh) | `pod` → SSH + Jupyter + `sleep infinity`; `serverless` → `python handler.py`. |
 | [`Dockerfile`](template/Dockerfile) | `ARG BASE_IMAGE` defaulting to the exact image behind `runpod-torch-v280` (`runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`) so torch/CUDA already match hosts; installs the deps, copies the two scripts. |
-| [`requirements.txt`](template/requirements.txt) | `runpod` + `faster-whisper` (torch comes from the base image — don't reinstall it). The Dockerfile installs them in **two steps** — see the cryptography gotcha below. |
+| `template/requirements.txt` | `runpod` + `faster-whisper` (torch comes from the base image — don't reinstall it). The Dockerfile installs them in **two steps** — see the cryptography gotcha below. |
 
 ## Walkthrough — the repeatable loop
 
 ### 1. Provision a dev pod (interactive, from an official base)
+
 Create a GPU pod on an official Runpod PyTorch template (or the base repo's
 template), register an SSH key first, remove it when done. Same shape as golden path
 [06](../06-dev-pod.md)/[07](../07-network-volume-handoff.md):
+
 ```bash
 runpodctl pod create --name whisper-dev-09 \
   --template-id runpod-torch-v280 --gpu-id "NVIDIA GeForce RTX 4090" \
@@ -95,14 +97,17 @@ runpodctl pod get <pod-id>        # poll until "ssh" block has an ip/port (see 0
 eval "$(runpodctl ssh info <pod-id> | python3 -c \
   'import sys,json; d=json.load(sys.stdin); print(f"IP={d[\"ip\"]} PORT={d[\"port\"]} KEY={d[\"ssh_key\"][\"path\"]}")')"
 ```
+
 Verified (2026-07-10): pod `5dsx6eoxk02fod` (RTX 4090, EU-RO-1, $0.69/hr) came up with an
 SSH endpoint within ~2 min. `runpod-torch-v280` resolves to the image
 `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`; inside, `python3` was 3.12.3 and
 `torch` `2.8.0+cu128` with `torch.cuda.is_available()` `True`.
 
 ### 2. Iterate the handler IN the pod (`python handler.py` loop)
+
 SSH in, drop the template into `/app`, and run the pod-mode self-test until it
 transcribes. This is the fast inner loop — **no image rebuild per change**:
+
 ```bash
 # copy the four template files up to /app on the pod (scp uses -P for the port, ssh uses -p):
 ssh -i "$KEY" -o StrictHostKeyChecking=no -p "$PORT" root@"$IP" 'mkdir -p /app'
@@ -117,7 +122,9 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no -p "$PORT" root@"$IP" 'cd /app && \
   pip install --break-system-packages --ignore-installed cryptography runpod && \
   python3 handler.py'         # MODE_TO_RUN defaults to "pod" → runs once on the JFK sample
 ```
+
 Verified output on the pod (whisper `base`, cuda `float16`):
+
 ```text
 ------- BOOT -------
 mode=pod model=base cache=/app/whisper-cache
@@ -125,6 +132,7 @@ device=cuda compute_type=float16
 ------- MODEL READY -------
 RESULT: {'text': 'And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.', 'language': 'en', 'duration': 11.0}
 ```
+
 Edit `handler.py`, re-run, repeat. Each `pip install` / `apt-get install` you needed
 **goes into `requirements.txt` / the Dockerfile** — that list is the whole deliverable
 of this step.
@@ -138,36 +146,44 @@ of this step.
 > first, on its own.
 
 ### 3. Bake it into an image and build for amd64
+
 Fold your recorded deps into the Dockerfile/requirements, then build **for the
 right architecture** (Runpod hosts are x86_64) and push:
+
 ```bash
 docker build --platform linux/amd64 -t <you>/whisper-dualmode:v1 template/ --push
 ```
+
 Verified: built and pushed `<your-registry>/whisper-dualmode:v1`
 (digest `sha256:e1f739029af2…`). The two-step pip install in the Dockerfile installed
 `cryptography-49.0.0` + `runpod-1.10.1` + `faster-whisper` with no uninstall conflict.
+
 > Pin an explicit tag (`:v1`), never `:latest` (see
 > [`../../../runpod-usage/reference/docker.md`](../../../runpod-usage/reference/docker.md)).
 > Swap `--build-arg BASE_IMAGE=...` to change torch/CUDA (matrix in the Dockerfile header).
 
 ### 4. Parity check — run `python handler.py` in *your* image on a clean `/app`
+
 Before serverless, run the handler from the image you just built (still
 `MODE_TO_RUN=pod`, clean `/app`, no live patches). This proves the **image** works, not
 just your hand-patched pod — catching "forgot to add a dep to the Dockerfile" before it
 becomes a serverless cold-start failure. Either redeploy a pod from the image, or run it
 locally (the CMD is the pod-mode start script, so override it to run the self-test once):
+
 ```bash
 docker run --rm --platform linux/amd64 <you>/whisper-dualmode:v1 python handler.py
 ```
+
 Verified (local `docker run`, 2026-07-10): the built image transcribed the JFK sample on a
-clean `/app` with the **identical text** the pod produced (here on CPU → `device=cpu
-compute_type=int8`, since a laptop has no NVIDIA GPU; the transcription text is the same).
+clean `/app` with the **identical text** the pod produced (here on CPU → `device=cpu compute_type=int8`, since a laptop has no NVIDIA GPU; the transcription text is the same).
 
 ### 5. Flip to serverless — same image, one env var
+
 `runpodctl serverless create` takes **`--template-id` / `--hub-id`, NOT an image name**
 (there is no `--image-name` flag), so deploying your own image is a **two-step**: register
 a **serverless template** that points at the tag and carries `MODE_TO_RUN=serverless`, then
 create the endpoint from that template, scale-to-zero:
+
 ```bash
 # 1. serverless template with the image + the env that flips the mode (--env takes JSON)
 runpodctl template create --name whisper-dualmode-sl --serverless \
@@ -182,6 +198,7 @@ runpodctl serverless create --name whisper-custom \
   --workers-min 0 --workers-max 2 --idle-timeout 60
   # heavy models -> --network-volume-id <vol-id> (pins the DC; see the throttle gotcha)
 ```
+
 Verified: the created endpoint reported `template.env` `{"MODE_TO_RUN":"serverless"}` — the
 mode flip is baked into the template, so every worker serves instead of sleeping.
 
@@ -193,31 +210,38 @@ mode flip is baked into the template, so every worker serves instead of sleeping
 > network volume requires it.
 
 ### 6. Verify with a real request — "up" ≠ "ready"
+
 Send a **non-empty** input and poll (first call cold-starts; may exceed `runsync`):
+
 ```bash
 curl -s https://api.runpod.ai/v2/<endpoint-id>/run -H "Authorization: Bearer $RUNPOD_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"input":{"audio_url":"https://github.com/openai/whisper/raw/main/tests/jfk.flac"}}'
 # → {"id":"<job-id>","status":"IN_QUEUE"}   then poll /status/<job-id> until COMPLETED
 ```
+
 Verified result (2026-07-10) — the first (cold) call returned `COMPLETED`, `delayTime`
 ~59.9 s (worker spin-up + image pull), `executionTime` 2.26 s (GPU transcription):
+
 ```json
 {"status":"COMPLETED","delayTime":59877,"executionTime":2257,
  "output":{"text":"And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
            "language":"en","duration":11}}
 ```
+
 **Parity confirmed:** the serverless worker returned the **same words** the pod produced from
 the same handler — only a single comma differs ("And so my …" vs the pod's "And so, my …"),
 a float16-decoding-level nuance, not a code/deploy gap. Same image, same `handler()`, same
 result: the dual-mode invariant holds end to end.
 
 ## Heavy things → network volume (don't bake giant weights)
+
 Small models (whisper `base` ≈ 140 MB) are fine baked in. For **large** weights
 (`large-v3`, LLMs, LoRA stacks) don't fatten the image — keep a copy on a **network
 volume** and restore it to local disk on each cold start. The volume is the same one golden
 path [07](../07-network-volume-handoff.md) hands off: the pod sees it at **`/workspace`**,
 serverless at **`/runpod-volume`**.
+
 - Keep the model cache on the container disk (the handler's default, `/app/whisper-cache`),
   not under `/runpod-volume`. Loading straight off the mount reads every byte over the
   network, which measured slower than restoring the files to local disk first.
@@ -237,13 +261,15 @@ serverless at **`/runpod-volume`**.
   [model-caching](../../../runpodctl/reference/model-caching.md#network-volume--load-from-local-disk-with-volumecache).
 
 ## Verify it works (all three passed live, 2026-07-10)
+
 1. ✅ `python handler.py` on the pod printed a correct JFK transcription (`en`, 11.0 s).
 2. ✅ The **built image** reproduced that in pod mode on a clean `/app` (step 4).
 3. ✅ The serverless endpoint returned the **same** transcription for the same audio
    (step 6) — pod↔serverless parity, proven from outside via a real `/run`.
-Green: #3 passed via a real `/run` from off-platform.
+   Green: #3 passed via a real `/run` from off-platform.
 
 ## Gotchas this path will hit
+
 - **`runpodctl serverless create` has no image flag:** it takes `--template-id` /
   `--hub-id`, not an image name. Deploy your own image via a **serverless template**
   first (step 5). The GPU flag is `--gpu-id` (not `--gpu-type`).
@@ -274,6 +300,7 @@ Green: #3 passed via a real `/run` from off-platform.
 - **Volume DC pinning:** volume + pod + endpoint must share the data center.
 
 ## Cost & cleanup
+
 ```bash
 runpodctl pod remove <pod-id>              # after you've built the image
 runpodctl serverless delete <endpoint-id>  # scale-to-zero (~$0 idle) but delete when done
@@ -281,10 +308,12 @@ runpodctl template delete <template-id>    # the serverless template from step 5
 runpodctl network-volume delete <vol-id>   # if you created one (pod removed first)
 runpodctl pod list && runpodctl serverless list && runpodctl network-volume list   # confirm clean
 ```
+
 Pod cost guard: `runpodctl pod remove <pod-id>` when done (`--terminate-after` never worked). The pushed
 Docker image (`<your-registry>/whisper-dualmode:v1`) is kept — endpoints reference it by tag.
 
 ## Relation to the other paths
+
 - **03 (whisper)** is the *easy* whisper: a Hub worker or flash. **Start there.**
 - **05 (model → endpoint)** is the docker→endpoint pipeline for a *fixed* model baked
   in. **09 adds the interactive pod dev loop and the dual-mode image** — the thing you
@@ -295,6 +324,7 @@ Docker image (`<your-registry>/whisper-dualmode:v1`) is kept — endpoints refer
   setup. The vendored `template/` here is self-contained; this repo is not needed to run the path.
 
 ## Skill facts confirmed / folded back (live run 2026-07-10)
+
 - **`runpodctl serverless create` deploys a custom image via a template, not a flag.**
   Confirmed the two-step: `template create --serverless --image … --env '{JSON}'` then
   `serverless create --template-id …`. `--env` on `template create` takes a **JSON object**;

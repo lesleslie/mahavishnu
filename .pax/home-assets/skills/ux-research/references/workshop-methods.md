@@ -2,7 +2,7 @@
 
 Facilitation techniques for team workshops — framing problems, generating ideas, prioritizing decisions, and building alignment. These are collaborative activities, not solo research methods. Most work best with 4-10 participants and a dedicated facilitator.
 
----
+______________________________________________________________________
 
 ## Problem Framing
 
@@ -17,26 +17,29 @@ Methods for defining and reframing the problem before jumping to solutions.
 **Time:** 15-30 minutes
 
 **Process:**
+
 1. Start with a set of research findings, pain points, or problem statements
 2. Rewrite each as an open-ended prompt using a starter phrase:
-   - "How might we ___?"
-   - "In what ways might we ___?"
-   - "How to ___?"
+   - "How might we \_\_\_?"
+   - "In what ways might we \_\_\_?"
+   - "How to \_\_\_?"
 3. Pick the best starter for each problem — the one that opens the most solution space without embedding a specific solution
 4. Vote on the strongest HMW statements to carry into ideation
 
 **Tips:**
+
 - Don't embed solutions: "HMW add a search bar?" is too narrow. "HMW help users find what they need quickly?" opens more possibilities
 - Too broad = useless ("HMW improve the experience?"). Too narrow = one solution. Aim for the middle
 - Generate 3-5 HMW variations per insight, then pick the best
 
 **Example:**
+
 - Finding: "Users abandon checkout when they see unexpected shipping costs"
 - Too broad: "HMW improve checkout?"
 - Too narrow: "HMW show shipping costs on the product page?"
 - Right level: "HMW eliminate surprises during checkout?"
 
----
+______________________________________________________________________
 
 ### Problem Tree Analysis
 
@@ -47,6 +50,7 @@ Methods for defining and reframing the problem before jumping to solutions.
 **Time:** 30-45 minutes
 
 **Process:**
+
 1. Write the focal problem statement in the center of a whiteboard
 2. Ask the team to identify **causes** — write below the problem (roots)
 3. For each cause, ask "Why does this happen?" to dig deeper (sub-roots)
@@ -55,12 +59,13 @@ Methods for defining and reframing the problem before jumping to solutions.
 6. Discuss and decide which root cause or effect to focus on
 
 **Tips:**
+
 - Distinguish direct vs. indirect causes — direct causes are more actionable
 - Some effects are frequent, some rare — note which ones matter most
 - The original problem statement may turn out to be a symptom, not the root cause
 - Use dot voting to decide which branch to tackle first
 
----
+______________________________________________________________________
 
 ### Abstraction Laddering
 
@@ -71,6 +76,7 @@ Methods for defining and reframing the problem before jumping to solutions.
 **Time:** 20-30 minutes
 
 **Process:**
+
 1. Write the initial problem statement on the middle rung of a ladder diagram
 2. Move **up** by asking "Why is this important?" — produces broader, more strategic frames
 3. Move **down** by asking "How might we solve this?" — produces narrower, more tactical frames
@@ -78,17 +84,19 @@ Methods for defining and reframing the problem before jumping to solutions.
 5. Discuss and choose the level that opens the most useful solution space
 
 **Example:**
+
 - Start: "Users can't find the settings page"
 - Up (Why?): "Users can't customize their experience" → "Users feel the product doesn't fit their needs"
 - Down (How?): "Add settings to the navigation" → "Add a gear icon in the header"
 - Best level depends on project scope — early discovery goes up, late iteration goes down
 
 **Tips:**
+
 - Going up reveals strategic opportunities you might have missed
 - Going down reveals that you may already have a solution in mind (check if it's the right one)
 - Sometimes the original statement turns out to be the best level after all
 
----
+______________________________________________________________________
 
 ### Rose, Thorn, Bud
 
@@ -99,6 +107,7 @@ Methods for defining and reframing the problem before jumping to solutions.
 **Time:** 15-25 minutes
 
 **Process:**
+
 1. Give each participant sticky notes in three colors:
    - **Pink/Red = Rose** — things that are positive, working well
    - **Blue = Thorn** — things that are negative, painful, broken
@@ -109,11 +118,12 @@ Methods for defining and reframing the problem before jumping to solutions.
 5. Discuss patterns and decide on next actions
 
 **Tips:**
+
 - Require multiple items per color to force balanced thinking
 - Don't discuss solutions during the exercise — just capture observations
 - Buds are the most valuable output — they're the bridge from findings to opportunities
 
----
+______________________________________________________________________
 
 ## Ideation
 
@@ -128,6 +138,7 @@ Methods for generating a large volume of ideas before narrowing down.
 **Time:** 20-40 minutes
 
 **Process:**
+
 1. Give each person a sheet divided into 6-8 small boxes
 2. State the design challenge clearly
 3. Set a timer: 2-3 minutes per sketch
@@ -136,12 +147,13 @@ Methods for generating a large volume of ideas before narrowing down.
 6. Group discusses patterns and selects concepts to develop further
 
 **Tips:**
+
 - Emphasize visual thinking, not drawing skill — stick figures are fine
 - Short time limits prevent overthinking and self-editing
 - Encourage truly different approaches in each box, not refinements of one idea
 - First ideas are rarely the best — push past the obvious
 
----
+______________________________________________________________________
 
 ### Creative Matrix
 
@@ -152,6 +164,7 @@ Methods for generating a large volume of ideas before narrowing down.
 **Time:** 20-30 minutes
 
 **Process:**
+
 1. Draw a grid (max 5×5) on a large poster or whiteboard
 2. Label **columns** with people categories (user types, personas, contexts)
 3. Label **rows** with enabling categories (technologies, channels, touchpoints, constraints)
@@ -163,18 +176,19 @@ Methods for generating a large volume of ideas before narrowing down.
 
 **Example grid:**
 
-|  | New User | Power User | Mobile User |
+| | New User | Power User | Mobile User |
 |---|---|---|---|
 | **AI/ML** | ? | ? | ? |
 | **Social** | ? | ? | ? |
 | **Offline** | ? | ? | ? |
 
 **Tips:**
+
 - Choose categories that feel unrelated — the unusual intersections produce the freshest ideas
 - Encourage drawing over writing
 - Don't judge during generation — evaluation comes later
 
----
+______________________________________________________________________
 
 ### Round Robin
 
@@ -185,6 +199,7 @@ Methods for generating a large volume of ideas before narrowing down.
 **Time:** 20-30 minutes
 
 **Process:**
+
 1. Give each person a worksheet folded into four sections
 2. Section 1: Each person writes the challenge and an unconventional solution (3 min)
 3. Pass worksheet to the left
@@ -196,11 +211,12 @@ Methods for generating a large volume of ideas before narrowing down.
 9. Return to original owner; each person presents their evolved idea
 
 **Tips:**
+
 - Strict time limits keep energy high
 - Encourage wild initial ideas — the critique/resolve cycle makes them practical
 - The "why it will fail" step is the most valuable — it stress-tests ideas quickly
 
----
+______________________________________________________________________
 
 ### Alternative Worlds
 
@@ -211,6 +227,7 @@ Methods for generating a large volume of ideas before narrowing down.
 **Time:** 30-45 minutes
 
 **Process:**
+
 1. State the design challenge
 2. Brainstorm analogous organizations or domains (e.g., "How would a hotel solve this? A hospital? A video game?")
 3. Select 2-3 alternative worlds that are very different from yours
@@ -218,17 +235,19 @@ Methods for generating a large volume of ideas before narrowing down.
 5. Extract principles and ideas that could translate to your context
 
 **Example:**
+
 - Challenge: "How might we reduce onboarding time for our B2B software?"
 - Alternative world: Video games → Progressive tutorials, learn-by-doing, achievement unlocks
 - Alternative world: IKEA → Visual-only assembly instructions, numbered steps, everything in the box
 - Translate: "What if onboarding was a playable tutorial instead of a documentation link?"
 
 **Tips:**
+
 - Resist the temptation to use direct competitors — the point is radical difference
 - If possible, interview someone who works in the alternative world
 - Extract the **principle**, not the literal solution
 
----
+______________________________________________________________________
 
 ## Prioritization
 
@@ -243,6 +262,7 @@ Methods for deciding what to do first.
 **Time:** 30-45 minutes
 
 **Process:**
+
 1. Draw a large quad chart on a whiteboard
 2. Label horizontal axis: **Importance** (or Impact) — low to high
 3. Label vertical axis: **Difficulty** (or Cost/Effort) — low to high
@@ -258,12 +278,13 @@ Methods for deciding what to do first.
 | Low importance, High difficulty | **Avoid** | Don't invest here |
 
 **Tips:**
+
 - Give each item a unique position — don't stack items at the same point
 - Listen carefully during debates — the reasoning is as valuable as the placement
 - This is a planning tool, not a scientific cost-benefit analysis
 - Revisit after each sprint/cycle as importance and difficulty shift
 
----
+______________________________________________________________________
 
 ### Bull's-Eye Diagramming
 
@@ -274,6 +295,7 @@ Methods for deciding what to do first.
 **Time:** 20-30 minutes
 
 **Process:**
+
 1. Draw three concentric circles on a large poster
 2. Label from center outward: **Primary** (must have), **Secondary** (should have), **Tertiary** (nice to have)
 3. Write each item on a sticky note
@@ -281,11 +303,12 @@ Methods for deciding what to do first.
 5. The center ring should be deliberately small — force tough choices
 
 **Tips:**
+
 - Size the center ring to fit only 3-5 items — this forces prioritization
 - Enforce time limits on each debate (2-3 minutes per item)
 - Tertiary doesn't mean irrelevant — it means "not now"
 
----
+______________________________________________________________________
 
 ### Visualize the Vote (Dot Voting)
 
@@ -296,6 +319,7 @@ Methods for deciding what to do first.
 **Time:** 5-10 minutes
 
 **Process:**
+
 1. Display all options on a wall (ideas, concepts, features, HMW statements)
 2. Give each person voting tokens:
    - **1 large dot** for overall favorite
@@ -306,11 +330,12 @@ Methods for deciding what to do first.
 6. Discuss: why did top items get votes? Any surprises?
 
 **Tips:**
+
 - Use different colored dots for different voting criteria
 - Place detail votes on specific parts of a concept, not just the title
 - Dot voting is a signal, not a final decision — use it to narrow, then discuss the top 3-5
 
----
+______________________________________________________________________
 
 ### What's on Your Radar?
 
@@ -321,6 +346,7 @@ Methods for deciding what to do first.
 **Time:** 25-35 minutes
 
 **Process:**
+
 1. Draw a radar diagram: 3 concentric rings + 4-6 labeled segments (subcategories of the topic)
 2. Label rings: Primary (center), Secondary, Tertiary
 3. Give each person their own copy, a pen, and sticky notes
@@ -329,11 +355,12 @@ Methods for deciding what to do first.
 6. Compare radars — look for consensus and divergence
 
 **Tips:**
+
 - Allow participants to add their own items and write in segment labels
 - The most interesting output is where people disagree — those are the items worth discussing
 - Follow up with dot voting or importance/difficulty matrix to converge
 
----
+______________________________________________________________________
 
 ## Modeling & Communication
 
@@ -348,6 +375,7 @@ Methods for making ideas tangible and shareable.
 **Time:** 30-60 minutes
 
 **Process:**
+
 1. Choose a concept and a specific user scenario
 2. Use a template with 8-12 blank frames
 3. Draft the main story arc: beginning (context/trigger), middle (interaction), end (outcome)
@@ -357,12 +385,13 @@ Methods for making ideas tangible and shareable.
 7. Present to the broader team for feedback
 
 **Tips:**
+
 - Draw like a comic book — vary angles (wide shot for context, close-up for detail)
 - Include the emotional arc, not just the functional steps
 - Show the "before" state (pain) and "after" state (resolution)
 - Stick figures are perfectly fine — clarity matters more than art
 
----
+______________________________________________________________________
 
 ### Concept Poster
 
@@ -373,6 +402,7 @@ Methods for making ideas tangible and shareable.
 **Time:** 30-45 minutes
 
 **Structure:**
+
 1. **Name and tagline** — memorable, captures the essence
 2. **Big picture illustration** — what does it look like?
 3. **Summary** — 2-3 sentences on the core idea
@@ -381,11 +411,12 @@ Methods for making ideas tangible and shareable.
 6. **Timeline** — rough phases for development
 
 **Tips:**
+
 - Make the first draft quickly — don't overthink
 - Display posters prominently (war room, Slack) to rally enthusiasm
 - Use these to compare 2-3 competing concepts before committing
 
----
+______________________________________________________________________
 
 ### Cover Story Mock-Up
 
@@ -396,6 +427,7 @@ Methods for making ideas tangible and shareable.
 **Time:** 45-60 minutes
 
 **Process:**
+
 1. Choose a relevant publication (real or fictional)
 2. Date it 1-2 years in the future
 3. Write a headline and subheading announcing your concept's success
@@ -404,11 +436,12 @@ Methods for making ideas tangible and shareable.
 6. Add sidebar stories, callout quotes, and supporting details
 
 **Tips:**
+
 - Make it realistic — no fantasy outcomes, just ambitious plausible ones
 - The exercise forces you to articulate what success actually looks like
 - Great for kickoff meetings to align on vision before getting into details
 
----
+______________________________________________________________________
 
 ## Workshop Planning Quick Reference
 

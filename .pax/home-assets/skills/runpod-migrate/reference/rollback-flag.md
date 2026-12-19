@@ -48,8 +48,7 @@ see one shape either way, so the flag stays contained in the client instead of l
    never gets removed, because nothing exercises the new one.
 2. **Normalize responses to v2's shape** in the v1 branch (above). The alternative —
    normalizing to v1 — means you migrate twice.
-3. **Log which path ran, once at startup.** `log.info("Runpod API: %s", "v1 (rollback)"
-   if USE_V1 else "v2")`. Otherwise nobody can tell from the outside which one
+3. **Log which path ran, once at startup.** `log.info("Runpod API: %s", "v1 (rollback)" if USE_V1 else "v2")`. Otherwise nobody can tell from the outside which one
    production is on, which defeats the point.
 4. **Do not flag things v1 cannot do.** Availability-aware GPU selection, `requestUrls`,
    worker `isStale`, SSE logs — these have no v1 branch to fall back to. Either keep the

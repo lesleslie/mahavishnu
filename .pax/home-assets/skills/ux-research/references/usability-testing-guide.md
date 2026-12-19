@@ -12,6 +12,7 @@ Test early. Test often. Never right before lunch.
 - After launch: test to identify improvement opportunities
 
 **Two kinds of testing:**
+
 - **"Get it" testing:** Show users the site/product. Do they understand the purpose, value proposition, organization, and how it works?
 - **Key task testing:** Ask users to complete specific tasks. Watch how well they do.
 
@@ -20,6 +21,7 @@ Test early. Test often. Never right before lunch.
 ### Decide What to Test
 
 **Good test candidates:**
+
 - Core user flows (onboarding, checkout, search)
 - New features or redesigned areas
 - Areas where analytics show drop-off or confusion
@@ -31,6 +33,7 @@ Test early. Test often. Never right before lunch.
 Use `templates/usability-test-plan-template.md` for the full template.
 
 **Essential elements:**
+
 - Objectives (what questions will this test answer?)
 - Subject of the test (prototype, live product, competitor)
 - Methodology (moderated/unmoderated, remote/in-person)
@@ -42,21 +45,26 @@ Use `templates/usability-test-plan-template.md` for the full template.
 ### Write Task Scenarios
 
 Tasks should be:
+
 - **Scenario-based:** Give context, not just instructions
 - **Goal-oriented:** Focus on what the user wants to achieve, not the steps
 - **Realistic:** Based on actual use cases from personas or analytics
 - **Neutral:** Don't use the same words that appear in the interface
 
 **Example — Bad:**
+
 > "Click on the Account Settings menu and change your email address."
 
 **Example — Good:**
+
 > "You recently changed your email address. Show me how you'd update it in this app."
 
 **Example — Bad:**
+
 > "Use the search filter to find running shoes under $100."
 
 **Example — Good:**
+
 > "You're looking for a pair of running shoes and your budget is under $100. Find a pair you'd consider buying."
 
 ### How Many Users?
@@ -69,6 +77,7 @@ Tasks should be:
 - Better to do 3 rounds of 3 than 1 round of 9
 
 **Why small and frequent beats large and rare:**
+
 - Faster feedback loops
 - Less pressure to "get it right" in one test
 - Each round can test fixes from the previous round
@@ -87,12 +96,14 @@ Tasks should be:
 **Key principle:** The importance of recruiting perfectly representative users is overrated. Testing early and often with imperfect participants is far better than waiting for perfect ones.
 
 **Good enough participants:**
+
 - Share key goals with target users
 - Have similar tech proficiency
 - Are NOT employees or close friends of the team (for formal rounds)
 - Can articulate their thoughts while working
 
 **Recruiting tips:**
+
 - Offer reasonable incentives ($50-100/hour consumer, more for B2B)
 - Keep the invitation simple
 - Don't discuss the product beforehand
@@ -112,12 +123,14 @@ Use `templates/screener-template.md` to write a screening survey.
 ### Setup
 
 **In-person:**
+
 - Quiet room with two chairs, computer, and recording equipment
 - Video cable to a TV in another room for team observation
 - Screen recording software (with audio)
 - Water for the participant
 
 **Remote:**
+
 - Video conferencing with screen sharing
 - Ask participant to share their screen and think aloud
 - Record the session (with permission)
@@ -126,12 +139,15 @@ Use `templates/screener-template.md` to write a screening survey.
 ### Facilitation Script
 
 **Opening (5 min):**
+
 > "Thanks for coming. I'm going to ask you to try some things on [product] and tell me what you think as you go. This isn't a test of you — we're testing the product. There are no wrong answers. If you get stuck, that's valuable information for us. I may not be able to help you during the tasks because I want to see what a real user would experience. Please think out loud — tell me what you're looking at, what you're trying to do, and what you're thinking."
 
 **Before each task:**
+
 > "I'm going to read you a scenario. Take a moment to read it on this card, then show me how you'd approach it."
 
 **During tasks:**
+
 - Stay quiet unless the participant is completely stuck or silent
 - If silent: "What are you thinking right now?"
 - If stuck for 2+ minutes: "What would you do if I weren't here?"
@@ -139,17 +155,20 @@ Use `templates/screener-template.md` to write a screening survey.
 - Never say "click there" or "try the menu" — let them struggle
 
 **Probing questions (after each task):**
+
 - "What did you expect to happen when you clicked that?"
 - "Was anything confusing or unexpected?"
 - "On a scale of 1-5, how easy was that? Why?"
 - "What would you have done if you were at home?"
 
 **Closing (5 min):**
+
 > "That's all the tasks. Before we finish — what was the hardest part? Is there anything else you noticed that you'd like to share?"
 
 ### What the Observer Should Capture
 
 For each task, record:
+
 - **Task outcome:** Success / Failure / Partial success
 - **Time to complete** (if measuring)
 - **Path taken:** What did they click/tap?
@@ -165,6 +184,7 @@ For each task, record:
 After testing 3-4 users, debrief immediately — over lunch is ideal.
 
 **Debrief structure:**
+
 1. Each observer shares their top 3 observations
 2. Identify issues that multiple users encountered
 3. Rate each issue on severity and frequency
@@ -222,6 +242,7 @@ What they need is on the page, but they can't see it. Visual noise is hiding it.
 Use `templates/findings-report-template.md` for the full report template.
 
 **Key sections:**
+
 1. Executive summary (3-5 bullet points)
 2. Methodology (who, what, how)
 3. Task results table (task, success rate, average time, key issues)
@@ -234,6 +255,7 @@ Use `templates/findings-report-template.md` for the full report template.
 ## Benchmarks and Metrics
 
 ### Task-Level Metrics
+
 - **Completion rate:** % of users who successfully completed the task
 - **Error-free rate:** % of users who completed without any errors
 - **Time on task:** Average time to complete (compare across rounds)
@@ -242,6 +264,7 @@ Use `templates/findings-report-template.md` for the full report template.
   - Below 5.0 indicates a usability problem worth investigating
 
 ### Study-Level Metrics
+
 - **System Usability Scale (SUS):** See detailed section below
 - **Net Promoter Score (NPS):** "How likely are you to recommend?" (0-10)
   - Promoters (9-10), Passives (7-8), Detractors (0-6)
@@ -249,12 +272,13 @@ Use `templates/findings-report-template.md` for the full report template.
 - **UMUX-Lite:** 2-question alternative to SUS (see below)
 
 ### Industry Benchmarks
+
 - Average task completion rate: 78%
 - Average SUS score: 68
 - Average SEQ score: 5.5
 - Target for good usability: 80%+ completion, 75+ SUS, 5.5+ SEQ
 
----
+______________________________________________________________________
 
 ## System Usability Scale (SUS)
 
@@ -290,12 +314,14 @@ Participants rate each statement on a 5-point scale: **Strongly Disagree (1)** t
 SUS scoring is not intuitive — don't just average the raw responses.
 
 **Step 1: Calculate item scores**
+
 - For **odd-numbered items** (positive statements): item score = raw score − 1
 - For **even-numbered items** (negative statements): item score = 5 − raw score
 
 This converts all items to a 0-4 scale where higher = better.
 
 **Step 2: Sum and multiply**
+
 - Add all 10 item scores (range: 0-40)
 - Multiply by **2.5** to get the SUS score (range: 0-100)
 
@@ -397,7 +423,7 @@ SUS is most valuable as a **comparative** measure:
 
 A change of **3+ points** is generally considered meaningful. A change of **10+ points** represents a major shift in perceived usability.
 
----
+______________________________________________________________________
 
 ## Alternative Usability Questionnaires
 
@@ -408,6 +434,7 @@ SUS isn't always the right tool. Choose based on your constraints:
 Use when you need a **very quick** satisfaction measure — in-app surveys, post-task popups, or when respondent time is extremely limited.
 
 **Questions** (7-point scale, Strongly Disagree to Strongly Agree):
+
 1. "[System name]'s capabilities meet my requirements."
 2. "[System name] is easy to use."
 

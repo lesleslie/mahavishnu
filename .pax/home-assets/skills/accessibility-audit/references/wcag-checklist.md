@@ -2,7 +2,7 @@
 
 This checklist reorganizes WCAG 2.2 success criteria by what you're actually checking during an audit, rather than by WCAG principle number. Each section groups related criteria that you'd test together.
 
----
+______________________________________________________________________
 
 ## 1. Text Alternatives and Media
 
@@ -37,7 +37,7 @@ Check all non-text content for appropriate alternatives.
 - [ ] Frames and iframes have descriptive `title` attributes (1.1.1 — A)
 - [ ] Embedded multimedia is identified via accessible text (1.1.1 — A)
 
----
+______________________________________________________________________
 
 ## 2. Semantic Structure and Relationships
 
@@ -80,7 +80,7 @@ Check that content structure is programmatically determinable.
 - [ ] Instructions don't rely solely on shape, size, or position ("click the green button on the right")
 - [ ] Instructions don't rely solely on sound ("a beep indicates success")
 
----
+______________________________________________________________________
 
 ## 3. Color and Contrast
 
@@ -105,7 +105,7 @@ Check that content structure is programmatically determinable.
 - [ ] Form errors indicated by more than a red border (add icon, text, or pattern)
 - [ ] Charts use patterns or labels in addition to color
 
----
+______________________________________________________________________
 
 ## 4. Keyboard Access
 
@@ -135,7 +135,7 @@ Check that content structure is programmatically determinable.
 - [ ] Focus moves to new content when dynamically added (e.g., error summary)
 - [ ] Focus is not moved unexpectedly
 
----
+______________________________________________________________________
 
 ## 5. Pointer and Touch Input
 
@@ -160,7 +160,7 @@ Check that content structure is programmatically determinable.
 | 2.5.8 | AA | Targets ≥ 24×24px, or spaced so 24px circles don't overlap (2.2) |
 | 2.5.5 | AAA | Targets ≥ 44×44px |
 
----
+______________________________________________________________________
 
 ## 6. Forms and Input
 
@@ -193,7 +193,7 @@ Check that content structure is programmatically determinable.
 - [ ] Redundant entry: information is auto-populated or selectable — don't ask twice (3.3.7 — A)
 - [ ] Authentication: no cognitive function tests without alternatives (3.3.8 — AA)
 
----
+______________________________________________________________________
 
 ## 7. Navigation and Wayfinding
 
@@ -217,7 +217,7 @@ Check that content structure is programmatically determinable.
 - [ ] Links with identical text go to identical destinations (2.4.4 — A)
 - [ ] Link text alone is sufficient to determine purpose (2.4.9 — AAA)
 
----
+______________________________________________________________________
 
 ## 8. Time, Motion, and Interruptions
 
@@ -238,7 +238,7 @@ Check that content structure is programmatically determinable.
 
 - [ ] Auto-playing audio (>3 seconds) can be paused, stopped, or volume adjusted (1.4.2 — A)
 
----
+______________________________________________________________________
 
 ## 9. Text and Content Presentation
 
@@ -264,7 +264,7 @@ Check that content structure is programmatically determinable.
 - [ ] Unusual words defined (3.1.3 — AAA)
 - [ ] Abbreviations expanded on first use (3.1.4 — AAA)
 
----
+______________________________________________________________________
 
 ## 10. Predictability and Behavior
 
@@ -280,7 +280,7 @@ Check that content structure is programmatically determinable.
 - [ ] User can hover over the new content without it disappearing
 - [ ] Content persists until focus moves, user dismisses it, or it's no longer relevant
 
----
+______________________________________________________________________
 
 ## 11. ARIA and Custom Components (4.1.2 — A)
 

@@ -115,6 +115,7 @@ only the module's source, so keep the app in **one file** when you use `rp flash
 ## Autonomous dev loop
 
 A dev session is long-running. Three rules:
+
 - **Run it in the background with stdin closed** (`< /dev/null`). With no stdin it re-runs
   the entrypoint on every file save, so you never need to press Enter.
 - **Capture its output** to a log file and read it. Worker `print`s, tracebacks, `✗ remote execution failed: ...` and the per-run
@@ -157,30 +158,30 @@ HuggingFace models stay in code (see [reference/patterns.md](reference/patterns.
 
 ## Gotchas
 
-1. **Queue arguments and results must be JSON-serializable.** Queue jobs are plain JSON in dev
-   and deploy alike. A non-JSON argument fails in dev with `arguments must be json-serializable`
-   and against a deployed endpoint with Python's own JSON `TypeError`. Pass
-   URLs or base64, not objects. Whole-number floats can arrive as integers (`1.0` → `1`), so
-   cast numeric inputs explicitly (`torch.tensor(x, dtype=torch.float32)`).
-2. **One file per app in dev.** A dev session ships only the module's source, so a sibling
-   local module imports in deploy but fails in dev. For dev sessions, keep helpers in the same
-   file or in an installable package.
-3. **Keep blocking work out of module scope.** The SDK imports your module to discover
-   resources, locally and on every worker. Put heavy imports (`torch`) and work inside
-   functions; guard local-only code with `runpod.is_local()`.
-4. **`gpu=` and `cpu=` are exclusive** (`gpu and cpu are mutually exclusive`). GPU strings can
-   be short (`"4090"`, `"H100"`) or a list of acceptable GPUs.
-5. **Default `workers=(0, 3)`** (runpod-flash was `(0, 1)`). Set it explicitly when cost or
-   concurrency matters. `idle_timeout` is seconds (default 60).
-6. **Auto GPU switching needs `workers` max ≥ 5** when you pass a list of GPUs.
-7. **10 MB payload limit** on requests. Return large outputs via a volume or object storage URL.
-8. **Volumes outlive everything.** Dev sessions and `rp flash undeploy` delete endpoints, not
-   the `NetworkVolume`s they created, and those keep billing. Queue and API resources mount one
-   volume at `/runpod-volume`; read `vol.path` inside the remote function, never at import time.
-   Load model weights through `VolumeCache`, not straight off the mount
-   ([reference/patterns.md](reference/patterns.md#loading-ml-models)).
-9. **Tasks bill until they return.** A `.spawn()`ed task that you never `wait()` or `cancel()`
-   keeps its Pod running after your script exits.
+01. **Queue arguments and results must be JSON-serializable.** Queue jobs are plain JSON in dev
+    and deploy alike. A non-JSON argument fails in dev with `arguments must be json-serializable`
+    and against a deployed endpoint with Python's own JSON `TypeError`. Pass
+    URLs or base64, not objects. Whole-number floats can arrive as integers (`1.0` → `1`), so
+    cast numeric inputs explicitly (`torch.tensor(x, dtype=torch.float32)`).
+02. **One file per app in dev.** A dev session ships only the module's source, so a sibling
+    local module imports in deploy but fails in dev. For dev sessions, keep helpers in the same
+    file or in an installable package.
+03. **Keep blocking work out of module scope.** The SDK imports your module to discover
+    resources, locally and on every worker. Put heavy imports (`torch`) and work inside
+    functions; guard local-only code with `runpod.is_local()`.
+04. **`gpu=` and `cpu=` are exclusive** (`gpu and cpu are mutually exclusive`). GPU strings can
+    be short (`"4090"`, `"H100"`) or a list of acceptable GPUs.
+05. **Default `workers=(0, 3)`** (runpod-flash was `(0, 1)`). Set it explicitly when cost or
+    concurrency matters. `idle_timeout` is seconds (default 60).
+06. **Auto GPU switching needs `workers` max ≥ 5** when you pass a list of GPUs.
+07. **10 MB payload limit** on requests. Return large outputs via a volume or object storage URL.
+08. **Volumes outlive everything.** Dev sessions and `rp flash undeploy` delete endpoints, not
+    the `NetworkVolume`s they created, and those keep billing. Queue and API resources mount one
+    volume at `/runpod-volume`; read `vol.path` inside the remote function, never at import time.
+    Load model weights through `VolumeCache`, not straight off the mount
+    ([reference/patterns.md](reference/patterns.md#loading-ml-models)).
+09. **Tasks bill until they return.** A `.spawn()`ed task that you never `wait()` or `cancel()`
+    keeps its Pod running after your script exits.
 10. **Native CUDA libraries go in `dependencies` too**, e.g. faster-whisper needs
     `nvidia-cublas-cu12` + `nvidia-cudnn-cu12` or it silently falls back to CPU.
 11. **Dev sessions and tasks need local Python 3.10–3.14.** They ship code pickled by your

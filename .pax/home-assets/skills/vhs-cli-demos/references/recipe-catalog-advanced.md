@@ -197,11 +197,9 @@ pixel guess doesn't.
 
 ## Addressing several recipes in one invocation
 
-The driver in `recipe-catalog-pattern.md`'s base pattern takes `--recipe
-<name>` (one) or no args (all). At catalog scale it's also worth accepting
+The driver in `recipe-catalog-pattern.md`'s base pattern takes `--recipe <name>` (one) or no args (all). At catalog scale it's also worth accepting
 **several names in one call**, so a themed subset (e.g. a homepage hero
 carousel) can be regenerated together without re-running the whole catalog:
-`npm run screenshot:sync hero-commit hero-split hero-ui hero-changelog
-hero-workspace`. Cheap to add to the argument-parsing in the driver, and it's
+`npm run screenshot:sync hero-commit hero-split hero-ui hero-changelog hero-workspace`. Cheap to add to the argument-parsing in the driver, and it's
 the difference between "regenerate everything" and "regenerate everything"
 being the only two speeds available.

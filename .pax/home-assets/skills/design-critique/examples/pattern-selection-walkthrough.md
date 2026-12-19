@@ -2,7 +2,7 @@
 
 End-to-end example of evaluating and selecting interaction patterns for a fictional project management tool, "TaskFlow."
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -12,7 +12,7 @@ End-to-end example of evaluating and selecting interaction patterns for a fictio
 **Primary task:** Quickly create a task, assign it to a team member, and set a due date.
 **Current design:** A full-page form with 12 fields opened via a "New Task" button in the top nav.
 
----
+______________________________________________________________________
 
 ## Step 1: Posture Analysis
 
@@ -21,13 +21,14 @@ End-to-end example of evaluating and selecting interaction patterns for a fictio
 TaskFlow is a **sovereign-posture** app. Sam has it open all day alongside email and Slack. She switches to it frequently but in short bursts (create a task, check a board, update status).
 
 **Implication:** The task creation flow is a **transient interaction within a sovereign app**. It should:
+
 - Be fast — Sam does this 5-10 times a day
 - Not take her away from the board view
 - Remember her habits (last project, common assignees)
 
 **Current design problem:** A full-page form for a transient interaction is a posture mismatch. It navigates Sam away from her board, breaking flow.
 
----
+______________________________________________________________________
 
 ## Step 2: Excise Audit
 
@@ -51,11 +52,12 @@ Evaluating the current 12-field form for unnecessary work:
 **Result:** 12 fields → 5 for quick creation (title, description, project, assignee, due date) + 2 visible but optional (priority, tags). The remaining 5 move to the task detail view.
 
 **Excise eliminated:**
+
 - Status field (always "To Do") — removed
 - Estimated hours, start date — moved to detail (progressive disclosure)
 - Attachments, watchers — moved to detail
 
----
+______________________________________________________________________
 
 ## Step 3: Pattern Selection
 
@@ -65,6 +67,7 @@ Evaluating the current 12-field form for unnecessary work:
 **Why:** Sam's primary task is transient (quick creation). She shouldn't leave the board.
 
 **Implementation:**
+
 1. Clicking "+" or pressing `N` on the board opens an inline card at the top of the "To Do" column
 2. Card shows: title field (auto-focused), assignee picker, due date picker
 3. Pressing Enter creates the task. Pressing Escape cancels.
@@ -84,6 +87,7 @@ Evaluating the current 12-field form for unnecessary work:
 **Why:** Sometimes Sam needs to create a fully specified task (with description, attachments, specific dates). The inline quick-create is too constrained.
 
 **Implementation:**
+
 1. Keyboard shortcut `Shift+N` or "Create task with details" option opens a modal
 2. Modal shows the 5 core fields + expandable "More options" section
 3. "More options" reveals: estimated hours, start date, attachments, watchers
@@ -100,7 +104,7 @@ Evaluating the current 12-field form for unnecessary work:
 | **Autosave** | Detailed modal | If Sam accidentally closes the modal, draft is preserved |
 | **Undo** | After creation | Toast: "Task created" with [Undo] link for 5 seconds |
 
----
+______________________________________________________________________
 
 ## Step 4: Interaction Design Evaluation
 
@@ -143,7 +147,7 @@ Evaluating the proposed design against interaction design principles:
 - Before: ~18 clicks/tabs + typing
 - After: `N` → "Review wireframes" → `Tab` → "al" → `Enter` (select Alex) → `Tab` → "tom" → `Enter` = ~12 keystrokes + typing
 
----
+______________________________________________________________________
 
 ## Step 5: Missing States
 
@@ -158,7 +162,7 @@ Evaluating the proposed design against interaction design principles:
 | Success | Yes | Toast: "Task created" with [Undo] [View] links, auto-dismiss after 5s |
 | Offline | Yes | Task saved locally; synced when connection returns; offline indicator in status bar |
 
----
+______________________________________________________________________
 
 ## Step 6: Summary
 

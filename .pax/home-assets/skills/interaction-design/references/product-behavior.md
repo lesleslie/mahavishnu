@@ -2,7 +2,7 @@
 
 Product postures, smart and considerate behavior, orchestration, flow, and excise elimination. Based on Alan Cooper's About Face.
 
----
+______________________________________________________________________
 
 ## Product Postures
 
@@ -13,6 +13,7 @@ Apps that monopolize attention for extended periods. Users keep them running con
 **Examples:** Email clients, IDEs, design tools, spreadsheets, project management.
 
 **Design rules:**
+
 - **Be generous with screen real estate** — Use the full screen. Dense information display is appropriate
 - **Muted visual style** — Users stare at these for hours. Avoid saturated colors for chrome. Reserve color for data and status
 - **Rich input support** — Direct manipulation, keyboard shortcuts, customizable toolbars. Target perpetual intermediates
@@ -27,6 +28,7 @@ Apps that appear briefly, serve a purpose, and disappear. Users don't invest in 
 **Examples:** Calculators, settings panels, dialog boxes, dashboard widgets, installers.
 
 **Design rules:**
+
 - **Make it immediately obvious** — Users won't learn your transient app. It must be self-evident
 - **Bright and clear visual style** — Unlike sovereign apps, transient ones should be visually distinctive to draw attention and communicate quickly
 - **Minimal options** — Show only what's needed for this interaction
@@ -40,13 +42,14 @@ Apps that run invisibly in the background, serving without user interaction.
 **Examples:** Print spoolers, backup services, sync agents, virus scanners, notification services.
 
 **Design rules:**
+
 - **Invisible when working correctly** — Don't notify users of routine success
 - **Surface immediately when there's a problem** — A failed backup requires attention
 - **Configure via transient settings panel** — System preferences, control panels
 - **Provide status on demand** — Menu bar icon, system tray indicator. Users should be able to check status when they want, not be force-fed it
 - **Fail gracefully and recover automatically** — Retry before alerting. Only alert the user when human intervention is actually needed
 
----
+______________________________________________________________________
 
 ## Smart and Considerate Product Behavior
 
@@ -77,7 +80,7 @@ Design products that behave like a thoughtful human colleague:
 | **Multi-session memory** | Undo history, recent files, draft recovery should persist across sessions |
 | **Predictive behavior** | Autocomplete, smart suggestions, pre-filled forms based on context |
 
----
+______________________________________________________________________
 
 ## Orchestration
 
@@ -96,7 +99,7 @@ All elements in an interface must work together coherently. When orchestration i
 7. **Avoid blank slates** — Empty screens should guide users toward action: "No projects yet. Create your first project to get started"
 8. **Differentiate command from configuration** — Commands (action buttons, direct manipulation) are for regular use. Configuration (settings panels) is for occasional setup. Don't mix them
 
----
+______________________________________________________________________
 
 ## Flow
 
@@ -112,7 +115,7 @@ All elements in an interface must work together coherently. When orchestration i
 | **Required sequential steps** | Forcing users through a wizard when they know what they want | Allow direct access for experienced users. Wizard for first-timers |
 | **Unnecessary notifications** | Alerts for non-urgent information | Quiet indicators (badges, dots). Reserve alerts for urgent items |
 
----
+______________________________________________________________________
 
 ## Excise Audit
 

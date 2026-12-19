@@ -19,12 +19,14 @@ Runs a structured pre-ship checklist across all 4 Bodai components and returns a
 ## When to Use
 
 **Use when:**
+
 - About to merge a release branch
 - About to deploy to staging or production
 - Acting as a PR merge gate
 - User asks "are we ready to ship?"
 
 **Don't use when:**
+
 - Investigating current system health → use `bodai-radar`
 - Reviewing performance trends → use `ecosystem-pulse`
 - Running quality gates as part of development (not pre-deploy) → use `run-quality-checks`
@@ -70,25 +72,28 @@ mcp__session-buddy__session_buddy_search_conversations(query="blocking unresolve
 ### Step 2: Evaluate each gate
 
 **Quality gate:**
+
 - PASS: score ≥ 80, all adapters showing passing status
 - NO-GO: score < 80 OR any adapter in failure state
 - UNKNOWN: no Crackerjack data in last 7 days → treat as NO-GO (must run checks before deploying)
 
 **Routing readiness gate:**
+
 - PASS: `ecosystem_routing_readiness` returns status `ready` or equivalent
 - NO-GO: status `degraded`, `unavailable`, or call failed
 - UNKNOWN: call failed → treat as NO-GO
 
 **Active alerts gate:**
+
 - PASS: zero critical-severity alerts
 - NO-GO: one or more critical alerts active
 - WARN (advisory): non-critical alerts present — include in report but do not block
 
 **Anomaly gate:**
+
 - PASS: no anomalies at ≥ 3.0 standard deviations in the 3-day window
 - NO-GO: anomaly ≥ 3.0 std dev detected (strong signal of ecosystem instability)
 - NOTE: a 2.0–2.9 std dev anomaly is advisory only — include in report, do not block
-
 
 ### Step 3: Format the gate report
 
@@ -128,6 +133,7 @@ mcp__session-buddy__session_buddy_search_conversations(query="blocking unresolve
 ## Graceful Degradation
 
 If a gate check MCP call fails entirely (timeout, server down):
+
 - **Mark that gate as UNKNOWN** — not PASS
 - UNKNOWN gates count as NO-GO by default
 - Add to report: "[Gate] check unavailable — ensure [server] MCP is running before deploying"

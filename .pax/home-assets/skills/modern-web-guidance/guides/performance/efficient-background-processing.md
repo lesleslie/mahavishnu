@@ -12,8 +12,8 @@ By listening to this event, you can pause expensive operations like `<canvas>` a
 
 It is important to understand when to use which API:
 
-*   **Use `IntersectionObserver` for application logic** tied to the exact visual visibility of an element in the viewport (e.g., lazy-loading data, infinite scroll triggers).
-*   **Use `contentvisibilityautostatechange` for rendering-heavy work** (like complex canvas updates or heavy DOM mutations). This event ties directly to the browser's internal rendering lifecycle. The browser often starts rendering an element before it actually appears on screen (the pre-render margin). This event tells you when that happens, ensuring your content is ready to be seen.
+- **Use `IntersectionObserver` for application logic** tied to the exact visual visibility of an element in the viewport (e.g., lazy-loading data, infinite scroll triggers).
+- **Use `contentvisibilityautostatechange` for rendering-heavy work** (like complex canvas updates or heavy DOM mutations). This event ties directly to the browser's internal rendering lifecycle. The browser often starts rendering an element before it actually appears on screen (the pre-render margin). This event tells you when that happens, ensuring your content is ready to be seen.
 
 ## Implementation
 
@@ -25,7 +25,7 @@ Set `content-visibility: auto` on the heavy container and provide a placeholder 
 .heavy-component {
   /* Defer rendering work when off-screen */
   content-visibility: auto;
-  
+
   /* Mandatory: Provide a placeholder size to prevent layouts shifts.
     - 'auto' is optional and enables the browser to remember the actual size
       once rendered. It must be paired with a <length> value to be used for
@@ -45,6 +45,7 @@ Set `content-visibility: auto` on the heavy container and provide a placeholder 
 Add an event listener for `contentvisibilityautostatechange` to pause or resume background tasks.
 
 > **Important:** The `contentvisibilityautostatechange` event does not bubble in some browser implementations. To handle this event reliably, you must either:
+>
 > - Attach the event listener directly to the element that has `content-visibility: auto` applied.
 > - Use a capturing event listener (`{ capture: true }`) if you are delegating events to a parent container.
 
@@ -84,8 +85,9 @@ Baseline status for content-visibility: Newly available. It's been Baseline sinc
 Supported by: Chrome 108 (Nov 2022), Edge 108 (Dec 2022), Firefox 130 (Sep 2024), and Safari 26 (Sep 2025).
 
 The `content-visibility` property and the associated `contentvisibilityautostatechange` event are progressive enhancements. In browsers that do not support them:
-*   The CSS property is ignored, and the content is rendered normally.
-*   The event never fires, so background tasks will continue to run as they normally would without optimization.
+
+- The CSS property is ignored, and the content is rendered normally.
+- The event never fires, so background tasks will continue to run as they normally would without optimization.
 
 If you must support pausing tasks on older browsers, you can fallback to using `IntersectionObserver` as a rough approximation. This helps save battery and CPU on older devices too.
 

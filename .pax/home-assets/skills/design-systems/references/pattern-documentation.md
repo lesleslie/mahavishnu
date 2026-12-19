@@ -2,7 +2,7 @@
 
 How to write comprehensive pattern library entries that serve designers, developers, content strategists, and product managers.
 
----
+______________________________________________________________________
 
 ## Anatomy of a Pattern Entry
 
@@ -22,16 +22,19 @@ Owner:       [Person or team responsible]
 ### 2. Description
 
 2-3 sentences explaining:
+
 - What the pattern is
 - When to use it
 - What makes it distinct from similar patterns
 
 **Example:**
+
 > A Card is a contained unit of content that acts as an entry point to more detailed information. Use Cards when presenting a collection of related items that users browse and select from. Cards differ from List Items in that they emphasize visual content and support richer layouts.
 
 ### 3. Visual Example
 
 Show the rendered component in its default state. Include:
+
 - Live, interactive instance (not a static screenshot — screenshots go stale)
 - Light and dark theme variants
 - Responsive breakpoints (mobile, tablet, desktop)
@@ -99,6 +102,7 @@ Document every possible state:
 ### 8. Behavior
 
 **Interaction rules:**
+
 - Entire card is clickable (not just the CTA) — use `<a>` wrapping or `role="link"`
 - If card contains multiple actions, only the primary action activates on card click
 - Secondary actions (bookmark, share) are scoped — clicking them does NOT trigger card navigation
@@ -106,9 +110,10 @@ Document every possible state:
 - Keyboard: Tab to focus → Enter to activate → Tab to next card
 
 **Responsive behavior:**
+
 - Desktop (>1024px): 3-4 column grid, 24px gap
 - Tablet (768-1024px): 2 column grid, 16px gap
-- Mobile (<768px): Single column, full width, 12px gap
+- Mobile (\<768px): Single column, full width, 12px gap
 - Card aspect ratio remains fixed. Content reflows within
 
 ### 9. Accessibility Requirements
@@ -157,6 +162,7 @@ Provide implementation in the project's primary framework:
 ```
 
 Include:
+
 - Default usage
 - Each variant
 - With and without optional props
@@ -171,7 +177,7 @@ Include:
 | **Hero** | Use instead when a single item needs prominent placement |
 | **Modal** | Cards link to detail pages; Modals show detail inline — don't combine |
 
----
+______________________________________________________________________
 
 ## Documentation Quality Checklist
 
@@ -188,11 +194,12 @@ Before publishing a pattern entry:
 - [ ] At least 2 related patterns listed
 - [ ] Reviewed by at least one designer AND one developer
 
----
+______________________________________________________________________
 
 ## Writing Style for Documentation
 
 ### Principles
+
 1. **Show, then tell**: Lead with the visual example, then explain in text
 2. **Be prescriptive**: "Use X" not "Consider X." "Maximum 60 characters" not "Keep it short"
 3. **Include the negative**: "When NOT to use" is as valuable as "When to use"
@@ -200,6 +207,7 @@ Before publishing a pattern entry:
 5. **Cross-disciplinary**: Avoid jargon from only one discipline. If you must use technical terms, define them
 
 ### Anti-patterns
+
 - Screenshot-only documentation (goes stale in weeks)
 - "See Figma" as a substitute for written specs (not everyone has Figma access)
 - Documenting only the happy path (edge cases cause the most bugs)

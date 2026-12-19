@@ -25,7 +25,7 @@ mmx text chat --api-key sk-xxxxx --message "Hello"
 
 Region is auto-detected. Override with `--region global` or `--region cn`.
 
----
+______________________________________________________________________
 
 ## Agent Flags
 
@@ -40,7 +40,7 @@ Always use these flags in non-interactive (agent/CI) contexts:
 | `--dry-run` | Preview the API request without executing |
 | `--yes` | Skip confirmation prompts |
 
----
+______________________________________________________________________
 
 ## Commands
 
@@ -59,7 +59,7 @@ mmx text chat --message <text> [flags]
 | `--system <text>` | string | System prompt |
 | `--model <model>` | string | Model ID (default: `MiniMax-M4`) |
 | `--max-tokens <n>` | number | Max tokens (default: 4096) |
-| `--temperature <n>` | number | Sampling temperature (0.0, 1.0] |
+| `--temperature <n>` | number | Sampling temperature (0.0, 1.0\] |
 | `--top-p <n>` | number | Nucleus sampling threshold |
 | `--stream` | boolean | Stream tokens (default: on in TTY) |
 | `--tool <json-or-path>` | string, repeatable | Tool definition JSON or file path |
@@ -80,7 +80,7 @@ cat conversation.json | mmx text chat --messages-file - --output json
 
 **stdout**: response text (text mode) or full response object (json mode).
 
----
+______________________________________________________________________
 
 ### image generate
 
@@ -113,7 +113,7 @@ mmx image generate --prompt "Logo" --n 3 --out-dir ./gen/ --quiet
 # stdout: saved file paths (one per line)
 ```
 
----
+______________________________________________________________________
 
 ### video generate
 
@@ -160,7 +160,7 @@ Download a completed video by task ID.
 mmx video download --file-id <id> [--out <path>]
 ```
 
----
+______________________________________________________________________
 
 ### speech synthesize
 
@@ -200,7 +200,7 @@ mmx speech synthesize --text "Hello" --subtitles --out hello.mp3
 echo "Breaking news." | mmx speech synthesize --text-file - --out news.mp3
 ```
 
----
+______________________________________________________________________
 
 ### music generate
 
@@ -259,7 +259,7 @@ mmx music generate --prompt "Warm morning folk" \
   --out duet.mp3
 ```
 
----
+______________________________________________________________________
 
 ### music cover
 
@@ -299,7 +299,7 @@ mmx music cover --prompt "Jazz, piano, slow" \
 mmx music cover --prompt "Pop, upbeat" --audio https://filecdn.minimax.chat/public/d20eda57-2e36-45bf-9e12-82d9f2e69a86.mp3 --seed 42 --out cover.mp3
 ```
 
----
+______________________________________________________________________
 
 ### vision describe
 
@@ -321,7 +321,7 @@ mmx vision describe --image photo.jpg --prompt "What breed?" --output json
 
 **stdout**: description text (text mode) or full response (json mode).
 
----
+______________________________________________________________________
 
 ### search query
 
@@ -339,7 +339,7 @@ mmx search query --q <query>
 mmx search query --q "MiniMax AI" --output json --quiet
 ```
 
----
+______________________________________________________________________
 
 ### quota show
 
@@ -349,7 +349,7 @@ Display Token Plan usage and remaining quotas.
 mmx quota show [--output json]
 ```
 
----
+______________________________________________________________________
 
 ## Tool Schema Export
 
@@ -365,7 +365,7 @@ mmx config export-schema --command "video generate"
 
 Use this to dynamically register mmx commands as tools in your agent framework.
 
----
+______________________________________________________________________
 
 ## Exit Codes
 
@@ -379,7 +379,7 @@ Use this to dynamically register mmx commands as tools in your agent framework.
 | 5 | Timeout |
 | 10 | Content filter triggered |
 
----
+______________________________________________________________________
 
 ## Piping Patterns
 
@@ -400,7 +400,7 @@ mmx video task get --task-id "$TASK" --output json
 mmx video download --task-id "$TASK" --out robot.mp4
 ```
 
----
+______________________________________________________________________
 
 ## Configuration Precedence
 

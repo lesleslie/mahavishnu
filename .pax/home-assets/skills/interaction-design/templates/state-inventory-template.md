@@ -4,13 +4,13 @@
 **Auditor:** [Name]
 **Scope:** [Which screen, feature, or flow is covered]
 
----
+______________________________________________________________________
 
 ## Instructions
 
 For every interactive element in the feature, document all possible states. Use this template to identify missing states — any cell with "Not designed" represents a potential bug or poor user experience.
 
----
+______________________________________________________________________
 
 ## Interactive Elements
 
@@ -53,7 +53,7 @@ For every interactive element in the feature, document all possible states. Use 
 
 [Repeat for each interactive element]
 
----
+______________________________________________________________________
 
 ## Page-Level States
 
@@ -70,7 +70,7 @@ For every interactive element in the feature, document all possible states. Use 
 | Responsive (tablet) | [ ] Yes / [ ] No | [Description] | |
 | Print | [ ] Yes / [ ] No / [ ] N/A | [Description] | |
 
----
+______________________________________________________________________
 
 ## Transitions
 
@@ -82,7 +82,7 @@ For every interactive element in the feature, document all possible states. Use 
 | Error | Loading | Retry clicked | [Description] | [ms] |
 | [From] | [To] | [Trigger] | [Animation] | [Duration] |
 
----
+______________________________________________________________________
 
 ## Coverage Summary
 
@@ -93,7 +93,7 @@ For every interactive element in the feature, document all possible states. Use 
 | Transitions | [#] | [#] | [#] | [%] |
 | **Total** | **[#]** | **[#]** | **[#]** | **[%]** |
 
----
+______________________________________________________________________
 
 ## Priority Gaps
 

@@ -1,4 +1,3 @@
-
 ## Create a Memory Service on Redis Cloud
 
 Redis Cloud provisions the memory store, the backing Redis database, the background promotion worker, and the LLM/embedding provider credentials. Each store gets a unique `storeId` and a **store API key** used as a bearer token on every data-plane request.

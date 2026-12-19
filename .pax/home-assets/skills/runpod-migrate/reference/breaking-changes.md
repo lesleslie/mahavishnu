@@ -10,7 +10,7 @@ The path claims and the Class-3 table are also checked mechanically against the 
 spec by `hooks/check_migrate_tables.py` and `hooks/check_migrate_class3.py`, so a row
 that goes stale fails CI rather than waiting to be re-read.
 
----
+______________________________________________________________________
 
 ## Class 1 — Loud: renamed, moved, or removed request fields
 
@@ -43,7 +43,7 @@ The exception to "loud" is **query parameters**: `GET /v2/pods` ignores unknown 
 v1 filter you forget to port (`?desiredStatus=RUNNING`) does not error — it returns every
 pod with a `200`. Port list filters into client-side code deliberately.
 
----
+______________________________________________________________________
 
 ## Class 2 — Quiet: same name, different behavior
 
@@ -201,12 +201,12 @@ is reported in `gpu.memory` and `gpu.vcpuCount`.
 
 `GET /v2/pods`, `/v2/serverless`, `/v2/templates` and an endpoint's `releases` and
 `builds` are cursor-paginated. A response holds up to `limit` items (1–1000, default
-1000) and a `pagination` object; follow `pagination.nextCursor` with `?cursor=` while
+1000\) and a `pagination` object; follow `pagination.nextCursor` with `?cursor=` while
 `pagination.hasNextPage` is true. Code that reads one response as the full list works
 until the account passes one page, then silently drops the rest. Walk every page before
 filtering client-side.
 
----
+______________________________________________________________________
 
 ## Class 3 — Capability removed: no v2 equivalent at any price
 
@@ -365,7 +365,7 @@ The other placement constraints — `minDownloadMbps`, `minUploadMbps`,
 There is no v2 filter for them, so those really are accept-the-change, stay-on-v1, or
 redesign.
 
----
+______________________________________________________________________
 
 ## Reading a 422
 

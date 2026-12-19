@@ -4,7 +4,7 @@ A comprehensive reference for building interfaces that conform to Shopify's Pola
 
 Source: [polaris.shopify.com](https://polaris.shopify.com) and [@shopify/polaris](https://github.com/Shopify/polaris)
 
----
+______________________________________________________________________
 
 ## Design Philosophy
 
@@ -19,11 +19,12 @@ Polaris is Shopify's design system for building merchant experiences in the Shop
 
 The aesthetic is clean, functional, and slightly warm. Think admin dashboard for small-to-medium business owners -- approachable but professional.
 
----
+______________________________________________________________________
 
 ## Typography
 
 ### Font Family
+
 ```css
 font-family: -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI',
   Roboto, 'Helvetica Neue', sans-serif;
@@ -32,6 +33,7 @@ font-family: -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI',
 Polaris uses the system font stack -- no custom web font. This ensures fast loading and native feel across platforms.
 
 ### Font Size Tokens
+
 | Token | Value | Rem |
 |-------|-------|-----|
 | `--p-font-size-275` | 11px | 0.6875rem |
@@ -50,6 +52,7 @@ Polaris uses the system font stack -- no custom web font. This ensures fast load
 | `--p-font-size-1000` | 40px | 2.5rem |
 
 ### Font Weight Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-font-weight-regular` | 400 | Body text, descriptions |
@@ -58,6 +61,7 @@ Polaris uses the system font stack -- no custom web font. This ensures fast load
 | `--p-font-weight-bold` | 700 | Headings, strong emphasis |
 
 ### Line Height Tokens
+
 | Token | Value |
 |-------|-------|
 | `--p-font-line-height-300` | 16px (1rem) |
@@ -70,6 +74,7 @@ Polaris uses the system font stack -- no custom web font. This ensures fast load
 | `--p-font-line-height-1200` | 52px (3.25rem) |
 
 ### Letter Spacing Tokens
+
 | Token | Value |
 |-------|-------|
 | `--p-font-letter-spacing-densest` | -0.54px |
@@ -78,6 +83,7 @@ Polaris uses the system font stack -- no custom web font. This ensures fast load
 | `--p-font-letter-spacing-normal` | 0 |
 
 ### Type Scale (Semantic Variants)
+
 | Variant | Size | Weight | Line Height | Letter Spacing |
 |---------|------|--------|-------------|----------------|
 | headingXs | 13px | 600 | 20px | normal |
@@ -93,18 +99,20 @@ Polaris uses the system font stack -- no custom web font. This ensures fast load
 | bodyLg | 14px | 400 | 20px | normal |
 
 ### Key Rules
+
 - Body text defaults to 13px (`bodyMd`), NOT 16px
 - System font stack only -- no Google Fonts needed
 - Use `font-variant-numeric: tabular-nums` for all data/number displays
 - Headings use semibold (600) for smaller sizes, bold (700) for 2xl+
 
----
+______________________________________________________________________
 
 ## Color System
 
 Polaris uses semantic color tokens that automatically adapt between light and dark modes. All colors are referenced via CSS custom properties.
 
 ### Background Colors
+
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
 | `--p-color-bg` | `#FFFFFF` | `#1A1A1A` | Default page background |
@@ -145,6 +153,7 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | `--p-color-bg-fill-transparent-selected` | `rgba(0,0,0,0.06)` | `rgba(255,255,255,0.10)` | Transparent fill selected |
 
 ### Text Colors
+
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
 | `--p-color-text` | `#303030` | `#E3E3E3` | Primary text |
@@ -169,6 +178,7 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | `--p-color-text-link-hover` | `#003D8F` | `#8DBDFF` | Link hover |
 
 ### Icon Colors
+
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
 | `--p-color-icon` | `#4A4A4A` | `#B5B5B5` | Default icon color |
@@ -182,6 +192,7 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | `--p-color-icon-interactive` | `#005BD3` | `#6DA5E8` | Interactive/link icon |
 
 ### Border Colors
+
 | Token | Light Mode | Dark Mode | Usage |
 |-------|-----------|-----------|-------|
 | `--p-color-border` | `#C9CCCF` | `#505050` | Default border |
@@ -203,6 +214,7 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | `--p-color-border-interactive-disabled` | `#BABEC3` | `#5C5C5C` | Interactive disabled border |
 
 ### Brand / Shopify Green
+
 | Name | Hex | Usage |
 |------|-----|-------|
 | Shopify Green (primary) | `#008060` | Primary brand, primary buttons, success |
@@ -211,6 +223,7 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | Shopify Green Light | `#5BBF9A` | Dark mode primary text/icons |
 
 ### Semantic Color Summary
+
 | Role | Light Mode | Dark Mode |
 |------|-----------|-----------|
 | Primary/Brand | `#008060` (green) | `#008060` |
@@ -220,11 +233,12 @@ Polaris uses semantic color tokens that automatically adapt between light and da
 | Critical/Destructive | `#D72C0D` | `#E87A63` |
 | Info | `#2C6ECB` | `#6DA5E8` |
 
----
+______________________________________________________________________
 
 ## Spacing
 
 ### Spacing Scale
+
 Polaris uses a 4px base unit spacing scale:
 
 | Token | Value |
@@ -249,17 +263,19 @@ Polaris uses a 4px base unit spacing scale:
 | `--p-space-3200` | 128px (8rem) |
 
 ### Key Spacing Rules
+
 - 4px base unit, consistent throughout
 - Component internal padding typically uses `--p-space-200` (8px) to `--p-space-400` (16px)
 - Card padding: `--p-space-400` (16px) or `--p-space-500` (20px)
 - Section spacing: `--p-space-400` to `--p-space-800`
 - Page-level padding: `--p-space-400` to `--p-space-600`
 
----
+______________________________________________________________________
 
 ## Borders & Radius
 
 ### Border Radius Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-border-radius-0` | 0 | No rounding |
@@ -276,6 +292,7 @@ Polaris uses a 4px base unit spacing scale:
 **Important:** Polaris uses larger radii than many enterprise systems. Cards default to `8px` (`--p-border-radius-200`). Buttons use `8px`. This gives the softer, more approachable Shopify feel.
 
 ### Border Width Tokens
+
 | Token | Value |
 |-------|-------|
 | `--p-border-width-0` | 0 |
@@ -285,6 +302,7 @@ Polaris uses a 4px base unit spacing scale:
 | `--p-border-width-100` | 4px |
 
 ### Common Borders
+
 ```css
 /* Default card/surface border */
 border: var(--p-border-width-025) solid var(--p-color-border);
@@ -301,11 +319,12 @@ border: var(--p-border-width-050) solid var(--p-color-border-focus);
 border-top: var(--p-border-width-025) solid var(--p-color-border-secondary);
 ```
 
----
+______________________________________________________________________
 
 ## Shadows
 
 ### Shadow Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-shadow-0` | `none` | No shadow |
@@ -317,6 +336,7 @@ border-top: var(--p-border-width-025) solid var(--p-color-border-secondary);
 | `--p-shadow-600` | `0 12px 32px -4px rgba(26,26,26,0.16), 0 4px 12px 0 rgba(26,26,26,0.08)` | Maximum elevation, toasts |
 
 ### Shadow (Dark Mode)
+
 In dark mode, shadows use stronger opacity values since dark surfaces need more pronounced shadows:
 
 | Token | Dark Mode Value |
@@ -328,12 +348,14 @@ In dark mode, shadows use stronger opacity values since dark surfaces need more 
 | `--p-shadow-600` | `0 12px 32px -4px rgba(0,0,0,0.50), 0 4px 12px 0 rgba(0,0,0,0.25)` |
 
 ### Inset Shadows
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-shadow-inset-100` | `inset 0 1px 1px 0 rgba(0,0,0,0.08)` | Pressed state, recessed inputs |
 | `--p-shadow-inset-200` | `inset 0 2px 1px 0 rgba(0,0,0,0.15)` | Deeply pressed state |
 
 ### Focus Ring
+
 ```css
 /* Standard focus ring */
 box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #005BD3 */
@@ -345,7 +367,7 @@ box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #6DA5E8 */
 
 **Note:** Polaris uses directional shadows (Y-offset), unlike systems that use uniform spread. This gives a natural light-from-above effect.
 
----
+______________________________________________________________________
 
 ## Z-Index Scale
 
@@ -364,11 +386,12 @@ box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #6DA5E8 */
 | `--p-z-index-11` | 519 | Top bar |
 | `--p-z-index-12` | 520 | Global loading bar |
 
----
+______________________________________________________________________
 
 ## Motion / Animation
 
 ### Duration Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-motion-duration-0` | 0ms | Instant |
@@ -385,6 +408,7 @@ box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #6DA5E8 */
 | `--p-motion-duration-5000` | 5000ms | Loading skeleton |
 
 ### Easing Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--p-motion-ease` | `cubic-bezier(0.25, 0.1, 0.25, 1)` | General purpose ease |
@@ -394,6 +418,7 @@ box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #6DA5E8 */
 | `--p-motion-linear` | `linear` | Progress bars, loading |
 
 ### Motion Keyframes
+
 | Token | Usage |
 |-------|-------|
 | `--p-motion-keyframes-bounce` | Bounce effect for emphasis |
@@ -403,11 +428,12 @@ box-shadow: 0 0 0 2px var(--p-color-border-focus); /* #6DA5E8 */
 | `--p-motion-keyframes-appear-above` | Slide up from below |
 | `--p-motion-keyframes-appear-below` | Slide down from above |
 
----
+______________________________________________________________________
 
 ## Component Patterns
 
 ### Buttons
+
 ```css
 /* Primary (filled green) */
 background: var(--p-color-bg-fill-brand); /* #008060 */
@@ -469,6 +495,7 @@ display: block;
 ```
 
 ### Cards (LegacyCard / Card)
+
 ```css
 /* Card */
 background: var(--p-color-bg-surface); /* #FFFFFF */
@@ -500,6 +527,7 @@ background: var(--p-color-bg-surface-secondary); /* #F7F7F7 */
 ```
 
 ### Data Tables
+
 ```css
 /* Table container */
 background: var(--p-color-bg-surface);
@@ -546,6 +574,7 @@ background: var(--p-color-bg-surface-secondary);
 ```
 
 ### Navigation / Nav
+
 ```css
 /* Sidebar navigation */
 width: 240px;
@@ -592,6 +621,7 @@ padding-left: var(--p-space-800); /* 32px indent */
 ```
 
 ### Top Bar
+
 ```css
 /* Top bar / Frame header */
 height: 56px;
@@ -616,6 +646,7 @@ color: rgba(255, 255, 255, 0.8);
 ```
 
 ### Inputs / Text Fields
+
 ```css
 /* Default input */
 background: var(--p-color-bg-surface); /* #FFFFFF */
@@ -661,6 +692,7 @@ cursor: not-allowed;
 ```
 
 ### Banners
+
 ```css
 /* Default / Info banner */
 background: var(--p-color-bg-surface-info); /* #EBF5FA */
@@ -692,6 +724,7 @@ color: var(--p-color-text);
 ```
 
 ### Badges
+
 ```css
 /* Default badge */
 background: var(--p-color-bg-fill-secondary); /* #F7F7F7 */
@@ -730,6 +763,7 @@ color: #FFFFFF;
 ```
 
 ### Modals
+
 ```css
 /* Backdrop */
 background: rgba(0, 0, 0, 0.5);
@@ -772,6 +806,7 @@ gap: var(--p-space-200); /* 8px */
 ```
 
 ### Toast / Snackbar
+
 ```css
 background: var(--p-color-bg-fill); /* #303030 */
 color: var(--p-color-text-inverse); /* #FFFFFF */
@@ -786,6 +821,7 @@ z-index: var(--p-z-index-5); /* 513 */
 ```
 
 ### Popover
+
 ```css
 background: var(--p-color-bg-surface);
 border-radius: var(--p-border-radius-300); /* 12px */
@@ -798,6 +834,7 @@ overflow: hidden;
 ```
 
 ### Tabs
+
 ```css
 /* Tab container */
 display: flex;
@@ -831,6 +868,7 @@ text-align: center;
 ```
 
 ### Checkbox & Radio
+
 ```css
 /* Checkbox */
 width: 18px;
@@ -855,6 +893,7 @@ border-color: var(--p-color-bg-fill-brand);
 ```
 
 ### Select
+
 ```css
 /* Select input */
 appearance: none;
@@ -869,6 +908,7 @@ color: var(--p-color-text);
 ```
 
 ### Loading / Skeleton
+
 ```css
 /* Skeleton body text */
 height: 8px;
@@ -891,6 +931,7 @@ border-radius: var(--p-border-radius-100);
 ```
 
 ### Spinner
+
 ```css
 width: 20px; /* small */
 width: 44px; /* large */
@@ -899,6 +940,7 @@ animation: spin 500ms linear infinite;
 ```
 
 ### Pagination
+
 ```css
 /* Pagination button */
 min-width: 36px;
@@ -911,11 +953,12 @@ align-items: center;
 justify-content: center;
 ```
 
----
+______________________________________________________________________
 
 ## Dark Mode
 
 ### Implementation
+
 ```html
 <!-- Apply dark mode via class on html or body -->
 <html class="p-color-scheme--dark">
@@ -925,6 +968,7 @@ justify-content: center;
 ```
 
 ### Key Token Swaps
+
 | Property | Light | Dark |
 |----------|-------|------|
 | Page bg | `#FFFFFF` | `#1A1A1A` |
@@ -946,12 +990,14 @@ justify-content: center;
 | Input bg | `#FFFFFF` | `#303030` |
 | Top bar | `#1A1A1A` | `#1A1A1A` |
 
----
+______________________________________________________________________
 
 ## Data Visualization Colors
 
 ### Categorical Palette
+
 Use these in order for multi-series charts:
+
 ```
 #2C6ECB  -- Blue (primary data)
 #008060  -- Green
@@ -966,16 +1012,19 @@ Use these in order for multi-series charts:
 ```
 
 ### Sequential / Gradient Palettes
+
 - Blue: `#EBF5FA` -> `#A4C8E1` -> `#2C6ECB` -> `#1F5199` -> `#002E5D`
 - Green: `#F1F8F5` -> `#95C9B4` -> `#008060` -> `#005C43` -> `#002E22`
 
 ### Semantic Data Colors
+
 - Positive/up: `#008060` (light) / `#5BBF9A` (dark)
 - Negative/down: `#D72C0D` (light) / `#E87A63` (dark)
 - Warning/caution: `#B98900` (light) / `#D4A72C` (dark)
 - Neutral/reference: `#8C9196`
 
 ### Chart Styling Rules
+
 - Chart background: transparent
 - Gridlines: `var(--p-color-border-secondary)`, horizontal only
 - Axis labels: 12px, `var(--p-color-text-secondary)`, system font stack
@@ -984,11 +1033,12 @@ Use these in order for multi-series charts:
 - Use `tabular-nums` on all number labels
 - Border radius on bars: 4px top corners only
 
----
+______________________________________________________________________
 
 ## Layout Patterns
 
 ### App Frame (Standard Shopify Admin Layout)
+
 ```
 +----------------------------------------------+
 | Top Bar (56px, dark #1A1A1A, full width)     |
@@ -1002,6 +1052,7 @@ Use these in order for multi-series charts:
 ```
 
 ### App Shell Dimensions
+
 | Element | Value |
 |---------|-------|
 | Top bar height | `56px` |
@@ -1012,6 +1063,7 @@ Use these in order for multi-series charts:
 | Content vertical spacing | `var(--p-space-400)` |
 
 ### Breakpoints
+
 | Name | Value | Usage |
 |------|-------|-------|
 | xs | `0px` | Mobile portrait |
@@ -1021,6 +1073,7 @@ Use these in order for multi-series charts:
 | xl | `1440px` | Large desktop |
 
 ### Page Layout
+
 ```css
 /* Standard page */
 max-width: 998px;
@@ -1044,12 +1097,13 @@ line-height: 24px;
 ```
 
 ### Content Spacing
+
 - Stack items vertically with `var(--p-space-400)` (16px) gap
 - Card grid: use CSS grid with `var(--p-space-400)` gap
 - Section spacing: `var(--p-space-600)` to `var(--p-space-800)`
 - Inline element gap: `var(--p-space-200)` (8px)
 
----
+______________________________________________________________________
 
 ## Interaction States
 
@@ -1065,13 +1119,14 @@ All interactive elements follow this state pattern:
 | Selected | `--p-color-bg-surface-selected`, may include check icon |
 
 ### Transition Defaults
+
 ```css
 transition-property: background-color, border-color, box-shadow, color;
 transition-duration: var(--p-motion-duration-150); /* 150ms */
 transition-timing-function: var(--p-motion-ease);
 ```
 
----
+______________________________________________________________________
 
 ## Quick Implementation Checklist
 
@@ -1096,7 +1151,7 @@ When building in Polaris style:
 - [ ] `tabular-nums` on all numbers
 - [ ] Cards: 12px radius, subtle shadow or border
 
----
+______________________________________________________________________
 
 ## Polaris vs. Tailwind Mapping
 
@@ -1122,6 +1177,7 @@ For teams familiar with Tailwind, here's how Polaris tokens map:
 | Space-400 (16px) | `p-4` / `gap-4` | Direct match |
 
 **Critical differences from Tailwind defaults:**
+
 1. Body text is 13px (no Tailwind equivalent -- use custom size or `text-[13px]`)
 2. Border radius is `8px` for most controls, `12px` for cards (Tailwind's `rounded` is 4px)
 3. Shadows are softer and use rgba(0,0,0,...) not rgba(0,0,0,...)
@@ -1130,13 +1186,14 @@ For teams familiar with Tailwind, here's how Polaris tokens map:
 6. Links/interactive color is blue (#005BD3), separate from brand green
 7. Borders are very thin (0.66px), thinner than Tailwind's default 1px
 
----
+______________________________________________________________________
 
 ## Icon System
 
 Polaris uses its own icon set: `@shopify/polaris-icons`
 
 ### Icon Sizes
+
 | Size | Dimensions | Usage |
 |------|-----------|-------|
 | Small | 16px | Inline with text, badges |
@@ -1144,6 +1201,7 @@ Polaris uses its own icon set: `@shopify/polaris-icons`
 | Large | 24px | Standalone, empty states |
 
 ### Icon Colors
+
 - Default: `var(--p-color-icon)` (#4A4A4A)
 - Secondary: `var(--p-color-icon-secondary)` (#8C9196)
 - Interactive: `var(--p-color-icon-interactive)` (#005BD3)
@@ -1152,7 +1210,7 @@ Polaris uses its own icon set: `@shopify/polaris-icons`
 - Warning: `var(--p-color-icon-warning)` (#B98900)
 - Success: `var(--p-color-icon-success)` (#008060)
 
----
+______________________________________________________________________
 
 ## Resource List / Index Table
 
@@ -1181,7 +1239,7 @@ font-size: 12px;
 font-weight: 600;
 ```
 
----
+______________________________________________________________________
 
 ## Thumbnail / Avatar
 

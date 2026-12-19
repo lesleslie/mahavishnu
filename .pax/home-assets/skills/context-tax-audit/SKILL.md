@@ -54,6 +54,7 @@ Rules of thumb:
   copy differs once placement is already right.
 - Request-only reminders never enter the cache — control how often they fire,
   but do not confuse that thrift with protecting the prefix.
+
 ## 4. Run the checklist
 
 | Item | Question |

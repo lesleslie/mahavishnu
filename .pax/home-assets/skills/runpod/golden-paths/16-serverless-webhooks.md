@@ -24,8 +24,10 @@ retries).
 **Lane(s):** runpodctl (template) + Runpod REST (`/run`) + any public HTTPS receiver
 
 ## When to use this
+
 Use a webhook when the job is **async and slow** (seconds to hours) and you don't want a
 client sitting in a poll loop against `/status`:
+
 - Serverless-to-serverless / server-to-server: your backend submits the job, then a route
   on your backend receives the completion POST and moves the workflow forward.
 - Batch / fan-out: submit N jobs, let N callbacks land instead of running N poll loops.
@@ -37,6 +39,7 @@ result inline. Webhooks require a **publicly reachable** receiver — Runpod's w
 to it from the public internet.
 
 ## Prerequisites
+
 - A verified `RUNPOD_API_KEY` ([shared prerequisites](README.md#before-you-run-any-path-shared-prerequisites)).
 - A serverless endpoint (any handler — the `webhook` field is orthogonal to what your
   handler does). Here: a 3-line echo handler on CPU scale-to-zero.
@@ -44,6 +47,7 @@ to it from the public internet.
   up in one call; in production this is a route on your own server.
 
 ## The shape (what you send, what you get back)
+
 ```
 POST /v2/<endpoint-id>/run                     Runpod worker  ──POST──▶  your webhook URL
   { "input": {...},                             (when job reaches a         { ...full job...,
@@ -51,12 +55,14 @@ POST /v2/<endpoint-id>/run                     Runpod worker  ──POST──�
         │                                                                        │
         └── returns {id, IN_QUEUE} immediately ──── you do NOT poll ─────────────┘
 ```
+
 The `webhook` is a **top-level** field in the `/run` body, a sibling of `input` (not inside
 it). Runpod POSTs to it once the job reaches a terminal state (`COMPLETED` / `FAILED`).
 
 ## Walkthrough (verified commands)
 
 ### 1. Stand up a public receiver (webhook.site, one call)
+
 ```bash
 # create a token → your receiver URL is https://webhook.site/<uuid>
 UUID=$(curl -s -X POST https://webhook.site/token -H 'Content-Type: application/json' -d '{}' | jq -r .uuid)
@@ -64,11 +70,14 @@ echo "receiver: https://webhook.site/$UUID"
 # read what arrived later with:
 #   curl -s "https://webhook.site/token/$UUID/requests?sorting=newest" | jq '.data[].content'
 ```
+
 In production this step is instead "have a route like `POST /runpod/webhook` deployed and
 publicly reachable." Any receiver that returns `200` works.
 
 ### 2. Deploy a tiny endpoint (skip if you already have one)
+
 The handler is irrelevant to webhooks — this echo handler just proves the round trip:
+
 ```python
 # handler.py
 import runpod
@@ -76,6 +85,7 @@ def handler(job):
     return {"echo": job.get("input", {})}
 runpod.serverless.start({"handler": handler})
 ```
+
 ```dockerfile
 # Dockerfile
 FROM python:3.11-slim
@@ -84,6 +94,7 @@ RUN pip install --no-cache-dir runpod~=1.7.6
 COPY handler.py .
 CMD ["python", "-u", "/handler.py"]
 ```
+
 ```bash
 docker build --platform=linux/amd64 -t <your-registry>/gp16-echo:v1 .
 docker push <your-registry>/gp16-echo:v1                                 # public image → no registry auth
@@ -94,11 +105,13 @@ runpodctl template create --name gp16-echo-tpl --serverless \
 runpodctl serverless create --template-id <template-id> --name gp16-echo-ep \
   --compute-type CPU --workers-min 0 --workers-max 1 --data-center-ids EU-RO-1  # → endpoint id, e.g. <endpoint-id>
 ```
+
 > Use `runpodctl serverless create --compute-type CPU` (or REST v2 with a `cpu` block), **not**
 > REST v1 `"computeType":"CPU"`, which silently provisions a **GPU** endpoint
 > ([evidence](../../runpodctl/reference/command-reference.md#cpu-endpoints-and-rest-v1)).
 
 ### 3. Submit the job WITH the webhook, then walk away
+
 ```bash
 EP=<endpoint-id>
 curl -s -X POST "https://api.runpod.ai/v2/$EP/run" \
@@ -106,27 +119,34 @@ curl -s -X POST "https://api.runpod.ai/v2/$EP/run" \
   -d "{\"input\":{\"x\":1},\"webhook\":\"https://webhook.site/$UUID\"}"
 # → {"id":"d7c6aa87-...-u1","status":"IN_QUEUE"}
 ```
+
 `/run` returns immediately with the job id. **You don't poll** — the result will be POSTed
 to your webhook when the job finishes.
 
 ## Verify it works (the actual delivered callback)
+
 Reading the receiver after the job completed (real capture, 2026-07-13):
+
 ```bash
 curl -s "https://webhook.site/token/$UUID/requests?sorting=newest" | jq '.data[0] | {method, content}'
 ```
+
 ```json
 {
   "method": "POST",
   "content": "{\"delayTime\":9533,\"executionTime\":88,\"id\":\"d7c6aa87-df8d-49db-982b-8890054fe56f-u1\",\"input\":{\"x\":1},\"output\":{\"echo\":{\"x\":1}},\"status\":\"COMPLETED\",\"webhook\":\"https://webhook.site/fae18fab-...\"}"
 }
 ```
+
 Delivered headers on that POST (observed):
+
 ```
 content-type: application/json
 content-length: 218
 user-agent: Go-http-client/2.0
 traceparent: 00-8e9faaae...-9e37fb68e8b71837-00
 ```
+
 **The delivered body is the full job object** — the same shape `/status` would return
 (`id`, `status`, `delayTime`, `executionTime`, `output`), plus the original `input` and the
 `webhook` URL echoed back. Your handler's return value is under `output`. So a webhook
@@ -134,15 +154,18 @@ receiver reads exactly what a `/status` poller would, pushed to it. Green: a `CO
 payload with `output.echo` matching the submitted `input`.
 
 ### Retry-on-failure (also verified live)
+
 Runpod expects a `2xx` from your receiver. If it doesn't get one, it **retries up to 2 more
 times with a delay between attempts** (docs: 10-second delay). Proven by pointing a job at a
 receiver hard-coded to return `500`:
+
 ```bash
 # a token that always answers 500
 UUID_FAIL=$(curl -s -X POST https://webhook.site/token -H 'Content-Type: application/json' \
   -d '{"default_status":500}' | jq -r .uuid)
 # ...submit a /run with webhook https://webhook.site/$UUID_FAIL, then count deliveries
 ```
+
 Observed: **3 delivery attempts** for the one job (1 initial + 2 retries), consistent with
 "up to 2 more times." Delivery timestamps: `15:36:22`, `15:36:27`, `15:36:42`. After the
 retries are exhausted Runpod gives up — the job itself still `COMPLETED` (the webhook
@@ -150,6 +173,7 @@ failing does **not** fail the job; the result is still retrievable via `/status`
 normal retention window).
 
 ## Gotchas we hit
+
 1. **`webhook` is top-level, not inside `input`.** It's a sibling of `input` in the `/run`
    body: `{"input":{...},"webhook":"https://..."}`. Putting it inside `input` just passes it
    to your handler and no callback fires.
@@ -171,17 +195,20 @@ normal retention window).
    "as soon as the job actually finishes."
 
 ## Cost & cleanup
+
 ```bash
 runpodctl serverless delete <endpoint-id>          # the endpoint
 runpodctl template delete <template-id>                # the template
 runpodctl serverless list && runpodctl template list && runpodctl pod list   # confirm clean
 ```
+
 Endpoint is CPU scale-to-zero (`workersMin 0`), ~$0 idle — deleted anyway. The pushed image
 (`<your-registry>/gp16-echo:v1`, public on Docker Hub) was left in place so this doc references
 a real, pullable tag; it costs nothing. No pod or volume is created by this path.
 webhook.site tokens expire on their own (7 days) — no cleanup needed.
 
 ## Skill gaps folded back
+
 - New golden path: the `webhook` field is the documented push alternative to polling
   `/status`, but had no live-verified walkthrough. This proves the request shape, the
   **exact delivered payload** (full job object under `application/json`), and the

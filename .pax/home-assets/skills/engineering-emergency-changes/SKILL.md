@@ -32,15 +32,15 @@ Most deadlines are soft. Do not sacrifice code health for a soft deadline.
 
 ## Emergency Workflow
 
-1. State the emergency claim in one sentence.
-2. Decide whether it passes the emergency gate.
-3. Shrink the change to the minimum fix.
-4. Confirm the change directly addresses the emergency.
-5. Review for correctness, blast radius, rollback, and obvious safety issues first.
-6. Run the fastest meaningful verification available.
-7. Record skipped normal checks and why they were skipped.
-8. Merge or release only if the emergency risk is greater than the code risk.
-9. After the emergency is resolved, perform a normal-depth follow-up review.
+01. State the emergency claim in one sentence.
+02. Decide whether it passes the emergency gate.
+03. Shrink the change to the minimum fix.
+04. Confirm the change directly addresses the emergency.
+05. Review for correctness, blast radius, rollback, and obvious safety issues first.
+06. Run the fastest meaningful verification available.
+07. Record skipped normal checks and why they were skipped.
+08. Merge or release only if the emergency risk is greater than the code risk.
+09. After the emergency is resolved, perform a normal-depth follow-up review.
 10. File cleanup, tests, documentation, and postmortem tasks immediately so they are not lost.
 
 ## Emergency Review Checklist
@@ -87,6 +87,6 @@ QUALIFIES | DOES_NOT_QUALIFY | NEEDS_MORE_INFO
 - Forgetting to perform a normal review after the incident is resolved.
 - Letting emergency exceptions become the team's normal release process.
 
----
+______________________________________________________________________
 
-*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: [`NOTICE.md`](../../NOTICE.md).*
+*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: `../../NOTICE.md`.*

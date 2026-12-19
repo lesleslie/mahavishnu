@@ -188,12 +188,14 @@ Per file:
   or **[reference/graphql-to-v2.md](reference/graphql-to-v2.md)**. If a field isn't in
   the tables, or the API disagrees with them, check the spec directly —
   [Ground truth](#ground-truth-check-the-spec-yourself).
+
 - **`gpuTypeIds` + `gpuTypePriority` on a *pod* means you are writing new code, not
   renaming fields.** A v2 pod takes one GPU type, so the server-side fallback becomes a
   client-side loop over the catalog. Working implementation:
   [breaking-changes.md → Replacing the GPU fallback list](reference/breaking-changes.md#replacing-the-gpu-fallback-list-pods-only).
   **Endpoints need no loop** — `gpu.pools` is already a list and workers land on
   whichever listed pool has capacity.
+
 - **Always request availability on catalog reads — with `product`.** Any
   `GET /v2/catalog/gpus`, `/catalog/cpus`, or `/catalog/datacenters` this migration
   introduces gets `include=AVAILABILITY` (`GPU_AVAILABILITY`/`CPU_AVAILABILITY` for
@@ -210,9 +212,11 @@ Per file:
   ```
   GET /v2/catalog/gpus?include=AVAILABILITY&product=POD
   ```
+
 - Offer the **rollback flag** (`RUNPOD_API_V1=1`) while v2 is new to them:
   **[reference/rollback-flag.md](reference/rollback-flag.md)**. Worth it for a service
   in production; skip it for a one-off script.
+
 - **Never change behavior and API version in the same commit** — including the
   improvements v2 makes possible. Failing fast on `status == "ERROR"` instead of timing
   out is a genuine win and it belongs in the *next* commit; folding it into the

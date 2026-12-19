@@ -2,7 +2,7 @@
 
 End-to-end UX strategy for a fictional B2B product — from framing through measurement.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -10,7 +10,7 @@ End-to-end UX strategy for a fictional B2B product — from framing through meas
 **Situation:** TaskFlow has 2,000 paying customers but trial-to-paid conversion has stalled at 4%. Leadership wants to reach 8%. The product trio is tasked with improving conversion.
 **Team:** PM (Dana), Designer (Marcus), Engineer (Priya)
 
----
+______________________________________________________________________
 
 ## Phase 1: Frame
 
@@ -32,7 +32,7 @@ The trio pushed back on "increase MRR" as a product outcome — it's a lagging b
 | Technical | Must work within existing tech stack. No new infrastructure |
 | Business | Can't change pricing — pricing review is a separate initiative |
 
----
+______________________________________________________________________
 
 ## Phase 2: Discover
 
@@ -49,6 +49,7 @@ The trio committed to **two interviews per week** for 4 weeks. They targeted thr
 ### Interview Approach
 
 Story-based interviewing (Torres). Key questions:
+
 - "Tell me about the last time you were evaluating a new tool for your team."
 - "Walk me through what happened from when you first signed up for TaskFlow."
 - "Tell me about a moment when you almost gave up on the trial."
@@ -56,17 +57,20 @@ Story-based interviewing (Torres). Key questions:
 ### Key Findings (after 8 interviews)
 
 **From churned trial users:**
+
 1. "I signed up but couldn't figure out how to set up a project the way my team actually works" — 5/8 mentioned this
 2. "I imported my data from [competitor] but it came in wrong and I couldn't fix it" — 3/8
 3. "I couldn't get my team to try it because they'd have to learn a whole new system" — 4/8
 4. "I realized I'd need to set up everything myself and I don't have time for that" — 6/8
 
 **From converted users:**
+
 1. "I got lucky — a colleague showed me how they set it up and I copied their approach" — 3/4
 2. "The templates got me 80% there, but I had to customize a lot" — 2/4
 3. "Once my team saw the dashboard, they got it immediately" — 3/4
 
 **From active trial users:**
+
 1. "I'm still trying to figure out if this can replace what we have. I haven't set up a real project yet" — 2/3
 2. "I keep comparing it to [competitor] and I can't tell if it's better yet" — 2/3
 
@@ -85,7 +89,7 @@ Convert OR churn
 
 **Critical insight:** The gap between "sign up" and "first project that works for my team" is where most users drop off. The product delivers value once configured, but configuration is the bottleneck.
 
----
+______________________________________________________________________
 
 ## Phase 3: Opportunity Mapping
 
@@ -125,7 +129,7 @@ Outcome: Increase trial-to-paid conversion (4% → 8%)
 | Company alignment | Core to the product's value. Solving this helps all segments, not just trial |
 | Market factors | Competitors offer rigid templates. Flexible setup could differentiate |
 
----
+______________________________________________________________________
 
 ## Phase 4: Competitive Analysis
 
@@ -149,7 +153,7 @@ Outcome: Increase trial-to-paid conversion (4% → 8%)
 | **Raise** | Template relevance — match to the user's specific agency type and workflow |
 | **Create** | "Tell us about your team" onboarding flow that generates a configured project |
 
----
+______________________________________________________________________
 
 ## Phase 5: Ideation and Validation
 
@@ -187,7 +191,7 @@ Outcome: Increase trial-to-paid conversion (4% → 8%)
 
 Solution A validated across all three assumptions. Solutions B and C had critical failures. The trio commits to building Solution A — the Guided Setup Interview.
 
----
+______________________________________________________________________
 
 ## Phase 6: Measure
 
@@ -203,6 +207,7 @@ Solution A validated across all three assumptions. Solutions B and C had critica
 ### Instrumentation
 
 Events tracked:
+
 - `onboarding_started` — User begins guided setup
 - `onboarding_question_answered` (with question number) — Progress through flow
 - `onboarding_completed` — All 5 questions answered
@@ -226,7 +231,7 @@ Cohort comparison: Users who go through guided setup vs. users who skip to manua
 
 **Next cycle:** The trio returns to the OST and pivots to the "When I try to get my team to adopt" branch — specifically "I can't show my team the value until everything is set up." The guided setup solved the individual setup problem, but team adoption remains the next opportunity.
 
----
+______________________________________________________________________
 
 ## Key Takeaways
 

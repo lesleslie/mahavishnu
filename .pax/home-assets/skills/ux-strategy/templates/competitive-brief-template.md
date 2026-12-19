@@ -7,34 +7,38 @@ A standalone deliverable for stakeholders who need competitive intelligence to m
 **Audience:** [Who this brief is for — product leadership, exec team, board, etc.]
 **Scope:** [Product category, job, or market segment analyzed]
 
----
+______________________________________________________________________
 
 ## Executive Summary
 
 [3-5 sentences. State the competitive situation plainly. What is the market doing? Where do we sit? What is the single most important thing the reader should know?]
 
----
+______________________________________________________________________
 
 ## Our Position Today
 
 ### What we do well
+
 - [Strength 1 — what customers consistently praise]
 - [Strength 2]
 - [Strength 3]
 
 ### Where we lag
+
 - [Weakness 1 — where competitors outperform us]
 - [Weakness 2]
 - [Weakness 3]
 
 ### Positioning statement
+
 > For [target segment] who [need/job], [product] is a [category] that [key differentiator]. Unlike [primary competitor], we [primary advantage].
 
----
+______________________________________________________________________
 
 ## Competitive Landscape
 
 ### Market shape
+
 [Is this a crowded market with many similar players, or a few dominant ones with distinct positions? Is the market growing, consolidating, or fragmenting?]
 
 ### Key competitors
@@ -63,11 +67,12 @@ Low                  │
 
 **Empty quadrants:** [Are unoccupied positions opportunities or dead zones? Why?]
 
----
+______________________________________________________________________
 
 ## What Customers Are Telling Us
 
 ### Table stakes
+
 Customers expect these from everyone. Missing any of them is disqualifying.
 
 1. [Feature/attribute every competitor has]
@@ -75,6 +80,7 @@ Customers expect these from everyone. Missing any of them is disqualifying.
 3. [Feature/attribute]
 
 ### Unmet needs
+
 No competitor handles these well. Evidence from reviews, interviews, or support data.
 
 1. [Need] — *Source: [where you found this]*
@@ -82,12 +88,13 @@ No competitor handles these well. Evidence from reviews, interviews, or support 
 3. [Need] — *Source: [where you found this]*
 
 ### Switching triggers
+
 What makes customers leave one product for another in this market?
 
 1. [Trigger — e.g., "pricing change," "missing integration," "team outgrows the tool"]
 2. [Trigger]
 
----
+______________________________________________________________________
 
 ## Threats
 
@@ -98,11 +105,12 @@ What makes customers leave one product for another in this market?
 | [Market shift] | [Trend] | [How this changes the game] | [Timeline] |
 
 ### Signals to watch
+
 - [Signal 1 — what would tell us a threat is materializing, e.g., "Competitor X launches a free tier"]
 - [Signal 2]
 - [Signal 3]
 
----
+______________________________________________________________________
 
 ## Opportunities
 
@@ -123,30 +131,35 @@ What makes customers leave one product for another in this market?
 | **Raise** | [What to do much better] | [Underserved by competitors, high customer demand] |
 | **Create** | [What to introduce] | [No one does this, but the job demands it] |
 
----
+______________________________________________________________________
 
 ## Recommendation
 
 [2-4 sentences. Take a clear stand. Based on the competitive landscape, what should we do? This is not a list of options — it's a point of view.]
 
 ### Immediate actions (next 30 days)
+
 1. [Action]
 2. [Action]
 
 ### Strategic moves (next quarter)
+
 1. [Action]
 2. [Action]
 
----
+______________________________________________________________________
 
 ## Appendix
 
 ### Methodology
+
 [Brief description: how many competitors analyzed, what sources were used, when the research was conducted]
 
 ### Full analysis
+
 [Link or reference to the complete competitive analysis document, if one exists]
 
 ### Review schedule
+
 - **Next update:** [Date — typically quarterly]
 - **Trigger for ad-hoc update:** [Events that would warrant an immediate refresh — e.g., major competitor launch, funding round, acquisition]

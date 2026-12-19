@@ -29,6 +29,7 @@ This guide covers pgvector setup and tuning—not embedding model selection or t
 ## Golden Path (Default Setup)
 
 Use this configuration unless you have a specific reason not to.
+
 - Embedding column data type: `halfvec(N)` where `N` is your embedding dimension (must match everywhere). Examples use 1536; replace with your dimension `N`.
 - Distance: cosine (`<=>`)
 - Index: HNSW (`m = 16`, `ef_construction = 64`). Use `halfvec_cosine_ops` and query with `<=>`.
@@ -99,7 +100,7 @@ CREATE INDEX ON items USING hnsw (embedding halfvec_cosine_ops) WITH (m = 16, ef
 | ef_search | Approx Recall | Relative Speed |
 |-----------|---------------|----------------|
 | 40 | lower (~95% on some benchmarks) | 1x (baseline) |
-| 100 | higher  | ~2x slower |
+| 100 | higher | ~2x slower |
 | 200 | very-high | ~4x slower |
 | 400 | near-exact | ~8x slower |
 
@@ -119,21 +120,25 @@ COMMIT;
 Default to HNSW. Use IVFFlat only when HNSW’s operational costs matter more than peak recall.
 
 Choose IVFFlat if:
+
 - Write-heavy or constantly changing data AND you're willing to rebuild the index frequently
 - You rebuild indexes often and want predictable build time and memory usage
 - Memory is tight and you cannot keep an HNSW graph mostly resident
 - Data is partitioned or tiered, and this index lives on colder partitions
 
 Avoid IVFFlat if you need:
+
 - highest recall at low latency
 - minimal tuning
 - a “set and forget” index
 
 Notes:
+
 - IVFFlat requires data to exist before index creation.
 - Recall depends on `lists` and `ivfflat.probes`; higher probes = better recall, slower queries.
 
 Starter config:
+
 ```sql
 CREATE INDEX ON items
 USING ivfflat (embedding halfvec_cosine_ops)
@@ -161,7 +166,7 @@ Approximate `halfvec` capacity at `m=16`, 1536-dim (assumes RAM mostly available
 | 64 GB | ~8–12M vectors |
 | 128 GB | ~16–25M vectors |
 
-For 3072-dim embeddings, divide these numbers by ~2.  
+For 3072-dim embeddings, divide these numbers by ~2.
 For `m=32`, also divide capacity by ~2.
 
 If the index cannot fit in memory at this scale, use binary quantization.
@@ -206,7 +211,7 @@ The 80× oversampling ratio (800 candidates for 10 results) is a reasonable star
 
 | Scale | Vectors | Config | Notes |
 |-------|---------|--------|-------|
-| Small | <100K | Defaults | Index optional but improves tail latency |
+| Small | \<100K | Defaults | Index optional but improves tail latency |
 | Medium | 100K–5M | Defaults | Monitor p95 latency; most common production range |
 | Large | 5M+ | `ef_construction=100+` | Memory residency critical |
 | Very Large | 10M+ | Binary quantization + re-ranking | Add RAM or partition first if possible |
@@ -243,6 +248,7 @@ SET hnsw.max_scan_tuples = 50000;
 Trade-off: increasing `hnsw.max_scan_tuples` improves recall but can significantly increase latency.
 
 **When iterative scan is not needed:**
+
 - The filter matches a large portion of the table (low selectivity)
 - You are prefiltering via a B-tree index
 - You are querying a single partition or partial index
@@ -315,7 +321,7 @@ SELECT pg_size_pretty(pg_relation_size('items_embedding_idx'));
 EXPLAIN (ANALYZE, BUFFERS) SELECT id, contents FROM items ORDER BY embedding <=> $1::halfvec(1536) LIMIT 10;
 
 -- Monitor index build progress
-SELECT phase, round(100.0 * blocks_done / nullif(blocks_total, 0), 1) AS "%" 
+SELECT phase, round(100.0 * blocks_done / nullif(blocks_total, 0), 1) AS "%"
 FROM pg_stat_progress_create_index;
 
 -- Compare approximate vs exact recall

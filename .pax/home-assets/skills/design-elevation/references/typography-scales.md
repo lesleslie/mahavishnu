@@ -5,7 +5,9 @@ Comprehensive typography systems for different contexts and applications.
 ## Modular Scale Systems
 
 ### Minor Second (1.067x)
+
 **Use for**: Dense interfaces, data-heavy applications
+
 ```
 Base: 16px
 Scale: 16, 17, 18, 19, 21, 22, 23, 25, 26, 28
@@ -13,7 +15,9 @@ Application: Dashboards, tables, compact UIs
 ```
 
 ### Major Second (1.125x)
+
 **Use for**: Subtle hierarchy, reading-focused
+
 ```
 Base: 16px
 Scale: 16, 18, 20, 23, 25, 29, 32, 36, 40, 45
@@ -21,7 +25,9 @@ Application: Articles, documentation, blogs
 ```
 
 ### Minor Third (1.2x)
+
 **Use for**: Balanced hierarchy, versatile
+
 ```
 Base: 16px
 Scale: 16, 19, 23, 28, 33, 40, 48, 58, 69, 83
@@ -29,7 +35,9 @@ Application: Marketing sites, presentations
 ```
 
 ### Major Third (1.25x)
+
 **Use for**: Clear hierarchy, standard choice
+
 ```
 Base: 16px
 Scale: 16, 20, 25, 31, 39, 49, 61, 76, 95, 119
@@ -37,7 +45,9 @@ Application: Most web applications
 ```
 
 ### Perfect Fourth (1.333x)
+
 **Use for**: Strong contrast, editorial
+
 ```
 Base: 16px
 Scale: 16, 21, 28, 38, 50, 67, 89, 119, 158
@@ -45,7 +55,9 @@ Application: Magazines, bold websites
 ```
 
 ### Perfect Fifth (1.5x)
+
 **Use for**: Dramatic hierarchy, minimal text
+
 ```
 Base: 16px
 Scale: 16, 24, 36, 54, 81, 121, 182
@@ -53,7 +65,9 @@ Application: Posters, landing pages
 ```
 
 ### Golden Ratio (1.618x)
+
 **Use for**: Natural harmony, artistic
+
 ```
 Base: 16px
 Scale: 16, 26, 42, 68, 110, 178
@@ -63,6 +77,7 @@ Application: Luxury brands, portfolios
 ## Responsive Typography Systems
 
 ### Fluid Typography
+
 ```css
 /* Headline */
 h1 {
@@ -84,6 +99,7 @@ p {
 ```
 
 ### Breakpoint-Based System
+
 ```css
 /* Mobile First */
 body { font-size: 16px; }
@@ -111,6 +127,7 @@ h3 { font-size: 20px; }
 ## Professional Type Systems
 
 ### Corporate System
+
 ```
 Display: 48-72px, Light 300, -0.02em tracking
 Headline: 32-40px, Regular 400, -0.01em tracking
@@ -122,6 +139,7 @@ Overline: 11-12px, Medium 500, 0.08em tracking, uppercase
 ```
 
 ### Editorial System
+
 ```
 Display: 60-96px, Serif, Light, 1.1 line-height
 Headline: 36-48px, Serif, Regular, 1.2 line-height
@@ -133,6 +151,7 @@ Pull Quote: 28-32px, Serif, Light Italic, 1.3 line-height
 ```
 
 ### Technical Documentation
+
 ```
 Title: 32px, Sans-serif, Bold, 1.2 line-height
 Section: 24px, Sans-serif, Semibold, 1.3 line-height
@@ -145,6 +164,7 @@ Footnote: 12px, Sans-serif, Regular, 1.4 line-height
 ```
 
 ### Dashboard Typography
+
 ```
 KPI Number: 48-64px, Tabular figures, Medium
 KPI Label: 12-14px, Uppercase, 0.08em tracking
@@ -159,8 +179,9 @@ Tooltip: 12px, Regular
 ## Font Loading Strategies
 
 ### Performance-First Stack
+
 ```css
-font-family: 
+font-family:
   -apple-system,           /* Safari Mac */
   BlinkMacSystemFont,      /* Chrome Mac */
   "Segoe UI",             /* Windows */
@@ -173,6 +194,7 @@ font-family:
 ```
 
 ### Variable Font Loading
+
 ```css
 @font-face {
   font-family: 'Inter';
@@ -195,6 +217,7 @@ strong {
 ## Advanced Typography Features
 
 ### OpenType Features
+
 ```css
 /* Ligatures */
 font-feature-settings: 'liga' 1, 'clig' 1;
@@ -217,6 +240,7 @@ font-feature-settings: 'salt' 1;
 ```
 
 ### Line Height Systems
+
 ```
 Display text (>32px): 1.0 - 1.2
 Headings (20-32px): 1.2 - 1.4
@@ -227,6 +251,7 @@ Tables: 1.2 - 1.4
 ```
 
 ### Letter Spacing Guidelines
+
 ```
 Uppercase text: 0.05 - 0.15em
 Display text (>48px): -0.02 - 0em
@@ -240,6 +265,7 @@ Bold text: -0.01 - 0em
 ## Type Color Systems
 
 ### Contrast Hierarchy
+
 ```css
 /* High contrast (primary content) */
 .text-primary { color: rgba(0, 0, 0, 0.87); }
@@ -260,6 +286,7 @@ Bold text: -0.01 - 0em
 ```
 
 ### Semantic Colors
+
 ```css
 .text-success { color: #10B981; }
 .text-warning { color: #F59E0B; }
@@ -271,6 +298,7 @@ Bold text: -0.01 - 0em
 ## Measure & Readability
 
 ### Optimal Line Length
+
 ```
 45-75 characters per line (optimal: 66)
 Mobile: 30-40 characters
@@ -280,6 +308,7 @@ Wide screen: Constrain to max-width
 ```
 
 ### Paragraph Spacing
+
 ```css
 p + p { margin-top: 1em; }          /* Between paragraphs */
 h2 + p { margin-top: 0.5em; }       /* After headings */
@@ -291,6 +320,7 @@ blockquote { margin: 2em 0; }       /* Blockquotes */
 ## Special Typography Patterns
 
 ### Drop Caps
+
 ```css
 .drop-cap::first-letter {
   font-size: 4em;
@@ -302,6 +332,7 @@ blockquote { margin: 2em 0; }       /* Blockquotes */
 ```
 
 ### Pull Quotes
+
 ```css
 .pull-quote {
   font-size: 1.5em;
@@ -315,6 +346,7 @@ blockquote { margin: 2em 0; }       /* Blockquotes */
 ```
 
 ### Hanging Punctuation
+
 ```css
 .hanging-punctuation {
   text-indent: -0.4em;
@@ -323,6 +355,7 @@ blockquote { margin: 2em 0; }       /* Blockquotes */
 ```
 
 ### Small Caps
+
 ```css
 .small-caps {
   font-variant: small-caps;
@@ -333,24 +366,28 @@ blockquote { margin: 2em 0; }       /* Blockquotes */
 ## Quick Selection Guide
 
 ### For Corporate/Professional
+
 - Font: Inter, Helvetica Neue, SF Pro
 - Scale: Major Third (1.25x)
 - Weights: 400, 500, 600
 - Line Height: 1.5-1.6
 
 ### For Editorial/Magazine
+
 - Font: Tiempos + Graphik
 - Scale: Perfect Fourth (1.333x)
 - Weights: 300, 400, 700
 - Line Height: 1.6-1.8
 
 ### For Technical/Developer
+
 - Font: JetBrains Mono, SF Mono, Consolas
 - Scale: Minor Third (1.2x)
 - Weights: 400, 600
 - Line Height: 1.4-1.5
 
 ### For Marketing/Sales
+
 - Font: Circular, GT America
 - Scale: Perfect Fifth (1.5x)
 - Weights: 300, 400, 700, 900

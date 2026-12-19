@@ -4,7 +4,7 @@
 **Team:** [Product trio members]
 **Last updated:** [Date]
 
----
+______________________________________________________________________
 
 ## Layer 1: Desired Outcome
 
@@ -16,7 +16,7 @@
 
 **Outcome type:** [ ] Performance goal (we have baseline data) / [ ] Learning goal (we're still exploring)
 
----
+______________________________________________________________________
 
 ## Layer 2: Opportunity Space
 
@@ -46,18 +46,19 @@ Map customer needs, pain points, and desires discovered through interviews. Orga
 | C1 | [Need/pain/desire] | [Source] | [Frequency] | [Severity] |
 | C2 | [Need/pain/desire] | [Source] | [Frequency] | [Severity] |
 
----
+______________________________________________________________________
 
 ## Opportunity Quality Checklist
 
 For each opportunity, verify:
+
 - [ ] Written from the **customer's perspective** (not the team's)
 - [ ] Describes a **need, pain, or desire** (not a solution)
 - [ ] Grounded in **actual customer stories** (not assumptions)
 - [ ] **Specific enough** to design a solution for
 - [ ] Not a **feeling** ("I'm frustrated") — what specifically causes it?
 
----
+______________________________________________________________________
 
 ## Layer 2.5: Prioritization
 
@@ -75,10 +76,11 @@ For each opportunity, verify:
 | Market factors | [Competitive gap? Timing?] |
 
 **What we're NOT pursuing right now (and why):**
+
 - [Opportunity X] — [Reason: lower severity, fewer affected customers, etc.]
 - [Opportunity Y] — [Reason]
 
----
+______________________________________________________________________
 
 ## Layer 3: Solution Space
 
@@ -92,7 +94,7 @@ For the selected opportunity, generate diverse solutions. Each trio member gener
 | S2 | [Solution description] | [Source] | [Differentiator] |
 | S3 | [Solution description] | [Source] | [Differentiator] |
 
----
+______________________________________________________________________
 
 ## Layer 4: Assumption Tests
 
@@ -120,7 +122,7 @@ For each solution, identify and test the riskiest assumptions.
 | [Description] | [Type] | [Imp.] | [Evidence] | [Method] | [Criteria] | [Result] |
 | [Description] | [Type] | [Imp.] | [Evidence] | [Method] | [Criteria] | [Result] |
 
----
+______________________________________________________________________
 
 ## Decision Log
 
@@ -131,7 +133,7 @@ Record key decisions and pivots as the tree evolves.
 | [Date] | [What was decided] | [Why] | [What data/insight drove it] |
 | [Date] | [Decision] | [Rationale] | [Evidence] |
 
----
+______________________________________________________________________
 
 ## Interview Log
 

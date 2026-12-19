@@ -1,9 +1,6 @@
 ---
 name: runpod-vllm
-description: Serve a Hugging Face model with vLLM on Runpod (Hub worker-vllm queue endpoint, load-balancing
-  endpoint on a vllm/vllm-openai image, or a Pod), sized, CUDA-pinned and verified with a real OpenAI client.
-  Use for any "deploy/serve/test this LLM with vLLM" request or a vLLM deployment that will not boot; defer to
-  runpod-serverless-deploy for non-vLLM engines and runpod-endpoint-ops for an endpoint that already works.
+description: Serve a Hugging Face model with vLLM on Runpod (Hub worker-vllm queue endpoint, load-balancing endpoint on a vllm/vllm-openai image, or a Pod), sized, CUDA-pinned and verified with a real OpenAI client. Use for any "deploy/serve/test this LLM with vLLM" request or a vLLM deployment that will not boot; defer to runpod-serverless-deploy for non-vLLM engines and runpod-endpoint-ops for an endpoint that already works.
 metadata:
   author: runpod
   version: "2.1.0" # x-release-please-version

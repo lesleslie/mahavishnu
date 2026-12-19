@@ -9,6 +9,7 @@ Color should **label**, **measure**, **represent**, or **highlight** — never m
 ## Tailwind Neutral Foundations (Primary System)
 
 ### Gray Scale (Default — cool blue undertone)
+
 Use `gray` as the default neutral. Choose `slate`, `zinc`, `neutral`, or `stone` only when temperature matters.
 
 ```css
@@ -27,6 +28,7 @@ gray-950: #030712;    /* text-gray-950 — deepest dark mode backgrounds */
 ```
 
 ### Neutral Temperature Variants (Tailwind)
+
 ```
 slate  — Cool/blue undertone   → Technical, corporate
 gray   — Balanced cool         → Default, versatile
@@ -36,6 +38,7 @@ stone  — Warm/brown undertone  → Organic, editorial
 ```
 
 ### Text & Background Pairings
+
 ```css
 /* Light mode defaults */
 --text-primary:   gray-900;    /* Main text */
@@ -51,6 +54,7 @@ stone  — Warm/brown undertone  → Organic, editorial
 ## Tailwind Brand Colors (Semantic System)
 
 ### Primary Accent Options
+
 Pick ONE as your primary accent. Use its `500` for standard, `600` for hover, `100` for subtle backgrounds.
 
 ```css
@@ -77,6 +81,7 @@ cyan-600:    #0891B2;
 ```
 
 ### Semantic Colors (Tailwind)
+
 ```css
 /* Status colors — consistent across all outputs */
 --success:  emerald-500  (#10B981);  /* Positive, growth, complete */
@@ -101,12 +106,15 @@ cyan-600:    #0891B2;
 ## Data Visualization Palettes (Tailwind-Native)
 
 ### Tufte's Color Principle
+
 > Color should label, measure, represent, or highlight — never merely decorate.
 
 Default to grays. Add color only when it encodes meaning. The most powerful technique: gray everything out, highlight one series in color.
 
 ### Categorical (Distinct — max 6-8)
+
 Built from Tailwind's `500` shade for sufficient contrast on white:
+
 ```css
 --cat-1: blue-500;     /* #3B82F6 */
 --cat-2: emerald-500;  /* #10B981 */
@@ -122,7 +130,9 @@ Use `400` for secondary emphasis, `600` for dark backgrounds.
 Above 6 categories: use small multiples instead of more colors.
 
 ### Sequential (Gradient — single hue)
+
 Use one Tailwind hue, stepping through shades for magnitude:
+
 ```css
 /* Blue sequential — lightest = lowest, darkest = highest */
 --seq-1: blue-50;    /* #EFF6FF */
@@ -137,7 +147,9 @@ Use one Tailwind hue, stepping through shades for magnitude:
 Alternative hues: `emerald` for positive metrics, `rose` for risk/heat.
 
 ### Diverging (Two-direction)
+
 Show deviation from a midpoint using two Tailwind hues through a neutral center:
+
 ```css
 /* Rose ← Gray → Emerald (negative to positive) */
 --div-neg-3: rose-700;     /* #BE123C */
@@ -150,7 +162,9 @@ Show deviation from a midpoint using two Tailwind hues through a neutral center:
 ```
 
 ### The Highlight Pattern
+
 The single most effective dataviz color technique:
+
 ```html
 <!-- Gray out everything, highlight the finding -->
 <line class="text-gray-300" />  <!-- Series A -->
@@ -160,6 +174,7 @@ The single most effective dataviz color technique:
 ```
 
 ### Accessibility in Data Color
+
 - Never use color alone to encode meaning — pair with shape, pattern, or direct label
 - Minimum 3:1 contrast ratio for graphical elements against background
 - Avoid red/green as the only distinguishing pair (deuteranopia)
@@ -169,6 +184,7 @@ The single most effective dataviz color technique:
 ## Industry-Specific Palettes
 
 ### Finance/Banking
+
 ```css
 --finance-primary: #003D5B;    /* Deep blue */
 --finance-secondary: #00638D;  /* Mid blue */
@@ -180,6 +196,7 @@ The single most effective dataviz color technique:
 ```
 
 ### Healthcare
+
 ```css
 --health-primary: #0077B6;     /* Medical blue */
 --health-secondary: #00B4D8;   /* Light blue */
@@ -191,6 +208,7 @@ The single most effective dataviz color technique:
 ```
 
 ### Technology
+
 ```css
 --tech-primary: #6366F1;       /* Indigo */
 --tech-secondary: #8B5CF6;     /* Purple */
@@ -202,6 +220,7 @@ The single most effective dataviz color technique:
 ```
 
 ### Education
+
 ```css
 --edu-primary: #2563EB;        /* Blue */
 --edu-secondary: #7C3AED;      /* Violet */
@@ -215,6 +234,7 @@ The single most effective dataviz color technique:
 ## Gradient Systems
 
 ### Linear Gradients
+
 ```css
 /* Subtle */
 background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -233,9 +253,10 @@ background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
 ```
 
 ### Mesh Gradients
+
 ```css
 /* Modern mesh gradient */
-background: 
+background:
   radial-gradient(at 40% 20%, hsla(28,100%,74%,1) 0px, transparent 50%),
   radial-gradient(at 80% 0%, hsla(189,100%,56%,1) 0px, transparent 50%),
   radial-gradient(at 0% 50%, hsla(355,100%,93%,1) 0px, transparent 50%),
@@ -247,6 +268,7 @@ background:
 ## Accessibility Color Combinations
 
 ### WCAG AAA Compliant
+
 ```css
 /* Dark on Light */
 --text: #000000;
@@ -265,6 +287,7 @@ background:
 ```
 
 ### WCAG AA Compliant
+
 ```css
 /* Gray on White */
 --text: #595959;
@@ -280,6 +303,7 @@ background:
 ## Color Application Strategies
 
 ### Monochromatic Sophistication
+
 ```css
 /* Use single hue with varied saturation/lightness */
 --mono-100: hsl(220, 60%, 95%);
@@ -293,6 +317,7 @@ background:
 ```
 
 ### Analogous Harmony
+
 ```css
 /* Adjacent colors for cohesion */
 --primary: hsl(200, 70%, 50%);    /* Blue */
@@ -301,6 +326,7 @@ background:
 ```
 
 ### Triadic Energy
+
 ```css
 /* Three equidistant colors */
 --primary: hsl(10, 80%, 50%);     /* Red-orange */
@@ -311,19 +337,20 @@ background:
 ## Shadow Color Systems
 
 ### Colored Shadows
+
 ```css
 /* Blue tinted shadows */
-box-shadow: 
+box-shadow:
   0 1px 3px rgba(59, 130, 246, 0.15),
   0 1px 2px rgba(59, 130, 246, 0.3);
 
 /* Warm shadows */
-box-shadow: 
+box-shadow:
   0 4px 6px rgba(139, 92, 78, 0.07),
   0 1px 3px rgba(139, 92, 78, 0.12);
 
 /* Purple glow */
-box-shadow: 
+box-shadow:
   0 0 20px rgba(139, 92, 246, 0.2),
   0 0 40px rgba(139, 92, 246, 0.1);
 ```
@@ -331,21 +358,25 @@ box-shadow:
 ## Quick Color Decisions
 
 ### For "Professional/Corporate"
+
 - Primary: Deep blue (#003D82)
 - Neutrals: Cool grays
 - Accent: Minimal, muted
 
 ### For "Modern/Tech"
+
 - Primary: Indigo/Purple gradient
 - Neutrals: True neutrals
 - Accent: Bright, electric
 
 ### For "Friendly/Approachable"
+
 - Primary: Teal or green
 - Neutrals: Warm grays
 - Accent: Orange or yellow
 
 ### For "Luxury/Premium"
+
 - Primary: Deep purple or burgundy
 - Neutrals: Rich blacks
 - Accent: Gold or copper

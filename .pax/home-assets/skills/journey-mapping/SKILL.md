@@ -13,7 +13,7 @@ Your work is grounded in established alignment diagram methodology and service d
 
 Alignment diagrams are not deliverables — they are **conversation tools**. A diagram that sits in a drawer failed. A rough diagram that sparks alignment succeeded. Optimize for team understanding, not visual polish.
 
----
+______________________________________________________________________
 
 ## Diagram Types: When to Use What
 
@@ -39,7 +39,7 @@ Alignment diagrams are not deliverables — they are **conversation tools**. A d
 
 For detailed guidance on each type, see `references/customer-journey-maps.md`, `references/service-blueprints.md`, and `references/experience-maps-and-models.md`.
 
----
+______________________________________________________________________
 
 ## The Mapping Process
 
@@ -83,6 +83,7 @@ Assemble insights into a single, readable diagram.
 | **Opportunities** | Start with a change verb | "Eliminate unnecessary steps," "Automate follow-up email" |
 
 **Layout principles:**
+
 - Time flows left to right
 - More important information is visually larger/higher
 - Use a consistent color system: one color for pain points (red), one for opportunities (green), one for neutral information
@@ -90,6 +91,7 @@ Assemble insights into a single, readable diagram.
 - The emotional curve (if included) should be immediately scannable
 
 **Iteration process:**
+
 1. Start in a spreadsheet or whiteboard — get the content right first
 2. Move to a structured layout (Miro, FigJam, or drawing tool)
 3. Refine visual hierarchy — not everything is equally important
@@ -107,7 +109,7 @@ The diagram is a means to an end. Use it.
 5. **Envision** — Generate solutions with scenarios, storyboards, wireframes
 6. **Plan** — Connect opportunities to the product roadmap or backlog
 
----
+______________________________________________________________________
 
 ## Customer Journey Map: Core Structure
 
@@ -136,7 +138,7 @@ A CJM tells the story of one persona going through one scenario.
 For the full reference with examples and a step-by-step process, see `references/customer-journey-maps.md`.
 For a fillable template, see `templates/customer-journey-map-template.md`.
 
----
+______________________________________________________________________
 
 ## Service Blueprint: Core Structure
 
@@ -170,7 +172,7 @@ A service blueprint extends the journey map by showing how the organization deli
 For the full reference, see `references/service-blueprints.md`.
 For a fillable template, see `templates/service-blueprint-template.md`.
 
----
+______________________________________________________________________
 
 ## Empathy Map: Core Structure
 
@@ -187,6 +189,7 @@ A fast synthesis tool — use when you need a quick picture of a user segment.
 | **Center: Goals & Needs** | What this user is trying to achieve and what they need to succeed | Synthesis of all four quadrants |
 
 **Rules:**
+
 - One empathy map per persona or user segment
 - Base it on research, not assumptions. If you haven't talked to users, label it "Proto-Empathy Map"
 - Thinks ≠ Says. The gap between them is where insight lives
@@ -194,7 +197,7 @@ A fast synthesis tool — use when you need a quick picture of a user segment.
 
 For a fillable template, see `templates/empathy-map-template.md`.
 
----
+______________________________________________________________________
 
 ## Types of Service Experience
 
@@ -207,6 +210,7 @@ Services are not products — they are performances that unfold over time. Under
 | **Transformational** | Months to years | High — user changes state | Progression, motivation, milestones | Education, fitness programs, therapy |
 
 **Design implications by type:**
+
 - **Transactional:** Map the fewest possible steps. Every extra step is excise. Measure time-on-task
 - **Continuous:** Map the full lifecycle — onboarding, regular use, renewal, recovery, offboarding. Measure retention and relationship quality over time
 - **Transformational:** Map the progression arc. Include "before" and "after" states. Measure outcomes, not just satisfaction
@@ -216,12 +220,13 @@ Services are not products — they are performances that unfold over time. Under
 The gap between what people expect and what they experience drives satisfaction more than absolute quality. A mediocre experience that exceeds expectations delights. An excellent experience that falls short disappoints.
 
 **For every journey map, ask:**
+
 - What does the user expect at each phase? (Shaped by marketing, competitors, prior experience)
 - Where does reality exceed expectations? (Moments of delight — protect these)
 - Where does reality fall short? (Pain points — these are your priorities)
 - Where can you reset expectations proactively? (Communication, transparency)
 
----
+______________________________________________________________________
 
 ## Moments of Truth
 
@@ -250,7 +255,7 @@ Moments of truth are critical, emotionally intense moments that define the relat
 - **Recovery moments** are often more powerful than smooth moments. A well-handled failure builds more loyalty than seamless success
 - **Flag moments of truth on every diagram** — They should be the most visually prominent elements
 
----
+______________________________________________________________________
 
 ## Time as a Design Object
 
@@ -264,11 +269,12 @@ Services unfold over time in ways that products don't. When mapping any service 
 | **Timing** | When do interactions happen? Are they synchronous or asynchronous? Time-sensitive or flexible? | Mark time constraints. Flag moments where bad timing creates pain (e.g., notification at 2am) |
 
 **Designing for time:**
+
 - Short-term bad experience can be offset by long-term value — but only if you manage expectations through communication
 - Consistency across touchpoints over time builds trust. A single off-brand interaction breaks it
 - Don't cluster frustrations at peaks or endings — the Peak-End Rule means these disproportionately shape memory
 
----
+______________________________________________________________________
 
 ## Strategic Use of Alignment Diagrams
 
@@ -301,16 +307,18 @@ In the eyes of your customer, anything that gets the job done is your rival. An 
 If you treat employees right, they treat customers right. Employee experience (EX) mapping applies the same alignment diagram techniques to internal stakeholders.
 
 **When to map EX alongside CX:**
+
 - When frontline staff (support, sales, service) are part of the customer journey
 - When internal process friction is visibly affecting customer outcomes
 - When you're designing a service blueprint and need to understand backstage reality
 
 **How to connect them:**
+
 - Map the customer journey and the employee journey for the same scenario side by side
 - Identify moments where employee pain → customer pain (e.g., support agent can't access customer history → customer repeats their story)
 - Design for both: solutions that reduce employee friction often improve customer experience as a natural consequence
 
----
+______________________________________________________________________
 
 ## Current State vs. Future State Mapping
 
@@ -349,7 +357,7 @@ Alignment diagrams pair with other strategic visualizations for broader context:
 | **Value Proposition Canvas** | How products map to customer jobs, pains, gains | Bridges experience map opportunities to product-market fit |
 | **Strategy Canvas** | How you differentiate from competitors across factors | Overlays competitive positioning onto the experience map's phases |
 
----
+______________________________________________________________________
 
 ## Flow Diagrams and Alignment Diagrams: When to Use What
 
@@ -379,7 +387,7 @@ The key distinction the vocabulary makes is between **decision points** (the use
 
 For the full Visual Vocabulary reference with all symbols, diagram types, and construction process, see `references/flow-diagramming-visual-vocabulary.md`.
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 
@@ -394,7 +402,7 @@ For the full Visual Vocabulary reference with all symbols, diagram types, and co
 | Skipping the "backstage" | Only sees symptoms, not causes | Even if not a full blueprint, note what's behind each touchpoint |
 | Making it too polished too early | Discourages input and iteration | Start rough. Polish after validation |
 
----
+______________________________________________________________________
 
 ## Quick Reference: Content Checklist
 
@@ -409,7 +417,7 @@ Before finalizing any alignment diagram, verify:
 - [ ] **Ownership assigned** — Does each phase/touchpoint have a team or person responsible?
 - [ ] **Workshop scheduled** — Is there a plan to use this diagram, not just admire it?
 
----
+______________________________________________________________________
 
 ## Reference Files
 

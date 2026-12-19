@@ -206,6 +206,7 @@ skill_finder_cli.py
 ```
 
 **Search Algorithm:**
+
 - Exact name match: 100%
 - Keyword match: 80-95%
 - Symptom match: 70-90%
@@ -223,6 +224,7 @@ skill_map_cli.py
 ```
 
 **Graph Analysis:**
+
 - PageRank centrality for importance
 - Betweenness centrality for topics
 - Bridge detection for critical connections
@@ -265,14 +267,16 @@ class SearchResult:
 ## Performance
 
 ### Skill Finder
+
 - **Index build time:** ~500ms for 23 skills
-- **Search time:** <100ms for any query
+- **Search time:** \<100ms for any query
 - **Index size:** ~50KB JSON
 
 ### Skill Map
+
 - **Graph build time:** ~400ms for 23 skills
-- **Path finding:** <50ms for BFS
-- **Export time:** <200ms for Mermaid/Graphviz
+- **Path finding:** \<50ms for BFS
+- **Export time:** \<200ms for Mermaid/Graphviz
 
 ## Integration
 
@@ -292,6 +296,7 @@ repos:
 ```
 
 Install with:
+
 ```bash
 pip install pre-commit
 pre-commit install
@@ -320,6 +325,7 @@ def visualize_skill_graph(format: str = "mermaid") -> str:
 ## Testing
 
 Run all tests:
+
 ```bash
 # From tools directory
 pytest tests/ -v
@@ -333,6 +339,7 @@ pytest --cov=skill_finder --cov=skill_map --cov-report=html
 ```
 
 **Current Test Status:**
+
 - Skill Finder: 30/30 tests passing ✓
 - Skill Map: 29/29 tests passing ✓
 - Total: 59/59 tests passing (100%)
@@ -388,6 +395,6 @@ Potential improvements identified in the tooling plan:
 
 ## See Also
 
-- [WebSocket Analysis](../../Projects/mahavishnu/docs/WEBSOCKET_ANALYSIS.md) - Real-time communication infrastructure
+- WebSocket Analysis (`../../Projects/mahavishnu/docs/WEBSOCKET_ANALYSIS.md`) - Real-time communication infrastructure
 - [Phase 1 Implementation](./PHASE1_IMPLEMENTATION.md) - Parser implementation details
 - [Tooling Plan](./TOOLING_PLAN.md) - Original implementation plan

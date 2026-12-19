@@ -21,18 +21,22 @@ Your guide should contain:
 ### Question Design Principles
 
 **Ask about behavior, not opinions:**
+
 - Bad: "Would you use a feature that does X?"
 - Good: "Tell me about the last time you tried to do X."
 
 **Ask open-ended questions:**
+
 - Bad: "Was that easy or hard?"
 - Good: "How would you describe that experience?"
 
 **Ask about specifics, not generalizations:**
+
 - Bad: "What do you usually do when...?"
 - Good: "Walk me through what happened the last time..."
 
 **Focus on past behavior (story-based interviewing):**
+
 - Bad: "What would you do if...?"
 - Good: "Tell me about a time when..."
 - People don't accurately predict their future behavior. Past behavior is the best predictor.
@@ -42,12 +46,14 @@ Your guide should contain:
 The most reliable interview data comes from stories about actual past behavior. Structure your interview around collecting specific stories:
 
 **Story prompts:**
+
 - "Tell me about the last time you [did relevant activity]."
 - "Walk me through what happened from the beginning."
 - "What happened next?"
 - "Can you think of a specific example?"
 
 **Deepening prompts:**
+
 - "Tell me more about that."
 - "What do you mean by [their word]?"
 - "Why was that important to you?"
@@ -56,6 +62,7 @@ The most reliable interview data comes from stories about actual past behavior. 
 - "What did you try before that?"
 
 **Avoid these question types:**
+
 - Leading: "Don't you think..." / "Wouldn't it be better if..."
 - Hypothetical: "What would you do if..."
 - Binary: "Did you like it?" (yes/no)
@@ -64,6 +71,7 @@ The most reliable interview data comes from stories about actual past behavior. 
 ## Session Structure
 
 ### Introduction (5 minutes)
+
 - Introduce yourself and your role
 - Describe the purpose of the conversation
 - Explain how information will be used and shared
@@ -72,14 +80,17 @@ The most reliable interview data comes from stories about actual past behavior. 
 - Brief small talk to build rapport
 
 **Example opening:**
+
 > "Thanks for taking the time to talk with me today. I'm [name], a [role] working on [project]. I'm here to learn about your experience with [topic]. There are no right or wrong answers — I'm genuinely interested in how you see things. Everything you share will be used to improve our product, and your name won't be attached to specific quotes unless you give permission. Do you mind if I record this so I can focus on our conversation instead of taking notes? Do you have any questions before we start?"
 
 ### Warmup (5 minutes)
+
 - Ask easy, factual questions about their role and context
 - Build comfort and establish conversational tone
 - Example: "Tell me a bit about your role and what a typical day looks like."
 
 ### Core Interview (30-40 minutes)
+
 - Follow your guide but be willing to deviate when interesting threads emerge
 - Ask open-ended questions that encourage stories
 - Use the "Tell me more about that" technique liberally
@@ -96,6 +107,7 @@ The most reliable interview data comes from stories about actual past behavior. 
   - **Environment:** What surrounds them?
 
 ### Conclusion (5 minutes)
+
 - "Is there anything I didn't ask about that you think is important?"
 - "Is there anything you'd like to ask me?"
 - Thank them sincerely
@@ -170,6 +182,7 @@ Focus on three components during a deep listening session:
 Spend at least 10 minutes per person reviewing what they said. You are guaranteed to misconstrue meanings if you don't. This is still developing empathy — not yet analyzing. Stay focused on one person at a time.
 
 For each concept that contributes to empathy (reasoning, reaction, or guiding principle):
+
 1. **Start with the verb** — what is the person trying to accomplish or work through?
 2. **Write the rest** — capture the reasoning, the emotional reaction, or the guiding principle
 3. **Edit until clean** — make it clear and concise, using the person's own words where possible
@@ -181,7 +194,7 @@ For each concept that contributes to empathy (reasoning, reaction, or guiding pr
 
 Both techniques produce valuable research. Deep listening feeds the slower, person-focused cycle that balances the faster solution-focused cycle.
 
----
+______________________________________________________________________
 
 ## After the Interview
 
@@ -197,6 +210,7 @@ Both techniques produce valuable research. Deep listening feeds the slower, pers
 Create a quick-reference summary for each interview:
 
 **Format:**
+
 - **Participant:** [Name/ID, role, key demographics]
 - **Date:** [Date]
 - **Key stories collected:** [1-2 sentence summary of each story]
@@ -220,6 +234,7 @@ See `references/analysis-synthesis.md` for the full synthesis process.
 ## Interview Logistics
 
 ### Remote Interviews
+
 - Test your video/audio setup before the session
 - Have a backup plan (phone call) if technology fails
 - Ask participant to share their screen if observing tool usage
@@ -227,6 +242,7 @@ See `references/analysis-synthesis.md` for the full synthesis process.
 - Mute notifications on both sides
 
 ### In-Person Interviews
+
 - Arrive early to set up
 - Minimize environmental distractions
 - Position yourself at an angle (not directly facing — less confrontational)
@@ -234,6 +250,7 @@ See `references/analysis-synthesis.md` for the full synthesis process.
 - Have water available for participant
 
 ### Recruiting for Interviews
+
 - See `templates/screener-template.md` for writing a participant screener
 - Maintain an ongoing database of potential participants
 - For continuous discovery: automate recruiting through in-product prompts

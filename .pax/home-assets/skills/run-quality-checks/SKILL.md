@@ -9,8 +9,8 @@ description: Use when running Crackerjack quality gates or executing Python code
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| crackerjack | 8676 | summary | mcp__crackerjack__crackerjack_execute, mcp__crackerjack__crackerjack_get_comprehensive_status, mcp__crackerjack__crackerjack_analyze_errors | 120s |
-| mahavishnu | 8680 | grep | mcp__mahavishnu__get_health | 60s |
+| crackerjack | 8676 | summary | mcp\_\_crackerjack\_\_crackerjack_execute, mcp\_\_crackerjack\_\_crackerjack_get_comprehensive_status, mcp\_\_crackerjack\_\_crackerjack_analyze_errors | 120s |
+| mahavishnu | 8680 | grep | mcp\_\_mahavishnu\_\_get_health | 60s |
 
 Crackerjack provides unified quality enforcement through staged hooks. This skill guides you through running quality gates, interpreting results, and leveraging AI-powered auto-fixing.
 
@@ -19,6 +19,7 @@ Crackerjack provides unified quality enforcement through staged hooks. This skil
 ## When to Use
 
 **Use when:**
+
 - User asks to "check code quality", "run quality gates", "validate code"
 - Before committing code or creating pull requests
 - After implementing features or bug fixes
@@ -26,6 +27,7 @@ Crackerjack provides unified quality enforcement through staged hooks. This skil
 - Fixing quality issues with AI assistance
 
 **Don't use when:**
+
 - Manual code formatting (use IDE or `ruff format` directly)
 - Running specific test suites without quality gates
 - Non-Python projects (Crackerjack is Python-specific)
@@ -77,11 +79,13 @@ crackerjack run-state show
 ### Step 1: Run Quality Checks
 
 **Basic execution:**
+
 ```bash
 crackerjack run
 ```
 
 **What happens:**
+
 1. Discovers project configuration (pyproject.toml, setup.cfg, .crackerjack.toml)
 2. Runs the hooks for the selected stage concurrently
 3. Collects and aggregates results
@@ -89,6 +93,7 @@ crackerjack run
 5. Exits with non-zero if any checks fail
 
 **Via MCP:**
+
 ```python
 # Run quality checks via MCP server
 result = await mcp.call_tool("mcp__crackerjack__crackerjack_execute", {})
@@ -103,6 +108,7 @@ result = await mcp.call_tool("mcp__crackerjack__crackerjack_execute", {})
 ### Step 2: Interpret Results
 
 **Result format:**
+
 ```
 ✅ ruff-format - PASSED
 ✅ ruff-check - PASSED
@@ -117,6 +123,7 @@ result = await mcp.call_tool("mcp__crackerjack__crackerjack_execute", {})
 ```
 
 **Status meanings:**
+
 - ✅ **PASSED** - All checks in the stage passed
 - ❌ **FAILED** - Critical failures, must fix
 - ⚠️ **WARNINGS** - Non-critical issues, should fix
@@ -125,11 +132,13 @@ result = await mcp.call_tool("mcp__crackerjack__crackerjack_execute", {})
 ### Step 3: AI Auto-Fix (Recommended)
 
 **Enable AI fixing:**
+
 ```bash
 crackerjack run --ai-debug
 ```
 
 **How it works:**
+
 1. Run quality checks normally
 2. Identify fixable issues
 3. Dispatch to specialized AI agents:
@@ -154,6 +163,7 @@ crackerjack run --ai-debug
 ### Step 4: Specific Check Execution
 
 **Run only specific hooks:**
+
 ```bash
 # Linting only
 crackerjack run --tool ruff
@@ -171,6 +181,7 @@ crackerjack run --run-tests
 ### Step 5: Coverage Management
 
 **Run with coverage:**
+
 ```bash
 crackerjack run --run-tests --coverage-status
 ```
@@ -181,6 +192,7 @@ holds namespaced sub-tables (`[tool.crackerjack.testing]`, `[tool.crackerjack.ho
 a flat `coverage_ratchet` or `min_coverage` key there is not read.
 
 **Result:**
+
 ```
 ✅ Test (pytest) - PASSED (32/32 tests)
    - Coverage: 87.3% (↑ from 85.1%)
@@ -190,18 +202,21 @@ a flat `coverage_ratchet` or `min_coverage` key there is not read.
 ## Quality Gates
 
 **Pre-commit gate:**
+
 ```bash
 # Runs fast checks only (no slow tests)
 crackerjack run --fast
 ```
 
 **CI/CD gate:**
+
 ```bash
 # Full quality suite
 crackerjack run --all
 ```
 
 **Release gate:**
+
 ```bash
 # Complete validation including packaging
 crackerjack run --all patch
@@ -220,6 +235,7 @@ crackerjack run --all patch
 ## Example Workflows
 
 **Before Commit:**
+
 ```bash
 # 1. Run quality checks
 crackerjack run
@@ -232,6 +248,7 @@ git commit -m "feat: add feature"
 ```
 
 **CI/CD Pipeline:**
+
 ```yaml
 # .github/workflows/quality.yml
 - name: Run Crackerjack
@@ -239,6 +256,7 @@ git commit -m "feat: add feature"
 ```
 
 **New Project Setup:**
+
 ```bash
 # 1. Create the project, then initialise crackerjack's own config
 crackerjack docs init

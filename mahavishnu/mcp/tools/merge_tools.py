@@ -84,6 +84,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core.merge_to_main import (
     EXIT_CLEANUP_FAILURE,
     EXIT_CRACKERJACK_FAILURE,
+    EXIT_FORMATTER_DRIFT,
     EXIT_PUSH_DIVERGENCE,
     EXIT_REBASE_CONFLICT,
     EXIT_REVIEW_FAILURE,
@@ -100,6 +101,7 @@ logger = get_logger(__name__)
 
 #: The pipeline's stages, in the order they run.
 _STAGES: tuple[str, ...] = (
+    "formatter_preflight",
     "review",
     "crackerjack_gate",
     "squash_merge",
@@ -110,6 +112,7 @@ _STAGES: tuple[str, ...] = (
 
 #: Which stage each non-zero exit code means.
 _EXIT_TO_FAILED_STAGE: dict[int, str] = {
+    EXIT_FORMATTER_DRIFT: "formatter_preflight",
     EXIT_REVIEW_FAILURE: "review",
     EXIT_REVIEW_UNAVAILABLE: "review",
     EXIT_CRACKERJACK_FAILURE: "crackerjack_gate",
@@ -119,7 +122,7 @@ _EXIT_TO_FAILED_STAGE: dict[int, str] = {
 }
 
 #: Exit code the tool reports when the pipeline raised rather than
-#: returning a code. The pipeline's own codes are 0-6.
+#: returning a code. The pipeline's own codes are 0-8.
 _EXIT_PIPELINE_RAISED = -1
 
 
@@ -204,6 +207,7 @@ def _build_stages(
     # The push stage is always bypassed: this tool has no way to ask for
     # it. The push stays on the human-authorised paths.
     bypassed = {
+        "formatter_preflight": False,
         "review": review_mode == "none",
         "crackerjack_gate": no_crackerjack,
         "consolidation_gate": no_consolidation_gate,
@@ -313,7 +317,7 @@ async def run_merge_cycle(
     reason = outcome.get("reason")
 
     if exit_code != 0 and exit_code not in _EXIT_TO_FAILED_STAGE:
-        # The pipeline's exit codes are a closed set (0-6). A code outside
+        # The pipeline's exit codes are a closed set (0-8). A code outside
         # it means the pipeline was swapped for something this tool does
         # not understand, so the failing stage cannot be localised. Say
         # that rather than label every stage "completed".

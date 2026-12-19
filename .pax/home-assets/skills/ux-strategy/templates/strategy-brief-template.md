@@ -4,17 +4,20 @@
 **Author(s):** [Names and roles]
 **Status:** [Draft / In Review / Approved]
 
----
+______________________________________________________________________
 
 ## 1. Strategic Context
 
 ### Business Objective
+
 [What business outcome is this initiative expected to drive? Be specific.]
 
 ### Product Outcome
+
 [What measurable change in user behavior will this initiative produce? This is the outcome the product team owns.]
 
 ### Constraints
+
 | Constraint | Details |
 |-----------|---------|
 | Timeline | [Hard deadlines, dependencies] |
@@ -22,20 +25,24 @@
 | Technical | [Platform limitations, integration requirements] |
 | Business | [Regulatory, contractual, partnership constraints] |
 
----
+______________________________________________________________________
 
 ## 2. Customer Understanding
 
 ### Target Segment
+
 [Describe in 10 words or fewer. Who specifically are we designing for?]
 
 ### Main Job to Be Done
+
 [Verb + object. Solution-agnostic. What is this customer trying to accomplish?]
 
 ### Key Circumstances
+
 [When, where, and under what conditions does this job arise?]
 
 ### Current Behavior
+
 [How do customers currently get this job done? What tools, workarounds, and processes do they use?]
 
 ### Top Pain Points (from research)
@@ -49,20 +56,23 @@
 ### Proto-Personas (if full research not yet available)
 
 **Persona 1: [Name]**
+
 - Behaviors: [How they currently work]
 - Needs/goals: [What they're trying to accomplish]
 - Key circumstance: [What makes their situation distinct]
 
 **Persona 2: [Name]**
+
 - Behaviors: [How they currently work]
 - Needs/goals: [What they're trying to accomplish]
 - Key circumstance: [What makes their situation distinct]
 
----
+______________________________________________________________________
 
 ## 3. Competitive Landscape
 
 ### Market Position
+
 [Blue ocean / red ocean / purple ocean? Brief assessment.]
 
 ### Key Competitors
@@ -74,13 +84,15 @@
 | [Name] | [Type] | [Strengths] | [Weaknesses] | [1-5] |
 
 ### Gaps and Opportunities
+
 [What customer needs are competitors not addressing well? Where is the market overserved?]
 
----
+______________________________________________________________________
 
 ## 4. Value Proposition
 
 ### Statement
+
 > For [target customer segment] who [key need/job to be done], [product name] is a [category] that [key differentiator]. Unlike [primary alternative], we [primary advantage].
 
 ### Value Innovation Strategy
@@ -92,7 +104,7 @@
 | **Raise** | [What we'll do better than competitors] |
 | **Create** | [What we'll offer that no one else does] |
 
----
+______________________________________________________________________
 
 ## 5. Opportunity Map
 
@@ -121,7 +133,7 @@
 | Company alignment | [Fits strategy? Leverages strengths?] |
 | Market factors | [Competitive dynamics?] |
 
----
+______________________________________________________________________
 
 ## 6. Solution Direction
 
@@ -140,11 +152,12 @@
 | [Description] | [Desirability/Viability/Feasibility/Usability/Ethical] | [High/Med] | [None/Weak/Moderate] | [How we'll test it] |
 | [Description] | [Type] | [Importance] | [Evidence] | [Test plan] |
 
----
+______________________________________________________________________
 
 ## 7. Success Metrics
 
 ### North Star
+
 [Single metric capturing core value delivered]
 
 ### Input Metrics
@@ -156,9 +169,10 @@
 | [Metric 3] | [Current value] | [Target value] | [When] |
 
 ### How We'll Measure
+
 [Instrumentation plan — what events to track, what dashboards to build, what cohorts to compare]
 
----
+______________________________________________________________________
 
 ## 8. Risks and Mitigations
 
@@ -167,7 +181,7 @@
 | [Risk description] | [High/Med/Low] | [High/Med/Low] | [How we'll mitigate] |
 | [Risk description] | [Likelihood] | [Impact] | [Mitigation] |
 
----
+______________________________________________________________________
 
 ## 9. Next Steps
 

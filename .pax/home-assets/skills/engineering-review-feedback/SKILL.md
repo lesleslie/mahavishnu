@@ -92,6 +92,6 @@ Open:
 - Saying "will clean up later" when the current change introduces the complexity.
 - Making broad unrelated refactors while addressing a narrow review comment.
 
----
+______________________________________________________________________
 
-*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: [`NOTICE.md`](../../NOTICE.md).*
+*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: `../../NOTICE.md`.*

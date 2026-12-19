@@ -10,6 +10,7 @@ Plan, conduct, and analyze user research that produces actionable insights for p
 ## When to Use This Skill
 
 Use this skill when:
+
 - Planning a research study (choosing methods, defining scope, writing a plan)
 - Writing interview scripts or discussion guides
 - Creating usability test plans with tasks and success metrics
@@ -28,21 +29,25 @@ Research is a tool for reducing risk, not a deliverable. The goal is always to i
 Choose your research type based on what decisions are in play:
 
 ### Generative / Exploratory
+
 **When:** Before you know what you're building. You need to define the problem.
 **Methods:** Interviews, field observation, contextual inquiry, diary studies, literature review
 **Output:** Problem definition, opportunity areas, personas, mental models
 
 ### Descriptive
+
 **When:** You have a design problem and need to fully understand the context.
 **Methods:** Contextual inquiry, fly-on-the-wall observation, journey mapping, card sorting
 **Output:** Current-state maps, workflow diagrams, mental models
 
 ### Evaluative
+
 **When:** You have potential solutions and need to test them.
 **Methods:** Usability testing, heuristic evaluation, A/B testing, click testing, tree testing
 **Output:** Severity-ranked issues, task completion rates, recommendations
 
 ### Causal
+
 **When:** A solution is live and you need to understand actual usage patterns.
 **Methods:** Analytics review, A/B testing, funnel analysis, surveys
 **Output:** Conversion data, behavioral patterns, quantitative validation
@@ -52,6 +57,7 @@ Choose your research type based on what decisions are in play:
 ### 1. Define the Problem
 
 Start with a clear problem statement. Base it on a verb that indicates outcome:
+
 - **Good:** "Identify the barriers preventing users from completing onboarding"
 - **Good:** "Evaluate whether the new checkout flow reduces abandonment"
 - **Bad:** "Understand the user experience" (too vague)
@@ -79,6 +85,7 @@ See `references/research-methods-catalog.md` for detailed method descriptions.
 Every study needs a written plan, even if it's brief. Use `templates/research-plan-template.md`.
 
 **Essential plan elements:**
+
 - Problem statement and research questions
 - Methodology and rationale
 - Participant criteria and recruiting approach
@@ -88,6 +95,7 @@ Every study needs a written plan, even if it's brief. Use `templates/research-pl
 - Who will participate from the team
 
 **Participant benchmarks:**
+
 - Usability testing: 3-5 per round (catch ~85% of issues with 5 users)
 - Generative interviews: 5-8 per persona segment
 - Card sorting: 15-20 for statistical patterns
@@ -99,18 +107,21 @@ Every study needs a written plan, even if it's brief. Use `templates/research-pl
 Recruiting is the hardest part. Embrace it — good recruiting puts the quality in your research.
 
 **A good participant:**
+
 - Shares the goals and concerns of target users
 - Embodies key characteristics (age, role, tech familiarity)
 - Can articulate their thoughts clearly
 - Is familiar with relevant technology at the same level as target users
 
 **Write a screener survey** (see `templates/screener-template.md`):
+
 - Define specific behaviors you're looking for
 - Determine required tool knowledge and access level
 - Set topic knowledge requirements
 - Don't make it obvious who you're looking for (people will game it)
 
 **Recruiting tips:**
+
 - The importance of recruiting perfectly representative users is overrated
 - Testing early and often matters more than perfect representation
 - Don't be embarrassed to ask friends and neighbors for initial rounds
@@ -121,6 +132,7 @@ Recruiting is the hardest part. Embrace it — good recruiting puts the quality 
 ### 5. Collect Data
 
 **Data management:**
+
 - Use consistent naming: `Study-ParticipantName-YYYY-MM-DD`
 - Get files onto a shared drive immediately
 - Use familiar tools — technical difficulties kill research sessions
@@ -131,6 +143,7 @@ Recruiting is the hardest part. Embrace it — good recruiting puts the quality 
 **Interviewing** — The most effective way to see the world as users do. See `references/interviewing-guide.md` for the full technique guide.
 
 Quick checklist:
+
 - Prepare an interview guide with goals, demographics, icebreakers, and focus questions
 - Ask open-ended questions; follow up with "Tell me more about that"
 - Listen more than you speak — get comfortable with silence
@@ -140,6 +153,7 @@ Quick checklist:
 **Usability Testing** — Observe representative users attempting tasks with your design. See `references/usability-testing-guide.md` for the complete process.
 
 Quick checklist:
+
 - Create tasks based on scenarios and personas
 - The designer should NOT be the facilitator
 - Have a separate observer taking notes
@@ -149,6 +163,7 @@ Quick checklist:
 **Contextual Inquiry** — Interview and observe in the participant's actual environment.
 
 Quick checklist:
+
 - Plan for travel time
 - Get situated without interrupting routines
 - Ask people to do activities, not give you a tour
@@ -160,6 +175,7 @@ Quick checklist:
 Analysis is where patterns become insights. Get everyone involved — include people who will benefit from participating.
 
 **Qualitative analysis process:**
+
 1. Review all notes and recordings closely
 2. Extract observations: behaviors, emotions, actions, verbatim quotes
 3. Write each observation on a sticky note (coded to the source participant)
@@ -169,6 +185,7 @@ Analysis is where patterns become insights. Get everyone involved — include pe
 7. Derive actionable recommendations from insights
 
 **Analysis session structure:**
+
 - Summarize research goals and process (what did we want to find out?)
 - Describe participants and circumstances
 - Describe data gathering methods
@@ -184,6 +201,7 @@ See `references/analysis-synthesis.md` for detailed techniques including affinit
 A quick sketch of a persona or a photo of sticky notes on a whiteboard is far superior to a lengthy written report that goes ignored.
 
 **Always include:**
+
 - Research goals and questions
 - Methods and participant summary
 - Key findings (patterns and insights)
@@ -208,6 +226,7 @@ A quick sketch of a persona or a photo of sticky notes on a whiteboard is far su
 | **Low** | 10% or fewer participants experienced the problem |
 
 **Issue triage (3 tiers):**
+
 - **Tier 1:** High severity + high frequency → immediate action, high risk to product success
 - **Tier 2:** Moderate severity with low frequency, or low severity with moderate frequency
 - **Tier 3:** Low severity + low frequency → low risk, add to backlog
@@ -219,11 +238,13 @@ Use `templates/findings-report-template.md` for the report structure.
 For teams practicing continuous discovery (recommended), research is not a phase — it's a weekly habit.
 
 **The continuous discovery cadence:**
+
 - Weekly touchpoints with customers by the team building the product
 - Small research activities in pursuit of a desired outcome
 - Infuse daily product decisions with continuous customer input
 
 **The product trio** (product manager + designer + engineer) should:
+
 - Conduct story-based interviews weekly (not opinion-based — ask about actual past behavior)
 - Maintain an Opportunity Solution Tree mapping outcomes → opportunities → solutions → assumption tests
 - Generate 15-20 solution ideas per opportunity (volume drives quality)
@@ -255,6 +276,7 @@ See `references/continuous-discovery.md` for the full framework.
 ## Resources
 
 This skill includes:
+
 - **references/research-methods-catalog.md**: Detailed guide to 20+ research methods organized by type
 - **references/interviewing-guide.md**: Complete interviewing technique from preparation to debrief
 - **references/usability-testing-guide.md**: Full testing process with scoring rubrics, triage, SUS (full 10-question scale with scoring formula, grade/percentile interpretation, subscales), and alternative questionnaires (UMUX-Lite, SEQ, NASA-TLX)

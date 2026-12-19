@@ -2,7 +2,7 @@
 
 End-to-end audit of a fictional e-commerce product — "ShopWell" — revealing inconsistencies and producing a consolidation plan.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -11,11 +11,12 @@ End-to-end audit of a fictional e-commerce product — "ShopWell" — revealing 
 **Maturity:** Level 2 (Emerging) — some shared Figma styles, a loose CSS variables file, no component library
 **Trigger:** New VP of Design joined and noticed visual inconsistencies across the product. Development velocity is declining because each feature reinvents common patterns.
 
----
+______________________________________________________________________
 
 ## Step 1: Assemble the Team
 
 **Participants:**
+
 - 2 designers (product and marketing)
 - 2 front-end developers (customer-facing and admin)
 - 1 product manager
@@ -23,13 +24,13 @@ End-to-end audit of a fictional e-commerce product — "ShopWell" — revealing 
 
 **Setup:** A Miro board with sections for each UI pattern category. Each participant gets 45 minutes to screenshot patterns from their area of the product.
 
----
+______________________________________________________________________
 
 ## Step 2: Screenshot Exercise
 
 Each participant captures every unique instance of each pattern category from the live product.
 
----
+______________________________________________________________________
 
 ## Step 3: Present Findings
 
@@ -76,6 +77,7 @@ The sizes don't follow any mathematical progression. 22px and 28px are used inco
 ### Spacing — No system detected
 
 Analysis of padding and margin values across 20 screens:
+
 - 37 unique spacing values ranging from 2px to 96px
 - No base unit pattern
 - Same component (product card) has 12px padding on the homepage and 16px on the category page
@@ -98,7 +100,7 @@ Analysis of padding and margin values across 20 screens:
 
 **Recommendation:** Define 3 card variants: Default (image + content, standard padding), Compact (smaller, dense lists), and List (horizontal, text-dominant for admin). One image ratio per variant. One token set for padding, typography, and border.
 
----
+______________________________________________________________________
 
 ## Step 4: Scoring
 
@@ -112,7 +114,7 @@ Analysis of padding and margin values across 20 screens:
 | Naming consistency (code) | 2 | Mix of `.btn-primary`, `.button-main`, `.cta-blue` |
 | **Overall** | **2.0** | Level 2 — Emerging |
 
----
+______________________________________________________________________
 
 ## Step 5: Consolidation Plan
 
@@ -135,15 +137,16 @@ Analysis of padding and margin values across 20 screens:
 **Goal:** 15 most-used components specified, built, and documented
 
 Priority order (by usage frequency from analytics):
-1. Button (4 variants)
-2. Input (text, select, checkbox, radio, toggle)
-3. Card (3 variants)
-4. Badge/Tag
-5. Modal
-6. Navigation (header, sidebar)
-7. Table
-8. Tabs
-9. Tooltip
+
+01. Button (4 variants)
+02. Input (text, select, checkbox, radio, toggle)
+03. Card (3 variants)
+04. Badge/Tag
+05. Modal
+06. Navigation (header, sidebar)
+07. Table
+08. Tabs
+09. Tooltip
 10. Alert/Banner
 11. Avatar
 12. Pagination
@@ -167,7 +170,7 @@ Priority order (by usage frequency from analytics):
 
 **Success metric:** First external contribution (from a product team, not the core team) accepted and published.
 
----
+______________________________________________________________________
 
 ## Outcome
 

@@ -1,6 +1,6 @@
 ---
 name: postgres-database-migration
-description: |
+description: |-
   Use this skill for planning, testing, and safely executing PostgreSQL schema migrations — especially when working with production data or shared databases.
 
   **Trigger when user asks to:**
@@ -88,6 +88,7 @@ ALTER TABLE orders DROP COLUMN old_status;
 ```
 
 **Application coordination:** Ensure your application no longer references the column before dropping it. For zero-downtime deploys, this requires two steps:
+
 1. Deploy code that doesn't read/write the column
 2. Then drop the column in a separate migration
 
@@ -101,6 +102,7 @@ ALTER TABLE orders RENAME COLUMN status TO order_status;
 ```
 
 **Warning:** This breaks any application code, views, or functions that reference the old column name. For zero-downtime deploys, use the column-swap pattern instead:
+
 1. Add the new column
 2. Deploy code that writes to both columns
 3. Backfill old rows
@@ -254,11 +256,11 @@ DROP INDEX idx_orders_user_id;  -- only if no other queries use it
 
 ## Backfill Strategies
 
-Always backfill in batches — never in a single UPDATE. See [backfill-strategies](references/backfill-strategies.md) for batch-by-PK patterns, resumable progress tracking, and tuning guidance.
+Always backfill in batches — never in a single UPDATE. See backfill-strategies (`references/backfill-strategies.md`) for batch-by-PK patterns, resumable progress tracking, and tuning guidance.
 
 ## Migration Validation
 
-Run validation queries before and after every migration. See [validation-queries](references/validation-queries.md) for the full set of checks: NULL detection, duplicate detection, orphan rows, cast failures, duration estimation, schema verification, data integrity, and query performance.
+Run validation queries before and after every migration. See validation-queries (`references/validation-queries.md`) for the full set of checks: NULL detection, duplicate detection, orphan rows, cast failures, duration estimation, schema verification, data integrity, and query performance.
 
 ## Rollback Planning
 
@@ -322,6 +324,7 @@ ALTER TABLE orders DROP COLUMN old_priority;
 **The tradeoff:** separate transactions can leave the schema in a partially migrated state if a later statement fails. You'll need a rollback plan for each step individually.
 
 **Cannot use transactions with:**
+
 - `CREATE INDEX CONCURRENTLY` (explicitly disallowed inside a transaction)
 - `DROP INDEX CONCURRENTLY`
 - Any statement that requires its own transaction context
@@ -440,6 +443,7 @@ The safest way to test a migration is to run it against a copy of your actual da
 6. **If it failed:** delete the fork — your production database is untouched
 
 This catches problems that never show up in empty test databases:
+
 - Data that violates a new constraint
 - Type casts that fail on real values
 - Migrations that are fast on 100 rows but lock the table for minutes on 10 million
@@ -465,7 +469,7 @@ createdb migration_test -T my_app_db
 
 ## Complete Migration Example
 
-For a full end-to-end walkthrough (plan, fork, run, validate, apply, clean up), see [complete-example](references/complete-example.md).
+For a full end-to-end walkthrough (plan, fork, run, validate, apply, clean up), see complete-example (`references/complete-example.md`).
 
 ## Advanced Considerations
 

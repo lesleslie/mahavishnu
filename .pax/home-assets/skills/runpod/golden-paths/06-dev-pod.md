@@ -30,6 +30,7 @@ and the pod fetched the **exact** `vscode-server-linux-x64.tar.gz` for the local
 pattern from golden path [07](07-network-volume-handoff.md).
 
 ## When to use this
+
 The user wants a **box they log into and work on interactively** — an SSH shell, a VS Code /
 Cursor Remote-SSH window, a scratch GPU for experiments — not a served endpoint. Reach for it
 whenever the task is "give me a dev machine" rather than "deploy this model". If instead you
@@ -37,6 +38,7 @@ need to *serve* something over a URL, that's golden path [01](01-ollama-pod/READ
 if you're running a *batch* training job, that's [04](04-finetune-pod.md)/[08](08-finetune-to-serverless.md).
 
 ## Prerequisites
+
 - `RUNPOD_API_KEY` resolvable (`export RUNPOD_API_KEY=...`).
 - `runpodctl` installed.
 - **An SSH key registered on the account BEFORE the pod boots.** Runpod injects registered
@@ -54,8 +56,10 @@ if you're running a *batch* training job, that's [04](04-finetune-pod.md)/[08](0
 ## Walkthrough (verified commands)
 
 ### 1. Persistent workspace — a network volume in your target DC
+
 `/workspace` on a dev pod is backed by a network volume so your code/data survives a reset.
 The volume is **pinned to one DC**; the pod must run in that same DC.
+
 ```bash
 runpodctl datacenter list          # confirm the GPU has stock in EU-RO-1 before the volume pins the pod there
 runpodctl network-volume create --name devbox-demo --size 10 --data-center-id EU-RO-1
@@ -63,9 +67,11 @@ runpodctl network-volume create --name devbox-demo --size 10 --data-center-id EU
 ```
 
 ### 2. Create the pod — PyTorch template, volume at `/workspace`, TCP 22 exposed
+
 Follow golden path 07's create flags. The two additions for a dev box: `--ports "22/tcp"` (so
 SSH is reachable over a **public IP + external TCP port**, which VS Code Remote-SSH requires)
 and the volume mounted at `/workspace`.
+
 ```bash
 runpodctl pod create --name devbox-demo \
   --template-id runpod-torch-v280 --gpu-id "NVIDIA GeForce RTX 4090" \
@@ -74,6 +80,7 @@ runpodctl pod create --name devbox-demo \
   --ports "22/tcp" \
   --ssh
 ```
+
 > **Stop vs remove.** For a **throwaway test**, `runpodctl pod remove` the pod when done.
 > For a **real dev box the user returns to**, `runpodctl pod stop` it between sessions:
 > `stop` preserves the pod and its `/workspace`, `remove` **deletes** the pod (the network
@@ -83,20 +90,25 @@ runpodctl pod create --name devbox-demo \
 > `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`, RTX 4090 at **$0.69/hr**.
 
 ### 3. Poll until the runtime is up, then read the SSH-over-TCP connection
+
 `ssh info` returns `"error": "pod not ready"` until the runtime is live — poll it (07's
 pattern). If it stays "pod not ready" / `runtime: false` past ~5–6 min, it's a **bad machine
 draw** — `pod remove` and recreate rather than waiting forever ([07](07-network-volume-handoff.md), `gotchas.md`).
+
 ```bash
 runpodctl ssh info <pod-id>
 # → {"ip":"213.173.108.151","port":17740,
 #    "ssh_command":"ssh -i /Users/you/.runpod/ssh/RunPod-Key-Go root@213.173.108.151 -p 17740", ...}
 ```
+
 `ssh info` hands you the **public-IP + external-port TCP form directly** — this is the form
 VS Code Remote-SSH needs (not the proxied `…@ssh.runpod.io` basic-SSH form). It also names the
 key path to use (`ssh_key.path`); agents should use that exact path.
 
 ### 4. Verify it's actually interactive (not just "Running")
+
 Connect non-interactively (07's flags). Use the IP/port/key from `ssh info`:
+
 ```bash
 ssh -i /Users/you/.runpod/ssh/RunPod-Key-Go \
     -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
@@ -105,7 +117,9 @@ ssh -i /Users/you/.runpod/ssh/RunPod-Key-Go \
      python3 -c "import torch; print(torch.__version__, torch.cuda.is_available())"; \
      df -h /workspace | tail -1'
 ```
+
 Real output (2026-07-10):
+
 ```
 881177e25f9d
 GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-44150745-556c-e3f1-55bc-caae92449acf)
@@ -115,7 +129,9 @@ mfs#euro-3.runpod.net:9421  839T  315T  524T  38% /workspace     # volume-backed
 ```
 
 ### 5. Prove `/workspace` persistence across a stop/restart
+
 Write a marker to `/workspace` and something to ephemeral `/root`, then `stop`→`start`:
+
 ```bash
 ssh ... -p 17740 root@213.173.108.151 \
   'echo "devbox persistence $(date -u +%FT%TZ)" > /workspace/marker.txt; echo ephemeral > /root/ephemeral.txt'
@@ -126,7 +142,9 @@ runpodctl pod start <pod-id>          # then re-poll ssh info (PORT CHANGES — 
 ssh ... -p <NEW-port> root@213.173.108.151 \
   'cat /workspace/marker.txt; test -f /root/ephemeral.txt && echo EXISTS || echo GONE-wiped; hostname'
 ```
+
 Real result (2026-07-10) — the marker survived, `/root` was wiped, the container is new:
+
 ```
 devbox persistence 2026-07-10T20:30:06Z     # /workspace marker — SURVIVED
 GONE-wiped                                    # /root/ephemeral.txt — wiped on stop
@@ -134,8 +152,10 @@ b65f1a073985                                  # hostname changed (was 881177e25f
 ```
 
 ### 6. Hand off — the VS Code / Cursor Remote-SSH `~/.ssh/config` block
+
 Add this to your local `~/.ssh/config`, then in VS Code/Cursor: **Command Palette →
 Remote-SSH: Connect to Host → `runpod-devbox` → Open Folder → `/workspace`**.
+
 ```
 Host runpod-devbox
     HostName 213.173.108.151          # from `ssh info` .ip
@@ -145,6 +165,7 @@ Host runpod-devbox
 ```
 
 ## Verify it works — VS Code / Cursor Remote-SSH (what was verified headlessly)
+
 <a id="4-vs-code--cursor-remote-ssh-what-was-verified-headlessly"></a>
 VS Code Remote-SSH is just: (a) run the system `ssh` against a `~/.ssh/config` Host alias, then
 (b) download & launch the VS Code **Server** on the remote for your editor's commit. Both
@@ -173,9 +194,9 @@ Connect to Host* click in the desktop editor — that Electron action can't be d
 Everything up to that click is proven; the click itself just runs steps 1–3 above.
 
 ## Gotchas we hit
+
 - **The external TCP port is reassigned on every stop/restart — and `ssh info` can hand you a
-  STALE port right after `start`.** Live: the pod came up on port **17740**; after `pod
-  stop`→`start` the *first* `ssh info` still reported 17740 (connections were refused), and a
+  STALE port right after `start`.** Live: the pod came up on port **17740**; after `pod stop`→`start` the *first* `ssh info` still reported 17740 (connections were refused), and a
   moment later it returned the real new port **12890**. Always re-read `ssh info` after a
   restart, and if you get connection-refused, poll `ssh info` again for a fresh port before
   updating your `~/.ssh/config` `Port`. (The public IP happened to stay the same here; on
@@ -194,17 +215,20 @@ Everything up to that click is proven; the click itself just runs steps 1–3 ab
 - **Volume ↔ GPU same DC.** The volume is DC-locked (EU-RO-1 here); the pod must run in that DC.
 
 ## Cost & cleanup
+
 ```bash
 runpodctl pod remove <pod-id>                 # deletes the pod (do this for bad-draw pods too)
 runpodctl network-volume delete <vol-id>      # pod must be removed first
 runpodctl pod list && runpodctl network-volume list   # confirm clean
 ```
+
 Live cost: RTX 4090 pod at **$0.69/hr** + 10 GB volume (negligible). For a real dev box you
 keep, `pod stop` between sessions (stopped pods still bill for disk + the volume);
 `remove` + volume `delete` when done for good. A CPU pod is cheaper if you
 don't need the GPU — drop `--gpu-id` and use `--compute-type cpu` (not exercised in this run).
 
 ## Skill gaps folded back
+
 - **`getting-started.md`** already documents key-before-boot + the non-interactive
   `ssh -o StrictHostKeyChecking=no` pattern — confirmed correct in practice.
 - **`gotchas.md`** "Pod shows Running but ports aren't reachable yet" was extended with the

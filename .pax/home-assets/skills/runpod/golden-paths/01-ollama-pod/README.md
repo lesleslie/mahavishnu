@@ -151,8 +151,7 @@ ssh <pod-ssh> 'set -e; DEBIAN_FRONTEND=noninteractive apt-get update && \
 > subshell (`( … & )`) inside a single SSH command that then continued to `pull`.
 > For a server that must outlive the SSH session on its own,
 > [`../../../runpod-usage/reference/on-pod-setup.md`](../../../runpod-usage/reference/on-pod-setup.md)
-> recommends full detachment — `setsid bash -c "…" > /workspace/ollama.log 2>&1 <
-> /dev/null &` — so a channel-close SIGHUP can't kill it. Either way, keep the env
+> recommends full detachment — `setsid bash -c "…" > /workspace/ollama.log 2>&1 < /dev/null &` — so a channel-close SIGHUP can't kill it. Either way, keep the env
 > passed explicitly.
 
 ### 5. Return the URL

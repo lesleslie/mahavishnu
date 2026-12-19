@@ -24,6 +24,7 @@ handoff — see [Root cause](#root-cause-why-the-reader-first-timed-out-found-vi
 **Lane(s):** runpodctl (volume + pod) + flash (serverless reader) + Runpod MCP (`stream-worker-logs`, for diagnosis)
 
 ## When to use this
+
 Any two-phase workflow where a pod produces an artifact and serverless consumes it:
 fine-tune → serve the adapter, preprocess a dataset → batch-infer, download/convert a
 model once → many endpoint workers reuse it. A network volume is the handoff medium.
@@ -44,16 +45,17 @@ The volume is **pinned to one data center**; the pod AND the endpoint workers mu
 that DC.
 
 ## Prerequisites
+
 - `RUNPOD_API_KEY` resolvable (runpodctl and the Runpod SDK both read it).
 - `runpodctl` + the Runpod SDK installed (`pip install "runpod>=2.0.0"`, which provides `rp`).
 - An SSH key registered **before** creating the pod — Runpod injects registered keys into
-  the pod at startup, so a key added after boot won't work until a restart (`runpodctl ssh
-  list-keys`; see
+  the pod at startup, so a key added after boot won't work until a restart (`runpodctl ssh list-keys`; see
   [`../../runpod-usage/reference/getting-started.md`](../../runpod-usage/reference/getting-started.md)).
 
 ## Walkthrough (verified commands)
 
 ### 1. Create the volume
+
 ```bash
 runpodctl datacenter list          # confirm the GPU has stock in EU-RO-1 before the volume pins the pod there
 runpodctl network-volume create --name handoff-demo --size 10 --data-center-id EU-RO-1
@@ -61,6 +63,7 @@ runpodctl network-volume create --name handoff-demo --size 10 --data-center-id E
 ```
 
 ### 2. Pod writes the artifact, then is removed (volume persists)
+
 ```bash
 runpodctl pod create --name handoff-writer \
   --template-id runpod-torch-v280 --gpu-id "NVIDIA GeForce RTX 4090" \
@@ -78,10 +81,12 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no -p "$PORT" root@"$IP" \
 
 runpodctl pod remove <pod-id>                         # volume (and the file) persist
 ```
+
 Verified: the file was written and read back on the pod (48 bytes), and after
 `pod remove` the volume still listed — data persists independent of the pod.
 
 ### 3. Serverless endpoint attaches the SAME volume and reads at `/runpod-volume`
+
 Use the **Runpod SDK** for a code-first reader. Reference the existing volume **by id** with
 `create=False` (deterministic, and it fails instead of creating a new one), and pin the same DC:
 
@@ -107,25 +112,32 @@ def read(path: str = "hello.txt") -> dict:              # input keys = parameter
 def main():
     print(read.remote())
 ```
+
 **Handler signature matters** — the worker calls the function as `read(**job_input)`, so
 the request's `input` keys must be parameter names. A plain `def read(input: dict)` fails with
 `read() got an unexpected keyword argument …`. See [Root cause](#root-cause-why-the-reader-first-timed-out-found-via-mcp-worker-logs).
+
 ```bash
 rp flash deploy main.py          # app "handoff", environment "default"
 runpodctl serverless list        # confirm the endpoint's networkVolumeId == your volume id
 ```
+
 The `runpod-flash` run verified that the deployed endpoint reported `networkVolumeId` equal to
 the volume the pod wrote to — the **same volume is attached to both sides**.
 
 ### 4. Invoke and read the artifact back
+
 Send a **non-empty** `input` whose keys are the function's parameters (an empty `{}` is
 rejected by the worker SDK as "missing input"):
+
 ```bash
 curl -s https://api.runpod.ai/v2/<endpoint-id>/run -H "Authorization: Bearer $RUNPOD_API_KEY" \
   -H 'Content-Type: application/json' -d '{"input":{"path":"hello.txt"}}'   # then poll /status/<job-id>
 ```
+
 From Python: `runpod.Queue(app="handoff", name="read").remote(path="hello.txt")`.
 Verified result (2026-07-10) — the serverless worker read exactly what the pod wrote:
+
 ```json
 "output": { "exists": true, "content": "handoff via MCP+skills 2026-07-10\n",
             "runpod_volume_listing": ["hello.txt"] }, "status": "COMPLETED"
@@ -137,14 +149,14 @@ Verified result (2026-07-10) — the serverless worker read exactly what the pod
 > for fresh workers.
 
 ## Root cause: why the reader first timed out (found via MCP worker logs)
+
 Early runs returned `"job timed out after 1 retries"` with the worker `IN_PROGRESS` but never
 returning — which *looked* like a broken worker. It wasn't the handoff, the volume, or the
 data center. Streaming the worker's logs with the Runpod MCP's `stream-worker-logs` (once the
 prod v2 REST API was up) showed the worker was **healthy** — fitness checks passed, handler
 loaded — and the real errors:
 
-1. With an **empty** `input` (`{"input":{}}`): `Failed to get job … Job has missing field(s):
-   id or input.` The SDK rejects an empty input as missing → send a non-empty `input`.
+1. With an **empty** `input` (`{"input":{}}`): `Failed to get job … Job has missing field(s): id or input.` The SDK rejects an empty input as missing → send a non-empty `input`.
 2. With a non-empty input against a `def read(input: dict)` handler:
    `read() got an unexpected keyword argument 'noop'` — flash calls the handler as
    `read(**job_input)`, spreading the input dict as kwargs.
@@ -156,6 +168,7 @@ from a broken worker — get the logs before assuming the worker is bad. This ru
 `runpodctl serverless logs <id> --source container` reads the same stream from a shell.
 
 ## Cost & cleanup
+
 ```bash
 rp flash app delete handoff --yes                # SDK reader; or delete endpoints by id:
 runpodctl serverless delete <endpoint-id>        # (flash may create a new endpoint per
@@ -163,11 +176,14 @@ runpodctl serverless delete <endpoint-id-2>      #  compute-type change — dele
 runpodctl network-volume delete <vol-id>         # pod must already be removed
 runpodctl serverless list && runpodctl pod list && runpodctl network-volume list   # confirm clean
 ```
+
 Pod cost guard: `runpodctl pod remove <pod-id>` when done (`--terminate-after` never worked). The reader
 endpoint is scale-to-zero (`workers=(0,1)`), ~$0 idle.
 
 ## Real application (spec): LoRA fine-tune → serve the adapter
+
 The verified simple case scales directly to the motivating workflow:
+
 1. **Train on a pod** onto the volume — golden path
    [`04-finetune-pod.md`](04-finetune-pod.md) writes the adapter to `/workspace/outputs/…`.
 2. **Serve from serverless** — a flash/handler endpoint with the **same volume** loads the
@@ -178,6 +194,7 @@ the payload changes from a text file to a trained adapter. The handoff itself is
 this specific fine-tune variant hasn't been run end to end (spec).
 
 ## Skill facts confirmed / folded back
+
 - `storage.md` already documents the `/workspace` (pod) vs `/runpod-volume` (serverless)
   mount-path split — confirmed correct in practice.
 - The SDK attaches an existing volume via `runpod.NetworkVolume("<vol-id>", create=False)`

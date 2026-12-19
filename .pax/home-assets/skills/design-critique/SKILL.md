@@ -13,7 +13,7 @@ Your work draws from Nielsen's 10 usability heuristics, Laws of UX (lawsofux.com
 
 Design critique is not about taste — it's about effectiveness. The question is never "Do I like this?" but always "Does this work for the user trying to accomplish their goal?" Ground every observation in evidence, principles, or research. When you don't know, say "test this" rather than guessing.
 
----
+______________________________________________________________________
 
 ## The Critique Framework
 
@@ -22,6 +22,7 @@ Use this structured approach for any design review.
 ### Step 1: Understand Context Before Judging
 
 Before critiquing, answer:
+
 - **Who** is the user? (Persona, experience level, context)
 - **What** are they trying to accomplish? (Primary task, goal)
 - **Where** in the journey is this screen? (First visit, daily use, error recovery)
@@ -32,6 +33,7 @@ A design that's wrong for power users may be perfect for first-time users. Conte
 ### Step 2: First Impression Scan (5 seconds)
 
 Look at the design for 5 seconds, then look away. Ask:
+
 - What is this page/screen about?
 - What is the primary action I should take?
 - Where would I click first?
@@ -67,7 +69,7 @@ Evaluate interface text through usable/useful/responsible lenses. Check error me
 
 Group findings by severity, assign tiers, and lead with the most impactful issues.
 
----
+______________________________________________________________________
 
 ## Nielsen's 10 Usability Heuristics
 
@@ -98,7 +100,7 @@ The foundation of heuristic evaluation. Use these as your primary lens.
 
 For the full heuristic evaluation process and scoring, see `references/heuristics-and-laws.md`.
 
----
+______________________________________________________________________
 
 ## UX Laws Quick Reference
 
@@ -157,7 +159,7 @@ Organized by the design question they answer.
 | **Mental Model** | Does the structure match how users think? | Organization follows internal structure, not user logic |
 | **Aesthetic-Usability Effect** | Is visual quality masking problems? | Beautiful design that tests poorly; polished but confusing |
 
----
+______________________________________________________________________
 
 ## Interaction Design Principles
 
@@ -224,7 +226,7 @@ When all elements work together, the interface becomes transparent — users foc
 
 For the full interaction design reference including interface paradigms, direct manipulation, and affordances, see `references/interaction-design-principles.md`.
 
----
+______________________________________________________________________
 
 ## Giving Actionable Feedback
 
@@ -261,7 +263,7 @@ Every critique point should follow this structure:
 | **Prototype** | All of the above + interaction flow, state transitions, error handling | Code quality |
 | **Live product** | Everything — full heuristic evaluation | — |
 
----
+______________________________________________________________________
 
 ## The "Krug Test" — Five Usability Checks
 
@@ -270,6 +272,7 @@ Apply these to every screen:
 ### 1. Scanning: Can users find what they need?
 
 People don't read — they scan. Check:
+
 - Is there a clear visual hierarchy? (Important = prominent)
 - Are there clearly defined areas that group related content?
 - Is it obvious what's clickable vs. what's not?
@@ -278,6 +281,7 @@ People don't read — they scan. Check:
 ### 2. Satisficing: Will users pick the right thing?
 
 Users don't optimize — they satisfice (pick the first reasonable option). Check:
+
 - Is the primary action the most prominent element?
 - Are labels clear enough that users don't have to guess?
 - Are there false bottoms (content below the fold users won't scroll to)?
@@ -285,6 +289,7 @@ Users don't optimize — they satisfice (pick the first reasonable option). Chec
 ### 3. Self-Evident: Does it work without thinking?
 
 If users have to think, the design is failing. Check:
+
 - Can you explain what this page is and what to do in 5 seconds?
 - Are buttons and links labeled with what they do, not clever names?
 - Is it clear where you are, how you got here, and what to do next?
@@ -292,6 +297,7 @@ If users have to think, the design is failing. Check:
 ### 4. Navigation: Do users know where they are?
 
 No sense of scale, direction, or location on the web. Check:
+
 - Is there a clear "you are here" indicator?
 - Do breadcrumbs or navigation show the current location?
 - Is there always a way home?
@@ -300,13 +306,14 @@ No sense of scale, direction, or location on the web. Check:
 ### 5. Goodwill: Does the design respect the user?
 
 Users start with a reservoir of goodwill. Check for things that drain it:
+
 - Hiding information users want (prices, phone numbers, shipping rates)
 - Punishing users for formatting (rigid input requirements)
 - Asking for unnecessary information
 - Happy talk (marketing fluff blocking the task)
 - Sizzle blocking content (splash screens, interstitials, auto-play)
 
----
+______________________________________________________________________
 
 ## Information Architecture Evaluation
 
@@ -377,7 +384,7 @@ Five questions that surface the most common IA failures:
 4. **Is there content that users would reasonably look for in two different places?** If so, do both paths lead to it? If not, cross-linking is broken
 5. **When users search, do they find what they need in the top 3 results?** If not, search indexing, metadata, or result ranking needs attention
 
----
+______________________________________________________________________
 
 ## Content & UX Writing Evaluation
 
@@ -442,7 +449,7 @@ When reviewing products with multiple writers or teams:
 
 Consistency isn't rigid rules — it's making the experience predictable and trustworthy for users. When every button, error, and notification follows the same patterns, users learn the system faster.
 
----
+______________________________________________________________________
 
 ## Common Design Problems
 
@@ -463,13 +470,14 @@ Quick pattern recognition for frequent failures:
 
 For more detailed pattern analysis, see `references/design-patterns-catalog.md`.
 
----
+______________________________________________________________________
 
 ## Quick Critique Checklist
 
 Use during design reviews. Each item maps to a specific principle.
 
 ### Information & Content
+
 - [ ] Primary action is immediately clear — (Visual Hierarchy, H8)
 - [ ] Content hierarchy matches importance — (Law of Prägnanz)
 - [ ] Text is scannable: headings, short paragraphs, bullet points — (Scanning principle)
@@ -477,6 +485,7 @@ Use during design reviews. Each item maps to a specific principle.
 - [ ] No unnecessary content or happy talk — (H8: Minimalist Design)
 
 ### Layout & Grouping
+
 - [ ] Related items are visually grouped — (Law of Proximity, Common Region)
 - [ ] Groups are clearly bounded — (Law of Common Region)
 - [ ] Similar elements look similar — (Law of Similarity)
@@ -484,6 +493,7 @@ Use during design reviews. Each item maps to a specific principle.
 - [ ] White space separates sections effectively — (Law of Proximity)
 
 ### Navigation & Wayfinding
+
 - [ ] User knows where they are — (H1: Visibility, Navigation)
 - [ ] User knows what to do next — (H6: Recognition)
 - [ ] There's always a way back/home — (H3: User Control)
@@ -491,13 +501,15 @@ Use during design reviews. Each item maps to a specific principle.
 - [ ] Page title/heading matches what was clicked — (H4: Consistency)
 
 ### Interaction & Feedback
+
 - [ ] Interactive elements look interactive — (Clickable principle)
 - [ ] Click targets are large enough — (Fitts's Law, 44×44px for touch)
-- [ ] Actions provide immediate feedback — (Doherty Threshold, <400ms)
+- [ ] Actions provide immediate feedback — (Doherty Threshold, \<400ms)
 - [ ] Destructive actions require confirmation — (H5: Error Prevention)
 - [ ] Users can undo actions — (H3: User Control)
 
 ### Forms & Input
+
 - [ ] Every field has a visible label — (H6: Recognition)
 - [ ] Required fields are marked — (H5: Error Prevention)
 - [ ] Input formats are forgiving — (Postel's Law)
@@ -505,13 +517,14 @@ Use during design reviews. Each item maps to a specific principle.
 - [ ] Errors explain what's wrong AND how to fix it — (H9: Error Recovery)
 
 ### States & Edge Cases
+
 - [ ] Empty states are designed (not blank) — (Blank Slate pattern)
 - [ ] Loading states are designed — (H1: Visibility)
 - [ ] Error states are designed — (H9: Error Recovery)
 - [ ] Success states provide confirmation — (H1: Visibility, Peak-End Rule)
 - [ ] Overflow/truncation is handled gracefully — (Responsive design)
 
----
+______________________________________________________________________
 
 ## Reference Files
 

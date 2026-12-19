@@ -2,7 +2,7 @@
 
 The JTBD framework for understanding markets from the customer's perspective. Grounded in Jim Kalbach's Jobs to Be Done Playbook, Clayton Christensen's theory of disruptive innovation, and Tony Ulwick's Outcome-Driven Innovation.
 
----
+______________________________________________________________________
 
 ## Core Principles
 
@@ -14,7 +14,7 @@ Five principles unite the various JTBD approaches (Kalbach):
 4. **Predictability** — Making the job the unit of analysis makes innovation more predictable
 5. **Universality** — JTBD applies across all organizational functions — product, sales, marketing, support, strategy
 
----
+______________________________________________________________________
 
 ## The Five Elements
 
@@ -42,6 +42,7 @@ Always research the **job performer**, not proxies.
 | **Social jobs** | How people want to be perceived | "Be seen as + attribute" | "Be seen as financially responsible" |
 
 **Writing main job statements:**
+
 - Solution-agnostic: "Listen to music" not "Use Spotify"
 - Verb + object: "Prepare a meal" not "Cooking"
 - Right level of abstraction: Not too broad ("Live a good life") or too narrow ("Slice an onion")
@@ -62,6 +63,7 @@ Jobs unfold as a process. Ulwick's 8-stage universal job map:
 | **8. Conclude** | End the process, follow up | "How do you wrap up? What happens after?" |
 
 **Job map rules:**
+
 - Write steps beginning with verbs
 - Avoid referencing specific technologies or solutions
 - Focus on what the job performer does, not what the product does
@@ -85,6 +87,7 @@ Needs are formulated as desired outcome statements with four elements:
 **Full example:** "Minimize the **time** it takes to **find relevant results** when **searching in an unfamiliar category**"
 
 **Rules for desired outcomes:**
+
 - One need per statement
 - Solution-agnostic (never reference a product or feature)
 - Measurable (contains a unit of measure)
@@ -104,7 +107,7 @@ Contextual factors that frame job execution:
 
 Circumstances often matter more than demographics. Two people with identical demographics may hire completely different solutions because their circumstances differ.
 
----
+______________________________________________________________________
 
 ## Finding Underserved Needs
 
@@ -137,7 +140,7 @@ Opportunity = Importance + (Importance - Satisfaction)
 | **High Importance** | **Table stakes** — Must maintain. No competitive advantage from improving | **Underserved** — Innovate here. Highest ROI |
 | **Low Importance** | **Overserved** — Stop investing. Possible cost reduction | **Low priority** — Ignore. Not worth the effort |
 
----
+______________________________________________________________________
 
 ## Switch Interviews (Moesta & Spiek)
 
@@ -168,10 +171,11 @@ Work backward from the moment of purchase/adoption:
 | **Habit** | Inertia with current | "I'd already set everything up in..." "My team knows how to..." |
 
 **Strategic implications:**
+
 - To accelerate adoption: Amplify push (make current pain visible) and pull (make new value tangible)
 - To reduce churn: Reduce anxiety (offer migration support, trials, guarantees) and increase habit (make your product part of the daily workflow)
 
----
+______________________________________________________________________
 
 ## JTBD-Driven Personas
 
@@ -194,7 +198,7 @@ Traditional demographic personas ("Sarah, 34, marketing manager, lives in Austin
 
 These personas explain **why** different users need different things — demographics can't do that.
 
----
+______________________________________________________________________
 
 ## JTBD for Competitive Analysis
 
@@ -203,6 +207,7 @@ JTBD reveals competition that feature-comparison misses:
 ### Step 1: Determine All Alternatives
 
 Ask: "How do people currently get this job done?" Include:
+
 - Dedicated tools (direct competitors)
 - General-purpose tools used for this job (spreadsheets, docs, email)
 - Manual processes (pen and paper, whiteboard, sticky notes)
@@ -225,7 +230,7 @@ Rate each alternative on how well it performs each stage of the job map (1-5 sca
 
 This reveals where your product excels AND where "inferior" alternatives outperform you (spreadsheets might be more flexible for modification).
 
----
+______________________________________________________________________
 
 ## Applying JTBD Across the Organization
 

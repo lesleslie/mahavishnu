@@ -4,7 +4,7 @@ A comprehensive reference for building interfaces that conform to Salesforce's L
 
 Source: [lightningdesignsystem.com](https://www.lightningdesignsystem.com) and [@salesforce-ux/design-system](https://github.com/salesforce-ux/design-system)
 
----
+______________________________________________________________________
 
 ## Design Philosophy
 
@@ -19,21 +19,24 @@ SLDS is Salesforce's design system for enterprise CRM and business applications.
 
 The aesthetic is professional, modern, and approachable. Rounded corners, generous whitespace, and a distinctive blue brand color create a friendly enterprise feel that balances data density with visual breathing room.
 
----
+______________________________________________________________________
 
 ## Typography
 
 ### Font Family
+
 ```css
 font-family: 'Salesforce Sans', Arial, sans-serif;
 ```
 
 Salesforce Sans is a proprietary font. When unavailable, fall back to:
+
 ```css
 font-family: Arial, Helvetica, sans-serif;
 ```
 
 ### Font Weights
+
 | Weight | Token | Usage |
 |--------|-------|-------|
 | Light | `300` | Display headings (optional) |
@@ -41,6 +44,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Bold | `700` | Headings, emphasis |
 
 ### Type Scale
+
 | Token | Size | Rem | Usage |
 |-------|------|-----|-------|
 | `FONT_SIZE_1` | 10px | 0.625rem | Small labels, helper text |
@@ -56,6 +60,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `FONT_SIZE_11` | 40px | 2.5rem | Display large |
 
 ### Line Heights
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `LINE_HEIGHT_TEXT` | 1.5 | Body text |
@@ -64,6 +69,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `LINE_HEIGHT_TAB` | 2.5rem (40px) | Tab labels |
 
 ### Heading Styles
+
 | Element | Size | Weight | Line Height |
 |---------|------|--------|-------------|
 | Page Title (h1) | 20px (1.25rem) | 700 | 1.25 |
@@ -72,17 +78,19 @@ font-family: Arial, Helvetica, sans-serif;
 | Subsection (h4) | 14px (0.875rem) | 700 | 1.25 |
 
 ### Key Rules
+
 - Body text defaults to 13px in the Lightning platform, 14px in standalone
 - Labels are 12px, uppercase tracking is NOT used
 - Page headers use 20px bold, not larger
 - Use `font-variant-numeric: tabular-nums` for data tables and numeric displays
 - Letter spacing is generally `normal` (no custom tracking)
 
----
+______________________________________________________________________
 
 ## Color System
 
 ### Brand Colors
+
 | Name | Hex | RGB | Token | Usage |
 |------|-----|-----|-------|-------|
 | Brand Primary | `#1589EE` | 21, 137, 238 | `COLOR_BRAND` | Links, primary actions |
@@ -92,6 +100,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Brand Accessible | `#0070D2` | 0, 112, 210 | `BRAND_ACCESSIBLE` | WCAG AA accessible brand |
 
 ### Core UI Colors
+
 | Name | Hex | Token | Usage |
 |------|-----|-------|-------|
 | Page Background | `#F3F3F3` | `COLOR_BACKGROUND` | App background |
@@ -102,6 +111,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Active Row | `#E2E2E2` | `COLOR_BACKGROUND_ROW_ACTIVE` | Pressed state |
 
 ### Gray Palette (Light to Dark)
+
 | Token | Hex | Usage |
 |-------|-----|-------|
 | `COLOR_GRAY_1` | `#F3F3F3` | Page backgrounds, alt backgrounds |
@@ -119,6 +129,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `COLOR_GRAY_13` | `#000000` | Pure black (rare) |
 
 ### Blue Palette
+
 | Token | Hex | Usage |
 |-------|-----|-------|
 | Blue Lightest | `#EEF4FF` | Selected backgrounds, highlights |
@@ -130,6 +141,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Blue Darkest | `#014486` | Button pressed/active |
 
 ### Semantic / Alert Colors
+
 | Role | Hex | Token | Usage |
 |------|-----|-------|-------|
 | Success | `#2E844A` | `COLOR_SUCCESS` | Success states, positive |
@@ -144,6 +156,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Info | `#0070D2` | — | Informational (uses brand blue) |
 
 ### Text Colors
+
 | Token | Hex | Usage |
 |-------|-----|-------|
 | `COLOR_TEXT_DEFAULT` | `#080707` | Default body text |
@@ -159,6 +172,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `COLOR_TEXT_HEADING` | `#080707` | Heading text |
 
 ### Border Colors
+
 | Token | Hex | Usage |
 |-------|-----|-------|
 | `COLOR_BORDER` | `#E5E5E5` | Default border |
@@ -171,6 +185,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `COLOR_BORDER_WARNING` | `#DD7A01` | Warning state borders |
 
 ### Background Variants
+
 | Token | Hex | Usage |
 |-------|-----|-------|
 | `COLOR_BACKGROUND` | `#F3F3F3` | Page background |
@@ -187,11 +202,12 @@ font-family: Arial, Helvetica, sans-serif;
 | `COLOR_BACKGROUND_TOAST_SUCCESS` | `#2E844A` | Success toast |
 | `COLOR_BACKGROUND_TOAST_ERROR` | `#C23934` | Error toast |
 
----
+______________________________________________________________________
 
 ## Spacing & Sizing
 
 ### Spacing Scale (4px base unit)
+
 | Token | Value | Rem |
 |-------|-------|-----|
 | `SPACING_NONE` | 0 | 0 |
@@ -205,6 +221,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `SPACING_XX_LARGE` | 48px | 3rem |
 
 ### Sizing Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `SIZE_XX_SMALL` | 6rem (96px) | Small panels |
@@ -216,6 +233,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `SIZE_XX_LARGE` | 60rem (960px) | Max content |
 
 ### Component Heights
+
 | Size | Height | Token | Usage |
 |------|--------|-------|-------|
 | XX-Small | 20px | — | Badges, pills |
@@ -225,6 +243,7 @@ font-family: Arial, Helvetica, sans-serif;
 | Large | 44px | — | Touch-friendly targets |
 
 ### Square Sizing (Icons & Avatars)
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `SQUARE_ICON_UTILITY_SMALL` | 16px | Small utility icons |
@@ -234,11 +253,12 @@ font-family: Arial, Helvetica, sans-serif;
 | `SQUARE_ICON_MEDIUM` | 32px | Medium standard icons |
 | `SQUARE_ICON_LARGE` | 48px | Large standard icons |
 
----
+______________________________________________________________________
 
 ## Borders & Radius
 
 ### Border Radius
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `BORDER_RADIUS_SMALL` | 0.125rem (2px) | Small elements, tags |
@@ -250,12 +270,14 @@ font-family: Arial, Helvetica, sans-serif;
 **Key rule:** SLDS uses `0.25rem` (4px) as the primary radius. Cards, buttons, inputs, and most components use 4px. Modals and popovers use 8px. Avatars use full circle.
 
 ### Border Widths
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `BORDER_WIDTH_THIN` | 1px | Standard borders |
 | `BORDER_WIDTH_THICK` | 2px | Active/focus indicators |
 
 ### Borders
+
 - Default border: `1px solid #E5E5E5`
 - Input border: `1px solid #706E6B`
 - Input focus: `1px solid #0070D2` + blue shadow
@@ -264,7 +286,7 @@ font-family: Arial, Helvetica, sans-serif;
 - Error border: `1px solid #C23934`
 - Active indicator: `2px solid #0070D2` (bottom border on tabs, etc.)
 
----
+______________________________________________________________________
 
 ## Shadows
 
@@ -283,6 +305,7 @@ font-family: Arial, Helvetica, sans-serif;
 | `SHADOW_HEADER` | `0 2px 4px rgba(0,0,0,0.07)` | Sticky headers |
 
 ### Elevation Levels
+
 | Level | Shadow | Usage |
 |-------|--------|-------|
 | 0 | none | Inline, flat elements |
@@ -292,6 +315,7 @@ font-family: Arial, Helvetica, sans-serif;
 | 4 | `SHADOW_DRAG` | Dragged items |
 
 ### Focus Ring
+
 ```css
 box-shadow: 0 0 3px #0070D2;
 outline: 0;
@@ -299,9 +323,10 @@ outline: 0;
 box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #0070D2;
 ```
 
----
+______________________________________________________________________
 
 ## Z-Index Scale
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `Z_INDEX_DEFAULT` | 1 | Default stacking |
@@ -315,11 +340,12 @@ box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #0070D2;
 | `Z_INDEX_STICKY` | 100 | Sticky headers |
 | `Z_INDEX_REMINDER` | 8500 | Reminder overlays |
 
----
+______________________________________________________________________
 
 ## Component Patterns
 
 ### Buttons
+
 ```css
 /* Base Button */
 font-family: 'Salesforce Sans', Arial, sans-serif;
@@ -402,6 +428,7 @@ border-radius: 0.25rem (4px);
 ```
 
 ### Button Sizes
+
 | Size | Height | Font Size | Padding |
 |------|--------|-----------|---------|
 | Small | 24px | 12px | 0 8px |
@@ -409,6 +436,7 @@ border-radius: 0.25rem (4px);
 | Large | 44px | 14px | 0 24px |
 
 ### Cards
+
 ```css
 /* Base Card */
 background: #FFFFFF;
@@ -440,6 +468,7 @@ box-shadow: none;
 ```
 
 ### Global Navigation / App Header
+
 ```css
 /* Global Header */
 background: #FFFFFF;
@@ -479,6 +508,7 @@ border-radius: 4px;
 ```
 
 ### Tabs
+
 ```css
 /* Tab Container */
 border-bottom: 1px solid #E5E5E5;
@@ -521,6 +551,7 @@ border-right: 1px solid #E5E5E5;
 ```
 
 ### Data Tables
+
 ```css
 /* Table Container */
 width: 100%;
@@ -582,6 +613,7 @@ background: #FAFAF9;
 ```
 
 ### Inputs
+
 ```css
 /* Base Input */
 background: #FFFFFF;
@@ -653,6 +685,7 @@ padding-right: 2rem;
 ```
 
 ### Input Sizes
+
 | Size | Height | Font Size | Padding |
 |------|--------|-----------|---------|
 | Small | 24px | 12px | 0 8px |
@@ -660,6 +693,7 @@ padding-right: 2rem;
 | Large | 40px | 14px | 0 16px |
 
 ### Checkbox & Radio
+
 ```css
 /* Checkbox/Radio Container */
 display: flex;
@@ -688,6 +722,7 @@ border-color: #C9C9C9;
 ```
 
 ### Toggle / Switch
+
 ```css
 /* Track */
 width: 3rem (48px);
@@ -713,6 +748,7 @@ opacity: 0.5;
 ```
 
 ### Badges & Pills
+
 ```css
 /* Badge */
 font-size: 12px;
@@ -742,6 +778,7 @@ font-size: 12px;
 ```
 
 ### Alerts / Notifications (Toast)
+
 ```css
 /* Toast Container */
 position: fixed;
@@ -769,6 +806,7 @@ gap: 0.75rem;
 ```
 
 ### Alert Banners (Inline)
+
 ```css
 /* Alert */
 padding: 0.75rem 3rem 0.75rem 1rem;
@@ -785,6 +823,7 @@ position: relative;
 ```
 
 ### Modals
+
 ```css
 /* Backdrop */
 background: rgba(0, 0, 0, 0.8);
@@ -833,6 +872,7 @@ gap: 0.5rem;
 ```
 
 ### Popover / Dropdown Menu
+
 ```css
 /* Popover */
 background: #FFFFFF;
@@ -875,6 +915,7 @@ padding-left: 2.5rem;
 ```
 
 ### Tooltips
+
 ```css
 background: #16325C;
 color: #FFFFFF;
@@ -887,6 +928,7 @@ z-index: 7000;
 ```
 
 ### Spinners / Loading
+
 ```css
 /* Spinner */
 width: 2rem (32px); /* medium */
@@ -907,6 +949,7 @@ animation: spin 0.8s linear infinite;
 ```
 
 ### Progress Bar
+
 ```css
 /* Track */
 height: 0.5rem (8px);
@@ -927,6 +970,7 @@ transition: width 0.3s ease;
 ```
 
 ### Accordion
+
 ```css
 /* Section */
 border-top: 1px solid #E5E5E5;
@@ -960,6 +1004,7 @@ box-shadow: 0 0 3px #0070D2 inset;
 ```
 
 ### Avatar
+
 ```css
 /* Avatar */
 border-radius: 50%;
@@ -984,6 +1029,7 @@ font-weight: 700;
 ```
 
 ### Breadcrumb
+
 ```css
 /* Breadcrumb */
 display: flex;
@@ -1005,6 +1051,7 @@ font-weight: 400;
 ```
 
 ### Page Header
+
 ```css
 /* Page Header */
 background: #FFFFFF;
@@ -1036,6 +1083,7 @@ gap: 0.5rem;
 ```
 
 ### Tree / Sidebar Navigation
+
 ```css
 /* Tree Item */
 padding: 0.5rem 1rem;
@@ -1060,7 +1108,7 @@ color: #0070D2;
 padding-left: 2rem; /* 1st level indent */
 ```
 
----
+______________________________________________________________________
 
 ## Dark Mode (Inverse Theme)
 
@@ -1082,17 +1130,19 @@ SLDS uses "inverse" rather than a full dark mode. Key inverse tokens:
 | Shadow color | `rgba(0,0,0,0.10)` | `rgba(0,0,0,0.40)` |
 
 ### Inverse Implementation
+
 ```html
 <!-- Apply inverse theme -->
 <div class="slds-theme_inverse">...</div>
 <div class="slds-theme_alt-inverse">...</div>
 ```
 
----
+______________________________________________________________________
 
 ## Iconography
 
 ### Icon Categories
+
 - **Utility Icons** — 16-20px, UI actions (close, search, settings)
 - **Standard Icons** — 32-48px, object types (account, contact, lead) with colored backgrounds
 - **Custom Icons** — 32-48px, custom object types
@@ -1100,6 +1150,7 @@ SLDS uses "inverse" rather than a full dark mode. Key inverse tokens:
 - **Doctype Icons** — File type indicators
 
 ### Standard Icon Background Colors
+
 | Object | Background Color |
 |--------|-----------------|
 | Account | `#7F8DE1` |
@@ -1115,6 +1166,7 @@ SLDS uses "inverse" rather than a full dark mode. Key inverse tokens:
 | Custom | `#A094ED` |
 
 ### Icon Sizing
+
 | Size | Dimensions | Usage |
 |------|-----------|-------|
 | XX-Small | 14px | Inline with small text |
@@ -1124,11 +1176,12 @@ SLDS uses "inverse" rather than a full dark mode. Key inverse tokens:
 | Large | 48px | Page headers, hero areas |
 | X-Large | 60px | Landing pages |
 
----
+______________________________________________________________________
 
 ## Data Visualization Colors
 
 ### Categorical Palette (in order)
+
 ```
 #1589EE — Blue (primary)
 #44CAF0 — Cyan
@@ -1143,13 +1196,16 @@ SLDS uses "inverse" rather than a full dark mode. Key inverse tokens:
 ```
 
 ### Sequential Palette
+
 Blue: `#EEF4FF` -> `#D8EDFF` -> `#1B96FF` -> `#0070D2` -> `#014486`
 Green: `#E6F7E9` -> `#45C65A` -> `#2E844A` -> `#194E31`
 
 ### Diverging Palette
+
 Red-Blue: `#C23934` -> `#E57F25` -> `#F4BC25` -> `#FFFFFF` -> `#1B96FF` -> `#0070D2` -> `#014486`
 
 ### Chart Styling Rules
+
 - Chart background: transparent
 - Gridlines: `#E5E5E5`, horizontal preferred
 - Axis labels: `#706E6B`, 12px
@@ -1157,11 +1213,12 @@ Red-Blue: `#C23934` -> `#E57F25` -> `#F4BC25` -> `#FFFFFF` -> `#1B96FF` -> `#007
 - Chart titles: `#080707`, 14px, bold
 - Use `tabular-nums` on all numeric axis labels and data labels
 
----
+______________________________________________________________________
 
 ## Layout Patterns
 
 ### App Structure
+
 ```
 ┌──────────────────────────────────────────┐
 │ Global Header (50px)                     │
@@ -1184,6 +1241,7 @@ Red-Blue: `#C23934` -> `#E57F25` -> `#F4BC25` -> `#FFFFFF` -> `#1B96FF` -> `#007
 ```
 
 ### App Dimensions
+
 | Element | Value |
 |---------|-------|
 | Global Header height | `50px` (3.125rem) |
@@ -1195,6 +1253,7 @@ Red-Blue: `#C23934` -> `#E57F25` -> `#F4BC25` -> `#FFFFFF` -> `#1B96FF` -> `#007
 | Footer height | `2.75rem` (44px) |
 
 ### Grid System
+
 SLDS uses a 12-column fluid grid:
 
 | Breakpoint | Width | Columns | Gutter |
@@ -1223,12 +1282,13 @@ padding: 0 0.75rem; /* gutter */
 ```
 
 ### Content Area
+
 - Container max-width: typically fluid within the app shell
 - Container padding: 1rem (16px) horizontally
 - Section spacing: 1rem (16px) between major sections
 - Card grid gaps: 12px-16px
 
----
+______________________________________________________________________
 
 ## Interaction States
 
@@ -1245,6 +1305,7 @@ All interactive elements follow this state pattern:
 | Error | Red border `#C23934`, red shadow, light red bg `#FEF1F1` |
 
 ### Focus Management
+
 ```css
 /* Standard focus */
 box-shadow: 0 0 3px #0070D2;
@@ -1256,6 +1317,7 @@ outline: 0;
 ```
 
 ### Transitions
+
 ```css
 transition: border 0.15s linear, background-color 0.15s linear;
 /* Or for all properties: */
@@ -1263,6 +1325,7 @@ transition: all 0.1s linear;
 ```
 
 ### Animation Tokens
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | `DURATION_INSTANTLY` | 0s | No animation |
@@ -1272,7 +1335,7 @@ transition: all 0.1s linear;
 | `DURATION_SLOWLY` | 0.4s | Complex animations |
 | `DURATION_PAUSED` | 3.2s | Auto-dismiss toasts |
 
----
+______________________________________________________________________
 
 ## CSS Class Naming Convention
 
@@ -1285,6 +1348,7 @@ slds-[block]_[modifier]
 ```
 
 ### Common Classes
+
 ```css
 /* Layout */
 .slds-grid          /* flex container */
@@ -1310,11 +1374,12 @@ slds-[block]_[modifier]
 .slds-is-relative   /* position: relative */
 ```
 
----
+______________________________________________________________________
 
 ## Utility Classes
 
 ### Spacing
+
 ```css
 /* Pattern: slds-[property]_[side]_[size] */
 /* property: p (padding), m (margin) */
@@ -1328,6 +1393,7 @@ slds-[block]_[modifier]
 ```
 
 ### Text Alignment
+
 ```css
 .slds-text-align_center
 .slds-text-align_right
@@ -1335,6 +1401,7 @@ slds-[block]_[modifier]
 ```
 
 ### Visibility
+
 ```css
 .slds-hide           /* display: none */
 .slds-show           /* display: block */
@@ -1345,6 +1412,7 @@ slds-[block]_[modifier]
 ```
 
 ### Truncation
+
 ```css
 .slds-truncate {
   max-width: 100%;
@@ -1354,11 +1422,12 @@ slds-[block]_[modifier]
 }
 ```
 
----
+______________________________________________________________________
 
 ## Accessibility
 
 ### Focus Requirements
+
 - All interactive elements must have visible focus indicators
 - Focus ring: `box-shadow: 0 0 3px #0070D2`
 - Enhanced: `box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #0070D2`
@@ -1366,6 +1435,7 @@ slds-[block]_[modifier]
 - Keyboard trap management for modals
 
 ### Color Contrast
+
 - Normal text (#080707 on #FFFFFF): 19.29:1 (passes AAA)
 - Brand text (#0070D2 on #FFFFFF): 4.65:1 (passes AA)
 - Secondary text (#706E6B on #FFFFFF): 4.70:1 (passes AA)
@@ -1373,13 +1443,14 @@ slds-[block]_[modifier]
 - White on brand (#FFFFFF on #0070D2): 4.65:1 (passes AA)
 
 ### ARIA Patterns
+
 - Combobox: `role="combobox"` + `aria-expanded` + `aria-controls`
 - Tabs: `role="tablist"` + `role="tab"` + `role="tabpanel"`
 - Modal: `role="dialog"` + `aria-modal="true"` + `aria-labelledby`
 - Alert: `role="alert"` or `role="status"` for live regions
 - Tree: `role="tree"` + `role="treeitem"` + `aria-expanded`
 
----
+______________________________________________________________________
 
 ## Quick Implementation Checklist
 
@@ -1407,7 +1478,7 @@ When building in SLDS style:
 - [ ] `slds-` prefix on all class names
 - [ ] `tabular-nums` on all numeric displays
 
----
+______________________________________________________________________
 
 ## SLDS vs. Tailwind Mapping
 
@@ -1432,13 +1503,14 @@ For teams familiar with Tailwind, here's how SLDS tokens map:
 | Page bg #F3F3F3 | `bg-gray-100` | |
 
 **Critical differences from Tailwind defaults:**
-1. Body text is 13px (not 14px or 16px) in the platform
-2. Border radius is 4px (Tailwind's `rounded-lg` 8px is too large for most components)
-3. Shadows are very subtle with low opacity (0.10)
-4. Grays are warm/neutral (not cool blue-toned like Tailwind)
-5. The page background is light gray (#F3F3F3), not white
-6. Cards are white on gray background (opposite of many modern designs)
-7. Global header has a 3px brand-blue bottom border accent
-8. Table headers are uppercase with letter-spacing
-9. Disabled state uses gray color (not opacity reduction)
+
+01. Body text is 13px (not 14px or 16px) in the platform
+02. Border radius is 4px (Tailwind's `rounded-lg` 8px is too large for most components)
+03. Shadows are very subtle with low opacity (0.10)
+04. Grays are warm/neutral (not cool blue-toned like Tailwind)
+05. The page background is light gray (#F3F3F3), not white
+06. Cards are white on gray background (opposite of many modern designs)
+07. Global header has a 3px brand-blue bottom border accent
+08. Table headers are uppercase with letter-spacing
+09. Disabled state uses gray color (not opacity reduction)
 10. Focus ring is a glow (`box-shadow: 0 0 3px`) not a ring (`0 0 0 Npx`)

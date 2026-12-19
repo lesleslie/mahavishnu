@@ -49,6 +49,7 @@ The `--region` flag on every command is the Runpod datacenter ID where the netwo
 Every command requires both flags. **`--region` takes the DC id as-is, but the
 `--endpoint-url` host must be LOWERCASED** — `s3api-eu-ro-1…`, not `s3api-EU-RO-1…`
 (an upper-cased host fails to resolve):
+
 ```
 --region <DC> --endpoint-url https://s3api-<dc-lowercased>.runpod.io/
 # DC EU-RO-1  →  --region EU-RO-1  --endpoint-url https://s3api-eu-ro-1.runpod.io/
@@ -57,8 +58,7 @@ Every command requires both flags. **`--region` takes the DC id as-is, but the
 **Tip:** Each network volume on the storage page at https://console.runpod.io/user/storage/ shows a pre-filled example `aws s3 ls` command with the correct `--region` and `--endpoint-url` already substituted. Use this to confirm the exact values for a given volume.
 
 Datacenter IDs are **region-prefixed**; they go verbatim into `--region <DC>` but must be
-**lowercased** in the host `https://s3api-<dc-lowercased>.runpod.io/`. `runpodctl datacenter
-list` is authoritative — the set grows over time; run it for the current list. Common ones:
+**lowercased** in the host `https://s3api-<dc-lowercased>.runpod.io/`. `runpodctl datacenter list` is authoritative — the set grows over time; run it for the current list. Common ones:
 
 | Region | Datacenter IDs |
 |--------|---------------|

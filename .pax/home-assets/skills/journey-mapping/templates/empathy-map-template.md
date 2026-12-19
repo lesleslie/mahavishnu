@@ -7,7 +7,7 @@
 - **Date:** [When created or last updated]
 - **Scenario focus:** [Optional — specific context or situation being mapped]
 
----
+______________________________________________________________________
 
 ## The Map
 
@@ -51,23 +51,25 @@
 - [Emotion 4]
 - [Emotion 5]
 
----
+______________________________________________________________________
 
 ## Center: Goals & Needs
 
 > Synthesize from all four quadrants.
 
 **Goals — What this user is trying to achieve:**
+
 1. [Goal 1]
 2. [Goal 2]
 3. [Goal 3]
 
 **Needs — What they need to succeed:**
+
 1. [Need 1]
 2. [Need 2]
 3. [Need 3]
 
----
+______________________________________________________________________
 
 ## Analysis
 

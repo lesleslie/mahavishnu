@@ -73,6 +73,7 @@ ALTER TABLE orders DROP COLUMN old_status;
 ```
 
 **Application coordination:** Ensure your application no longer references the column before dropping it. For zero-downtime deploys, this requires two steps:
+
 1. Deploy code that doesn't read/write the column
 2. Then drop the column in a separate migration
 
@@ -86,6 +87,7 @@ ALTER TABLE orders RENAME COLUMN status TO order_status;
 ```
 
 **Warning:** This breaks any application code, views, or functions that reference the old column name. For zero-downtime deploys, use the column-swap pattern instead:
+
 1. Add the new column
 2. Deploy code that writes to both columns
 3. Backfill old rows
@@ -307,6 +309,7 @@ ALTER TABLE orders DROP COLUMN old_priority;
 **The tradeoff:** separate transactions can leave the schema in a partially migrated state if a later statement fails. You'll need a rollback plan for each step individually.
 
 **Cannot use transactions with:**
+
 - `CREATE INDEX CONCURRENTLY` (explicitly disallowed inside a transaction)
 - `DROP INDEX CONCURRENTLY`
 - Any statement that requires its own transaction context
@@ -425,6 +428,7 @@ The safest way to test a migration is to run it against a copy of your actual da
 6. **If it failed:** delete the fork — your production database is untouched
 
 This catches problems that never show up in empty test databases:
+
 - Data that violates a new constraint
 - Type casts that fail on real values
 - Migrations that are fast on 100 rows but lock the table for minutes on 10 million

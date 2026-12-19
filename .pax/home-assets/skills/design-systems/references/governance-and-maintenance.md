@@ -2,7 +2,7 @@
 
 A design system without governance decays within 6 months. This reference covers contribution models, lifecycle management, versioning, communication, and adoption strategies.
 
----
+______________________________________________________________________
 
 ## Contribution Models
 
@@ -11,16 +11,19 @@ A design system without governance decays within 6 months. This reference covers
 A dedicated design system team owns everything. Product teams consume the system and request changes through a formal process.
 
 **Structure:**
+
 - 3-8 person core team (designers + developers + documentation lead)
 - Product teams submit requests via issue tracker
 - Core team prioritizes, builds, and publishes
 
 **Strengths:**
+
 - Maximum consistency
 - Deep expertise in system architecture
 - Clear accountability
 
 **Weaknesses:**
+
 - Bottleneck: core team becomes a blocker when demand exceeds capacity
 - Disconnected from product reality if team doesn't rotate in product work
 - Slow to address product-specific needs
@@ -32,16 +35,19 @@ A dedicated design system team owns everything. Product teams consume the system
 Product teams contribute patterns back to the system. Ownership is shared.
 
 **Structure:**
+
 - Small core team (1-3 people) sets standards and reviews contributions
 - Product teams build patterns and submit them for inclusion
 - "Design system guild" or working group meets regularly
 
 **Strengths:**
+
 - Faster innovation — patterns come from real product needs
 - Broader ownership and buy-in
 - Scales with the organization
 
 **Weaknesses:**
+
 - Consistency requires active review and enforcement
 - Contribution quality varies — need clear standards
 - Coordination overhead increases with team count
@@ -53,18 +59,20 @@ Product teams contribute patterns back to the system. Ownership is shared.
 Core team owns foundations (tokens, core components, documentation standards). Product teams own domain-specific patterns and contribute candidates back.
 
 **Structure:**
+
 - Core team: 2-5 people maintaining tokens, core components, tooling, documentation
 - Product teams: build on foundations, propose new patterns when used in 3+ contexts
 - Contribution guidelines define the handoff process
 
 **Strengths:**
+
 - Balances consistency with speed
 - Core team isn't a bottleneck for product-specific patterns
 - Natural path for patterns to graduate from product-level to system-level
 
 **Best for:** Most organizations
 
----
+______________________________________________________________________
 
 ## Pattern Lifecycle
 
@@ -98,12 +106,14 @@ A proposed pattern should meet **all** of these before being accepted:
 Deprecation must be gradual and communicated. Never remove a pattern without warning.
 
 **Timeline:**
+
 1. **Announce deprecation** — Add "Deprecated" badge to pattern library entry. State the replacement pattern and migration path
 2. **Migration period** — Minimum 2 sprints (for small systems) or 1 quarter (for large systems). Add console warnings or linter rules flagging usage
 3. **Usage audit** — Before removal, verify zero active usage. If usage remains, extend the period or provide migration support
 4. **Remove** — Delete pattern from library and codebase. Update changelog
 
 **Deprecation notice template:**
+
 ```
 ⚠️ DEPRECATED as of [version]
 Replacement: [New Pattern Name]
@@ -112,7 +122,7 @@ Removal planned: [date or version]
 Reason: [brief explanation]
 ```
 
----
+______________________________________________________________________
 
 ## Versioning
 
@@ -134,7 +144,7 @@ Apply semver to the design system as a product:
 4. **Maintain the previous major version** for at least one quarter after a new major release
 5. **Communicate breaking changes at least 2 sprints before the release**
 
----
+______________________________________________________________________
 
 ## Communication
 
@@ -178,7 +188,7 @@ Apply semver to the design system as a product:
 - **Roadmap updates**: What's coming, what's been reprioritized, why
 - **Adoption wins**: "Team X reduced their build time by 30% using the new Form components"
 
----
+______________________________________________________________________
 
 ## Adoption Strategy
 
@@ -196,21 +206,25 @@ Apply semver to the design system as a product:
 ### Driving Adoption
 
 **Make it the path of least resistance:**
+
 - Using the system should be faster than building from scratch
 - Provide starter templates, code generators, and Figma libraries
 - Integrate with the team's existing toolchain (npm package, Figma plugin, IDE snippets)
 
 **Remove friction:**
+
 - Zero-config setup: `npm install @company/design-system` and go
 - Comprehensive documentation with copy-paste code examples
 - Responsive, accessible defaults — consumers shouldn't have to add accessibility themselves
 
 **Create advocates:**
+
 - Identify power users on product teams and empower them as "system champions"
 - Run office hours where anyone can get help
 - Pair with product teams during their sprints to show how the system accelerates work
 
 **Show value:**
+
 - Track and publish time savings: "Average feature delivery is 2 days faster using system components"
 - Celebrate contributions publicly
 - Report accessibility improvements: "WCAG violations down 60% since system adoption"
@@ -224,13 +238,14 @@ Apply semver to the design system as a product:
 | Measuring only component count | 200 components with 5% adoption is worse than 30 with 80% | Measure adoption rate and consumer satisfaction |
 | Ignoring feedback from product teams | Consumers feel unheard, build their own components | Structured feedback loops — surveys, retros, issue tracker |
 
----
+______________________________________________________________________
 
 ## Team Health Checks
 
 Run these quarterly with the core team and key consumers:
 
 ### For the core team
+
 - [ ] Is the backlog manageable? (Under 30 open issues)
 - [ ] Are we shipping on a regular cadence? (At least 1 release per month)
 - [ ] Is documentation keeping up with implementation?
@@ -238,6 +253,7 @@ Run these quarterly with the core team and key consumers:
 - [ ] Do we have visibility into how the system is being used?
 
 ### For consumers
+
 - [ ] Can you find what you need in the pattern library within 2 minutes?
 - [ ] Does the system cover 80%+ of your UI needs?
 - [ ] Do you know how to propose a new pattern?

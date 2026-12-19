@@ -271,7 +271,7 @@ Usage: atlas menubar [OPTIONS]
 Options:
       --port <PORT>
           Local port for the viewer it opens
-          
+
           [default: 8765]
 
       --render <DIR>
@@ -279,7 +279,7 @@ Options:
 
       --login <on|off|status>
           Instead, turn "Open at Login" on or off, or report it
-          
+
           [possible values: on, off, status]
 
   -h, --help
@@ -404,7 +404,7 @@ Options:
 
       --max <MAX>
           Show at most this many elements
-          
+
           [default: 50]
 
       --values
@@ -497,7 +497,7 @@ Options:
 
       --limit <N>
           How many recent actions to list: 10 unless given, at most 50
-          
+
           [default: 10]
 
   -h, --help
@@ -555,13 +555,13 @@ Options:
 
       --button <BUTTON>
           Which mouse button
-          
+
           [default: left]
           [possible values: left, middle, right]
 
       --count <COUNT>
           Clicks in a row, 1 to 5: 2 for a double click
-          
+
           [default: 1]
 
       --modifiers <MODIFIERS>
@@ -791,7 +791,7 @@ Arguments:
 Options:
       --button <BUTTON>
           Which mouse button
-          
+
           [default: left]
           [possible values: left, middle, right]
 
@@ -840,12 +840,12 @@ Arguments:
 Options:
       --dx <DX>
           Lines to scroll sideways, at most 100; negative scrolls left
-          
+
           [default: 0]
 
       --dy <DY>
           Lines to scroll, at most 100; negative scrolls up
-          
+
           [default: 0]
 
       --app <APP>
@@ -1059,7 +1059,7 @@ Options:
 
       --timeout <TIMEOUT>
           Seconds, at most 86400 (a day)
-          
+
           [default: 10]
 
   -h, --help
@@ -1096,7 +1096,7 @@ Arguments:
 Options:
       --timeout <SECONDS>
           Seconds before the command is stopped, 1 to 600
-          
+
           [default: 20]
 
   -h, --help
@@ -1171,7 +1171,7 @@ Options:
 
       --timeout <SECONDS>
           Seconds before Atlas stops it, 1 to 86400
-          
+
           [default: 3600]
 
   -h, --help
@@ -1197,7 +1197,7 @@ Usage: atlas job list [OPTIONS]
 
 Options:
       --all
-          
+
 
   -h, --help
           Print help
@@ -1222,12 +1222,12 @@ Usage: atlas job log [OPTIONS] <ID>
 
 Arguments:
   <ID>
-          
+
 
 Options:
       --bytes <BYTES>
           Bytes from the end, at most 1048576
-          
+
           [default: 16384]
 
       --task <KEY>
@@ -1256,12 +1256,12 @@ Usage: atlas job stop [OPTIONS] <ID>
 
 Arguments:
   <ID>
-          
+
 
 Options:
       --grace <GRACE>
           Seconds between TERM and KILL, 1 to 60
-          
+
           [default: 5]
 
       --task <KEY>
@@ -1297,7 +1297,7 @@ Arguments:
 Options:
       --max-size <SIZE>
           The largest file accepted, such as 200M (64M unless given, at most 1G)
-          
+
           [default: 64M]
 
   -h, --help
@@ -1436,7 +1436,7 @@ Arguments:
 Options:
       --timeout <SECONDS>
           Seconds before the command is stopped, 1 to 600
-          
+
           [default: 20]
 
   -h, --help
@@ -1613,7 +1613,7 @@ Usage: atlas verify-native [OPTIONS]
 Options:
       --fixture <FIXTURE>
           The compiled DesktopFixture test app, where the helper can run it
-          
+
           [default: /Users/Shared/AtlasTests/DesktopFixture]
 
   -h, --help
@@ -1691,7 +1691,7 @@ Options:
 
       --port <PORT>
           Local port for the native viewer
-          
+
           [default: 8765]
 
   -h, --help

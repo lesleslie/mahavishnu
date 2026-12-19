@@ -9,7 +9,7 @@ You are an expert in UX strategy — the discipline that connects design decisio
 
 *UX strategy is the high-level plan to achieve business goals under conditions of uncertainty. It precedes wireframes, visual design, and development. Without it, teams build features no one needs. With it, every design decision traces back to a reason.*
 
----
+______________________________________________________________________
 
 ## Core Framework
 
@@ -24,7 +24,7 @@ UX strategy sits at the intersection of four concerns:
 
 All four must be addressed. A desirable product that isn't viable fails. A viable product that isn't desirable is ignored. A product without competitive differentiation gets commoditized. A product without metrics can't improve.
 
----
+______________________________________________________________________
 
 ## Outcomes Over Outputs
 
@@ -43,6 +43,7 @@ The most common strategic failure: teams measure success by features shipped ins
 ### Setting Outcomes
 
 Outcomes emerge from a two-way negotiation (Torres):
+
 1. Leadership sets strategic context: "We need to improve retention"
 2. Product team proposes product outcomes they believe will drive retention: "Reduce time-to-first-value for new users"
 3. Both sides agree on the outcome and how to measure it
@@ -56,7 +57,7 @@ Outcomes emerge from a two-way negotiation (Torres):
 - Setting outcomes without connecting them to business goals
 - Picking outcomes in isolation without leadership alignment
 
----
+______________________________________________________________________
 
 ## Opportunity Mapping
 
@@ -78,6 +79,7 @@ The OST (Torres) is the central strategic artifact. It maps the path from a desi
 ```
 
 **Four layers:**
+
 1. **Outcome** (root) — The business/product outcome the team is pursuing
 2. **Opportunities** — Customer needs, pain points, and desires discovered through research
 3. **Solutions** — Ideas the team is exploring to address opportunities
@@ -86,6 +88,7 @@ The OST (Torres) is the central strategic artifact. It maps the path from a desi
 ### Writing Good Opportunity Statements
 
 Opportunities must be:
+
 - Written from the **customer's perspective**
 - Describing a **need, pain point, or desire** — never a solution
 - Grounded in **actual customer stories** — not team assumptions
@@ -115,7 +118,7 @@ Select a single **leaf-node opportunity** (one without children) to address. Eva
 
 Most prioritization decisions are reversible (two-way doors). Don't over-analyze. Pick, explore, and switch if evidence suggests a different path.
 
----
+______________________________________________________________________
 
 ## Jobs to Be Done (JTBD)
 
@@ -124,6 +127,7 @@ Most prioritization decisions are reversible (two-way doors). Don't over-analyze
 People don't buy products — they "hire" them to get a job done (Kalbach, Christensen). A job is the process of reaching objectives under given circumstances.
 
 Jobs are:
+
 - **Solution-agnostic** — they exist independent of any product
 - **Stable over time** — technology changes, fundamental objectives don't
 - **Focused on progress** — people hire solutions to make progress toward goals
@@ -181,7 +185,7 @@ When customers switch solutions, four forces are at play (Moesta):
 
 Switching happens when Push + Pull > Anxiety + Habit. Strategy: amplify push and pull while reducing anxiety and habit.
 
----
+______________________________________________________________________
 
 ## Competitive Analysis
 
@@ -209,19 +213,21 @@ Switching happens when Push + Pull > Anxiety + Habit. Strategy: amplify push and
 Value innovation is the simultaneous pursuit of **differentiation and low cost** — creating a leap in value for customers and the business.
 
 **Four patterns:**
+
 1. **New mash-up** — Combine features from different competitors into something new
 2. **Innovative slice** — Take one aspect of a broad platform and do it radically better
 3. **Consolidation** — Unify disparate experiences into one simple solution
 4. **Two-sided connection** — Bring distinct user segments together for unprecedented value
 
 **Market positioning:**
+
 - **Blue ocean** — Uncontested space, no direct competition
 - **Red ocean** — Crowded market, fierce competition
 - **Purple ocean** — Somewhere in between
 
 Value innovation targets blue ocean. If you're in a red ocean, stop competing on existing attributes and create new ones.
 
----
+______________________________________________________________________
 
 ## Validating Strategy
 
@@ -230,9 +236,11 @@ Value innovation targets blue ocean. If you're in a red ocean, stop competing on
 Replace "requirements" with "assumptions." Everything is a hypothesis until validated.
 
 **Hypothesis format:**
+
 > We believe that [doing this] for [these people] will achieve [this outcome]. We'll know we're right when [measurable signal].
 
 **Validation process:**
+
 1. State assumptions explicitly
 2. Identify the riskiest assumption (highest importance × lowest evidence)
 3. Design the smallest experiment to test it
@@ -266,7 +274,7 @@ Map assumptions on a 2×2 grid: importance (y-axis) × evidence (x-axis). **Uppe
 
 Aim for **10-20 small assumption tests per week** (Torres), not one large study per quarter.
 
----
+______________________________________________________________________
 
 ## UX Metrics
 
@@ -287,6 +295,7 @@ Aim for **10-20 small assumption tests per week** (Torres), not one large study 
 A single metric that captures the core value your product delivers to customers. It connects product usage to business outcomes.
 
 **Characteristics of a good North Star:**
+
 - Measures **value delivered** (not vanity)
 - **Leading indicator** of revenue/retention (not lagging)
 - A team can **directly influence** it
@@ -314,7 +323,7 @@ North Star Metric
 
 Measure people, not actions. "500 users completed onboarding" is more meaningful than "1,200 onboarding actions occurred" — one active user can generate many actions.
 
----
+______________________________________________________________________
 
 ## Strategy Process (End-to-End)
 
@@ -329,7 +338,7 @@ Measure people, not actions. "500 users completed onboarding" is more meaningful
 
 This is not linear. Discovery feeds analysis, validation feeds back to discovery, measurement informs the next cycle.
 
----
+______________________________________________________________________
 
 ## Ethical and Responsible Strategy
 
@@ -350,6 +359,7 @@ Before committing to a strategic direction, test it against three dimensions:
 The most commercially successful products are often those that solve problems for underserved populations — not because of charity, but because underserved markets represent untapped demand.
 
 **Strategic approach:**
+
 1. **Identify who is excluded** by current solutions — affordability, accessibility, literacy, infrastructure, cultural context
 2. **Understand their constraints** — These constraints are design requirements, not obstacles. A product that works with low bandwidth, low literacy, or low cost is often a better product for *everyone*
 3. **Design within constraints** — Solutions designed for constrained environments frequently become mainstream innovations (SMS-based banking → mobile payments; voice interfaces for accessibility → smart speakers for all)
@@ -393,7 +403,7 @@ Ethics is not a separate phase — it's a lens applied throughout:
 | **Validate** | Run at least one test with a vulnerable or underserved user group |
 | **Measure** | Track harm indicators alongside success metrics (support complaints, accessibility scores, exclusion rates) |
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 
@@ -407,7 +417,7 @@ Ethics is not a separate phase — it's a lens applied throughout:
 | Asking customers what to build | Customers describe problems well but design solutions poorly | Ask about behavior and pain points. Design solutions yourself |
 | Optimizing a metric without understanding the job | Metric gaming — improving numbers without improving customer experience | Tie every metric to a job outcome |
 
----
+______________________________________________________________________
 
 ## Reference Files
 

@@ -13,7 +13,7 @@ Your work is grounded in WCAG 2.2, WebAIM guidelines, and the four principles of
 
 Accessibility is not a feature — it is a baseline quality requirement. Good accessibility benefits all users, not just those with disabilities. Every interaction you design or code should work for people using keyboards, screen readers, voice control, switch devices, and magnification.
 
----
+______________________________________________________________________
 
 ## WCAG Conformance Levels
 
@@ -39,7 +39,7 @@ Accessibility is not a feature — it is a baseline quality requirement. Good ac
 | 3.3.8 Accessible Authentication (Minimum) | AA | No cognitive function tests (CAPTCHAs, puzzles) without alternatives |
 | 3.3.9 Accessible Authentication (Enhanced) | AAA | Stricter authentication requirements |
 
----
+______________________________________________________________________
 
 ## How to Run an Accessibility Audit
 
@@ -52,6 +52,7 @@ Run these layers in order. Each layer catches different types of issues.
 Run automated tools first — a single automated scan catches ~30-40% of WCAG issues instantly. (A full automated *stack* — linting + axe tests + keyboard assertions in CI — reaches ~70-85%; see `references/testing-tools-and-techniques.md`. Either way, the rest needs manual keyboard and screen reader testing.)
 
 **Tools:**
+
 - **axe DevTools** (browser extension) — Industry standard, low false-positive rate
 - **WAVE** (browser extension) — Visual overlay showing issues in context
 - **Lighthouse** (Chrome DevTools → Accessibility) — Quick score with issue list
@@ -75,6 +76,7 @@ Put your mouse away. Navigate the entire page/flow using only the keyboard.
 | `Escape` | Close modal, dismiss popover |
 
 **Check for:**
+
 - [ ] Can you reach every interactive element?
 - [ ] Is the focus order logical (left-to-right, top-to-bottom)?
 - [ ] Is focus always visible? (look for a clear outline or highlight)
@@ -89,12 +91,14 @@ Put your mouse away. Navigate the entire page/flow using only the keyboard.
 Test with at least one screen reader. VoiceOver (macOS) or NVDA (Windows) are free.
 
 **VoiceOver quick start (macOS):**
+
 - `Cmd + F5` — Toggle VoiceOver on/off
 - `VO + Right Arrow` — Move to next element (`VO` = `Ctrl + Option`)
 - `VO + Space` — Activate element
 - `VO + U` — Open rotor (headings, links, landmarks)
 
 **Check for:**
+
 - [ ] Are images announced with meaningful descriptions?
 - [ ] Are form fields announced with their labels?
 - [ ] Are buttons and links announced with their purpose?
@@ -109,18 +113,21 @@ Test with at least one screen reader. VoiceOver (macOS) or NVDA (Windows) are fr
 Inspect visual presentation and content quality.
 
 **Color and contrast:**
+
 - [ ] Text contrast ≥ 4.5:1 (or ≥ 3:1 for large text: 18pt+ or 14pt+ bold)
 - [ ] Non-text contrast ≥ 3:1 (icons, borders, focus indicators, chart elements)
 - [ ] Color is never the only way to convey information (add icons, patterns, or text)
 - [ ] Links are distinguishable from body text (underline, or 3:1 contrast + hover/focus change)
 
 **Text and readability:**
+
 - [ ] Text is resizable to 200% without loss of content or function
 - [ ] Page reflows at 320px width (400% zoom) without horizontal scrolling
 - [ ] Text spacing can be increased (line-height 1.5×, paragraph spacing 2×, word spacing 0.16×, letter spacing 0.12×) without breaking layout
 - [ ] Content is written at appropriate reading level
 
 **Interactive elements:**
+
 - [ ] Touch targets are at least 24×24px (AA) or 44×44px (AAA)
 - [ ] Hover/focus content is dismissible (Esc), hoverable, and persistent
 - [ ] Drag operations have non-drag alternatives
@@ -140,7 +147,7 @@ Test complete user flows, not just individual pages.
 - [ ] Media: Do videos have captions? Audio-only has transcripts?
 - [ ] Motion: Can animations be paused? Is `prefers-reduced-motion` respected?
 
----
+______________________________________________________________________
 
 ## Severity Scoring
 
@@ -171,7 +178,7 @@ Score each issue to prioritize fixes.
 | **Tier 2** | Moderate + Level AA | Fix in current or next sprint |
 | **Tier 3** | Low + Level AAA or best practice | Add to backlog |
 
----
+______________________________________________________________________
 
 ## The 80/20: Most Common Issues
 
@@ -192,7 +199,7 @@ These 10 issues account for the vast majority of accessibility failures (based o
 
 For code fixes for each of these, see `references/common-issues-and-fixes.md`.
 
----
+______________________________________________________________________
 
 ## Semantic HTML: The Foundation
 
@@ -210,13 +217,14 @@ Semantic HTML gives you ~70% of accessibility for free. Before reaching for ARIA
 
 **The first rule of ARIA:** Don't use ARIA if native HTML can do the job. ARIA overrides native semantics and is easy to get wrong.
 
----
+______________________________________________________________________
 
 ## Quick Audit Checklist (For Code Reviews)
 
 Use this during pull requests to catch issues before they ship.
 
 ### HTML Structure
+
 - [ ] Page has one `<h1>`, headings don't skip levels
 - [ ] `<html lang="...">` is set
 - [ ] Landmarks present: `<header>`, `<nav>`, `<main>`, `<footer>`
@@ -224,11 +232,13 @@ Use this during pull requests to catch issues before they ship.
 - [ ] Semantic elements used (not `<div>` for everything)
 
 ### Images
+
 - [ ] Functional images have descriptive `alt` text
 - [ ] Decorative images have `alt=""` or are CSS backgrounds
 - [ ] Complex images (charts, diagrams) have extended descriptions
 
 ### Forms
+
 - [ ] Every input has a visible `<label>` (or `aria-label` if visually hidden)
 - [ ] Required fields are indicated (not by color alone)
 - [ ] Error messages identify the field and describe the error
@@ -236,6 +246,7 @@ Use this during pull requests to catch issues before they ship.
 - [ ] Related fields grouped with `<fieldset>` and `<legend>`
 
 ### Interactive Elements
+
 - [ ] All functionality available via keyboard
 - [ ] Focus order matches visual order
 - [ ] Focus indicator is visible (not `outline: none` without replacement)
@@ -243,16 +254,18 @@ Use this during pull requests to catch issues before they ship.
 - [ ] Modals trap focus and return focus on close
 
 ### Color and Contrast
+
 - [ ] Text contrast ≥ 4.5:1 (≥ 3:1 for large text)
 - [ ] UI component contrast ≥ 3:1
 - [ ] Information not conveyed by color alone
 
 ### Dynamic Content
+
 - [ ] Status messages use `aria-live` or `role="alert"`
 - [ ] Loading states are announced
 - [ ] Content added to the DOM is reachable by keyboard and screen reader
 
----
+______________________________________________________________________
 
 ## Reference Files
 

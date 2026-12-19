@@ -40,11 +40,17 @@ theme
 ### Syntax Specifications
 
 - The first line must be `infographic <template-name>`, template selected from the list below (see "Available Templates" section).
+
 - Use `data` / `theme` blocks, with two-space indentation within blocks.
+
 - Key-value pairs use "key space value"; arrays use `-` as entry prefix.
+
 - icon uses icon keywords (e.g., `star fill`).
+
 - `data` should contain title/desc + template-specific main data field (not necessarily `items`).
+
 - Main data field selection (use only one, avoid mixing):
+
   - `list-*` → `lists`
   - `sequence-*` → `sequences` (optional `order asc|desc`)
   - `compare-*` → `compares` (supports `children` for grouped comparisons), can contain multiple comparison items
@@ -53,10 +59,14 @@ theme
   - `relation-*` → `nodes` + `relations`; simple relation diagrams can omit `nodes`, using arrow syntax in relations
   - `chart-*` → `values` (numeric statistics, optional `category`)
   - Use `items` as fallback when uncertain
+
 - `compare-binary-*` / `compare-hierarchy-left-right-*` binary templates: must have two root nodes, all comparison items hang under these two root nodes' children
+
 - `hierarchy-*`: use single `root`, nested through `children` (do not repeat `root`)
+
 - `theme` is used to customize themes (palette, font, etc.)
   For example: dark theme + custom color scheme
+
   ```plain
   infographic list-row-horizontal-icon-arrow
   theme dark
@@ -65,9 +75,12 @@ theme
       - #F6BD16
       - #F08BB4
   ```
+
 - Use `theme.base.text.font-family` to specify font, such as handwriting style `851tegakizatsu`
+
 - Use `theme.stylize` to select built-in styles and pass parameters
   Common styles:
+
   - `rough`: hand-drawn effect
   - `pattern`: pattern fill
   - `linear-gradient` / `radial-gradient`: linear/radial gradient
@@ -369,6 +382,7 @@ Reference HTML template:
 2. Use the Write tool to generate HTML file, named as `<title>-infographic.html`
 
 3. Show to user:
+
    - Generate file path and prompt: "Open directly with a browser to view and save as SVG"
    - Output syntax and prompt: "Tell me if you need to adjust template/colors/content"
 

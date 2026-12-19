@@ -1,4 +1,3 @@
-
 # Jedis — Redis Search quick reference
 
 This reference covers the `FT.*` (Redis Search) surface of the Jedis client. It shows how Jedis *expresses* the canonical CLI form — it does not re-explain the query DSL. Read it after a reference that already states *what* to do.
@@ -13,22 +12,21 @@ Examples below trace to specific files in `redis/jedis/src/test/java/io/redis/ex
 
 ## Table of contents
 
-1. [Minimum supported versions](#1-minimum-supported-versions)
-2. [Client class choice](#2-client-class-choice)
-3. [Connection setup](#3-connection-setup)
-4. [Schema imports](#4-schema-imports)
-5. [Create index — HASH](#5-create-index--hash)
-6. [Create index — JSON](#6-create-index--json)
-7. [FT.SEARCH idioms](#7-ftsearch-idioms)
-8. [FT.AGGREGATE idioms](#8-ftaggregate-idioms)
-9. [Cursors](#9-cursors)
+01. [Minimum supported versions](#1-minimum-supported-versions)
+02. [Client class choice](#2-client-class-choice)
+03. [Connection setup](#3-connection-setup)
+04. [Schema imports](#4-schema-imports)
+05. [Create index — HASH](#5-create-index--hash)
+06. [Create index — JSON](#6-create-index--json)
+07. [FT.SEARCH idioms](#7-ftsearch-idioms)
+08. [FT.AGGREGATE idioms](#8-ftaggregate-idioms)
+09. [Cursors](#9-cursors)
 10. [Vector queries](#10-vector-queries)
 11. [FT.HYBRID](#11-fthybrid)
 12. [Debugging](#12-debugging)
 13. [Index management](#13-index-management)
 14. [Common errors & version gotchas](#14-common-errors--version-gotchas)
 15. [Upstream examples index](#15-upstream-examples-index)
-
 
 ## 1. Minimum supported versions
 
@@ -44,7 +42,6 @@ redis-py equivalent: see [`python-redis-py.md#1-minimum-supported-versions`](./p
 
 **DIALECT default:** Jedis does **not** set DIALECT on your behalf. Every query in this reference passes DIALECT 2 explicitly via `FTSearchParams.searchParams().dialect(2)` or `AggregationBuilder.dialect(2)`. GEOSHAPE `WITHIN`/`CONTAINS` predicates require DIALECT 3.
 
-
 ## 2. Client class choice
 
 redis-py has a single client class (`redis.Redis`); no equivalent client-choice section — see [`python-redis-py.md#2-connection-setup`](./python-redis-py.md#2-connection-setup) for how the single class is constructed.
@@ -55,14 +52,13 @@ Jedis has accumulated several entry points. Pick **one** per project and stay co
 |-------|-----------|-----------|-------|
 | `RedisClient` | **Current upstream default.** All examples under `redis/jedis/src/test/java/io/redis/examples` use this. Constructed via `RedisClient.create("redis://localhost:6379")`. | Internal pool; safe to share across threads. | Use this for new code. |
 | `UnifiedJedis` | Single sync client without a pool wrapper — useful for tests, scripts, or single-threaded callers. | Single connection; **not** thread-safe. | Parent class of `RedisClient` and `JedisPooled`; appears in internal test base classes. |
-| `JedisPooled` | Pre-`RedisClient` recommended pooled client. Still widely used in existing apps. | Internal `JedisPool`; thread-safe. | Functionally equivalent to `RedisClient` for FT.* calls. Don't rewrite working `JedisPooled` code just to swap names. |
+| `JedisPooled` | Pre-`RedisClient` recommended pooled client. Still widely used in existing apps. | Internal `JedisPool`; thread-safe. | Functionally equivalent to `RedisClient` for FT.\* calls. Don't rewrite working `JedisPooled` code just to swap names. |
 | `Jedis` (legacy) | A single raw connection, the original 4.x-era API. | One connection; **not** thread-safe. Must be returned to a pool or `close()`'d per use. | Avoid in new code. Many community blog posts still show this pattern. |
-| `JedisCluster` | Redis Cluster. | Cluster-aware pool. | FT.* indexes are not sharded across cluster slots — see Redis Search cluster docs before using. |
+| `JedisCluster` | Redis Cluster. | Cluster-aware pool. | FT.\* indexes are not sharded across cluster slots — see Redis Search cluster docs before using. |
 
 **Migration path:** `Jedis` → `JedisPooled` (same API + connection management) → `RedisClient` (same API, current upstream name). All three accept the same `ftSearch`, `ftCreate`, `ftAggregate` etc. methods, so migration is mostly a constructor swap.
 
-**Divergence to flag:** upstream Jedis examples (`SearchQuickstartExample.java`) use `RedisClient.create("localhost", 6379)` while most public-internet blog posts and older Redis docs still show `UnifiedJedis` or `JedisPooled`. If you're porting code from those sources, the FT.* method names are identical — only the construction line differs.
-
+**Divergence to flag:** upstream Jedis examples (`SearchQuickstartExample.java`) use `RedisClient.create("localhost", 6379)` while most public-internet blog posts and older Redis docs still show `UnifiedJedis` or `JedisPooled`. If you're porting code from those sources, the FT.\* method names are identical — only the construction line differs.
 
 ## 3. Connection setup
 
@@ -88,12 +84,11 @@ try (RedisClient jedis = RedisClient.create("redis://localhost:6379")) {
 
 For TLS / auth, prefer the URI form: `redis://user:password@host:6379` or `rediss://...` for TLS. Configuration of pool size, timeouts, and SSL contexts goes through `DefaultJedisClientConfig.builder()` — out of scope here, see Jedis docs.
 
-
 ## 4. Schema imports
 
 redis-py equivalent: see [`python-redis-py.md#3-schema-imports`](./python-redis-py.md#3-schema-imports).
 
-The canonical Jedis import block for FT.* code, mirroring `SearchQuickstartExample.java` and `HomeJsonExample.java` STEP_START `import`:
+The canonical Jedis import block for FT.\* code, mirroring `SearchQuickstartExample.java` and `HomeJsonExample.java` STEP_START `import`:
 
 ```java
 import redis.clients.jedis.RedisClient;
@@ -126,7 +121,6 @@ Notes:
 - The schema field classes live under `redis.clients.jedis.search.schemafields.*` — not `redis.clients.jedis.search.*`. Star-importing only `redis.clients.jedis.search.*` will miss them and produce confusing "cannot find symbol `TextField`" errors.
 - **Use `SchemaField[]` (the modern API) — not the deprecated `Schema` class.** `Schema sc = new Schema().addTextField(...)` still appears in older test bases and pre-5.0 docs; treat it as legacy. See §14 for the migration.
 - **Use `Path2` — not `Path`.** Both exist; `Path2` is the current one for `FT.*` JSON paths and `jsonSet` calls. All upstream examples use `Path2`.
-
 
 ## 5. Create index — HASH
 
@@ -173,7 +167,6 @@ HASH-specific notes:
 - Document keys must literally start with the declared prefix (`bicycle:1`, `bicycle:2`, …). An empty / missing prefix indexes every hash in the database.
 - Write documents with `jedis.hset("bicycle:1", Map.of(...))` — indexing happens synchronously on the write.
 
-
 ## 6. Create index — JSON
 
 redis-py equivalent: see [`python-redis-py.md#5-create-index--json`](./python-redis-py.md#5-create-index--json).
@@ -217,7 +210,6 @@ JSON-specific notes:
 - Without `.as(...)`, Redis auto-generates an alias from the path — usable but brittle (renaming the JSON key silently breaks the index).
 - Array projections: `TextField.of("$.tags[*]").as("tags")`. Nested objects: `TextField.of("$.address.city").as("city")`.
 - Add documents with `jedis.jsonSet("bicycle:1", Path2.ROOT_PATH, bicycleJson)` or `jsonSetWithEscape(...)` for a POJO that needs JSON-string-value escaping (used in `SearchQuickstartExample.java` STEP_START `add_documents`).
-
 
 ## 7. FT.SEARCH idioms
 
@@ -371,7 +363,6 @@ for (Document doc : res.getDocuments()) {
 
 For HASH indexes, field values come back as `String`. For JSON indexes without `.returnFields(...)`, Jedis returns the whole JSON document under the `$` property (see `SearchQuickstartExample.java` STEP_START `query_single_term` output comments).
 
-
 ## 8. FT.AGGREGATE idioms
 
 redis-py equivalent: see [`python-redis-py.md#7-ftaggregate-idioms`](./python-redis-py.md#7-ftaggregate-idioms).
@@ -454,7 +445,6 @@ r.get("bicycles");              // raw value for TOLIST (ArrayList<String>)
 
 **Argument order gotcha:** `.apply(expression, alias)` puts the expression *first*. redis-py uses the opposite order via keyword: `apply(discounted="@price * 0.9")` — keyword *is* the alias. When porting from Python, swap.
 
-
 ## 9. Cursors
 
 redis-py equivalent: see [`python-redis-py.md#8-cursors`](./python-redis-py.md#8-cursors).
@@ -520,14 +510,13 @@ while (!it.isIterationCompleted()) {
 
 Use the helper for straightforward "drain to the end" cases; fall back to manual `ftCursorRead` / `ftCursorDel` when you need per-batch flow control or explicit cleanup on cancellation.
 
-
 ## 10. Vector queries
 
 redis-py equivalent: see [`python-redis-py.md#9-vector-queries`](./python-redis-py.md#9-vector-queries).
 
 For query-attribute syntax (`=>[KNN ...]`, `[VECTOR_RANGE ...]`) and pre-filter shape, read [`vector-query.md`](../vector-query.md).
 
-**Note on upstream sourcing.** `VectorSetExample.java` in `redis/jedis/src/test/java/io/redis/examples` demonstrates the Redis **Vector Set** data type (`VADD`, `VSIM`) — a separate feature, **not** FT.* vector indexing. The canonical FT.* vector tests live in `redis/jedis/src/test/java/redis/clients/jedis/commands/unified/search/SearchWithParamsCommandsTestBase.java` (methods `testHNSWVectorSimilarity`, `testFlatVectorSimilarity`, `vectorSearchProfile`). Examples below mirror those.
+**Note on upstream sourcing.** `VectorSetExample.java` in `redis/jedis/src/test/java/io/redis/examples` demonstrates the Redis **Vector Set** data type (`VADD`, `VSIM`) — a separate feature, **not** FT.\* vector indexing. The canonical FT.\* vector tests live in `redis/jedis/src/test/java/redis/clients/jedis/commands/unified/search/SearchWithParamsCommandsTestBase.java` (methods `testHNSWVectorSimilarity`, `testFlatVectorSimilarity`, `vectorSearchProfile`). Examples below mirror those.
 
 ### Index a vector field
 
@@ -661,7 +650,6 @@ jedis.ftSearch("idx:bicycle",
 
 Index-time `EF_CONSTRUCTION` lives in the `VectorField` attributes map and is independent of `EF_RUNTIME`.
 
-
 ## 11. FT.HYBRID
 
 redis-py equivalent: see [`python-redis-py.md#10-fthybrid`](./python-redis-py.md#10-fthybrid).
@@ -781,7 +769,6 @@ The raw shape mirrors the verified syntax in spec 0001 §5.0a. Use it only when 
 
 Upstream sources: `src/main/java/redis/clients/jedis/search/hybrid/FTHybridParams.java`, `src/main/java/redis/clients/jedis/search/Combiners.java`, `src/test/java/redis/clients/jedis/commands/unified/search/FTHybridCommandsTestBase.java`.
 
-
 ## 12. Debugging
 
 redis-py equivalent: see [`python-redis-py.md#11-debugging`](./python-redis-py.md#11-debugging).
@@ -853,7 +840,6 @@ Key fields to monitor:
 | `indexing` | `1` while a background scan is running. |
 | `percent_indexed` | Progress of the background scan. |
 
-
 ## 13. Index management
 
 redis-py equivalent: see [`python-redis-py.md#12-index-management`](./python-redis-py.md#12-index-management).
@@ -898,7 +884,6 @@ jedis.ftDropIndexDD("idx:bicycle");
 Set<String> all = jedis.ftList();
 ```
 
-
 ## 14. Common errors & version gotchas
 
 redis-py equivalent: see [`python-redis-py.md#13-common-errors--version-gotchas`](./python-redis-py.md#13-common-errors--version-gotchas).
@@ -915,7 +900,7 @@ redis-py equivalent: see [`python-redis-py.md#13-common-errors--version-gotchas`
 | `JedisDataException: Index already exists` | `ftCreate` is not "create or replace." | Wrap idempotent setup in try/catch on `JedisDataException`, or `ftDropIndex` first when bootstrapping. |
 | JSON paths not matching docs | Document set with `jedis.jsonSet(...)` but index defined `ON HASH` (or vice versa). | Match `IndexDataType` to write path. `ftInfo`'s `hash_indexing_failures > 0` is the signal. |
 | `Cannot resolve method 'addTextField'` after upgrade to Jedis 5.x | Code uses deprecated `Schema` class. | Migrate to `SchemaField[]` (see migration below). |
-| `Cannot resolve symbol 'Path'` after upgrade | Code uses `redis.clients.jedis.json.Path`. | Switch to `redis.clients.jedis.json.Path2` — current path API for FT.* and JSON commands. |
+| `Cannot resolve symbol 'Path'` after upgrade | Code uses `redis.clients.jedis.json.Path`. | Switch to `redis.clients.jedis.json.Path2` — current path API for FT.\* and JSON commands. |
 | Empty `getDocuments()` but non-zero `getTotalResults()` | `.noContent()` was set. | Remove `.noContent()` or call `.returnFields(...)`. |
 
 ### `Schema` → `SchemaField[]` migration
@@ -944,6 +929,7 @@ jedis.ftCreate(INDEX, FTCreateParams.createParams(), schema);
 ```
 
 Translation rules:
+
 - `addTextField(name, weight)` → `TextField.of(name).weight(weight)`
 - `addSortableTextField(...)` → `.sortable()` chained
 - `addNumericField(name)` → `NumericField.of(name)`
@@ -956,14 +942,13 @@ Translation rules:
 | Class | Status | Use it |
 |-------|--------|--------|
 | `redis.clients.jedis.json.Path` | Legacy | No |
-| `redis.clients.jedis.json.Path2` | Current | **Yes** — for `jsonSet`, `jsonGet`, `jsonDel`, and any `$.*` paths the FT.* schema references. All upstream examples use `Path2`. |
-
+| `redis.clients.jedis.json.Path2` | Current | **Yes** — for `jsonSet`, `jsonGet`, `jsonDel`, and any `$.*` paths the FT.\* schema references. All upstream examples use `Path2`. |
 
 ## 15. Upstream examples index
 
 redis-py equivalent: see [`python-redis-py.md#14-upstream-examples-index`](./python-redis-py.md#14-upstream-examples-index).
 
-Curated index of `STEP_START` labels in `redis/jedis/src/test/java/io/redis/examples/` and the broader Jedis FT.* test suite, so you can fetch the runnable Java source by step name. Step labels match the redis-py reference where the two clients cover the same operation — pair them up to verify cross-language behaviour.
+Curated index of `STEP_START` labels in `redis/jedis/src/test/java/io/redis/examples/` and the broader Jedis FT.\* test suite, so you can fetch the runnable Java source by step name. Step labels match the redis-py reference where the two clients cover the same operation — pair them up to verify cross-language behaviour.
 
 | Step label | Operation | Upstream file |
 |------------|-----------|---------------|
@@ -1015,4 +1000,4 @@ Curated index of `STEP_START` labels in `redis/jedis/src/test/java/io/redis/exam
 | `ftExplain` | `ftExplain(index, new Query(...).dialect(2))` | `SearchWithParamsCommandsTestBase.java` |
 | `info` | `ftInfo(index)` returns `Map<String, Object>` | `SearchWithParamsCommandsTestBase.java` |
 
-Examples files live under `https://github.com/redis/jedis/tree/master/src/test/java/io/redis/examples/`. The FT.* test bases (`SearchWithParamsCommandsTestBase`, `AggregationCommandsTestBase`, `FTHybridCommandsTestBase`) live under `https://github.com/redis/jedis/tree/master/src/test/java/redis/clients/jedis/commands/unified/search/`.
+Examples files live under `https://github.com/redis/jedis/tree/master/src/test/java/io/redis/examples/`. The FT.\* test bases (`SearchWithParamsCommandsTestBase`, `AggregationCommandsTestBase`, `FTHybridCommandsTestBase`) live under `https://github.com/redis/jedis/tree/master/src/test/java/redis/clients/jedis/commands/unified/search/`.

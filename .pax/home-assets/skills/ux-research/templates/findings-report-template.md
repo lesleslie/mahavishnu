@@ -51,6 +51,7 @@
 [Description of the pattern — what happened, when, and how participants reacted]
 
 **Supporting evidence:**
+
 - P1: "[Direct quote]"
 - P3: "[Direct quote]"
 - [Behavior observed in X of Y sessions]
@@ -63,7 +64,7 @@
 
 **Effort estimate:** Small / Medium / Large
 
----
+______________________________________________________________________
 
 ### Finding 2: [Insight statement]
 
@@ -74,6 +75,7 @@
 [Description]
 
 **Supporting evidence:**
+
 - [Quote or observation]
 - [Quote or observation]
 
@@ -85,21 +87,21 @@
 
 **Effort estimate:** Small / Medium / Large
 
----
+______________________________________________________________________
 
 ### Finding 3: [Insight statement]
 
 [Same structure as above]
 
----
+______________________________________________________________________
 
 ## Task Results (for usability testing)
 
 | Task | Description | Completion Rate | Avg Time | Avg Ease (1-5) | Key Issues |
 |---|---|---|---|---|---|
-| 1 | [Task] | _/_ (_%_) | _:__ | _/5 | [Issue] |
-| 2 | [Task] | _/_ (_%_) | _:__ | _/5 | [Issue] |
-| 3 | [Task] | _/_ (_%_) | _:__ | _/5 | [Issue] |
+| 1 | [Task] | _/_ (_%_) | _:_\_ | _/5 | [Issue] |
+| 2 | [Task] | _/_ (_%_) | _:_\_ | _/5 | [Issue] |
+| 3 | [Task] | _/_ (_%_) | _:_\_ | \_/5 | [Issue] |
 
 ## Prioritized Recommendations
 
@@ -111,6 +113,7 @@
 | 4 | [Finding] | [Action] | Low | Large | 3 |
 
 **Tier definitions:**
+
 - **Tier 1:** Must address before release / in current cycle
 - **Tier 2:** Plan for next cycle
 - **Tier 3:** Add to backlog
@@ -131,14 +134,17 @@
 ## Appendix
 
 ### Raw Data Location
+
 [Link to shared drive folder with recordings, notes, and transcripts]
 
 ### Study Materials
+
 - Research plan: [Link]
 - Interview guide / test script: [Link]
 - Screener: [Link]
 
 ### Highlight Clips
+
 > 2-minute video clips are the most persuasive artifact you can share.
 
 - [Clip 1: Description — timestamp or link]

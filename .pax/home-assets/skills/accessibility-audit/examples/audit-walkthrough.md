@@ -2,7 +2,7 @@
 
 This example walks through auditing a fictional e-commerce checkout page for "GreenLeaf," an organic grocery delivery service. We'll run the 5-layer audit process and produce prioritized findings.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -11,7 +11,7 @@ This example walks through auditing a fictional e-commerce checkout page for "Gr
 **Tools:** axe DevTools, VoiceOver (macOS), Chrome DevTools
 **Date:** March 2026
 
----
+______________________________________________________________________
 
 ## Layer 1: Automated Scan (axe DevTools)
 
@@ -28,7 +28,7 @@ Running axe DevTools on the checkout page returns:
 
 **Lighthouse accessibility score:** 62/100
 
----
+______________________________________________________________________
 
 ## Layer 2: Keyboard Navigation
 
@@ -49,7 +49,7 @@ Running axe DevTools on the checkout page returns:
 | Press Escape in modal | Nothing happens | **Issue: Modal doesn't close on Escape** |
 | Close modal via X button | Focus does not return to trigger | **Issue: Focus not restored on close** |
 
----
+______________________________________________________________________
 
 ## Layer 3: Screen Reader Testing (VoiceOver)
 
@@ -67,7 +67,7 @@ Running axe DevTools on the checkout page returns:
 | Error on empty required field | Red border appears, no announcement | **Issue: Errors not announced** |
 | Promo code success message | "Promo applied" toast appears visually, not announced | **Issue: Status message not announced** |
 
----
+______________________________________________________________________
 
 ## Layer 4: Visual Review
 
@@ -84,7 +84,7 @@ Running axe DevTools on the checkout page returns:
 | 320px reflow | Cart table requires horizontal scroll | OK (tables exempt) |
 | Text spacing test | Promo code button text gets clipped | **Issue: Text clipped with increased spacing** |
 
----
+______________________________________________________________________
 
 ## Layer 5: Flow Testing
 
@@ -96,7 +96,7 @@ Running axe DevTools on the checkout page returns:
 | Help location | Help link in footer, consistent with other pages | OK |
 | Redundant entry | Billing address defaults to shipping (can uncheck) | OK |
 
----
+______________________________________________________________________
 
 ## Compiled Findings
 
@@ -107,6 +107,7 @@ Running axe DevTools on the checkout page returns:
 **Affects:** Screen reader users — cannot determine which field is for card number, expiry, or CVV
 
 **Current:**
+
 ```html
 <input type="text" class="card-number" placeholder="Card number">
 <input type="text" class="expiry" placeholder="MM/YY">
@@ -114,6 +115,7 @@ Running axe DevTools on the checkout page returns:
 ```
 
 **Fix:**
+
 ```html
 <label for="card-number">Card number</label>
 <input type="text" id="card-number" autocomplete="cc-number" inputmode="numeric">
@@ -127,7 +129,7 @@ Running axe DevTools on the checkout page returns:
 
 **Effort:** Small
 
----
+______________________________________________________________________
 
 ### Finding 2: Edit Address Modal Not Accessible
 
@@ -136,6 +138,7 @@ Running axe DevTools on the checkout page returns:
 **Affects:** Keyboard users — cannot use the modal properly; may get trapped or lose their place
 
 **Issues:**
+
 - Focus doesn't move to modal on open
 - Focus isn't trapped within modal
 - Escape doesn't close modal
@@ -143,6 +146,7 @@ Running axe DevTools on the checkout page returns:
 - Modal not announced as dialog
 
 **Fix:**
+
 ```html
 <dialog id="edit-address" aria-labelledby="modal-title">
   <h2 id="modal-title">Edit shipping address</h2>
@@ -156,7 +160,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Medium
 
----
+______________________________________________________________________
 
 ### Finding 3: Low Contrast Text Throughout
 
@@ -172,7 +176,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Small
 
----
+______________________________________________________________________
 
 ### Finding 4: No Semantic Structure
 
@@ -181,12 +185,14 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 **Affects:** Screen reader users — cannot navigate by headings or landmarks
 
 **Issues:**
+
 - No `<h1>` on the page
 - Section titles ("Your Cart," "Shipping," "Payment") are `<div>`s, not headings
 - No `<main>` landmark
 - No `<footer>` landmark
 
 **Fix:**
+
 ```html
 <main>
   <h1>Checkout</h1>
@@ -207,7 +213,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Small
 
----
+______________________________________________________________________
 
 ### Finding 5: Form Errors Not Accessible
 
@@ -218,6 +224,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 **Current behavior:** Red border on invalid fields, no text message, no announcement.
 
 **Fix:**
+
 ```html
 <!-- Error summary at top of form -->
 <div role="alert" aria-labelledby="error-heading">
@@ -236,7 +243,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Medium
 
----
+______________________________________________________________________
 
 ### Finding 6: Missing Product Image Alt Text
 
@@ -248,7 +255,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Small
 
----
+______________________________________________________________________
 
 ### Finding 7: Ambiguous "Remove" Buttons
 
@@ -260,7 +267,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Effort:** Small
 
----
+______________________________________________________________________
 
 ## Prioritized Remediation Plan
 
@@ -283,7 +290,7 @@ Using the native `<dialog>` element with `showModal()` handles focus trapping, E
 
 **Estimated remediation time:** Tier 1 fixes: ~2 days. Tier 2: ~1 day. Tier 3: ~0.5 day.
 
----
+______________________________________________________________________
 
 ## What This Audit Demonstrated
 

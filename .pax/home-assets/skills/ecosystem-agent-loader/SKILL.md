@@ -5,7 +5,7 @@ description: Use ONLY when the user explicitly types `/ecosystem-agent-loader` o
 
 # Ecosystem Agent Loader
 
-Phase 6 of the [Bodai Skill/Agent Distribution Plan](/Users/les/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md).
+Phase 6 of the Bodai Skill/Agent Distribution Plan (`/Users/les/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md`).
 
 This Skill is the **client-side install seam** that fetches the
 agent catalog from running Bodai MCP servers and materializes
@@ -36,68 +36,66 @@ frontmatter rendering) lives in `scripts/installer.py`.
 
 ## 10-step install flow (B-2 + B-3 + B-6)
 
-1. **Take user search query** — the user's first message after
-   `/ecosystem-agent-loader` becomes the query. Examples: "install
-   an agent that wires durable storage", "find a specialist for
-   Crackerjack quality gates", "I need a dispatcher for
-   session-buddy sessions".
-2. **Call `list_ecosystem_skills`** (federated, preferred) via
-   `mcp__akosha__akosha_list_ecosystem_skills`. The Phase 4 federation
-   response carries `data: list[SkillMetadata]`; in Phase 3 v1
-   the schema is shared between Skills and Agents, so the agent
-   catalog rides the same response. Fallback to per-server
-   `mcp__<server>__<server>_list_agents` if Akosha is unreachable.
-3. **Hybrid-search** — `scripts/installer.py::rank_agents(query,
-   agents)` performs v1 lexical scoring (token overlap + substring
-   match). Semantic / vector scoring is deferred; documented as
-   "v1 lexical-only" in the installer's module docstring.
-4. **Present top 3** — the Skill body shows the user's query,
-   per-agent description, server, model, and version. Use Claude
-   Code's `AskUserQuestion` (or equivalent selection UI) so the
-   user picks one. Do not auto-select.
-5. **Fetch the chosen Agent** — call
-   `mcp__<server>__<server>_get_agent(name)` on the server that published
-   the chosen entry. Response carries
-   `{metadata: AgentMetadata, body: str}` where `body ==
-   system_prompt`. This is the **critical fix from Phase 3 §11
-   B-6** — without `body`, the installer ships non-functional
-   agents that have no system prompt.
-6. **Verify signature** (B-1) — `scripts/installer.py::verify_signature`
-   reads the server's pubkey manifest from `/health`
-   (`checks.skills_signer.pubkeys[]`) — Agents and Skills share the
-   same per-server signing keypair (Phase 1.5), so the pubkey
-   manifest already exists. Re-canonicalizes the metadata via
-   `canonical_payload_for_signing(...)` (strips `signature` and
-   `server_pubkey_id` first), and verifies the ed25519 signature.
-   On failure, abort with a clear error message — never install
-   an unverified Agent.
-7. **Render Agent + tool-allowlist disclosure** — assemble the
-   frontmatter block: `name`, `description`, `model` from the
-   `AgentMetadata` (the body becomes the markdown content under
-   the frontmatter). Show the user:
-   - Name, version, server, model
-   - The first ~200 chars of the system_prompt body
-   - The full `tools` list (already declared in the frontmatter)
-     with this prompt: "This Agent will gain access to:
-     `<list-of-tools>`. Confirm install?"
-8. **Two-phase confirmation** (B-2) — only after explicit `yes` does
-   the installer write to
-   `~/.agents/agents/.pending/<server>-<name>-<ts>.md`. The pending
-   directory makes a crashed install trivially recoverable. Before
-   the atomic rename, validate frontmatter + body:
-   - Required frontmatter keys: `name`, `description`, `model`
-   - No unknown keys
-   - No LLM-injection patterns: `\n\n(system|System|SYSTEM|<system>):`
-     or `\n\n###\s*Instruction:` (regex)
-   - `name`, `server` match the path-traversal allowlist
-     `^[a-z0-9][a-z0-9._-]{0,63}$`
-   Then atomic `os.replace()` from
-   `.pending/<server>-<name>-<ts>.md` to the live path
-   `~/.agents/agents/<server>-<name>.md`.
-9. **Hash-pin verification** (B-1) — re-hash the written file with
-   `hashlib.sha256` and compare to `metadata.content_hash`. Mismatch
-   aborts the install (cleans up `.pending/`, leaves the live path
-   untouched).
+01. **Take user search query** — the user's first message after
+    `/ecosystem-agent-loader` becomes the query. Examples: "install
+    an agent that wires durable storage", "find a specialist for
+    Crackerjack quality gates", "I need a dispatcher for
+    session-buddy sessions".
+02. **Call `list_ecosystem_skills`** (federated, preferred) via
+    `mcp__akosha__akosha_list_ecosystem_skills`. The Phase 4 federation
+    response carries `data: list[SkillMetadata]`; in Phase 3 v1
+    the schema is shared between Skills and Agents, so the agent
+    catalog rides the same response. Fallback to per-server
+    `mcp__<server>__<server>_list_agents` if Akosha is unreachable.
+03. **Hybrid-search** — `scripts/installer.py::rank_agents(query, agents)` performs v1 lexical scoring (token overlap + substring
+    match). Semantic / vector scoring is deferred; documented as
+    "v1 lexical-only" in the installer's module docstring.
+04. **Present top 3** — the Skill body shows the user's query,
+    per-agent description, server, model, and version. Use Claude
+    Code's `AskUserQuestion` (or equivalent selection UI) so the
+    user picks one. Do not auto-select.
+05. **Fetch the chosen Agent** — call
+    `mcp__<server>__<server>_get_agent(name)` on the server that published
+    the chosen entry. Response carries
+    `{metadata: AgentMetadata, body: str}` where `body == system_prompt`. This is the **critical fix from Phase 3 §11
+    B-6** — without `body`, the installer ships non-functional
+    agents that have no system prompt.
+06. **Verify signature** (B-1) — `scripts/installer.py::verify_signature`
+    reads the server's pubkey manifest from `/health`
+    (`checks.skills_signer.pubkeys[]`) — Agents and Skills share the
+    same per-server signing keypair (Phase 1.5), so the pubkey
+    manifest already exists. Re-canonicalizes the metadata via
+    `canonical_payload_for_signing(...)` (strips `signature` and
+    `server_pubkey_id` first), and verifies the ed25519 signature.
+    On failure, abort with a clear error message — never install
+    an unverified Agent.
+07. **Render Agent + tool-allowlist disclosure** — assemble the
+    frontmatter block: `name`, `description`, `model` from the
+    `AgentMetadata` (the body becomes the markdown content under
+    the frontmatter). Show the user:
+    - Name, version, server, model
+    - The first ~200 chars of the system_prompt body
+    - The full `tools` list (already declared in the frontmatter)
+      with this prompt: "This Agent will gain access to:
+      `<list-of-tools>`. Confirm install?"
+08. **Two-phase confirmation** (B-2) — only after explicit `yes` does
+    the installer write to
+    `~/.agents/agents/.pending/<server>-<name>-<ts>.md`. The pending
+    directory makes a crashed install trivially recoverable. Before
+    the atomic rename, validate frontmatter + body:
+    - Required frontmatter keys: `name`, `description`, `model`
+    - No unknown keys
+    - No LLM-injection patterns: `\n\n(system|System|SYSTEM|<system>):`
+      or `\n\n###\s*Instruction:` (regex)
+    - `name`, `server` match the path-traversal allowlist
+      `^[a-z0-9][a-z0-9._-]{0,63}$`
+      Then atomic `os.replace()` from
+      `.pending/<server>-<name>-<ts>.md` to the live path
+      `~/.agents/agents/<server>-<name>.md`.
+09. **Hash-pin verification** (B-1) — re-hash the written file with
+    `hashlib.sha256` and compare to `metadata.content_hash`. Mismatch
+    aborts the install (cleans up `.pending/`, leaves the live path
+    untouched).
 10. **Audit log entry** (B-3) — append a JSON line to
     `~/.agents/audit/agent_installs.jsonl` with `prev_hash` chain
     link. Each line's `prev_hash` is `sha256(prior_line_json)`. The
@@ -129,9 +127,7 @@ new `content_hash` to the manifest's recorded `content_hash`:
 ## Manifest + audit log files (M-2 + B-3)
 
 - `~/.agents/agents/.install-manifest.json` — keyed by
-  `<server>-<name>`, contains `{server, name, version, content_hash,
-  signature_ok, installed_at, install_path, install_mode, prev_hash,
-  model}`. Atomically updated on every install/uninstall.
+  `<server>-<name>`, contains `{server, name, version, content_hash, signature_ok, installed_at, install_path, install_mode, prev_hash, model}`. Atomically updated on every install/uninstall.
 - `~/.agents/agents/.install-log.jsonl` — one JSON line per
   install/uninstall/upgrade event. Not hash-chained (read-mostly).
 - `~/.agents/audit/agent_installs.jsonl` — append-only, hash-chained

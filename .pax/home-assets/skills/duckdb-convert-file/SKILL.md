@@ -1,6 +1,6 @@
 ---
 name: duckdb-convert-file
-description: >
+description: >-
   Convert any data file to another format: CSV, Parquet, JSON, Excel, GeoJSON, and more.
   Use when the user says "convert to parquet", "save as xlsx", "export as JSON", "make this a CSV",
   "turn into parquet", or any variation of format-to-format conversion for data files.
@@ -58,11 +58,13 @@ For remote inputs (`s3://`, `https://`, etc.), prepend the same protocol setup a
 ## Step 3 — Report
 
 On success, report:
+
 - Input file and detected format
 - Output file, format, and size (`ls -lh`)
 - Row count if quick to compute
 
 On failure:
+
 - **`duckdb: command not found`** → delegate to `/duckdb-install`
 - **Missing extension** → install it and retry
 - **Input parse error** → suggest the user check the input format or try `duckdb-read-file` first to inspect it

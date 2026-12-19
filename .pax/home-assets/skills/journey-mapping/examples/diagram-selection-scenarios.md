@@ -2,7 +2,7 @@
 
 Real-world scenarios showing which alignment diagram to use and why. For each situation, we explain the decision rationale and the expected output.
 
----
+______________________________________________________________________
 
 ## Scenario 1: "We need to improve our onboarding experience"
 
@@ -15,6 +15,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a service blueprint?** A blueprint would show how the organization delivers onboarding, which is useful — but first you need to understand the customer experience. Map the journey first, then blueprint the operations behind it if needed.
 
 **Process:**
+
 1. Interview 5-6 recent signups (within 30 days)
 2. Review analytics: step-by-step conversion funnel
 3. Map the journey from "first hear about us" to "first meaningful use"
@@ -24,7 +25,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 2-3 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 2: "Our support team and product team aren't aligned"
 
@@ -37,6 +38,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a journey map?** A journey map would only show the customer's side. You need to see what's happening behind the scenes — who does what, when, and how teams (don't) communicate.
 
 **Process:**
+
 1. Start with a journey map of the most common customer scenario
 2. Interview frontline support staff: "Walk me through what happens when a customer reports X"
 3. Interview product team: "What do you know about how support handles Y?"
@@ -46,7 +48,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 2-4 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 3: "We're exploring a new market and don't know the landscape"
 
@@ -59,6 +61,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a CJM?** A CJM is product-specific. An experience map is product-agnostic. You need the latter when you're still exploring the problem space.
 
 **Process:**
+
 1. Interview 8-10 freelancers about how they manage money (not about any specific tool)
 2. Include the full lifecycle: earning → invoicing → tracking → taxes → planning
 3. Document all tools, workarounds, and pain points — including non-digital ones
@@ -68,7 +71,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 3-4 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 4: "We need a quick way to share what we know about our users"
 
@@ -81,6 +84,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a CJM?** A CJM requires mapping temporal phases and is more effort. If you just need to align the team on "who is this person and what do they need," an empathy map is sufficient.
 
 **Process:**
+
 1. Gather the team (30-60 minutes)
 2. For each quadrant, populate with data from recent interviews
 3. Synthesize goals and needs in the center
@@ -90,7 +94,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 1-2 hours
 
----
+______________________________________________________________________
 
 ## Scenario 5: "We have a complex product with many stakeholders"
 
@@ -103,6 +107,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a journey map or blueprint?** Those are linear (timeline-based). Your problem is structural — understanding the relationships and dependencies between multiple actors.
 
 **Process:**
+
 1. List all entities: user types, systems, content, third-party services
 2. Map relationships: who interacts with whom, and what do they exchange?
 3. Identify value flows: money, data, content, trust
@@ -113,7 +118,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 1-2 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 6: "We need to understand how our users think about [domain]"
 
@@ -126,6 +131,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why not a card sort?** Card sorts are great for testing specific labels, but they start with your categories. A mental model diagram discovers the user's categories.
 
 **Process:**
+
 1. Conduct 15-20 interviews focused on how users think about and organize financial planning
 2. Extract tasks, beliefs, and feelings — one per note
 3. Build towers (cluster related items) and mental spaces (cluster related towers)
@@ -136,7 +142,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 4-6 weeks (mental models require more research)
 
----
+______________________________________________________________________
 
 ## Scenario 7: "We're redesigning a service that spans digital and physical touchpoints"
 
@@ -147,6 +153,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Why both?** The digital and physical touchpoints need to be coordinated. A CJM captures the patient's emotional experience; a blueprint shows how the clinic's operations deliver (or fail to deliver) that experience across channels.
 
 **Process:**
+
 1. Map the patient journey first: booking → arrival → check-in → waiting → consultation → checkout → follow-up
 2. Then blueprint the operations: what happens behind the counter at each step?
 3. Pay special attention to channel transitions (digital → physical → digital)
@@ -157,7 +164,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 3-5 weeks
 
----
+______________________________________________________________________
 
 ## Scenario 8: "We need to map the journey but we don't have time for research"
 
@@ -166,6 +173,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 **Recommended approach:** Assumption-Based Journey Map (clearly labeled as such)
 
 **What to do:**
+
 1. Gather the product trio + customer-facing staff (support, sales)
 2. Map the journey from collective knowledge in a 2-hour workshop
 3. **Label every element as "assumed" or "verified"** — this is critical
@@ -173,6 +181,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 5. Plan targeted research to validate the highest-risk assumptions
 
 **What NOT to do:**
+
 - Don't present an assumption-based map as a research-based map
 - Don't make major design decisions based on unvalidated assumptions
 - Don't skip research permanently — the assumption map should generate a research plan
@@ -181,7 +190,7 @@ Real-world scenarios showing which alignment diagram to use and why. For each si
 
 **Timeline:** 1 week (map) + 2 weeks (validation research)
 
----
+______________________________________________________________________
 
 ## Quick Decision Matrix
 

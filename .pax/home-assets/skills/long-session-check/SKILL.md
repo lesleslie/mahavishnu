@@ -44,24 +44,24 @@ This skill has two modes. Pick the one that matches the request.
 Read the agent's code and configuration and answer each item with evidence
 (file and line, config key, or observed behaviour):
 
-1. Are old tool results cleared before resorting to a full summary?
-2. Are tool calls and their results kept in pairs when results are cleared?
-   Many model APIs reject orphaned calls.
-3. Do key decisions and constraints get written to files, not only kept in
-   the conversation?
-4. Does manual compaction accept instructions about what to keep and what
-   comes next?
-5. Does automatic compaction trigger early enough to leave room for output
-   and for the summary itself? Can the session continue if compaction fails
-   (quota, smaller model)?
-6. Can the compaction request reuse the prompt cache? Does compaction run so
-   often that it keeps invalidating the cache?
-7. Does compaction change only what the model sees, leaving the user's visible
-   history intact? Is it kept out of user-facing budgets such as step limits?
-8. Is the model told that context is managed automatically, so it does not
-   stop half way to "continue next turn"?
-9. Is project memory (`AGENTS.md` or similar) short and limited to stable
-   rules?
+01. Are old tool results cleared before resorting to a full summary?
+02. Are tool calls and their results kept in pairs when results are cleared?
+    Many model APIs reject orphaned calls.
+03. Do key decisions and constraints get written to files, not only kept in
+    the conversation?
+04. Does manual compaction accept instructions about what to keep and what
+    comes next?
+05. Does automatic compaction trigger early enough to leave room for output
+    and for the summary itself? Can the session continue if compaction fails
+    (quota, smaller model)?
+06. Can the compaction request reuse the prompt cache? Does compaction run so
+    often that it keeps invalidating the cache?
+07. Does compaction change only what the model sees, leaving the user's visible
+    history intact? Is it kept out of user-facing budgets such as step limits?
+08. Is the model told that context is managed automatically, so it does not
+    stop half way to "continue next turn"?
+09. Is project memory (`AGENTS.md` or similar) short and limited to stable
+    rules?
 10. Is memory scoped (session, project, user)? Are temporary progress and
     todos kept out of long-term memory?
 11. When memory exceeds its injection budget, is truncation visible, and are

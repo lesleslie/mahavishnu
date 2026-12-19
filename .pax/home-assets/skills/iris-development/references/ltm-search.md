@@ -1,4 +1,3 @@
-
 ## Search Long-Term Memory Semantically with Filters
 
 `search_long_term_memory(...)` (Python) / `searchLongTermMemory(...)` (TypeScript) runs a vector search over LTM records and applies structured filters in the same call. Combining both is the supported path — do not pull a wide vector result and filter on the client.

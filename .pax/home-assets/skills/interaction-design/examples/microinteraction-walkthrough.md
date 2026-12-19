@@ -2,7 +2,7 @@
 
 Designing a "Favorite" toggle interaction end-to-end using the four-part framework.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -10,7 +10,7 @@ Designing a "Favorite" toggle interaction end-to-end using the four-part framewo
 **Feature:** Users can favorite recipes to save them to a personal collection
 **Interaction:** Tapping a heart icon on a recipe card toggles the favorite state
 
----
+______________________________________________________________________
 
 ## Step 1: Define the Goal
 
@@ -18,17 +18,20 @@ Designing a "Favorite" toggle interaction end-to-end using the four-part framewo
 
 This is a binary state toggle — on or off — which makes it a single microinteraction, not a feature.
 
----
+______________________________________________________________________
 
 ## Step 2: Design the Trigger
 
 ### Type
+
 Manual trigger — user taps/clicks a heart icon.
 
 ### Placement
+
 On the recipe card (top-right corner) AND on the recipe detail page (next to the title). Same trigger, same behavior, two locations.
 
 ### Data Brought Forward
+
 - **Not favorited:** Empty heart outline
 - **Favorited:** Filled heart in accent color
 - **Favorited count:** "24 saves" text below heart on detail page (social proof)
@@ -46,27 +49,31 @@ The user can see the favorite state without tapping — the filled vs. outline h
 | **Disabled** | 40% opacity (e.g., user not logged in) | 40% opacity + "Log in to save" tooltip |
 | **Loading** | Pulse animation on heart | Pulse animation |
 
----
+______________________________________________________________________
 
 ## Step 3: Design the Rules
 
 ### Primary Action
+
 - Tap unfavorited → Favorite the recipe (add to user's collection)
 - Tap favorited → Unfavorite the recipe (remove from collection)
 
 ### Sequence (Favorite)
+
 1. Heart immediately fills (optimistic UI — don't wait for server)
 2. API request sent to save the favorite
 3. If success: count increments, state is persisted
 4. If failure: heart reverts to outline, brief error toast
 
 ### Sequence (Unfavorite)
+
 1. Heart immediately empties (optimistic UI)
 2. API request sent to remove the favorite
 3. If success: count decrements
 4. If failure: heart reverts to filled, brief error toast
 
 ### Smart Defaults
+
 - If user is not logged in: show heart as disabled. On tap, prompt login (not a full redirect — a sheet/modal). After login, complete the favorite action automatically
 - Count is fetched with the recipe data. No extra request
 
@@ -81,16 +88,18 @@ The user can see the favorite state without tapping — the filled vs. outline h
 | User taps from notification | Deep-link to recipe detail. Favorite state is correct on load |
 
 ### What the System Remembers
+
 - Favorite state per recipe per user (persistent, server-side)
 - Total favorite count per recipe (cached, eventually consistent)
 
----
+______________________________________________________________________
 
 ## Step 4: Design the Feedback
 
 ### Visual Feedback
 
 **Favoriting (outline → filled):**
+
 1. Heart scales down to 90% (50ms, ease-in) — the "squash"
 2. Heart fills with red while scaling up to 120% (150ms, spring) — the "pop"
 3. Heart settles to 100% (100ms, ease-out) — landing
@@ -99,6 +108,7 @@ The user can see the favorite state without tapping — the filled vs. outline h
 **Total timing:** ~400ms
 
 **Unfavoriting (filled → outline):**
+
 1. Heart scales down to 95% (50ms, ease-in)
 2. Fill drains (crossfade to outline, 100ms)
 3. Heart returns to 100% (50ms, ease-out)
@@ -106,25 +116,30 @@ The user can see the favorite state without tapping — the filled vs. outline h
 **Total timing:** ~200ms — unfavoriting is faster and less celebratory. Exit is swift.
 
 ### Haptic Feedback (Mobile)
+
 - **Favoriting:** Medium impact tap at the pop moment (step 2)
 - **Unfavoriting:** Light tap at the drain moment (step 2)
 
 ### Auditory Feedback
+
 None. Favoriting is a frequent, casual action. Sound would become annoying. (Exception: if the product has an explicitly playful brand, a subtle "pop" sound could work — but it must be mutable.)
 
 ### Error Feedback
+
 - Toast appears at bottom: "Couldn't save favorite. Try again." with a retry button
 - Toast auto-dismisses after 5 seconds
 - Heart reverts to previous state with a 150ms crossfade (no jarring snap)
 
----
+______________________________________________________________________
 
 ## Step 5: Design Loops and Modes
 
 ### Modes
+
 **None.** This interaction has no modes. Tapping always toggles. No settings to configure.
 
 ### Loops
+
 - **No retry loop:** If the API call fails, the system does not auto-retry. It reverts the visual state and shows the error toast. The user can tap again to retry manually
 - **Debounce loop:** Rapid taps are debounced to 300ms. The visual state toggles immediately (responsive), but the API call only fires once with the final state
 
@@ -137,7 +152,7 @@ None. Favoriting is a frequent, casual action. Sound would become annoying. (Exc
 | **After 10+ favorites** | On the Favorites page, surface a suggestion: "You've saved 15 desserts. Browse our Dessert collection?" — the system recognizes patterns |
 | **Return after absence** | "Welcome back! You have 23 saved recipes." — reconnect the user to their collection |
 
----
+______________________________________________________________________
 
 ## Step 6: State Machine
 
@@ -157,7 +172,7 @@ None. Favoriting is a frequent, casual action. Sound would become annoying. (Exc
 
 Note: Visual state changes optimistically (immediately on tap), but the actual state machine waits for API confirmation before settling.
 
----
+______________________________________________________________________
 
 ## Step 7: Accessibility
 
@@ -171,7 +186,7 @@ Note: Visual state changes optimistically (immediately on tap), but the actual s
 | **Reduced motion** | Skip scale animation and particle burst. Instant crossfade between filled/outline (50ms opacity transition only) |
 | **Touch target** | 44×44px minimum hit area (heart icon may be visually smaller, but tap target extends) |
 
----
+______________________________________________________________________
 
 ## Outcome
 

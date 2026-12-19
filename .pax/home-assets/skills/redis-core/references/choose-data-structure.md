@@ -16,6 +16,7 @@ Selecting the appropriate Redis data type for your use case is fundamental to pe
 **Incorrect:** Using strings for everything.
 
 **Python** (redis-py):
+
 ```python
 # Storing object as JSON string loses atomic field updates
 redis.set("user:1001", json.dumps({"name": "Alice", "email": "alice@example.com"}))
@@ -27,6 +28,7 @@ redis.set("user:1001", json.dumps(user))
 ```
 
 **Java** (Jedis):
+
 ```java
 // Bad: Storing as delimited string requires manual parsing
 jedis.set("bicycle", "Deimos;Ergonom;Enduro bikes;4972");
@@ -38,6 +40,7 @@ String model = fields[0];  // Fragile and error-prone
 **Correct:** Use Hash for objects with fields.
 
 **Python** (redis-py):
+
 ```python
 # Hash allows atomic field updates
 redis.hset("user:1001", mapping={"name": "Alice", "email": "alice@example.com"})
@@ -47,6 +50,7 @@ redis.hset("user:1001", "email", "new@example.com")
 ```
 
 **Java** (Jedis):
+
 ```java
 import java.util.Map;
 import java.util.HashMap;

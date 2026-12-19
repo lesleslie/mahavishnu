@@ -5,16 +5,25 @@
 ### Guidelines
 
 - **DO** use the `<form>` element to wrap interactive controls for data collection.
+
 - **DO** use `method="POST"` for sensitive data and mutations; use `method="GET"` for idempotent requests (e.g., search).
+
 - **DO** specify the `action` attribute for the destination URL.
+
 - **DO** specify a `name` attribute for every form control to identify data on submission.
+
 - **DO** use semantic tags like `<button type="submit">`, `<textarea>`, and `<select>`.
+
 - **DO** use `<fieldset>` and `<legend>` to group related controls.
+
 - **DO** use actionable language on submit buttons (e.g., "Save changes").
 
 - **DON'T** use `GET` for sensitive data (it exposes data in history/logs).
+
 - **DON'T** use generic `<div>` or `<span>` for form controls.
+
 - **DON'T** use `type="button"` for primary submission buttons.
+
 - **DON'T** disable textarea resizing without alternate layout provisions.
 
 ### Code Example
@@ -46,17 +55,27 @@
 ### Guidelines
 
 - **DO** always associate `<label>` with its input using `for` and `id`.
+
 - **DO** place labels above form controls to enable faster scanning.
+
 - **DO** use visible labels; do not rely on `placeholder` alone.
+
 - **DO** ensure the vertical margin between a label and its input is less than the margin between form groups (**Gestalt Proximity Rule**).
+
 - **DO** use `aria-describedby` to link inputs with help text or error messages.
+
 - **DO** define the `lang` attribute on `<html>` for proper device translation.
+
 - **DO** use non-color visual cues (icons, text) to communicate state (don't rely on color alone).
+
 - **DO** indicate clearly which fields are required.
+
 - **DO** use `aria-live` for dynamic error announcements.
 
 - **DON'T** use `placeholder` as a replacement for labels.
+
 - **DON'T** use `aria-label` as the sole text description if translation is needed.
+
 - **DON'T** disable focus outlines without providing a high-contrast alternative.
 
 ### Code Example
@@ -81,10 +100,15 @@
 ### Guidelines
 
 - **DO** use the `autocomplete` attribute to specify expected data (e.g., `email`, `tel`, `current-password`, `new-password`).
+
 - **DO** use `inputmode` to optimize on-screen keyboards (e.g., `inputmode="numeric"` for PINs).
+
 - **DO** use `enterkeyhint` to set the Enter key label (e.g., `next`, `done`).
+
 - **DO** turn off text correction on fields that hold identifiers rather than prose: `autocorrect="off"` (plus `autocapitalize="off"` and `spellcheck="false"`) on usernames, emails, URLs, codes, and search inputs. Leave the defaults on for free-text fields like messages and comments.
+
 - **DO** use single-field inputs for complex numbers (credit cards, phones) to help autofill.
+
 - **DO** use a single `<input type="text" inputmode="numeric" autocomplete="one-time-code">` and the WebOTP API for SMS one-time passcode verification. See guide `sms-otp-form` (via `npx -y modern-web-guidance@latest retrieve "sms-otp-form"`).
 
 - **DON'T** use `type="number"` for credit cards, ZIP codes, or one-time passcodes (causes UI scroll issues and removes leading zeros).
@@ -104,7 +128,9 @@
 ### Guidelines
 
 - **DO** use native constraints: `required`, `minlength`, `maxlength`, `pattern`.
+
 - **DO** use CSS pseudo-classes `:invalid:user-invalid` for non-intrusive styling.
+
 - **DO** use the ValidityState API (`setCustomValidity`) for custom messaging.
 
 - **DON'T** disable submit buttons to block validation; let users submit and highlight errors. However, **DO** disable the button *after* a valid submission is clicked to prevent double-posts.
@@ -224,8 +250,11 @@ input {
 ### Guidelines
 
 - **DO** check `KeyboardEvent.isComposing` before treating the `Enter` key as a submit action in chat or text inputs to ensure IME text composition is not interrupted. See guide `ime-safe-enter-submit` (via `npx -y modern-web-guidance@latest retrieve "ime-safe-enter-submit"`).
+
 - **DO** prevent default navigation on form submit for AJAX (`e.preventDefault()`).
+
 - **DO** use `ValidityState` interfaces for real-time validation checks.
+
 - **DO** use `aria-expanded` and `aria-controls` for dynamic UI reveals.
 
 - **DON'T** block page submission if JS fails; ensure server-side fallback.
@@ -245,16 +274,25 @@ form.addEventListener('submit', (e) => {
 ### Guidelines
 
 - **DO** use `autocomplete="new-password"` for sign-up and `autocomplete="current-password"` for sign-in.
+
 - **DO** allow pasting into password fields.
+
 - **DO** provide a toggle capability allowing users to unmask password input.
+
 - **DO** indicate exact amounts on pay buttons (e.g., "Pay $100").
+
 - **DO** use `autocomplete="cc-number"`, `cc-exp`, `cc-csc`.
+
 - **DO** use HTTPS for all pages.
+
 - **DO** implement cryptographically secure anti-CSRF tokens for mutating actions (POST/PUT/DELETE).
+
 - **DO** sanitize user input (e.g., via DOMPurify) before injecting it into the DOM to prevent XSS.
+
 - **DO** implement spam protection (honeypots or CAPTCHA) for open forms.
 
 - **DON'T** utilize HTTP `GET` for endpoints executing state changes.
+
 - **DON'T** use inline JavaScript (e.g., `onclick="..."`) directly within form markup to satisfy strict Content Security Policies (CSP).
 
 ### Code Example
@@ -265,12 +303,12 @@ form.addEventListener('submit', (e) => {
 
   <h1>Sign up</h1>
 
-  <div class="form-group">        
+  <div class="form-group">
     <label for="name">Full name</label>
     <input id="name" name="name" autocomplete="name" required pattern="[\p{L}\.\- ]+">
   </div>
 
-  <div class="form-group">        
+  <div class="form-group">
     <label for="email">Email</label>
     <input id="email" name="email" type="email" autocomplete="username" required>
   </div>
@@ -290,17 +328,20 @@ form.addEventListener('submit', (e) => {
 </form>
 ```
 
-
 ## 9. Address Collection
 
 ### Guidelines
 
 - **DO** use a single field for names.
+
 - **DO** use `autocomplete="street-address"`.
+
 - If the site has users in different countries, **DO** use the `<textarea>` element for addresses, to accommodate different address formats in different geographical regions. If the form uses separate inputs for address parts (e.g. Street, City), **DO** use `autocomplete` values `address-line1`, `address-line2`, etc.
+
 - **DO** make postal codes optional.
 
 - **DON'T** split name inputs into rigid variables ("First", "Last") for global audiences.
+
 - **DON'T** enforce Latin-only characters for names and usernames.
 
 ### Code Example
@@ -322,18 +363,22 @@ form.addEventListener('submit', (e) => {
 </form>
 ```
 
-
 ## 10. Usability Testing and Analytics
 
 ### Guidelines
 
 - **DO** test forms across multiple devices, browsers, and screen sizes.
+
 - **DO** test keyboard-only navigation (using `Tab` and `Shift+Tab`) and verify visual focus.
+
 - **DO** emulate various impairments (visual, motor) using browser tools.
+
 - **DO** use analytics to monitor form completion rates and bounce points.
+
 - **DO** track discrete events (e.g., field focus, click) to find micro-friction points.
 
 - **DON'T** rely solely on automated tools (Lighthouse) for usability; test with real users.
+
 - **DON'T** track sensitive personal data in standard event labels.
 
 ### Code Example
@@ -348,7 +393,7 @@ form.addEventListener('submit', (e) => {
 <script>
   const trackForm = document.getElementById('track-form');
   const trackBtn = document.getElementById('submit-btn');
-  
+
   trackBtn.addEventListener('click', () => {
     console.log('Analytics Event: Submit clicked');
   });

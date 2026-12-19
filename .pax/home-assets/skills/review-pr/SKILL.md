@@ -14,6 +14,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ## Review Workflow:
 
 1. **Determine Review Scope**
+
    - Check git status to identify changed files
    - Parse arguments to see if user requested specific review aspects
    - Default: Run all applicable reviews
@@ -29,6 +30,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
    - **all** - Run all applicable reviews (default)
 
 3. **Identify Changed Files**
+
    - Run `git diff --name-only` to see modified files
    - Check if PR already exists: `gh pr view`
    - Identify file types and what reviews apply
@@ -36,6 +38,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 4. **Determine Applicable Reviews**
 
    Based on changes:
+
    - **Always applicable**: code-reviewer (general quality)
    - **If test files changed**: pr-test-analyzer
    - **If comments/docs added**: comment-analyzer
@@ -46,11 +49,13 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 5. **Launch Review Agents**
 
    **Sequential approach** (one at a time):
+
    - Easier to understand and act on
    - Each report is complete before next
    - Good for interactive review
 
    **Parallel approach** (user can request):
+
    - Launch all agents simultaneously with `delegate_task`
    - Faster for comprehensive review
    - Results come back together
@@ -58,6 +63,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 6. **Aggregate Results**
 
    After agents complete, summarize:
+
    - **Critical Issues** (must fix before merge)
    - **Important Issues** (should fix)
    - **Suggestions** (nice to have)
@@ -66,6 +72,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 7. **Provide Action Plan**
 
    Organize findings:
+
    ```markdown
    # PR Review Summary
 
@@ -91,11 +98,13 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ## Usage Examples:
 
 **Full review (default):**
+
 ```
 /review-pr
 ```
 
 **Specific aspects:**
+
 ```
 /review-pr tests errors
 # Reviews only test coverage and error handling
@@ -108,6 +117,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ```
 
 **Parallel review:**
+
 ```
 /review-pr all parallel
 # Launches all agents in parallel
@@ -116,31 +126,37 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ## Agent Descriptions:
 
 **comment-analyzer**:
+
 - Verifies comment accuracy vs code
 - Identifies comment rot
 - Checks documentation completeness
 
 **pr-test-analyzer**:
+
 - Reviews behavioral test coverage
 - Identifies critical gaps
 - Evaluates test quality
 
 **silent-failure-hunter**:
+
 - Finds silent failures
 - Reviews catch blocks
 - Checks error logging
 
 **type-design-analyzer**:
+
 - Analyzes type encapsulation
 - Reviews invariant expression
 - Rates type design quality
 
 **code-reviewer**:
+
 - Checks AGENTS.md/CLAUDE.md compliance
 - Detects bugs and issues
 - Reviews general code quality
 
 **code-simplifier**:
+
 - Simplifies complex code
 - Improves clarity and readability
 - Applies project standards
@@ -157,6 +173,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ## Workflow Integration:
 
 **Before committing:**
+
 ```
 1. Write code
 2. Run: /review-pr code errors
@@ -165,6 +182,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ```
 
 **Before creating PR:**
+
 ```
 1. Stage all changes
 2. Run: /review-pr all
@@ -174,6 +192,7 @@ The specialized subagents live in `~/.agents/agents/` and are named: `code-revie
 ```
 
 **After PR feedback:**
+
 ```
 1. Make requested changes
 2. Run targeted reviews based on feedback

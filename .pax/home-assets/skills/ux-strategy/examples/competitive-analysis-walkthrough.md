@@ -2,7 +2,7 @@
 
 Full competitive analysis for a fictional market — demonstrating the research process, analysis framework, and strategic output.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -10,11 +10,12 @@ Full competitive analysis for a fictional market — demonstrating the research 
 **Main job to be done:** "Organize and retrieve team knowledge so the right information is available when decisions need to be made"
 **Trigger:** The team is preparing a UX strategy brief and needs to understand the competitive landscape before defining their value proposition.
 
----
+______________________________________________________________________
 
 ## Step 1: Build the Competitor List
 
 ### Research Sources
+
 - Google: "team knowledge management tool," "internal wiki for small teams," "team documentation tool"
 - Product Hunt: searched "knowledge base," "wiki," "documentation"
 - G2: Category "Knowledge Management Software" — filtered by small business
@@ -31,7 +32,7 @@ Google Docs (general docs used as wiki), Slack (search replaces documentation fo
 **JTBD (3):**
 Shared spreadsheets (tracking decisions), Email threads (institutional knowledge locked in inboxes), Human memory / asking colleagues (the "just ask Sarah" pattern)
 
----
+______________________________________________________________________
 
 ## Step 2: Research Each Competitor
 
@@ -73,11 +74,12 @@ Shared spreadsheets (tracking decisions), Email threads (institutional knowledge
 
 **Key insight:** No competitor scores above 3 on "Confirm" (verifying accuracy) or "Monitor" (keeping content current). The entire market under-serves knowledge maintenance.
 
----
+______________________________________________________________________
 
 ## Step 3: Analyze Patterns
 
 ### Table Stakes (every competitor has these)
+
 - Rich text editor with formatting
 - Page hierarchy / folder organization
 - Full-text search
@@ -85,6 +87,7 @@ Shared spreadsheets (tracking decisions), Email threads (institutional knowledge
 - Web-based access
 
 ### Differentiators
+
 - **Notion:** Block-based flexibility — can build anything (databases, wikis, project boards). Differentiator is power, but it's also the top complaint (overwhelming)
 - **Tettra:** AI-powered answers from your docs. Ask a question, get an answer with source citations. Differentiator is retrieval, but feature set is limited
 - **Slite:** "Ask" feature + editorial guidance ("This doc is outdated — should it be updated?"). Differentiator is proactive maintenance
@@ -106,11 +109,12 @@ Shared spreadsheets (tracking decisions), Email threads (institutional knowledge
 | **Formatting options** | Rich editors with dozens of block types. Customer reviews: "I just need to write and find things." Formatting rarely mentioned as a need |
 | **Integration counts** | Marketed heavily but rated low-importance in surveys. Teams use 3-5 integrations max |
 
----
+______________________________________________________________________
 
 ## Step 4: Positioning Map
 
 **Dimensions chosen based on JTBD research:**
+
 - X-axis: Ease of getting started (low setup effort → high setup effort)
 - Y-axis: Knowledge stays current (knowledge decays → knowledge maintained)
 
@@ -136,7 +140,7 @@ decays          │              Slack (no structure)
 
 **The opportunity:** No one occupies the "easy to start + knowledge stays maintained" quadrant. Tettra and Slite are moving toward maintenance but require moderate setup effort. Notion and Confluence are powerful but knowledge decays without dedicated wiki gardeners.
 
----
+______________________________________________________________________
 
 ## Step 5: Value Innovation
 
@@ -153,7 +157,7 @@ decays          │              Slack (no structure)
 | **Create** | Automatic stale detection | Flag docs that haven't been verified in 90 days. Assign verification to document owner |
 | **Create** | Capture prompts | After meetings, decisions, or incidents — prompt the team: "Should this be documented?" |
 
----
+______________________________________________________________________
 
 ## Step 6: Strategic Recommendation
 

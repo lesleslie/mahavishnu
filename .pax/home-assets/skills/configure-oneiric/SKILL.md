@@ -11,7 +11,7 @@ description: Use when configuring Oneiric applications or setting up layered con
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| oneiric | 8681 | grep | mcp__oneiric__oneiric_list_adapters, mcp__oneiric__oneiric_get_adapter, mcp__oneiric__oneiric_store_adapter | 30s |
+| oneiric | 8681 | grep | mcp\_\_oneiric\_\_oneiric_list_adapters, mcp\_\_oneiric\_\_oneiric_get_adapter, mcp\_\_oneiric\_\_oneiric_store_adapter | 30s |
 
 Oneiric uses a **4-layer configuration system** with deterministic precedence. This skill guides you through setting up, validating, and troubleshooting Oneiric configuration.
 
@@ -20,6 +20,7 @@ Oneiric uses a **4-layer configuration system** with deterministic precedence. T
 ## When to Use
 
 **Use when:**
+
 - Setting up Oneiric for the first time
 - Configuring adapters, services, tasks, events, or workflows
 - Troubleshooting configuration issues
@@ -27,6 +28,7 @@ Oneiric uses a **4-layer configuration system** with deterministic precedence. T
 - Setting environment-specific overrides
 
 **Don't use when:**
+
 - Resolving components (use `resolve-components`)
 
 ## Configuration Layers
@@ -87,6 +89,7 @@ workflows:
 ```
 
 **Domain structure:**
+
 - `adapters` - External system integrations
 - `services` - Long-running services
 - `tasks` - Scheduled jobs
@@ -97,6 +100,7 @@ workflows:
 ### Step 2: Create Base Configuration
 
 **Create manually** (`settings/{project_name}.yaml`):
+
 ```yaml
 # settings/oneiric.yaml
 adapters:
@@ -124,6 +128,7 @@ tasks:
 ### Step 3: Add Local Overrides
 
 **Create local overrides (gitignored):**
+
 ```yaml
 # local.yaml
 adapters:
@@ -141,6 +146,7 @@ services:
 ```
 
 **Local file location:**
+
 - Project settings: `settings/local.yaml`
 - XDG user config: `~/.config/{project_name}/config.yaml`
 - XDG user local: `~/.config/{project_name}/local.yaml`
@@ -148,6 +154,7 @@ services:
 ### Step 4: Set Environment Variables
 
 **Environment variable format:**
+
 ```bash
 # Format: ONEIRIC_{DOMAIN}__{FIELD}
 # Example: adapters.database.url → ONEIRIC_ADAPTERS__DATABASE__URL
@@ -158,6 +165,7 @@ export ONEIRIC_SERVICES__API__PORT="9000"
 ```
 
 **Naming rules:**
+
 - Prefix: `ONEIRIC_`
 - Domain: Uppercase domain name (`ADAPTERS`, `SERVICES`, `TASKS`)
 - Double underscore: `__` between domain and subdomain
@@ -165,6 +173,7 @@ export ONEIRIC_SERVICES__API__PORT="9000"
 - Nested: Use `__` for each level (e.g., `ADAPTERS__DATABASE__POOL_SIZE`)
 
 **Via MCP:**
+
 ```python
 import os
 os.environ["ONEIRIC_ADAPTERS__DATABASE__URL"] = "postgresql://..."
@@ -177,11 +186,13 @@ settings = OneiricSettings.load()  # Uses env var
 ### Step 5: Validate Configuration
 
 **Check configuration validity** (there is no `oneiric config validate`; load the file):
+
 ```bash
 python -c "from oneiric.core.config import load_settings; load_settings(path='settings/oneiric.yaml')"
 ```
 
 **Validation checks:**
+
 - ✅ YAML syntax is valid
 - ✅ Required fields present
 - ✅ Field types match Pydantic models
@@ -192,16 +203,19 @@ python -c "from oneiric.core.config import load_settings; load_settings(path='se
 ### Step 6: Debug Configuration Issues
 
 **View effective configuration (all layers merged):**
+
 ```bash
 python -c "from oneiric.core.config import load_settings; import json; print(json.dumps(load_settings().model_dump(), indent=2, default=str))"
 ```
 
 **Understand why a resolver picked a component:**
+
 ```bash
 oneiric explain database --domain adapters
 ```
 
 **Output:**
+
 ```
 Field: adapters.database.url
 Value: "postgresql://prod-db:5432/app"
@@ -271,6 +285,7 @@ export ONEIRIC_LOGGING__LEVEL="WARNING"
 ## Example Workflows
 
 **New Project Setup:**
+
 ```bash
 # 1. Create and customize the project config
 vim settings/oneiric.yaml
@@ -290,6 +305,7 @@ echo "local.yaml" >> .gitignore
 ```
 
 **Debugging Config:**
+
 ```bash
 # User: "Why is database pool_size 5 instead of 10?"
 
@@ -302,6 +318,7 @@ python -c "from oneiric.core.config import load_settings; import json; print(jso
 ```
 
 **Production Deployment:**
+
 ```bash
 # 1. No local.yaml in production
 rm local.yaml
@@ -325,5 +342,5 @@ python -m myapp
 ## Related Documentation
 
 - [Oneiric README](https://github.com/lesleslie/oneiric) - Complete configuration guide
-- [Config Module](oneiric/core/config.py) - Pydantic models and validation
-- [ADR 0003: pydantic-settings migration](docs/adr/0003-pydantic-settings-migration.md) - Configuration architecture decisions
+- Config Module (`oneiric/core/config.py`) - Pydantic models and validation
+- ADR 0003: pydantic-settings migration (`docs/adr/0003-pydantic-settings-migration.md`) - Configuration architecture decisions

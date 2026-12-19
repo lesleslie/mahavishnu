@@ -11,7 +11,7 @@
 - **Primary task:** [What the user is trying to accomplish]
 - **Review type:** Quick review / Heuristic evaluation / Full critique
 
----
+______________________________________________________________________
 
 ## First Impression (5-Second Scan)
 
@@ -22,7 +22,7 @@
 
 **Overall first impression:** Clear / Mostly clear / Unclear
 
----
+______________________________________________________________________
 
 ## Findings
 
@@ -41,7 +41,7 @@
 **Recommendation:**
 [Specific, actionable fix]
 
----
+______________________________________________________________________
 
 ### Finding 2: [Issue title]
 
@@ -58,7 +58,7 @@
 **Recommendation:**
 [Fix]
 
----
+______________________________________________________________________
 
 ### Finding 3: [Issue title]
 
@@ -75,7 +75,7 @@
 **Recommendation:**
 [Fix]
 
----
+______________________________________________________________________
 
 ## What's Working Well
 
@@ -85,7 +85,7 @@
 - [Positive observation 2]
 - [Positive observation 3]
 
----
+______________________________________________________________________
 
 ## Missing States Check
 
@@ -100,7 +100,7 @@
 | Success | Yes / No | |
 | Empty | Yes / No | |
 
----
+______________________________________________________________________
 
 ## Summary
 

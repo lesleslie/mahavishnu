@@ -4,6 +4,7 @@ While more commonly set on the root, the `color-scheme` property can be set on i
 This can be useful for components that must always be viewed in a specific color scheme (e.g. always in dark or light mode).
 
 Example use cases include:
+
 - Elements that are often in dark mode even on light mode pages for aesthetic reasons, e.g. code blocks, media players, photo galleries
 - Areas that contain media designed for a light background (e.g. images, videos, illustrations, print previews) can be set to light mode even if the rest of the page is in dark mode.
 - Elements whose color-scheme is controlled by a user-level setting, such as component previews
@@ -56,11 +57,13 @@ To force the specified color scheme in all cases, use `only`, i.e. `color-scheme
 This means that any inherited `<color>` properties set to a `light-dark()` color will only pass down one of the two colors to their descendants, not the `light-dark()` expression itself.
 
 This includes:
+
 - Built-in color properties that inherit, such as `color`, `accent-color`, `fill`, `stroke`, `text-shadow`, `caret-color`
 - Any registered inheritable custom properties with `syntax: <color>` and `inherits: true`
 - Any other `<color>` property set to `inherit`
 
 This means you should:
+
 - **NOT** register custom properties meant to hold *design tokens* (e.g. `--surface-color`) as `<color>`. Tokens need to keep their `light-dark()` expression live so descendants can re-resolve them under a different `color-scheme`.
 - When setting `color-scheme` on an element, re-specify any inherited `<color>` properties that may have been set to `light-dark()` values (directly or via design tokens), even if that's to the same design token.
 - **NOT** use `inherit` on `<color>` properties on elements with a `color-scheme` override (fine to use on their descendants).

@@ -21,37 +21,44 @@ Adapted from Google Engineering Practices Documentation, especially the code rev
 ## Review Workflow
 
 1. Establish scope.
+
    - Identify the diff, requested review scope, target branch, and whether you are doing a full or partial review.
    - If partial, state exactly which files, behaviors, or concerns you reviewed.
 
 2. Gather review material.
+
    - For a GitHub PR, inspect the PR description, linked issue/design docs, changed files, existing review comments, CI status, and relevant commit history before commenting.
    - For a local review, inspect `git status --short`, the target branch or base SHA when known, and the local diff.
    - If there is no visible diff or PR context, ask for it instead of inventing a review.
 
 3. Take the broad view first.
+
    - Read the description, issue, tests, and surrounding context.
    - Decide whether the change should exist in this codebase now.
    - If the direction is wrong, say so early and suggest the better path.
    - If the change is too large to review thoroughly, request a split or a reviewer-approved large-change plan before attempting a shallow full review.
 
 4. Review the main design before details.
+
    - Find the core files or APIs that define the change.
    - Review architecture, ownership boundaries, data flow, compatibility, and rollback risk before naming or formatting comments.
    - Send major design concerns immediately if they invalidate the rest of the review.
 
 5. Review every human-written line in your assigned scope.
+
    - Generated files, large data files, or mechanical output can be sampled when appropriate.
    - If code is too hard to understand, request simplification or clearer structure before approval.
 
 6. Check the change against the review checklist below.
 
 7. Check verification evidence.
+
    - Prefer existing CI and targeted tests when the user did not ask you to run commands.
    - Run local tests only when the environment and request make that appropriate; otherwise state which tests are missing or unverified.
    - Do not claim tests passed unless you saw the command output or CI result.
 
 8. Make a verdict.
+
    - `APPROVE`: code health improves and remaining comments are non-blocking.
    - `APPROVE_WITH_COMMENTS`: remaining comments are minor, optional, or the author can be trusted to handle them without another review round.
    - `REQUEST_CHANGES`: correctness, design, maintainability, test, documentation, or risk issues remain.
@@ -119,6 +126,6 @@ If no issues are found, say that clearly and still mention any unverified scope 
 - Requesting large rewrites late instead of flagging design problems early.
 - Delaying the author when a quick broad response would unblock useful work.
 
----
+______________________________________________________________________
 
-*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: [`NOTICE.md`](../../NOTICE.md).*
+*Also published in [agentara/skills](https://github.com/agentara/skills/tree/main/skills/engineering) (MIT, Copyright (c) 2026 agentara) by the same author. The content is adapted from Google Engineering Practices under CC-BY 3.0; see the source note above. Full notices: `../../NOTICE.md`.*

@@ -2,7 +2,7 @@
 
 This example walks through the complete process of building a customer journey map, using a fictional scenario: mapping the onboarding experience for "FreshBooks," a freelancer accounting tool.
 
----
+______________________________________________________________________
 
 ## Context
 
@@ -12,7 +12,7 @@ This example walks through the complete process of building a customer journey m
 **Map type:** Current state
 **Based on:** 6 user interviews with recent signups (within 30 days)
 
----
+______________________________________________________________________
 
 ## Step 1: Research Excerpts
 
@@ -40,7 +40,7 @@ This example walks through the complete process of building a customer journey m
 
 > "The mobile app is rough though. I tried to log an expense from my phone and gave up."
 
----
+______________________________________________________________________
 
 ## Step 2: Extract Observations
 
@@ -62,7 +62,7 @@ This example walks through the complete process of building a customer journey m
 | 14 | Mobile app for expenses was frustrating — gave up | P3 | Expansion |
 | 15 | Still using spreadsheet for expenses alongside FreshBooks | P2 | Expansion |
 
----
+______________________________________________________________________
 
 ## Step 3: Define Phases
 
@@ -74,7 +74,7 @@ Based on the data, five phases emerge:
 4. **First Invoice** — Creates and sends first real invoice
 5. **Expansion** — Explores additional features (expenses, reports)
 
----
+______________________________________________________________________
 
 ## Step 4: Build the Journey Map
 
@@ -83,14 +83,17 @@ Based on the data, five phases emerge:
 **Goal:** Find a better way to handle invoicing than spreadsheets
 
 **Actions:**
+
 - Receives recommendation from accountant or colleague
 - Reads blog post or review about freelancer tools
 - Searches Google for "invoicing tool for freelancers"
 
 **Touchpoints:**
+
 - Word of mouth, blog posts, Google search results, review sites
 
 **Thinking:**
+
 - "Is my spreadsheet really that bad?"
 - "Which tools do other freelancers actually use?"
 - "Do I really need to pay for this?"
@@ -98,30 +101,35 @@ Based on the data, five phases emerge:
 **Feeling:** Curious but skeptical — Sentiment: 🙂
 
 **Pain Points:**
+
 - Relying on scattered recommendations with no clear comparison
 
 **Opportunities:**
+
 - Surface comparison content targeting "spreadsheet to invoicing tool" searches
 - Leverage referral program through accountant partnerships
 
 **Ownership:** Marketing
 
----
+______________________________________________________________________
 
 ### Phase 2: Evaluation
 
 **Goal:** Choose the right tool and plan
 
 **Actions:**
+
 - Visits FreshBooks website and competitor sites
 - Compares pricing pages side by side
 - Reads feature comparison tables
 - Checks for free trial availability
 
 **Touchpoints:**
+
 - Marketing website, pricing page, comparison pages, review sites
 
 **Thinking:**
+
 - "What's the difference between Lite and Plus?"
 - "Will this work for just me, or is it designed for bigger businesses?"
 - "Can I try it before committing?"
@@ -129,22 +137,25 @@ Based on the data, five phases emerge:
 **Feeling:** Confused by pricing, reassured by free trial — Sentiment: 😐
 
 **Pain Points:**
+
 - Parsing pricing tiers that aren't clearly differentiated (4/6 participants)
 - Feature descriptions using accounting jargon freelancers don't understand
 
 **Opportunities:**
+
 - Simplify pricing page with persona-based recommendations ("Solo freelancer? Start here")
 - Add plain-language feature descriptions
 
 **Ownership:** Marketing / Product Marketing
 
----
+______________________________________________________________________
 
 ### Phase 3: Setup
 
 **Goal:** Get the account ready to send the first invoice
 
 **Actions:**
+
 - Signs up for free trial
 - Answers onboarding questions (business info, revenue, industry)
 - Lands on dashboard and tries to orient
@@ -152,9 +163,11 @@ Based on the data, five phases emerge:
 - Customizes invoice template
 
 **Touchpoints:**
+
 - Signup flow, onboarding wizard, dashboard, client management, invoice settings
 
 **Thinking:**
+
 - "Why do they need my revenue range? I'm just one person"
 - "There are so many options on this dashboard — where do I start?"
 - "How do I get my existing clients in here?"
@@ -162,12 +175,14 @@ Based on the data, five phases emerge:
 **Feeling:** Overwhelmed, slightly frustrated — Sentiment: 😟
 
 **Pain Points:**
+
 - Onboarding questions feel irrelevant for solo freelancers (3/6 participants)
 - Dashboard presents all features at once — no guided path (4/6 participants)
 - No CSV import for client list (2/6 participants)
 - Manual client entry is tedious for anyone with 10+ clients (2/6 participants)
 
 **Opportunities:**
+
 - Add solo/team branching early: skip irrelevant questions for solo users
 - Replace dashboard with a guided first-run: "Let's send your first invoice" wizard
 - Add CSV import for clients
@@ -177,13 +192,14 @@ Based on the data, five phases emerge:
 
 **⭐ Moment of Truth:** Dashboard first impression. If users feel overwhelmed here, they close the tab (2/6 did exactly this).
 
----
+______________________________________________________________________
 
 ### Phase 4: First Invoice
 
 **Goal:** Create and send a professional invoice to a real client
 
 **Actions:**
+
 - Opens invoice editor
 - Fills in client details, line items, payment terms
 - Previews the invoice
@@ -191,9 +207,11 @@ Based on the data, five phases emerge:
 - Receives payment
 
 **Touchpoints:**
+
 - Invoice editor, invoice preview, email delivery, payment notification
 
 **Thinking:**
+
 - "Does this look professional enough?"
 - "Did my client actually receive it?"
 - "That was actually easier than my spreadsheet"
@@ -201,9 +219,11 @@ Based on the data, five phases emerge:
 **Feeling:** Satisfied, pleasantly surprised — Sentiment: 😄
 
 **Pain Points:**
+
 - Minor: Some uncertainty about payment terms defaults (1/6 participants)
 
 **Opportunities:**
+
 - Add a "Your first invoice was sent!" celebration moment
 - Show invoice open/view tracking ("Your client opened the invoice")
 
@@ -211,21 +231,24 @@ Based on the data, five phases emerge:
 
 **⭐ Moment of Truth:** Receiving the first payment through FreshBooks. This is the moment the product proves its value. 3/6 participants specifically mentioned this as the "aha moment."
 
----
+______________________________________________________________________
 
 ### Phase 5: Expansion
 
 **Goal:** Use FreshBooks for more than just invoicing (expenses, reports)
 
 **Actions:**
+
 - Explores dashboard modules after initial success
 - Tries expense tracking (on desktop or mobile)
 - Continues using spreadsheet for features not yet adopted
 
 **Touchpoints:**
+
 - Dashboard, expense module, mobile app, reports
 
 **Thinking:**
+
 - "I should probably track my expenses here too..."
 - "How does the expense thing work?"
 - "The mobile app doesn't seem to work well for this"
@@ -233,19 +256,21 @@ Based on the data, five phases emerge:
 **Feeling:** Indifferent, slightly frustrated with mobile — Sentiment: 😐
 
 **Pain Points:**
+
 - Expense tracking not naturally discoverable after invoicing success (4/6 participants)
 - Mobile app expense entry is clunky (2/6 participants)
 - No prompt or guidance to explore features beyond invoicing
 - Users satisfice: invoicing works, so they stop exploring
 
 **Opportunities:**
+
 - After first paid invoice, prompt: "Want to track the expenses for this project too?"
 - Improve mobile expense capture (photo receipt → auto-categorize)
 - Progressive feature introduction at day 7 and day 14
 
 **Ownership:** Product / Growth team
 
----
+______________________________________________________________________
 
 ## Step 5: Sentiment Curve
 
@@ -256,7 +281,7 @@ Based on the data, five phases emerge:
 **Peak:** First invoice paid — the moment the product proves its value
 **Valley:** Dashboard first impression — information overload with no guided path
 
----
+______________________________________________________________________
 
 ## Step 6: Prioritized Opportunities
 
@@ -269,7 +294,7 @@ Based on the data, five phases emerge:
 | 5 | Setup | Add CSV import for clients | 3 | 2 | 2 | 2 | 3.5 |
 | 6 | Expansion | Improve mobile expense capture | 3 | 2 | 3 | 4 | 2.0 |
 
----
+______________________________________________________________________
 
 ## Step 7: What Made This Map Effective
 

@@ -103,3 +103,19 @@ def quality_fix(
         subprocess.run(["ruff", "format", path_str], check=False)
         subprocess.run(["ruff", "check", path_str], check=False)
     typer.echo("Quality fix complete")
+
+
+@quality_app.command(name="gate-drift")
+def quality_gate_drift(
+    repo: Path = typer.Option(
+        Path(), "--repo", "-r", help="Repository to scan (default: cwd)"
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Emit the findings as JSON"),
+) -> None:
+    """Report tracked files the merge gate's formatters would rewrite."""
+    from mahavishnu.core.gate_format_drift import main as gate_drift_main
+
+    argv = ["--repo", str(repo)]
+    if json_output:
+        argv.append("--json")
+    raise typer.Exit(code=gate_drift_main(argv))

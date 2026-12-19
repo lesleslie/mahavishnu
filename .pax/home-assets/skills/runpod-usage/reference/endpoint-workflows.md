@@ -16,8 +16,7 @@ Proven on the Whisper golden path (both variants).
 2. **flash (from scratch, custom/light)** — write an `@app.queue` function with the
    Runpod SDK and `rp flash deploy`. Best when you need your own model size / I/O schema / a lighter
    image, or no good Hub worker exists.
-3. **Custom image + endpoint** — write a handler, `docker build
-   --platform=linux/amd64`, push (private image → registry auth), create the
+3. **Custom image + endpoint** — write a handler, `docker build --platform=linux/amd64`, push (private image → registry auth), create the
    endpoint (runpodctl/MCP). Choose this when explicitly requested or when neither
    of the above fits the application.
 
@@ -47,8 +46,7 @@ Prefer an **actively-maintained** worker on a **broad, high-availability GPU poo
 — don't pin a scarce large tier a small model doesn't need. If deployed workers go
 `ready` but jobs sit `IN_QUEUE` with `inProgress: 0`, the image is broken /
 mis-dispatching — **switch workers, don't wait it out.** (Confirm it before switching:
-`runpodctl serverless health <id>` for the counts (v2.9.0+) and `runpodctl serverless logs
-<id> --source system` for the cause (v2.10.0+) — repeated `start container` with no
+`runpodctl serverless health <id>` for the counts (v2.9.0+) and `runpodctl serverless logs <id> --source system` for the cause (v2.10.0+) — repeated `start container` with no
 `container` output is a crash loop, not a capacity problem. MCP `stream-worker-logs` reads
 the same logs.)
 

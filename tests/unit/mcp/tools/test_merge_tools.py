@@ -674,6 +674,25 @@ async def test_an_unavailable_review_is_reported_as_a_review_stage(
 
 
 @pytest.mark.asyncio
+async def test_formatter_drift_is_reported_as_its_own_stage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A formatter-drift stop belongs to the stage that made the decision."""
+    from mahavishnu.core.merge_to_main import EXIT_FORMATTER_DRIFT
+
+    _spy_pipeline(monkeypatch, _outcome(EXIT_FORMATTER_DRIFT))
+
+    result = await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+    outcomes = {entry["stage"]: entry["outcome"] for entry in result["stages"]}
+    assert result["exit_code"] == EXIT_FORMATTER_DRIFT
+    assert outcomes["formatter_preflight"] == "failed"
+    assert outcomes["review"] == "not_reached"
+    assert outcomes["crackerjack_gate"] == "not_reached"
+
+
+@pytest.mark.asyncio
 async def test_an_unavailable_review_carries_its_reason(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

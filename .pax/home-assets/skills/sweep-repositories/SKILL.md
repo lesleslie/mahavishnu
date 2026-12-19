@@ -9,7 +9,7 @@ description: Use when executing workflow sweeps across multiple repositories. Us
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | mcp__mahavishnu__mahavishnu_list_repos, mcp__mahavishnu__mahavishnu_trigger_workflow | 60s |
+| mahavishnu | 8680 | summary | mcp\_\_mahavishnu\_\_mahavishnu_list_repos, mcp\_\_mahavishnu\_\_mahavishnu_trigger_workflow | 60s |
 
 A sweep executes a workflow across multiple target repositories, aggregating results for analysis. This skill guides you through selecting targets, choosing the adapter, and executing sweeps efficiently.
 
@@ -18,12 +18,14 @@ A sweep executes a workflow across multiple target repositories, aggregating res
 ## When to Use
 
 **Use when:**
+
 - User asks to "sweep repos", "run across all backends", "apply to all python repos"
 - Coordinated workflow execution across multiple repositories needed
 - User needs to aggregate results from multiple repositories
 - Bulk operations on repositories (testing, documentation, refactoring)
 
 **Don't use when:**
+
 - Single repository workflow (use `orchestrate-workflow`)
 - Pool management (use `manage-pools`)
 - Repository discovery without execution (use `find-capability`)
@@ -47,6 +49,7 @@ mahavishnu_get_workflow_status(workflow_id="<id>")
 ### Step 1: Identify Target Repositories
 
 **By Role (Recommended):**
+
 ```bash
 # End-user applications
 mahavishnu list-repos --role app
@@ -59,6 +62,7 @@ mahavishnu list-repos --role tool
 ```
 
 **By Tag:**
+
 ```bash
 # Python repositories
 mahavishnu list-repos --tag python
@@ -68,6 +72,7 @@ mahavishnu list-repos --tag backend
 ```
 
 **Via MCP:**
+
 ```python
 # list_repos filters by tag only, and returns {path, exists};
 # role and tags come from settings/ecosystem.yaml.
@@ -83,6 +88,7 @@ repos = await mcp.call_tool("mcp__mahavishnu__mahavishnu_list_repos", {"tag": "p
 | Agent-based workflows | `agno` | ✅ Production-ready |
 
 **Verify adapter availability:**
+
 ```bash
 mahavishnu mcp status
 ```
@@ -90,6 +96,7 @@ mahavishnu mcp status
 ### Step 3: Execute Sweep
 
 **CLI:**
+
 ```bash
 # Basic sweep
 mahavishnu sweep --tag app --adapter llamaindex
@@ -103,6 +110,7 @@ mahavishnu sweep \
 ```
 
 **Via MCP:**
+
 ```python
 workflow_id = await mcp.call_tool("mcp__mahavishnu__mahavishnu_trigger_workflow", {
     "adapter": "llamaindex",
@@ -145,29 +153,36 @@ results = await mcp.call_tool("mcp__mahavishnu__mahavishnu_search_workflows", {
 ## Sweep Strategies
 
 ### Parallel Execution (Default)
+
 ```yaml
 execution_mode: parallel
 max_concurrent: 10  # Limit concurrent workflows
 ```
+
 **Use for:** Independent workflows, I/O-bound tasks
 
 ### Sequential Execution
+
 ```yaml
 execution_mode: sequential
 ```
+
 **Use for:** Resource-intensive tasks, dependencies between repos
 
 ### Batched Execution
+
 ```yaml
 execution_mode: batched
 batch_size: 5
 delay_between_batches: 30  # seconds
 ```
+
 **Use for:** Rate limiting, API quotas
 
 ## Validation Checklist
 
 Before sweep:
+
 - [ ] Adapter enabled and healthy
 - [ ] Target repositories identified (preview count)
 - [ ] Workflow parameters validated
@@ -175,8 +190,9 @@ Before sweep:
 - [ ] Execution strategy configured
 
 After sweep:
+
 - [ ] Review per-repository results
-- [ ] Check failure rate (target: <5%)
+- [ ] Check failure rate (target: \<5%)
 - [ ] Verify aggregated output completeness
 - [ ] Document errors and warnings
 - [ ] Archive sweep results for reference
@@ -194,6 +210,7 @@ After sweep:
 ## Example Workflows
 
 **Document Generation Sweep:**
+
 ```bash
 # Generate README.md for all app repos
 mahavishnu sweep \
@@ -204,6 +221,7 @@ mahavishnu sweep \
 ```
 
 **Testing Sweep:**
+
 ```bash
 # Run tests across all backend services
 mahavishnu sweep \
@@ -214,6 +232,7 @@ mahavishnu sweep \
 ```
 
 **Refactoring Sweep:**
+
 ```bash
 # Apply type hints to all python repos
 mahavishnu sweep \
@@ -231,5 +250,5 @@ mahavishnu sweep \
 
 ## Related Documentation
 
-- [MCP Tools Specification](docs/mcp/MCP_TOOLS_SPECIFICATION.md) - Complete tool reference
-- [Pool Architecture](docs/pools/POOL_ARCHITECTURE.md) - Pool-based sweep execution
+- MCP Tools Specification (`docs/mcp/MCP_TOOLS_SPECIFICATION.md`) - Complete tool reference
+- Pool Architecture (`docs/pools/POOL_ARCHITECTURE.md`) - Pool-based sweep execution

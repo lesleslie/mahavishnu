@@ -11,13 +11,13 @@
 | **Owner** | [Person or team] |
 | **Last updated** | [Date] |
 
----
+______________________________________________________________________
 
 ## Description
 
 [2-3 sentences: What is this component? When should it be used? What makes it distinct from similar patterns?]
 
----
+______________________________________________________________________
 
 ## Anatomy
 
@@ -39,7 +39,7 @@
 | 3 | [Name] | Yes / No | [Atom or molecule in the system] |
 | 4 | [Name] | Yes / No | [Atom or molecule in the system] |
 
----
+______________________________________________________________________
 
 ## Variants
 
@@ -51,7 +51,7 @@
 
 Maximum 5 variants. If more are needed, consider splitting into separate patterns.
 
----
+______________________________________________________________________
 
 ## States
 
@@ -66,7 +66,7 @@ Maximum 5 variants. If more are needed, consider splitting into separate pattern
 | **Empty** | [Empty state design] | Zero data | — |
 | **Error** | [Error treatment] | Validation / server | `aria-invalid="true"` |
 
----
+______________________________________________________________________
 
 ## Content Guidelines
 
@@ -76,11 +76,12 @@ Maximum 5 variants. If more are needed, consider splitting into separate pattern
 | [Element 2] | [Min length] | [Max length] | [Behavior] | [Case, punctuation, etc.] |
 | [Element 3] | [Min length] | [Max length] | [Behavior] | [Case, punctuation, etc.] |
 
----
+______________________________________________________________________
 
 ## Behavior
 
 ### Interaction Rules
+
 - [What happens on click/tap]
 - [What happens on keyboard interaction (Enter, Space, Escape, Arrow keys)]
 - [Animation details: duration, easing, what moves]
@@ -91,9 +92,9 @@ Maximum 5 variants. If more are needed, consider splitting into separate pattern
 |-----------|---------------|
 | Desktop (>1024px) | [Description] |
 | Tablet (768-1024px) | [Description] |
-| Mobile (<768px) | [Description] |
+| Mobile (\<768px) | [Description] |
 
----
+______________________________________________________________________
 
 ## Accessibility
 
@@ -108,7 +109,7 @@ Maximum 5 variants. If more are needed, consider splitting into separate pattern
 | Touch target | [Minimum size] | 2.5.8 |
 | Reduced motion | [Alternative for prefers-reduced-motion] | 2.3.3 |
 
----
+______________________________________________________________________
 
 ## Design Tokens
 
@@ -121,7 +122,7 @@ Maximum 5 variants. If more are needed, consider splitting into separate pattern
 
 No raw hex codes, pixel values, or magic numbers. Every value must reference a token.
 
----
+______________________________________________________________________
 
 ## Code Example
 
@@ -140,7 +141,7 @@ No raw hex codes, pixel values, or magic numbers. Every value must reference a t
 />
 ```
 
----
+______________________________________________________________________
 
 ## Related Patterns
 
@@ -150,7 +151,7 @@ No raw hex codes, pixel values, or magic numbers. Every value must reference a t
 | [Pattern name] | [Often used together with...] |
 | [Pattern name] | [Easily confused with — key difference is...] |
 
----
+______________________________________________________________________
 
 ## Changelog
 

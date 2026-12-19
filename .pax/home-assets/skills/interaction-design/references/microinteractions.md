@@ -2,7 +2,7 @@
 
 The four-part framework in depth, with design patterns for triggers, rules, feedback, and loops/modes. Based on Dan Saffer's Microinteractions.
 
----
+______________________________________________________________________
 
 ## Triggers in Depth
 
@@ -45,7 +45,7 @@ The most effective triggers **surface information** from inside the interaction 
 
 This reduces the need to "open to check" — a common source of navigational excise.
 
----
+______________________________________________________________________
 
 ## Rules in Depth
 
@@ -88,7 +88,7 @@ Design inputs that make errors impossible:
 | **Undo over prevention** | Let users act freely, provide easy reversal | Delete immediately + "Undo" toast > "Are you sure?" dialog |
 | **Physical constraints** | Design controls that can't produce invalid states | Slider can't go below 0 or above 100 |
 
----
+______________________________________________________________________
 
 ## Feedback in Depth
 
@@ -133,7 +133,7 @@ Match feedback intensity to message importance:
 - **Heavy tap** — Error or significant event (failed action, important alert)
 - **Pattern** — Specific notification type (different vibration for message vs. call)
 
----
+______________________________________________________________________
 
 ## Loops and Modes in Depth
 
@@ -167,7 +167,7 @@ Design the interaction across its entire lifecycle:
 5. **One-off modes auto-revert** — Use for rare, single actions. The mode fires once and returns to normal
 6. **Settings modes on separate screens** — Don't interleave settings with primary interaction
 
----
+______________________________________________________________________
 
 ## Microinteraction Quality Checklist
 

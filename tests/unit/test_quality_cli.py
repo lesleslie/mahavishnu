@@ -278,11 +278,11 @@ class TestQualityAppRegistration:
         assert result.exit_code == 0
         assert "Quality management" in result.output
 
-    def test_quality_app_registers_exactly_two_commands(self):
-        """Quality app should expose exactly 'check' and 'fix'."""
-        assert len(quality_app.registered_commands) == 2
+    def test_quality_app_registers_expected_commands(self):
+        """Quality app should expose exactly 'check', 'fix' and 'gate-drift'."""
+        assert len(quality_app.registered_commands) == 3
         names = {cmd.name for cmd in quality_app.registered_commands}
-        assert names == {"check", "fix"}
+        assert names == {"check", "fix", "gate-drift"}
 
     def test_quality_app_has_no_subgroups(self):
         """Quality app should not have any nested sub-groups."""
@@ -336,3 +336,66 @@ class TestAddQualityCommands:
         names = [g.name for g in parent.registered_groups]
         assert "other" in names
         assert "quality" in names
+
+
+class TestQualityGateDrift:
+    """gate-drift delegates to the read-only formatter pre-flight."""
+
+    def test_clean_repo_exits_zero(self, tmp_path):
+        from mahavishnu.core.gate_format_drift import DriftScanResult
+
+        with patch(
+            "mahavishnu.core.gate_format_drift.scan_gate_formatter_drift",
+            return_value=DriftScanResult(findings=(), problems=()),
+        ):
+            result = runner.invoke(quality_app, ["gate-drift", "--repo", str(tmp_path)])
+        assert result.exit_code == 0
+        assert "no tracked file would be rewritten" in result.output
+
+    def test_drift_exits_one_and_names_the_file(self, tmp_path):
+        from mahavishnu.core.gate_format_drift import DriftFinding, DriftScanResult
+
+        scan = DriftScanResult(
+            findings=(
+                DriftFinding(
+                    path="mahavishnu/a.py",
+                    hook="ruff-format",
+                    change_kind="formatting",
+                ),
+            ),
+            problems=(),
+        )
+        with patch(
+            "mahavishnu.core.gate_format_drift.scan_gate_formatter_drift",
+            return_value=scan,
+        ):
+            result = runner.invoke(quality_app, ["gate-drift", "--repo", str(tmp_path)])
+        assert result.exit_code == 1
+        assert (
+            "mahavishnu/a.py: ruff-format would rewrite it (formatting)"
+            in result.output
+        )
+
+    def test_json_flag_emits_the_findings(self, tmp_path):
+        import json
+
+        from mahavishnu.core.gate_format_drift import DriftFinding, DriftScanResult
+
+        scan = DriftScanResult(
+            findings=(
+                DriftFinding(path="a.py", hook="codespell", change_kind="content"),
+            ),
+            problems=(),
+        )
+        with patch(
+            "mahavishnu.core.gate_format_drift.scan_gate_formatter_drift",
+            return_value=scan,
+        ):
+            result = runner.invoke(
+                quality_app, ["gate-drift", "--repo", str(tmp_path), "--json"]
+            )
+        assert result.exit_code == 1
+        payload = json.loads(result.output)
+        assert payload["findings"] == [
+            {"path": "a.py", "hook": "codespell", "change_kind": "content"}
+        ]

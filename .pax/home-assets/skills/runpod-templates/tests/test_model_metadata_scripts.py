@@ -98,7 +98,7 @@ UNSAFE_URL_CASES: list[UnsafeUrlCase] = [
         ),
     ),
     UnsafeUrlCase(
-        description="an unparseable ipv6 bracket URL is rejected",
+        description="an unparsable ipv6 bracket URL is rejected",
         url="https://[::1/base.safetensors",
     ),
 ]

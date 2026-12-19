@@ -1,6 +1,7 @@
 ---
 concepts: [flash, serverless-handler, network-volume, container-disk, volume-cache, model-store]
 ---
+
 # Runpod SDK — common patterns
 
 Complete runnable versions live in [`../examples/`](../examples/).
@@ -13,6 +14,7 @@ it at runtime, or attach it with `runpod.Model` so the platform stages it on the
 - **Start with the smallest model that proves the pipeline** (`gpt2`, `stabilityai/sd-turbo`,
   a 0.5–1B variant). It loads in seconds, so you validate the decorator, dependencies, GPU and
   I/O fast under `rp flash dev`, then change only the id string.
+
 - **Match the model to GPU VRAM** (fp16 ≈ params × 2 bytes + overhead):
 
   | Model (fp16) | ~VRAM | `gpu=` |
@@ -122,6 +124,7 @@ start unless you cache. Pick one:
 ([model-caching](../../runpodctl/reference/model-caching.md#measured-cold-starts)).
 
 `VolumeCache` details that bite:
+
 - **Best-effort.** Cache errors are logged and swallowed, and the worker cold-starts normally,
   so a broken cache looks like a slow cold start. Use `VolumeCache(..., best_effort=False)`
   while debugging.

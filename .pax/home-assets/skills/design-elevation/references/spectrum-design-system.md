@@ -4,7 +4,7 @@ A comprehensive reference for building interfaces that conform to Adobe's Spectr
 
 Source: [spectrum.adobe.com](https://spectrum.adobe.com) and [@adobe/spectrum-tokens](https://github.com/adobe/spectrum-tokens), [@spectrum-css](https://github.com/adobe/spectrum-css)
 
----
+______________________________________________________________________
 
 ## Design Philosophy
 
@@ -19,11 +19,12 @@ Spectrum is Adobe's design system — built for creative, enterprise, and produc
 
 The aesthetic is refined, professional, and understated. Spectrum avoids decoration in favor of letting content and creative work take center stage. Think professional creative tools — not consumer marketing.
 
----
+______________________________________________________________________
 
 ## Typography
 
 ### Font Family
+
 ```css
 /* Spectrum uses Adobe Clean */
 font-family: 'Adobe Clean', 'Segoe UI', -apple-system, BlinkMacSystemFont,
@@ -37,11 +38,13 @@ font-family: 'Source Code Pro', 'Monaco', 'Consolas', 'Courier New', monospace;
 ```
 
 **Note:** Adobe Clean is a proprietary font. For non-Adobe projects, use the fallback stack or substitute with a similar humanist sans-serif like `Source Sans Pro` (open source, also by Adobe):
+
 ```html
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+Pro:wght@300;400;600;700&display=swap" rel="stylesheet">
 ```
 
 ### Type Scale (Desktop / Medium)
+
 | Role | Size | Rem | Line Height | Weight |
 |------|------|-----|-------------|--------|
 | Heading XXL | 45px | 2.8125rem | 1.3 (58px) | 700 |
@@ -59,6 +62,7 @@ font-family: 'Source Code Pro', 'Monaco', 'Consolas', 'Courier New', monospace;
 | Detail / Label S | 11px | 0.6875rem | 1.5 (17px) | 400 |
 
 ### Font Weights
+
 - Light: `300` (display text, large headings)
 - Regular: `400` (body text, default)
 - Semi-bold / Bold: `600` (emphasis, labels)
@@ -66,6 +70,7 @@ font-family: 'Source Code Pro', 'Monaco', 'Consolas', 'Courier New', monospace;
 - Extra Black: `900` (brand/marketing only)
 
 ### Key Rules
+
 - Default body text is **14px** for dense UIs, **16px** for reading-heavy UIs
 - Headings use `font-weight: 700` with `line-height: 1.3`
 - Body text uses `font-weight: 400` with `line-height: 1.5`
@@ -73,12 +78,14 @@ font-family: 'Source Code Pro', 'Monaco', 'Consolas', 'Courier New', monospace;
 - Detail/label text uses ALL CAPS with `letter-spacing: 0.06em` (0.72px at 12px)
 - Minimum readable size: 11px (detail only), prefer 12px+
 
----
+______________________________________________________________________
 
 ## Color System
 
 ### Color Architecture
+
 Spectrum uses a semantic token system with three layers:
+
 1. **Global tokens** — raw palette values (e.g., `blue-800`)
 2. **Alias tokens** — semantic meanings (e.g., `accent-color-default`)
 3. **Component tokens** — specific component values (e.g., `button-background-color`)
@@ -86,6 +93,7 @@ Spectrum uses a semantic token system with three layers:
 Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 
 ### Gray Scale
+
 | Token | Lightest | Light | Dark | Darkest |
 |-------|----------|-------|------|---------|
 | gray-50 | `#FFFFFF` | `#FFFFFF` | `#252525` | `#1A1A1A` |
@@ -101,6 +109,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | gray-900 | `#2C2C2C` | `#1A1A1A` | `#EFEFEF` | `#EFEFEF` |
 
 ### Blue (Accent) Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | blue-100 | `#E0F0FF` |
@@ -118,6 +127,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | blue-1300 | `#000208` |
 
 ### Red (Negative / Danger) Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | red-100 | `#FFE5E5` |
@@ -132,6 +142,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | red-1000 | `#520000` |
 
 ### Orange (Warning) Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | orange-100 | `#FFECCC` |
@@ -146,6 +157,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | orange-1000 | `#4F2500` |
 
 ### Green (Positive / Success) Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | green-100 | `#CEF5CE` |
@@ -160,6 +172,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | green-1000 | `#002E00` |
 
 ### Indigo Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | indigo-100 | `#EDEEFF` |
@@ -174,6 +187,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | indigo-1000 | `#131660` |
 
 ### Celery (Alt Green) Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | celery-400 | `#44B556` |
@@ -182,6 +196,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | celery-700 | `#266E2F` |
 
 ### Chartreuse Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | chartreuse-400 | `#85D044` |
@@ -189,6 +204,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | chartreuse-600 | `#5EA118` |
 
 ### Cyan Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | cyan-400 | `#23B2D4` |
@@ -197,6 +213,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | cyan-700 | `#00788F` |
 
 ### Fuchsia Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | fuchsia-400 | `#CF3EDF` |
@@ -205,6 +222,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | fuchsia-700 | `#880F9A` |
 
 ### Magenta Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | magenta-400 | `#E6318B` |
@@ -213,6 +231,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | magenta-700 | `#970452` |
 
 ### Purple Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | purple-400 | `#A96EE8` |
@@ -222,6 +241,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | purple-800 | `#512089` |
 
 ### Seafoam Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | seafoam-400 | `#20A3A8` |
@@ -230,6 +250,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | seafoam-700 | `#006B6E` |
 
 ### Yellow Scale
+
 | Token | Value (Light) |
 |-------|---------------|
 | yellow-100 | `#FFF3C4` |
@@ -244,6 +265,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | yellow-1000 | `#473700` |
 
 ### Semantic Color Roles
+
 | Role | Light Theme Token | Light Value | Dark Value |
 |------|-------------------|-------------|------------|
 | Background (page) | `gray-50` | `#FFFFFF` | `#252525` |
@@ -264,6 +286,7 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | Informative (default) | `blue-500` | `#0D80D8` | `#2A9AF4` |
 
 ### Static Colors (Theme-Independent)
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | static-white | `#FFFFFF` | Text on colored backgrounds |
@@ -271,20 +294,23 @@ Colors adapt across four themes: **lightest**, **light**, **dark**, **darkest**.
 | static-blue-600 | `#0265BB` | Static brand accent |
 
 ### Focus Indicator
+
 ```css
 /* Focus ring — high contrast, accessible */
 outline: 2px solid var(--spectrum-focus-indicator-color); /* blue-500 / #0D80D8 */
 outline-offset: 2px;
 ```
 
----
+______________________________________________________________________
 
 ## Spacing & Sizing
 
 ### Base Unit
+
 Spectrum uses a **base-4** spacing system with consistent multiples.
 
 ### Spacing Scale
+
 | Token | Value | Rem |
 |-------|-------|-----|
 | spacing-50 | 2px | 0.125rem |
@@ -301,6 +327,7 @@ Spectrum uses a **base-4** spacing system with consistent multiples.
 | spacing-1000 | 96px | 6rem |
 
 ### Component Sizes (Medium Scale — Desktop)
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | component-height-50 | 16px | Tiny elements |
@@ -310,6 +337,7 @@ Spectrum uses a **base-4** spacing system with consistent multiples.
 | component-height-300 | 48px | Touch targets |
 
 ### Component Sizes (Large Scale — Touch/Mobile)
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | component-height-75 | 32px | Small controls |
@@ -318,6 +346,7 @@ Spectrum uses a **base-4** spacing system with consistent multiples.
 | component-height-300 | 56px | Touch targets |
 
 ### T-Shirt Sizing
+
 Spectrum components come in 5 sizes:
 | Size | Token suffix | Medium scale height | Large scale height |
 |------|-------------|---------------------|-------------------|
@@ -328,6 +357,7 @@ Spectrum components come in 5 sizes:
 | XL | `-size-xl` | 48px | 56px |
 
 ### Icon Sizes
+
 | Size | Medium | Large |
 |------|--------|-------|
 | XS | 12px | 14px |
@@ -337,11 +367,12 @@ Spectrum components come in 5 sizes:
 | XL | 26px | 30px |
 | XXL | 36px | 40px |
 
----
+______________________________________________________________________
 
 ## Borders & Radius
 
 ### Border Radius
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | corner-radius-75 | 2px | Small inline elements |
@@ -355,6 +386,7 @@ Spectrum components come in 5 sizes:
 **Important:** Default component radius is `4px`. Cards and dialogs use `8px`. Never exceed `16px` on standard UI elements.
 
 ### Border Widths
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | border-width-100 | 1px | Default borders, inputs, dividers |
@@ -362,6 +394,7 @@ Spectrum components come in 5 sizes:
 | border-width-400 | 4px | Strong emphasis, selected tab indicator |
 
 ### Border Colors (Light Theme)
+
 | Role | Token | Value |
 |------|-------|-------|
 | Default | `gray-300` | `#E1E1E1` |
@@ -371,11 +404,12 @@ Spectrum components come in 5 sizes:
 | Negative | `red-600` | `#D31010` |
 | Disabled | `gray-200` | `#EAEAEA` |
 
----
+______________________________________________________________________
 
 ## Shadows & Elevation
 
 ### Drop Shadows
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | shadow-100 | `0 1px 4px rgba(0, 0, 0, 0.12)` | Subtle elevation, cards at rest |
@@ -387,7 +421,9 @@ Spectrum components come in 5 sizes:
 **Note:** Spectrum shadows are directional (downward Y-offset), unlike systems that use uniform spread.
 
 ### Dark Mode Shadows
+
 In dark themes, shadows use higher opacity:
+
 ```css
 /* Dark theme equivalent */
 shadow-100: 0 1px 4px rgba(0, 0, 0, 0.28);
@@ -398,6 +434,7 @@ shadow-500: 0 16px 32px rgba(0, 0, 0, 0.36);
 ```
 
 ### Opacity
+
 | Token | Value | Usage |
 |-------|-------|-------|
 | opacity-disabled | 0.38 | Disabled components |
@@ -405,11 +442,12 @@ shadow-500: 0 16px 32px rgba(0, 0, 0, 0.36);
 | opacity-hover | 0.07 | Hover state overlay (black) |
 | opacity-down | 0.12 | Pressed state overlay (black) |
 
----
+______________________________________________________________________
 
 ## Component Patterns
 
 ### Buttons
+
 ```css
 /* Accent (Primary) — Filled */
 background: var(--spectrum-accent-color-900); /* #0D80D8 */
@@ -458,6 +496,7 @@ transition: background 130ms ease-out, border-color 130ms ease-out, color 130ms 
 ```
 
 #### Button Sizes
+
 | Size | Height (Medium) | Height (Large) | Padding-x | Font Size |
 |------|-----------------|----------------|-----------|-----------|
 | S | 24px | 32px | 12px | 12px |
@@ -466,6 +505,7 @@ transition: background 130ms ease-out, border-color 130ms ease-out, color 130ms 
 | XL | 48px | 56px | 24px | 18px |
 
 ### Cards
+
 ```css
 background: var(--spectrum-gray-50); /* #FFFFFF */
 border: 1px solid var(--spectrum-gray-200); /* #EAEAEA */
@@ -489,6 +529,7 @@ background: transparent;
 ```
 
 ### Tables
+
 ```css
 /* Header */
 background: var(--spectrum-gray-75); /* #FAFAFA */
@@ -522,6 +563,7 @@ border-bottom: 1px solid var(--spectrum-gray-200);
 ```
 
 ### Text Fields (Inputs)
+
 ```css
 /* Default */
 background: var(--spectrum-gray-50); /* #FFFFFF */
@@ -564,6 +606,7 @@ margin-top: 4px;
 ```
 
 ### Action Bar / Toolbar
+
 ```css
 background: var(--spectrum-gray-50);
 height: 48px;
@@ -575,6 +618,7 @@ border-bottom: 1px solid var(--spectrum-gray-200);
 ```
 
 ### Tabs
+
 ```css
 /* Tab item */
 font-size: 14px;
@@ -597,6 +641,7 @@ padding: 8px 12px;
 ```
 
 ### Dialogs / Modals
+
 ```css
 background: var(--spectrum-gray-50); /* #FFFFFF */
 border-radius: 8px; /* corner-radius-200 */
@@ -622,6 +667,7 @@ margin-top: 32px;
 ```
 
 ### Tooltips
+
 ```css
 background: var(--spectrum-gray-800); /* #4B4B4B (light) */
 color: var(--spectrum-gray-50); /* #FFFFFF */
@@ -633,6 +679,7 @@ box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
 ```
 
 ### Alerts / Toast Notifications
+
 ```css
 /* Informative (blue) */
 background: var(--spectrum-informative-background-color-default);
@@ -659,6 +706,7 @@ box-shadow: 0 8px 16px rgba(0, 0, 0, 0.16);
 ```
 
 ### Tags / Badges / Labels
+
 ```css
 /* Tag */
 height: 24px;
@@ -684,6 +732,7 @@ gap: 8px;
 ```
 
 ### Checkboxes & Radios
+
 ```css
 /* Checkbox */
 width: 14px; height: 14px;
@@ -710,6 +759,7 @@ outline-offset: 2px;
 ```
 
 ### Switch / Toggle
+
 ```css
 /* Track */
 width: 26px; height: 14px;
@@ -730,6 +780,7 @@ transition: all 130ms ease-out;
 ```
 
 ### Accordion
+
 ```css
 /* Header */
 padding: 12px 16px;
@@ -747,6 +798,7 @@ transition: transform 130ms ease-out;
 ```
 
 ### Breadcrumbs
+
 ```css
 font-size: 14px;
 color: var(--spectrum-gray-700);
@@ -756,6 +808,7 @@ color: var(--spectrum-gray-700);
 ```
 
 ### Progress Bar
+
 ```css
 /* Track */
 height: 4px; /* S */, 8px; /* M */, 12px; /* L */
@@ -768,6 +821,7 @@ border-radius: 4px;
 ```
 
 ### Avatar
+
 ```css
 /* Sizes */
 /* 50: 16px, 75: 20px, 100: 24px, 200: 28px, 300: 32px,
@@ -777,6 +831,7 @@ object-fit: cover;
 ```
 
 ### Side Navigation
+
 ```css
 /* Item */
 padding: 8px 16px;
@@ -794,11 +849,12 @@ font-weight: 700;
 /* Multi-level indent: 16px per level */
 ```
 
----
+______________________________________________________________________
 
 ## Themes
 
 ### Four Color Themes
+
 Spectrum supports four built-in themes. Apply via CSS class or attribute:
 
 ```html
@@ -813,6 +869,7 @@ Spectrum supports four built-in themes. Apply via CSS class or attribute:
 ```
 
 ### Theme Token Mapping
+
 | Property | Lightest | Light | Dark | Darkest |
 |----------|----------|-------|------|---------|
 | Page bg | `#FFFFFF` | `#F5F5F5` | `#323232` | `#1A1A1A` |
@@ -828,6 +885,7 @@ Spectrum supports four built-in themes. Apply via CSS class or attribute:
 | Focus ring | `#0D80D8` | `#0D80D8` | `#2A9AF4` | `#2A9AF4` |
 
 ### Two Scale Modes
+
 ```html
 <!-- Desktop density -->
 <div class="spectrum spectrum--medium">...</div>
@@ -845,11 +903,12 @@ Spectrum supports four built-in themes. Apply via CSS class or attribute:
 | Input padding-x | 12px | 16px |
 | Spacing base | 8px | 8px |
 
----
+______________________________________________________________________
 
 ## Data Visualization Colors
 
 ### Categorical Palette (for charts — use in order)
+
 ```
 #2680EB  — Blue
 #E68619  — Orange
@@ -866,7 +925,9 @@ Spectrum supports four built-in themes. Apply via CSS class or attribute:
 ```
 
 ### Extended Categorical (12+ series)
+
 For more than 6 series, use lighter/darker variants:
+
 ```
 Series 1:  #2680EB (blue)     / #1B5EB5 (dark)     / #72B3FF (light)
 Series 2:  #E68619 (orange)   / #B5680F (dark)      / #FFB94E (light)
@@ -877,17 +938,21 @@ Series 6:  #26B5CE (cyan)     / #1A8A9E (dark)      / #5AD8EF (light)
 ```
 
 ### Sequential Palette (for heatmaps, gradients)
+
 Blue progression (5 stops):
+
 ```
 #DEEBFF → #8AB8FF → #2680EB → #1A5FBF → #103B82
 ```
 
 Single-hue intensity:
+
 ```
 Light: 10% → 30% → 50% → 70% → 90% opacity of base color
 ```
 
 ### Diverging Palette (for comparisons)
+
 ```
 Negative ← → Positive
 #D31010 → #FF5C5C → #EAEAEA → #51D351 → #008400
@@ -895,6 +960,7 @@ Negative ← → Positive
 ```
 
 ### Semantic Data Colors
+
 | Meaning | Color | Hex |
 |---------|-------|-----|
 | Positive / Up | Green | `#55B73E` |
@@ -904,6 +970,7 @@ Negative ← → Positive
 | Highlight / Selected | Blue | `#2680EB` |
 
 ### Chart Styling Rules
+
 - Chart background: transparent (no fills behind chart area)
 - Gridlines: `gray-200` (`#EAEAEA` light, `#3E3E3E` dark), dashed or solid 1px
 - Axis lines: `gray-300` (`#E1E1E1`), 1px solid
@@ -916,11 +983,12 @@ Negative ← → Positive
 - Line chart stroke width: 2px
 - Bar corner radius: 2px top corners only
 
----
+______________________________________________________________________
 
 ## Layout Patterns
 
 ### Application Frame
+
 ```
 +------------------------------------------+
 | Toolbar / Top Nav (48px)                 |
@@ -934,6 +1002,7 @@ Negative ← → Positive
 ```
 
 ### App Dimensions
+
 | Element | Value |
 |---------|-------|
 | Top nav height | 48px (medium) / 56px (large) |
@@ -945,6 +1014,7 @@ Negative ← → Positive
 | Minimum content width | 320px |
 
 ### Grid & Breakpoints
+
 | Breakpoint | Width | Columns | Margin | Gutter |
 |------------|-------|---------|--------|--------|
 | XS (mobile) | < 480px | 4 | 16px | 16px |
@@ -954,11 +1024,12 @@ Negative ← → Positive
 | XL (wide desktop) | > 1280px | 12 | 40px | 24px |
 
 ### Content Area
+
 - Container max-width: varies by breakpoint, up to 1280px
 - Section spacing: 32–48px between major sections
 - Card grid gap: 16–24px
 
----
+______________________________________________________________________
 
 ## Interaction States
 
@@ -976,6 +1047,7 @@ All interactive elements follow this state model:
 | Read-only | No border, no hover, text appears static |
 
 ### Transition Timing
+
 ```css
 /* Standard interaction */
 transition-duration: 130ms;
@@ -991,6 +1063,7 @@ transition-timing-function: ease-out;
 ```
 
 ### Motion / Animation
+
 | Token | Duration | Usage |
 |-------|----------|-------|
 | animation-duration-0 | 0ms | Instant |
@@ -1000,31 +1073,35 @@ transition-timing-function: ease-out;
 | animation-duration-400 | 400ms | Large transitions (modal appear) |
 | animation-duration-500 | 500ms | Full-screen transitions |
 
----
+______________________________________________________________________
 
 ## Accessibility
 
 ### Contrast Ratios
+
 - Body text (14px+): minimum 4.5:1 (WCAG AA)
 - Large text (18px+ or 14px bold): minimum 3:1 (WCAG AA)
 - Non-text elements (icons, borders): minimum 3:1
 - Focus indicator: minimum 3:1 against adjacent colors
 
 ### Focus Management
+
 - All interactive elements must have visible focus indicators
 - Focus ring: `2px solid` accent color with `2px` offset
 - Focus order follows DOM order
 - Skip navigation links for complex layouts
 
 ### Touch Targets
+
 - Minimum touch target: 24x24px (medium), 40x40px (large scale)
 - Recommended: 32x32px (medium), 44x44px (large)
 
 ### ARIA Patterns
+
 - Spectrum components follow WAI-ARIA 1.2 authoring practices
 - All components include appropriate `role`, `aria-label`, and state attributes
 
----
+______________________________________________________________________
 
 ## Quick Implementation Checklist
 
@@ -1047,7 +1124,7 @@ When building in Spectrum style:
 - [ ] `tabular-nums` on all numeric data
 - [ ] Focus rings, not focus shadows
 
----
+______________________________________________________________________
 
 ## Spectrum vs. Tailwind Mapping
 
@@ -1074,6 +1151,7 @@ When building in Spectrum style:
 | spacing-400 24px | `p-6` / `gap-6` | Same value |
 
 ### Critical Differences from Tailwind Defaults
+
 1. Grays are pure neutral (no warm/cool tint) — Tailwind's default grays have slight blue tint
 2. Focus uses `outline` with offset, not `ring` (box-shadow)
 3. Disabled opacity is `0.38`, not Tailwind's default

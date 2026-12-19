@@ -26,8 +26,10 @@ same image with `concurrency_modifier → 1` serialized the same 4 jobs to **25.
 **Lane(s):** docker (build/push) + runpodctl (template) + Runpod REST (`/run`, `/status`, `/health`)
 
 ## When to use this
+
 Reach for a concurrent handler when your work is **I/O-bound** — the worker spends most of
 each job *waiting*, not computing:
+
 - Calling a remote model / third-party API and awaiting the response.
 - DB or vector-store queries, object-storage reads/writes.
 - Any `await`-able network round-trip.
@@ -43,13 +45,16 @@ scale **out** with more workers (golden path 13). Concurrency raises *per-worker
 throughput; autoscaling adds/removes workers — they are complementary knobs.
 
 ## Prerequisites
+
 - The [shared prerequisites](README.md#before-you-run-any-path-shared-prerequisites): a verified `RUNPOD_API_KEY`, `docker` running + `docker login` (here: Docker Hub user `<your-registry>`), `runpodctl` installed + authenticated.
 
 ## The two things that make it concurrent
+
 ```
 async def handler(job): ...              →  the handler must be async and await its I/O
 concurrency_modifier: adjust_concurrency →  returns N = max jobs this worker runs at once
 ```
+
 Both are required. An `async` handler alone still runs one job at a time; the
 `concurrency_modifier` is what tells the SDK it may pull up to N jobs off the queue onto
 this **one** worker. Miss the `async`/`await` and the jobs can't interleave; miss the
@@ -58,10 +63,12 @@ modifier and N stays 1.
 ## Walkthrough (verified commands)
 
 ### 1. Handler — async + concurrency_modifier
+
 `await asyncio.sleep(5)` stands in for a real I/O wait; the timestamps it returns are how we
 later prove the overlap. `concurrency_modifier` returns a constant here for a predictable
 demo — it receives `current_concurrency` and can adapt to load in production (return more
 under high traffic, fewer under low).
+
 ```python
 # handler.py
 import runpod
@@ -92,6 +99,7 @@ runpod.serverless.start({
     "concurrency_modifier": adjust_concurrency,
 })
 ```
+
 ```dockerfile
 # Dockerfile
 FROM python:3.11-slim
@@ -102,6 +110,7 @@ CMD ["python", "-u", "/handler.py"]
 ```
 
 ### 2. Build (linux/amd64), local dry-run, push
+
 ```bash
 docker build --platform=linux/amd64 -t <your-registry>/gp18-concurrent:v1 .
 echo '{ "input": { "delay": 1, "tag": "local" } }' > test_input.json
@@ -112,9 +121,11 @@ docker push <your-registry>/gp18-concurrent:v1
 ```
 
 ### 3. Template + endpoint — workers-max 1 on purpose
+
 `CONCURRENCY` is passed as a template env var so one image serves both the concurrent and
 the serial (contrast) case. **`workersMax:1`** forces *concurrency*, not scaling, to absorb
 the load — the whole point of the proof.
+
 ```bash
 runpodctl template create --name gp18-concurrent-tpl --serverless \
   --image <your-registry>/gp18-concurrent:v1 --container-disk-in-gb 10 \
@@ -125,6 +136,7 @@ runpodctl serverless create --template-id <template-id> --name gp18-concurrent-e
   --compute-type CPU --workers-min 0 --workers-max 1 --data-center-ids EU-RO-1
 # → endpoint id, e.g. <endpoint-id>
 ```
+
 > Use `runpodctl serverless create --compute-type CPU` (or REST v2 with a `cpu` block), **not**
 > REST v1 `"computeType":"CPU"`, which silently provisions a **GPU** endpoint
 > ([evidence](../../runpodctl/reference/command-reference.md#cpu-endpoints-and-rest-v1)).
@@ -134,6 +146,7 @@ in [Verify](#verify-it-works-the-actual-test--observed-output) needs its **own**
 (`CONCURRENCY=1`) and endpoint off the **same image** — the one env value is the only
 difference. Create them now so both cases are ready (skip this pair if you only want the
 concurrent proof):
+
 ```bash
 runpodctl template create --name gp18-serial-tpl --serverless \
   --image <your-registry>/gp18-concurrent:v1 --container-disk-in-gb 10 \
@@ -146,12 +159,14 @@ runpodctl serverless create --template-id <template-id-serial> --name gp18-seria
 ```
 
 ## Verify it works (the actual test + observed output)
+
 Fire 4 `/run` jobs at once, each sleeping 5 s, and watch `/health` mid-run. If they overlap,
 wall clock ≈ one job (~5 s) and `/health` shows all 4 in progress on **one** worker. Warm
 the worker first (one throwaway job + poll `/health` until `ready:1`), because a cold start
 also gates the first call.
 
 Observed, **concurrency = 4**, warm worker (real, 2026-07-13):
+
 ```
 HEALTH mid-run: {"inProgress":4,"inQueue":0}  {"running":1}   ← 4 jobs, ONE worker
 WALL CLOCK for 4 jobs (each sleeps 5s): 5.66s
@@ -163,20 +178,24 @@ c3         56     5324  1783956842.643  1783956847.644
 c4        148     5280  1783956842.643  1783956847.646
 handler start spread: 0.000s      ← all four entered the handler at the SAME instant
 ```
+
 All four started at the identical timestamp and finished ~5 s later → they ran **together on
 one worker**. Serial execution would have taken ~20 s.
 
 Contrast — fire the **same 4 jobs** at the serial endpoint (`<endpoint-id-serial>`) from step
 3, i.e. the **same image** with `concurrency = 1` (`--env '{"CONCURRENCY":"1"}'`):
+
 ```
 HEALTH mid-run: {"inProgress":1,"inQueue":3}  {"running":1}   ← one at a time, 3 queued
 WALL CLOCK for 4 jobs (each sleeps 5s): 25.2s
 start times staggered ~6.4s apart            ← each job waits for the previous to finish
 ```
+
 Same worker, same jobs, one line of config: **5.66 s vs 25.2 s**. That ~4× is the concurrency
 win, and it's why the concurrent endpoint needed **zero** extra workers to keep up.
 
 ### How this changes autoscaling (pairs with 13)
+
 Autoscaling decides *how many workers* to run from queue pressure (queue-delay or
 request-count scalers, up to `workersMax`). Per-worker concurrency decides *how many jobs
 each worker drains at once*. Raise concurrency and each worker clears the queue N× faster,
@@ -186,6 +205,7 @@ using **peak concurrent jobs ÷ per-worker concurrency**, not peak jobs alone. T
 scaler itself in golden path 13 (autoscaling).
 
 ## Gotchas we hit
+
 1. **Concurrency ramps; it doesn't jump to N on the first burst.** The very first burst
    after cold start had only **3 of 4** jobs overlap — the SDK re-calls
    `concurrency_modifier` and raises the ceiling over a few polls, so the 4th job landed in
@@ -209,6 +229,7 @@ scaler itself in golden path 13 (autoscaling).
    `inProgress:1` is the serial signature.
 
 ## Cost & cleanup
+
 ```bash
 runpodctl serverless delete <endpoint-id>      # concurrent endpoint
 runpodctl serverless delete <endpoint-id-serial>      # serial (contrast) endpoint
@@ -216,12 +237,14 @@ runpodctl template delete <template-id>            # concurrent template
 runpodctl template delete <template-id-serial>            # serial template
 runpodctl serverless list && runpodctl pod list # confirm clean
 ```
+
 Both endpoints were scale-to-zero (`workersMin:0`), ~$0 idle, and deleted after the run
 (verified: 0 gp18 endpoints/templates/pods remain). The public image
 `<your-registry>/gp18-concurrent:v1` was **left in place** so this doc references a real,
 pullable tag; it costs nothing. No pod or volume is created by this path.
 
 ## Skill gaps folded back
+
 - Confirmed live that per-worker concurrency is real and measurable: `concurrency_modifier`
   returning N lets one worker hold N jobs in progress (`/health inProgress:N, running:1`),
   cutting a 4-job I/O-bound burst from ~25 s (serial) to ~5.7 s on a single worker.

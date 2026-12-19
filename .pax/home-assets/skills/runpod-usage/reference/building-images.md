@@ -150,9 +150,12 @@ Live proof that this is a real filesystem boundary (baked = `overlay`/local, vol
 `fuse`/MooseFS network mount): [golden path 25 — bake vs mount](../../runpod/golden-paths/25-bake-vs-mount/README.md).
 
 - **Bake into the image:** packages, libraries, and lots of small static files → local, fast.
+
 - **Mount a volume:** large/few files (model weights, datasets), anything that must persist
   across pods, or data you stream/live-load.
+
 - **High-throughput / I/O-bound training:**
+
   - **temporary / one-off run** → a **pod using local (non-network) storage** is fastest;
   - **persistent, many small files, or I/O-bound** → a **high-performance network volume**.
 

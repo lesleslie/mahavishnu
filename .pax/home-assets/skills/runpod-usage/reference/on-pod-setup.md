@@ -7,30 +7,38 @@ run these over the SSH channel from the pod development loop (`pod-workflows.md`
 ## Use package managers, not ad-hoc downloads
 
 - **System packages → `apt`** (Debian/Ubuntu base images):
+
   ```bash
   DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y <pkgs>
   ```
+
 - **Python → `uv`** (fast, reproducible, one static binary). Prefer it over bare
   `pip`/`conda` for a *fresh* environment:
+
   ```bash
   curl -LsSf https://astral.sh/uv/install.sh | sh
   uv venv /workspace/.venv && . /workspace/.venv/bin/activate
   uv pip install <packages>            # or: uv pip install -r requirements.txt
   ```
+
   Put the venv on the volume (`/workspace/...`) so it persists.
 
   > **On a PyTorch template image, do NOT make a bare `uv venv`.** Official
   > templates ship `torch`/CUDA in the **system** Python; a fresh venv doesn't
   > inherit it, so you'd reinstall multi-GB torch (or the app won't find CUDA).
   > Install the app's deps into the **existing** interpreter instead:
+  >
   > ```bash
   > pip install --break-system-packages -r requirements.txt   # newer images are
   >   # PEP 668 "externally-managed"; plain `pip install` errors without this flag
   > # or, to still use uv: uv venv --system-site-packages && uv pip install ...
   > ```
+  >
   > pip correctly sees the pre-installed torch as already satisfied and only adds
   > what's missing.
+
 - **A vendor install script** (e.g. a service's official `install.sh`):
+
   - **Rule:** pin a version so the setup is reproducible (`INSTALL_VERSION=…` or the
     script's documented pin flag).
   - **Exception:** if the script offers no way to pin, using it unpinned is acceptable
@@ -78,9 +86,11 @@ ssh <host> 'tail -n 20 /workspace/setup.log'   # poll in a SEPARATE ssh call
 > backgrounded `&`/subshell process. For anything that must keep running after you
 > disconnect (a web server, `serve`, ComfyUI), start it detached and return
 > immediately — do the readiness wait in a later, separate SSH call:
+>
 > ```bash
 > ssh <host> 'setsid bash -c "<server-cmd>" > /workspace/svc.log 2>&1 < /dev/null &'
 > ```
+>
 > `setsid` (new session, off the SSH TTY/pgroup) **and** `< /dev/null` are both
 > needed. Do not `sleep` in the same invocation — it can drop the channel (exit 255).
 

@@ -1,29 +1,10 @@
 {
-  "id": "02-comfyui-pod",
-  "name": "ComfyUI server on a pod",
+  "createdAt": "2026-07-14T21:20:11Z",
   "description": "Provisions a GPU pod, gets ComfyUI running with a checkpoint and the default text-to-image workflow, and returns a proxy URL for the web UI.",
+  "id": "02-comfyui-pod",
+  "mcp": "partial",
+  "name": "ComfyUI server on a pod",
   "skill": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/README.md",
-  "variants": [
-    {
-      "id": "variant-a-from-scratch",
-      "name": "From scratch",
-      "description": "Install ComfyUI yourself on a PyTorch template. Pick this for custom versions or nodes.",
-      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-a-from-scratch.md"
-    },
-    {
-      "id": "variant-b-prebuilt",
-      "name": "Prebuilt official image",
-      "description": "Deploy Runpod's official ComfyUI image. Least effort, most reliable.",
-      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-b-prebuilt.md",
-      "default": true
-    },
-    {
-      "id": "variant-c-pinned-api",
-      "name": "Pinned, private, API-driven",
-      "description": "Install an exact, hash-checked ComfyUI on a Pod you already run, bind it to loopback, and generate through the HTTP API.",
-      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-c-pinned-api.md"
-    }
-  ],
   "supplementalSkills": [
     {
       "name": "Pod workflows",
@@ -42,8 +23,31 @@
       "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod-templates/reference/comfyui-model-repair.md"
     }
   ],
-  "tags": ["comfyui", "image-generation", "pod"],
-  "mcp": "partial",
-  "createdAt": "2026-07-14T21:20:11Z",
-  "updatedAt": "2026-11-09T00:00:00Z"
+  "tags": [
+    "comfyui",
+    "image-generation",
+    "pod"
+  ],
+  "updatedAt": "2026-11-09T00:00:00Z",
+  "variants": [
+    {
+      "description": "Install ComfyUI yourself on a PyTorch template. Pick this for custom versions or nodes.",
+      "id": "variant-a-from-scratch",
+      "name": "From scratch",
+      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-a-from-scratch.md"
+    },
+    {
+      "default": true,
+      "description": "Deploy Runpod's official ComfyUI image. Least effort, most reliable.",
+      "id": "variant-b-prebuilt",
+      "name": "Prebuilt official image",
+      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-b-prebuilt.md"
+    },
+    {
+      "description": "Install an exact, hash-checked ComfyUI on a Pod you already run, bind it to loopback, and generate through the HTTP API.",
+      "id": "variant-c-pinned-api",
+      "name": "Pinned, private, API-driven",
+      "url": "https://raw.githubusercontent.com/runpod/runpod-plugins-official/main/plugins/runpod/skills/runpod/golden-paths/02-comfyui-pod/variant-c-pinned-api.md"
+    }
+  ]
 }

@@ -25,6 +25,7 @@ calls: **~$0.0025**.
 | `/run` + `/status`), plus the OpenAI-compatible route for LLMs. No infra lane at all.
 
 ## When to use this
+
 Reach for a Public Endpoint **first** whenever a Runpod-hosted model already does what
 you need. It's the cheapest possible path to a result because you skip the entire deploy
 loop:
@@ -44,6 +45,7 @@ the trade is you don't control the worker, the model set is fixed, and you can't
 custom code.
 
 ## Prerequisites
+
 - A Runpod account **with credits** (Public Endpoints are pay-per-call; a call fails if
   you have no balance).
 - A verified `RUNPOD_API_KEY` ([shared prerequisites](README.md#before-you-run-any-path-shared-prerequisites)).
@@ -51,6 +53,7 @@ custom code.
   key that talks to REST invokes every Public Endpoint.
 
 ## The available models (as of 2026-07-13)
+
 Browse/test in the [Hub playground](https://console.runpod.io/hub?tabSelected=public_endpoints).
 Each model is a fixed slug you invoke at `https://api.runpod.ai/v2/<slug>/runsync`.
 
@@ -68,7 +71,9 @@ verified on `qwen3-32b-awq` because text output is trivial to eyeball.
 ## Walkthrough (verified commands)
 
 ### 1. Call a model synchronously — that's the whole thing
+
 No setup. Point `/runsync` at the model slug, pass `input`, send your key:
+
 ```bash
 export RUNPOD_API_KEY=...            # your account key
 curl -s -X POST "https://api.runpod.ai/v2/qwen3-32b-awq/runsync" \
@@ -77,21 +82,26 @@ curl -s -X POST "https://api.runpod.ai/v2/qwen3-32b-awq/runsync" \
   -d '{"input":{"prompt":"Reply with exactly: Runpod public endpoints work.",
                 "max_tokens":16,"temperature":0}}'
 ```
+
 Observed (real, cold, 2026-07-13):
+
 ```json
 { "delayTime": 44073, "executionTime": 3469, "status": "COMPLETED",
   "id": "sync-4c4c4f9c-...-u1", "workerId": "kial9wg5uyd12h",
   "output": [ { "choices": [ { "tokens": [ " We offer fast, scalable compute ... How are your public endpoints working for your users? ..." ] } ],
                "cost": 0.0011, "usage": { "input": 10, "output": 100 } } ] }
 ```
+
 `COMPLETED`, a real completion, and `output.cost` = **$0.0011** for this call. The 44 s
 `delayTime` is a cold worker on Runpod's shared pool warming up; the next call was warm.
 
 ### 2. For an LLM, prefer the OpenAI-compatible route
+
 Text models expose an OpenAI-compatible API at
 `https://api.runpod.ai/v2/<slug>/openai/v1/...`. Use it for chat models — it applies the
 **chat template** and **honors `max_tokens`** (the native `/runsync` prompt does neither;
 see gotchas):
+
 ```bash
 curl -s -X POST "https://api.runpod.ai/v2/qwen3-32b-awq/openai/v1/chat/completions" \
   -H "Authorization: Bearer $RUNPOD_API_KEY" \
@@ -100,8 +110,10 @@ curl -s -X POST "https://api.runpod.ai/v2/qwen3-32b-awq/openai/v1/chat/completio
        "messages":[{"role":"user","content":"Say hello in one word."}],
        "max_tokens":10,"temperature":0}'
 ```
+
 Observed (real, 2026-07-13) — note `finish_reason:"length"` and `completion_tokens:10`,
 i.e. `max_tokens` was respected:
+
 ```json
 { "object": "chat.completion", "model": "Qwen/Qwen3-32B-AWQ",
   "choices": [ { "index": 0, "finish_reason": "length",
@@ -109,13 +121,16 @@ i.e. `max_tokens` was respected:
   "usage": { "prompt_tokens": 14, "completion_tokens": 10, "total_tokens": 24 },
   "cost": 0.00024 }
 ```
+
 This also means you can drop a Public Endpoint into any OpenAI SDK by setting
 `base_url="https://api.runpod.ai/v2/qwen3-32b-awq/openai/v1"` and `api_key=$RUNPOD_API_KEY`.
 
 ### 3. For slow generations (video, big images), go async
+
 Same slug, `/run` returns a job id immediately; poll `/status/<id>` until `COMPLETED` —
 identical to the serverless invoke contract in
 [`reference/endpoint-workflows.md`](../../runpod-usage/reference/endpoint-workflows.md):
+
 ```bash
 JOB=$(curl -s -X POST "https://api.runpod.ai/v2/wan-2-5/run" \
   -H "Authorization: Bearer $RUNPOD_API_KEY" -H "Content-Type: application/json" \
@@ -124,6 +139,7 @@ curl -s "https://api.runpod.ai/v2/wan-2-5/status/$JOB" -H "Authorization: Bearer
 ```
 
 ## Verify it works (the actual test + observed output)
+
 Green = a `COMPLETED` job carrying real model output and a non-zero `output.cost`. Two
 live checks confirmed the path end to end:
 
@@ -138,6 +154,7 @@ The response envelope (`delayTime`, `executionTime`, `status`, `id`, `workerId`,
 polls your own endpoints works unchanged against Public Endpoints.
 
 ## Gotchas we hit
+
 1. **Native `input.prompt` is a raw completion, not a chat turn.** On `/runsync`, the
    text model continued our prompt as free text and ignored the instruction ("Reply with
    exactly…") — it rambled. Qwen3 is a chat/reasoning model, so a bare prompt with no chat
@@ -155,7 +172,7 @@ polls your own endpoints works unchanged against Public Endpoints.
    set by what the model produces. Failed generations are not charged, per the docs.
 5. **Cold start is on a shared pool you don't control (~44 s here).** You can't pre-warm or
    set min-workers like your own endpoint — the first call after idle just waits. Use `/run`
-   + `/status` for anything that might exceed `/runsync`'s ~60 s window (video, large images).
+   - `/status` for anything that might exceed `/runsync`'s ~60 s window (video, large images).
 6. **Output URLs expire after 7 days.** Image/video/audio models return `image_url` /
    `video_url` / `audio_url` that expire — **download immediately** if you need to keep them.
 7. **Model set is fixed and slugs are exact.** You can only call models Runpod hosts, at
@@ -164,6 +181,7 @@ polls your own endpoints works unchanged against Public Endpoints.
    [09](09-custom-serverless-dev-loop/README.md)).
 
 ## Cost & cleanup
+
 - **Total spend for this live verification: ~$0.0025** (three text calls: $0.0011 +
   $0.00113 + $0.00024).
 - **Nothing to clean up.** This path creates **no endpoint, template, volume, or pod** —
@@ -171,13 +189,13 @@ polls your own endpoints works unchanged against Public Endpoints.
   the whole point of the path.
 
 ## Skill gaps folded back
+
 - This path documents the **decision gate that precedes 03/05/09**: check the Public
   Endpoint catalog *before* deciding to deploy. Consider linking it from
   [`reference/development-loop.md`](../../runpod-usage/reference/development-loop.md)'s
   "pod vs serverless" triage as an earlier "do you need to deploy at all?" branch.
 - Confirmed the Public Endpoint invoke contract is **identical** to a self-deployed
-  endpoint (`/run`, `/runsync`, `/status`, same response envelope, `Authorization: Bearer
-  $RUNPOD_API_KEY`) — existing invoke tooling in
+  endpoint (`/run`, `/runsync`, `/status`, same response envelope, `Authorization: Bearer $RUNPOD_API_KEY`) — existing invoke tooling in
   [`reference/endpoint-workflows.md`](../../runpod-usage/reference/endpoint-workflows.md)
   works against `api.runpod.ai/v2/<model-slug>/…` unchanged.
 - Documented two LLM-specific gotchas worth carrying into any text-model guidance: native

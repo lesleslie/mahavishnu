@@ -308,6 +308,7 @@ mahavishnu routing reset <repo> [--confirm]                # Reset routing stats
 mahavishnu quality check [<path>] [--verbose]      # Run quality checks on a path
 mahavishnu quality check .                          # Check current directory
 mahavishnu quality fix <path> [--auto]              # Fix quality issues (--auto runs ruff fix + format)
+mahavishnu quality gate-drift [--repo <path>] [--json]  # Report tracked files the merge gate's formatters would rewrite (exit 1 = drift, 2 = scan problem)
 ```
 
 ## Content Ingestion

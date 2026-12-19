@@ -9,7 +9,7 @@
 - **Date:** [When this map was created or last updated]
 - **Based on:** [Data sources — e.g., "5 user interviews, analytics review, support ticket analysis"]
 
----
+______________________________________________________________________
 
 ## Journey Map
 
@@ -18,133 +18,128 @@
 **Goal:** [What the user is trying to accomplish at this phase]
 
 **Actions:**
+
 - [Verb-first action]
 - [Verb-first action]
 - [Verb-first action]
 
 **Touchpoints:**
+
 - [Channel/interface involved]
 - [Channel/interface involved]
 
 **Thinking:**
+
 - "[Question the user is asking themselves?]"
 - "[Question the user is asking themselves?]"
 
 **Feeling:** [Adjective] — Sentiment: 😄 / 🙂 / 😐 / 😟 / 😡
 
 **Pain Points:**
+
 - [Gerund-first pain point]
 - [Gerund-first pain point]
 
 **Opportunities:**
+
 - [Change-verb-first opportunity]
 - [Change-verb-first opportunity]
 
 **Ownership:** [Team/person responsible]
 
----
+______________________________________________________________________
 
 ### Phase 2: [Phase Name]
 
 **Goal:** [What the user is trying to accomplish at this phase]
 
 **Actions:**
+
 - [Verb-first action]
 - [Verb-first action]
 
 **Touchpoints:**
+
 - [Channel/interface involved]
 
 **Thinking:**
+
 - "[Question?]"
 - "[Question?]"
 
 **Feeling:** [Adjective] — Sentiment: 😄 / 🙂 / 😐 / 😟 / 😡
 
 **Pain Points:**
+
 - [Gerund-first pain point]
 
 **Opportunities:**
+
 - [Change-verb-first opportunity]
 
 **Ownership:** [Team/person responsible]
 
----
+______________________________________________________________________
 
 ### Phase 3: [Phase Name]
 
 **Goal:**
 
-**Actions:**
--
+## **Actions:**
 
-**Touchpoints:**
--
+## **Touchpoints:**
 
-**Thinking:**
--
+## **Thinking:**
 
 **Feeling:** — Sentiment: 😄 / 🙂 / 😐 / 😟 / 😡
 
-**Pain Points:**
--
+## **Pain Points:**
 
-**Opportunities:**
--
+## **Opportunities:**
 
 **Ownership:**
 
----
+______________________________________________________________________
 
 ### Phase 4: [Phase Name]
 
 **Goal:**
 
-**Actions:**
--
+## **Actions:**
 
-**Touchpoints:**
--
+## **Touchpoints:**
 
-**Thinking:**
--
+## **Thinking:**
 
 **Feeling:** — Sentiment: 😄 / 🙂 / 😐 / 😟 / 😡
 
-**Pain Points:**
--
+## **Pain Points:**
 
-**Opportunities:**
--
+## **Opportunities:**
 
 **Ownership:**
 
----
+______________________________________________________________________
 
 ### Phase 5: [Phase Name]
 
 **Goal:**
 
-**Actions:**
--
+## **Actions:**
 
-**Touchpoints:**
--
+## **Touchpoints:**
 
-**Thinking:**
--
+## **Thinking:**
 
 **Feeling:** — Sentiment: 😄 / 🙂 / 😐 / 😟 / 😡
 
-**Pain Points:**
--
+## **Pain Points:**
 
-**Opportunities:**
--
+## **Opportunities:**
 
 **Ownership:**
 
----
+______________________________________________________________________
 
 ## Moments of Truth
 
@@ -156,7 +151,7 @@
 | 2 | [Phase] | [Description] | [Why critical] | Good / Needs work / Failing |
 | 3 | [Phase] | [Description] | [Why critical] | Good / Needs work / Failing |
 
----
+______________________________________________________________________
 
 ## Sentiment Curve Summary
 
@@ -169,7 +164,7 @@
 **Peak (best moment):** [Phase] — [Description]
 **Valley (worst moment):** [Phase] — [Description]
 
----
+______________________________________________________________________
 
 ## Prioritized Opportunities
 
@@ -183,7 +178,7 @@
 
 **Score** = (User Impact + Frequency + Business Impact) / Effort
 
----
+______________________________________________________________________
 
 ## Next Steps
 

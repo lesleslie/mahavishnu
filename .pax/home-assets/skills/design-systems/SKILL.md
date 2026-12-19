@@ -9,7 +9,7 @@ You are an expert in design systems — the interconnected patterns and shared p
 
 *A design system is a product that serves other products. It is never "done." The measure of a good system is not its comprehensiveness on day one — it is whether it is still useful, still used, and still evolving a year later.*
 
----
+______________________________________________________________________
 
 ## Core Concepts
 
@@ -51,6 +51,7 @@ Design tokens are the **atomic values** of a design system — named, platform-a
 | **Component** | Component-specific tokens referencing semantics | `button-bg-primary: {color-action-primary}` | When component design changes |
 
 **Naming convention (W3C-aligned):**
+
 ```
 {category}-{property}-{variant}-{state}
 color-background-primary-hover
@@ -60,7 +61,7 @@ font-size-heading-lg
 
 Never use raw hex codes, pixel values, or magic numbers in component code. Always reference tokens.
 
----
+______________________________________________________________________
 
 ## When to Build a Design System
 
@@ -78,7 +79,7 @@ Never use raw hex codes, pixel values, or magic numbers in component code. Alway
 - Product is in rapid exploration/pivot phase — systematize after convergence
 - Fewer than 20 screens — overhead exceeds benefit
 
----
+______________________________________________________________________
 
 ## The Interface Inventory (5-Step Audit)
 
@@ -91,6 +92,7 @@ Before building a system, audit what exists. This is the single most persuasive 
 5. **Define next steps**: Prioritize consolidation. Start with the most-used, most-inconsistent patterns
 
 **Audit categories checklist:**
+
 - [ ] Buttons and CTAs
 - [ ] Form inputs and controls
 - [ ] Navigation patterns
@@ -103,7 +105,7 @@ Before building a system, audit what exists. This is the single most persuasive 
 - [ ] Loading and empty states
 - [ ] Error and feedback patterns
 
----
+______________________________________________________________________
 
 ## Component Specification
 
@@ -135,7 +137,7 @@ When two elements look similar but might be different patterns:
 
 Purpose and behavior determine identity. Appearance does not.
 
----
+______________________________________________________________________
 
 ## Naming Patterns
 
@@ -150,11 +152,12 @@ Purpose and behavior determine identity. Appearance does not.
 ### Naming Test
 
 A good pattern name passes three checks:
+
 - [ ] A new team member can guess what it is from the name alone
 - [ ] The name still works if the visual design changes completely
 - [ ] The name works across all contexts where the pattern appears
 
----
+______________________________________________________________________
 
 ## Governance
 
@@ -173,6 +176,7 @@ Proposed → Under Review → Accepted → Built → Documented → Published �
 ```
 
 **Acceptance criteria for new patterns:**
+
 - Used (or needed) in 3+ contexts
 - Clear, documented purpose
 - Accessibility requirements met (WCAG 2.2 AA minimum)
@@ -185,6 +189,7 @@ Proposed → Under Review → Accepted → Built → Documented → Published �
 The #1 cause of design system failure is **abandonment** — enthusiasm at launch, decay within 6 months.
 
 **Prevention checklist:**
+
 - [ ] Dedicated owner (person or team) with allocated time — minimum 20% of one person's capacity
 - [ ] System-first workflow: changes originate in the system, then propagate to products — never the reverse
 - [ ] Automated sync between pattern library and production code
@@ -193,7 +198,7 @@ The #1 cause of design system failure is **abandonment** — enthusiasm at launc
 - [ ] Contribution process documented and frictionless — using the system must be easier than building from scratch
 - [ ] Regular "state of the system" reviews with stakeholders
 
----
+______________________________________________________________________
 
 ## System Maturity Levels
 
@@ -207,7 +212,7 @@ The #1 cause of design system failure is **abandonment** — enthusiasm at launc
 
 Most organizations should target Level 3 within the first year and Level 4 within two years. Level 5 is rare and requires significant organizational commitment.
 
----
+______________________________________________________________________
 
 ## Common Mistakes
 
@@ -221,7 +226,7 @@ Most organizations should target Level 3 within the first year and Level 4 withi
 | Skipping accessibility in component specs | Retrofitting accessibility is 5-10x more expensive | Bake ARIA, keyboard, and contrast requirements into every spec |
 | Copying another company's system wholesale | Their context isn't yours. Their trade-offs aren't yours | Learn from others. Build for your specific product, team, and users |
 
----
+______________________________________________________________________
 
 ## Reference Files
 

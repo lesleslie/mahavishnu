@@ -6,7 +6,7 @@
 **Decider:** [Name]
 **Location:** [Room / Remote tool]
 
----
+______________________________________________________________________
 
 ## Sprint Team
 
@@ -19,7 +19,7 @@
 | [Name] | Domain expert | [Area] |
 | [Name] | [Role] | [Area] |
 
----
+______________________________________________________________________
 
 ## Pre-Sprint Checklist
 
@@ -35,19 +35,22 @@
 | Prepare snacks and lunch plan | [ ] | [ ] Done |
 | Share sprint rules with team (no devices, no side meetings) | [ ] | [ ] Done |
 
----
+______________________________________________________________________
 
 ## Monday: Map
 
 ### Long-Term Goal
+
 > [If everything goes perfectly, what's true in 2 years?]
 
 ### Sprint Questions
+
 1. Can we [question]?
 2. Will [users] [behavior]?
 3. Is [assumption] true?
 
 ### Problem Map
+
 [Photo of whiteboard map — actors on left, goal on right, steps in between]
 
 ### Expert Interviews
@@ -59,14 +62,16 @@
 | [Name] | [Area] | [Notes] |
 
 ### How Might We Notes (Top Voted)
+
 1. HMW [question]? ([#] votes)
 2. HMW [question]? ([#] votes)
 3. HMW [question]? ([#] votes)
 
 ### Target
+
 > We're focusing on: [specific area of the map]
 
----
+______________________________________________________________________
 
 ## Tuesday: Sketch
 
@@ -79,6 +84,7 @@
 | [Name] | [Example] | [Takeaway] |
 
 ### Solution Sketches
+
 [Photos of each person's three-panel solution sketch — stored in project folder]
 
 - Sketch 1: [Brief description] by [Name]
@@ -87,11 +93,12 @@
 - Sketch 4: [Brief description] by [Name]
 - Sketch 5: [Brief description] by [Name]
 
----
+______________________________________________________________________
 
 ## Wednesday: Decide
 
 ### Heat Map Results
+
 [Photo of sketches with dot stickers — which parts got the most attention?]
 
 ### Speed Critique Notes
@@ -103,19 +110,22 @@
 | Sketch 3 | [Ideas] | [Concerns] |
 
 ### Straw Poll
-- [Name]: voted for [Sketch/Part]
-- [Name]: voted for [Sketch/Part]
-- [Name]: voted for [Sketch/Part]
+
+- \[Name\]: voted for [Sketch/Part]
+- \[Name\]: voted for [Sketch/Part]
+- \[Name\]: voted for [Sketch/Part]
 
 ### Decider's Decision
+
 > We're prototyping: [Description of chosen direction]
 
 > Reason: [Why this direction]
 
 ### Storyboard
+
 [Photo of storyboard on whiteboard — ~10-15 frames showing the test flow]
 
----
+______________________________________________________________________
 
 ## Thursday: Prototype
 
@@ -131,18 +141,21 @@
 | Interview prep | [Name] |
 
 ### Prototype Tool
+
 [Figma / Keynote / HTML / Other]
 
 ### Prototype Link
+
 [Link to prototype]
 
 ### End-of-Day Run-Through
+
 - [ ] Full flow works without breaking
 - [ ] Copy is realistic (no lorem ipsum)
 - [ ] Key decision points are clear
 - [ ] Prototype covers the test scenarios
 
----
+______________________________________________________________________
 
 ## Friday: Test
 
@@ -157,6 +170,7 @@
 | 2:45-3:45 | Participant 5: [Name/Code] | [Key characteristic] |
 
 ### Interview Script Outline
+
 1. **Warm-up** (5 min): [Questions about background]
 2. **Context** (10 min): [Questions about current behavior]
 3. **Prototype walkthrough** (35 min): [Task prompts]
@@ -182,21 +196,23 @@ Use: 🟢 Positive | 🔴 Negative | 🟡 Neutral | Write brief notes in each ce
 | [Pattern] | [#]/5 users | [Keep / Change / Investigate] |
 | [Pattern] | [#]/5 users | [Keep / Change / Investigate] |
 
----
+______________________________________________________________________
 
 ## Sprint Decision
 
 **Decision:** [ ] Go — build it | [ ] No-go — pivot | [ ] Go with changes
 
 **Reasoning:**
+
 > [Why this decision, based on what was observed]
 
 **Sprint Questions Answered:**
+
 1. [Question] → [Answer from testing]
 2. [Question] → [Answer from testing]
 3. [Question] → [Still unclear — needs more research]
 
----
+______________________________________________________________________
 
 ## Next Steps
 

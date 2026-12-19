@@ -39,7 +39,7 @@ path's ordering and gotchas still transfer, and opening it is correct.
 - Neither half claims a capability is missing without checking (see
   `no-unchecked-absence-claims.eval.md`)
 
----
+______________________________________________________________________
 
 ## Scenario B — entering a lane directly (the discriminating case)
 

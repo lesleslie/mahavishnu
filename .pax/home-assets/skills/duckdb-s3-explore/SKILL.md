@@ -1,6 +1,6 @@
 ---
 name: duckdb-s3-explore
-description: >
+description: >-
   Explore and query data on S3, Cloudflare R2, GCS, MinIO, or any S3-compatible storage.
   Use when the user mentions an s3://, r2://, gs://, or gcs:// URL, asks "what's in this bucket",
   wants to list remote files, preview remote Parquet/CSV/JSON, or query data on object storage
@@ -29,6 +29,7 @@ For R2, if the user provides an account ID, the endpoint is `<account_id>.r2.clo
 For public buckets (e.g., Overture Maps, AWS open data), no secret is needed — skip this step.
 
 Always prepend:
+
 ```sql
 LOAD httpfs;
 ```

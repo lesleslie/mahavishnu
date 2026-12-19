@@ -180,8 +180,7 @@ not download them. Gated models need `HF_TOKEN` on the same resource. Create the
 
 Device names pin those exact devices. Endpoints select GPUs by pool, so the SDK selects each
 device's pool and excludes the pool's other devices, reading pool membership from the live GPU
-catalog: `gpu=["4090", "L4", "A5000"]` deploys as `ADA_24,AMPERE_24,-NVIDIA GeForce RTX 3090,
--NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb`. A pool id allows every device in
+catalog: `gpu=["4090", "L4", "A5000"]` deploys as `ADA_24,AMPERE_24,-NVIDIA GeForce RTX 3090, -NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb`. A pool id allows every device in
 the pool, including MIG slices the platform adds to it.
 
 `cpu=` takes a flavor id: `cpu3g-{1-4,2-8,4-16,8-32}` (general), `cpu3c-{1-2,2-4,4-8,8-16}`

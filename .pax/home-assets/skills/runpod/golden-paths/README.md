@@ -21,8 +21,7 @@ Every path assumes this baseline — set it up once, then follow the path:
   for any pod path, **register an SSH key before creating the pod**. Full setup:
   [`../../runpod-usage/reference/getting-started.md`](../../runpod-usage/reference/getting-started.md).
   GP26 file authoring needs no cloud credentials.
-- **Verify the key** before the first call: `curl -s -o /dev/null -w '%{http_code}'
-  https://api.runpod.io/v2/pods -H "Authorization: Bearer $RUNPOD_API_KEY"` → `200`. The
+- **Verify the key** before the first call: `curl -s -o /dev/null -w '%{http_code}' https://api.runpod.io/v2/pods -H "Authorization: Bearer $RUNPOD_API_KEY"` → `200`. The
   same key authorizes the REST v2 API at `api.runpod.io/v2`, endpoint calls at
   `api.runpod.ai/v2`, and Public Endpoints. A path that uses `runpodctl` or `flash` assumes it
   is installed and authenticated.

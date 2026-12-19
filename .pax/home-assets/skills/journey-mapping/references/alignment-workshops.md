@@ -5,10 +5,11 @@
 A diagram is a means to an end — to get team alignment around the experience. Diagrams don't provide answers; they spark conversations. They are like campfires that people gather around to share stories and make sense of the experiences they create.
 
 Your role switches from researcher/mapmaker to **facilitator**. The goal is twofold:
+
 1. Align the internal perspective of the organization to the outside world
 2. Use that insight to generate new ideas
 
----
+______________________________________________________________________
 
 ## Workshop Structure
 
@@ -38,10 +39,11 @@ An alignment workshop alternates between three modes:
 ### Full-Day Workshop Additions
 
 Add to the half-day schedule:
+
 - **Morning:** Deeper research review (video clips of user interviews, analytics walkthrough)
 - **Afternoon:** Storyboarding selected solutions, lightweight testing with 2-3 outside participants, iteration round
 
----
+______________________________________________________________________
 
 ## Workshop Activities in Detail
 
@@ -51,6 +53,7 @@ Add to the half-day schedule:
 **Supplies:** Printed diagram at wall size (or shared screen), dot stickers in 3 colors
 
 **Process:**
+
 1. Post the diagram on the wall. Give everyone 5 minutes to read it silently
 2. Walk through phase by phase. For each phase, read aloud: actions, thoughts, feelings, pain points
 3. After each phase, ask: "Does this match what you know? What's missing? What surprises you?"
@@ -69,6 +72,7 @@ Add to the half-day schedule:
 **Supplies:** Star stickers or markers
 
 **Process:**
+
 1. Define moments of truth: "The 2-3 moments that define whether this customer stays or leaves"
 2. Each person silently places a star on the 2-3 moments they think are critical
 3. Discuss where stars cluster: "Why did you pick this moment?"
@@ -83,6 +87,7 @@ Add to the half-day schedule:
 **Supplies:** Sticky notes, markers
 
 **Process:**
+
 1. Focus on the top 3-5 pain points or moments of truth from the previous activities
 2. Reframe each as a "How Might We" question:
    - Pain point: "Users can't find the invite function"
@@ -93,6 +98,7 @@ Add to the half-day schedule:
 6. Quick affinity grouping — cluster similar ideas
 
 **Rules for HMW questions:**
+
 - Not too broad: "How might we improve onboarding?" → too vague
 - Not too narrow: "How might we add a button to the sidebar?" → already a solution
 - Just right: "How might we help new users discover features when they need them?"
@@ -105,6 +111,7 @@ Add to the half-day schedule:
 **Supplies:** Paper, markers, templates (optional)
 
 **Process:**
+
 1. Each person picks one HMW cluster to sketch a solution for
 2. Use the "Crazy 8s" format: Fold paper into 8 panels, sketch 8 variations in 8 minutes
 3. Then: Pick the best idea and create a more detailed sketch (single frame or storyboard)
@@ -118,6 +125,7 @@ Add to the half-day schedule:
 **Time:** 30 minutes for critique, 15 minutes for voting
 
 **Critique process:**
+
 1. Gallery walk — everyone reads all sketches silently (5 min)
 2. Each person presents their sketch in 2 minutes (no longer)
 3. After each presentation: 2 minutes of "I like / I wish / What if" feedback
@@ -126,6 +134,7 @@ Add to the half-day schedule:
    - "What if we combined this with the progressive disclosure idea?"
 
 **Voting:**
+
 1. Each person gets 3 dot stickers
 2. Place dots on the solutions they think should be pursued
 3. Dots can be spread across solutions or stacked on one
@@ -133,7 +142,7 @@ Add to the half-day schedule:
 
 **Output:** Prioritized list of solutions to pursue.
 
----
+______________________________________________________________________
 
 ## Running Remote Workshops
 
@@ -158,7 +167,7 @@ Remote workshops require more structure and shorter sessions.
 | Technical issues | Have a backup plan (phone-in option, pre-loaded materials) |
 | Zoom fatigue | Keep sessions under 90 minutes; take breaks every 30 minutes |
 
----
+______________________________________________________________________
 
 ## After the Workshop
 
@@ -190,7 +199,7 @@ Alignment doesn't stop with the diagram. To keep the momentum:
 - **Celebrate wins** — When a pain point is resolved, mark it on the diagram
 - **Invite skeptics** — People who weren't in the workshop need to see the data, not just the conclusions
 
----
+______________________________________________________________________
 
 ## From Workshop to Strategy
 
@@ -220,7 +229,7 @@ Organizations often resist mapping efforts. Common objections and responses:
 
 **Find a champion.** Identify one stakeholder who is already frustrated with cross-functional misalignment. Pilot a small mapping effort with them. Demonstrating firsthand results goes further than any presentation about methodology.
 
----
+______________________________________________________________________
 
 ## Workshop Anti-Patterns
 
@@ -233,7 +242,7 @@ Organizations often resist mapping efforts. Common objections and responses:
 | **Absent stakeholders** | Key decision-makers skip the workshop | Get commitment before scheduling; share compelling preview |
 | **No follow-through** | Great workshop, no action | Assign owners and dates before leaving the room |
 
----
+______________________________________________________________________
 
 ## Workshop Planning Checklist
 

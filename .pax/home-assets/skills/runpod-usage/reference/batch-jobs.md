@@ -59,9 +59,7 @@ curl -s "$EP/batch/<batch-id>/requests?offset=0&limit=50" -H "$AUTH"
   `requestFailed`. `FAILED` and `CANCELLED` are the other terminal states.
 - **Check each output.** A handler that returns an error instead of raising marks its request
   `COMPLETED`. Raised errors show as `FAILED` with the handler's `error` text.
-- **Other routes:** `GET $EP/batch` lists the endpoint's batches, newest first; `PUT
-  $EP/batch/<batch-id>` sets attributes such as the name; `DELETE
-  $EP/batch/<batch-id>/requests/<request-id>` removes one request from a draft.
+- **Other routes:** `GET $EP/batch` lists the endpoint's batches, newest first; `PUT $EP/batch/<batch-id>` sets attributes such as the name; `DELETE $EP/batch/<batch-id>/requests/<request-id>` removes one request from a draft.
 - **Notifications:** at a terminal state Runpod sends one console Inbox notification and, with
   a webhook subscription for batch events, one webhook event. Progress is read by polling.
 
@@ -70,8 +68,10 @@ curl -s "$EP/batch/<batch-id>/requests?offset=0&limit=50" -H "$AUTH"
 - An endpoint holds at most 10 active batches, a batch at most 5,000 requests, and an
   endpoint runs at most 50,000 batch requests a day (support or sales can raise the daily
   limit). Split larger workloads across batches and days.
+
 - Requests run in no particular order, on the endpoint's GPU type; there is no per-batch GPU
   choice.
+
 - A batch fails once failed requests reach 10 or 2% of its requests (rounded up), whichever is
   greater, and the remaining requests do not run:
 

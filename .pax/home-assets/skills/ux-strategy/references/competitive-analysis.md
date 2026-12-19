@@ -2,7 +2,7 @@
 
 How to research, analyze, and position against competitors. Grounded in Jaime Levy's UX Strategy, Jim Kalbach's Jobs to Be Done, and established competitive strategy frameworks.
 
----
+______________________________________________________________________
 
 ## Why Competitive Analysis Matters
 
@@ -14,7 +14,7 @@ How to research, analyze, and position against competitors. Grounded in Jaime Le
 
 **When to do it:** Before ideation, before major pivots, and quarterly as maintenance.
 
----
+______________________________________________________________________
 
 ## Types of Competitors
 
@@ -46,13 +46,14 @@ Traditional competitive analysis misses the most dangerous competitors: solution
 | Indirect | 3-5 | Adjacent opportunities and threats |
 | JTBD | 2-3 | Non-obvious substitutes that constrain your strategy |
 
----
+______________________________________________________________________
 
 ## Research Process (Levy)
 
 ### Step 1: Build the Competitor List
 
 Sources:
+
 - Google search for your product category
 - App stores (search category and keywords)
 - G2, Capterra, Product Hunt (market reviews)
@@ -65,6 +66,7 @@ Sources:
 For each competitor, gather:
 
 **Business information:**
+
 - Founded when, by whom
 - Funding (rounds, amounts, investors)
 - Revenue model (subscription, freemium, marketplace, advertising)
@@ -72,6 +74,7 @@ For each competitor, gather:
 - Recent news, pivots, acquisitions
 
 **Product information:**
+
 - Core features and key experience
 - Pricing and plans
 - Platform coverage (web, mobile, desktop)
@@ -79,6 +82,7 @@ For each competitor, gather:
 - Content types and personalization
 
 **UX evaluation:**
+
 - Onboarding experience (sign up and try it yourself)
 - Core workflow — how many steps to complete the main job?
 - Information architecture and navigation
@@ -87,6 +91,7 @@ For each competitor, gather:
 - Performance (load time, responsiveness)
 
 **Customer perception:**
+
 - App store ratings and review themes
 - G2/Capterra reviews — what do customers praise and complain about?
 - Social media sentiment
@@ -121,6 +126,7 @@ Look for:
 ### Step 5: Write the Findings Brief
 
 Structure:
+
 1. **Introduction** — Scope, methodology, competitors analyzed
 2. **Market landscape** — Overall positioning map (can be a 2×2 using the two most differentiating dimensions)
 3. **Direct competitor analysis** — Key findings for each
@@ -128,7 +134,7 @@ Structure:
 5. **Gaps and opportunities** — What the market isn't doing well
 6. **Recommendations** — Your strategic point of view. Take a stand.
 
----
+______________________________________________________________________
 
 ## Value Innovation
 
@@ -175,7 +181,7 @@ Low  │                         ●
 
 Your value curve should cross the market average — high on some attributes, low on others. If your curve mirrors the market, you have no differentiation. If it's consistently higher, your costs are likely unsustainable.
 
----
+______________________________________________________________________
 
 ## Market Positioning
 
@@ -184,6 +190,7 @@ Your value curve should cross the market average — high on some attributes, lo
 Plot competitors on two dimensions that matter most to customers. Choose dimensions from your JTBD research — the attributes customers actually use to evaluate solutions.
 
 Common dimension pairs:
+
 - Ease of use vs. Power/flexibility
 - Price vs. Feature comprehensiveness
 - Self-serve vs. High-touch support
@@ -194,11 +201,12 @@ Look for **empty quadrants** — market positions no one occupies. These may be 
 ### Positioning Statement
 
 Template:
+
 > For [target customer segment] who [key need/job to be done], [product name] is a [category] that [key differentiator]. Unlike [primary competitor], we [primary advantage].
 
 This should be one sentence. If it takes a paragraph, the positioning isn't clear enough.
 
----
+______________________________________________________________________
 
 ## Ongoing Competitive Intelligence
 

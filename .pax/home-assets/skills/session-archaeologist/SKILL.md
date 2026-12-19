@@ -9,8 +9,8 @@ description: Use when recovering past decisions, solutions, or session context a
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| akosha | 8682 | summary | mcp__akosha__akosha_search_all_systems, mcp__akosha__akosha_find_function_usage | 60s |
-| session-buddy | 8678 | full | mcp__session-buddy__session_buddy_search_conversations, mcp__session-buddy__session_buddy_search_entities | 30s |
+| akosha | 8682 | summary | mcp\_\_akosha\_\_akosha_search_all_systems, mcp\_\_akosha\_\_akosha_find_function_usage | 60s |
+| session-buddy | 8678 | full | mcp\_\_session-buddy\_\_session_buddy_search_conversations, mcp\_\_session-buddy\_\_session_buddy_search_entities | 30s |
 
 Recovers past decisions, solutions, and conversation history from across all Session-Buddy instances via Akosha. Unlike generic search, this skill **synthesizes raw conversation fragments into coherent narratives** — telling the story of what happened, what was decided, and why.
 
@@ -19,6 +19,7 @@ Recovers past decisions, solutions, and conversation history from across all Ses
 ## When to Use
 
 **Use when:**
+
 - Recovering a past decision and its rationale ("what did we decide about the adapter migration?")
 - Finding how someone solved a problem before ("has anyone debugged this exact error before?")
 - Reconstructing session history ("what happened in the session about pool scaling?")
@@ -26,6 +27,7 @@ Recovers past decisions, solutions, and conversation history from across all Ses
 - Tracing the evolution of a decision over time ("what's the history of X?")
 
 **Don't use when:**
+
 - Searching within current session only (use Session-Buddy's quick search)
 - Searching for code patterns across repos (use `code-archaeologist`)
 - Analyzing quality metrics and trends (use `quality-pulse`)
@@ -35,6 +37,7 @@ Recovers past decisions, solutions, and conversation history from across all Ses
 ## Data Source
 
 Session data flows through this pipeline:
+
 1. Claude Code sessions create conversations in Session-Buddy
 2. Session-Buddy stores conversations, reflections, and entity knowledge graphs
 3. Session-Buddy syncs memories to Akosha (cloud or HTTP)
@@ -96,6 +99,7 @@ If the user specified a project or repo, pass `system_id` — and verify it narr
 results, because the filter is documented as not yet applied.
 
 **For completeness**, run a second broader query if the first returns fewer than 3 results:
+
 - Add related terms (e.g., if searching for "adapter migration", also search for "adapter refactor adapter rewrite")
 
 ### Step 4: Enrich with Knowledge Graph

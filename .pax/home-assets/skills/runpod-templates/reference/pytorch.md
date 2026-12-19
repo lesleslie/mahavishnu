@@ -50,9 +50,7 @@ before assuming.
 | `8888` | JupyterLab | **only runs if `JUPYTER_PASSWORD` is set** — it becomes the token |
 
 ⚠️ **Jupyter does not autostart on a bare create.** `/start.sh` launches JupyterLab only
-when the `JUPYTER_PASSWORD` env var is set (verified in the script: `if [[
-$JUPYTER_PASSWORD ]]`). Deploying from the **Console** sets it for you; `runpodctl pod
-create --template-id runpod-torch-v280` with no `--env` does **not** — port 8888 then
+when the `JUPYTER_PASSWORD` env var is set (verified in the script: `if [[ $JUPYTER_PASSWORD ]]`). Deploying from the **Console** sets it for you; `runpodctl pod create --template-id runpod-torch-v280` with no `--env` does **not** — port 8888 then
 502s forever, which looks exactly like a slow boot. Pass
 `--env '{"JUPYTER_PASSWORD":"<token>"}'` if you want Jupyter, or just use SSH.
 
@@ -106,6 +104,7 @@ image tag.
 Live-verified **2026-08-25** on pod `7f9dzqzjn3iu7u` (RTX 4090, $0.74/hr,
 `runpod-torch-v280`, no env vars), torn down after: Python 3.12.3, torch 2.8.0+cu128,
 `cuda.is_available()` true, driver 570.195.03; **no Jupyter process** and 8888 502'd
->2 min until the `JUPYTER_PASSWORD` gate was confirmed in `/start.sh:77`; PEP 668
-refusal reproduced; `uv` present. Other variants verified from `template get` metadata
-only.
+
+> 2 min until the `JUPYTER_PASSWORD` gate was confirmed in `/start.sh:77`; PEP 668
+> refusal reproduced; `uv` present. Other variants verified from `template get` metadata
+> only.

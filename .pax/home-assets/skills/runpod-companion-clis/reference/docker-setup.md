@@ -13,10 +13,12 @@ If the chosen build route needs a new installation, use the matching setup below
 Credentials, tagging and build/push commands are in [`docker.md`](docker.md).
 
 **macOS:** Download Docker Desktop from https://docs.docker.com/desktop/setup/install/mac-install/
+
 - Choose the **Apple Silicon** installer for M-series Macs, or **Intel Chip** for older Macs
 - Open the DMG, drag Docker to Applications, and launch it
 
 **Windows:** Download Docker Desktop from https://docs.docker.com/desktop/setup/install/windows-install/
+
 - For the WSL2 backend, install WSL2 first if needed (`wsl --install` in an admin PowerShell,
   then restart if prompted and finish the distribution setup)
 - Run the installer and follow the setup wizard, then launch Docker Desktop

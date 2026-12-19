@@ -1,4 +1,3 @@
-
 # redis-py — Redis Search quick reference
 
 This reference covers the `FT.*` (Redis Search) surface of the raw `redis-py` client. It shows how `redis-py` *expresses* the canonical CLI form — it does not re-explain the query DSL. Read it after a reference that already states *what* to do.
@@ -11,21 +10,20 @@ Examples below trace to specific files in `redis/redis-py/doctests/` and preserv
 
 ## Table of contents
 
-1. [Minimum supported versions](#1-minimum-supported-versions)
-2. [Connection setup](#2-connection-setup)
-3. [Schema imports](#3-schema-imports)
-4. [Create index — HASH](#4-create-index--hash)
-5. [Create index — JSON](#5-create-index--json)
-6. [FT.SEARCH idioms](#6-ftsearch-idioms)
-7. [FT.AGGREGATE idioms](#7-ftaggregate-idioms)
-8. [Cursors](#8-cursors)
-9. [Vector queries](#9-vector-queries)
+01. [Minimum supported versions](#1-minimum-supported-versions)
+02. [Connection setup](#2-connection-setup)
+03. [Schema imports](#3-schema-imports)
+04. [Create index — HASH](#4-create-index--hash)
+05. [Create index — JSON](#5-create-index--json)
+06. [FT.SEARCH idioms](#6-ftsearch-idioms)
+07. [FT.AGGREGATE idioms](#7-ftaggregate-idioms)
+08. [Cursors](#8-cursors)
+09. [Vector queries](#9-vector-queries)
 10. [FT.HYBRID](#10-fthybrid)
 11. [Debugging](#11-debugging)
 12. [Index management](#12-index-management)
 13. [Common errors & version gotchas](#13-common-errors--version-gotchas)
 14. [Upstream examples index](#14-upstream-examples-index)
-
 
 ## 1. Minimum supported versions
 
@@ -40,7 +38,6 @@ Jedis equivalent: see [`java-jedis.md#1-minimum-supported-versions`](./java-jedi
 | Python | 3.8+ | Type hints in `redis.commands.search.*` assume `typing` from 3.8. |
 
 **DIALECT default:** `redis-py` does **not** set DIALECT on your behalf. Every query in this reference passes `DIALECT 2` explicitly (`.dialect(2)` or as a `Query()` argument) — required for vector attribute syntax (`=>[KNN ...]`) and the modern numeric/tag parser. Redis 8 changed the server default to DIALECT 2, but client-side absence still emits the server's compatibility default for older servers.
-
 
 ## 2. Connection setup
 
@@ -69,7 +66,6 @@ r = redis.Redis(connection_pool=pool)
 
 Reuse one `Redis()` instance across threads — it's thread-safe via the underlying pool.
 
-
 ## 3. Schema imports
 
 Jedis equivalent: see [`java-jedis.md#3-schema-imports`](./java-jedis.md#3-schema-imports).
@@ -96,7 +92,6 @@ Notes:
 - `index_definition` is the modern path; older code imports from `indexDefinition` (camelCase). Both work in 5.x, but the underscore form is what current upstream doctests use.
 - The two query builders are **different classes**: `Query` for `FT.SEARCH`, `AggregateRequest` for `FT.AGGREGATE`. They are not interchangeable and don't share methods. This is the single most common source of confusion when porting from another client.
 - `redis.commands.search.reducers` is a *module* of factory functions (`count()`, `sum()`, `avg()`, `tolist()`), not a class — that's why upstream imports it with `as reducers`.
-
 
 ## 4. Create index — HASH
 
@@ -140,7 +135,6 @@ HASH-specific notes:
 - Document keys must literally start with the declared prefix — `bicycle:1`, `bicycle:2`, … An empty / missing prefix indexes every hash in the database.
 - Use `r.hset("bicycle:1", mapping={...})` to add documents; indexing happens synchronously on write.
 
-
 ## 5. Create index — JSON
 
 Jedis equivalent: see [`java-jedis.md#5-create-index--json`](./java-jedis.md#5-create-index--json).
@@ -181,7 +175,6 @@ JSON-specific notes:
 - Without `as_name`, Redis auto-generates a field alias from the path — usable but brittle (renaming the JSON key silently breaks the index).
 - Array projections use `[*]`: `TextField("$.tags[*]", as_name="tags")`. Nested objects use the obvious `$.address.city`.
 - Add documents with `r.json().set("bicycle:1", "$", {...})` (see `home_json.py` STEP_START `add_data`).
-
 
 ## 6. FT.SEARCH idioms
 
@@ -280,7 +273,6 @@ for doc in res.docs:
 
 When `decode_responses=False`, both attribute names and values come back as bytes — fix it at the connection level, not via per-result decoding.
 
-
 ## 7. FT.AGGREGATE idioms
 
 Jedis equivalent: see [`java-jedis.md#7-ftaggregate-idioms`](./java-jedis.md#7-ftaggregate-idioms).
@@ -363,7 +355,6 @@ Result shape: `AggregateResult` with `.rows` (a list of flat `[key, val, key, va
 
 `.apply()` uses keyword arguments where the **keyword is the alias** and the value is the expression — `apply(discounted="@price * 0.9")` emits `APPLY "@price * 0.9" AS discounted`.
 
-
 ## 8. Cursors
 
 Jedis equivalent: see [`java-jedis.md#8-cursors`](./java-jedis.md#8-cursors).
@@ -421,7 +412,6 @@ r.execute_command("FT.CURSOR", "DEL", "idx:bicycle", cursor.cid)
 ```
 
 See the API note at the top of this section — `FT.CURSOR DEL` requires `execute_command`; `FT.CURSOR READ` is wrapped via `aggregate(cursor)`.
-
 
 ## 9. Vector queries
 
@@ -547,7 +537,6 @@ Query("*=>[KNN 10 @vector $query_vector EF_RUNTIME 200 AS score]").dialect(2)
 
 Index-time `EF_CONSTRUCTION` is set in the `VectorField` algorithm dict and is independent.
 
-
 ## 10. FT.HYBRID
 
 Jedis equivalent: see [`java-jedis.md#10-fthybrid`](./java-jedis.md#10-fthybrid).
@@ -627,7 +616,6 @@ The raw shape mirrors the verified syntax in spec 0001 §5.0a.
 
 Upstream: `redis/redis-py` master — `redis/commands/search/hybrid_query.py` (builder classes), `redis/commands/search/hybrid_result.py` (`HybridResult`, `HybridCursorResult`), and `redis/commands/search/commands.py` (the `hybrid_search` method). The API is decorated `@experimental_method` and may shift between minor releases — pin `redis-py` if you depend on it.
 
-
 ## 11. Debugging
 
 Jedis equivalent: see [`java-jedis.md#11-debugging`](./java-jedis.md#11-debugging).
@@ -683,7 +671,6 @@ print(info["num_docs"], info["hash_indexing_failures"], info["inverted_sz_mb"])
 | `indexing` | `1` while a background scan is running. |
 | `percent_indexed` | Progress of the background scan. |
 
-
 ## 12. Index management
 
 Jedis equivalent: see [`java-jedis.md#12-index-management`](./java-jedis.md#12-index-management).
@@ -720,7 +707,6 @@ r.ft("idx:bicycle").dropindex(delete_documents=True)
 
 `delete_documents=True` is the equivalent of `FT.DROPINDEX ... DD` — gone forever, no undo.
 
-
 ## 13. Common errors & version gotchas
 
 Jedis equivalent: see [`java-jedis.md#13-common-errors--version-gotchas`](./java-jedis.md#13-common-errors--version-gotchas).
@@ -742,7 +728,6 @@ Jedis equivalent: see [`java-jedis.md#13-common-errors--version-gotchas`](./java
 | `'@price:[270]' syntax not yet supported` | Single-value numeric-bracket form is a Redis 8 server feature, but `Query` builder validation may reject it pre-Redis-8 clients. | Use `@price:[270 270]` or `NumericFilter("price", 270, 270)` (mirrors `query_em.py`). |
 
 **DIALECT defaults:** server default is DIALECT 2 from Redis 8; older servers default to 1 and reject the vector attribute form (`=>[KNN ...]`). `redis-py` itself never injects DIALECT — *you* must pass `.dialect(2)`. This is the most common silent failure mode when porting code between Redis versions.
-
 
 ## 14. Upstream examples index
 
@@ -781,7 +766,6 @@ Curated index of `STEP_START` labels in `redis/redis-py/doctests/` so you can fe
 | `run_knn_query` | `Query("(*)=>[KNN 3 @vector $query_vector AS vector_score]")` | `search_vss.py` |
 | `run_hybrid_query` | Pre-filter + KNN: `(@brand:Peaknetic)=>[KNN ...]` | `search_vss.py` |
 | `run_range_query` | `[VECTOR_RANGE $range $query_vector]=>{$YIELD_DISTANCE_AS: ...}` | `search_vss.py` |
-
 
 ### Footer: async
 

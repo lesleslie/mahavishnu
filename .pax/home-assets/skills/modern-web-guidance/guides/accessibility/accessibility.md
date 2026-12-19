@@ -55,7 +55,6 @@ Contents:
   - [Automated checks](#automated-checks)
   - [Manual testing](#manual-testing)
 
-
 ## 1. Content Navigability and Structure
 
 ### Landmarks
@@ -375,7 +374,6 @@ function toggleWidgetState() {
 - **Provide form validation constraints**: Use `required` (or `aria-required="true"` only when `required` isn't applicable) to signal mandatory inputs.
 - **Don't trigger context shifts on focus changes**: Avoid auto-submitting forms or jumping pages on focus change events alone.
 
-
 ## 8. Live Regions
 
 Live regions let assistive tech announce content updates that aren't tied to navigation or focus changes. They're easy to misuse — too many regions, or noisy ones, quickly become spam for screen-reader users.
@@ -386,7 +384,7 @@ Live regions let assistive tech announce content updates that aren't tied to nav
 | :--- | :--- | :--- | :--- | :--- |
 | **Critical** | Modal / Alert | `assertive` (or `role="alert"`) | Interrupts immediately, clears speech queue | Session timeout, API failure |
 | **Standard**| Toast / Banner | `polite` | Announces at next graceful break | Search results, "Saved" status |
-| **Passive**  | Silent text | `off` | Only if user navigates to it | Live character count |
+| **Passive** | Silent text | `off` | Only if user navigates to it | Live character count |
 
 **Heuristic Rule**: Use `assertive` only for critical, time-sensitive updates that require immediate attention or prevent safe continuation (e.g., data loss, session timeouts, or network drops).
 
@@ -432,6 +430,7 @@ Modern browsers provide native solutions for creating modal dialogs which avoid 
 - **Don't implement focus traps for native modal dialogs**: When a `<dialog>` element is opened in a modal state, browsers set outside content as inert which is sufficient for ensuring only the dialog’s content can be focused.
 
 **HTML & JS: Native `<dialog>` with standard close events**
+
 ```html
 <!-- Dialog opens natively with showModal() and locks focus -->
 <button id="open-btn">Open Dialog</button>
@@ -452,7 +451,6 @@ Modern browsers provide native solutions for creating modal dialogs which avoid 
 ### Custom overlays
 
 - **Use the `inert` Attribute for Custom Overlays**: When `<dialog>` cannot be used (e.g., some non-modal overlays, framework constraints, or layouts where `<dialog>`'s top-layer/positioning behavior conflicts with the design), apply `inert` to outside content to ensure it cannot be interacted with by keyboard, pointer, or assistive technology. This requires structuring elements in such a way that the custom overlay is not a descendant of the element with `inert` set on it.
-
 
 ## 13. Testing Validations
 

@@ -15,6 +15,7 @@ Goal: Approach 1.0 by removing non-data ink
 ```
 
 **In practice:**
+
 - Remove background fills from chart areas
 - Eliminate grid lines or reduce to `border-gray-100` at most
 - Remove chart borders and boxes
@@ -22,6 +23,7 @@ Goal: Approach 1.0 by removing non-data ink
 - Let data points carry the message, not decoration
 
 **Tailwind application:**
+
 ```html
 <!-- BAD: Heavy chrome, low data-ink ratio -->
 <div class="bg-gray-100 border-2 border-gray-300 rounded-lg p-6 shadow-lg">
@@ -43,6 +45,7 @@ Goal: Approach 1.0 by removing non-data ink
 Never distort what the data says. The visual representation should match the numerical reality.
 
 **The Lie Factor:**
+
 ```
 Lie Factor = Size of Effect Shown in Graphic / Size of Effect in Data
 
@@ -50,6 +53,7 @@ Acceptable range: 0.95 – 1.05
 ```
 
 **Common violations to avoid:**
+
 - Truncated baselines that exaggerate differences
 - 3D effects that distort area perception
 - Inconsistent scales between compared charts
@@ -57,6 +61,7 @@ Acceptable range: 0.95 – 1.05
 - Area/volume encodings where only one dimension changes
 
 **Rules:**
+
 - Bar charts must start at zero
 - Line charts may use meaningful baselines but must label them
 - When comparing charts, use identical scales
@@ -68,6 +73,7 @@ Acceptable range: 0.95 – 1.05
 Remove visual elements that don't convey information. Decoration competes with data for the viewer's attention.
 
 **Types of chartjunk:**
+
 - **Moiré vibration**: Patterned fills (hatching, crosshatching) that create optical noise
 - **Grid excess**: Dense gridlines that overpower data
 - **Decorative elements**: Icons, illustrations, 3D effects, gradients on data elements
@@ -75,6 +81,7 @@ Remove visual elements that don't convey information. Decoration competes with d
 - **Duck charts**: When the chart's container is shaped like its subject matter
 
 **What to remove:**
+
 ```
 ✗ Background colors on chart areas
 ✗ Gradient fills on bars
@@ -87,6 +94,7 @@ Remove visual elements that don't convey information. Decoration competes with d
 ```
 
 **What to keep:**
+
 ```
 ✓ Direct labels on data (replaces legends when possible)
 ✓ Light reference lines for key thresholds
@@ -100,12 +108,14 @@ Remove visual elements that don't convey information. Decoration competes with d
 Repeat the same chart structure across panels to show variation across conditions, time periods, or categories. Once viewers understand one panel, they immediately understand all of them.
 
 **When to use:**
+
 - Comparing the same measure across 4+ categories
 - Showing change over time across groups
 - Revealing patterns that aggregate views hide
 - Replacing legend-heavy multi-series charts
 
 **Implementation:**
+
 ```html
 <!-- Small multiples grid -->
 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -119,6 +129,7 @@ Repeat the same chart structure across panels to show variation across condition
 ```
 
 **Rules for small multiples:**
+
 - Identical scales across all panels (critical)
 - Consistent axis ranges — let the data vary, not the frame
 - Minimal per-panel labeling — label the structure once
@@ -130,12 +141,14 @@ Repeat the same chart structure across panels to show variation across condition
 Design visualizations that work at multiple scales — a reader can see the big picture at a glance AND drill into details on closer inspection.
 
 **Techniques:**
+
 - Overview + detail: summary numbers above, detailed chart below
 - Sparklines inline with text or tables for trend-at-a-glance
 - Interactive tooltips that reveal detail on hover
 - Annotation layers that add context without obscuring data
 
 **Tailwind pattern:**
+
 ```html
 <!-- Macro: KPI summary -->
 <div class="flex gap-8 mb-8">
@@ -160,6 +173,7 @@ Design visualizations that work at multiple scales — a reader can see the big 
 Organize complex information through visual layers using color, weight, and spatial separation — not boxes and borders.
 
 **Layer hierarchy (back to front):**
+
 1. **Background**: `bg-white` or `bg-gray-50` — completely neutral
 2. **Grid/reference**: `text-gray-200` — barely visible
 3. **Secondary data**: `text-gray-400` — supporting context
@@ -167,6 +181,7 @@ Organize complex information through visual layers using color, weight, and spat
 5. **Annotations**: `text-gray-500` with `text-xs` — context on demand
 
 **Separation techniques:**
+
 - Use whitespace, not borders, to separate groups
 - Use opacity/lightness differences, not color differences, for layers
 - Reserve strong color for the 1-2 data series that matter most
@@ -191,6 +206,7 @@ Organize complex information through visual layers using color, weight, and spat
 ### Chart-Specific Rules
 
 **Bar Charts:**
+
 - Always start y-axis at zero
 - Horizontal bars when labels are long or items > 7
 - Sort by value (not alphabetically) unless there's a natural order
@@ -199,6 +215,7 @@ Organize complex information through visual layers using color, weight, and spat
 - Use `rounded-t` or `rounded-t-sm` for subtle polish
 
 **Line Charts:**
+
 - Maximum 4-5 series before using small multiples
 - Line weight: `stroke-[1.5px]` to `stroke-2` — never heavy
 - Use dots at data points only when individual values matter
@@ -206,12 +223,14 @@ Organize complex information through visual layers using color, weight, and spat
 - Label lines directly (end-of-line labels) instead of legends when possible
 
 **Scatter Plots:**
+
 - Include trend line only when correlation exists
 - Dot size: `w-2 h-2` to `w-3 h-3` — small enough to see density
 - Use opacity (`opacity-60`) when dots overlap
 - Label outliers directly
 
 **Heatmaps:**
+
 - Use a single sequential palette (e.g., `blue-50` to `blue-900`)
 - Diverging palette only when there's a meaningful midpoint
 - Always include a color scale legend
@@ -219,28 +238,33 @@ Organize complex information through visual layers using color, weight, and spat
 - Sort rows/columns to reveal clusters
 
 **Funnel Charts:**
+
 - Show each stage as a proportion of the previous stage
 - Label both the count and the conversion rate at each step
 - Use a single hue in decreasing saturation, or gray with one highlight stage
 - Best when stages are truly sequential (awareness → conversion → retention)
 
 **Bullet Charts:**
+
 - Encode target as a thin line marker, actual as a bar
 - Use qualitative ranges (poor/satisfactory/good) as background bands in `gray-100`, `gray-200`, `gray-300`
 - Much more space-efficient than gauges or dials
 
 **Grouped Bar Charts:**
+
 - Maximum 3-4 groups per cluster before visual overload
 - Use consistent color assignment across clusters
 - Consider small multiples if groups exceed 4
 
 **Violin Plots / Density Curves:**
+
 - Show distribution shape, not just summary statistics
 - Pair with box plot overlay for median/quartile reference
 - Use `fill-opacity: 0.3` for the violin area, solid stroke for outline
 - Mirror violin plots horizontally for symmetry
 
 **Tables (as visualization):**
+
 - Right-align numbers, left-align text
 - Use `tabular-nums` for number columns
 - Subtle row striping: `even:bg-gray-50`
@@ -255,6 +279,7 @@ Organize complex information through visual layers using color, weight, and spat
 Color should **label**, **measure**, **represent**, or **highlight** — never merely decorate.
 
 **Restraint first:**
+
 - Default to grays; add color only when it encodes meaning
 - One highlight color to draw attention to the key finding
 - Muted tones for data; saturated only for emphasis
@@ -263,6 +288,7 @@ Color should **label**, **measure**, **represent**, or **highlight** — never m
 ### Categorical Palette (Tailwind-based)
 
 For distinguishing unrelated categories (max 6-8 before confusion):
+
 ```css
 --cat-1: theme('colors.blue.500');      /* #3b82f6 */
 --cat-2: theme('colors.emerald.500');   /* #10b981 */
@@ -277,6 +303,7 @@ Use the `400` variant for secondary emphasis, `600` for dark backgrounds.
 ### Sequential Palette (Tailwind-based)
 
 For showing magnitude/intensity in a single hue:
+
 ```css
 /* Blue sequential — for continuous data */
 --seq-1: theme('colors.blue.50');   /* lightest = lowest */
@@ -291,6 +318,7 @@ For showing magnitude/intensity in a single hue:
 ### Diverging Palette (Tailwind-based)
 
 For showing deviation from a midpoint (e.g., positive/negative, above/below average):
+
 ```css
 --div-neg-3: theme('colors.rose.700');
 --div-neg-2: theme('colors.rose.500');
@@ -326,6 +354,7 @@ The most powerful dataviz color technique: gray everything out, then use one col
 Small, word-sized graphics that sit inline with text or table cells. Tufte's invention for showing trend without interrupting flow.
 
 **Characteristics:**
+
 - No axes, labels, or gridlines
 - Same height as surrounding text
 - Show shape of data, not precise values
@@ -352,12 +381,14 @@ Small, word-sized graphics that sit inline with text or table cells. Tufte's inv
 Annotations add narrative to data. They answer "so what?" without cluttering.
 
 **Hierarchy of annotation:**
+
 1. **Title**: The finding, not the chart type ("Revenue grew 23% in Q3" not "Revenue by Quarter")
 2. **Subtitle**: Context or methodology in `text-sm text-gray-500`
 3. **Inline annotations**: Callouts on specific data points that matter
 4. **Source line**: `text-xs text-gray-400` at the bottom
 
 **Tailwind pattern:**
+
 ```html
 <div class="space-y-1 mb-6">
   <h3 class="text-base font-semibold text-gray-900">
@@ -477,13 +508,13 @@ Before delivering any data visualization, verify none of these are present:
 
 ## Quick Reference: Tufte's Rules
 
-1. **Show the data** — above all else
-2. **Maximize the data-ink ratio** — erase non-data ink
-3. **Erase redundant data-ink** — don't encode the same data twice
-4. **Revise and edit** — data graphics benefit from iteration
-5. **The number of information-carrying dimensions should not exceed the dimensions in the data**
-6. **Graphics must not quote data out of context**
-7. **Use small multiples** — the best design solution for showing repetition and change
-8. **Integrate text, graphics, and data** — they belong together
-9. **Content is king** — quality, relevance, and integrity of data matter most
+01. **Show the data** — above all else
+02. **Maximize the data-ink ratio** — erase non-data ink
+03. **Erase redundant data-ink** — don't encode the same data twice
+04. **Revise and edit** — data graphics benefit from iteration
+05. **The number of information-carrying dimensions should not exceed the dimensions in the data**
+06. **Graphics must not quote data out of context**
+07. **Use small multiples** — the best design solution for showing repetition and change
+08. **Integrate text, graphics, and data** — they belong together
+09. **Content is king** — quality, relevance, and integrity of data matter most
 10. **Induce the viewer to think about substance, not methodology or design**

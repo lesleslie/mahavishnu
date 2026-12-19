@@ -1,12 +1,12 @@
 # Conditional Async Dependencies
 
-Top-level `await` allows modules to act as asynchronous functions, meaning they can pause module execution to await promises. This is extremely useful for conditionally loading async dependencies—like polyfills or heavy secondary libraries—only when required by the browser. 
+Top-level `await` allows modules to act as asynchronous functions, meaning they can pause module execution to await promises. This is extremely useful for conditionally loading async dependencies—like polyfills or heavy secondary libraries—only when required by the browser.
 
 By utilizing top-level await, you can encapsulate the conditional loading logic inside a single module, effectively preventing downstream consumer modules from executing until the dependency is fully loaded and ready.
 
 ### Conditional polyfill pattern
 
-While top-level `await` can be used to conditionally load any async dependency that's a module, a good use of the conditional depenency loading pattern is to conditionally load polyfills for browsers that don't support a specific feature. This approach encapsulates feature detection and the dynamic import inside a single dependency module.
+While top-level `await` can be used to conditionally load any async dependency that's a module, a good use of the conditional dependency loading pattern is to conditionally load polyfills for browsers that don't support a specific feature. This approach encapsulates feature detection and the dynamic import inside a single dependency module.
 
 In the following case, the `popover` attribute polyfill is conditionally loaded if it isn't present on `HTMLElement.prototype`:
 
@@ -17,7 +17,7 @@ In the following case, the `popover` attribute polyfill is conditionally loaded 
 // MANDATORY: Prefer checking HTMLElement.prototype over window or document
 // when checking for a global DOM attribute or property like popover.
 if (!('popover' in HTMLElement.prototype)) {
-  // Use top-level await to pause the execution of any module that imports this file 
+  // Use top-level await to pause the execution of any module that imports this file
   // until the polyfill finishes downloading and executing.
   await import('/path/to/popover-polyfill.js');
 }
@@ -29,7 +29,7 @@ export const polyfillLoaded = true;
 ```javascript
 // main.js
 
-// MANDATORY: Because conditionally-load-polyfill.js uses top-level await, 
+// MANDATORY: Because conditionally-load-polyfill.js uses top-level await,
 // this import will block execution of main.js until the polyfill is ready.
 import './conditionally-load-polyfill.js';
 
@@ -47,7 +47,7 @@ if (myPopover) {
 ```javascript
 // DO NOT do this: importing the top-level await module from multiple sibling modules
 // simultaneously will crash in Safari.
-// 
+//
 // a.js: import './conditionally-load-polyfill.js';
 // b.js: import './conditionally-load-polyfill.js';
 // main.js: import './a.js'; import './b.js'; // CRASH!
