@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -70,6 +70,8 @@ requirements:
     title: "No production module hard-codes a model id or a provider base URL; the catalogue and the settings YAML are the only sources"
   - id: REQ-ROUTING-026
     title: "Every key in settings/models.yaml has a reader; a key that changes nothing is deleted"
+  - id: REQ-ROUTING-027
+    title: "terminal-pax resolves its model offline and deterministically, and an unmatched prompt does not fall to the concise model, unless a multi-agent review at implementation time retires the exception"
 ---
 
 > **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan
@@ -237,9 +239,33 @@ Success is measurable on four surfaces:
 
 ## 4. Current Findings
 
-### 4.1 The gateway is still running; the cleanup has not started
+### 4.1 The gateway is stopped; the code teardown has not started
 
-Measured on 2026-11-29 against the live tree: the gateway process is **still
+> **Refreshed 2026-12-19.** The gateway is no longer running. Nothing
+> listens on `127.0.0.1:8471`, `launchctl list` shows no `ai.bifrost.*` job,
+> and `~/Library/LaunchAgents/` holds no Bifrost plist. Redis runs as the
+> Homebrew service `sh.brew.redis`. Both corpora were captured first
+> (Tasks 1 and 2). What remains is code and configuration in the tree, listed
+> in the table below; Tasks 3, 8, 9, 10 and 23 remove it. The paragraphs
+> after the table record the 2026-11-29 measurement that set this order.
+
+| Residue (2026-12-19) | Where | State |
+|---|---|---|
+| the gateway process | `bifrost-http-0` | **stopped**; nothing listens on 8471 |
+| `ai.bifrost.gateway`, `ai.bifrost.cache-sweep` | launchd | **gone**; no job loaded, no plist on disk |
+| `ai.bifrost.redis-stack` | launchd | **retired 2026-12-05** (Task 11); Redis is `sh.brew.redis` |
+| `mahavishnu/bifrost/` | 12 modules | present; imported by `agno_adapter_impl.py`, `cloud_worker.py`, `workers/capabilities/_probes.py` and `cli/bifrost_cli.py` (`pi_pool.py` no longer imports it, `533b347e8`) |
+| `mahavishnu/cli/bifrost_cli.py` | the CLI surface | present, registered at `_main_cli.py:1639` |
+| `config/bifrost/` | README + config template | present, **still the only copy of the 198-keyword classifier fallback** |
+| `oneiric/adapters/llm/bifrost.py` | the sibling repo's LLM adapter | present, registered at `oneiric/adapters/bootstrap.py:57` |
+| `mahavishnu/core/health.py` | `_probe_bifrost_state`, `HealthResponse.bifrost` | present |
+| `settings/mahavishnu.yaml:118` | `bifrost:` block | present |
+| 25 test files | `tests/unit/`, `tests/integration/` | present |
+| `~/.claude/hooks/bifrost-anthropic-probe-guard.py` | operator hook | present (Task 10) |
+| `~/.config/bifrost/logs.db`, `~/Library/Caches/bifrost/` | operator data | present; the log store is Task 1's source, keep until the corpus is no longer needed |
+| `ONEIRIC_BIFROST_*` | Mahavishnu plist, `mcp-ctl.sh` | removed; `mcp-ctl.sh` drops them via `_RETIRED_ENV_KEYS` (line 121) |
+
+**Historical: the 2026-11-29 measurement.** Measured on 2026-11-29 against the live tree: the gateway process was **still
 serving**. `bifrost-http-0` (PID 77793, from
 `~/Library/Caches/bifrost/v2.6.0/bin/`, app-dir `~/.config/bifrost`) is
 LISTENING on `127.0.0.1:8471`, and `ai.bifrost.gateway` is **loaded** in
@@ -254,7 +280,7 @@ listens to it, so the traffic it is serving is not fleet traffic — which is
 why the corpus capture in Task 2 still needs it alive, and why stopping it
 is a deliberate step rather than a cleanup of an already-dead thing.
 
-| Residue | Where | State |
+| Residue (2026-11-29, superseded by the table above) | Where | State |
 |---|---|---|
 | the gateway process | `bifrost-http-0`, PID 77793 | **running**, LISTENING on 8471 |
 | `ai.bifrost.gateway` | launchd | **loaded** (PID 68811) |
@@ -395,6 +421,11 @@ ______________________________________________________________________
 **Goal:** Preserve what the gateway knows before it is gone, and remove
 every trace of it from the fleet's configuration.
 
+> **Status (2026-12-19).** Tasks 1 and 2 are done, and the gateway they
+> needed is now stopped. Task 3 is partly done: the two launch agents and
+> their plists are gone, but its test and the `bifrost:` settings block are
+> not.
+
 **Why first:** the corpus capture has an expiry condition — it can only be
 captured while the gateway is serving, and the gateway is serving *now*
 (§4.1: `bifrost-http-0` LISTENING on 8471, `ai.bifrost.gateway` loaded).
@@ -436,6 +467,8 @@ ______________________________________________________________________
 
 ### Task 1: Extract the routing-decision corpus from the log store
 
+> **Status (2026-12-19): done.** `1aad942ca`; the corpus is at `docs/fixtures/llm-routing-corpus/` and `tests/unit/test_routing_corpus.py` passes.
+
 **Files:**
 
 - Create: `docs/fixtures/llm-routing-corpus/routing-decisions.jsonl` (one
@@ -472,7 +505,7 @@ ______________________________________________________________________
 > gzipped (463 KB). Neither file is lost; the corpus is just the small
 > one.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_extraction_preserves_the_four_rule_ids(tmp_path: Path) -> None:
@@ -482,30 +515,30 @@ def test_extraction_preserves_the_four_rule_ids(tmp_path: Path) -> None:
     # routing_rule_id and complexity_tier intact
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_routing_corpus.py -v`
 Expected: FAIL — `scripts.extract_routing_corpus` does not exist.
 
-- [ ] **Step 3: Implement `extract_routing_corpus.py`**
+- [x] **Step 3: Implement `extract_routing_corpus.py`**
 
 One function, `extract(db_path: Path, out_dir: Path, days: int) -> dict[str, int]`
 that opens the store read-only (`sqlite3.connect(f"file:{p}?mode=ro", uri=True)`),
 selects the columns listed above, writes one JSON object per row, and
 returns the rule → tier histogram. Never mutate the source store.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_routing_corpus.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Run it against the live store and record the histogram**
+- [x] **Step 5: Run it against the live store and record the histogram**
 
 Run: `.venv/bin/python scripts/extract_routing_corpus.py --db ~/.config/bifrost/logs.db --out docs/fixtures/llm-routing-corpus --days 7`
 Expected: `corpus-summary.md` whose histogram matches §4.3's table
 (`route-anthropic-native` 46,807, `route-complexity-simple` 3,176).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add scripts/extract_routing_corpus.py tests/unit/test_routing_corpus.py docs/fixtures/llm-routing-corpus/
@@ -515,6 +548,8 @@ git commit -m "feat(routing): extract the routing-decision corpus from the retir
 ______________________________________________________________________
 
 ### Task 2: Capture the wire-format corpus with a recording proxy
+
+> **Status (2026-12-19): done.** `9e39147e9`, hardened in `1d0152215`; the proxy is `scripts/record_llm_corpus.py`, captures are in `docs/fixtures/llm-routing-corpus/wire-format/`, and `tests/unit/test_recording_proxy.py` passes.
 
 **Files:**
 
@@ -560,7 +595,7 @@ ______________________________________________________________________
 55,580 recent rows means the bodies were never persisted. The proxy is the
 only way to get them.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_proxy_records_a_request_and_streams_the_response() -> None:
@@ -570,24 +605,24 @@ def test_proxy_records_a_request_and_streams_the_response() -> None:
     # both the request body and the raw event text
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_recording_proxy.py -v`
 Expected: FAIL — `scripts.record_llm_corpus` does not exist.
 
-- [ ] **Step 3: Implement the proxy**
+- [x] **Step 3: Implement the proxy**
 
 A single file using `httpx2` as the client and `http.server`/asyncio for the
 listener; it must pass through status code, headers and body without
 transformation, and for `text/event-stream` responses it must tee the
 chunks to both the client and the recorder.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_recording_proxy.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Capture against the live provider**
+- [x] **Step 5: Capture against the live provider**
 
 Run the proxy in front of `https://api.minimax.io/anthropic`, point a
 client at it, exercise a tool call, and stop the proxy.
@@ -603,7 +638,7 @@ Expected: at least one captured pair containing a `tool_use` block and its
 > they are one full tool round trip — request with tools, response with
 > `tool_use`, request with `tool_result`, response.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add scripts/record_llm_corpus.py tests/unit/test_recording_proxy.py docs/fixtures/llm-routing-corpus/wire-format/README.md
@@ -613,6 +648,8 @@ git commit -m "feat(routing): capture the wire-format corpus with a recording pr
 ______________________________________________________________________
 
 ### Task 3: Remove the retired gateway's configuration from the fleet
+
+> **Status (2026-12-19): partly done.** Step 3's outcome holds: neither launch agent is loaded and neither plist is on disk. Still to do: `tests/unit/test_no_bifrost_config.py` does not exist, and `settings/mahavishnu.yaml:118` still carries the `bifrost:` block.
 
 **Files:**
 
@@ -689,7 +726,7 @@ Expected: FAIL — the `ai.bifrost.*` plists are still on disk and
 `ONEIRIC_BIFROST_*` half of the first test already passes; it is the
 verification half, not the failing half.
 
-- [ ] **Step 3: Unload and remove the two dead launch agents**
+- [x] **Step 3: Unload and remove the two dead launch agents**
 
 ```bash
 launchctl bootout gui/$(id -u)/ai.bifrost.gateway 2>/dev/null || true
@@ -1003,6 +1040,8 @@ ______________________________________________________________________
 
 ### Task 8: Delete the semantic-cache modules
 
+> **Status (2026-12-19): not started.** `mahavishnu/bifrost/cache_headers.py` and `cache_eviction.py` are still present.
+
 **Files:**
 
 - Delete: `mahavishnu/bifrost/cache_headers.py`
@@ -1042,6 +1081,8 @@ git commit -m "refactor(bifrost): delete the semantic-cache modules"
 ______________________________________________________________________
 
 ### Task 9: Delete the control plane, the CLI surface and the config template
+
+> **Status (2026-12-19): not started.** The package, the CLI module and `config/bifrost/` are present. Carry the 198 keywords out of `config/bifrost/config.template.json` before deleting it (see Task 13).
 
 **Files:**
 
@@ -1089,6 +1130,8 @@ ______________________________________________________________________
 
 ### Task 10: Retire the gateway's launch agents
 
+> **Status (2026-12-19): partly done.** `ai.bifrost.gateway` is unloaded and its plist is gone. `~/.claude/hooks/bifrost-anthropic-probe-guard.py` is still present, and the test does not exist.
+
 **Files:**
 
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist` (done in Task 3)
@@ -1122,6 +1165,8 @@ git commit -m "refactor(bifrost): retire the gateway's launch agents and probe g
 ______________________________________________________________________
 
 ### Task 11: Retire the Redis launchd job — Homebrew owns Redis now
+
+> **Status (2026-12-19): done.** `60b7ba010`; Redis is `sh.brew.redis`, the Bifrost-era files are gone, and `tests/unit/test_redis_job_ownership.py` passes.
 
 > **Rewritten 2026-12-05.** This task originally read "rename the Redis job
 > and move it to plain Redis", with a new `ai.bodai.redis` launchd job and a
@@ -1174,7 +1219,7 @@ behind it.
   `aof_state != AOF_ON`), which is how a restored RDB gets silently ignored
   and the node comes up empty.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_redis_is_homebrew_owned_and_serves_plain_redis() -> None:
@@ -1184,12 +1229,12 @@ def test_redis_is_homebrew_owned_and_serves_plain_redis() -> None:
     # timeseries modules, and that it binds to loopback only
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_redis_job_ownership.py -v`
 Expected: FAIL — the Bifrost-named job is still loaded.
 
-- [ ] **Step 3: Unload the job and delete the Bifrost-era files**
+- [x] **Step 3: Unload the job and delete the Bifrost-era files**
 
 ```bash
 launchctl bootout "gui/$(id -u)/ai.bifrost.redis-stack"
@@ -1201,12 +1246,12 @@ git rm config/launchd/ai.bifrost.redis-stack.plist \
 
 Then `brew services start redis` and confirm the fleet's streams come back.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_redis_job_ownership.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A config/launchd mahavishnu/launchd_templates scripts
@@ -1219,7 +1264,7 @@ ______________________________________________________________________
 
 **Goal:** One routing decision, made by code the fleet owns.
 
-**Tasks:** Task 12, Task 13, Task 14, Task 15.
+**Tasks:** Task 12, Task 13, Task 14, Task 14a, Task 15.
 
 #### Integration Contract
 
@@ -1235,7 +1280,7 @@ ______________________________________________________________________
 - **Observability added**: an OTel span `routing.select` carrying the tier,
   the selected model, the classifier that answered (`jev` or `keyword`) and
   the confidence.
-- **Fulfils**: `REQ-ROUTING-012`, `REQ-ROUTING-013`, `REQ-ROUTING-014`, `REQ-ROUTING-015`.
+- **Fulfils**: `REQ-ROUTING-012`, `REQ-ROUTING-013`, `REQ-ROUTING-014`, `REQ-ROUTING-015`, `REQ-ROUTING-027`.
 
 ______________________________________________________________________
 
@@ -1352,6 +1397,11 @@ classifier on any error**, recording `source="keyword"`.
 >   fleet has already run. Task 13 ports it, with the fallback table
 >   carried along.
 
+> **Scope (amended 2026-12-19).** This classifier serves the in-process and
+> proxy paths. `terminal-pax` does not consume it while the conditional
+> exception in Task 14a stands; Task 14a's Step 0 decides whether it still
+> does.
+
 - [ ] **Step 1: Write the failing test**
 
 ```python
@@ -1412,6 +1462,12 @@ capability = SelectModel(selector=tier_selector(catalogue, classifier))
 **The invariant, stated as a test:** the classifier can only *downgrade*.
 It never upgrades a request and never overrides an explicit model choice.
 
+> **Where `SelectModel` applies (amended 2026-12-19).** `SelectModel` runs
+> before each model request step of an `Agent` the fleet runs in process
+> (`pydantic_ai/capabilities/select_model.py`). `terminal-pax` has no such
+> step: Mahavishnu picks one model and launches a subprocess. This selector
+> is therefore not wired to `terminal-pax`; see Task 14a.
+
 - [ ] **Step 1: Write the failing test**
 
 ```python
@@ -1443,6 +1499,143 @@ Expected: PASS.
 git add oneiric/routing/selector.py oneiric/tests/routing/test_selector.py
 git commit -m "feat(oneiric): the tier policy downgrades and never overrides the caller"
 ```
+
+______________________________________________________________________
+
+### Task 14a: `terminal-pax` keeps the deterministic resolver (conditional exception to decision rule 12)
+
+> **Status (added 2026-12-19).** The operator approved an exception to rule
+> 12 of `docs/decisions/2026-11-27-native-llm-routing-service.md` (Jev
+> primary, keywords as fallback) for `terminal-pax` only, **on the condition
+> that a multi-agent review at implementation time finds it still valid**.
+> The exception is not in force until Step 0 records that verdict.
+>
+> The basis is a three-reviewer read-only review on 2026-12-19 (Claude Opus,
+> Claude Sonnet, and MiniMax-M4 working from verified excerpts). All three
+> recommended keeping the deterministic resolver, for these reasons:
+>
+> - **No agent step.** Every `terminal-pax` path resolves once and spawns a
+>   subprocess (`mahavishnu_pool.py:535-538`, `shell_backend.py:399-402`,
+>   `worker_contract_tools.py:294`, `registry.py:308-311`), so `SelectModel`
+>   has nothing to attach to. The spec concedes the same for the proxy path
+>   (design:963-968).
+> - **Different key spaces.** The resolver keys on Mahavishnu's
+>   `TaskCategory` (`pax_launch.py:73`); Task 13 emits SIMPLE/MEDIUM/COMPLEX.
+>   The mapping is an open schema decision (design:973-980), and Task 14's
+>   "downgrade the caller's model" rule has no caller's model here: the
+>   resolver runs only when no model was given (`pax_launch.py:41`).
+> - **Egress and no evidence.** Jev is hosted, so every worker prompt would
+>   leave the machine, which needs operator approval. The `typesafe` extra is
+>   not declared (`pyproject.toml:395-397`). `docs/fixtures/llm-routing-corpus/`
+>   holds routing decisions but no prompts or labels, so no accuracy
+>   comparison exists.
+>
+> The reviewers' main argument against the exception is that rule 12 is the
+> operator's recorded choice on accuracy grounds. They also found one real
+> weakness: a prompt that matches no keyword classifies as `GENERAL`, which
+> the catalogue routes to `MiniMax-M3.1-Flash`
+> (`oneiric/settings/providers.yaml`, `task_routing.GENERAL`). A coding task
+> can therefore silently get the concise model. Steps 1 to 3 fix that without
+> Jev.
+
+**Files:**
+
+- Modify: `mahavishnu/core/model_routing.py` (expose the match score)
+- Modify: `mahavishnu/workers/pax_launch.py` (`resolve_catalogue_pax_model`)
+- Modify: `docs/decisions/2026-11-27-native-llm-routing-service.md` (record the
+  exception, or its retirement, against rule 12)
+- Test: `tests/unit/workers/test_pax_model_resolution.py`,
+  `tests/unit/test_task_router.py`
+
+**Interfaces:**
+
+- Consumes: the catalogue from Task 7, `resolve_task_model` from Tasks 5-6.
+- Produces: `classify_task_scored(prompt, context=None) -> TaskClassification`,
+  a frozen dataclass of `category`, `top_score` and `margin` (top score minus
+  the runner-up). `classify_task` keeps its signature and returns
+  `classify_task_scored(...).category`, so no other caller changes.
+  `PaxModelResolver` stays synchronous.
+
+Step 0 is a gate: nothing below it runs until it records a verdict.
+
+- [ ] **Step 0: Re-confirm the exception with a multi-agent review**
+
+Before any code, run a read-only review with at least two independent
+reviewers on different providers. Ask each to re-check the three reasons
+above against the code as it stands, and to answer one question: does the
+exception still hold?
+
+- **Still valid** (a majority, with no reviewer finding a factual error that
+  removes a reason): record the exception against rule 12 in the decision
+  record, citing the review, then continue with Step 1.
+- **No longer valid** (for example, `terminal-pax` gained an in-process agent
+  step, a labelled Pax prompt set shows Jev beating the keyword table, or the
+  operator approved the egress): skip Steps 1 to 5 and mark this task
+  superseded. `terminal-pax` then takes Task 13's classifier through a direct
+  call in `resolve_catalogue_pax_model`, not through `SelectModel`. That path
+  still needs the tier-to-`TaskCategory` mapping decision (design:973-980)
+  and an async-capable resolver.
+
+Either way, the verdict and the reviewers' names go into the decision record.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_unmatched_prompt_resolves_to_the_fallback_route() -> None:
+    """A prompt with no keyword hit must not fall to the concise model."""
+    # stub a catalogue whose FALLBACK route is MiniMax-M4 and GENERAL is
+    # MiniMax-M3.1-Flash; assert resolve_catalogue_pax_model("tidy the
+    # thing up") returns "minimax:MiniMax-M4"
+
+
+def test_classify_task_scored_reports_the_margin() -> None:
+    """The score that classify_task already computes is exposed, not recomputed."""
+    # assert top_score == 0 for an unmatched prompt, and margin > 0 for a
+    # prompt that matches one category only
+```
+
+- [ ] **Step 2: Run them to verify they fail**
+
+Run: `uv run pytest tests/unit/workers/test_pax_model_resolution.py tests/unit/test_task_router.py -v`
+Expected: FAIL. `classify_task_scored` does not exist, and an unmatched
+prompt resolves to `minimax:MiniMax-M3.1-Flash`.
+
+- [ ] **Step 3: Implement**
+
+Add `classify_task_scored` from the scores `classify_task` already builds
+(`model_routing.py:609-630`). In `resolve_catalogue_pax_model`, resolve an
+unmatched prompt (`top_score == 0`) through the catalogue's `FALLBACK` route
+instead of `GENERAL`, and log which path answered (`keyword` or
+`keyword-unmatched`) beside the resolved model. Change no catalogue entry:
+`GENERAL` keeps its route for every other consumer.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run pytest tests/unit/workers/test_pax_model_resolution.py tests/unit/test_task_router.py tests/unit/workers/test_pax_launch.py -v`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add mahavishnu/core/model_routing.py mahavishnu/workers/pax_launch.py \
+        docs/decisions/2026-11-27-native-llm-routing-service.md \
+        tests/unit/workers/test_pax_model_resolution.py tests/unit/test_task_router.py
+git commit -m "fix(workers): terminal-pax routes an unmatched prompt to the fallback model"
+```
+
+**Re-entry criteria for Jev on `terminal-pax`.** Revisit the exception when
+all four exist: a labelled set of real `terminal-pax` prompts with correct
+categories; a shadow run of Jev beside the keyword resolver, which records
+both answers but never routes on Jev's (the 2026-10-14 spec's shadow-and-gate
+method, `docs/specs/2026-10-14-decision-adapter-category-design.md`); the
+tier-to-`TaskCategory` mapping decision; and the operator's approval of the
+egress. The margin from Step 3 is then the natural trigger for a Jev call
+only when the keyword table is unsure.
+
+**Verification.** The gate in
+`docs/decisions/2026-12-14-pax-only-worker-surfaces.md` applies unchanged:
+one real Vishnu-pool read-only `terminal-pax` run records the
+provider-qualified model string Pax received.
 
 ______________________________________________________________________
 
@@ -2204,6 +2397,8 @@ git commit -m "feat(gateway): the OpenAI surface, and the corpus replay proves t
 ______________________________________________________________________
 
 ### Task 23: The cutover, and the last deletion
+
+> **Status (2026-12-19): not started.** The gateway process and launch agent are already gone; this task's remaining work is the last code deletion.
 
 **Pax acceptance:** From a fresh external worktree, use the configured
 Pax gateway model to get a real response and correlate it with the native
