@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code working with Mahavishnu. Start with `AGENTS.md` for a shorter bootstrap.
+Claude Code supplement for Mahavishnu. Start with [AGENTS.md](AGENTS.md) for shared rules, including plan review and the branch workflow. Pax is the primary development harness; the Claude Code behavior described here does not automatically carry over.
 
 ## Ecosystem Context
 
@@ -20,7 +20,6 @@ Mahavishnu is the control plane for the **Bodai Ecosystem**:
 | **Akosha Pattern WS** | Pattern detection | 8692 |
 | **Crackerjack Test WS** | Test execution | 8686 |
 | **web_reader** | Webpage ingestion MCP | 8699 |
-| **Bifrost** | LLM gateway (`bifrost-http`) | 8471 |
 | [Oneiric](https://github.com/lesleslie/oneiric) | Foundation | 8681 |
 
 Routes tasks to Akosha, tracks context in Session-Buddy, validates with Crackerjack.
@@ -158,7 +157,7 @@ Mahavishnu supports a **multi-pool orchestration architecture** that enables hor
 - One-shot CLI bridge: each prompt is a single `npx @earendil-works/pi-coding-agent <prompt>` subprocess that prints the model response to stdout and exits
 - No long-lived subprocess, no JSON-RPC handshake and no Content-Length framing; `start()` runs only a `--version` probe
 - Stripped subprocess env (allowlist only); `scale(n>1)` raises `NotImplementedError`
-- Use for: model-agnostic agent execution via Bifrost routing
+- Use for: model-agnostic one-shot agent execution
 
 ### Pool and Terminal Architecture
 
@@ -380,15 +379,15 @@ this cloud-only deployment, so the local llama-server is not in the chain
 `LLMProviderFactory.create_model()` walks the chain and picks the first
 available provider.
 
-Two resolution rules matter when editing this code:
+Keep provider endpoint resolution separate from the retired Bifrost gateway:
 
 - **`agno.llm.base_url` must not be defaulted to the llama-server URL.** It is
   `None` by default so each provider resolves its own endpoint; a
   provider-agnostic default silently redirected MiniMax traffic to
   `localhost:8081` (the bug this change fixed).
-- **A Bifrost-routed call authenticates with the gateway virtual key**
-  (`BIFROST_VIRTUAL_KEY`), not the provider's own API key — the gateway
-  rejects a provider key with `401 virtual_key_required`.
+- Do not configure new calls against Bifrost or reuse its virtual keys. See the
+  [native routing implementation plan](docs/plans/2026-11-28-native-llm-routing-service-implementation.md)
+  for the replacement and its cutover checks.
 
 Model ids are provider-scoped: `AgnoLLMConfig.model_id` defaults per provider
 (`MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`), and a
@@ -531,7 +530,7 @@ For inline visibility from inside this Claude session, the `.claude/hooks/bodai-
 
 See `docs/decisions/mahavishnu-tool-preference-policy.md` for the full operational rule on where tool-selection steering may live.
 
-### Missing built-in tools in MiniMax-modeled sessions
+### Missing built-in tools in MiniMax-modeled Claude Code sessions
 
 When the active model is a `MiniMax-M*` family model proxied through `https://api.minimax.io/anthropic` (the default for this project), the upstream API does not advertise `TodoWrite` or `Grep` in its tool schema, so the parent Claude Code session lacks them. Subagents that declare these tools in their `tools:` frontmatter (`feature-dev:*`, `Explore`, `claude-security:*`) still receive them via Claude Code's harness.
 

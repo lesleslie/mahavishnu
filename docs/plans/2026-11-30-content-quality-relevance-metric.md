@@ -15,6 +15,12 @@ requirements:
 
 # Content Quality RELEVANCE Metric
 
+**Resume from validation (2026-12-14).** The scorer on local `main` uses
+assertion density (`mahavishnu/ingesters/quality_scorer.py`); treat the
+original glossary-based formula below as historical. Verify the shipped
+scorer against independently human-labelled evidence before closing the
+plan, rather than rebuilding the original formula.
+
 **Goal:** `QualityMetric.RELEVANCE` is declared but nothing produced it.
 This computes it, from the lexical surface the fleet already licensed
 the means to reach.

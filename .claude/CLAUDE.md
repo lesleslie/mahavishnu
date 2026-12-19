@@ -1,7 +1,6 @@
 # CLAUDE.md
 
-This file gives high-level guidance for Claude Code in this workspace.
-For repo-local editing rules, layout, and validation entry points, see AGENTS.md.
+This file supplements [AGENTS.md](../AGENTS.md) for Claude Code. Use the shared guide for plan readiness, worktree and merge rules, and validation.
 
 ## What Matters
 
@@ -9,7 +8,7 @@ For repo-local editing rules, layout, and validation entry points, see AGENTS.md
 - Prefer the workflow catalog when you need help choosing a multi-step process.
 - Use specialized agents and tools only when they materially reduce risk or coordination cost.
 - Keep changes aligned with the repo-local guidance in `AGENTS.md`.
-- **MiniMax-modeled sessions lack `TodoWrite`, `Grep`, `Glob`, `MultiEdit`, `BashOutput`, `KillShell`, `NotebookRead`, and `SlashCommand`** (the upstream proxy doesn't advertise them). See `../CLAUDE.md` § "Missing built-in tools in MiniMax-modeled sessions" for the substitution table (`mcp__crackerjack__crackerjack_search_code`, `mcp__akosha__akosha_search_code_patterns`, etc.).
+- **MiniMax-modeled Claude Code sessions lack `TodoWrite`, `Grep`, `Glob`, `MultiEdit`, `BashOutput`, `KillShell`, `NotebookRead`, and `SlashCommand`** (the upstream proxy doesn't advertise them). See `../CLAUDE.md` § "Missing built-in tools in MiniMax-modeled Claude Code sessions" for the substitution table (`mcp__crackerjack__crackerjack_search_code`, `mcp__akosha__akosha_search_code_patterns`, etc.).
 
 ## Session Notes
 
@@ -84,4 +83,4 @@ This repository represents a comprehensive AI-assisted development environment w
 
 The ecosystem covers every aspect of modern software development from simple scripts to enterprise-scale systems. Generic language/framework specialists are provided by the `mycelium-core` plugin (119 agents); the 48 curated agents cover Bodai-specific components and stack specialists not in mycelium-core. Seven mycelium-core reviewers are additionally promoted into this repo, so the phase-boundary review gate (`task-orchestration-review`) resolves its roster without the plugin installed, and three global-scope specialists serving this repo's own components are promoted in so a fresh clone resolves them.
 
-**Key Advantage**: Your entire agent ecosystem (58 local specialists + 43 skills + mycelium-core) works perfectly from plain text files with no marketplace dependencies!
+The repo-local Markdown agents and skills do not require the marketplace for discovery. Plugin-provided specialists, tools, hooks, and permission settings are separate; verify what the active harness loads before relying on them.

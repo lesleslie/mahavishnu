@@ -1117,17 +1117,18 @@ goal reachable; step 6 is the maintenance relief.
      would report **READY on a machine with no Pax installed at all**. The
      gate must be `requires_tool="pydantic-ai-pax"`.
    - **Pax has no `--permission-mode` flag.** Its vocabulary is
-     `{full, auto, read-only}` and its **default is `full`** — host access,
-     not isolation. The only non-interactive route is a project
-     `.clai/settings.json` carrying `run.permissions`, applied immediately
-     only if no wider than the operator's saved mode. This is a real design
-     problem, not a one-liner, and it must be settled before any pilot that
-     executes tools.
+     `{full, auto, read-only}` and version 0.81.0 defaults to `auto`.
+     Check the effective `run.permissions` in the worker's launch context.
+     Neither approval modes nor a Git worktree are process isolation.
 
-   The recommendation is **additive, not a rename**: add `terminal-pax`
-   beside `terminal-clai`, keep `terminal-clai` until the pilot passes, and
-   do not touch `terminal-claude`, `terminal-qwen`, `terminal-codex` or
-   `terminal-deepagents` — they carry the production paths.
+   The cutover is **add, verify, then retire**, not an in-place rename.
+   Add `terminal-pax` alongside `terminal-clai` so explicit callers are not
+   redirected silently. After the isolated pool smoke passes and remaining
+   callers are migrated, retire `terminal-clai` and `terminal-ipython` per
+   [Task 17](../plans/2026-11-28-native-llm-routing-service-implementation.md#task-17-terminal-pax-receives-a-model-retire-terminal-clai-and-terminal-ipython).
+   This smoke test does not reopen the superseded Phase C paired pilot.
+   Keep `terminal-claude`, `terminal-qwen`, `terminal-codex` and
+   `terminal-deepagents` available as explicit choices.
 
    `pax -p` is, fortunately, **exactly the one-shot shape the worker
    contract wants**: it prints only the answer, exits 0 on success and 1 on

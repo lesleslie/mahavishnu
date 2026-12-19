@@ -73,7 +73,7 @@ requirements:
 ---
 
 > **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan
-> modifies that file at the `terminal-pax` / `terminal-ipython` entries in `WORKER_REGISTRY`.
+> modifies that file at the `terminal-pax`, `terminal-clai` and `terminal-ipython` entries in `WORKER_REGISTRY`.
 > Two other live plans modify it too:
 > [`2026-11-01-control-plane-consolidation`](2026-11-01-control-plane-consolidation.md) (Phase 3 task 4 — the `command_argv` shape fix at `:1061` and the removal of the `env_vars` field), and
 > [`2026-11-02-worker-tool-output-compaction`](2026-11-02-worker-tool-output-compaction.md) (the worker command template at `:222-227`, adding `--settings "$MAHAVISHNU_SETTINGS"`).
@@ -102,8 +102,9 @@ through a Pydantic AI agent means round-tripping `tool_use`/`tool_result`
 ids, `stop_reason` and usage, where a subtle mapping bug breaks the harness
 rather than a test.
 
-**Tech Stack:** Pydantic AI 2.71.0 (`pydantic-ai-slim`, plus the
-`typesafe` extra), Oneiric 0.39.1, Typer, `httpx2`, FastAPI/uvicorn (both
+**Tech Stack:** Pydantic AI `~=2.79` (`pydantic-ai-slim`, plus the
+`typesafe` extra), Oneiric (check the installed routing contract), Typer,
+`httpx2`, FastAPI/uvicorn (both
 already transitive through `mcp-common` → `fastmcp`), Python 3.14.
 
 **Spec:** `docs/specs/2026-11-27-native-llm-routing-service-design.md` — this
@@ -113,9 +114,9 @@ plan implements it and argues from it; executors read both.
 
 - **Pydantic AI has no server mode.** It is a library. Every HTTP surface in
   this plan is ours to build.
-- **`pydantic-ai-slim` 2.71.0** is the verified installed floor in
-  `mahavishnu/.venv`. `oneiric/.venv` and `session-buddy/.venv` have **no**
-  `pydantic-ai` at all.
+- **Use Mahavishnu's declared `pydantic-ai-slim` floor and current lock.**
+  Verify sibling repos against their own manifests and locks; the original
+  audit's installed versions are not fleet-wide requirements.
 - **`pydantic-ai-slim[typesafe]` is required** for the Jev provider — the
   base install does not carry `typesafe-sdk`, and importing
   `pydantic_ai.models.typesafe` raises `ImportError` without it.
@@ -1587,7 +1588,7 @@ git commit -m "feat(harness): one module writes the base URL and the model slots
 
 ______________________________________________________________________
 
-### Task 17: `terminal-pax` receives a model; `terminal-ipython` goes
+### Task 17: `terminal-pax` receives a model; retire `terminal-clai` and `terminal-ipython`
 
 **Files:**
 
@@ -1596,15 +1597,24 @@ ______________________________________________________________________
   parameter — `DurableWorkerManager` is defined here, not in
   `mahavishnu/workers/manager.py`, whose nearest method is
   `spawn_workers()`)
-- Modify: `mahavishnu/terminal/manager.py` (the model-id branch)
-- Delete: the `terminal-ipython` registry entry
-- Test: `tests/unit/test_worker_registry.py`
+- Modify: `mahavishnu/mcp/tools/worker_contract_tools.py` (direct launch),
+  `mahavishnu/pools/mahavishnu_pool.py` (one-shot launch and result), and the
+  worker factory, shell backend and terminal launch path as needed to carry
+  the resolved model to the actual argv.
+- Modify: `settings/mahavishnu.yaml` (shipped worker capability registry)
+- Modify: `mahavishnu/core/config.py`, `mahavishnu/pools/manager.py` and `mahavishnu/mcp/tools/pool_tools.py` as needed to validate and apply the local default consistently.
+- Remove `terminal-clai` and `terminal-ipython` from both registries and update their CLI, documentation and test references.
+- Test: `tests/unit/test_worker_registry.py`, `tests/unit/test_core_config_worker_registry.py` and `tests/integration/test_pool_bootstrap_e2e.py`.
 
 **Interfaces:**
 
-- Consumes: `oneiric.routing.resolve(...)` for the model id.
+- Consumes: a verified released Oneiric resolver for the model id. Oneiric
+  0.40.0 in this checkout does not provide `oneiric.routing`; confirm the
+  public API, catalogue and result type before adding a production import.
+  An injected resolver is sufficient for the opt-in contract tests, not for
+  a live fleet-route canary. Do not silently use Pax's saved model on failure.
 - Produces: a `terminal-pax` registry entry whose command is
-  `pax -p -m <model>` and whose `requires_tool` is **`"pydantic-ai-pax"`**;
+  `pydantic-ai-pax -p -m <model>` and whose `requires_tool` is **`"pydantic-ai-pax"`**;
   `DurableWorkerManager.spawn(..., model: str | None = None)` forwarding the
   model to the worker; `mahavishnu_launch_worker(model=...)` passing it
   through instead of echoing it back.
@@ -1618,18 +1628,19 @@ ______________________________________________________________________
   `requires_tool="pydantic-ai-pax"`.
 
 - **Pax has no `--permission-mode` flag.** Its vocabulary is
-  `{full, auto, read-only}` and its default is `full` — host access. The only
-  non-interactive route is a project `.clai/settings.json` carrying
-  `run.permissions`. That must be set explicitly before any pilot that
-  executes tools.
+  `{full, auto, read-only}` and Pax 0.81.0 defaults to `auto`. Verify the
+  effective mode in the worker's launch context before dispatch; use
+  `read-only` for the canary. Pax approval modes do not provide process
+  isolation or restrict MCP writes; preserve the worker isolation and tool
+  access boundaries. An unattended run must not depend on approval prompts.
 
 - [ ] **Step 1: Write the failing test**
 
 ```python
 def test_terminal_pax_is_gated_on_the_pax_package() -> None:
     """The gate must not resolve to /bin/pax."""
-    # assert the registry entry's requires_tool == "pydantic-ai-pax",
-    # and that shutil.which("pax") on this machine is not what the gate uses
+    # Assert both the readiness gate and the launched command resolve the
+    # coding CLI when the BSD archiver is first on PATH.
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1637,12 +1648,41 @@ def test_terminal_pax_is_gated_on_the_pax_package() -> None:
 Run: `.venv/bin/pytest tests/unit/test_worker_registry.py -k pax -v`
 Expected: FAIL — there is no `terminal-pax` entry.
 
-- [ ] **Step 3: Add the entry, wire the model parameter, remove
-  `terminal-ipython`**
+- [ ] **Step 3: Add Pax and verify it before retiring the old workers**
 
-`terminal-ipython` is already dead — no agent, no tools, no model, no
-consumer for `worker:ipython`, and nothing spawns it — and Pax's
-`IPythonCodeMode` covers the capability it was hoped to have.
+Start with an opt-in `terminal-pax` entry in both registries. Use a test
+executable and injected resolver to check direct MCP and pooled one-shot
+launches. Assert actual argv, not the response echo: BSD `pax` first on
+PATH, missing package executable, explicit versus resolved model, unusable
+route, literal prompt/model arguments, correct worktree cwd, and unchanged
+explicit `terminal-claude` behavior. In the pool result, carry the numeric
+exit code already parsed by `ShellWorker`.
+
+Before changing any default, run a read-only success and failure canary
+against a dedicated Vishnu server and pool, not the running fleet. Verify
+its service and tmux launch contexts use the intended executable, model,
+effective permissions and least-privilege MCP scope. Assert observable
+output, exit status, cleanup and return to idle. A Git worktree does not
+replace Shepherd's process isolation; agree on the worker boundary before
+cutover. This smoke test does not reopen the superseded Phase C paired
+pilot or prove the native gateway cutover (Task 23).
+
+After the smoke passes, set Vishnu's local default to `terminal-pax` via a
+validated worker-type setting. Cover both SessionStart bootstrap and
+empty-registry auto-spawn; leave explicitly named workers and running pools
+unchanged. The previous implicit local pool worker is `shepherd`; verify
+rollback to it, rejection of an invalid setting, and no effect on nonlocal
+substrates. Keep the merge-review pool's explicit backend unchanged. Check active
+launchers, configuration and consumers for both retired IDs and migrate any
+remaining callers before removing `terminal-clai` and `terminal-ipython`
+from both registries. Assert neither retired ID is offered or accepted for
+new worker launches via CLI, pool MCP and direct durable MCP, including
+when a stale local overlay still names them.
+
+`terminal-ipython` is a bare REPL, not an agent, and the repository audit
+found no production consumer of `worker:ipython`. Retire the Vishnu worker
+entry, not IPython itself. Developers can still run IPython directly for
+interactive debugging; Pax need not reproduce its REPL API.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
@@ -1652,8 +1692,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mahavishnu/workers/registry.py mahavishnu/workers/contract/manager.py mahavishnu/terminal/manager.py tests/unit/test_worker_registry.py
-git commit -m "feat(workers): terminal-pax takes a resolved model; terminal-ipython is retired"
+git diff --cached --check
+git commit -m "feat(workers): adopt terminal-pax and retire clai and ipython workers"
 ```
 
 ______________________________________________________________________
@@ -2165,6 +2205,13 @@ ______________________________________________________________________
 
 ### Task 23: The cutover, and the last deletion
 
+**Pax acceptance:** From a fresh external worktree, use the configured
+Pax gateway model to get a real response and correlate it with the native
+service's routing record for the selected provider/model. Then restore the
+known direct-provider profile and verify it answers. Claude Code remains
+protocol regression coverage; it is not evidence of Pax cutover. A3 owns
+operator setup and Kit recall; Task 17 owns the worker launch contract.
+
 **Files:**
 
 - Modify: `mahavishnu/harness/descriptors.py` (the base URL → the native
@@ -2253,7 +2300,7 @@ gateway adapter, which the original scope did not reach)
 
 **Mahavishnu — modified**
 
-- `mahavishnu/workers/registry.py` — `terminal-pax` in, `terminal-ipython` out
+- `mahavishnu/workers/registry.py` and `settings/mahavishnu.yaml` — `terminal-pax` in; `terminal-clai` and `terminal-ipython` out after verification
 - `mahavishnu/workers/contract/manager.py` — `DurableWorkerManager.spawn(model=...)`
 - `mahavishnu/terminal/manager.py` — the model-id branch
 - `mahavishnu/workers/__init__.py` — lazy `shepherd_backend` import

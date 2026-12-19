@@ -7,6 +7,20 @@ Add a new file there when a non-trivial choice needs to be recorded for future
 contributors. Architectural choices that affect system structure belong in
 [`docs/adr/`](docs/adr/) instead.
 
+## Before Implementing an Existing Plan
+
+Read the [Plan Index](docs/plans/PLAN_INDEX.md), [Execution Index](docs/plans/EXECUTION_INDEX.md), and owning plan. The ranking is advisory, not authorization or proof of readiness.
+
+Run a quick, read-only review with at least two independent subagents before writing implementation code. Have one check lifecycle status, supersession, blockers, and overlapping worktrees; have another verify the planned interfaces and acceptance checks against the current code, tests, and landed commits. Use `plan-review` when available. Ask for evidence and the smallest remaining slice, not a second implementation plan.
+
+Reconcile the findings before proceeding: skip completed or superseded work, correct material drift, and resolve or surface blockers. If the configured permissions prevent delegation, report that the independent review is pending; do not widen permissions to obtain it. This is a plan-readiness check, not a substitute for the merge review or quality gate.
+
+## Harness and Branch Workflow
+
+- [Pax is the primary development harness](docs/decisions/2026-12-11-pax-main-harness-adoption.md). Start `pydantic-ai-pax` in the external branch worktree, not with Pax's repo-local worktree option. On macOS, a bare `pax` can resolve to the system archiver.
+- Use Bodai for operator memory and the owning MCP service for live state. Check what the current session actually exposes. Claude Code hooks, slash commands, plugin tools, and permission settings do not automatically carry over. Hook translation is not a live enforcement policy, and a Git worktree is not a sandbox.
+- Before landing, check branch and worktree identity, formatter changes, and both generated indexes. Follow the [merge procedure](docs/decisions/2026-12-13-merge-execution-procedure.md) from the branch's own worktree, with ensemble review and Crackerjack. Do not push or publish without operator approval.
+
 ## Project Structure & Module Organization
 
 - `mahavishnu/` contains the application package: core orchestration logic in `core/`, MCP server code in `mcp/`, WebSocket support in `websocket/`, content ingestion in `ingestion/`, and the CLI entrypoint in `_main_cli.py` (`mahavishnu/cli/` holds the Typer sub-command modules).

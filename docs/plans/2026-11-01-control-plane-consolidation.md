@@ -2786,10 +2786,10 @@ has not regressed.
    (`mcp/tools/capability_tools.py:362`) returns `status="planned"`,
    with its own docstring saying *"Actual dispatch lands in Phase 4
    (per-engine dispatch modules)"*.
-   So the task is: **add a worker leg to `emit_node`, flip
-   `execute_capability`'s `status="planned"` to a real dispatch, and
-   give the DAG the workflow identity and span tree the control plane
-   owns.** The fallback chain is still not data flow — that observation
+   [Capability Phase 4 Closure, Phase 1](2026-11-22-worker-capability-phase4-closure.md#phase-1-every-adapter-type-can-run-a-node) owns the worker emitter,
+   its registration and enum coverage. Consume that emitter here:
+   **turn `execute_capability`'s `status="planned"` into real dispatch
+   and own the sequencing, workflow identity and span tree.** The fallback chain is still not data flow — that observation
    stands, and it is why the conductor's DAG is the right home rather
    than the fallback chain.
    This remains **distinct** from the multi-task batch loop ported from

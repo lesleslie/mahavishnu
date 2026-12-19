@@ -244,8 +244,11 @@ ______________________________________________________________________
 
 **Why first:** retrofitting a benchmark after changing the retriever is how a
 team ends up claiming a win it cannot prove. This phase needs no embeddings
-and no corpus repair, so it runs **in parallel with the spine** rather than
-behind it.
+and no corpus repair, so its harness can be prepared in parallel with the
+spine. That is not authorization to begin the blocked plan's live work:
+retain both declared plan-level gates until the operator confirms whether
+the Green Baseline gate is independent and approves phase-specific
+sequencing. Phase 2 still needs the unified pgvector tier.
 
 **Tasks:**
 

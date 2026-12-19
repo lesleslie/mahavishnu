@@ -17,6 +17,12 @@ requirements:
 
 # Size-Aware Pool Selector
 
+**Resume from validation, not implementation (2026-12-14).** The selector
+landed on local `main` in `88e2756c6`. Re-run the verification below and
+capture the two-pool acceptance evidence before closing this plan; do not
+build a second selector. This is pool selection, not conductor candidate
+selection in Capability Phase 4 Closure.
+
 **Goal:** The router can weigh the work a pool is carrying by how long
 that work is expected to take, so a long task is not handed to a pool
 that is already running long work.

@@ -455,10 +455,20 @@ in parallel; a phase names the wave it belongs to.
 
 ### Wave 1 (parallel)
 
+**Current handoff (2026-12-14):** A0/A4, A1, A1b and A2 are on local
+`main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`). The worktree
+smoke verified the local operator model and Kit recall for Vishnu, not
+fleet-wide trust or the service account environment. B1–B3 have changes
+on `feat/review-economics`; B4 completion is not established. Before B5,
+verify a readable persisted record and a real captured review; fixture
+coverage is not spend evidence. B6 already has a candidate on
+`fix/execution-index-honest-ranking`; reconcile it with current `main` and
+follow the operator-only procedure for both generated indexes.
+
 | Phase | Branch | Touches |
 |---|---|---|
 | A0, A4 | `docs/pax-adoption-and-review-economics` | `docs/decisions/`, this plan |
-| A1 | `fix/agent-frontmatter-yaml-less-reader` | `.claude/agents/`, `scripts/agent_metadata_audit.py` — and, on the A1 branch, the audit's scan is extended to `mahavishnu/mcp/agents/`: A1 adds `AGENT_DIRS` to `scripts/tool_frontmatter_validator.py`, so the audit reads one estate list, not two. Neither `AGENT_DIRS` nor the audit's read of it exists on `main` today |
+| A1 | `fix/agent-frontmatter-yaml-less-reader` | `.claude/agents/`, `scripts/agent_metadata_audit.py` — and, on the A1 branch, the audit's scan is extended to `mahavishnu/mcp/agents/`: A1 adds `AGENT_DIRS` to `scripts/tool_frontmatter_validator.py`, so the audit reads one estate list, not two. Both are now on local `main` |
 | A1b | `fix/skill-names-match-directories` | `.claude/skills/*/SKILL.md`, `tests/unit/test_workflow_skills.py`, and the ~5 documents that name a playbook |
 | A2 | `feat/hook-bridge-pax` | `mahavishnu/bodai_hook_bridge.py`, its tests |
 | B1, B2, B3, B4 | `feat/review-economics` | `mahavishnu/core/merge_review_dispatcher.py`, `mahavishnu/core/merge_to_main.py`, `mahavishnu/mcp/tools/pool_tools.py` and `mahavishnu/core/concurrency_gate.py` (B2's slot half), their tests, the convergence plan's frontmatter |
@@ -550,9 +560,8 @@ Tasks:
    A1 adds `AGENT_DIRS` to `scripts/tool_frontmatter_validator.py` — the
    one list that names both agent directories — and
    `scripts/agent_metadata_audit.py` reads that list at call time through
-   `default_agents_dirs()`. Neither symbol exists on `main` today, where
-   the audit scans `.claude/agents` only, so a reader who checks `main`
-   will not find the second directory there. In any case it has
+   `default_agents_dirs()`. Both symbols are now on local `main`. The
+   second directory had
    **nothing to convert**: its three files (`mahavishnu-specialist.md`,
    `pool-router-agent.md`, `workflow-monitor.md`) already carry
    single-line scalar descriptions.
@@ -566,8 +575,7 @@ Tasks:
    (`find_block_scalar_values`, `check_agent_frontmatter`) and the audit
    reports the same form over the files it loads
    (`find_block_scalar_frontmatter`, `check_block_scalars`), so both
-   scans of the estate catch it — one estate, one guard. Neither symbol
-   is on `main` today, where the audit scans `.claude/agents` only.
+   scans of the estate catch it — one estate, one guard.
    The validator's **skills** scan is untouched: its known commands
    still read `.claude/skills`, where 8 folded `description: >-` blocks
    are legitimate and the skills loader reads them with PyYAML, so a
@@ -771,11 +779,11 @@ handler, `after_tool` to the post-tool handler, `turn_start` to the
 user-prompt handler, `turn_end` to the stop handler — and that the
 pre-tool guard runs for a Pax tool call, so a blocked call exits 2. The
 test lives in `tests/unit/test_bodai_hook_bridge.py` on the A2 branch,
-and it **fails on `main` unchanged**, where every Pax name falls to
-`handle_unknown` and returns 0. The envelope's `harness="pax"` and the
-publish are deliberately **not** the criterion: on `main` they already
-hold for every name in the map, so they would pass with no Pax entry
-added. The docstring names `pax`.
+and it failed before A2 landed. The mapping is now on `main`. The
+blocked-path test injects a guard verdict; the installed default
+`license_guard` is permissive. Do not claim a live veto until the approved
+project hook and a real policy are tested with denied and allowed calls.
+A `harness="pax"` envelope alone proves neither mapping nor enforcement.
 
 **Integration Contract**
 
@@ -850,11 +858,9 @@ Kit**, not from a local cache.
 **Goal:** a decision record says whether Oneiric adapters are exposed to
 Pax, and if so how.
 
-No plan or decision exists for this. Write
-`docs/decisions/2026-12-11-oneiric-pax-bridge.md` from the research
-already held, stating the options (Pax plugin via the `Plugin` subclass
-contract and drop-in discovery; an MCP server wrapping the adapters;
-no bridge) and the decision. A bridge is a new surface with its own
+This phase is complete on local `main`. The decision is recorded in
+`docs/decisions/2026-12-11-oneiric-pax-bridge.md`: no new plugin;
+models use native routing and tools and governed memory use MCP. A bridge is a new surface with its own
 trust and versioning questions; "no bridge" is a legitimate outcome and
 must be recorded as one.
 

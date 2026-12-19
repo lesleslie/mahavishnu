@@ -17,6 +17,12 @@ requirements:
 
 # Least-Loaded Selects On Load, Not Size
 
+**Resume from validation, not implementation (2026-12-14).** In-flight
+selection landed on local `main` in `a3fd85c02`. Check the validation
+matrix against the shipped implementation and record any missing evidence
+before closing the plan. This does not deliver the conductor's separate
+capability selection work.
+
 **Goal:** The default router sends a task to the pool with the fewest
 tasks running in it, not to the pool with the fewest workers.
 

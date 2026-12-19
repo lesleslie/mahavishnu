@@ -642,7 +642,15 @@ revision log is in the design doc §7; this is the build summary.
   The link channel works against the published package, which is what
   the blocked step was waiting for.
 
-#### Operator steps, spelled out (2026-10-30)
+#### Operator steps, spelled out (2026-10-30; historical)
+
+**Current next step (2026-12-14):** the documented dependency floor is
+already `session-buddy>=0.38.1`. Verify the deployed pair exposes the typed
+handoff, then capture an authorized, repository-scoped handoff and read
+back the same workflow ID and terminal result from the task. Keep the plan
+partial until that transcript exists. The October publish/pin sequence
+below records the earlier environment; it is not an instruction to bump
+or restart either service now.
 
 **RESOLVED (2026-12-18).** Session-buddy is published at 0.39.3, the pin
 is `session-buddy>=0.38.1`, and the installed version satisfies it. The

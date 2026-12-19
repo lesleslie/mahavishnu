@@ -149,6 +149,11 @@ without it being built. No open plan in the 43 covers any of the above.
 **Goal:** `AdapterType.WORKER` has a registered dispatch, so no supported
 adapter type reaches `NotImplementedError`.
 
+This phase owns the emitter, registry entry and enum-coverage test.
+[Control Plane Phase 6](2026-11-01-control-plane-consolidation.md#phase-6-composition--engine-leg-and-worker-leg)
+consumes the emitter and owns live MCP dispatch, sequencing, identity
+and spans. A registered emitter alone does not change `planned` to `queued`.
+
 **Tasks:**
 
 1. Implement `emit_worker_node` in

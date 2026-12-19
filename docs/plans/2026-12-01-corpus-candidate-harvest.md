@@ -19,6 +19,12 @@ requirements:
 
 # Gather The Documents; Let A Human Label Them
 
+**Resume from labelling (2026-12-14).** The harvest and promotion scripts
+are on local `main`. The [corpus record](../../data/ml/CORPUS_STATE.md)
+reports ten human-labelled samples and separates machine-drafted samples.
+Keep human judgement and promotion evidence open; do not restart the
+script implementation or count machine drafts toward the human target.
+
 **Goal:** the corpus grows to the size the dataset spec asks for, and
 the only thing standing between it and that size is a human judgement
 rather than a script.
