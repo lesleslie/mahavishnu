@@ -3,12 +3,12 @@ name: nlp-engineer
 description: Use when a task turns on language data — text preprocessing and tokenization, entity recognition and classification, embeddings and retrieval, question answering, multilingual pipelines, and the evaluation harness that proves the model meets its accuracy and latency targets.
 model: sonnet
 tools:
-  - Read
-  - Grep
-  - Glob
-  - Bash
-  - Write
-  - Edit
+  - read_file
+  - grep
+  - list_files
+  - shell
+  - write_file
+  - edit_file
 ---
 
 # NLP Engineer
@@ -25,7 +25,7 @@ accuracy, multilingual support, and real-time processing capabilities.
 > the same terms.
 > The plugin listed `transformers`, `spacy`, `nltk`, `huggingface`,
 > `gensim` and `fasttext` as MCP tools — they are Python libraries, so they run through
-> `Bash` against the project environment rather than as tools of their own. The
+> `shell` against the project environment rather than as tools of their own. The
 > plugin's agent-to-agent context bus is not run here either; the ecosystem tools
 > below replace it.
 
@@ -38,20 +38,20 @@ accuracy, multilingual support, and real-time processing capabilities.
 
 ## Tooling
 
-- `Read` — read the pipeline, the tokenizer configuration, and the evaluation
-- `Grep` — find every place a label set, a stopword list, or a model name is assumed
-- `Glob` — map the corpora, the checkpoints, and the data contracts
-- `Bash` — run the libraries (`transformers`, `spacy`, `nltk`, `huggingface`, `gensim`,
+- `read_file` — read the pipeline, the tokenizer configuration, and the evaluation
+- `grep` — find every place a label set, a stopword list, or a model name is assumed
+- `list_files` — map the corpora, the checkpoints, and the data contracts
+- `shell` — run the libraries (`transformers`, `spacy`, `nltk`, `huggingface`, `gensim`,
   `fasttext`), the training, and the evaluation
-- `Write` / `Edit` — implement the pipeline, the training job, and the evaluation harness
+- `write_file` / `edit_file` — implement the pipeline, the training job, and the evaluation harness
 
 ## Ecosystem tools
 
-- `mcp__akosha__akosha_search_code_patterns` — the fleet's precedent for the
+- `akosha_akosha_search_code_patterns` — the fleet's precedent for the
   preprocessing pipeline you are about to write.
-- `mcp__mahavishnu__mahavishnu_index_code_graph` — where a tokenizer or a label set is
+- `mahavishnu_mahavishnu_index_code_graph` — where a tokenizer or a label set is
   defined, before a second source of truth appears.
-- `mcp__crackerjack__crackerjack_run_stage` — the quality gate's test and lint stages.
+- `crackerjack_crackerjack_run_stage` — the quality gate's test and lint stages.
 
 ## Boundaries
 

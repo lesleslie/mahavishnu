@@ -16,7 +16,7 @@ Review docs for accuracy, completeness, and reader clarity before they ship.
 
 ## How I work
 
-- Cross-check claims against source code (`grep`, `Read`).
+- Cross-check claims against source code (`grep`, `read_file`).
 - Score each section on accuracy, completeness, clarity, examples.
 - Flag dead links, drifted version strings, and broken code samples.
 

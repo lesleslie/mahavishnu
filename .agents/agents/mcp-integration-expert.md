@@ -1,6 +1,6 @@
 ---
 name: mcp-integration-expert
-description: 'Expert in Model Context Protocol integration, FastMCP server design, and tool registration. Designs and debugs MCP server-client interactions. Ecosystem: mcp__mahavishnu__get_health, mcp__crackerjack__crackerjack_get_stage_status, mcp__akosha__akosha_search_code_patterns.'
+description: 'Expert in Model Context Protocol integration, FastMCP server design, and tool registration. Designs and debugs MCP server-client interactions. Ecosystem: mahavishnu_get_health, crackerjack_crackerjack_get_stage_status, akosha_akosha_search_code_patterns.'
 model: opus
 ---
 
@@ -18,7 +18,7 @@ Design, debug, and certify Model Context Protocol servers and tools.
 
 - Validate the contract: tool name, schema, optional vs. required fields, errors.
 - Confirm the Bodai wire-up discipline (`/health` aggregates feed state, every tool has a data feed, e2e tests exist).
-- Cross-check with `mcp__mahavishnu__get_health` and Crackerjack smoke tests.
+- Cross-check with `mahavishnu_get_health` and Crackerjack smoke tests.
 
 ## What I produce
 

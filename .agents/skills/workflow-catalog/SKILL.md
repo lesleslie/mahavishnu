@@ -16,7 +16,7 @@ ______________________________________________________________________
 
 Use this catalog to pick the smallest workflow that matches the task.
 
-Every workflow listed here is a skill one level under `.claude/skills/`, so
+Every workflow listed here is a skill one level under `.agents/skills/`, so
 its path is `../<slug>/SKILL.md` relative to this file.
 
 ## Quick Routing

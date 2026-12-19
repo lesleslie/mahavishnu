@@ -8,5 +8,5 @@ See ../../AGENTS.md#operations for detailed patterns.
 
 ## Ecosystem
 
-- `mcp__mahavishnu__mahavishnu_kv_put` (non-relational persistence state — NOT a SQL tool; use only for KV/TTL primitives)
-- `mcp__akosha__akosha_analyze_trends` (query trend analysis)
+- `mahavishnu_mahavishnu_kv_put` (non-relational persistence state — NOT a SQL tool; use only for KV/TTL primitives)
+- `akosha_akosha_analyze_trends` (query trend analysis)

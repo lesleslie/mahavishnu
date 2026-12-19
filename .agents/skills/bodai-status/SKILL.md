@@ -31,7 +31,7 @@ the `mahavishnu` skill) or "what is the pool status" (use the `mahavishnu-status
 ## Behavior
 
 When this skill fires, call the MCP tool
-`mcp__mahavishnu__mahavishnu_get_bodai_status` (`count=100`) and render
+`mahavishnu_mahavishnu_get_bodai_status` (`count=100`) and render
 the returned `sources` as a markdown table per component. The tool reads
 the **newest** envelopes on the Oneiric EventBridge stream and groups them
 by the publishing source (Mahavishnu, Akosha, Crackerjack); each envelope
@@ -60,7 +60,7 @@ Crackerjack test runs, and Mahavishnu workflows in one timeline.
 
 When the user asks about plan-level activity (e.g., "what plans are
 in flight?", "show me the plan index"), the skill calls
-`mcp__mahavishnu__mahavishnu_plan_list({status: "active"})` (FULL profile only,
+`mahavishnu_mahavishnu_plan_list({status: "active"})` (FULL profile only,
 auth-gated). On degraded MCP response, fall back to filesystem
 read of `docs/plans/PLAN_INDEX.md`.
 
@@ -69,7 +69,7 @@ paths for the full read-path contract.
 
 ## Where to find more
 
-- MCP tool: `mcp__mahavishnu__mahavishnu_get_bodai_status` — reads the bus
+- MCP tool: `mahavishnu_mahavishnu_get_bodai_status` — reads the bus
   and groups the envelopes by source.
 - Bodai event subscriber: `mahavishnu/core/events/bodai_subscriber.py`
   — consumes `bodai:events` from Oneiric EventBridge.

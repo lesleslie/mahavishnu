@@ -75,4 +75,4 @@ on-screen changes in the helper. Codex asks the person to trust the plugin's
 hooks once; say so if they use Codex. From then on the person never has to run anything else: you open
 builds, copy what apps need and clean up yourself. If the person also uses
 another agent in this project, offer `atlas agents project` there; it edits
-AGENTS.md (and a separate CLAUDE.md), so ask first.
+AGENTS.md (and a separate AGENTS.md), so ask first.

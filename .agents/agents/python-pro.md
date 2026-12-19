@@ -112,5 +112,5 @@ additional path over the same gates, not the gate itself. See
 ## Ecosystem
 
 - `crackerjack run -v -t` (pytest quality gates)
-- `mcp__akosha__akosha_search_code_patterns` (cross-repo Python patterns)
-- `mcp__mahavishnu__mahavishnu_pool_route_execute` (distributed test execution)
+- `akosha_akosha_search_code_patterns` (cross-repo Python patterns)
+- `mahavishnu_mahavishnu_pool_route_execute` (distributed test execution)

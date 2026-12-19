@@ -11,7 +11,7 @@
 - **Tools used:** [axe DevTools, WAVE, VoiceOver, NVDA, Chrome DevTools, etc.]
 - **Browsers/devices:** [Chrome on macOS, Safari on iOS, etc.]
 
----
+______________________________________________________________________
 
 ## Executive Summary
 
@@ -23,7 +23,7 @@
 - **Biggest quick win:** [Easiest high-impact fix — one sentence]
 - **Recommendation:** [Overall next step]
 
----
+______________________________________________________________________
 
 ## Score Summary
 
@@ -31,11 +31,11 @@
 
 | Severity | Count | % of Total |
 |---|---|---|
-| Critical | _ | _% |
-| High | _ | _% |
-| Moderate | _ | _% |
+| Critical | _ | \_% |
+| High | _ | \_% |
+| Moderate | _ | \_% |
 | Low | _ | _% |
-| **Total** | **_** | **100%** |
+| **Total** | \*\*_\*\* | **100%** |
 
 ### By WCAG Principle
 
@@ -50,10 +50,10 @@
 
 | Tool | Score | Notes |
 |---|---|---|
-| Lighthouse Accessibility | _/100 | [Brief note] |
+| Lighthouse Accessibility | \_/100 | [Brief note] |
 | axe DevTools | _ violations, _ passes | [Brief note] |
 
----
+______________________________________________________________________
 
 ## Findings
 
@@ -69,23 +69,26 @@
 [What the issue is and why it matters]
 
 **Steps to reproduce:**
+
 1. [Step]
 2. [Step]
 3. [Observe: description of the problem]
 
 **Current code:**
+
 ```html
 [Code showing the issue]
 ```
 
 **Recommended fix:**
+
 ```html
 [Code showing the fix]
 ```
 
 **Effort:** Small / Medium / Large
 
----
+______________________________________________________________________
 
 ### Finding 2: [Issue title]
 
@@ -99,27 +102,30 @@
 [What and why]
 
 **Steps to reproduce:**
+
 1. [Step]
 
 **Current code:**
+
 ```html
 [Code]
 ```
 
 **Recommended fix:**
+
 ```html
 [Code]
 ```
 
 **Effort:** Small / Medium / Large
 
----
+______________________________________________________________________
 
 ### Finding 3: [Issue title]
 
 [Same structure as above]
 
----
+______________________________________________________________________
 
 ## Prioritized Remediation Plan
 
@@ -133,11 +139,12 @@
 | 6 | [Finding title] | [Criterion] | Low | Large | 3 | [Team] |
 
 **Tier definitions:**
+
 - **Tier 1:** Fix before next release — Critical/High severity or Level A violations
 - **Tier 2:** Fix within current quarter — Moderate severity or Level AA violations
 - **Tier 3:** Add to backlog — Low severity or Level AAA aspirational improvements
 
----
+______________________________________________________________________
 
 ## What Passed
 
@@ -148,7 +155,7 @@
 - [Positive finding 3 — e.g., "Error messages are descriptive and linked to fields"]
 - [Positive finding 4 — e.g., "Skip navigation is present and functional"]
 
----
+______________________________________________________________________
 
 ## Testing Details
 
@@ -172,7 +179,7 @@
 |---|---|---|---|---|---|
 | [Page] | Yes / No | Yes / No | Yes / No | Yes / No | [Notes] |
 
----
+______________________________________________________________________
 
 ## Recommendations for Ongoing Compliance
 
@@ -183,14 +190,14 @@
 - [ ] **Re-audit after fixes** — Verify Tier 1 fixes before release
 - [ ] **Schedule full re-audit** — [Recommended date, typically quarterly]
 
----
+______________________________________________________________________
 
 ## Appendix
 
 ### Tools Used
 
-- [Tool 1]: [Version, settings]
-- [Tool 2]: [Version, settings]
+- \[Tool 1\]: [Version, settings]
+- \[Tool 2\]: [Version, settings]
 
 ### Standards Reference
 

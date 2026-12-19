@@ -15,7 +15,7 @@ Both tools parse the 24 ecosystem skills to provide intelligent search and relat
 
 ```bash
 # From the skills directory
-cd /Users/les/.claude/skills
+cd /Users/les/.agents/skills
 
 # Install dependencies (if not already installed)
 pip install typer rich networkx fuzzywuzzy pyyaml
@@ -318,7 +318,7 @@ def search_skills(query: str, limit: int = 5) -> List[SearchResult]:
 def visualize_skill_graph(format: str = "mermaid") -> str:
     """Generate skill relationship graph."""
     from skill_map import build_graph, export_mermaid
-    graph = build_graph(Path("/Users/les/.claude/skills"))
+    graph = build_graph(Path("/Users/les/.agents/skills"))
     return export_mermaid(graph)
 ```
 
@@ -347,7 +347,7 @@ pytest --cov=skill_finder --cov=skill_map --cov-report=html
 ## File Structure
 
 ```
-/Users/les/.claude/skills/
+/Users/les/.agents/skills/
 ├── skill_parser/           # Core parsing logic
 │   ├── __init__.py
 │   └── parser.py

@@ -11,13 +11,13 @@ module is the trust boundary between the federated agent catalog
     2. Call ``list_ecosystem_skills`` (federated, Phase 4) — reuses the
        same wire shape since Phase 3 v1 unifies ``SkillMetadata`` and
        ``AgentMetadata`` schema. Fallback is per-server
-       ``mcp__<server>__list_agents``.
+       ``<server>_list_agents``.
     3. Hybrid-search (v1 lexical-only): token overlap + substring match.
     4. Present top 3 to the user (Skill body handles the picker UI).
     5. Call ``get_agent(name)`` from the chosen server (Skill body).
        Response carries ``{metadata: AgentMetadata, body: str}``
        where ``body == system_prompt``. **The body is the SYSTEM
-       PROMPT** (Claude Code reads it as instructions), so this is a
+       PROMPT** (Pax reads it as instructions), so this is a
        larger RCE surface than Phase 2 (B-6).
     6. Verify signature (B-1) against the server's pubkey manifest.
        Skills and Agents share the per-server signing keypair
@@ -57,7 +57,7 @@ Key invariants (per plan §11):
   / duplicates.
 
 This module is stdlib-only (hashlib, json, re, os, pathlib, hmac) so it
-runs in Claude Code's Python environment without a virtualenv. The
+runs in Pax's Python environment without a virtualenv. The
 signature verifier is pluggable: the default uses HMAC-SHA256 (stdlib)
 which works for unit tests with mocked pubkey material; production can
 inject an ed25519 verifier via :class:`AgentInstaller`'s constructor.
@@ -106,7 +106,7 @@ _LLM_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
 # Frontmatter keys permitted in an Agent body. Unknown keys are
 # rejected at validation time (B-2 / M-11). Allowed keys mirror the
 # canonical ``AgentMetadata`` schema fields (Phase 3 task #1) plus the
-# Claude Code frontmatter extras (``description``, ``tools``,
+# Pax-compatible frontmatter extras (``description``, ``tools``,
 # ``model``).
 _ALLOWED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
     {
@@ -132,11 +132,11 @@ _ALLOWED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
         "signature",
         "server_pubkey_id",
         "timestamp",
-        # Claude Code frontmatter authoring fields
+        # Legacy frontmatter authoring fields kept for compatibility
         "tags",
     }
 )
-# Required frontmatter keys for an installed agent (B-6 + Claude Code).
+# Required frontmatter keys for an installed agent (B-6).
 # Even if the server-published metadata carries them, the rendered
 # frontmatter MUST carry them; the installer validates the final file.
 _REQUIRED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
@@ -662,7 +662,7 @@ def validate_frontmatter(body: str) -> dict[str, Any]:
     except ValueError as exc:
         raise ValueError(f"frontmatter parse error: {exc}") from exc
 
-    # Required keys (B-6 + Claude Code).
+    # Required keys (B-6).
     missing = _REQUIRED_FRONTMATTER_KEYS - set(frontmatter.keys())
     if missing:
         raise ValueError(
@@ -702,7 +702,7 @@ def _parse_simple_yaml(text: str) -> dict[str, Any]:
         - list ``key:\\n  - item\\n  - item``
         - quoted scalars (``"..."`` and ``'...'``)
         - boolean (``true``/``false``), null (``null``/``~``), numbers
-        - inline comments are NOT supported (matches Claude Code)
+        - inline comments are NOT supported (matches Pax)
 
     The full YAML 1.1 spec is intentionally NOT implemented; a proper
     parser is added when the schema grows beyond simple key/value
@@ -973,7 +973,7 @@ def _score_agent(
 
 
 # ---------------------------------------------------------------------------
-# Frontmatter rendering (Phase 3 §5 task #1 schema → Claude Code frontmatter)
+# Frontmatter rendering (Phase 3 §5 task #1 schema → Pax-compatible disk sub-agent frontmatter)
 # ---------------------------------------------------------------------------
 
 
@@ -1450,7 +1450,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
     The Skill body does NOT invoke this CLI directly; it calls the
     :class:`AgentInstaller` API. This parser exists for shell-driven
-    workflows (e.g. ``python -m installer list`` from a dot-claude
+    workflows (e.g. ``python -m installer list`` from a dot-agents
     smoke-test script) and for the ``doctor`` mode integrated with the
     Skill picker's "I just installed something — verify it" button.
     """

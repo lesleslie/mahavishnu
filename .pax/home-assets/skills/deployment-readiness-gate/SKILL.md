@@ -35,10 +35,10 @@ Runs a structured pre-ship checklist across all 4 Bodai components and returns a
 
 | Server | Port | Relevant Tools |
 |--------|------|----------------|
-| crackerjack | 8676 | `mcp__crackerjack__crackerjack_get_comprehensive_status`, `mcp__crackerjack__crackerjack_get_filtered_status` |
-| session-buddy | 8678 | `mcp__session-buddy__session_buddy_get_crackerjack_quality_metrics`, `mcp__session-buddy__session_buddy_search_conversations` |
-| mahavishnu | 8680 | `mcp__mahavishnu__mahavishnu_ecosystem_routing_readiness`, `mcp__mahavishnu__mahavishnu_get_repository_health`, `mcp__mahavishnu__mahavishnu_get_active_alerts` |
-| akosha | 8682 | `mcp__akosha__akosha_detect_anomalies`, `mcp__akosha__akosha_get_system_metrics` |
+| crackerjack | 8676 | `crackerjack_crackerjack_get_comprehensive_status`, `crackerjack_crackerjack_get_filtered_status` |
+| session-buddy | 8678 | `session-buddy_session_buddy_get_crackerjack_quality_metrics`, `session-buddy_session_buddy_search_conversations` |
+| mahavishnu | 8680 | `mahavishnu_mahavishnu_ecosystem_routing_readiness`, `mahavishnu_mahavishnu_get_repository_health`, `mahavishnu_mahavishnu_get_active_alerts` |
+| akosha | 8682 | `akosha_akosha_detect_anomalies`, `akosha_akosha_get_system_metrics` |
 
 ## The Four Gates
 
@@ -46,27 +46,27 @@ Run all four gate checks in parallel. Each gate has a **pass threshold** — any
 
 | Gate | Tool | Pass Threshold |
 |------|------|----------------|
-| **Quality** | `mcp__session-buddy__session_buddy_get_crackerjack_quality_metrics` | Score ≥ 80/100; no adapter failures |
-| **Routing readiness** | `mcp__mahavishnu__mahavishnu_ecosystem_routing_readiness` | Status: `ready` |
-| **Active alerts** | `mcp__mahavishnu__mahavishnu_get_active_alerts` | Zero critical alerts |
-| **Anomaly state** | `mcp__akosha__akosha_detect_anomalies(metric_name="conversation_count", time_window_days=3, threshold_std=3.0)` | No anomalies ≥ 3.0 std dev |
+| **Quality** | `session-buddy_session_buddy_get_crackerjack_quality_metrics` | Score ≥ 80/100; no adapter failures |
+| **Routing readiness** | `mahavishnu_mahavishnu_ecosystem_routing_readiness` | Status: `ready` |
+| **Active alerts** | `mahavishnu_mahavishnu_get_active_alerts` | Zero critical alerts |
+| **Anomaly state** | `akosha_akosha_detect_anomalies(metric_name="conversation_count", time_window_days=3, threshold_std=3.0)` | No anomalies ≥ 3.0 std dev |
 
 And one **advisory check** (does not block go/no-go, but surfaces for human review):
 
 | Advisory | Tool | Flag when |
 |----------|------|-----------|
-| **Unresolved blocking decisions** | `mcp__session-buddy__session_buddy_search_conversations(query="blocking unresolved decision release", limit=5)` | Recent conversations contain unresolved decisions tagged as blockers |
+| **Unresolved blocking decisions** | `session-buddy_session_buddy_search_conversations(query="blocking unresolved decision release", limit=5)` | Recent conversations contain unresolved decisions tagged as blockers |
 
 ## Implementation
 
 ### Step 1: Fan-out all gate checks in parallel
 
 ```
-mcp__session-buddy__session_buddy_get_crackerjack_quality_metrics(days=7)
-mcp__mahavishnu__mahavishnu_ecosystem_routing_readiness()
-mcp__mahavishnu__mahavishnu_get_active_alerts()
-mcp__akosha__akosha_detect_anomalies(metric_name="conversation_count", time_window_days=3, threshold_std=3.0)
-mcp__session-buddy__session_buddy_search_conversations(query="blocking unresolved decision release", limit=5)
+session-buddy_session_buddy_get_crackerjack_quality_metrics(days=7)
+mahavishnu_mahavishnu_ecosystem_routing_readiness()
+mahavishnu_mahavishnu_get_active_alerts()
+akosha_akosha_detect_anomalies(metric_name="conversation_count", time_window_days=3, threshold_std=3.0)
+session-buddy_session_buddy_search_conversations(query="blocking unresolved decision release", limit=5)
 ```
 
 ### Step 2: Evaluate each gate

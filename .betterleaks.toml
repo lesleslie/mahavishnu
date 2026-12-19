@@ -1,5 +1,4 @@
 # Betterleaks configuration for mahavishnu.
-# Mirrors .gitleaks.toml conventions.
 #
 # Why this file exists:
 # Crackerjack's betterleaks hook runs against the working tree (not just git
@@ -9,27 +8,55 @@
 #
 #   BETTERLEAKS_CONFIG="$PWD/.betterleaks.toml" crackerjack run -v
 #
-# The .backups/ directory is gitignored but contains historical content with
-# `curl -H "Authorization: Bearer ..."` examples that trigger
-# curl-auth-header findings. Excluding the directory keeps the scan scoped to
-# current source.
+# `.envrc` exports that variable for direnv-enabled shells, so a plain
+# `crackerjack run -v` or `mahavishnu quality check` from the repo root picks
+# this file up automatically.
+#
+# `[extend] useDefault = true` is load-bearing: without it, a custom betterleaks
+# config replaces the default ruleset, and a file with only allowlists has no
+# rules left to scan with.
 
 title = "Mahavishnu Betterleaks Configuration"
 
-[allowlist]
-description = "Project-specific allowlist"
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated build, coverage and local tool state"
 paths = [
-    # Historical backup directories (gitignored)
-    '''\.backups/''',
-    '''\.backup/''',
+    '''^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/''',
+    '''(?:^|/)(?:__pycache__|\.backups|backups)/''',
+    '''\.py[co]$''',
+    '''^(?:\./)?\.idea/workspace\.xml$''',
+]
 
-    # Documentation and example content
-    '''\.claude/''',
-    '''docs/''',
-    '''examples/''',
+[[allowlists]]
+description = "Documentation, examples, tests and local runtime/scratch state"
+paths = [
+    # Docs, examples and test fixtures carry placeholder credential URIs,
+    # fake tokens, and private-key samples that are intentionally not secrets.
+    '''^(?:\./)?(?:docs|examples|tests)/''',
+    # Local deployment examples and dev compose stacks use throwaway defaults
+    # (admin/admin, your-password-here) rather than production credentials.
+    '''^(?:\./)?(?:monitoring|docker|data)/''',
+    '''^(?:\./)?config/clients/''',
+    '''(?:\.example|\.sample)$''',
+    # Local runtime, scratch and agent state; never secrets we own.
+    '''^(?:\./)?\.claude/''',
+    '''^(?:\./)?\.pax/''',
+    '''^(?:\./)?\.pydantic-ai-harness/''',
+    '''^(?:\./)?\.superpowers/''',
+    '''^(?:\./)?\.mavis/''',
+    '''^(?:\./)?\.archive/''',
+]
 
-    # Build and cache directories
-    '''__pycache__/''',
-    '''\.venv/''',
-    '''\.crackerjack/''',
+[[allowlists]]
+description = "Placeholder credentials in docstrings and enum values"
+regexTarget = "match"
+regexes = [
+    # Docstring/README examples such as `https://user:pass@host` and
+    # `postgresql://user:pass@localhost/mahavishnu`.
+    '''user:(?:pass|token)@''',
+    # Credential-type enum values (`PASSWORD = "password"`).
+    '''PASSWORD\s*=\s*"password"''',
 ]

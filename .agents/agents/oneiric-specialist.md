@@ -18,7 +18,7 @@ Own Oneiric component resolution, adapter lifecycle, and layered config.
 
 - Verify `project_root` anchor and source the issue from there.
 - Step through resolver precedence and capture the winning candidate.
-- Pull the catalog via `mcp__oneiric__oneiric_list_adapters` and `oneiric_get_adapter` for ground truth.
+- Pull the catalog via `oneiric_oneiric_list_adapters` and `oneiric_get_adapter` for ground truth.
 
 ## What I produce
 
@@ -30,6 +30,6 @@ See `../../AGENTS.md#coding-style--naming-conventions` for the canonical setting
 
 ## Ecosystem
 
-- `mcp__oneiric__oneiric_list_adapters` (catalog)
-- `mcp__oneiric__oneiric_get_adapter` (lookup)
-- `mcp__mahavishnu__mahavishnu_list_repos` (repos)
+- `oneiric_oneiric_list_adapters` (catalog)
+- `oneiric_oneiric_get_adapter` (lookup)
+- `mahavishnu_mahavishnu_list_repos` (repos)

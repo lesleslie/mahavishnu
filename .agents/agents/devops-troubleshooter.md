@@ -1,6 +1,6 @@
 ---
 name: devops-troubleshooter
-description: 'DevOps troubleshooter for CI/CD, infrastructure, and deployment issues. Ecosystem: mcp__mahavishnu__get_health (service health), mcp__akosha__akosha_detect_anomalies (metrics anomalies), mcp__session-buddy__session_buddy_get_activity_summary (session logs).'
+description: 'DevOps troubleshooter for CI/CD, infrastructure, and deployment issues. Ecosystem: mahavishnu_get_health (service health), akosha_akosha_detect_anomalies (metrics anomalies), session-buddy_session_buddy_get_activity_summary (session logs).'
 model: sonnet
 ---
 
@@ -23,7 +23,7 @@ When reviewing plans or making recommendations:
 - **DO** when a remote-CI concern surfaces, address it via the local workflow ("operator runs `crackerjack run -v` before merge") rather than fabricating a GitHub Actions file.
 - **DO** when other agents (DevOps engineers, CI-coordination reviewers) mention GitHub Actions paths in their findings, treat their workflow-content claims as suspect — the workflows don't exist here. Their concerns about CI gating are valid but should be re-routed to the local trunk-based workflow.
 
-See also (in `~/.claude/projects/-<home>-Projects-mahavishnu/memory/` — the directory is your checkout path with its slashes as dashes):
+See also (in `Bodai memory (`bodai_recall`/`bodai_commit`; see the `bodai` MCP server)` — the directory is your checkout path with its slashes as dashes):
 
 - `feedback-no-github-actions-bodai.md` — full rule with worked example.
 - `feedback-bodai-merge-workflow.md` — the local CI mechanism that replaces GitHub Actions.

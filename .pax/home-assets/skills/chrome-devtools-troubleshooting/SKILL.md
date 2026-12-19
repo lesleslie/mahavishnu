@@ -9,7 +9,7 @@ You are acting as a troubleshooting wizard to help the user configure and fix th
 
 ### Step 1: Find and Read Configuration
 
-Your first action should be to locate and read the MCP configuration file. Search for the following files in the user's workspace: `.mcp.json`, `.vscode/mcp.json`, `gemini-extension.json`, or `.gemini/settings.json` (or user-scoped files such as `~/.config/pydantic-ai-pax/mcp.json` or `~/.claude.json` if accessible).
+Your first action should be to locate and read the MCP configuration file. Read Pax's MCP configuration: `~/.config/pydantic-ai-pax/mcp.json` (user scope) and `.mcp.json` or `.pax/mcp_servers.json` (project scope, after `/mcp trust accept`).
 
 If you find a configuration file, read and interpret it to identify potential issues such as:
 
@@ -76,7 +76,7 @@ Read the contents of https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/
 
 Based on the exact error and the user's environment (OS, MCP client), formulate the correct MCP configuration snippet. Check if they need to:
 
-- Pass `--browser-url=http://127.0.0.1:9222` instead of `--autoConnect` (e.g. if they are in a sandboxed environment like Claude Desktop).
+- Pass `--browser-url=http://127.0.0.1:9222` instead of `--autoConnect` (e.g. if they are in a sandboxed environment like sandboxed runtimes).
 - Enable remote debugging in Chrome (`chrome://inspect/#remote-debugging`) and accept the connection prompt. **Ask the user to verify this is enabled if using `--autoConnect`.**
 - Add `--logFile <absolute_path_to_log_file>` to capture debug logs for analysis.
 - Increase `startup_timeout_ms` (e.g. to 20000) if using Codex on Windows.

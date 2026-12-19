@@ -25,8 +25,8 @@ has a traceable path.
 
 | Server | Port | Relevant Tools |
 |---|---|---|
-| oneiric | 8000 by default; deployed at 9999 via `ONEIRIC_MCP_HTTP_PORT` | `mcp__oneiric__oneiric_list_adapters(domain, category)`, `mcp__oneiric__oneiric_get_adapter(domain, key, provider, version)`, `mcp__oneiric__oneiric_get_adapter_health(...)`, `mcp__oneiric__oneiric_list_adapter_versions(...)` |
-| mahavishnu | 8680 | `mcp__mahavishnu__mahavishnu_list_repos` (repo catalog) |
+| oneiric | 8000 by default; deployed at 9999 via `ONEIRIC_MCP_HTTP_PORT` | `oneiric_oneiric_list_adapters(domain, category)`, `oneiric_oneiric_get_adapter(domain, key, provider, version)`, `oneiric_oneiric_get_adapter_health(...)`, `oneiric_oneiric_list_adapter_versions(...)` |
+| mahavishnu | 8680 | `mahavishnu_mahavishnu_list_repos` (repo catalog) |
 
 ## Resolver Precedence
 
@@ -57,7 +57,7 @@ Applied in order for each `(domain, key)` — highest wins:
 > and omits capability coverage; the code implements it, and it ranks above
 > priority. This table follows the **code**, and the spec is being amended to
 > match (oneiric plan
-> `docs/plans/2026-10-29-resolver-precedence-contract-and-empty-result-explanation.md`,
+> `docs/plans/2026-10-29-oneiric-resolver-plans.md`,
 > Task 1). Where the spec does speak, it wins.
 
 ## Quick Reference

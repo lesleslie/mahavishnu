@@ -70,8 +70,8 @@ Usage: atlas agents [OPTIONS] [COMMAND]
 
 Commands:
   status   Which agents are on this Mac and whether Atlas is connected
-  project  Tell a project's agents to test with Atlas: adds a short section to its AGENTS.md, and to a CLAUDE.md it has that does not include AGENTS.md
-  forget   Take the Atlas section out of a project's AGENTS.md and CLAUDE.md
+  project  Tell a project's agents to test with Atlas: adds a short section to its AGENTS.md, and to a AGENTS.md it has that does not include AGENTS.md
+  forget   Take the Atlas section out of a project's AGENTS.md and AGENTS.md
   install  Connect Atlas to coding agents (all installed by default)
   remove   Disconnect Atlas from coding agents
   help     Print this message or the help of the given subcommand(s)
@@ -126,7 +126,7 @@ Global options:
 ## atlas agents project
 
 ```text
-Tell a project's agents to test with Atlas: adds a short section to its AGENTS.md, and to a CLAUDE.md it has that does not include AGENTS.md
+Tell a project's agents to test with Atlas: adds a short section to its AGENTS.md, and to a AGENTS.md it has that does not include AGENTS.md
 
 Usage: atlas agents project [OPTIONS] [DIR]
 
@@ -152,7 +152,7 @@ Global options:
 ## atlas agents forget
 
 ```text
-Take the Atlas section out of a project's AGENTS.md and CLAUDE.md
+Take the Atlas section out of a project's AGENTS.md and AGENTS.md
 
 Usage: atlas agents forget [OPTIONS] [DIR]
 

@@ -10,7 +10,7 @@ Paste the block below into whichever file your agent reads as standing instructi
 
 | Agent / Tool | File |
 |---|---|
-| Claude Code | `CLAUDE.md` (project root or `.claude/`) |
+| Pax | `AGENTS.md` (project root or `.pax/`) |
 | Cursor | `.cursor/rules/accessibility.mdc` (or legacy `.cursorrules`) |
 | GitHub Copilot | `.github/copilot-instructions.md` |
 | Codex / AGENTS.md-based agents | `AGENTS.md` |

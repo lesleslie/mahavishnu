@@ -344,7 +344,7 @@ endpoint is bound to it.
 | --- | --- |
 | `POST /networkvolumes` `{name, size, dataCenterId}` | `POST /v2/network-volumes` `{name, size, dataCenter, type?}` |
 | response `dataCenterId` | `dataCenter` |
-| — | `type`: `STANDARD` \| `HIGH_PERFORMANCE`, set at create, immutable |
+| — | `type`: `STANDARD` | `HIGH_PERFORMANCE`, set at create, immutable |
 
 `size` can still only grow. Not every datacenter supports volumes — a bad one returns
 `400` and **the error message lists the datacenters that do**. Check

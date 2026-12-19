@@ -32,10 +32,10 @@ Provides a time-windowed performance and trend summary across all 4 Bodai compon
 
 | Server | Port | Relevant Tools |
 |--------|------|----------------|
-| akosha | 8682 | `mcp__akosha__akosha_get_system_metrics`, `mcp__akosha__akosha_analyze_trends`, `mcp__akosha__akosha_detect_anomalies`, `mcp__akosha__akosha_get_graph_statistics`, `mcp__akosha__akosha_correlate_systems` |
-| mahavishnu | 8680 | `mcp__mahavishnu__mahavishnu_get_monitoring_dashboard`, `mcp__mahavishnu__mahavishnu_get_active_alerts` |
+| akosha | 8682 | `akosha_akosha_get_system_metrics`, `akosha_akosha_analyze_trends`, `akosha_akosha_detect_anomalies`, `akosha_akosha_get_graph_statistics`, `akosha_akosha_correlate_systems` |
+| mahavishnu | 8680 | `mahavishnu_mahavishnu_get_monitoring_dashboard`, `mahavishnu_mahavishnu_get_active_alerts` |
 | crackerjack | 8676 | (no Crackerjack MCP call in this skill; quality history is read through Session-Buddy) |
-| session-buddy | 8678 | `mcp__session-buddy__session_buddy_get_metrics_summary`, `mcp__session-buddy__session_buddy_get_activity_summary`, `mcp__session-buddy__session_buddy_get_crackerjack_quality_metrics` |
+| session-buddy | 8678 | `session-buddy_session_buddy_get_metrics_summary`, `session-buddy_session_buddy_get_activity_summary`, `session-buddy_session_buddy_get_crackerjack_quality_metrics` |
 
 ## Implementation
 
@@ -46,13 +46,13 @@ Default to `days=7` unless the user specifies otherwise. For post-deploy checks,
 ### Step 2: Fan-out analytics queries in parallel
 
 ```
-mcp__akosha__akosha_get_system_metrics()
-mcp__akosha__akosha_analyze_trends(metric_name="conversation_count", time_window_days=7)
-mcp__akosha__akosha_detect_anomalies(metric_name="conversation_count", time_window_days=7, threshold_std=2.0)
-mcp__akosha__akosha_get_graph_statistics()
-mcp__mahavishnu__mahavishnu_get_monitoring_dashboard()
-mcp__session-buddy__session_buddy_get_crackerjack_quality_metrics(days=7)
-mcp__session-buddy__session_buddy_get_metrics_summary()
+akosha_akosha_get_system_metrics()
+akosha_akosha_analyze_trends(metric_name="conversation_count", time_window_days=7)
+akosha_akosha_detect_anomalies(metric_name="conversation_count", time_window_days=7, threshold_std=2.0)
+akosha_akosha_get_graph_statistics()
+mahavishnu_mahavishnu_get_monitoring_dashboard()
+session-buddy_session_buddy_get_crackerjack_quality_metrics(days=7)
+session-buddy_session_buddy_get_metrics_summary()
 ```
 
 All calls are independent — a failure in one does not block others.
@@ -139,7 +139,7 @@ Each query is independent. If a tool call fails or returns no data:
 | Reporting instantaneous status as a trend | Trends require at least a before/after comparison — use the time window |
 | Treating "no anomalies" as "all healthy" | No anomalies means "nothing unusual detected" — not a quality certification |
 | Duplicating Bodai Radar | If user just wants current up/down status, route to `bodai-radar` instead |
-| Missing `correlate_systems` when anomalies appear | When anomalies are detected, call `mcp__akosha__akosha_correlate_systems` to find cross-component relationships |
+| Missing `correlate_systems` when anomalies appear | When anomalies are detected, call `akosha_akosha_correlate_systems` to find cross-component relationships |
 
 ## Related Skills
 

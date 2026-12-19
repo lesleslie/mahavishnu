@@ -49,6 +49,6 @@ agent use `mahavishnu_dispatch_specialist`.
 
 ## Ecosystem
 
-- `mcp__mahavishnu__mahavishnu_pool_route_execute` (task routing)
-- `mcp__mahavishnu__get_health` (health check)
-- `mcp__mahavishnu__mahavishnu_trigger_workflow` (workflow control)
+- `mahavishnu_mahavishnu_pool_route_execute` (task routing)
+- `mahavishnu_get_health` (health check)
+- `mahavishnu_mahavishnu_trigger_workflow` (workflow control)

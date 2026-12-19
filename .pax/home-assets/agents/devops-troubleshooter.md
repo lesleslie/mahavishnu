@@ -1,5 +1,5 @@
 ---
 name: devops-troubleshooter
-description: "DevOps troubleshooter for CI/CD, infrastructure, and deployment issues. Ecosystem: mcp__mahavishnu__get_health (service health), mcp__akosha__akosha_detect_anomalies (metrics anomalies), mcp__session-buddy__session_buddy_get_activity_summary (session logs)."
+description: "DevOps troubleshooter for CI/CD, infrastructure, and deployment issues. Ecosystem: mahavishnu_get_health (service health), akosha_akosha_detect_anomalies (metrics anomalies), session-buddy_session_buddy_get_activity_summary (session logs)."
 model: sonnet
 ---

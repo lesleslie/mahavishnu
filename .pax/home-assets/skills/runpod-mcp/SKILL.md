@@ -40,13 +40,19 @@ journey skills cover procedure within one journey.
 
 With a user present, connect the hosted server with **OAuth** ("Sign in with Runpod"; no key on disk). That's the default from the onboarding guide at https://agents.runpod.io/:
 
-```bash
-claude mcp add --transport http runpod -s user https://mcp.runpod.io/
+Add the hosted server to `~/.config/pydantic-ai-pax/mcp.json` (or use `/mcp install` in Pax):
+
+```json
+{
+  "servers": {
+    "runpod": {"type": "http", "url": "https://mcp.runpod.io/"}
+  }
+}
 ```
 
-OAuth signs in the MCP only. When a task later needs runpodctl or flash, get a `RUNPOD_API_KEY` at that point. With no user in the loop, or a client whose OAuth callback the server rejects (`redirect_uri is not allowed`), send the key as a header instead: `--header "Authorization: Bearer $RUNPOD_API_KEY"`. Local **stdio** runs the server as a subprocess with your key. Other clients and the key-vs-OAuth tradeoff: **[reference/connect.md](reference/connect.md)**. After connecting, reconnect the client (in Claude Code, `/mcp`) so the tools load.
+Then run `/mcp auth runpod` in Pax to sign in. OAuth signs in the MCP only. When a task later needs runpodctl or flash, get a `RUNPOD_API_KEY` at that point. With no user in the loop, or a client whose OAuth callback the server rejects (`redirect_uri is not allowed`), send the key as a header instead: `--header "Authorization: Bearer $RUNPOD_API_KEY"`. Local **stdio** runs the server as a subprocess with your key. Other clients and the key-vs-OAuth tradeoff: **[reference/connect.md](reference/connect.md)**. After connecting, run `/mcp status runpod` (or `/mcp restart runpod`) so the tools load.
 
-**Verify it's live (do this before relying on MCP):** in Claude Code run `/mcp`.
+**Verify it's live (do this before relying on MCP):** in Pax run `/mcp status runpod`.
 `runpod` should show **Connected**, not *Needs authentication* (if it's the latter,
 sign in there first; the bundled plugin server registers the URL but stays inert
 until you authenticate). Confirm a real call works by asking for `list-endpoints`.
@@ -54,7 +60,7 @@ If the `runpod` tools aren't present at all, the server isn't connected: (re)run
 install above, or fall back to **runpodctl** for this task.
 
 **Check the server version (which REST API it drives):** the MCP `initialize` handshake
-returns it in `serverInfo.version`. `/mcp` in Claude Code shows it, or probe the hosted
+returns it in `serverInfo.version`. `/mcp status runpod` in Pax shows it, or probe the hosted
 server directly:
 
 ```bash
@@ -70,7 +76,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 Once connected, read the server. Do not reason about its tools from memory.
 
 1. **The tool list and every parameter** come from the client's own view of the
-   connected server: `/mcp` in Claude Code, or `tools/list`. Each tool carries its
+   connected server: `/mcp status runpod` in Pax, or `tools/list`. Each tool carries its
    own parameter descriptions, generated from Runpod's REST v2 contract. Check there
    before concluding a capability exists *or* doesn't. When a journey skill's tool
    binding disagrees with the live tool list, the live list wins. Some large

@@ -1,7 +1,7 @@
 # Concept file format
 
 Each concept is one YAML file named `<id>.yaml`. To add one, follow the
-`add-concept` skill in `.claude/skills/add-concept/SKILL.md` at the repo root. Every file is
+`add-concept` skill in `.agents/skills/add-concept/SKILL.md` at the repo root. Every file is
 public-facing: everything in it must be safe to show a customer and backed by a
 public source.
 The exact schema is `ontology/tools/src/schema.ts`. `pnpm validate` (run it in

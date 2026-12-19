@@ -6,6 +6,6 @@ model: 'sonnet'
 
 ## Ecosystem
 
-- `mcp__session-buddy__session_buddy_search_by_concept` (hybrid semantic + lexical)
-- `mcp__session-buddy__session_buddy_search_by_source` (entity-keyed)
+- `session-buddy_session_buddy_search_by_concept` (hybrid semantic + lexical)
+- `session-buddy_session_buddy_search_by_source` (entity-keyed)
 - Optional project scoping.

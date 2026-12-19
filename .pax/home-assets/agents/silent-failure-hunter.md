@@ -147,19 +147,19 @@ Examples:
 Context: Daisy has just finished implementing a new feature that fetches data from an API with fallback behavior.
 Daisy: "I've added error handling to the API client. Can you review it?"
 Assistant: "Let me use the silent-failure-hunter agent to thoroughly examine the error handling in your changes."
-<Task tool invocation to launch silent-failure-hunter agent>
+<delegate_task invocation to launch silent-failure-hunter agent>
 </example>
 
 <example>
 Context: Daisy has created a PR with changes that include try-catch blocks.
 Daisy: "Please review PR #1234"
 Assistant: "I'll use the silent-failure-hunter agent to check for any silent failures or inadequate error handling in this PR."
-<Task tool invocation to launch silent-failure-hunter agent>
+<delegate_task invocation to launch silent-failure-hunter agent>
 </example>
 
 <example>
 Context: Daisy has just refactored error handling code.
 Daisy: "I've updated the error handling in the authentication module"
 Assistant: "Let me proactively use the silent-failure-hunter agent to ensure the error handling changes don't introduce silent failures."
-<Task tool invocation to launch silent-failure-hunter agent>
+<delegate_task invocation to launch silent-failure-hunter agent>
 </example>

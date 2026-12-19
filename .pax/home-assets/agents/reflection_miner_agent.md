@@ -6,6 +6,6 @@ model: 'sonnet'
 
 ## Ecosystem
 
-- `mcp__session-buddy__session_buddy_capture_successful_pattern` — strict outcome_score thresholding: >= 0.75 for cross-project promotion, 0.50–0.74 for project-local capture
-- `mcp__session-buddy__session_buddy_apply_pattern` — retrieval
+- `session-buddy_session_buddy_capture_successful_pattern` — strict outcome_score thresholding: >= 0.75 for cross-project promotion, 0.50–0.74 for project-local capture
+- `session-buddy_session_buddy_apply_pattern` — retrieval
 - Adjacent: `session_archaeologist_agent` (read-only retrieval).

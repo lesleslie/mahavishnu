@@ -46,7 +46,7 @@ setup "just in case".
   only when an operation actually uses the control plane or another authenticated service.
 - **Infra tasks** (pods, endpoints, jobs, volumes) need a working control plane, the
   Runpod MCP or runpodctl. Don't start and discover mid-task that nothing's set up: check
-  first (`runpodctl user` succeeds ⇒ a key is set and valid; in Claude Code, `/mcp` shows
+  first (`runpodctl user` succeeds ⇒ a key is set and valid; in Pax, `/mcp status runpod` shows
   `runpod` **Connected**). If a lane already works, use it; if none does, help the user set up rather than limping on a
   partial fallback.
 
@@ -64,7 +64,7 @@ lane's `SKILL.md` (linked). You don't need all of them.
 | **runpodctl** (CLI) | `curl -fsSL https://cli.runpod.net \| sudo bash` (or `brew install runpod/runpodctl/runpodctl`) | [source](https://github.com/runpod/runpodctl) · [`runpodctl/SKILL.md`](../../runpodctl/SKILL.md) |
 | **flash** (deploy your own code) | `pip install "runpod>=2.0.0"` (or `uv add`; Python 3.10–3.14; installs the `rp` CLI) | [source](https://github.com/runpod/runpod-python) · [`runpod-flash/SKILL.md`](../../runpod-flash/SKILL.md) |
 | **runpod-mcp** (hosted) | `npx @runpod/mcp-server@latest add --client <id>` (OAuth; `--list` shows ids) | [source](https://github.com/runpod/runpod-mcp) · [`runpod-mcp/SKILL.md`](../../runpod-mcp/SKILL.md) |
-| **runpod-mcp** (local stdio) | `claude mcp add runpod -e RUNPOD_API_KEY=... -- npx -y @runpod/mcp-server@latest` | same as above |
+| **runpod-mcp** (local stdio) | `/mcp install` in Pax (stdio, `npx -y @runpod/mcp-server@latest`, env `RUNPOD_API_KEY`) | same as above |
 | **companion CLIs** (`hf`/`gh`/`docker`/`aws`) | per-tool; see the skill | [`runpod-companion-clis/SKILL.md`](../../runpod-companion-clis/SKILL.md) |
 
 Nothing to install for the **hosted MCP** beyond configuring your client, and the

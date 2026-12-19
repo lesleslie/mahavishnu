@@ -59,7 +59,7 @@ Do not assume. Read the plan's own repo.
 Only `mahavishnu` carries the wire-up contract today; `crackerjack` carries the
 template; the other fleet repos carry neither. **When the contract is absent,
 say so in the report and apply the five-field contract anyway** — it is the
-fleet-wide convention recorded in `CLAUDE.md`, and its absence is itself a
+fleet-wide convention recorded in `AGENTS.md`, and its absence is itself a
 finding worth recording, not a reason to skip the check.
 
 ## Step 1 — Read the status before the plan

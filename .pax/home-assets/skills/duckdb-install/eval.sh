@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end evaluations for the install-duckdb skill.
-# Runs the skill via `claude --print` and verifies extensions are actually loadable.
+# Runs the skill via `pax -p` and verifies extensions are actually loadable.
 #
-# Prerequisites: claude CLI and duckdb must be in PATH and claude must be authenticated.
+# Prerequisites: pax CLI and duckdb must be in PATH and pax must be authenticated.
 #
 # Usage:
 #   bash skills/install-duckdb/eval.sh
@@ -14,8 +14,8 @@ FAIL=0
 TIMINGS=()
 
 # ---------------------------------------------------------------------------
-if ! command -v claude &>/dev/null; then
-    echo "ERROR: 'claude' CLI not found. Install Claude Code to run evals."
+if ! command -v pax &>/dev/null; then
+    echo "ERROR: 'pax' CLI not found. Install pydantic-ai-pax to run evals."
     exit 1
 fi
 if ! command -v duckdb &>/dev/null; then
@@ -33,8 +33,8 @@ eval_case() {
     printf "  %-56s " "$desc"
     local t0 t1 elapsed result
     t0=$(date +%s)
-    result=$(printf '/duckdb-install %s' "$args" \
-        | claude --print --plugin-dir "$PLUGIN_DIR" 2>/dev/null)
+    result=$(printf 'Use the duckdb-install skill to %s' "$args" \
+        | pax -p - 2>/dev/null)
     t1=$(date +%s)
     elapsed=$((t1 - t0))
     TIMINGS+=("$elapsed")
@@ -85,8 +85,8 @@ echo "--- Version check (included in --update output) ---"
 # Just verify the skill runs and mentions a version number
 printf "  %-56s " "Version info present in --update output"
 t0=$(date +%s)
-out=$(printf '/duckdb-install --update' \
-    | claude --print --plugin-dir "$PLUGIN_DIR" 2>/dev/null)
+out=$(printf 'Use the duckdb-install skill to --update' \
+    | pax -p - 2>/dev/null)
 t1=$(date +%s)
 elapsed=$((t1 - t0))
 TIMINGS+=("$elapsed")

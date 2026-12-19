@@ -44,7 +44,7 @@ operator can decide what to remove — the skill itself does NOT auto-remove.
 python -m mahavishnu.cli.worktree_cli scan --repo=ALL --format=text
 
 # Or via the Bash-friendly wrapper (recommended for skill invocations)
-python ~/Projects/mahavishnu/.claude/skills/bodai-worktree-cleanup/scripts/cli_scan.py --repo=ALL --format=text
+python ~/Projects/mahavishnu/.agents/skills/bodai-worktree-cleanup/scripts/cli_scan.py --repo=ALL --format=text
 ```
 
 Add `--format=json` for machine-readable output. The default
@@ -66,9 +66,9 @@ is first-match-wins:
 | **C** | Feature branch, mid-age (9-30d) | Review branch; salvage untracked files if dirty |
 | **D** | Recent (< 9d) | **Do NOT touch** — might be active |
 
-**LOCKED-live**: A worktree whose lock file has a live Claude PID. **DO
+**LOCKED-live**: A worktree whose lock file has a live harness PID (Claude Code or Pax). **DO
 NOT remove** until the operator verifies the PID is dead
-(`ps -p <pid> -o command=` and confirm the command starts with `claude`
+(`ps -p <pid> -o command=` and confirm the command starts with `claude`, `pax`, or `python`
 or `python.*mahavishnu` — PID recycling is real).
 
 **LOCKED-orphan**: Lock file present but PID is dead. Safe to

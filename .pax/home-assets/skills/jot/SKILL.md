@@ -35,26 +35,26 @@ This skill maps what the user wants to the MCP tool that does it.
 
 | Intent | MCP tool | What it does |
 |---|---|---|
-| `vitals` | `mcp__mahavishnu__mahavishnu_jot_vitals` | Inbox counts (open/done) |
-| `drain` | `mcp__mahavishnu__mahavishnu_jot_drain` | Drain candidates ranked for dispatch/defer/done/delete/skip |
-| `add` | `mcp__mahavishnu__mahavishnu_jot_add` | Capture a new jot from text |
-| `list` | `mcp__mahavishnu__mahavishnu_jot_list` | List jots, newest first, with an optional status filter |
-| `show` | `mcp__mahavishnu__mahavishnu_jot_show` | Show one jot by handle (full id, short id, or unambiguous substring) |
-| `edit` | `mcp__mahavishnu__mahavishnu_jot_edit` | Edit a jot's text |
-| `done` | `mcp__mahavishnu__mahavishnu_jot_done` | Mark a jot done |
-| `reopen` | `mcp__mahavishnu__mahavishnu_jot_reopen` | Reopen a done jot |
-| `search` | `mcp__mahavishnu__mahavishnu_jot_search` | Lexical search across jots |
-| `resurface` | `mcp__mahavishnu__mahavishnu_jot_resurface` | Surface jots relevant to a trigger and context |
+| `vitals` | `mahavishnu_mahavishnu_jot_vitals` | Inbox counts (open/done) |
+| `drain` | `mahavishnu_mahavishnu_jot_drain` | Drain candidates ranked for dispatch/defer/done/delete/skip |
+| `add` | `mahavishnu_mahavishnu_jot_add` | Capture a new jot from text |
+| `list` | `mahavishnu_mahavishnu_jot_list` | List jots, newest first, with an optional status filter |
+| `show` | `mahavishnu_mahavishnu_jot_show` | Show one jot by handle (full id, short id, or unambiguous substring) |
+| `edit` | `mahavishnu_mahavishnu_jot_edit` | Edit a jot's text |
+| `done` | `mahavishnu_mahavishnu_jot_done` | Mark a jot done |
+| `reopen` | `mahavishnu_mahavishnu_jot_reopen` | Reopen a done jot |
+| `search` | `mahavishnu_mahavishnu_jot_search` | Lexical search across jots |
+| `resurface` | `mahavishnu_mahavishnu_jot_resurface` | Surface jots relevant to a trigger and context |
 
 ## Additional MCP tools
 
 | MCP tool | What it does |
 |---|---|
-| `mcp__mahavishnu__mahavishnu_jot_defer` | Defer a jot until a later time |
-| `mcp__mahavishnu__mahavishnu_jot_delete` | Delete a jot |
-| `mcp__mahavishnu__mahavishnu_jot_dispatch` | Dispatch a jot to a workflow |
-| `mcp__mahavishnu__mahavishnu_jot_retry` | Retry a failed dispatch |
-| `mcp__mahavishnu__mahavishnu_jot_export_markdown` | Export the jot board as markdown |
+| `mahavishnu_mahavishnu_jot_defer` | Defer a jot until a later time |
+| `mahavishnu_mahavishnu_jot_delete` | Delete a jot |
+| `mahavishnu_mahavishnu_jot_dispatch` | Dispatch a jot to a workflow |
+| `mahavishnu_mahavishnu_jot_retry` | Retry a failed dispatch |
+| `mahavishnu_mahavishnu_jot_export_markdown` | Export the jot board as markdown |
 
 ## Parameters
 

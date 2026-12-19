@@ -64,7 +64,7 @@ the code the change touches and trace the real flow first. A small diff you
 do not understand is not efficiency — it is a bug you have not found yet.
 
 **Never cut** — the floor is not negotiable: input validation at trust
-boundaries (Pydantic models, per `CLAUDE.md`); the `core/errors.py` exception
+boundaries (Pydantic models, per `AGENTS.md`); the `core/errors.py` exception
 hierarchy; `logger.exception(...)` inside `except` blocks; strict typing
 (`ty` clean — `ty` is the fleet's type checker); the 88% coverage floor — new
 branches need tests; anything the user explicitly asked for.

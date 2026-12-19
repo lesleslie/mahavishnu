@@ -6,6 +6,6 @@ model: sonnet
 
 ## Ecosystem
 
-- `mcp__oneiric__oneiric_list_adapters` (adapter catalog)
-- `mcp__oneiric__oneiric_get_adapter` (adapter lookup)
-- `mcp__mahavishnu__mahavishnu_list_repos` (repo catalog)
+- `oneiric_oneiric_list_adapters` (adapter catalog)
+- `oneiric_oneiric_get_adapter` (adapter lookup)
+- `mahavishnu_mahavishnu_list_repos` (repo catalog)

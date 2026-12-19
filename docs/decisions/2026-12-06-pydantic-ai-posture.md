@@ -539,7 +539,7 @@ other makes every leg ineligible and degrades writes to NULL vectors
 silently.
 
 The name `FLEET_EMBEDDING_DIM` comes from Session-Buddy's earlier plan
-(`docs/plans/2026-11-06-fleet-embedding-width-768.md`); the
+(a Session-Buddy plan, not tracked here); the
 fleet-standardisation plan says `SubstrateSettings` is the source of truth.
 The name appears in no code, and Akosha's
 `docs/plans/2026-11-17-unified-pgvector-warm-tier.md:116-117` assigns it a

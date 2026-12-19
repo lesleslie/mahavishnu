@@ -653,11 +653,9 @@ def intentional_lines(text: str) -> tuple[str | None, dict[int, str]]:
     return None, marked
 
 
-# Directories whose contents are not the user's source. `.claude` matters more than it
+# Directories whose contents are not the user's source. `.claude`/`.pax` matters more than it
 # looks: agent worktrees under `.claude/worktrees/` are full copies of the repo, so
-# scanning one repo with six worktrees reports every finding six or seven times. This
-# skill ships as a Claude Code plugin, which makes its users exactly the people who have
-# that directory. Measured on one real repo: 10,763 hits reported, 1,821 real.
+# scanning one repo with six worktrees reports every finding six or seven times. Agent worktrees can live under either directory. Measured on one real repo: 10,763 hits reported, 1,821 real.
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -681,6 +679,7 @@ SKIP_DIRS = {
     ".idea",
     ".vscode",
     ".claude",
+    ".pax",
     ".worktrees",
     ".cache",
     ".ruff_cache",

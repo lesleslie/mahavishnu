@@ -132,9 +132,9 @@ Step 5: `1 TRUE POSITIVES, 0 FALSE POSITIVES`.
 
 ## Related surfaces
 
-- `.claude/agents/api-security-specialist.md` — OWASP API Top 10 review;
+- `.agents/agents/api-security-specialist.md` — OWASP API Top 10 review;
   applies this gate to every finding it produces.
-- `.claude/skills/multi-stage-code-review/SKILL.md` — the security
+- `.agents/skills/multi-stage-code-review/SKILL.md` — the security
   phase runs this gate before findings are aggregated.
 - `docs/security/SECURITY_CHECKLIST.md` — the checklist surface this gate
   complements.

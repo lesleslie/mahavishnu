@@ -15,7 +15,7 @@ authoritative for the installed version.
 ```bash
 pip install runpod-flash              # Python 3.10-3.13; to run next to runpod 2.x, see "Fallback from the SDK"
 flash login                           # saves a key to ~/.runpod/config.toml (--no-open for headless)
-flash init my-project                 # scaffold (writes AGENTS.md + CLAUDE.md)
+flash init my-project                 # scaffold (writes AGENTS.md + AGENTS.md)
 flash dev                             # local server on :8888; functions run on remote workers
 flash dev --auto-provision            # pre-provision endpoints to skip the first cold start
 flash deploy [--env NAME]             # build (<=1500 MB, torch excluded) and deploy

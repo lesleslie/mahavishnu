@@ -6,6 +6,6 @@ model: 'sonnet'
 
 ## Ecosystem
 
-- Skill discovery: `mcp__session-buddy__session_buddy_list_skills`, `mcp__session-buddy__session_buddy_get_skill`
-- Agent catalog: `mcp__session-buddy__session_buddy_list_agents`, `mcp__session-buddy__session_buddy_get_agent`
+- Skill discovery: `session-buddy_session_buddy_list_skills`, `session-buddy_session_buddy_get_skill`
+- Agent catalog: `session-buddy_session_buddy_list_agents`, `session-buddy_session_buddy_get_agent`
 - Server surface: the signer feed, the agent catalog, the reflection database, and the lifespan-owned SkillsSigner.

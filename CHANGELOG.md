@@ -5,6 +5,287 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.42.0] - 2026-12-19
+
+### Added
+
+- audit: Baseline the MCP tool surface coverage
+- audit: Make the contract blocks' requirement linkage visible
+- audit: Make the contract blocks' requirement linkage visible
+- auth: The gate reads a verified principal, not a claimed name
+- auth: The plan-index surfaces need a credential, not a name
+- Extract the routing-decision corpus from the gateway's log store
+- ingest: Report how the quality of a run has moved
+- merge: Check the MCP tool surface before the push
+- merge: Check the MCP tool surface before the push
+- pax: Track home-scoped assets and retarget agent publisher
+- plans: Expose execution authorization and holds in both indexes
+- pools: A size-aware selector that weighs a pool's committed work
+- quality: Gather the candidate documents, and leave the labelling
+- quality: Make the content scorer real — measure it, then wire it
+- quality: Measure whether a document's code actually parses
+- quality: The corpus carries machine-drafted labels
+- quality: The corpus's first inter-annotator agreement figure
+- routing: Capture the wire-format corpus with a recording proxy
+- scripts: Publish agents from the repository to the user scope
+- workers: Give the terminal-pax worker its own profile and context
+- workers: Repair the terminal-crow row with an ACP worker class
+
+### Changed
+
+- bootstrap: The merge gate's formatting for the services copy
+- Chore/index-date-stamp -> main
+- Chore/mdformat-pydantic-ai-plan -> main
+- Chore/plan-index-status-sync -> main
+- core: Remove the four orphans the audit reported, wire the fifth
+- Deps/pydantic-ai-ceiling-guard -> main
+- Deps/pydantic-ai-floor -> main
+- Deps/pydantic-ai-guard-precision -> main
+- Deps/pydantic-ai-name-guard -> main
+- Deps/pydantic-ai-name-guard -> main
+- Deps/pydantic-ai-name-guard -> main
+- Deps/pydantic-ai-source-default-guard -> main
+- Docs/execution-index2-sequential-baselines -> main
+- Docs/greenbase-akosha-cell-closed -> main
+- Docs/greenbase-akosha-cell-closed -> main
+- Docs/greenbase-crackerjack-row-closed -> main
+- Docs/greenbase-embedding-task-rows -> main
+- Docs/greenbase-row-accuracy -> main
+- Docs/merge-execution-procedure -> main
+- Docs/pax-adoption-and-review-economics -> main
+- Docs/pax-only-direction -> main
+- Docs/plan-reality-sync -> main
+- Docs/pydantic-ai-lock-obstacle-fix -> main
+- Docs/pydantic-ai-lock-target -> main
+- Docs/pydantic-ai-lock-target -> main
+- Docs/readme-platform-support -> main
+- Docs/retired-provider-drift -> main
+- Docs/task17-retire-clai -> main
+- Docs/workflow-stage-pilot -> main
+- Docs/workflow-stage-pilot-land -> main
+- Docs/worktree-cohort-consolidation -> main
+- docs: Land the merge gate's formatting and regenerated indexes for the worktree-cohort plan
+- docs: The gate's blank-line churn in the corpus state
+- Feat/execution-index-consumable -> main
+- Feat/fleet-health-services -> main
+- Feat/fleet-start-banner -> main
+- Feat/gate-format-drift-preflight -> main
+- Feat/hook-bridge-pax -> main
+- Feat/minimax-m4-deep-tier -> main
+- Feat/pool-health-summary -> main
+- Feat/review-economics -> main
+- Feat/squash-merge-provenance-body -> main
+- Feat/webhook-durable-wiring -> main
+- Fix/abs-path-followups-2026-11-25 -> main
+- Fix/agent-frontmatter-yaml-less-reader -> main
+- Fix/archive-index-clone-safe -> main
+- Fix/audit-attribution-accuracy -> main
+- Fix/audit-pytest-marker-regex -> main
+- Fix/consolidation-gate-container-directories -> main
+- Fix/consolidation-gate-substring-false-positive -> main
+- Fix/crow-adapter-integration-tests -> main
+- Fix/execution-index-blocker-vocabulary -> main
+- Fix/execution-index-consumers-and-tests -> main
+- Fix/execution-index-cross-repo -> main
+- Fix/execution-index-followups -> main
+- Fix/execution-index-honest-ranking -> main
+- Fix/execution-index-manifest-independence -> main
+- Fix/external-review-worktrees -> main
+- Fix/fleetstd-oneiric-floor -> main
+- Fix/green-baseline-auth-failures -> main
+- Fix/integration-baseline-audit -> main
+- Fix/merge-dispatch-failure-crash -> main
+- Fix/merge-gate-diagnostics -> main
+- Fix/orjson-advisory-exception -> main
+- Fix/otel-producer-contract -> main
+- Fix/review-clock-settled -> main
+- Fix/review-cost-preflight -> main
+- Fix/review-dispatch-error -> main
+- Fix/review-dispatch-error -> main
+- Fix/review-error-aggregation -> main
+- Fix/review-reason-bound -> main
+- Fix/review-rejection-verdicts -> main
+- Fix/skill-names-match-directories -> main
+- Fix/squash-body-cleanup -> main
+- Fix/webhook-id-guard -> main
+- gate: The hooks' own changes to tracked files
+- Integrate/arch-rest -> main
+- Integrate/task17-local -> main
+- Integration/fanout-2026-12-18-1-mergeable -> main
+- merge: Keep run_review cyclomatic complexity under the gate threshold
+- Move the package-root CLI modules into mahavishnu/cli
+- Order .mcp.json keys as format-json wants them
+- plans: The formatter's own reflow of the banners plan
+- pools: Extract selector dispatch from PoolManager.route_task
+- Reduce complexity in merge_to_main gate functions
+- Reduce require_mcp_auth wrapper complexity
+- tests: The import block the reviewer caught, and the count it duplicated
+- The fleet's Redis runs plain Redis under Homebrew, not a Bifrost-named job
+- workers: Retire 39 registry rows, keep claude, crow, pax and shepherd
+
+### Fixed
+
+- A non-ASCII authorization header killed the request
+- audit: Record the pre-existing citation drift in the baseline
+- auth: The credential refusal must not echo the secret it refused
+- auth: The plan-index namespace is protected, and a missing mode raises
+- auth: The principals file refuses a credential that is not a variable name
+- auth: The principals store is machine-local and owner-only
+- auth: Uncertainty about the identity mode must not downgrade it
+- auth: User provisioning leaves the MCP surface
+- cli: Pin the Prometheus fetch to the addresses it validated
+- corpus: Create captures private from the first byte, and refuse live traffic in the tree
+- drift: The baseline writer emits what the repo's JSON formatter wants
+- drift: The baseline writer matches the formatter by construction
+- drift: The linkage baseline writer matches the repo's JSON formatter
+- Drop the cbo.enabled key pyscn no longer reads
+- execution-index: A target outside the corpus is external, not missing
+- execution-index: Fail closed on an incomplete or machine-local corpus
+- execution-index: Publish Class and Blockers, not Score and Confidence
+- fleet-health: The operator's services block reaches both settings paths
+- fleet-health: The probe fetches one configured url, and only that
+- gate: No tracked file names an absolute home path
+- index: A filtered view published hashes, and a row counted its blockers twice
+- index: Make the generator's arithmetic say what it measures
+- index: The corpus root is the server's own checkout, and a plan id is repo-scoped
+- index: The corpus's own facts, and a count that names real repositories
+- index: The freshness gate watched one path, and the corpus grew under the document
+- Keep the worker's denial contract across Pax versions
+- Make the plan index a tracked-corpus document
+- mcp-surface: The snapshot's writer matches the repo's JSON formatter
+- mcp: Avoid source builds on MiniMax startup
+- mcp: The plan-search schema admits the denial envelope
+- merge: The push gate runs the guard the protected branch committed
+- merge: The re-check fails closed, like every other run of it
+- merge: The surface gate judges against one pinned authority
+- merge: The tree that lands is the tree that was judged
+- merge: The trusted generator was the candidate's own script
+- pi: Call MiniMax directly, now that the gateway is gone
+- plans: The banners plan's last requirement names where it is implemented
+- plans: The requirements the live tests carry need a tracked declaration
+- pools: Least-loaded must measure load, not pool size
+- pools: The summary's count says what it counts, and an unreadable fleet is not an empty one
+- Put the execution index check on the merge path
+- quality: A correlation across two annotators is a figure about neither
+- quality: A page's own markup cannot reach the worksheet
+- quality: A tag the seed already names is not added twice
+- quality: Dial the address that was checked, not the name
+- quality: Fetch only the hosts the seed list names
+- quality: Survive the dependency refresh
+- quality: The corpus holds each document once
+- quality: The evaluation harness must measure the shipped scorer
+- quality: The fence writers belong with the script that writes fences
+- quality: The gate must not rewrite the corpus's documents
+- quality: The guard's own fixture must survive the guard
+- quality: The harness reads the corpus it ships with
+- quality: The harvested corpus must not be broken by the page
+- quality: The host set is not optional
+- quality: The labels template is not a scratch file
+- quality: The spell-checker rewrote a German month name in the labels
+- quality: The worksheet escapes the page's own markup
+- Regenerate the plan index for the newly tracked documents
+- Restrict metrics CLI URL overrides to public endpoints
+- routing: Redact every query value, not the ones that look secret
+- routing: Refuse a foreign request target, and keep a capture private
+- scripts: Prune excluded directories in the two audit walks
+- tasks: Write the workflow outcome back to the task
+- Tell a broken blocks_on target from a missing one
+- The archive index survives the formatter
+- The second generated index drifted with even less protection
+- The SessionEnd hook merges but does not push
+- The tracked execution index named a corpus that no longer existed
+- types: Clear production ty diagnostics in metrics and path security
+- types: The hook test's fixture has a typed surface
+- workers: Match Session-Buddy names before prefix stripping
+
+### Performance
+
+- index: The merge-path check no longer imports the whole worker stack
+
+### Documentation
+
+- Activate the Pydantic AI component plan
+- architecture: Record ecosystem audit verdict and Wave 0-4 sequence
+- audit: The 2026-12-05 execution index review
+- audit: The twenty open findings, decided and closed
+- Correct stale Claude Code configuration found by prompt audit
+- Correct the M4 output ceiling and the Claude Code slot map
+- Correct the pool settings block to the real pools group
+- Correct what the Crackerjack hooks run
+- Cross-link the three plans that edit workers/registry.py
+- decisions: Focus Mahavishnu on Pydantic AI and Pax
+- decisions: Note that tracking the archive is worth revisiting
+- decisions: The formatter's blank line before the related list
+- decisions: The push drop is fleet-wide, not just this repo
+- feature-tracking: Keep the trigger path stable under the formatter
+- feature-tracking: Record built/wired state in the template's shape
+- feature-tracking: Record the state of the four delivered features
+- feature-tracking: The corpus harvest was wired; the tracker said it wasn't
+- feature-tracking: The harvest's wire-up state
+- gate: Document explicit betterleaks config override
+- Merge the MCP naming and prefix plans into one
+- Plan the move of package-root CLI modules into mahavishnu/cli
+- plans: Archive the decision-adapter-category plan as superseded
+- plans: Correct the handoff prompt's commit count after its own commit
+- plans: Fold the core-repo Python 3.15 plan into the fleet rollout
+- plans: Fold the first Pydantic AI audit into the completion plan
+- plans: Inventory the shell environment before the zshrc rewrite
+- plans: Make the handoff prompt's commit count self-correcting
+- plans: Mint the two requirement ids that can be minted
+- plans: Phase 2 is complete, and the plan's findings say so
+- plans: Phase 3 is complete, and the plan's status says so
+- plans: Promote the fleet-standardisation spine to active
+- plans: Record how the execution index landed
+- plans: Record that the MCP server now serves the new tool
+- plans: Record the credential-verified plan-index gate
+- plans: Record the measured shape of the surface guard
+- plans: Terminal-pax keeps the deterministic resolver; refresh Bifrost state
+- plans: The banners plan is partial, and its indexes say so
+- plans: The banners plan's phases say which requirements they fulfil
+- plans: The fresh-session prompt for the gate drift pre-flight and the two storage bugs
+- plans: The harness pilot, measured against this machine
+- plans: The vocabulary, contracts and links this required
+- quality: Correct the trafilatura note, and record the corpus edit
+- quality: The readability diagnosis was pointing at the wrong code
+- Ratify the Pydantic AI posture record
+- Record the four Pydantic AI choices
+- Record the Pax-only worker-surface direction
+- Record the Pydantic AI posture and the component adoption plan
+- Remove the nanobot AGENTS.md template from the package directory
+- routing: Correct the Bifrost plan against the live tree
+- schema: Register the 21 topic slugs the new plans introduced
+- schema: Replace the 76 generated definitions with real ones
+- specs: The banners design is delivered; five of its findings were stale
+- specs: The deleted Bifrost config record is recorded, not left dangling
+- The execution index audit and its remediation
+
+### Testing
+
+- skills: Tolerate operator skill-set growth in real-data checks
+
+### Build
+
+- deps: Pin crackerjack at 0.96.4
+- deps: Raise the Oneiric floor to 0.40
+- deps: Re-pin crackerjack at 0.96.5
+- deps: Re-point the ty test ratchet at what ty reports
+- deps: Refresh the lockfile — three advisories closed
+- deps: The lock follows the packages that aged into the window
+
+### Internal
+
+- agents: Track local agent and skill definitions
+- agents: Vendor the reviewers the phase-boundary gate names
+- docs: The routing plan's own formatter output
+- Drop unused quality-tool dependencies and pin mcp-common/oneiric floors
+- gate: Apply the formatter's output to files the change did not touch
+- Give the mahavishnu MCP server a 900s tool timeout
+- hooks: Track Pax hook copies and manifests
+- mcp: Add project Mailgun server
+- quality: Clear ty-ignore-syntax, refurb, and creosote findings
+- test: Silence the SOCKS warning instead of installing PySocks
+- The merge gate's own churn
+
 ## [Unreleased]
 
 ### Added

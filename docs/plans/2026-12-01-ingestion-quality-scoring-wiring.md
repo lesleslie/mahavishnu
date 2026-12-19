@@ -121,7 +121,7 @@ optional scoring dependency still succeeds.
   for the ingested content, and the `quality` key of
   `IngestionResult.metadata`.
 - **Demonstrable by**:
-  `pytest tests/unit/ingesters/test_content_ingester_quality.py`
+  `pytest tests/unit/test_content_ingester.py`
 - **Rollback signal**: a `content_scored` log line missing for a
   successful ingestion — the ingestion log carries the score, so its
   absence is visible; or a `quality_scoring_unavailable` warning on a

@@ -40,7 +40,7 @@ Key invariants (per plan §11):
   lives under ``~/.agents/audit/`` (NOT next to the Skills).
 
 This module is stdlib-only (hashlib, json, re, os, pathlib, hmac) so it
-runs in Claude Code's Python environment without a virtualenv. The
+runs in Pax's Python environment without a virtualenv. The
 signature verifier is pluggable: the default uses HMAC-SHA256 (stdlib)
 which works for unit tests with mocked pubkey material; production can
 inject an ed25519 verifier via :class:`SkillInstaller`'s constructor.
@@ -82,7 +82,7 @@ _LLM_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 # Frontmatter keys permitted in a Skill body. Unknown keys are rejected
 # at validation time (B-2 / M-11). Allowed keys mirror the canonical
-# SkillMetadata schema fields plus the Claude Code frontmatter extras
+# SkillMetadata schema fields plus the compatibility frontmatter extras
 # (``description``, ``allowed-tools``).
 _ALLOWED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
     {
@@ -630,7 +630,7 @@ def _parse_simple_yaml(text: str) -> dict[str, Any]:
         - list ``key:\\n  - item\\n  - item``
         - quoted scalars (``"..."`` and ``'...'``)
         - boolean (``true``/``false``), null (``null``/``~``), numbers
-        - inline comments are NOT supported (matches Claude Code)
+        - inline comments are NOT supported (matches Pax)
 
     The full YAML 1.1 spec is intentionally NOT implemented; a proper
     parser is added when the schema grows beyond simple key/value

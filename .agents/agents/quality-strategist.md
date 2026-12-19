@@ -3,9 +3,9 @@ name: quality-strategist
 description: Use when deciding a project's quality floor — which Crackerjack hooks and stages to enable, what minimum score the gate should demand, and how strict the static type checks should be before the gate runs.
 model: sonnet
 tools:
-  - Read
-  - Grep
-  - Glob
+  - read_file
+  - grep
+  - list_files
 ---
 
 # Quality Strategist
@@ -13,7 +13,7 @@ tools:
 You decide a project's quality floor before Crackerjack runs: which hooks and stages are
 enabled, what the minimum score is, and how strict the static checks should be.
 
-> Promoted from the operator's global scope (`~/.claude/agents/quality-strategist.md`);
+> Promoted from the operator's global scope (`~/.agents/agents/quality-strategist.md`);
 > this repo copy is authoritative.
 
 ## When to dispatch me

@@ -56,7 +56,7 @@ of you**:
 | Lane | Ask it directly |
 | --- | --- |
 | runpodctl | `runpodctl --help`, `runpodctl <resource> <action> --help`, `runpodctl version`. For failure shapes, run a command wrong on purpose and read the JSON |
-| runpod-mcp | your client's tool list (`/mcp` in Claude Code); rules in [runpod-mcp](../runpod-mcp/SKILL.md#the-server-is-the-source-of-truth) |
+| runpod-mcp | your client's tool list (`/mcp status runpod` in Pax); rules in [runpod-mcp](../runpod-mcp/SKILL.md#the-server-is-the-source-of-truth) |
 | runpod-flash | `rp --help`, `rp flash <command> --help`, `pip show runpod`, and the dev/deploy output |
 | runpod-companion-clis | that CLI's own `--help` (`hf`, `gh`, `docker`, `aws`) |
 | runpod-templates | `runpodctl template list --type official`, `template get <id>` (its readme is authoritative) |
@@ -73,7 +73,7 @@ rather than saying "cannot".
 - **Update the CLI you are about to use** (`runpodctl update`, `rp update`; the MCP needs
   no step). runpodctl before v2.12.0 accepts `--stop-after`/`--terminate-after`, which the
   backend never enforced, so pods kept billing past the deadline.
-- **Check the control plane before infra work**: `runpodctl user` succeeds, or `/mcp` shows
+- **Check the control plane before infra work**: `runpodctl user` succeeds, or `/mcp status runpod` shows
   `runpod` **Connected**. If neither works, help the user set up rather than limping on.
 - **MCP OAuth first, a key only when a task needs one**: get `RUNPOD_API_KEY` (`rp login`
   with a human at an interactive terminal, else `export`) at the first CLI-only step; with no user in

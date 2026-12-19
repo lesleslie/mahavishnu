@@ -66,12 +66,12 @@ The scanner ships **beside this file**, in the installed skill directory — not
 user's repo. Resolve its path first; your working directory is their project:
 
 ```bash
-# 1. Claude Code plugin installs expose the plugin root:
-SCAN="$CLAUDE_PLUGIN_ROOT/skills/runpod-migrate/scripts/rp_api_inventory.py"
+# 1. SKILL_DIR points at this skill directory in Pax:
+SCAN="${SKILL_DIR}/scripts/rp_api_inventory.py"
 # 2. Otherwise substitute the directory you loaded this SKILL.md from — you know it:
 [ -f "$SCAN" ] || SCAN="<directory containing this SKILL.md>/scripts/rp_api_inventory.py"
 # 3. Last resort, search the usual install roots:
-[ -f "$SCAN" ] || SCAN=$(find ~/.claude ~/.agents ~/.codex ~/.config -name rp_api_inventory.py 2>/dev/null | head -1)
+[ -f "$SCAN" ] || SCAN=$(find ~/.agents ~/.config -name rp_api_inventory.py 2>/dev/null | head -1)
 python3 "$SCAN" --help >/dev/null || echo "scanner not found — resolve it before continuing"
 ```
 

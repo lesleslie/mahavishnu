@@ -30,7 +30,7 @@ visibility, e.g.:
 - "Surface pool / worker / dispatch metrics."
 
 The skill is *not* for requests like "dispatch this to Mahavishnu" or "run
-the workers on X" — those use `mcp__mahavishnu__mahavishnu_execute_capability` (or the
+the workers on X" — those use `mahavishnu_mahavishnu_execute_capability` (or the
 `mahavishnu-orchestrator` subagent for forced delegation).
 
 ## Behavior
@@ -38,9 +38,9 @@ the workers on X" — those use `mcp__mahavishnu__mahavishnu_execute_capability`
 When this skill fires, surface Mahavishnu status by calling, in order:
 
 ```
-mcp__mahavishnu__mahavishnu_pool_list
-mcp__mahavishnu__mahavishnu_pool_health
-mcp__mahavishnu__mahavishnu_mcp_get_metrics
+mahavishnu_mahavishnu_pool_list
+mahavishnu_mahavishnu_pool_health
+mahavishnu_mahavishnu_mcp_get_metrics
 ```
 
 …and render a compact, formatted status table to the conversation. The
@@ -58,8 +58,8 @@ prefixes are the same ones `mahavishnu metrics verification` and
 `mahavishnu metrics dispatch` read:
 
 ```
-mcp__mahavishnu__mahavishnu_kv_list(prefix="verification/")
-mcp__mahavishnu__mahavishnu_kv_list(prefix="routing-decisions/")
+mahavishnu_mahavishnu_kv_list(prefix="verification/")
+mahavishnu_mahavishnu_kv_list(prefix="routing-decisions/")
 ```
 
 Each returns `{"ok": true, "items": [{"key", "value"}, ...], "count": N}`.
@@ -90,19 +90,19 @@ as empty.
 
 | Surface | Purpose | Effect |
 |----------------------|---------------------------------------|---------------------------------|
-| `mcp__mahavishnu__mahavishnu_execute_capability` | Dispatch / *do work* through Mahavishnu | Plans and emits an ExecutionDAG from a `CapabilitySpec` |
+| `mahavishnu_mahavishnu_execute_capability` | Dispatch / *do work* through Mahavishnu | Plans and emits an ExecutionDAG from a `CapabilitySpec` |
 | `mahavishnu_pool_list` / `mahavishnu_pool_health` / `mahavishnu_mcp_get_metrics` | Observe / *show state* of Mahavishnu | Surface pool, workflow, dispatch metrics |
 | `mahavishnu_kv_list` | Observe / *show state* of Mahavishnu | Read the verification and routing-decision records behind the Verification and Dispatch sections |
 | `mahavishnu-orchestrator` (subagent) | Forced delegation with tool isolation | Same as the dispatch tools but with strict `tools:` frontmatter |
 
-If the user says "run X on Mahavishnu" → use the `mcp__mahavishnu__*` dispatch tools.
+If the user says "run X on Mahavishnu" → use the `mahavishnu_*` dispatch tools.
 If the user says "what's running on Mahavishnu" → this skill → the status tools above.
 
 ## Plan Index reads
 
 When the user asks about plan-level activity (e.g., "what plans are
 in flight?", "show me the plan index"), the skill calls
-`mcp__mahavishnu__mahavishnu_plan_list({status: "active"})` (FULL profile only,
+`mahavishnu_mahavishnu_plan_list({status: "active"})` (FULL profile only,
 auth-gated). On degraded MCP response, fall back to filesystem
 read of `docs/plans/PLAN_INDEX.md`.
 
@@ -111,8 +111,8 @@ paths for the full read-path contract.
 
 ## Where to find more
 
-- Status tools: `mcp__mahavishnu__mahavishnu_pool_list`,
+- Status tools: `mahavishnu_mahavishnu_pool_list`,
   `mahavishnu_pool_health`, `mahavishnu_mcp_get_metrics`,
   `mahavishnu_kv_list`.
-- Activity surfacing hook: `.claude/hooks/bodai-activity-post-tool-use.py`
+- Activity surfacing hook: `.pax/hooks/bodai-activity-post-tool-use.py`
   — surfaces per-event summaries read from the Bodai EventBridge Redis stream.

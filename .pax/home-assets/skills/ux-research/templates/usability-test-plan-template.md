@@ -50,7 +50,7 @@
 
 **Metrics:** Accuracy of description (qualitative)
 
----
+______________________________________________________________________
 
 ### Task 2: [Primary Task]
 
@@ -59,34 +59,38 @@
 > Example: "You just moved to a new city and want to find a doctor near your new address. Show me how you'd do that."
 
 **Success criteria:**
+
 - [ ] Participant completes the task without assistance
 - [ ] Participant completes within [X] minutes
 - [ ] Participant takes the expected path (or a reasonable alternative)
 
 **Metrics:**
-- Completion: Yes / No / Partial (with assistance)
-- Time on task: ___
-- Errors: ___
-- Path taken: ___
-- Ease rating (1-5): ___
 
----
+- Completion: Yes / No / Partial (with assistance)
+- Time on task: \_\_\_
+- Errors: \_\_\_
+- Path taken: \_\_\_
+- Ease rating (1-5): \_\_\_
+
+______________________________________________________________________
 
 ### Task 3: [Secondary Task]
 
 **Scenario:** "[Context]. [Goal]. Show me how you'd do that."
 
 **Success criteria:**
+
 - [ ] [Criterion]
 - [ ] [Criterion]
 
 **Metrics:**
-- Completion: Yes / No / Partial
-- Time on task: ___
-- Errors: ___
-- Ease rating (1-5): ___
 
----
+- Completion: Yes / No / Partial
+- Time on task: \_\_\_
+- Errors: \_\_\_
+- Ease rating (1-5): \_\_\_
+
+______________________________________________________________________
 
 ### Task 4: [Edge Case or Recovery Task]
 
@@ -95,17 +99,20 @@
 > Example: "You just realized you entered the wrong shipping address after placing your order. What would you do?"
 
 **Success criteria:**
+
 - [ ] [Criterion]
 
 **Metrics:**
-- Completion: Yes / No / Partial
-- Recovery path taken: ___
 
----
+- Completion: Yes / No / Partial
+- Recovery path taken: \_\_\_
+
+______________________________________________________________________
 
 ## Post-Task Questions
 
 Ask after each task:
+
 1. On a scale of 1-5, how easy was that? (1 = very difficult, 5 = very easy)
 2. What, if anything, was confusing?
 3. What did you expect to happen when you [specific action]?
@@ -113,10 +120,11 @@ Ask after each task:
 ## Post-Test Questions
 
 Ask at the end of the session:
+
 1. What was the hardest part of what you just did?
 2. What was the easiest?
 3. Is there anything else you noticed that you'd like to mention?
-4. [Optional: Administer SUS questionnaire — see `references/usability-testing-guide.md` for the 10 questions and scoring formula]
+4. \[Optional: Administer SUS questionnaire — see `references/usability-testing-guide.md` for the 10 questions and scoring formula\]
 
 ## Usability Goals
 
@@ -150,10 +158,10 @@ Use one per participant per task:
 
 | Task | Completion Rate | Avg Time | Avg Ease | Key Issues |
 |---|---|---|---|---|
-| 1 | _/_ (_%_) | _:__ | _/5 | |
-| 2 | _/_ (_%_) | _:__ | _/5 | |
-| 3 | _/_ (_%_) | _:__ | _/5 | |
-| 4 | _/_ (_%_) | _:__ | _/5 | |
+| 1 | _/_ (_%_) | _:_\_ | _/5 | |
+| 2 | _/_ (_%_) | _:_\_ | _/5 | |
+| 3 | _/_ (_%_) | _:_\_ | _/5 | |
+| 4 | _/_ (_%\_) | _:_\_ | \_/5 | |
 
 ### Prioritized Issues
 

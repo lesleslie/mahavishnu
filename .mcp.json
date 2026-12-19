@@ -90,7 +90,10 @@
         "-y",
         "tavily-mcp@latest"
       ],
-      "command": "npx"
+      "command": "npx",
+      "env": {
+        "TAVILY_API_KEY": "${TAVILY_API_KEY}"
+      }
     }
   }
 }

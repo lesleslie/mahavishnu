@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 
 # Make the scripts/ dir importable.
-SKILL_ROOT = Path("/Users/les/.agents/skills/ecosystem-skill-loader")
+SKILL_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = SKILL_ROOT / "scripts"
 SKILL_MD = SKILL_ROOT / "SKILL.md"
 
@@ -84,7 +84,7 @@ def sample_body() -> str:
         "---\n"
         "name: akosha-search-insights\n"
         "description: Search Akosha for code patterns and insights.\n"
-        "allowed-tools: mcp__akosha__search_all_systems, mcp__akosha__search_code_patterns\n"
+        "allowed-tools: akosha_search_all_systems, akosha_search_code_patterns\n"
         "server: akosha\n"
         "version: 0.1.0\n"
         "---\n\n"
@@ -104,9 +104,9 @@ def sample_metadata(sample_body: str) -> SkillMetadataView:
         description="Search Akosha for code patterns and insights.",
         content_hash=body_hash,
         body_size=len(sample_body.encode("utf-8")),
-        tool_refs=["mcp__akosha__search_all_systems"],
+        tool_refs=["akosha_search_all_systems"],
         dependencies=[],
-        allowed_tools=["mcp__akosha__search_all_systems", "mcp__akosha__search_code_patterns"],
+        allowed_tools=["akosha_search_all_systems", "akosha_search_code_patterns"],
         signature=None,
         server_pubkey_id=None,
         timestamp=0.0,

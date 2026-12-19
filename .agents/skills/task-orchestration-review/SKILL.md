@@ -11,8 +11,8 @@ description: >-
   Use when reviewing a delivery phase boundary. Coordinates pooled multi-agent reviews for
   security, database, and API quality. Use at the end of a phase or before a release.
 related_tools:
-  - .claude/skills/feature-delivery-lifecycle/SKILL.md
-  - .claude/skills/workflow-catalog/SKILL.md
+  - .agents/skills/feature-delivery-lifecycle/SKILL.md
+  - .agents/skills/workflow-catalog/SKILL.md
 ---
 
 # Phase-Boundary Multi-Agent Review
@@ -37,11 +37,11 @@ that does not exist.
 
 | Server | Port | Context Mode | Relevant Tools | Default Timeout |
 |--------|------|-------------|---------------|----------------|
-| mahavishnu | 8680 | summary | `mcp__mahavishnu__mahavishnu_pool_route_execute`, `mcp__mahavishnu__get_health`, `mcp__mahavishnu__mahavishnu_get_workflow_status` | 60s |
-| akosha | 8682 | summary | `mcp__akosha__akosha_search_all_systems`, `mcp__akosha__akosha_query_knowledge_graph`, `mcp__akosha__akosha_run_fitness_analysis` | 60s |
-| oneiric | 8681 | summary | `mcp__oneiric__oneiric_read_context`, `mcp__oneiric__oneiric_write_context`, `mcp__oneiric__oneiric_read_progress` | 60s |
-| session-buddy | 8678 | summary | `mcp__session-buddy__session_buddy_search_conversations`, `mcp__session-buddy__session_buddy_store_reflection`, `mcp__session-buddy__session_buddy_quick_search` | 60s |
-| crackerjack | 8676 | summary | `mcp__crackerjack__crackerjack_get_comprehensive_status`, `mcp__crackerjack__crackerjack_run_stage`, `mcp__crackerjack__crackerjack_analyze_errors` | 120s |
+| mahavishnu | 8680 | summary | `mahavishnu_mahavishnu_pool_route_execute`, `mahavishnu_get_health`, `mahavishnu_mahavishnu_get_workflow_status` | 60s |
+| akosha | 8682 | summary | `akosha_akosha_search_all_systems`, `akosha_akosha_query_knowledge_graph`, `akosha_akosha_run_fitness_analysis` | 60s |
+| oneiric | 8681 | summary | `oneiric_oneiric_read_context`, `oneiric_oneiric_write_context`, `oneiric_oneiric_read_progress` | 60s |
+| session-buddy | 8678 | summary | `session-buddy_session_buddy_search_conversations`, `session-buddy_session_buddy_store_reflection`, `session-buddy_session_buddy_quick_search` | 60s |
+| crackerjack | 8676 | summary | `crackerjack_crackerjack_get_comprehensive_status`, `crackerjack_crackerjack_run_stage`, `crackerjack_crackerjack_analyze_errors` | 120s |
 
 The Default Timeout column is the read timeout for a single MCP call. A pooled
 review dispatch has its own, much longer budget — see the sample below.
@@ -87,7 +87,7 @@ ______________________________________________________________________
 ## Reviewer Roster
 
 Every role below resolves to a real agent in this repository. All fourteen
-names are bare repo agents, each backed by a file under `.claude/agents/`.
+names are bare repo agents, each backed by a file under `.agents/agents/`.
 
 | Role | Agent | Source |
 |------|-------|--------|
@@ -200,7 +200,7 @@ ______________________________________________________________________
 
 ```python
 # 1. Spawn the review pool (review pools are `mahavishnu` pools).
-spawn = mcp__mahavishnu__mahavishnu_pool_spawn(
+spawn = mahavishnu_mahavishnu_pool_spawn(
     name="security-review",
     pool_type="mahavishnu",
     min_workers=2,
@@ -210,7 +210,7 @@ pool_id = spawn["pool_id"]  # the id, not the name — the monitor takes ids
 
 # 2. Send the security review to the pool. `pool_affinity` accepts the
 #    pool name or its id.
-mcp__mahavishnu__mahavishnu_pool_route_execute(
+mahavishnu_mahavishnu_pool_route_execute(
     pool_selector="affinity",
     pool_affinity="security-review",
     prompt="Review [FILE] for security vulnerabilities...",
@@ -218,7 +218,7 @@ mcp__mahavishnu__mahavishnu_pool_route_execute(
 )
 
 # 3. Send the Python quality review to the same pool.
-mcp__mahavishnu__mahavishnu_pool_route_execute(
+mahavishnu_mahavishnu_pool_route_execute(
     pool_selector="affinity",
     pool_affinity="security-review",
     prompt="Review [FILE] for Python code quality...",
@@ -226,12 +226,12 @@ mcp__mahavishnu__mahavishnu_pool_route_execute(
 )
 
 # 4. Collect the results: monitor the pool, then search its memory.
-mcp__mahavishnu__mahavishnu_pool_monitor(pool_ids=[pool_id])
-mcp__mahavishnu__mahavishnu_pool_search_memory(query="security review findings")
+mahavishnu_mahavishnu_pool_monitor(pool_ids=[pool_id])
+mahavishnu_mahavishnu_pool_search_memory(query="security review findings")
 
 # 5. After execution, the orchestrator agent collects the results and
 #    writes a synthesis report. Close the pool when the review is done:
-mcp__mahavishnu__mahavishnu_pool_close(pool_id=pool_id)
+mahavishnu_mahavishnu_pool_close(pool_id=pool_id)
 ```
 
 The `timeout=1800` above is the dispatch budget for one review (30 minutes),

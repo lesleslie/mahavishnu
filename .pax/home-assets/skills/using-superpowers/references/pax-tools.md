@@ -12,4 +12,4 @@ On Pax (pydantic-ai-pax):
 - **Tools:** `shell` runs commands, `read_file` / `write_file` / `edit_file` handle files,
   `grep` / `list_files` / `smart_search` find code, and `load_capability` loads deferred tools.
 - **Instructions:** user and project instructions live in `~/.agents/AGENTS.md` and the
-  project's `AGENTS.md` (plus repo `CLAUDE.md` if present). They take precedence over skills.
+  project's `AGENTS.md` . They take precedence over skills.

@@ -277,7 +277,7 @@ ______________________________________________________________________
 
 - `templates/audit-report-template.md` — Full audit report with executive summary, findings, and prioritized recommendations
 - `templates/quick-checklist-template.md` — Single-page checklist for sprint reviews or PR reviews
-- `templates/accessibility-rules-file.md` — Drop-in constraints block for AI coding agents (CLAUDE.md, .cursorrules, copilot-instructions.md) to generate accessible UI by default
+- `templates/accessibility-rules-file.md` — Drop-in constraints block for AI coding agents (AGENTS.md, .cursorrules, copilot-instructions.md) to generate accessible UI by default
 
 ## Examples
 

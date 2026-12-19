@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 
@@ -12,6 +13,18 @@ from mahavishnu.tui import FallbackRichFormatter, get_console
 
 logger = get_logger(__name__)
 quality_app = typer.Typer(help="Quality management commands")
+
+
+def _find_betterleaks_config(start: Path) -> Path | None:
+    """Return the nearest ``.betterleaks.toml`` at or above ``start``."""
+    current = start.resolve()
+    if current.is_file():
+        current = current.parent
+    for directory in (current, *current.parents):
+        candidate = directory / ".betterleaks.toml"
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def add_quality_commands(parent_app: typer.Typer) -> None:
@@ -34,6 +47,15 @@ def quality_check(
 
     if verbose:
         console.print("[dim]Verbose output enabled[/dim]")
+
+    # Crackerjack deliberately does not auto-load a target repo's betterleaks
+    # config; point its secrets hook at this repo's allowlist unless the
+    # operator already supplied an explicit override. This keeps
+    # `mahavishnu quality check` clean even when direnv did not reload .envrc
+    # (for example inside a long-lived agent session).
+    betterleaks_config = _find_betterleaks_config(path)
+    if betterleaks_config is not None:
+        os.environ.setdefault("BETTERLEAKS_CONFIG", str(betterleaks_config))
 
     try:
         import crackerjack

@@ -79,9 +79,10 @@ REQUIRED_SHAPES = (
     "value_with_colon",
 )
 
-#: The number of agent definitions in the estate: 58 in
-#: ``.claude/agents/`` and 3 in ``mahavishnu/mcp/agents/``.
-AGENT_COUNT = 61
+#: The number of agent definitions in the estate: 58 in ``.agents/agents/``,
+#: 70 in ``.pax/home-assets/agents/``, 58 in ``.claude/agents/`` and 3 in
+#: ``mahavishnu/mcp/agents/``.
+AGENT_COUNT = 189
 
 pytestmark = pytest.mark.unit
 
@@ -129,7 +130,8 @@ def test_the_agent_estate_is_readable_without_a_yaml_library() -> None:
     )
     assert len(results) == AGENT_COUNT, (
         f"the estate holds {AGENT_COUNT} agent definitions "
-        "(58 in .claude/agents, 3 in mahavishnu/mcp/agents); "
+        "(58 in .agents/agents, 70 in .pax/home-assets/agents, "
+        "58 in .claude/agents, 3 in mahavishnu/mcp/agents); "
         f"found {len(results)}. Update AGENT_COUNT when the estate changes."
     )
 

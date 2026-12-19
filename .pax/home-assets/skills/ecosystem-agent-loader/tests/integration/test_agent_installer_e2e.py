@@ -57,7 +57,7 @@ from pathlib import Path
 import pytest
 
 # Make the scripts/ dir importable.
-AGENT_ROOT = Path("/Users/les/.agents/skills/ecosystem-agent-loader")
+AGENT_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = AGENT_ROOT / "scripts"
 SKILL_MD = AGENT_ROOT / "SKILL.md"
 
@@ -88,7 +88,7 @@ from installer import (  # noqa: E402
 
 # Mirror the Phase 2 constants so cross-loader grep guards can compare
 # both surfaces.
-SKILL_LOADER_ROOT = Path("/Users/les/.agents/skills/ecosystem-skill-loader")
+SKILL_LOADER_ROOT = Path(__file__).resolve().parents[2].parent / "ecosystem-skill-loader"
 SKILL_AUDIT_LOG_NAME = "skill_installs.jsonl"
 
 
@@ -124,9 +124,9 @@ def sample_system_prompt() -> str:
         "to oneiric-specialist; this agent adds storage-specific "
         "operations.\n\n"
         "## Tools\n\n"
-        "- mcp__session_buddy__store_reflection\n"
-        "- mcp__session_buddy__quick_search\n"
-        "- mcp__oneiric__oneiric_list_adapters\n"
+        "- session_buddy_store_reflection\n"
+        "- session_buddy_quick_search\n"
+        "- oneiric_oneiric_list_adapters\n"
     )
 
 
@@ -148,9 +148,9 @@ def sample_metadata(sample_system_prompt: str) -> AgentMetadataView:
         model="opus",
         system_prompt=sample_system_prompt,
         content_hash="placeholder",
-        tools=["mcp__session_buddy__store_reflection", "mcp__session_buddy__quick_search", "mcp__session_buddy__get_reflection_health"],
+        tools=["session_buddy_store_reflection", "session_buddy_quick_search", "session_buddy_get_reflection_health"],
         dependencies=[],
-        tool_refs=["mcp__session_buddy__store_reflection"],
+        tool_refs=["session_buddy_store_reflection"],
         category="storage",
         status="active",
         scope="user-global",
@@ -859,7 +859,7 @@ def test_agent_file_path_is_flat(tmp_root: Path) -> None:
 def test_render_agent_file_emits_tools_as_yaml_list(sample_metadata: AgentMetadataView) -> None:
     """``tools`` is rendered as a YAML list when non-empty."""
     rendered = render_agent_file(sample_metadata)
-    assert "\ntools:\n  - mcp__session_buddy__store_reflection\n" in rendered
+    assert "\ntools:\n  - session_buddy_store_reflection\n" in rendered
 
 
 def test_validate_frontmatter_rejects_unknown_keys() -> None:

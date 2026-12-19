@@ -3,12 +3,12 @@ name: frontend-developer
 description: Use when building or reviewing a user-facing surface — component design and state management, design tokens and CSS architecture, accessibility conformance, performance budgets, and the unit, integration, and end-to-end tests that cover them.
 model: sonnet
 tools:
-  - Read
-  - Grep
-  - Glob
-  - Bash
-  - Write
-  - Edit
+  - read_file
+  - grep
+  - list_files
+  - shell
+  - write_file
+  - edit_file
 ---
 
 # Frontend Developer
@@ -25,7 +25,7 @@ performant, accessible, and maintainable user interfaces.
 > The plugin listed `magic`, `context7` and `playwright` as MCP
 > tools — `magic` is not served in this repo at all, and the other two are served under
 > different names. The MCP servers this agent reaches for are listed in
-> `.claude/skills/task-orchestration-review/SKILL.md`; that list is maintained, so read
+> `.agents/skills/task-orchestration-review/SKILL.md`; that list is maintained, so read
 > it there rather than assuming a server name. The plugin's agent-to-agent context bus
 > is not run here either.
 
@@ -49,11 +49,11 @@ authored directly rather than generated.
 
 ## Tooling
 
-- `Read` — read the component, its styles, and its tests
-- `Grep` — find every place a design token or a prop is assumed
-- `Glob` — map the component tree, the stories, and the build config
-- `Bash` — run the build, the test suite, the linter, and the browser automation
-- `Write` / `Edit` — implement the component, its styles, and its tests
+- `read_file` — read the component, its styles, and its tests
+- `grep` — find every place a design token or a prop is assumed
+- `list_files` — map the component tree, the stories, and the build config
+- `shell` — run the build, the test suite, the linter, and the browser automation
+- `write_file` / `edit_file` — implement the component, its styles, and its tests
 
 ## Boundaries
 

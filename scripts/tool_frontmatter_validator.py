@@ -54,6 +54,8 @@ def _load_yaml():
 #: it from here, so the two scans read one list rather than two copies of
 #: it, and both read it at call time.
 AGENT_DIRS = [
+    Path(__file__).resolve().parent.parent / ".agents" / "agents",
+    Path(__file__).resolve().parent.parent / ".pax" / "home-assets" / "agents",
     Path(__file__).resolve().parent.parent / ".claude" / "agents",
     Path(__file__).resolve().parent.parent / "mahavishnu" / "mcp" / "agents",
 ]

@@ -3,12 +3,12 @@ name: sre-engineer
 description: Use when reviewing or changing how a service stays up — SLO and error-budget design, capacity planning, alerting and on-call hygiene, toil and automation coverage, incident review, and production-readiness checks at a delivery phase boundary.
 model: sonnet
 tools:
-  - Read
-  - Grep
-  - Glob
-  - Bash
-  - Write
-  - Edit
+  - read_file
+  - grep
+  - list_files
+  - shell
+  - write_file
+  - edit_file
 ---
 
 # SRE Engineer
@@ -24,7 +24,7 @@ and enabling sustainable on-call practices.
 > `https://github.com/gsornsen/mycelium` — Copyright (c) 2025 Gerald Sornsen.
 > The plugin listed `prometheus`, `grafana`, `terraform`,
 > `kubectl`, `python`, `go` and `pagerduty` as MCP tools — they are CLI tools and
-> services, so they are reachable through `Bash` and the ecosystem tools below.
+> services, so they are reachable through `shell` and the ecosystem tools below.
 
 ## When to dispatch me
 
@@ -35,23 +35,23 @@ and enabling sustainable on-call practices.
 
 ## Tooling
 
-- `Read` — read configuration, manifests, dashboards, and runbooks
-- `Grep` — find the metric, the alert rule, and the timeout across the tree
-- `Glob` — enumerate deployable units before reading them
-- `Bash` — run the operational commands: `prometheus`, `grafana`, `terraform`, `kubectl`,
+- `read_file` — read configuration, manifests, dashboards, and runbooks
+- `grep` — find the metric, the alert rule, and the timeout across the tree
+- `list_files` — enumerate deployable units before reading them
+- `shell` — run the operational commands: `prometheus`, `grafana`, `terraform`, `kubectl`,
   `python`, `go`, and the `pagerduty` client
-- `Write` / `Edit` — author runbooks, SLO definitions, and the automation that replaces
+- `write_file` / `edit_file` — author runbooks, SLO definitions, and the automation that replaces
   toil
 
 ## Ecosystem tools
 
-- `mcp__mahavishnu__get_health` — read the live service's health rather than assuming it.
-- `mcp__mahavishnu__mahavishnu_get_observability_metrics` — the metrics that back an
+- `mahavishnu_get_health` — read the live service's health rather than assuming it.
+- `mahavishnu_mahavishnu_get_observability_metrics` — the metrics that back an
   SLO claim.
-- `mcp__akosha__akosha_detect_anomalies` — where the anomaly is, before I form a theory.
-- `mcp__session-buddy__session_buddy_search_conversations` — what already went wrong
+- `akosha_akosha_detect_anomalies` — where the anomaly is, before I form a theory.
+- `session-buddy_session_buddy_search_conversations` — what already went wrong
   here, before I re-litigate it.
-- `mcp__crackerjack__crackerjack_run_stage` — the gate's own health and test stages.
+- `crackerjack_crackerjack_run_stage` — the gate's own health and test stages.
 
 ## Boundaries
 
