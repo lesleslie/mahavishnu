@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Publish this repository's Claude Code agents to a user-scope agents directory.
+"""Publish this repository's agents to a user-scope agents directory.
 
-The repository copy of ``.claude/agents/*.md`` is the source of truth. The
-user scope (``~/.claude/agents/``) is *derived* from it, never edited by hand.
+The repository copy of ``.agents/agents/*.md`` is the source of truth. The
+user scope (``~/.agents/agents/``) is *derived* from it, never edited by hand.
 
 Inside this repository the project scope already wins over the user scope
 (``docs/decisions/agent-curation-strategy.md``: plugin 5 < project 3 < user 4),
@@ -15,16 +15,16 @@ Safety rules baked into this script:
   the same way when a file is published to a user scope:
 
   * a parent-directory link (``../../AGENTS.md#anchor``) resolves only from
-    inside ``<repo>/.claude/agents/``; published to ``~/.claude/agents/`` the
+    inside ``<repo>/.agents/agents/``; published to ``~/.agents/agents/`` the
     same link points at ``~/.AGENTS.md``;
   * a repository-root-relative path (``docs/decisions/x.md``) resolves only
-    from the repository root; published to ``~/.claude/agents/`` the same
-    link points at ``~/.claude/agents/docs/decisions/x.md``.
+    from the repository root; published to ``~/.agents/agents/`` the same
+    link points at ``~/.agents/agents/docs/decisions/x.md``.
 
   A path is repository-root-relative when it is not absolute (it does not
   start with ``/`` or ``~``) and its first segment names a directory that
-  exists at the repository root (``.claude``, ``docs``, ``scripts``,
-  ``tests``, ``mahavishnu``). Home-relative and absolute paths resolve the
+  exists at the repository root (``.agents``, ``.claude``, ``docs``,
+  ``scripts``, ``tests``, ``mahavishnu``). Home-relative and absolute paths resolve the
   same way in every scope and are never refused. Pass
   ``--allow-repo-paths`` to override the refusal.
 * **Nothing is ever deleted.** A target file the repository does not own is
@@ -77,7 +77,7 @@ MODE_DRY_RUN = "dry-run"
 MODE_PUBLISH = "publish"
 
 # A repository-relative reference: a parent-directory segment that only
-# resolves from inside ``<repo>/.claude/agents/``. The lookbehind keeps
+# resolves from inside ``<repo>/.agents/agents/``. The lookbehind keeps
 # ``foo../bar`` and the ellipsis in ``/Users/.../.github`` from matching, and
 # the lookahead insists on a ``../`` separator so a bare ellipsis (``...``)
 # is never mistaken for a path. The trailing class stops at whitespace and
@@ -161,18 +161,18 @@ class Partition:
 
 def default_source_dir() -> Path:
     """Return the repository's agents directory, derived from this file."""
-    return Path(__file__).resolve().parent.parent / ".claude" / "agents"
+    return Path(__file__).resolve().parent.parent / ".agents" / "agents"
 
 
 def default_target_dir() -> Path:
     """Return the user-scope agents directory."""
-    return Path.home() / ".claude" / "agents"
+    return Path.home() / ".agents" / "agents"
 
 
 def repository_root_for(source_dir: Path) -> Path:
     """Return the repository root that owns *source_dir*.
 
-    The agents live in ``<repo>/.claude/agents/``; a path reference inside
+    The agents live in ``<repo>/.agents/agents/``; a path reference inside
     one of them is relative to ``<repo>``.
     """
     return source_dir.parent.parent
@@ -203,7 +203,7 @@ def is_repo_scoped(token: str, root_dirs: frozenset[str]) -> bool:
 
     A repository-scoped path is relative, carries a directory component, and
     its first segment names a directory that exists at the repository root.
-    A home-relative path (``~/.claude/agents/x.md``) and an absolute path
+    A home-relative path (``~/.agents/agents/x.md``) and an absolute path
     (``/Users/someone/x.md``) resolve the same way in every scope, so the token
     pattern never produces them and they are never refused.
     """
@@ -575,7 +575,7 @@ def render_report(
             for ref in agent.relative_refs:
                 lines.append(f"      {ref}")
         lines.append(
-            "  These links only resolve from inside this repository's .claude/agents/."
+            "  These links only resolve from inside this repository's .agents/agents/."
         )
         lines.append(
             "  Published to the user scope they point at the wrong file."
@@ -660,9 +660,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="publish_agents.py",
         description=(
-            "Publish the repository's Claude Code agents to a user-scope agents "
-            "directory. The repository copy is the source of truth; the user "
-            "scope is derived from it."
+            "Publish the repository's agents to a user-scope agents directory. "
+            "The repository copy is the source of truth; the user scope is "
+            "derived from it."
         ),
         epilog=(
             "Inside this repository the project scope already wins over the "
@@ -689,13 +689,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--target-dir",
         type=Path,
         default=None,
-        help="Target agents directory (default: ~/.claude/agents).",
+        help="Target agents directory (default: ~/.agents/agents).",
     )
     parser.add_argument(
         "--source-dir",
         type=Path,
         default=None,
-        help="Source agents directory (default: <repo>/.claude/agents).",
+        help="Source agents directory (default: <repo>/.agents/agents).",
     )
     parser.add_argument(
         "--allow-repo-paths",

@@ -1,0 +1,13 @@
+# Pre-commit hook for skill tooling
+# See https://pre-commit.com for more information
+
+repos:
+  - repo: local
+    hooks:
+      - id: update-skill-index
+        name: Update skill search index
+        entry: python -c "from skill_finder import build_index, save_index; from pathlib import Path; import json; index = build_index(Path('.')); save_index(index, Path('data/skill_index.json'))"
+        language: system
+        pass_filenames: false
+        files: '(SKILL\.md|skills/.*\.md)$'
+        description: "Auto-update skill search index when skill files change"

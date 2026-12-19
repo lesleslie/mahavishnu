@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "description": "Home-scoped operator assets owned by the Mahavishnu fleet configuration. Copy-published to the user's home; never symlinked, never pruned.",
+  "assets": [
+    {
+      "name": "global-instructions",
+      "kind": "file",
+      "source": "AGENTS.md",
+      "target": "~/.agents/AGENTS.md"
+    },
+    {
+      "name": "global-agents",
+      "kind": "tree",
+      "source": "agents",
+      "target": "~/.agents/agents",
+      "exclude": [".DS_Store", "*.bak*", "__pycache__/**"]
+    },
+    {
+      "name": "global-skills",
+      "kind": "tree",
+      "source": "skills",
+      "target": "~/.agents/skills",
+      "exclude": [".DS_Store", "*.bak*", "__pycache__/**", ".archive/**"]
+    },
+    {
+      "name": "pax-hooks",
+      "kind": "tree",
+      "source": "pax/hooks",
+      "target": "~/.config/pydantic-ai-pax/hooks",
+      "exclude": ["state/**", ".DS_Store", "*.bak*", "__pycache__/**"]
+    },
+    {
+      "name": "pax-plugins",
+      "kind": "tree",
+      "source": "pax/plugins",
+      "target": "~/.config/pydantic-ai-pax/plugins",
+      "exclude": [".DS_Store", "*.bak*", "__pycache__/**"]
+    }
+  ]
+}

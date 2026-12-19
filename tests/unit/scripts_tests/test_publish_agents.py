@@ -1,13 +1,13 @@
 """Tests for scripts/publish_agents.py — the repo-to-user-scope agent publisher.
 
-The repository's ``.claude/agents/*.md`` is the source of truth; the user
-scope (``~/.claude/agents/``) is derived from it. The publisher's job is to
+The repository's ``.agents/agents/*.md`` is the source of truth; the user
+scope (``~/.agents/agents/``) is derived from it. The publisher's job is to
 make that derivation explicit and safe: it reports drift, refuses agents
 whose bodies carry repository-relative links (those only resolve inside this
 repository), and never deletes anything at the target.
 
 Every test runs against a scratch source and target directory, so the real
-``~/.claude/agents/`` is never written.
+``~/.agents/agents/`` is never written.
 """
 
 from __future__ import annotations
@@ -19,7 +19,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.publish_agents import is_within, main, sanitize_remote
+from scripts.publish_agents import (
+    default_source_dir,
+    default_target_dir,
+    is_within,
+    main,
+    sanitize_remote,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,8 +48,8 @@ def _write_agent(directory: Path, name: str, body: str = "Body text.\n") -> Path
 @pytest.fixture
 def scratch(tmp_path: Path) -> tuple[Path, Path]:
     """Return a scratch (source, target) pair of agents directories."""
-    source = tmp_path / "repo" / ".claude" / "agents"
-    target = tmp_path / "user" / ".claude" / "agents"
+    source = tmp_path / "repo" / ".agents" / "agents"
+    target = tmp_path / "user" / ".agents" / "agents"
     source.mkdir(parents=True)
     target.mkdir(parents=True)
     return source, target
@@ -73,6 +79,16 @@ def _section(report: str, header: str, stop: str) -> str:
     """Return the block of *report* between *header* and *stop*."""
     assert header in report, f"no {header!r} in:\n{report}"
     return report.split(header, 1)[1].split(stop, 1)[0]
+
+
+def test_default_directories_use_the_agents_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The publisher defaults to .agents/agents and ~/.agents/agents."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert default_source_dir().parts[-2:] == (".agents", "agents")
+    assert default_target_dir() == tmp_path / ".agents" / "agents"
 
 
 def test_repo_agent_absent_at_target_is_reported_missing(
@@ -341,7 +357,7 @@ def test_home_relative_reference_is_not_refused(
     _write_agent(
         source,
         "linked",
-        body="Promoted from `~/.claude/agents/linked.md`; this copy wins.\n",
+        body="Promoted from `~/.agents/agents/linked.md`; this copy wins.\n",
     )
 
     exit_code, out = _run(
@@ -362,7 +378,7 @@ def test_absolute_path_is_not_refused(
     _write_agent(
         source,
         "linked",
-        body="The operator's copy lives at `/Users/someone/.claude/agents/linked.md`.\n",
+        body="The operator's copy lives at `/Users/someone/.agents/agents/linked.md`.\n",
     )
 
     exit_code, out = _run(
@@ -678,11 +694,11 @@ def _git_repo_with_remote(root: Path, remote: str) -> Path:
 
 def _source_and_git_target(tmp_path: Path, remote: str) -> tuple[Path, Path]:
     """Return a scratch source and a target that lives inside a git repository."""
-    source = tmp_path / "src" / ".claude" / "agents"
+    source = tmp_path / "src" / ".agents" / "agents"
     source.mkdir(parents=True)
     _write_agent(source, "alpha")
     repo = _git_repo_with_remote(tmp_path / "repo", remote)
-    target = repo / ".claude" / "agents"
+    target = repo / ".agents" / "agents"
     target.mkdir(parents=True)
     _write_agent(target, "alpha")
     return source, target
