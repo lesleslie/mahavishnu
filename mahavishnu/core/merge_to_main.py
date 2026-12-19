@@ -1698,6 +1698,60 @@ def run_crackerjack_gate(worktree_root: Path) -> tuple[int, str]:
     return (result.returncode, f"{result.stdout}{result.stderr}")
 
 
+def _compare_generator_file(
+    trusted_root: Path,
+    candidate_root: Path,
+    relative: Path,
+) -> str | None:
+    """Compare one generator input file between the two trees.
+
+    Returns the divergence description, or ``None`` when both trees hold
+    the same bytes.
+    """
+    trusted_file = trusted_root / relative
+    candidate_file = candidate_root / relative
+    if not candidate_file.is_file():
+        return f"{relative.as_posix()} (removed)"
+    if not trusted_file.is_file():
+        return f"{relative.as_posix()} (added)"
+    if trusted_file.read_bytes() != candidate_file.read_bytes():
+        return relative.as_posix()
+    return None
+
+
+def _generator_input_python_files(root: Path, relative_dir: Path) -> dict[str, Path]:
+    """Map repository-relative paths to the ``*.py`` files under ``relative_dir``."""
+    directory = root / relative_dir
+    if not directory.is_dir():
+        return {}
+    return {
+        path.relative_to(root).as_posix(): path
+        for path in sorted(directory.rglob("*.py"))
+        if "__pycache__" not in path.parts
+    }
+
+
+def _compare_generator_dir(
+    trusted_root: Path,
+    candidate_root: Path,
+    relative_dir: Path,
+) -> list[str]:
+    """Compare one generator input directory between the two trees."""
+    divergent: list[str] = []
+    trusted_files = _generator_input_python_files(trusted_root, relative_dir)
+    candidate_files = _generator_input_python_files(candidate_root, relative_dir)
+    for name in sorted(set(trusted_files) | set(candidate_files)):
+        trusted_file = trusted_files.get(name)
+        candidate_file = candidate_files.get(name)
+        if trusted_file is None:
+            divergent.append(f"{name} (added)")
+        elif candidate_file is None:
+            divergent.append(f"{name} (removed)")
+        elif trusted_file.read_bytes() != candidate_file.read_bytes():
+            divergent.append(name)
+    return divergent
+
+
 def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]:
     """The generator inputs the candidate changed, relative to the trusted tree.
 
@@ -1715,41 +1769,13 @@ def _generator_divergence(trusted_root: Path, candidate_root: Path) -> list[str]
 
     try:
         for relative in GENERATOR_INPUT_FILES:
-            trusted_file = trusted_root / relative
-            candidate_file = candidate_root / relative
-            if not candidate_file.is_file():
-                divergent.append(f"{relative.as_posix()} (removed)")
-            elif not trusted_file.is_file():
-                divergent.append(f"{relative.as_posix()} (added)")
-            elif trusted_file.read_bytes() != candidate_file.read_bytes():
-                divergent.append(relative.as_posix())
-
+            changed = _compare_generator_file(trusted_root, candidate_root, relative)
+            if changed is not None:
+                divergent.append(changed)
         for relative_dir in GENERATOR_INPUT_DIRS:
-            trusted_dir = trusted_root / relative_dir
-            candidate_dir = candidate_root / relative_dir
-            trusted_files = {
-                path.relative_to(trusted_root).as_posix(): path
-                for path in sorted(trusted_dir.rglob("*.py"))
-                if "__pycache__" not in path.parts
-            }
-            candidate_files = (
-                {
-                    path.relative_to(candidate_root).as_posix(): path
-                    for path in sorted(candidate_dir.rglob("*.py"))
-                    if "__pycache__" not in path.parts
-                }
-                if candidate_dir.is_dir()
-                else {}
+            divergent.extend(
+                _compare_generator_dir(trusted_root, candidate_root, relative_dir)
             )
-            for name in sorted(set(trusted_files) | set(candidate_files)):
-                trusted_file = trusted_files.get(name)
-                candidate_file = candidate_files.get(name)
-                if trusted_file is None:
-                    divergent.append(f"{name} (added)")
-                elif candidate_file is None:
-                    divergent.append(f"{name} (removed)")
-                elif trusted_file.read_bytes() != candidate_file.read_bytes():
-                    divergent.append(name)
     except OSError as error:
         # The comparison itself could not be completed, so the check
         # cannot know whether the two generators agree. That is a
@@ -1937,6 +1963,151 @@ def _candidate_tracks_execution_index(worktree_root: Path) -> bool | None:
     return _tracks_execution_index(worktree_root, "HEAD")
 
 
+def _execution_index_tracking_outcome(
+    worktree_root: Path,
+    base: str,
+    target_ref: str | None,
+) -> tuple[bool, str | None]:
+    """Decide whether the tracking probe settles the execution-index check.
+
+    Returns ``(settled, reason)``. When ``settled`` is true, ``reason`` is
+    the value :func:`check_execution_index_current` returns: a failure
+    message, or ``None`` after announcing that neither side tracks the
+    index. When false, the merge target tracks the index and the trusted
+    generator still has to run.
+    """
+    tracked = _repository_tracks_execution_index(worktree_root, base)
+    if tracked is None:
+        # Could not tell, which is a failure and not a skip. The usual
+        # causes are a root that is not a git repository, a wedged or
+        # absent git, and a repository with no such ref -- a different
+        # default branch, or the target carried only as origin/<name>.
+        # None of those is "known to track nothing", and answering
+        # "nothing to judge" there would let an unreadable or misnamed
+        # merge target pass silently.
+        if target_ref is None:
+            return True, (
+                f"execution index: the merge base {base!r} does not name a "
+                "branch the merge can land on -- a tag, or a remote-tracking "
+                "ref of a remote other than origin -- so the check cannot "
+                "run"
+            )
+        return True, (
+            "execution index: whether "
+            f"{worktree_root} tracks {EXECUTION_INDEX_DOCUMENT.as_posix()} "
+            f"on {target_ref} could not be established -- the ref may be "
+            "missing (a different default branch, or the target carried "
+            "only as origin/<name>), or the repository could not be read. "
+            "Either way the merge target is unknown, so the check cannot run"
+        )
+    if tracked:
+        return False, None
+    candidate_tracked = _candidate_tracks_execution_index(worktree_root)
+    if candidate_tracked is None:
+        return True, (
+            f"execution index: {target_ref} in "
+            f"{worktree_root} does not track "
+            f"{EXECUTION_INDEX_DOCUMENT.as_posix()}, and whether the "
+            "candidate tracks it could not be established either, so "
+            "the check cannot run"
+        )
+    if candidate_tracked:
+        return False, None
+    # Nothing to judge: neither the merge target nor the candidate
+    # tracks an execution index, so there is no document whose
+    # drift this check could detect. This is the same "nothing to
+    # judge" answer the not-a-checkout case gives, not a "could
+    # not tell".
+    #
+    # The anti-skip property comes from the **ref**, not from the
+    # trusted root: applicability is asked of the merge target's
+    # ref in the candidate's own repository, and an ephemeral
+    # branch cannot move that ref, so a branch cannot make this
+    # check skip by deleting its own tracked index. Keying on the
+    # trusted root instead would be the original cross-repo bug --
+    # mahavishnu's main tracks the index, so no repository that
+    # tracks nothing would ever skip.
+    #
+    # The skip says so on stderr. Returning ``None`` for both
+    # "equal" and "not applicable" would otherwise leave an
+    # operator debugging a stale index unable to tell whether the
+    # gate ran at all.
+    print(
+        f"[merge_to_main] execution index: neither {target_ref} "
+        f"nor the candidate in {worktree_root} tracks "
+        f"{EXECUTION_INDEX_DOCUMENT.as_posix()} -- nothing to "
+        "judge, skipping",
+        file=sys.stderr,
+    )
+    return True, None
+
+
+def _run_execution_index_check(
+    worktree_root: Path,
+    trusted_root: Path,
+    trusted_script: Path,
+) -> str | None:
+    """Run the trusted generator's read-only check and translate its result."""
+    # The trusted generator, the trusted working directory, and the
+    # candidate tree as data. ``-I`` drops the script's directory and
+    # PYTHONPATH from ``sys.path``; the generator puts its own trusted
+    # root back at the front, so the trusted ``mahavishnu`` package is
+    # what gets imported.
+    cmd = [
+        sys.executable,
+        "-I",
+        str(trusted_script),
+        "--check",
+        "--repo-root",
+        str(worktree_root),
+        "--out",
+        str(worktree_root / EXECUTION_INDEX_DOCUMENT),
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            cwd=trusted_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=EXECUTION_INDEX_CHECK_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return (
+            "execution index: the check timed out after "
+            f"{EXECUTION_INDEX_CHECK_TIMEOUT}s -- the check cannot run"
+        )
+    except OSError as error:
+        return (
+            "execution index: the check could not be started "
+            f"({error!r}) -- the check cannot run"
+        )
+
+    if result.returncode == 0:
+        return None
+
+    detail = (result.stderr or result.stdout).strip()
+    if result.returncode == EXECUTION_INDEX_CHECK_UNJUDGEABLE:
+        # The generator refused to judge: the corpus is incomplete or
+        # unreadable (a tracked plan deleted without staging the
+        # deletion, an unreadable candidate, git failing). Regenerating
+        # would abort for the same reason, so "stale, regenerate it" is
+        # the wrong remediation; the generator's message names the path.
+        reason = (
+            f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} cannot "
+            "be judged -- the corpus is incomplete or unreadable, so the "
+            "merge is stopped rather than compared against a smaller corpus"
+        )
+        return f"{reason}\n{detail}" if detail else reason
+    reason = (
+        f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} is stale. "
+        "Regenerate it with: python scripts/regenerate_execution_index.py"
+    )
+    if detail:
+        reason = f"{reason}\n{detail}"
+    return reason
+
+
 def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
     """Check that the tracked execution index matches the corpus.
 
@@ -2043,68 +2214,9 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
 
     target_ref = _target_ref(base)
 
-    tracked = _repository_tracks_execution_index(worktree_root, base)
-    if tracked is None:
-        # Could not tell, which is a failure and not a skip. The usual
-        # causes are a root that is not a git repository, a wedged or
-        # absent git, and a repository with no such ref -- a different
-        # default branch, or the target carried only as origin/<name>.
-        # None of those is "known to track nothing", and answering
-        # "nothing to judge" there would let an unreadable or misnamed
-        # merge target pass silently.
-        if target_ref is None:
-            return (
-                f"execution index: the merge base {base!r} does not name a "
-                "branch the merge can land on -- a tag, or a remote-tracking "
-                "ref of a remote other than origin -- so the check cannot "
-                "run"
-            )
-        return (
-            "execution index: whether "
-            f"{worktree_root} tracks {EXECUTION_INDEX_DOCUMENT.as_posix()} "
-            f"on {target_ref} could not be established -- the ref may be "
-            "missing (a different default branch, or the target carried "
-            "only as origin/<name>), or the repository could not be read. "
-            "Either way the merge target is unknown, so the check cannot run"
-        )
-    if not tracked:
-        candidate_tracked = _candidate_tracks_execution_index(worktree_root)
-        if candidate_tracked is None:
-            return (
-                f"execution index: {target_ref} in "
-                f"{worktree_root} does not track "
-                f"{EXECUTION_INDEX_DOCUMENT.as_posix()}, and whether the "
-                "candidate tracks it could not be established either, so "
-                "the check cannot run"
-            )
-        if not candidate_tracked:
-            # Nothing to judge: neither the merge target nor the candidate
-            # tracks an execution index, so there is no document whose
-            # drift this check could detect. This is the same "nothing to
-            # judge" answer the not-a-checkout case gives, not a "could
-            # not tell".
-            #
-            # The anti-skip property comes from the **ref**, not from the
-            # trusted root: applicability is asked of the merge target's
-            # ref in the candidate's own repository, and an ephemeral
-            # branch cannot move that ref, so a branch cannot make this
-            # check skip by deleting its own tracked index. Keying on the
-            # trusted root instead would be the original cross-repo bug --
-            # mahavishnu's main tracks the index, so no repository that
-            # tracks nothing would ever skip.
-            #
-            # The skip says so on stderr. Returning ``None`` for both
-            # "equal" and "not applicable" would otherwise leave an
-            # operator debugging a stale index unable to tell whether the
-            # gate ran at all.
-            print(
-                f"[merge_to_main] execution index: neither {target_ref} "
-                f"nor the candidate in {worktree_root} tracks "
-                f"{EXECUTION_INDEX_DOCUMENT.as_posix()} -- nothing to "
-                "judge, skipping",
-                file=sys.stderr,
-            )
-            return None
+    settled, reason = _execution_index_tracking_outcome(worktree_root, base, target_ref)
+    if settled:
+        return reason
 
     # A trusted generator is needed only now. A repository that tracks
     # no index has nothing to judge, so the question of who may judge
@@ -2143,64 +2255,7 @@ def check_execution_index_current(worktree_root: Path, base: str) -> str | None:
             "judges the index under the new rules."
         )
 
-    # The trusted generator, the trusted working directory, and the
-    # candidate tree as data. ``-I`` drops the script's directory and
-    # PYTHONPATH from ``sys.path``; the generator puts its own trusted
-    # root back at the front, so the trusted ``mahavishnu`` package is
-    # what gets imported.
-    cmd = [
-        sys.executable,
-        "-I",
-        str(trusted_script),
-        "--check",
-        "--repo-root",
-        str(worktree_root),
-        "--out",
-        str(worktree_root / EXECUTION_INDEX_DOCUMENT),
-    ]
-    try:
-        result = subprocess.run(
-            cmd,
-            cwd=trusted_root,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=EXECUTION_INDEX_CHECK_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        return (
-            "execution index: the check timed out after "
-            f"{EXECUTION_INDEX_CHECK_TIMEOUT}s -- the check cannot run"
-        )
-    except OSError as error:
-        return (
-            "execution index: the check could not be started "
-            f"({error!r}) -- the check cannot run"
-        )
-
-    if result.returncode == 0:
-        return None
-
-    detail = (result.stderr or result.stdout).strip()
-    if result.returncode == EXECUTION_INDEX_CHECK_UNJUDGEABLE:
-        # The generator refused to judge: the corpus is incomplete or
-        # unreadable (a tracked plan deleted without staging the
-        # deletion, an unreadable candidate, git failing). Regenerating
-        # would abort for the same reason, so "stale, regenerate it" is
-        # the wrong remediation; the generator's message names the path.
-        reason = (
-            f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} cannot "
-            "be judged -- the corpus is incomplete or unreadable, so the "
-            "merge is stopped rather than compared against a smaller corpus"
-        )
-        return f"{reason}\n{detail}" if detail else reason
-    reason = (
-        f"execution index: {EXECUTION_INDEX_DOCUMENT.as_posix()} is stale. "
-        "Regenerate it with: python scripts/regenerate_execution_index.py"
-    )
-    if detail:
-        reason = f"{reason}\n{detail}"
-    return reason
+    return _run_execution_index_check(worktree_root, trusted_root, trusted_script)
 
 
 def _find_main_checkout_path(worktree_root: Path) -> Path | None:
@@ -2424,6 +2479,292 @@ def _head_attachment(root: Path) -> _HeadAttachment:
     return _UNKNOWN_HEAD
 
 
+def _verify_squash_base_sha(
+    worktree_root: Path,
+    base: str,
+) -> tuple[int, str] | None:
+    """Re-verify the base SHA against the pre-rebase snapshot.
+
+    Returns ``None`` when the base had not moved (or no snapshot was
+    recorded); otherwise the failure tuple the squash step returns.
+    """
+    state = read_review_state(worktree_root) or {}
+    pre_rebase_sha = state.get("pre_rebase_base_sha")
+    if not pre_rebase_sha:
+        return None
+    sha_result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "rev-parse", base],
+        cwd=worktree_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if sha_result.returncode != 0:
+        return (EXIT_REBASE_CONFLICT, sha_result.stderr)
+    current_sha = sha_result.stdout.strip()
+    if current_sha != pre_rebase_sha:
+        return (
+            EXIT_REBASE_CONFLICT,
+            (
+                f"base SHA moved during rebase: was {pre_rebase_sha}, "
+                f"now {current_sha}; aborting squash and starting over"
+            ),
+        )
+    return None
+
+
+def _capture_main_checkout_stash(
+    main_checkout: Path,
+    branch: str,
+    base: str,
+) -> str | None:
+    """Capture the main checkout's dirty tree state.
+
+    Returns the unique stash message when an entry was created, or
+    ``None`` when the checkout was clean or the stash could not be made.
+    """
+    # Step 2.6: capture the main checkout's dirty tree state.
+    # The main_checkout is shared across sessions and accumulates
+    # staged-but-uncommitted files from prior work. Step 4's
+    # ``git merge --squash`` adds my files to that index, and Step 5's
+    # bare ``git commit`` would then sweep everything in (the
+    # ``feedback-squash-merge-pollutes-parent-index`` failure mode).
+    # Stash first, restore after the commit lands.
+    #
+    # The stash stack is shared by every worktree and every session in
+    # the repo, so the entry this pipeline creates has to be restored by
+    # identity, not by position. ``stash_ref`` holds the unique message
+    # that identifies the entry.
+    status_result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "status", "--porcelain"],
+        cwd=main_checkout,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if not status_result.stdout.strip():
+        return None
+    stash_message = (
+        f"merge-to-main auto-stash: {branch} -> {base} "
+        f"({datetime.now(UTC).isoformat()})"
+    )
+    stash_result = subprocess.run(  # nosec B603 — argv-list, no shell
+        [
+            "git",
+            "stash",
+            "push",
+            "--include-untracked",
+            "-m",
+            stash_message,
+        ],
+        cwd=main_checkout,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # ``git stash push`` exits 0 when it had nothing to save -- it
+    # prints "No local changes to save" and creates no entry. A
+    # dirty tree can still be unstaged away by the time the push
+    # runs (another session committing under us), so the exit code
+    # alone does not say an entry exists. Recording a stash that was
+    # never created is what made the restore step pop whatever
+    # happened to be on top of the shared stack.
+    stash_created = "No local changes to save" not in stash_result.stdout
+    if stash_result.returncode == 0 and stash_created:
+        print(
+            f"[merge_to_main] captured main_checkout dirty tree: {stash_message}",
+            file=sys.stderr,
+        )
+        return stash_message
+    if stash_result.returncode == 0:
+        print(
+            "[merge_to_main] main_checkout had no changes to stash "
+            "after all; nothing captured",
+            file=sys.stderr,
+        )
+        return None
+    print(
+        f"[merge_to_main] warning: git stash push failed in "
+        f"main_checkout; proceeding without stash. stderr: "
+        f"{stash_result.stderr!r}",
+        file=sys.stderr,
+    )
+    return None
+
+
+def _restore_original_head(
+    main_checkout: Path,
+    original_head: _HeadAttachment,
+    base: str,
+) -> None:
+    """Put the shared checkout back on the branch it was on before the merge."""
+    if original_head.branch is not None:
+        restore_result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "checkout", original_head.branch],
+            cwd=main_checkout,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if restore_result.returncode != 0:
+            print(
+                f"[merge_to_main] warning: the main_checkout was left on "
+                f"a detached HEAD because restoring "
+                f"{original_head.branch!r} failed: "
+                f"{restore_result.stderr.strip()!r}. Check it out by hand "
+                "before the next merge.",
+                file=sys.stderr,
+            )
+    elif original_head.detached:
+        print(
+            f"[merge_to_main] warning: the main_checkout was already on a "
+            "detached HEAD before the merge, and checking out "
+            f"{base!r} left it detached. It was left where it was.",
+            file=sys.stderr,
+        )
+    else:
+        # The checkout's state could not be established, so the
+        # branch it was on is unknown and it cannot be restored.
+        # That is worth saying: the checkout may still be detached.
+        print(
+            f"[merge_to_main] warning: the main_checkout's HEAD could not "
+            f"be established before the merge, so checking out {base!r} "
+            "could not be undone. Check that it is on a branch before the "
+            "next merge.",
+            file=sys.stderr,
+        )
+
+
+def _landed_base_failure_reason(
+    base: str,
+    landed_head: _HeadAttachment,
+) -> str:
+    """Explain why a checkout did not land on the merge base."""
+    if landed_head.branch is not None:
+        return (
+            f"the merge base {base!r} left the checkout on "
+            f"{landed_head.branch!r} instead of the base, so "
+            "the squash would have landed on the wrong branch"
+        )
+    if landed_head.detached:
+        return (
+            f"the merge base {base!r} does not leave the checkout on a "
+            "branch: checking it out detached HEAD, so the squash would "
+            "have landed on a floating ref that the branch would never "
+            "receive. Pass a branch that exists locally (for example "
+            "'main'), or create it first with `git branch <name> "
+            "<remote>/<name>` -- checking out a remote-tracking ref such "
+            "as 'origin/main' detaches HEAD too"
+        )
+    return (
+        f"the merge base {base!r} left the checkout on no branch, or "
+        "whether it did could not be established, so the squash "
+        "could not be landed safely. Pass a branch that exists "
+        "locally (for example 'main')"
+    )
+
+
+def _checkout_base_in_main_checkout(
+    main_checkout: Path,
+    base: str,
+    stash_ref: str | None,
+) -> tuple[int, str] | None:
+    """Check out ``base`` and verify HEAD landed on it.
+
+    Returns the failure tuple when the checkout failed or landed
+    somewhere else, restoring the stash and previous branch as needed;
+    ``None`` when the checkout is attached to ``base``.
+    """
+    # Step 3: switch the main checkout onto the base branch.
+    #
+    # The base is checked out **by name**, so it has to name a branch.
+    # ``git checkout`` on a full ref that is not a local branch -- a
+    # tag, or another remote's tracking ref -- leaves HEAD detached,
+    # and the squash would then land on a floating ref that ``git gc``
+    # reclaims: ``main`` would never move, stage 5 would push a
+    # ``main`` without the work, and the pipeline would report
+    # success with the work lost.
+    #
+    # So the checkout is **verified**, not trusted. The probe's
+    # refusal of such a spelling (see :func:`_target_ref`) covers the
+    # judged path, but the skip path never asks the probe anything, so
+    # the landing has to check its own result.
+    original_head = _head_attachment(main_checkout)
+    checkout_result = subprocess.run(  # nosec B603 — argv-list, no shell
+        ["git", "checkout", base],
+        cwd=main_checkout,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if checkout_result.returncode != 0:
+        if stash_ref is not None:
+            _pop_stash_safely(main_checkout, stash_ref)
+        return (EXIT_REBASE_CONFLICT, checkout_result.stderr)
+
+    landed_head = _head_attachment(main_checkout)
+    if landed_head.branch == base:
+        return None
+    # The checkout succeeded but did not leave the checkout on the
+    # base: the base named something that is not a branch, or the
+    # checkout landed on a different one. Put the shared checkout
+    # back where it was, so the next session does not find a
+    # detached HEAD in it, and refuse the merge rather than land on
+    # a floating ref.
+    _restore_original_head(main_checkout, original_head, base)
+    if stash_ref is not None:
+        _pop_stash_safely(main_checkout, stash_ref)
+    return (
+        EXIT_REBASE_CONFLICT,
+        _landed_base_failure_reason(base, landed_head),
+    )
+
+
+def _commit_squash_merge(
+    main_checkout: Path,
+    worktree_root: Path,
+    base: str,
+    branch: str,
+    stash_ref: str | None,
+) -> tuple[int, str]:
+    """Create the semantic squash commit and restore the captured stash."""
+    # Step 5: semantic commit. The subject is the machine-readable
+    # contract — the consolidation gate's eligibility check matches
+    # ``merge: <branch> -> <base>``, and nothing reads the body — so the
+    # subject stays exactly that and the branch's own messages ride along
+    # as the body.
+    subject = f"merge: {branch} -> {base}"
+    body = _squash_commit_body(worktree_root, base, branch)
+    # ``--cleanup=whitespace`` is pinned rather than inherited: an operator
+    # with ``commit.cleanup=strip`` would otherwise lose every ``#`` line
+    # from the body, which is the one thing this commit exists to preserve.
+    commit_argv = ["git", "commit", "--cleanup=whitespace", "-m", subject]
+    if body:
+        commit_argv.extend(["-m", body])
+    commit_result = subprocess.run(  # nosec B603 — argv-list, no shell
+        commit_argv,
+        cwd=main_checkout,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    # Step 6: restore the captured dirty tree (only on commit success).
+    # If the commit failed, leave the stash in place so the user can
+    # inspect it via ``git stash list`` and recover manually.
+    if commit_result.returncode == 0 and stash_ref is not None:
+        _pop_stash_safely(main_checkout, stash_ref)
+    elif commit_result.returncode != 0 and stash_ref is not None:
+        print(
+            "[merge_to_main] commit failed; auto-stash preserved in "
+            "main_checkout. Run `git stash list` to inspect, "
+            "`git stash pop` to restore.",
+            file=sys.stderr,
+        )
+
+    return (commit_result.returncode, commit_result.stderr)
+
+
 def run_squash_merge(
     worktree_root: Path,
     base: str,
@@ -2525,27 +2866,9 @@ def run_squash_merge(
         return (EXIT_REBASE_CONFLICT, index_failure)
 
     # Step 2: re-verify the base SHA against the pre-rebase snapshot.
-    state = read_review_state(worktree_root) or {}
-    pre_rebase_sha = state.get("pre_rebase_base_sha")
-    if pre_rebase_sha:
-        sha_result = subprocess.run(  # nosec B603 — argv-list, no shell
-            ["git", "rev-parse", base],
-            cwd=worktree_root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if sha_result.returncode != 0:
-            return (EXIT_REBASE_CONFLICT, sha_result.stderr)
-        current_sha = sha_result.stdout.strip()
-        if current_sha != pre_rebase_sha:
-            return (
-                EXIT_REBASE_CONFLICT,
-                (
-                    f"base SHA moved during rebase: was {pre_rebase_sha}, "
-                    f"now {current_sha}; aborting squash and starting over"
-                ),
-            )
+    sha_failure = _verify_squash_base_sha(worktree_root, base)
+    if sha_failure is not None:
+        return sha_failure
 
     # Step 2.5: locate the main checkout so the squash-merge lands
     # on the real ``main`` branch (not a detached HEAD on
@@ -2560,169 +2883,11 @@ def run_squash_merge(
             ),
         )
 
-    # Step 2.6: capture the main checkout's dirty tree state.
-    # The main_checkout is shared across sessions and accumulates
-    # staged-but-uncommitted files from prior work. Step 4's
-    # ``git merge --squash`` adds my files to that index, and Step 5's
-    # bare ``git commit`` would then sweep everything in (the
-    # ``feedback-squash-merge-pollutes-parent-index`` failure mode).
-    # Stash first, restore after the commit lands.
-    #
-    # The stash stack is shared by every worktree and every session in
-    # the repo, so the entry this pipeline creates has to be restored by
-    # identity, not by position. ``stash_ref`` holds the unique message
-    # that identifies the entry.
-    stash_ref: str | None = None
-    status_result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "status", "--porcelain"],
-        cwd=main_checkout,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if status_result.stdout.strip():
-        stash_message = f"merge-to-main auto-stash: {branch} -> {base} ({datetime.now(UTC).isoformat()})"
-        stash_result = subprocess.run(  # nosec B603 — argv-list, no shell
-            [
-                "git",
-                "stash",
-                "push",
-                "--include-untracked",
-                "-m",
-                stash_message,
-            ],
-            cwd=main_checkout,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        # ``git stash push`` exits 0 when it had nothing to save -- it
-        # prints "No local changes to save" and creates no entry. A
-        # dirty tree can still be unstaged away by the time the push
-        # runs (another session committing under us), so the exit code
-        # alone does not say an entry exists. Recording a stash that was
-        # never created is what made the restore step pop whatever
-        # happened to be on top of the shared stack.
-        stash_created = "No local changes to save" not in stash_result.stdout
-        if stash_result.returncode == 0 and stash_created:
-            stash_ref = stash_message
-            print(
-                f"[merge_to_main] captured main_checkout dirty tree: {stash_message}",
-                file=sys.stderr,
-            )
-        elif stash_result.returncode == 0:
-            print(
-                "[merge_to_main] main_checkout had no changes to stash "
-                "after all; nothing captured",
-                file=sys.stderr,
-            )
-        else:
-            print(
-                f"[merge_to_main] warning: git stash push failed in "
-                f"main_checkout; proceeding without stash. stderr: "
-                f"{stash_result.stderr!r}",
-                file=sys.stderr,
-            )
+    stash_ref = _capture_main_checkout_stash(main_checkout, branch, base)
 
-    # Step 3: switch the main checkout onto the base branch.
-    #
-    # The base is checked out **by name**, so it has to name a branch.
-    # ``git checkout`` on a full ref that is not a local branch -- a
-    # tag, or another remote's tracking ref -- leaves HEAD detached,
-    # and the squash would then land on a floating ref that ``git gc``
-    # reclaims: ``main`` would never move, stage 5 would push a
-    # ``main`` without the work, and the pipeline would report
-    # success with the work lost.
-    #
-    # So the checkout is **verified**, not trusted. The probe's
-    # refusal of such a spelling (see :func:`_target_ref`) covers the
-    # judged path, but the skip path never asks the probe anything, so
-    # the landing has to check its own result.
-    original_head = _head_attachment(main_checkout)
-    checkout_result = subprocess.run(  # nosec B603 — argv-list, no shell
-        ["git", "checkout", base],
-        cwd=main_checkout,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if checkout_result.returncode != 0:
-        if stash_ref is not None:
-            _pop_stash_safely(main_checkout, stash_ref)
-        return (EXIT_REBASE_CONFLICT, checkout_result.stderr)
-
-    landed_head = _head_attachment(main_checkout)
-    if landed_head.branch != base:
-        # The checkout succeeded but did not leave the checkout on the
-        # base: the base named something that is not a branch, or the
-        # checkout landed on a different one. Put the shared checkout
-        # back where it was, so the next session does not find a
-        # detached HEAD in it, and refuse the merge rather than land on
-        # a floating ref.
-        if original_head.branch is not None:
-            restore_result = subprocess.run(  # nosec B603 — argv-list, no shell
-                ["git", "checkout", original_head.branch],
-                cwd=main_checkout,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if restore_result.returncode != 0:
-                print(
-                    f"[merge_to_main] warning: the main_checkout was left on "
-                    f"a detached HEAD because restoring "
-                    f"{original_head.branch!r} failed: "
-                    f"{restore_result.stderr.strip()!r}. Check it out by hand "
-                    "before the next merge.",
-                    file=sys.stderr,
-                )
-        elif original_head.detached:
-            print(
-                f"[merge_to_main] warning: the main_checkout was already on a "
-                "detached HEAD before the merge, and checking out "
-                f"{base!r} left it detached. It was left where it was.",
-                file=sys.stderr,
-            )
-        else:
-            # The checkout's state could not be established, so the
-            # branch it was on is unknown and it cannot be restored.
-            # That is worth saying: the checkout may still be detached.
-            print(
-                f"[merge_to_main] warning: the main_checkout's HEAD could not "
-                f"be established before the merge, so checking out {base!r} "
-                "could not be undone. Check that it is on a branch before the "
-                "next merge.",
-                file=sys.stderr,
-            )
-        if stash_ref is not None:
-            _pop_stash_safely(main_checkout, stash_ref)
-        if landed_head.branch is not None:
-            reason = (
-                f"the merge base {base!r} left the checkout on "
-                f"{landed_head.branch!r} instead of the base, so "
-                "the squash would have landed on the wrong branch"
-            )
-        elif landed_head.detached:
-            reason = (
-                f"the merge base {base!r} does not leave the checkout on a "
-                "branch: checking it out detached HEAD, so the squash would "
-                "have landed on a floating ref that the branch would never "
-                "receive. Pass a branch that exists locally (for example "
-                "'main'), or create it first with `git branch <name> "
-                "<remote>/<name>` -- checking out a remote-tracking ref such "
-                "as 'origin/main' detaches HEAD too"
-            )
-        else:
-            reason = (
-                f"the merge base {base!r} left the checkout on no branch, or "
-                "whether it did could not be established, so the squash "
-                "could not be landed safely. Pass a branch that exists "
-                "locally (for example 'main')"
-            )
-        return (
-            EXIT_REBASE_CONFLICT,
-            reason,
-        )
+    checkout_failure = _checkout_base_in_main_checkout(main_checkout, base, stash_ref)
+    if checkout_failure is not None:
+        return checkout_failure
 
     # Step 4: stage the squash-merge (does NOT auto-commit).
     squash_result = subprocess.run(  # nosec B603 — argv-list, no shell
@@ -2737,41 +2902,7 @@ def run_squash_merge(
             _pop_stash_safely(main_checkout, stash_ref)
         return (EXIT_REBASE_CONFLICT, squash_result.stderr)
 
-    # Step 5: semantic commit. The subject is the machine-readable
-    # contract — the consolidation gate's eligibility check matches
-    # ``merge: <branch> -> <base>``, and nothing reads the body — so the
-    # subject stays exactly that and the branch's own messages ride along
-    # as the body.
-    subject = f"merge: {branch} -> {base}"
-    body = _squash_commit_body(worktree_root, base, branch)
-    # ``--cleanup=whitespace`` is pinned rather than inherited: an operator
-    # with ``commit.cleanup=strip`` would otherwise lose every ``#`` line
-    # from the body, which is the one thing this commit exists to preserve.
-    commit_argv = ["git", "commit", "--cleanup=whitespace", "-m", subject]
-    if body:
-        commit_argv.extend(["-m", body])
-    commit_result = subprocess.run(  # nosec B603 — argv-list, no shell
-        commit_argv,
-        cwd=main_checkout,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    # Step 6: restore the captured dirty tree (only on commit success).
-    # If the commit failed, leave the stash in place so the user can
-    # inspect it via ``git stash list`` and recover manually.
-    if commit_result.returncode == 0 and stash_ref is not None:
-        _pop_stash_safely(main_checkout, stash_ref)
-    elif commit_result.returncode != 0 and stash_ref is not None:
-        print(
-            "[merge_to_main] commit failed; auto-stash preserved in "
-            "main_checkout. Run `git stash list` to inspect, "
-            "`git stash pop` to restore.",
-            file=sys.stderr,
-        )
-
-    return (commit_result.returncode, commit_result.stderr)
+    return _commit_squash_merge(main_checkout, worktree_root, base, branch, stash_ref)
 
 
 def _find_stash_entry(main_checkout: Path, message: str) -> tuple[str, str] | None:
@@ -3529,6 +3660,137 @@ def _path_exists(repo_root: Path, tree: str, rel: Path) -> bool | None:
     return None
 
 
+def _surface_guard_authority_failure(
+    repo_root: Path,
+    authority: str,
+    resolved: str,
+) -> tuple[bool, str | None]:
+    """Validate the protected branch's guard and this branch's copy.
+
+    Returns ``(skip, failure)``: ``skip`` when the protected branch never
+    carried a guard (nothing to judge), otherwise ``failure`` is the
+    summary when the guard cannot be trusted, was removed, or was
+    modified by the branch.
+    """
+    guard = repo_root / MCP_SURFACE_GUARD
+    guard_exists = _path_exists(repo_root, resolved, MCP_SURFACE_GUARD)
+    if guard_exists is None:
+        return False, (
+            "MCP tool-surface: could not read the protected branch's "
+            f"guard at {authority} — the check cannot run"
+        )
+    if not guard_exists:
+        # The protected branch never carried a guard: nothing to judge by.
+        return True, None
+
+    if not _is_regular_blob(repo_root, resolved, MCP_SURFACE_GUARD):
+        return False, (
+            "MCP tool-surface: the guard committed at "
+            f"{authority} ({MCP_SURFACE_GUARD.as_posix()}) is not a "
+            "regular file — the check cannot run"
+        )
+
+    trusted_bytes = _committed_bytes(repo_root, resolved, MCP_SURFACE_GUARD)
+    if trusted_bytes is None:
+        return False, (
+            "MCP tool-surface: could not read the protected branch's guard "
+            f"at {authority} — the check cannot run"
+        )
+
+    if not guard.exists():
+        return False, (
+            "MCP tool-surface: this branch removed the surface guard "
+            f"({MCP_SURFACE_GUARD.as_posix()}) — the check cannot run"
+        )
+    if guard.is_symlink() or not guard.is_file():
+        return False, (
+            "MCP tool-surface: the guard "
+            f"({MCP_SURFACE_GUARD.as_posix()}) is not a regular file — the "
+            "check cannot run"
+        )
+    try:
+        worktree_bytes = guard.read_bytes()
+    except OSError as exc:
+        return False, f"MCP tool-surface: could not read the guard: {exc}"
+    if worktree_bytes != trusted_bytes:
+        return False, (
+            "MCP tool-surface: this branch modifies the surface guard "
+            f"({MCP_SURFACE_GUARD.as_posix()}) — the gate runs the version "
+            "committed on the protected branch, not this one"
+        )
+    return False, None
+
+
+def _surface_fixture_failure(
+    repo_root: Path,
+    fixture: Path,
+) -> str | None:
+    """Validate the snapshot: a regular committed file matching HEAD."""
+    if not fixture.exists():
+        return (
+            "MCP tool-surface: this branch removed the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) — the check cannot run"
+        )
+    if fixture.is_symlink() or not fixture.is_file():
+        return (
+            "MCP tool-surface: the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular file — "
+            "the check cannot run"
+        )
+    if not _is_regular_blob(repo_root, "HEAD", MCP_SURFACE_FIXTURE):
+        return (
+            "MCP tool-surface: the snapshot "
+            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular committed "
+            "file — the check cannot run"
+        )
+    head_bytes = _committed_bytes(repo_root, "HEAD", MCP_SURFACE_FIXTURE)
+    if head_bytes is None:
+        return (
+            "MCP tool-surface: could not read the committed snapshot — "
+            "the check cannot run"
+        )
+    try:
+        on_disk = fixture.read_bytes()
+    except OSError as exc:
+        return f"MCP tool-surface: could not read the snapshot: {exc}"
+    if on_disk != head_bytes:
+        return (
+            "MCP tool-surface: the guard reads committed data only — "
+            f"{MCP_SURFACE_FIXTURE.as_posix()} is not the file HEAD holds"
+        )
+    return None
+
+
+def _run_mcp_surface_guard(
+    repo_root: Path,
+    guard: Path,
+    fixture: Path,
+) -> list[str]:
+    """Run the surface guard in fixture mode and parse its report."""
+    try:
+        completed = subprocess.run(  # nosec B603 — argv-list, no shell
+            [sys.executable, "-I", str(guard), "--fixture", str(fixture)],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=repo_root,
+        )
+    except OSError as exc:
+        return [f"MCP tool-surface guard could not run: {exc}"]
+
+    if completed.returncode == 0:
+        return []
+
+    reasons = _parse_guard_failures(completed.stdout)
+    if not reasons:
+        summary = (
+            f"MCP tool-surface guard failed (exit {completed.returncode}) "
+            "without a parseable report"
+        )
+        return [summary]
+    return [f"MCP tool-surface: {reason}" for reason in reasons]
+
+
 def _check_mcp_tool_surface(repo_root: Path, authority: str) -> list[str]:
     """Run the MCP tool-surface guard in fixture mode.
 
@@ -3594,124 +3856,23 @@ def _check_mcp_tool_surface(repo_root: Path, authority: str) -> list[str]:
         )
         return [summary]
 
-    guard_exists = _path_exists(repo_root, resolved, MCP_SURFACE_GUARD)
-    if guard_exists is None:
-        summary = (
-            "MCP tool-surface: could not read the protected branch's "
-            f"guard at {authority} — the check cannot run"
-        )
-        return [summary]
-    if not guard_exists:
-        # The protected branch never carried a guard: nothing to judge by.
+    skip, guard_failure = _surface_guard_authority_failure(
+        repo_root, authority, resolved
+    )
+    if skip:
         return []
-
-    if not _is_regular_blob(repo_root, resolved, MCP_SURFACE_GUARD):
-        summary = (
-            "MCP tool-surface: the guard committed at "
-            f"{authority} ({MCP_SURFACE_GUARD.as_posix()}) is not a "
-            "regular file — the check cannot run"
-        )
-        return [summary]
-
-    trusted_bytes = _committed_bytes(repo_root, resolved, MCP_SURFACE_GUARD)
-    if trusted_bytes is None:
-        summary = (
-            "MCP tool-surface: could not read the protected branch's guard "
-            f"at {authority} — the check cannot run"
-        )
-        return [summary]
-
-    if not guard.exists():
-        summary = (
-            "MCP tool-surface: this branch removed the surface guard "
-            f"({MCP_SURFACE_GUARD.as_posix()}) — the check cannot run"
-        )
-        return [summary]
-    if guard.is_symlink() or not guard.is_file():
-        summary = (
-            "MCP tool-surface: the guard "
-            f"({MCP_SURFACE_GUARD.as_posix()}) is not a regular file — the "
-            "check cannot run"
-        )
-        return [summary]
-    try:
-        worktree_bytes = guard.read_bytes()
-    except OSError as exc:
-        summary = f"MCP tool-surface: could not read the guard: {exc}"
-        return [summary]
-    if worktree_bytes != trusted_bytes:
-        summary = (
-            "MCP tool-surface: this branch modifies the surface guard "
-            f"({MCP_SURFACE_GUARD.as_posix()}) — the gate runs the version "
-            "committed on the protected branch, not this one"
-        )
-        return [summary]
+    if guard_failure is not None:
+        return [guard_failure]
 
     # The snapshot is the subject under test, so it may differ from the
     # authority: that is how a new tool reaches the check. It must
     # still be a regular committed file whose bytes on disk are the
     # bytes HEAD holds.
-    if not fixture.exists():
-        summary = (
-            "MCP tool-surface: this branch removed the snapshot "
-            f"({MCP_SURFACE_FIXTURE.as_posix()}) — the check cannot run"
-        )
-        return [summary]
-    if fixture.is_symlink() or not fixture.is_file():
-        summary = (
-            "MCP tool-surface: the snapshot "
-            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular file — "
-            "the check cannot run"
-        )
-        return [summary]
-    if not _is_regular_blob(repo_root, "HEAD", MCP_SURFACE_FIXTURE):
-        summary = (
-            "MCP tool-surface: the snapshot "
-            f"({MCP_SURFACE_FIXTURE.as_posix()}) is not a regular committed "
-            "file — the check cannot run"
-        )
-        return [summary]
-    head_bytes = _committed_bytes(repo_root, "HEAD", MCP_SURFACE_FIXTURE)
-    if head_bytes is None:
-        summary = (
-            "MCP tool-surface: could not read the committed snapshot — "
-            "the check cannot run"
-        )
-        return [summary]
-    try:
-        on_disk = fixture.read_bytes()
-    except OSError as exc:
-        summary = f"MCP tool-surface: could not read the snapshot: {exc}"
-        return [summary]
-    if on_disk != head_bytes:
-        summary = (
-            "MCP tool-surface: the guard reads committed data only — "
-            f"{MCP_SURFACE_FIXTURE.as_posix()} is not the file HEAD holds"
-        )
-        return [summary]
+    fixture_failure = _surface_fixture_failure(repo_root, fixture)
+    if fixture_failure is not None:
+        return [fixture_failure]
 
-    try:
-        completed = subprocess.run(  # nosec B603 — argv-list, no shell
-            [sys.executable, "-I", str(guard), "--fixture", str(fixture)],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=repo_root,
-        )
-    except OSError as exc:
-        return [f"MCP tool-surface guard could not run: {exc}"]
-
-    if completed.returncode == 0:
-        return []
-
-    reasons = _parse_guard_failures(completed.stdout)
-    if not reasons:
-        summary = (
-            f"MCP tool-surface guard failed (exit {completed.returncode}) "
-            "without a parseable report"
-        )
-        return [summary]
-    return [f"MCP tool-surface: {reason}" for reason in reasons]
+    return _run_mcp_surface_guard(repo_root, guard, fixture)
 
 
 def _run_consolidation_gate(
