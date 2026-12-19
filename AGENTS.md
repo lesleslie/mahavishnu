@@ -231,7 +231,7 @@ The controls, the scanners, and the governance behind the configuration rules in
 - Webhook authenticity: `mahavishnu/core/webhook_auth.py` verifies HMAC-SHA256 signatures with a constant-time comparison and rejects replays using the webhook id plus a timestamp.
 - Input handling: `mahavishnu/core/task_models.py` strips null bytes and control characters, validates lengths, whitelists repository names, and blocks dangerous full-text-search patterns.
 - Redaction: `mahavishnu/core/task_audit.py` redacts sensitive task fields and any key matching api_key/password/secret/token/credential; `mahavishnu/core/secure_logging.py` redacts credentials out of log output.
-- Scanning: `.betterleaks.toml` (Crackerjack's betterleaks hook scans the working tree), `bandit -r mahavishnu/`, and `pip-audit` (project-local ignore list in `pyproject.toml`). Bandit's B608 is deliberately not skipped — a hard-coded SQL string still needs a manual read.
+- Scanning: `.betterleaks.toml` (Crackerjack's betterleaks hook scans the working tree; run the full gate with `BETTERLEAKS_CONFIG="$PWD/.betterleaks.toml" crackerjack run -v` because Crackerjack deliberately does not auto-load target-repo config), `bandit -r mahavishnu/`, and `pip-audit` (project-local ignore list in `pyproject.toml`). Bandit's B608 is deliberately not skipped — a hard-coded SQL string still needs a manual read.
 - The security suite is `tests/security/` (191 tests collected): SQL injection, path traversal, XSS, auth bypass, webhook signatures, input validation, audit logging.
 
 ### Privacy

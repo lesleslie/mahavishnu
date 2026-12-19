@@ -3,8 +3,14 @@
 #
 # Why this file exists:
 # Crackerjack's betterleaks hook runs against the working tree (not just git
-# history). The .backups/ directory is gitignored but contains historical
-# content with `curl -H "Authorization: Bearer ..."` examples that trigger
+# history) and deliberately uses its bundled config rather than auto-loading a
+# target repo's rules. To apply this project config, invoke the gate with the
+# explicit operator override:
+#
+#   BETTERLEAKS_CONFIG="$PWD/.betterleaks.toml" crackerjack run -v
+#
+# The .backups/ directory is gitignored but contains historical content with
+# `curl -H "Authorization: Bearer ..."` examples that trigger
 # curl-auth-header findings. Excluding the directory keeps the scan scoped to
 # current source.
 
