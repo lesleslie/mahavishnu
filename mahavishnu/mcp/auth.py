@@ -203,6 +203,155 @@ def _requires_fleet_credential(permission: Any) -> bool:
     return str(value).lower() == CorePermission.READ_PLAN_INDEX.value
 
 
+def _auth_error(error: str, error_code: str) -> dict[str, str]:
+    return {"status": "error", "error": error, "error_code": error_code}
+
+
+def _emit_auth_audit(
+    func: Callable[..., Any],
+    perm: Any,
+    *,
+    result: str,
+    reason: str | None,
+    caller_id: str = "unknown",
+) -> None:
+    _audit_logger.emit(
+        AuthAuditEvent(
+            timestamp=datetime.now(UTC),
+            service="mahavishnu",
+            caller_service="unknown",
+            caller_id=caller_id,
+            action=cast("Any", func).__name__,
+            permission=perm,
+            result=result,
+            reason=reason,
+            source_ip=None,
+            token_id=None,
+        )
+    )
+
+
+async def _resolve_claimed_identity(kwargs: dict[str, Any]) -> tuple[Any, Any]:
+    # Defense-in-depth user_id resolution (Task 11.9):
+    #
+    # 1. Production path: ``AuthContextMiddleware`` resolves the
+    #    caller identity and stores it in FastMCP Context state.
+    #    We prefer that channel when ``ctx`` is supplied (FastMCP
+    #    injects Context when the tool type-annotates ``ctx``)
+    #    AND Context state holds a value.
+    # 2. Test path: kwargs ``user_id`` is the fallback when
+    #    Context state is missing or empty. The existing test
+    #    suite (no middleware running) keeps passing.
+    # 3. Deny.
+    #
+    # Note that the middleware derives the identity from the
+    # tool-call *arguments*, so neither channel is a proof of
+    # identity on its own. A principal that must not be claimable
+    # by name is gated on a verified credential below.
+    user_id = kwargs.get("user_id")
+    ctx = kwargs.get("ctx")
+    if ctx is not None:
+        try:
+            ctx_user_id = await ctx.get_state(USER_ID_STATE_KEY)
+            if ctx_user_id:
+                user_id = ctx_user_id
+        except Exception:
+            logger.debug(
+                "require_mcp_auth: ctx.get_state failed; falling back to kwargs",
+                exc_info=True,
+            )
+    return user_id, ctx
+
+
+async def _internal_credential_verified(ctx: Any) -> bool:
+    verified = False
+    if ctx is not None:
+        try:
+            verified = bool(await ctx.get_state(INTERNAL_PRINCIPAL_STATE_KEY))
+        except Exception:
+            logger.debug(
+                "require_mcp_auth: internal credential state unavailable",
+                exc_info=True,
+            )
+    if not verified:
+        # No tool declares a ``ctx`` parameter, so the contextvar
+        # is the only channel that reaches the middleware's
+        # state from inside the gate.
+        verified = await internal_principal_verified()
+    return verified
+
+
+async def _authorize_request(
+    rbac_manager: Any,
+    user_id: Any,
+    repo: Any,
+    perm: Any,
+    func: Callable[..., Any],
+) -> dict[str, str] | None:
+    # Task 11.10: defense-in-depth. A buggy RBAC (MCP network down,
+    # JSONDecodeError on stored user data, etc.) must NEVER propagate
+    # out of the gate — that would bypass the audit trail and either
+    # 500 to the caller or accidentally allow through whatever
+    # fallback the framework picks. Wrap the check; on any exception,
+    # log via ``logger.exception`` (crackerjack convention) and emit a
+    # denied audit with the exception class + message embedded in the
+    # reason, then return PERMISSION_DENIED so the request fails
+    # closed.
+    try:
+        allowed = await rbac_manager.check_permission(user_id, repo, perm)
+    except Exception as rbac_exc:
+        logger.exception(
+            "rbac check raised; denying request to fail closed",
+            extra={
+                "user_id": user_id,
+                "repo": repo,
+                "permission": perm.value if hasattr(perm, "value") else str(perm),
+                "function": cast("Any", func).__name__,
+            },
+        )
+        _emit_auth_audit(
+            func,
+            perm,
+            result="denied",
+            reason=f"RBAC raised: {type(rbac_exc).__name__}: {rbac_exc}",
+            caller_id=user_id,
+        )
+        return _auth_error(f"Permission denied: {perm.value}", "PERMISSION_DENIED")
+    if not allowed:
+        _emit_auth_audit(
+            func,
+            perm,
+            result="denied",
+            reason=f"RBAC denied for repo={repo}",
+            caller_id=user_id,
+        )
+        return _auth_error(f"Permission denied: {perm.value}", "PERMISSION_DENIED")
+    if _requires_fleet_credential(perm) and not await fleet_credential_verified():
+        # RBAC said this principal may hold the permission; the
+        # credential says this *request* is entitled to exercise
+        # it. The permission names a capability the caller cannot
+        # reach by naming an existing user id, so the credential
+        # is required on top of the role check — for every
+        # principal, not just the one the fleet names.
+        _emit_auth_audit(
+            func,
+            perm,
+            result="denied",
+            reason=(
+                "Permission requires the fleet credential; the request presented none"
+            ),
+            caller_id=user_id,
+        )
+        return _auth_error(
+            (
+                "Permission denied: read_plan_index requires the fleet "
+                "credential; present it in the Authorization header"
+            ),
+            "AUTH_CREDENTIAL_REQUIRED",
+        )
+    return None
+
+
 def require_mcp_auth(
     rbac_manager: Any | None = None,
     required_permission: Any | None = None,
@@ -287,11 +436,7 @@ def require_mcp_auth(
             # not "allow". Treat it like a deny with a distinct error code
             # so operators can surface it in observability.
             if rbac_manager is None:
-                return {
-                    "status": "error",
-                    "error": "RBAC manager not configured",
-                    "error_code": "AUTH_NOT_CONFIGURED",
-                }
+                return _auth_error("RBAC manager not configured", "AUTH_NOT_CONFIGURED")
 
             # The identity channel decides *who* the gate authorises.
             #
@@ -313,274 +458,88 @@ def require_mcp_auth(
                 # safe answer: ``claimed`` is the *more permissive*
                 # channel, so falling back to it would quietly undo the
                 # verified channel the operator configured.
-                _audit_logger.emit(
-                    AuthAuditEvent(
-                        timestamp=datetime.now(UTC),
-                        service="mahavishnu",
-                        caller_service="unknown",
-                        caller_id="unknown",
-                        action=cast("Any", func).__name__,
-                        permission=perm,
-                        result="denied",
-                        reason="The identity mode could not be determined",
-                        source_ip=None,
-                        token_id=None,
-                    )
+                _emit_auth_audit(
+                    func,
+                    perm,
+                    result="denied",
+                    reason="The identity mode could not be determined",
                 )
-                return {
-                    "status": "error",
-                    "error": (
+                return _auth_error(
+                    (
                         "Authentication required: this server could not "
                         "determine which identity channel is live"
                     ),
-                    "error_code": "AUTH_IDENTITY_UNVERIFIED",
-                }
+                    "AUTH_IDENTITY_UNVERIFIED",
+                )
             if mode == MODE_VERIFIED:
                 verified_identity = await verified_principal()
                 if not verified_identity:
-                    _audit_logger.emit(
-                        AuthAuditEvent(
-                            timestamp=datetime.now(UTC),
-                            service="mahavishnu",
-                            caller_service="unknown",
-                            caller_id="unknown",
-                            action=cast("Any", func).__name__,
-                            permission=perm,
-                            result="denied",
-                            reason=(
-                                "No verified principal; the identity channel is "
-                                "in verified mode"
-                            ),
-                            source_ip=None,
-                            token_id=None,
-                        )
+                    _emit_auth_audit(
+                        func,
+                        perm,
+                        result="denied",
+                        reason=(
+                            "No verified principal; the identity channel is "
+                            "in verified mode"
+                        ),
                     )
-                    return {
-                        "status": "error",
-                        "error": (
+                    return _auth_error(
+                        (
                             "Authentication required: this server's identity "
                             "channel is verified, and the request presented no "
                             "recognised credential"
                         ),
-                        "error_code": "AUTH_IDENTITY_UNVERIFIED",
-                    }
+                        "AUTH_IDENTITY_UNVERIFIED",
+                    )
                 user_id = verified_identity
                 ctx = kwargs.get("ctx")
             else:
-                # Defense-in-depth user_id resolution (Task 11.9):
-                #
-                # 1. Production path: ``AuthContextMiddleware`` resolves the
-                #    caller identity and stores it in FastMCP Context state.
-                #    We prefer that channel when ``ctx`` is supplied (FastMCP
-                #    injects Context when the tool type-annotates ``ctx``)
-                #    AND Context state holds a value.
-                # 2. Test path: kwargs ``user_id`` is the fallback when
-                #    Context state is missing or empty. The existing test
-                #    suite (no middleware running) keeps passing.
-                # 3. Deny.
-                #
-                # Note that the middleware derives the identity from the
-                # tool-call *arguments*, so neither channel is a proof of
-                # identity on its own. A principal that must not be claimable
-                # by name is gated on a verified credential below.
-                user_id = kwargs.get("user_id")
-                ctx = kwargs.get("ctx")
-                if ctx is not None:
-                    try:
-                        ctx_user_id = await ctx.get_state("mahavishnu.user_id")
-                        if ctx_user_id:
-                            user_id = ctx_user_id
-                    except Exception:
-                        logger.debug(
-                            "require_mcp_auth: ctx.get_state failed; falling back to kwargs",
-                            exc_info=True,
-                        )
+                user_id, ctx = await _resolve_claimed_identity(kwargs)
 
-            if user_id == INTERNAL_SERVICE_USER_ID:
+            if user_id == INTERNAL_SERVICE_USER_ID and not (
+                await _internal_credential_verified(ctx)
+            ):
                 # The internal service principal is a credential, not a name.
-                #
-                # ``user_id`` reaches this gate from the tool-call
-                # arguments, which the caller controls. A principal
-                # expressed as a plain name is therefore forgeable: any
-                # client that can reach the server could claim the
-                # internal identity and inherit its ecosystem-state
-                # permissions. So this principal is usable only when the
-                # auth middleware verified this process's credential and
-                # recorded that in Context state.
-                verified = False
-                if ctx is not None:
-                    try:
-                        verified = bool(
-                            await ctx.get_state(INTERNAL_PRINCIPAL_STATE_KEY)
-                        )
-                    except Exception:
-                        logger.debug(
-                            "require_mcp_auth: internal credential state unavailable",
-                            exc_info=True,
-                        )
-                if not verified:
-                    # No tool declares a ``ctx`` parameter, so the contextvar
-                    # is the only channel that reaches the middleware's
-                    # state from inside the gate.
-                    verified = await internal_principal_verified()
-                if not verified:
-                    _audit_logger.emit(
-                        AuthAuditEvent(
-                            timestamp=datetime.now(UTC),
-                            service="mahavishnu",
-                            caller_service="unknown",
-                            caller_id="unknown",
-                            action=cast("Any", func).__name__,
-                            permission=perm,
-                            result="denied",
-                            reason="Internal principal requires a verified credential",
-                            source_ip=None,
-                            token_id=None,
-                        )
-                    )
-                    return {
-                        "status": "error",
-                        "error": (
-                            "Internal service identity requires a verified credential; "
-                            "supplying the principal name is not sufficient"
-                        ),
-                        "error_code": "AUTH_INVALID_IDENTITY",
-                    }
+                # ``user_id`` reaches this gate from the tool-call arguments,
+                # which the caller controls; it is usable only when the auth
+                # middleware verified this process's credential.
+                _emit_auth_audit(
+                    func,
+                    perm,
+                    result="denied",
+                    reason="Internal principal requires a verified credential",
+                )
+                return _auth_error(
+                    (
+                        "Internal service identity requires a verified credential; "
+                        "supplying the principal name is not sufficient"
+                    ),
+                    "AUTH_INVALID_IDENTITY",
+                )
 
             if not user_id:
-                _audit_logger.emit(
-                    AuthAuditEvent(
-                        timestamp=datetime.now(UTC),
-                        service="mahavishnu",
-                        caller_service="unknown",
-                        caller_id="unknown",
-                        action=cast("Any", func).__name__,
-                        permission=perm,
-                        result="denied",
-                        reason="No user_id provided",
-                        source_ip=None,
-                        token_id=None,
-                    )
+                _emit_auth_audit(
+                    func,
+                    perm,
+                    result="denied",
+                    reason="No user_id provided",
                 )
-                return {
-                    "status": "error",
-                    "error": "Authentication required: user_id parameter missing",
-                    "error_code": "AUTH_REQUIRED",
-                }
+                return _auth_error(
+                    "Authentication required: user_id parameter missing",
+                    "AUTH_REQUIRED",
+                )
 
             repo = kwargs.get("repo", "*") or "*"
+            denial = await _authorize_request(rbac_manager, user_id, repo, perm, func)
+            if denial is not None:
+                return denial
 
-            # Task 11.10: defense-in-depth. A buggy RBAC (MCP network down,
-            # JSONDecodeError on stored user data, etc.) must NEVER propagate
-            # out of the gate — that would bypass the audit trail and either
-            # 500 to the caller or accidentally allow through whatever
-            # fallback the framework picks. Wrap the check; on any exception,
-            # log via ``logger.exception`` (crackerjack convention) and emit a
-            # denied audit with the exception class + message embedded in the
-            # reason, then return PERMISSION_DENIED so the request fails
-            # closed.
-            try:
-                allowed = await rbac_manager.check_permission(user_id, repo, perm)
-            except Exception as rbac_exc:
-                logger.exception(
-                    "rbac check raised; denying request to fail closed",
-                    extra={
-                        "user_id": user_id,
-                        "repo": repo,
-                        "permission": perm.value
-                        if hasattr(perm, "value")
-                        else str(perm),
-                        "function": cast("Any", func).__name__,
-                    },
-                )
-                _audit_logger.emit(
-                    AuthAuditEvent(
-                        timestamp=datetime.now(UTC),
-                        service="mahavishnu",
-                        caller_service="unknown",
-                        caller_id=user_id,
-                        action=cast("Any", func).__name__,
-                        permission=cast("Any", perm),
-                        result="denied",
-                        reason=f"RBAC raised: {type(rbac_exc).__name__}: {rbac_exc}",
-                        source_ip=None,
-                        token_id=None,
-                    )
-                )
-                return {
-                    "status": "error",
-                    "error": f"Permission denied: {perm.value}",
-                    "error_code": "PERMISSION_DENIED",
-                }
-            if not allowed:
-                _audit_logger.emit(
-                    AuthAuditEvent(
-                        timestamp=datetime.now(UTC),
-                        service="mahavishnu",
-                        caller_service="unknown",
-                        caller_id=user_id,
-                        action=cast("Any", func).__name__,
-                        permission=perm,
-                        result="denied",
-                        reason=f"RBAC denied for repo={repo}",
-                        source_ip=None,
-                        token_id=None,
-                    )
-                )
-                return {
-                    "status": "error",
-                    "error": f"Permission denied: {perm.value}",
-                    "error_code": "PERMISSION_DENIED",
-                }
-
-            if _requires_fleet_credential(perm) and not (
-                await fleet_credential_verified()
-            ):
-                # RBAC said this principal may hold the permission; the
-                # credential says this *request* is entitled to exercise
-                # it. The permission names a capability the caller cannot
-                # reach by naming an existing user id, so the credential
-                # is required on top of the role check — for every
-                # principal, not just the one the fleet names.
-                _audit_logger.emit(
-                    AuthAuditEvent(
-                        timestamp=datetime.now(UTC),
-                        service="mahavishnu",
-                        caller_service="unknown",
-                        caller_id=user_id,
-                        action=cast("Any", func).__name__,
-                        permission=perm,
-                        result="denied",
-                        reason=(
-                            "Permission requires the fleet credential; the "
-                            "request presented none"
-                        ),
-                        source_ip=None,
-                        token_id=None,
-                    )
-                )
-                return {
-                    "status": "error",
-                    "error": (
-                        "Permission denied: read_plan_index requires the fleet "
-                        "credential; present it in the Authorization header"
-                    ),
-                    "error_code": "AUTH_CREDENTIAL_REQUIRED",
-                }
-
-            _audit_logger.emit(
-                AuthAuditEvent(
-                    timestamp=datetime.now(UTC),
-                    service="mahavishnu",
-                    caller_service="unknown",
-                    caller_id=user_id,
-                    action=cast("Any", func).__name__,
-                    permission=perm,
-                    result="allowed",
-                    reason=None,
-                    source_ip=None,
-                    token_id=None,
-                )
+            _emit_auth_audit(
+                func,
+                perm,
+                result="allowed",
+                reason=None,
+                caller_id=user_id,
             )
             return await func(*args, **kwargs)
 
