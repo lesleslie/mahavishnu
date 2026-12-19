@@ -105,11 +105,13 @@ def _guard_session_buddy(call: ToolCallInfo) -> GuardrailResult:
 
 def _session_buddy_tool(name: str) -> str | None:
     """The Session-Buddy tool name, including when a custom server key prefixes it."""
+    marker = name.rfind(_SESSION_BUDDY_MARKER)
+    if marker >= 0:
+        return name[marker:]
     for prefix in _session_buddy_prefixes():
         if name.startswith(prefix):
             return name[len(prefix) :]
-    marker = name.rfind(_SESSION_BUDDY_MARKER)
-    return name[marker:] if marker >= 0 else None
+    return None
 
 
 @lru_cache(maxsize=1)

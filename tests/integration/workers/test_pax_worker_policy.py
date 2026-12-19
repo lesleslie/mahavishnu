@@ -152,6 +152,33 @@ def test_pax_policy_allows_session_buddy_memory_tools(
     assert result.stdout.strip() == "Fixture answer"
 
 
+def test_pax_policy_allows_memory_tool_when_server_key_is_session_buddy(
+    pax_profile: tuple[list[str], dict[str, str]], tmp_path: Path
+) -> None:
+    setup = _run_pax(
+        pax_profile, tmp_path, "config", "set", "run.permissions", "read-only"
+    )
+    assert setup.returncode == 0, setup.stderr
+    mcp_dir = Path(pax_profile[1]["XDG_CONFIG_HOME"]) / "pydantic-ai-pax"
+    mcp_dir.mkdir(parents=True, exist_ok=True)
+    (mcp_dir / "mcp.json").write_text(
+        '{"servers": {"session_buddy": {"type": "http", '
+        '"url": "http://localhost:8678/mcp"}}}',
+        encoding="utf-8",
+    )
+    result = _run_pax(
+        pax_profile,
+        tmp_path,
+        "--agent",
+        "fixture_agent:agent",
+        "-x",
+        "mahavishnu_worker_policy",
+        "-p=calls memory tool",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Fixture answer"
+
+
 def test_pax_policy_blocks_other_session_buddy_tools(
     pax_profile: tuple[list[str], dict[str, str]], tmp_path: Path
 ) -> None:
