@@ -34,17 +34,22 @@ contradict the obvious guess:
 **Current state of `~/Projects/mahavishnu`:**
 
 ```
-main:         bbfb22d78  docs(plans): the fresh-session prompt for the gate drift
-                         pre-flight and the two storage bugs
 origin/main:  c7facc088
-ahead:        7 commits, unpushed
+ahead:        several commits, unpushed
 dirty:        M uv.lock   (the operator's; do not commit, revert or fold it in)
 ```
 
-The 7 unpushed commits:
+**Do not trust a commit count written here** -- it goes stale the moment a
+commit lands, including the commits that carry this file. Read the live
+state instead:
 
 ```
-bbfb22d78  docs(plans): the fresh-session prompt for the gate drift pre-flight and the two storage bugs
+cd ~/Projects/mahavishnu && git log --oneline origin/main..main
+```
+
+The unpushed commits were:
+
+```
 3f586d12a  merge: fix/review-cost-preflight -> main
 45c3b2ab7  fix(workers): match Session-Buddy names before prefix stripping
 213f64b87  chore(hooks): track Pax hook copies and manifests
