@@ -229,7 +229,7 @@ async def test_shepherd_pool_comes_up_with_a_live_worker(
     ``tests/integration/test_shepherd_backend.py``, which cannot run
     under pytest either.
     """
-    if "shepherd" not in pool_capable_worker_types():
+    if "terminal-shepherd" not in pool_capable_worker_types():
         pytest.skip("shepherd is not pool-capable")
     if importlib.util.find_spec("shepherd") is None:
         pytest.skip("the shepherd-ai package is not installed")
@@ -239,7 +239,7 @@ async def test_shepherd_pool_comes_up_with_a_live_worker(
     pool_config = PoolConfig(
         name="smoke-shepherd",
         pool_type="mahavishnu",
-        worker_type="shepherd",
+        worker_type="terminal-shepherd",
         min_workers=1,
         max_workers=1,
         writable_root=str(writable_root),
@@ -262,5 +262,5 @@ def test_pool_capable_rows_are_the_ones_the_registry_declares() -> None:
     capable = pool_capable_worker_types()
     # Every pool-capable row is either declared in settings or inherited
     # from the in-code registry (shepherd is the latter).
-    assert capable <= declared | {"shepherd"}
+    assert capable <= declared | {"terminal-shepherd"}
     assert "terminal-crow" not in capable

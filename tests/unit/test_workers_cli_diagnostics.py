@@ -34,7 +34,7 @@ def test_list_types_ready_only(monkeypatch: pytest.MonkeyPatch) -> None:
         "terminal-claude" in line and "READY" in line
         for line in result.stdout.splitlines()
     )
-    assert "shepherd" in result.stdout
+    assert "terminal-shepherd" in result.stdout
 
 
 def test_list_types_all_flag_includes_registered() -> None:
@@ -47,4 +47,4 @@ def test_list_types_all_flag_includes_registered() -> None:
     assert result.returncode == 0
     assert "terminal-claude" in result.stdout
     assert "terminal-crow" in result.stdout
-    assert "shepherd" in result.stdout
+    assert "terminal-shepherd" in result.stdout

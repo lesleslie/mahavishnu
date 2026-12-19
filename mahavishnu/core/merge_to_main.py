@@ -4303,7 +4303,7 @@ def _run_review_stage(
     }
     # Isolation needs a pool whose worker session starts in the
     # worktree, and only a one-shot SHELL worker does that. The
-    # auto-spawned pool is a pre-spawned shepherd pool, which
+    # auto-spawned pool is a pre-spawned terminal-shepherd pool, which
     # cannot, so without this the dispatch below finds no pool
     # able to honour the directory and every merge stops at stage
     # 2 with an instruction to spawn one by hand. The pipeline

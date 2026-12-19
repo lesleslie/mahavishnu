@@ -69,7 +69,7 @@ _RETIRED_BACKENDS = (
 @pytest.mark.unit
 def test_shepherd_in_allowlist() -> None:
     """The surviving isolated worker stays in the allowlist."""
-    assert "shepherd" in SPAWN_WORKER_TYPE_ALLOWLIST
+    assert "terminal-shepherd" in SPAWN_WORKER_TYPE_ALLOWLIST
 
 
 @pytest.mark.unit
@@ -108,7 +108,11 @@ def test_the_allowlist_is_exactly_claude_pax_and_shepherd() -> None:
         for worker_type, config in _load_local_workers().items()
         if config.runtime_kind is RuntimeKind.SHELL
     }
-    expected = {"terminal-claude", "terminal-pax", "shepherd"} | overlay_shell_types
+    expected = {
+        "terminal-claude",
+        "terminal-pax",
+        "terminal-shepherd",
+    } | overlay_shell_types
     assert set(SPAWN_WORKER_TYPE_ALLOWLIST) == expected
     assert "terminal-crow" not in SPAWN_WORKER_TYPE_ALLOWLIST
 

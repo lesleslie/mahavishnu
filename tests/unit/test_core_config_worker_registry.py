@@ -96,4 +96,7 @@ def test_shipped_pax_worker_is_opt_in_and_checks_the_coding_cli() -> None:
     assert "{prompt}" not in config.command
     # The only other shipped row, after the row review of 2026-12-15.
     assert "terminal-claude" in entries
-    assert PoolConfig(name="test", pool_type="mahavishnu").worker_type == "shepherd"
+    assert (
+        PoolConfig(name="test", pool_type="mahavishnu").worker_type
+        == "terminal-shepherd"
+    )

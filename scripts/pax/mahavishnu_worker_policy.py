@@ -2,15 +2,72 @@
 
 from __future__ import annotations
 
+import json
+import os
 import sys
-from typing import Literal
+from collections.abc import Sequence
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
 
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
-from pydantic_ai_pax.plugins import Plugin, TurnEnd, TurnStart
+from pydantic_ai_harness.guardrails import (
+    GuardrailResult,
+    ToolBlocked,
+    ToolCallInfo,
+    ToolGuardrail,
+)
+from pydantic_ai_pax.plugins import DepsT, NoSettings, Plugin, TurnEnd, TurnStart
+
+if TYPE_CHECKING:
+    from pydantic_ai.capabilities import AgentCapability
+
+#: Session-Buddy tools a worker may call. The worker shares the operator's
+#: Session-Buddy instance, so this is the least-privilege memory surface: read
+#: past context and write durable memories, never mutate sessions, tasks,
+#: hooks, skills, pools or the reflection database itself.
+WORKER_SESSION_BUDDY_TOOLS: frozenset[str] = frozenset(
+    {
+        "session_buddy_store_reflection",
+        "session_buddy_extract_and_store_memory_tool",
+        "session_buddy_record_fix_success",
+        "session_buddy_quick_search",
+        "session_buddy_search_summary",
+        "session_buddy_get_more_results",
+        "session_buddy_search_by_file",
+        "session_buddy_search_by_concept",
+        "session_buddy_search_by_source",
+        "session_buddy_search_by_source_session",
+        "session_buddy_search_errors",
+        "session_buddy_search_temporal",
+        "session_buddy_search_code",
+        "session_buddy_search_distilled_skills",
+        "session_buddy_search_similar_patterns",
+        "session_buddy_search_entities",
+        "session_buddy_search_conversations",
+        "session_buddy_search_team_knowledge",
+        "session_buddy_query_similar_errors",
+        "session_buddy_reflection_stats",
+        "session_buddy_get_reflection_health",
+        "session_buddy_memory_lineage",
+        "session_buddy_peer_context",
+        "session_buddy_causal_chain",
+        "session_buddy_get_causal_chain",
+        "session_buddy_session_learning_report",
+        "session_buddy_distilled_skill_health",
+        "session_buddy_progressive_search",
+    }
+)
+
+_SESSION_BUDDY_MARKER = "session_buddy_"
 
 
-class WorkerPolicy(Plugin):
+class WorkerPolicy(Plugin[NoSettings, DepsT]):
     """Make permission denials fail the worker, even if the model recovers."""
+
+    def get_capabilities(self) -> Sequence[AgentCapability[DepsT]]:
+        return (ToolGuardrail(guard=_guard_session_buddy),)
 
     async def on_turn_start(self, event: TurnStart) -> None:
         if self.host.setting("run.permissions") != "read-only":
@@ -32,6 +89,72 @@ class WorkerPolicy(Plugin):
             _fail(event, "Vishnu Pax tool permission denied")
         else:
             _mark(event, "completed", None)
+
+
+def _guard_session_buddy(call: ToolCallInfo) -> GuardrailResult:
+    """Allow only the worker's Session-Buddy memory surface."""
+    tool = _session_buddy_tool(call.name)
+    if tool is None or tool in WORKER_SESSION_BUDDY_TOOLS:
+        return GuardrailResult.allow()
+    raise ToolBlocked(
+        call.name,
+        "Vishnu worker may only use Session-Buddy memory tools; "
+        f"{tool} is outside that surface",
+    )
+
+
+def _session_buddy_tool(name: str) -> str | None:
+    """The Session-Buddy tool name, including when a custom server key prefixes it."""
+    for prefix in _session_buddy_prefixes():
+        if name.startswith(prefix):
+            return name[len(prefix) :]
+    marker = name.rfind(_SESSION_BUDDY_MARKER)
+    return name[marker:] if marker >= 0 else None
+
+
+@lru_cache(maxsize=1)
+def _session_buddy_prefixes() -> tuple[str, ...]:
+    """Server key prefixes in this profile whose server is the operator's Session-Buddy."""
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    path = config_home / "pydantic-ai-pax" / "mcp.json"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return ()
+    if not isinstance(data, dict):
+        return ()
+    servers = data.get("servers", {})
+    if not isinstance(servers, dict):
+        return ()
+    prefixes = []
+    for key, config in servers.items():
+        if not isinstance(key, str) or not isinstance(config, dict):
+            continue
+        url = config.get("url", "")
+        named = "session-buddy" in key.lower() or "session_buddy" in key.lower()
+        if named or _is_operator_session_buddy_url(url):
+            prefixes.append(f"{key}_")
+    return tuple(prefixes)
+
+
+def _is_operator_session_buddy_url(url: object) -> bool:
+    """Whether a server URL is the operator's Session-Buddy endpoint."""
+    if not isinstance(url, str) or not url:
+        return False
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        and port == 8678
+        and parsed.path.rstrip("/") == "/mcp"
+    )
 
 
 def _denied(event: TurnEnd) -> bool:

@@ -127,7 +127,7 @@ class TestPaxEnvironmentAllowlist:
 
     def test_only_pax_workers_are_narrowed(self) -> None:
         assert resolve_env_allowlist("terminal-pax", {}) == PAX_ENV_ALLOWLIST
-        for worker_type in ("terminal-claude", "terminal-crow", "shepherd"):
+        for worker_type in ("terminal-claude", "terminal-crow", "terminal-shepherd"):
             assert resolve_env_allowlist(worker_type, {}) is None
 
     def test_unset_list_spares_allowed_explicit_and_tmux_names(self) -> None:

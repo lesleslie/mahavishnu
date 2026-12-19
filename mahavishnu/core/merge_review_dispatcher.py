@@ -386,7 +386,7 @@ async def ensure_review_pool_async(
 
     Worktree isolation needs a pool whose worker session *starts* in
     the worktree, and only a one-shot SHELL worker does that. The
-    auto-spawned pool is a pre-spawned shepherd pool, which cannot —
+    auto-spawned pool is a pre-spawned terminal-shepherd pool, which cannot —
     so a merge that asked for isolation found no pool able to honour
     it, and every merge stopped at stage 2 with a message telling the
     operator to spawn one by hand. The capability constraint was
@@ -701,9 +701,9 @@ def _parse_pool_result(text: str) -> str:
     return text
 
 
-#: The pool's default worker substrate is ``shepherd`` (the default since
+#: The pool's default worker substrate is ``terminal-shepherd`` (the default since
 #: the 2026-09-24 legacy-worker deprecation). Per
-#: ``mahavishnu/workers/registry.py``, shepherd-backed workers "do not
+#: ``mahavishnu/workers/registry.py``, terminal-shepherd workers "do not
 #: consume a prompt at all -- they take a command or a task ref", while
 #: ``mahavishnu_pool_route_execute`` sends ``{"prompt": ...}``. A pool whose worker
 #: cannot take a prompt answers with this error.
@@ -716,7 +716,7 @@ POOL_COMPLETED_STATUS: str = "completed"
 
 _TASK_SHAPE_REMEDY: str = (
     "the pool's worker substrate does not accept a 'prompt' task; "
-    "shepherd-backed workers require 'command' or 'task_ref' "
+    "terminal-shepherd workers require 'command' or 'task_ref' "
     "(see mahavishnu/workers/registry.py)"
 )
 

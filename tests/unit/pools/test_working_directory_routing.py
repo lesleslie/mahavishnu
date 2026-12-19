@@ -387,7 +387,7 @@ class TestTheRealPoolKnowsItsCapability:
         assert self._pool("terminal-claude").supports_working_directory is True
 
     def test_a_pre_spawned_worker_cannot(self) -> None:
-        assert self._pool("shepherd").supports_working_directory is False
+        assert self._pool("terminal-shepherd").supports_working_directory is False
 
 
 class TestThePoolListReportsTheCapability:

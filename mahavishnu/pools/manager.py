@@ -444,15 +444,15 @@ class PoolManager:
             "spawn_type": "mahavishnu",
             "min_workers": 1,
             "max_workers": 3,
-            # Default worker substrate is shepherd (post-2026-09-24
+            # Default worker substrate is terminal-shepherd (post-2026-09-24
             # deprecation). Surfaced here so SessionStart bootstrap and
             # any caller that builds a PoolConfig from these defaults
             # lands on a substrate WorkerManager can actually execute
-            # (WorkerManager.WORKER_SUPPORTED_TYPES == {"shepherd"}).
+            # (WorkerManager.WORKER_SUPPORTED_TYPES == {"terminal-shepherd"}).
             # Operators who want terminal-claude override this via
             # MAHAVISHNU__POOLS__WORKER_TYPE or pass worker_type= explicitly
             # to mahavishnu_pool_spawn.
-            "worker_type": "shepherd",
+            "worker_type": "terminal-shepherd",
         }
         try:
             pools_cfg = get_settings().pools
@@ -2178,7 +2178,7 @@ class PoolManager:
                 # tell from the rest of this dict whether the pool
                 # accepts a PROMPT or only a COMMAND: a SHELL-runtime
                 # worker (e.g. ``terminal-claude``) reads a prompt,
-                # while an isolated one (``shepherd``) has no prompt
+                # while an isolated one (``terminal-shepherd``) has no prompt
                 # channel at all and the pool turns the prompt into a
                 # shell command, which the exec guard then rejects
                 # with "Command '...' is not in the allowed list".

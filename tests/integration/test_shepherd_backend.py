@@ -11,7 +11,7 @@ Per Phase 4 (v2 plan) exit criteria:
   platforms. We probe the carrier with ``probe_host_capability`` so the
   test fails loudly on a host that cannot satisfy ``placement="jail"``
   rather than fabricating success.
-- Integration test: dispatch a worker with ``worker_type="shepherd"``
+- Integration test: dispatch a worker with ``worker_type="terminal-shepherd"``
   against a writable root; verify writes succeed inside the root and
   fail outside. The Shepherd substrate compiles ``May[GitRepo, ...]``
   grants into Seatbelt / Landlock rulesets, so a real run is required

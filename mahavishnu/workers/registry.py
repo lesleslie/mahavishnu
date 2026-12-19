@@ -40,6 +40,10 @@ if TYPE_CHECKING:
     from mahavishnu.core.config import MahavishnuSettings, WorkerEntry
 
 
+#: Registry name for the isolated syscall-jail worker.
+TERMINAL_SHEPHERD_WORKER_TYPE = "terminal-shepherd"
+
+
 class AuthKind(Enum):
     """Authentication mechanism required by a worker."""
 
@@ -354,9 +358,9 @@ WORKER_REGISTRY: dict[str, WorkerConfig] = {
     # is fail-closed — host that cannot enforce ``placement="jail"``
     # raises :class:`ShepherdJailUnavailable` instead of silently
     # falling back to a less-secure runtime.
-    "shepherd": WorkerConfig(
-        name="Shepherd OS-jail",
-        worker_type="shepherd",
+    "terminal-shepherd": WorkerConfig(
+        name="Terminal Shepherd OS-jail",
+        worker_type=TERMINAL_SHEPHERD_WORKER_TYPE,
         command="",  # Handled by ShepherdBackendWorker
         category=WorkerCategory.CONTAINER,
         description=(
@@ -414,7 +418,7 @@ def resolve_worker_type(
 #: launch, the session, and the prompt/response cycle.
 #:
 #: It is deliberately not in :func:`pool_capable_worker_types`: the pool
-#: layer routes the SHELL-runtime rows and ``shepherd``, and an ACP agent
+#: layer routes the SHELL-runtime rows and ``terminal-shepherd``, and an ACP agent
 #: is neither. It is also host-privileged -- the agent runs with the
 #: operator's credentials and no approval gate -- so the CLI's
 #: ``--allow-host-agent`` gate covers it.
@@ -435,13 +439,13 @@ def pool_capable_worker_types() -> frozenset[str]:
       (``workers/shell_backend.py``), which is the prompt-carrying
       substrate. After the row review of 2026-12-15 that is
       ``terminal-claude`` and ``terminal-pax`` (opt-in; Task 17).
-    - ``shepherd`` is the surviving isolated worker
+    - ``terminal-shepherd`` is the surviving isolated worker
       (``workers/shepherd_backend.py``) per the 2026-09-24 decision.
 
     ``terminal-crow`` is an ACP worker with no shell command. The worker
     factory builds it (``mahavishnu/workers/acp_backend.py``), but the
-    pool layer routes the SHELL-runtime rows and ``shepherd``, so Crow
-    stays outside the pool allowlist.
+    pool layer routes the SHELL-runtime rows and ``terminal-shepherd``, so
+    Crow stays outside the pool allowlist.
 
     """
     # Implements: REQ-WORKERTYPE-002
@@ -450,7 +454,7 @@ def pool_capable_worker_types() -> frozenset[str]:
         for worker_type, config in WORKER_REGISTRY.items()
         if config.runtime_kind is RuntimeKind.SHELL
     )
-    return shell_types | {"shepherd"}
+    return shell_types | {TERMINAL_SHEPHERD_WORKER_TYPE}
 
 
 def list_worker_types(
@@ -527,6 +531,7 @@ def validate_worker_dependencies() -> dict[str, bool]:
 
 __all__ = [
     "ACP_WORKER_TYPES",
+    "TERMINAL_SHEPHERD_WORKER_TYPE",
     "WORKER_REGISTRY",
     "AuthKind",
     "RuntimeKind",
@@ -576,13 +581,14 @@ def get_worker_entry(
         from mahavishnu.core.config import MahavishnuSettings as _Settings
 
         settings = _Settings()
+    canonical = worker_type
     for entry in settings.worker_registry.entries:
-        if entry.worker_type == worker_type:
+        if entry.worker_type == canonical:
             return entry
     # Fallback: project the legacy in-code registry into a WorkerEntry so
     # capability-driven lookups find every worker registered in code, not
     # just those redeclared in settings/mahavishnu.yaml.
-    legacy = WORKER_REGISTRY.get(worker_type)
+    legacy = WORKER_REGISTRY.get(canonical)
     if legacy is not None:
         return _legacy_config_to_entry(legacy)
     raise MahavishnuError(

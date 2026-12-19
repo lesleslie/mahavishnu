@@ -1,10 +1,10 @@
 """Test: ``worker_type`` defaults across pool surfaces point at a
-non-retired, registered worker (shepherd).
+non-retired, registered worker (terminal-shepherd).
 
 Wave 7 (2026-10-09) wiring fix. The 2026-09-24 worker-substrate
 deprecation retired ``terminal-claude``, ``terminal-qwen``,
 ``terminal-codex``, and ``container-executor`` in favor of
-``shepherd`` (default, fail-closed OS-level syscall jail) and
+``terminal-shepherd`` (default, fail-closed OS-level syscall jail) and
 ``gateway-openclaw``. The pre-fix code still defaulted to the
 retired ``terminal-claude`` string in three places:
 
@@ -21,7 +21,7 @@ Pinning the default to a registered, non-retired name at all three
 sites is the wiring contract: any caller that doesn't pass an
 explicit ``worker_type`` MUST land on a substrate the runtime can
 actually execute (``WorkerManager.WORKER_SUPPORTED_TYPES`` is
-``frozenset({"shepherd"})``).
+``frozenset({"terminal-shepherd"})``).
 """
 
 from __future__ import annotations
@@ -43,21 +43,13 @@ def test_poolconfig_default_worker_type_is_shepherd() -> None:
 
     config = PoolConfig(name="test", pool_type="mahavishnu")
 
-    assert config.worker_type == "shepherd", (
+    assert config.worker_type == "terminal-shepherd", (
         f"PoolConfig.worker_type default is {config.worker_type!r}; "
-        "expected 'shepherd' (the post-2026-09-24 default)"
+        "expected 'terminal-shepherd'"
     )
     assert config.worker_type in WORKER_REGISTRY, (
         f"PoolConfig.worker_type default {config.worker_type!r} is "
         "not in WORKER_REGISTRY — pool_spawn will reject it"
-    )
-    # The deprecation note retired the terminal-claude family; even
-    # though WORKER_REGISTRY still has the entry (for legacy
-    # `workers execute` calls), the runtime refuses to use it for
-    # pool spawn. Pin that the default is NOT a terminal-* alias.
-    assert not config.worker_type.startswith("terminal-"), (
-        f"PoolConfig.worker_type default {config.worker_type!r} "
-        "starts with 'terminal-' (a 2026-09-24 retired family)"
     )
 
 
@@ -78,12 +70,12 @@ def test_pool_spawn_mcp_tool_default_worker_type_is_shepherd() -> None:
         encoding="utf-8"
     )
     # The pool_spawn tool defines its own default. We assert that:
-    #   1) it is the string "shepherd" (not a terminal-* alias), and
+    #   1) it is the string "terminal-shepherd", and
     #   2) the parameter annotation default on the inner function is
     #      bound to a registered worker.
-    assert 'worker_type: str = "shepherd"' in pool_tools_src, (
+    assert 'worker_type: str = "terminal-shepherd"' in pool_tools_src, (
         "pool_spawn MCP tool default for worker_type is not "
-        "'shepherd' — pool_spawn will produce a config that "
+        "'terminal-shepherd' — pool_spawn will produce a config that "
         "WorkerManager cannot execute"
     )
 
@@ -104,9 +96,9 @@ def test_pool_spawn_mcp_tool_default_worker_type_is_shepherd() -> None:
     register_pool_tools(mcp, MagicMock())
     spawn = mcp._registered["mahavishnu_pool_spawn"]
     sig = inspect.signature(spawn)
-    assert sig.parameters["worker_type"].default == "shepherd", (
+    assert sig.parameters["worker_type"].default == "terminal-shepherd", (
         f"pool_spawn worker_type default is "
-        f"{sig.parameters['worker_type'].default!r}; expected 'shepherd'"
+        f"{sig.parameters['worker_type'].default!r}; expected 'terminal-shepherd'"
     )
 
 

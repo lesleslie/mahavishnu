@@ -224,7 +224,7 @@ class TestTheFactoryEntry:
         assert pool_capable_worker_types() >= {
             "terminal-claude",
             "terminal-pax",
-            "shepherd",
+            "terminal-shepherd",
         }
 
 

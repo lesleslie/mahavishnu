@@ -261,7 +261,7 @@ class ShepherdBackendWorker(BaseWorker):
                 "ShepherdBackendWorker requires 'shepherd-ai'. "
                 "Install with: uv sync --group shepherd"
             )
-        super().__init__(worker_type="shepherd")
+        super().__init__(worker_type="terminal-shepherd")
         self.writable_root = Path(writable_root).resolve()
         self.workspace_cwd = (
             Path(workspace_cwd).resolve()

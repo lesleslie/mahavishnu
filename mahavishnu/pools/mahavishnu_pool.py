@@ -133,7 +133,7 @@ class MahavishnuPool(BasePool):
     │  ┌───────────────────────────────┐  │
     │  │      Local Workers            │  │
     │  │  • GenericShellWorker (Claude) │  │
-    │  │  • shepherd (OS syscall-jail) │  │
+    │  │  • terminal-shepherd (OS jail) │  │
     │  └───────────────────────────────┘  │
     └─────────────────────────────────────┘
 
@@ -181,7 +181,7 @@ class MahavishnuPool(BasePool):
         # session per task instead of holding a pool of idle sessions.
         #
         # Only the SHELL-runtime one-shot workers qualify. The other
-        # one-shot type (shepherd) is an isolated worker with its own
+        # one-shot type (terminal-shepherd) is an isolated worker with its own
         # lifecycle, and it does not consume a prompt at all -- it takes
         # a command or a task ref.
         worker_config = get_worker_config(config.worker_type)

@@ -35,7 +35,7 @@ pytestmark = pytest.mark.unit
 
 #: The rows the tracked registry carries after the row review of 2026-12-15.
 TRACKED_WORKER_TYPES = frozenset(
-    {"terminal-claude", "terminal-crow", "terminal-pax", "shepherd"}
+    {"terminal-claude", "terminal-crow", "terminal-pax", "terminal-shepherd"}
 )
 
 #: The 39 rows that review retired. None of them may come back.
@@ -314,8 +314,11 @@ class TestResolveWorkerType:
     # --- passthrough cases ---
 
     def test_passthrough_unrelated_worker(self) -> None:
-        assert resolve_worker_type("shepherd") == "shepherd"
-        assert resolve_worker_type("shepherd", task_type="code") == "shepherd"
+        assert resolve_worker_type("terminal-shepherd") == "terminal-shepherd"
+        assert (
+            resolve_worker_type("terminal-shepherd", task_type="code")
+            == "terminal-shepherd"
+        )
 
     def test_passthrough_empty_task_and_prompt(self) -> None:
         assert resolve_worker_type("terminal-claude") == "terminal-claude"
@@ -441,14 +444,15 @@ class TestResolveWorkerType:
     ) -> None:
         with patch.dict(os.environ, {}, clear=True):
             assert (
-                resolve_worker_type("shepherd", task_type="communication") == "shepherd"
+                resolve_worker_type("terminal-shepherd", task_type="communication")
+                == "terminal-shepherd"
             )
 
     def test_unrelated_worker_passes_through_with_marker(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             assert (
-                resolve_worker_type("shepherd", prompt="send slack message")
-                == "shepherd"
+                resolve_worker_type("terminal-shepherd", prompt="send slack message")
+                == "terminal-shepherd"
             )
 
     def test_empty_env_for_gateway_check(self) -> None:
@@ -508,7 +512,7 @@ class TestListWorkerTypes:
 
     def test_filter_by_container(self) -> None:
         result = list_worker_types(category=WorkerCategory.CONTAINER)
-        assert "shepherd" in result
+        assert "terminal-shepherd" in result
         for wt in result:
             assert WORKER_REGISTRY[wt].category is WorkerCategory.CONTAINER
 
@@ -571,7 +575,7 @@ class TestGetWorkersByCategory:
     def test_container_category_has_workers(self) -> None:
         result = get_workers_by_category()
         container = {cfg.worker_type for cfg in result[WorkerCategory.CONTAINER]}
-        assert "shepherd" in container
+        assert "terminal-shepherd" in container
 
 
 # ---------------------------------------------------------------------------
@@ -641,5 +645,5 @@ class TestValidateWorkerDependencies:
         assert result["terminal-claude"] is True
         # crow-cli is required by terminal-crow
         assert result["terminal-crow"] is False
-        # shepherd has no requires_tool
-        assert result["shepherd"] is True
+        # terminal-shepherd has no requires_tool
+        assert result["terminal-shepherd"] is True

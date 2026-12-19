@@ -23,19 +23,34 @@ Keep an integration **external reference only** when the integration:
 - is a product boundary, not an execution backend
 - would duplicate Mahavishnu's orchestration role if embedded directly
 
-## Current Examples
+## Target worker roster
+
+The fleet keeps three worker surfaces. They are different execution models,
+not three interchangeable coding harnesses:
+
+| Worker | Surface | Strongest for | Current status |
+|---|---|---|---|
+| `terminal-pax` | One-shot Pax CLI with repository context, MCP and policy plugins, and an explicit model | General coding, multi-step reasoning, model-selected work | Opt-in; active pilot; replaces `terminal-claude` once the merge-review pilot agrees |
+| `terminal-shepherd` | Python syscall jail; bodyless task or allowlisted shell command | Isolated execution, the pool default, untrusted or repeatable jobs | Pool default |
+| `terminal-crow` | `crow-cli` ACP agent over HTTP-ACP, no shell command | Autonomous multi-step structured work through the ACP protocol | Repaired 2026-12-16; not pool-capable |
+
+`terminal-claude` is a transition row only. It remains the default for the
+merge-review comparison until Pax has run beside it for a fixed number of
+merges and the verdicts agree. After that it leaves the registry and its
+1,105 `claude_tui` durable records are re-tagged.
 
 ### Terminal workers
 
-- `terminal-claude` (default)
-- `terminal-pax` — opt-in; needs `pydantic-ai-pax` and the `MAHAVISHNU_PAX_*`
-  variables (Task 17)
+- `terminal-pax` — the fleet's only general coding-agent harness.
 - `terminal-crow` — crow-cli ACP agent, reached over HTTP-ACP with no shell
-  command. The row is under repair and is not pool-capable yet.
+  command. It is not pool-capable; direct Python integration is deferred.
+- `terminal-claude` — transition-only comparison row; retire after the
+  Pax-beside-Claude merge-review pilot agrees.
 
 ### Isolated workers
 
-- `shepherd` (the pool default)
+- `terminal-shepherd` (the pool default) — an isolated syscall-jail executor, not a
+  coding harness.
 
 ### External references
 

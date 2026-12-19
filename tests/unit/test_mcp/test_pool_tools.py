@@ -443,7 +443,7 @@ HEALTH_WITH_POOLS: dict[str, Any] = {
             "min_workers": 1,
             "max_workers": 3,
             "supports_working_directory": False,
-            "worker_type": "shepherd",
+            "worker_type": "terminal-shepherd",
         },
         {
             "pool_id": "mahavishnu_4782373328",

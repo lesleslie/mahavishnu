@@ -872,7 +872,9 @@ class TestMahavishnuPoolTaskShape:
         Regression test for the ``ValueError: Task must specify 'task_ref'
         or 'command'`` that every dispatch to a shepherd-backed pool hit.
         """
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         await pool.execute_task({"prompt": "echo hi"})
@@ -891,7 +893,9 @@ class TestMahavishnuPoolTaskShape:
         ``timeout`` is read off the task by ``WorkerManager.execute_task``;
         dropping it would silently change the dispatch deadline.
         """
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         await pool.execute_task({"prompt": "echo hi", "timeout": 42})
@@ -909,7 +913,9 @@ class TestMahavishnuPoolTaskShape:
         ``cli/demo_cli.py::_task_payload`` builds exactly this shape for a
         MahavishnuPool, so the mapping must not second-guess it.
         """
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         await pool.execute_task({"command": "echo hi"})
@@ -943,7 +949,9 @@ class TestMahavishnuPoolTaskShape:
         self, mock_terminal_manager, tmp_path
     ):
         """An empty prompt stays empty rather than becoming a blank command."""
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         await pool.execute_task({"prompt": "   "})
@@ -964,7 +972,9 @@ class TestMahavishnuPoolTaskShape:
         exec-guard allowlist must be refused at the boundary, and the
         worker must never see it.
         """
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         with pytest.raises(ValueError, match="allowed list"):
@@ -982,7 +992,9 @@ class TestMahavishnuPoolTaskShape:
         and it must hold for a caller-chosen command as well as for one
         the pool derived from a prompt.
         """
-        pool, mock_wm = self._build_pool("shepherd", mock_terminal_manager, tmp_path)
+        pool, mock_wm = self._build_pool(
+            "terminal-shepherd", mock_terminal_manager, tmp_path
+        )
         await pool.start()
 
         with pytest.raises(ValueError, match="allowed list"):

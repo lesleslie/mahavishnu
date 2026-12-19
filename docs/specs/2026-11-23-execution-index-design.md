@@ -411,9 +411,12 @@ coordination saving, not a cosmetic grouping.
   byte-stable. A tie-broken result carries `confidence_basis: model` so a
   consumer can tell.
 - **Confidence semantics** → `confidence` is the probability that the
-  recommendation is *actionable*, not a quality score of the plan. It is
-  accompanied by `confidence_basis` and by the signals that produced it. It
-  is served on the payload and is **not rendered** — see "Which of these the
+  dependency conditions for the recommendation are satisfied, not a quality
+  score of the plan. It is accompanied by `confidence_basis` and by the signals
+  that produced it. It does **not** encode operator authorization, an explicit
+  hold, release timing, or implementation readiness; a `1.000` row can still
+  be held by the operator, and a reader must check the plan before starting.
+  It is served on the payload and is **not rendered** — see "Which of these the
   document publishes" above.
 - **Readiness dimensions** → the execution index keeps five questions
   separate instead of compressing them into one number: dependency readiness

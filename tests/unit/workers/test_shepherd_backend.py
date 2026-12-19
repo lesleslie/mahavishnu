@@ -7,7 +7,7 @@ Coverage focus (per Phase 4 v2 plan):
   requested ``placement``; the error MUST surface as
   :class:`ShepherdJailUnavailable`, never as a generic ``RuntimeError``
   and never as a silent fallback to a less-secure backend.
-- Capability-driven registry integration: ``"shepherd"`` is a valid
+- Capability-driven registry integration: ``"terminal-shepherd"`` is a valid
   routing target with the ``CONTAINER`` category, so ``WorkerManager``
   dispatches it through the isolated-worker factory path.
 - Lazy-import table exports the wrapper symbols without eagerly loading
@@ -580,7 +580,7 @@ class TestRegistryWiring:
             get_worker_config,
         )
 
-        cfg = get_worker_config("shepherd")
+        cfg = get_worker_config("terminal-shepherd")
         assert cfg is not None
         assert cfg.category == WorkerCategory.CONTAINER
         assert cfg.one_shot is True
@@ -595,7 +595,7 @@ class TestRegistryWiring:
         )
 
         container_types = list_worker_types(category=WorkerCategory.CONTAINER)
-        assert "shepherd" in container_types
+        assert "terminal-shepherd" in container_types
 
 
 # ---------------------------------------------------------------------------
@@ -611,12 +611,12 @@ class TestManagerDispatch:
         from mahavishnu.workers.shepherd_backend import ShepherdBackendWorker
 
         worker = mgr_mod._create_isolated_worker(
-            "shepherd",
+            "terminal-shepherd",
             session_buddy_client=None,
             kwargs={"writable_root": str(tmp_path), "placement": "auto"},
         )
         assert isinstance(worker, ShepherdBackendWorker)
-        assert worker.worker_type == "shepherd"
+        assert worker.worker_type == "terminal-shepherd"
 
     def test_create_isolated_worker_requires_writable_root(
         self, stub_shepherd: dict[str, Any]
@@ -626,7 +626,7 @@ class TestManagerDispatch:
 
         with pytest.raises(MahavishnuError, match="writable_root"):
             mgr_mod._create_isolated_worker(
-                "shepherd",
+                "terminal-shepherd",
                 session_buddy_client=None,
                 kwargs={},
             )
@@ -639,7 +639,7 @@ class TestManagerDispatch:
         Per Phase 4 exit criteria, the v2 plan forbids a silent fallback
         to a less-secure backend. We verify this by confirming that
         ``_create_isolated_worker`` returns a :class:`ShepherdBackendWorker`
-        when called with ``worker_type="shepherd"`` — any fallback to
+        when called with ``worker_type="terminal-shepherd"`` — any fallback to
         ``apple-container`` or ``e2b-sandbox`` would have to surface
         as a different concrete class because the wrapper raises
         ``ShepherdJailUnavailable`` (not ``AppleContainerUnsupported``)
@@ -650,10 +650,10 @@ class TestManagerDispatch:
         from mahavishnu.workers.shepherd_backend import ShepherdBackendWorker
 
         worker = mgr_mod._create_isolated_worker(
-            "shepherd",
+            "terminal-shepherd",
             session_buddy_client=None,
             kwargs={"writable_root": str(tmp_path), "placement": "auto"},
         )
         assert isinstance(worker, ShepherdBackendWorker)
-        assert worker.worker_type == "shepherd"
+        assert worker.worker_type == "terminal-shepherd"
         assert worker.placement == "auto"

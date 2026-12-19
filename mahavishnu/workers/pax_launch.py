@@ -147,15 +147,16 @@ def require_operator_session_buddy_mount(mcp_config: Path) -> None:
 
     The fleet worker shares the operator's Session-Buddy by the operator's
     decision (full two-way memory sharing). That means the worker reaches the
-    operator's reflections and the operator's whole tool surface: the instance
-    runs profile ``full``, and ``run.permissions=read-only`` does not reach an
-    MCP server, so a poisoned ``AGENTS.md`` can ask the worker to call any of
-    those tools with the operator's authority. What the check still buys is
-    recognition: a server that is Session-Buddy (by name, or by sitting on the
-    shared port) must be the operator's own endpoint, not some other instance
-    nobody vetted. A Session-Buddy server with no URL, or an ``mcp.json`` that
-    cannot be read, is refused rather than guessed at. A profile with no
-    Session-Buddy mount, or no ``mcp.json``, passes.
+    operator's reflections and the operator's tool surface: the instance runs
+    profile ``full``, and ``run.permissions=read-only`` does not reach an MCP
+    server. The worker policy plugin narrows the Session-Buddy surface to its
+    memory allowlist, but a poisoned ``AGENTS.md`` still reaches whatever the
+    plugin does not block. What this check buys is recognition: a server that
+    is Session-Buddy (by name, or by sitting on the shared port) must be the
+    operator's own endpoint, not some other instance nobody vetted. A
+    Session-Buddy server with no URL, or an ``mcp.json`` that cannot be read, is
+    refused rather than guessed at. A profile with no Session-Buddy mount, or no
+    ``mcp.json``, passes.
     """
     if not mcp_config.is_file():
         return
@@ -177,7 +178,7 @@ def require_operator_session_buddy_mount(mcp_config: Path) -> None:
                 f"terminal-pax: MCP server {name!r} in {mcp_config} is not the "
                 f"operator's Session-Buddy ({OPERATOR_SESSION_BUDDY_URL}). The fleet "
                 "worker shares the operator's instance -- its reflections and its "
-                "full tool surface -- and may mount no other Session-Buddy "
+                "Session-Buddy tool surface -- and may mount no other Session-Buddy "
                 "(see docs/llm-routing.md)"
             )
 

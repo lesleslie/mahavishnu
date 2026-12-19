@@ -123,7 +123,7 @@ config = PoolConfig(
     pool_type="mahavishnu",
     min_workers=2,
     max_workers=5,
-    worker_type="terminal-claude",
+    worker_type="terminal-pax",
 )
 
 pool_id = await pool_mgr.spawn_pool("mahavishnu", config)
@@ -138,7 +138,7 @@ orchestrator). Worker families disagree about what they accept:
 | Worker family | Reads | Mechanism |
 |---|---|---|
 | SHELL (`terminal-claude`, `terminal-pax`) | `prompt` | typed into a live session (`workers/shell_backend.py`) |
-| isolated (`shepherd`) | `task_ref` XOR `command` | a bodyless task or an allowlisted shell command inside the jail (`workers/shepherd_backend.py`) |
+| isolated (`terminal-shepherd`) | `task_ref` XOR `command` | a bodyless task or an allowlisted shell command inside the jail (`workers/shepherd_backend.py`) |
 
 `MahavishnuPool.execute_task` performs that mapping at the pool
 boundary (`_adapt_task_for_worker`), because the pool owns its workers.
@@ -159,12 +159,18 @@ SHELL worker, whose prompt channel is a session, not a command line.
 `mahavishnu.workers.registry.pool_capable_worker_types()` returns every
 `RuntimeKind.SHELL` registry entry (today `terminal-claude` and
 `terminal-pax`),
-plus `shepherd`. Both the CLI
+plus `terminal-shepherd`. Both the CLI
 (`mahavishnu pool spawn --worker-type`) and the MCP `pool_spawn` tool
 read that one set, so the two surfaces cannot drift apart and a new
 registry entry needs no matching allowlist edit. The registry's
 `terminal-crow` row is an ACP worker the factory builds, but the pool
-layer routes the shell rows and `shepherd`, so it is not pool-capable.
+layer routes the shell rows and `terminal-shepherd`, so it is not pool-capable.
+
+**Target roster:** `terminal-pax` (coding harness), `terminal-shepherd` (isolated
+executor) and `terminal-crow` (ACP agent) are the three workers the fleet
+keeps. `terminal-claude` is a transition-only shell row until the
+Pax-beside-Claude merge-review pilot agrees; after that the SHELL rows are
+`terminal-pax` alone.
 
 The retired backends — `apple-container`, `e2b-sandbox`,
 `container-executor` — are not in it: their modules were deleted by

@@ -1895,7 +1895,7 @@ class WorkerConfig(BaseModel):
     )
     default_type: str = Field(
         default="terminal-claude",
-        description="Default worker type (terminal-claude, terminal-crow, terminal-pax, shepherd)",
+        description="Default worker type (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)",
     )
     timeout_seconds: int = Field(
         default=300,

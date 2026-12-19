@@ -251,13 +251,14 @@ def test_host_privileged_types_require_acknowledgement(worker_type: str) -> None
 def test_the_gated_types_are_the_ai_assistants() -> None:
     """The gate must cover the agent types, not the whole registry.
 
-    ``shepherd`` runs jailed; the plain shell workers run a fixed command and
+    ``terminal-shepherd`` runs jailed; the plain shell workers run a fixed
+    command and
     are not agents.
     """
     from mahavishnu.workers.registry import WORKER_REGISTRY, WorkerCategory
 
     gated = _main_cli.HOST_PRIVILEGED_AGENT_TYPES
-    assert "shepherd" not in gated
+    assert "terminal-shepherd" not in gated
     for worker_type in gated:
         assert worker_type in WORKER_REGISTRY
         assert WORKER_REGISTRY[worker_type].category is WorkerCategory.AI_ASSISTANT

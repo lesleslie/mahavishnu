@@ -182,7 +182,7 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
         Args:
             task: Task specification with keys:
                 - worker_type: Type of worker to spawn ("terminal-claude",
-                    "terminal-pax", "shepherd")
+                    "terminal-pax", "terminal-shepherd")
                 - prompt: Task prompt for AI workers
                 - count: Number of workers to spawn
                 - timeout: Task timeout in seconds (default: 300)

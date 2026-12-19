@@ -22,6 +22,7 @@ from .capabilities import (
 from .pax_launch import PaxModelResolver, resolve_catalogue_pax_model
 from .registry import (
     ACP_WORKER_TYPES,
+    TERMINAL_SHEPHERD_WORKER_TYPE,
     RuntimeKind,
     WorkerConfig,
     get_worker_config,
@@ -79,8 +80,8 @@ def _create_isolated_worker(
     """Create an isolated-execution worker.
 
     Plan v3 Phase 4: the legacy isolated-worker surface (Apple container,
-    E2B sandbox) has been retired. ``worker_type == "shepherd"`` is the
-    ONLY supported isolated-worker type. Every other worker_type raises
+    E2B sandbox) has been retired. ``terminal-shepherd`` is the ONLY
+    supported isolated-worker type. Every other worker_type raises
     ``ValueError`` with a helpful message pointing to the new ADR.
 
     This MUST land before Phase 4.5b's ``git rm`` of ``apple_container.py``
@@ -90,7 +91,7 @@ def _create_isolated_worker(
     from ..core.errors import ErrorCode, MahavishnuError
     from .shepherd_backend import ShepherdBackendWorker
 
-    if worker_type == "shepherd":
+    if worker_type == TERMINAL_SHEPHERD_WORKER_TYPE:
         writable_root = kwargs.get("writable_root")
         if writable_root is None:
             raise MahavishnuError(
@@ -114,7 +115,7 @@ def _create_isolated_worker(
     # dedicated constructors; reaching this branch means the
     # dispatch didn't recognize ``worker_type``'s runtime_kind.
     # Per docs/decisions/2026-09-24-legacy-worker-deprecation.md,
-    # the isolated-worker surface only supports ``shepherd`` (the
+    # the isolated-worker surface only supports ``terminal-shepherd`` (the
     # OS-level syscall-jail). The legacy Apple-container and
     # E2B-sandbox backends were retired; the AI assistant CLI
     # worker (terminal-claude) was never an isolated worker in the
@@ -126,7 +127,7 @@ def _create_isolated_worker(
         f"RuntimeKind.SHELL -> ShellWorker (mahavishnu/workers/shell_backend.py); "
         f"RuntimeKind.APPLE_CONTAINER / E2B -> retired (per ADR "
         f"docs/decisions/2026-09-24-legacy-worker-deprecation.md); "
-        f"the only surviving isolated worker is 'shepherd' "
+        f"the only surviving isolated worker is 'terminal-shepherd' "
         f"({type(supported).__name__}({supported})). "
         f"If you reached this branch, the dispatch's runtime_kind check "
         f"missed this worker — add the appropriate branch to "
@@ -138,11 +139,11 @@ def _create_isolated_worker(
 # Worker types supported by the isolated-worker factory above. The legacy
 # Apple-container and E2B-sandbox types are intentionally absent — see the
 # ADR.
-WORKER_SUPPORTED_TYPES: frozenset[str] = frozenset({"shepherd"})
+WORKER_SUPPORTED_TYPES: frozenset[str] = frozenset({TERMINAL_SHEPHERD_WORKER_TYPE})
 
 
 class WorkerManager:
-    """Manages isolated-execution workers (``worker_type == "shepherd"`` only).
+    """Manages isolated-execution workers (``worker_type == "terminal-shepherd"`` only).
 
     Non-isolated workloads route through ``mahavishnu/pools/``. The legacy
     isolated-worker surface (Apple container, E2B sandbox, generic_shell,
@@ -163,7 +164,7 @@ class WorkerManager:
             into. Per-spawn overrides accepted by ``spawn_workers``.
             Pool-level pools (PoolConfig.writable_root) flow through
             to here via MahavishnuPool.__init__; if both are None the
-            shepherd constructor raises MHV-312 with a clear remediation.
+            terminal-shepherd constructor raises MHV-312 with a clear remediation.
         settings: Optional MahavishnuSettings used for capability evaluation
     """
 
@@ -190,7 +191,8 @@ class WorkerManager:
                 into. Per-spawn overrides accepted by ``spawn_workers``.
                 Pool-level pools (PoolConfig.writable_root) flow through
                 to here via MahavishnuPool.__init__; if both are None the
-                shepherd constructor raises MHV-312 with a clear remediation.
+                terminal-shepherd constructor raises MHV-312 with a clear
+                remediation.
             settings: Optional MahavishnuSettings for capability evaluation
             pax_model_resolver: Route lookup handed to terminal-pax workers
                 that receive no explicit model. Defaults to the catalogue
@@ -396,20 +398,20 @@ class WorkerManager:
 
         Args:
             worker_type: Type of worker ("terminal-claude", "terminal-pax",
-                "terminal-crow", "shepherd")
+                "terminal-crow", "terminal-shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
             writable_root: Per-spawn override for the ShepherdBackendWorker's
                 ``writable_root`` kwarg. ``None`` falls back to
                 ``self.writable_root`` (set in __init__ from the pool
-                config). If both are ``None`` the shepherd constructor
+                config). If both are ``None`` the terminal-shepherd constructor
                 raises MHV-312.
         """
         """Spawn multiple workers of specified type.
 
         Args:
             worker_type: Type of worker ("terminal-claude", "terminal-pax",
-                "terminal-crow", "shepherd")
+                "terminal-crow", "terminal-shepherd")
             count: Number of workers to spawn
             task_spec: Optional task specification for immediate execution
 
@@ -498,7 +500,7 @@ class WorkerManager:
         - Anything else (isolated workers) →
           :func:`_create_isolated_worker_from_config` →
           :func:`_create_isolated_worker`, which only accepts
-          ``shepherd`` per the 2026-09-24 deprecation decision.
+          ``terminal-shepherd`` per the 2026-09-24 deprecation decision.
 
         The previous implementation routed *every* worker_type
         through the isolated-worker factory; that broke the
@@ -545,7 +547,7 @@ class WorkerManager:
 
         # Dispatch by runtime_kind. SHELL workers go to ShellWorker;
         # ACP workers go to AcpWorker; everything else falls through to
-        # the isolated-worker factory (which only accepts "shepherd" per
+        # the isolated-worker factory (which only accepts "terminal-shepherd" per
         # the 2026-09-24 deprecation decision and raises a clear
         # ValueError for everything else).
         if config.runtime_kind == RuntimeKind.SHELL:

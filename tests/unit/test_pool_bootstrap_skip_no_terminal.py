@@ -69,7 +69,7 @@ def _patch_defaults(monkeypatch: pytest.MonkeyPatch, spawn_type: str) -> None:
                 "spawn_type": spawn_type,
                 "min_workers": 1,
                 "max_workers": 3,
-                "worker_type": "shepherd",
+                "worker_type": "terminal-shepherd",
             }
         ),
     )

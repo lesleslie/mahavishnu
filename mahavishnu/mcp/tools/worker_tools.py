@@ -59,7 +59,7 @@ async def worker_spawn(
     Shell-based worker types (``SHELL``, ``AI_ASSISTANT``, ``REMOTE``)
     are routed through the durable-worker contract
     (``_durable_manager.spawn``) so they get tmux-backed lifecycle
-    tracking. The one remaining container row (``shepherd``) uses the
+    tracking. The one remaining container row (``terminal-shepherd``) uses the
     legacy ``WorkerManager.spawn_workers`` path. When the durable manager
     is not configured, shell workers fall back to the legacy path so
     existing callers stay green.

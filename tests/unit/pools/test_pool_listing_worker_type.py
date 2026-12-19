@@ -52,12 +52,14 @@ class TestTheListingCarriesTheWorkerType:
     async def test_an_isolated_worker_is_reported(self) -> None:
         """A pool that can only carry a command says that too."""
         manager = _manager(
-            PoolConfig(name="pool-1", pool_type="mahavishnu", worker_type="shepherd")
+            PoolConfig(
+                name="pool-1", pool_type="mahavishnu", worker_type="terminal-shepherd"
+            )
         )
 
         listed = await manager.list_pools()
 
-        assert listed[0]["worker_type"] == "shepherd"
+        assert listed[0]["worker_type"] == "terminal-shepherd"
 
     @pytest.mark.asyncio
     async def test_a_config_without_the_attribute_reports_empty(self) -> None:

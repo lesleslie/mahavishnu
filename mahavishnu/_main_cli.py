@@ -1663,7 +1663,7 @@ def workers_spawn(
         "terminal-claude",
         "--type",
         "-t",
-        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, shepherd)",
+        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)",
     ),
     count: int = typer.Option(
         1, "--count", "-n", min=1, max=50, help="Number of workers to spawn"
@@ -1743,7 +1743,7 @@ TERMINAL_EXECUTION_CAPABILITY = "engine:terminal-execution"
 #: webhook, an MCP caller -- it is a remote-code-execution primitive.
 #:
 #: Dispatching to one of these therefore requires explicit acknowledgement.
-#: The jailed alternative is ``--type shepherd`` (Seatbelt/Landlock, fail
+#: The jailed alternative is ``--type terminal-shepherd`` (Seatbelt/Landlock, fail
 #: closed), which runs a bounded command rather than an open-ended agent.
 #:
 #: Derived from the registry rather than listed, because a hand-written set
@@ -1858,7 +1858,7 @@ def workers_execute(
         "terminal-claude",
         "--type",
         "-t",
-        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, shepherd)",
+        help="Type of worker (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)",
     ),
     timeout: int = typer.Option(
         300,
@@ -1965,7 +1965,7 @@ def workers_execute(
                 err=True,
             )
             typer.echo(
-                "  Pass --allow-host-agent to accept that, or use --type shepherd "
+                "  Pass --allow-host-agent to accept that, or use --type terminal-shepherd "
                 "(Seatbelt/Landlock jail, fail-closed) for a bounded command.",
                 err=True,
             )
@@ -2059,7 +2059,8 @@ app.add_typer(executions_app, name="executions")
 #
 # The 2026-09-24 decision (docs/decisions/2026-09-24-legacy-worker-deprecation.md)
 # retired the ISOLATED backends — `apple-container` and `e2b-sandbox`, whose
-# modules were deleted — and narrowed `_create_isolated_worker` to `shepherd`.
+# modules were deleted — and narrowed `_create_isolated_worker` to
+# `terminal-shepherd`.
 # It did not retire the SHELL AI-CLI workers: `terminal-claude` routes to
 # `ShellWorker` and has run live pool tasks ever since. The earlier CLI
 # allowlist refused them, which also contradicted the pool-routing refusal
@@ -2073,7 +2074,7 @@ SPAWN_WORKER_TYPE_ERROR_HINT: str = (
     "Supported worker types: "
     + ", ".join(sorted(SPAWN_WORKER_TYPE_ALLOWLIST))
     + ". The set is derived from the worker registry: every SHELL-runtime "
-    "worker (terminal-claude, terminal-pax) plus shepherd. The retired "
+    "worker (terminal-claude, terminal-pax) plus terminal-shepherd. The retired "
     "isolated backends "
     "(apple-container, e2b-sandbox, container-executor) are not among them "
     "— see docs/decisions/2026-09-24-legacy-worker-deprecation.md."
@@ -2096,11 +2097,11 @@ def pool_spawn(
         10, "--max", "-M", min=1, max=100, help="Maximum workers"
     ),
     worker_type: str = typer.Option(
-        "shepherd",
+        "terminal-shepherd",
         "--worker-type",
         "-w",
         help=(
-            "Worker type: shepherd [default], or the SHELL-runtime AI CLIs "
+            "Worker type: terminal-shepherd [default], or the SHELL-runtime AI CLIs "
             "terminal-claude and terminal-pax. The set is derived from the "
             "worker registry; "
             "see docs/decisions/2026-09-24-legacy-worker-deprecation.md for "

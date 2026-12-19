@@ -1350,7 +1350,7 @@ def register_pool_tools(
         pool_type: str = "mahavishnu",
         min_workers: int | None = None,
         max_workers: int | None = None,
-        worker_type: str = "shepherd",
+        worker_type: str = "terminal-shepherd",
     ) -> dict[str, Any]:
         """Spawn a new worker pool. Mirrors the CLI at ``_main_cli.py:1632-1756``.
 
@@ -1560,10 +1560,10 @@ def register_pool_tools(
         # auto-spawn defaults (see manager.py). Pass it through
         # explicitly so the bootstrap doesn't depend on PoolConfig's
         # default.
-        worker_type = defaults.get("worker_type", "shepherd")
+        worker_type = defaults.get("worker_type", "terminal-shepherd")
 
         # Wave 7 (2026-10-09) skip gate: a ``mahavishnu`` pool needs
-        # a terminal_manager (shepherd uses it for output streaming
+        # a terminal_manager (terminal-shepherd uses it for output streaming
         # via the configured terminal adapter — typically tmux).
         # If the manager is uninitialized (lite-mode / tmux-unavailable
         # / dev environments), skip the spawn with a structured

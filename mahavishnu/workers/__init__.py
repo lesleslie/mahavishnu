@@ -16,7 +16,7 @@ Available Worker Types (after the row review of 2026-12-15):
         passes), terminal-pax (opt-in; landed with Task 17),
         terminal-crow (ACP; the factory builds it — see
         mahavishnu/workers/acp_backend.py)
-    Isolated: shepherd (only)
+    Isolated: terminal-shepherd (only)
     No other built-in row remains. The 39 rows retired by that review
     (see docs/decisions/2026-12-14-pax-only-worker-surfaces.md) are
     no longer registered; the earlier legacy purge had already deleted

@@ -16,14 +16,13 @@ class PoolConfig:
         pool_type: Type identifier ("mahavishnu", "session-buddy", "runpod")
         min_workers: Minimum number of workers (default: 1)
         max_workers: Maximum number of workers (default: 10)
-        worker_type: Type of workers to spawn (default: "shepherd")
+        worker_type: Type of workers to spawn (default: "terminal-shepherd")
             — the post-2026-09-24 default for the isolated substrate.
             See ``docs/decisions/2026-09-24-legacy-worker-deprecation.md``.
             The accepted set is
             ``mahavishnu.workers.registry.pool_capable_worker_types()``:
             every SHELL-runtime worker (``terminal-claude``,
-            ``terminal-pax``), plus
-            ``shepherd``.
+            ``terminal-pax``), plus ``terminal-shepherd``.
             The retired backends are ``apple-container``,
             ``e2b-sandbox`` and ``container-executor`` — their modules
             are deleted, so they are not in the set.
@@ -44,7 +43,7 @@ class PoolConfig:
     pool_type: str
     min_workers: int = 1
     max_workers: int = 10
-    worker_type: str = "shepherd"
+    worker_type: str = "terminal-shepherd"
     auto_scale: bool = False
     memory_enabled: bool = True
     writable_root: str | None = None

@@ -154,7 +154,7 @@ class TestWorkerRegistry:
         known = [
             "terminal-claude",
             "terminal-crow",
-            "shepherd",
+            "terminal-shepherd",
         ]
         for wt in known:
             assert wt in WORKER_REGISTRY, f"{wt} missing from registry"
@@ -193,7 +193,7 @@ class TestGetWorkerConfig:
         assert cfg.category == WorkerCategory.AI_ASSISTANT
 
     def test_get_container_worker(self):
-        cfg = get_worker_config("shepherd")
+        cfg = get_worker_config("terminal-shepherd")
         assert cfg is not None
         assert cfg.supports_interactive is False
         assert cfg.category == WorkerCategory.CONTAINER
@@ -225,7 +225,7 @@ class TestListWorkerTypes:
 
     def test_filter_by_container_category(self):
         result = list_worker_types(WorkerCategory.CONTAINER)
-        assert "shepherd" in result
+        assert "terminal-shepherd" in result
 
     def test_filter_by_application_category(self):
         result = list_worker_types(WorkerCategory.APPLICATION)
@@ -272,7 +272,7 @@ class TestGetWorkersByCategory:
     def test_container_category_has_workers(self):
         result = get_workers_by_category()
         container = {cfg.worker_type for cfg in result[WorkerCategory.CONTAINER]}
-        assert "shepherd" in container
+        assert "terminal-shepherd" in container
 
 
 class TestValidateWorkerDependencies:
@@ -323,8 +323,8 @@ class TestResolveWorkerType:
 
     def test_non_communication_worker_returns_same_type(self):
         assert (
-            resolve_worker_type("shepherd", "communication", "send message")
-            == "shepherd"
+            resolve_worker_type("terminal-shepherd", "communication", "send message")
+            == "terminal-shepherd"
         )
 
     def test_no_task_or_prompt_returns_same_type(self):
@@ -385,8 +385,10 @@ class TestResolveWorkerType:
     def test_shell_worker_unaffected_by_communication_markers(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OPENCLAW_GATEWAY_URL", None)
-            result = resolve_worker_type("shepherd", "messaging", "send message")
-            assert result == "shepherd"
+            result = resolve_worker_type(
+                "terminal-shepherd", "messaging", "send message"
+            )
+            assert result == "terminal-shepherd"
 
     def test_communication_task_types_set_passes_through(self):
         with patch.dict(os.environ, {}, clear=False):

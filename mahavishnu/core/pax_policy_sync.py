@@ -3,7 +3,8 @@
 The ``terminal-pax`` worker enforces its read-only contract through the
 ``mahavishnu_worker_policy`` drop-in plugin. The profile holds a *copy* of
 ``scripts/pax/mahavishnu_worker_policy.py``; a stale copy runs a policy that
-no longer fails a denied tool call, and a missing one runs no policy at all.
+no longer enforces the worker's Session-Buddy tool surface or fails a denied
+tool call, and a missing one runs no policy at all.
 Syncing from the repo removes the hand-copy step that lets the two drift.
 """
 

@@ -31,7 +31,7 @@ class TestPoolConfig:
         # Wave 7 (2026-10-09): default is shepherd post-2026-09-24
         # worker deprecation. See
         # docs/decisions/2026-09-24-legacy-worker-deprecation.md.
-        assert config.worker_type == "shepherd"
+        assert config.worker_type == "terminal-shepherd"
         assert config.auto_scale is False
         assert config.memory_enabled is True
 

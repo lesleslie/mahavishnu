@@ -130,9 +130,15 @@ the fleet worker uses it: full two-way memory sharing, so the worker reads *and*
 writes the operator's reflections. A second, restricted instance cannot give
 both directions: DuckDB takes an exclusive file lock, so only the operator's own
 server can write the store. Sharing also means the worker reaches the operator's
-whole Session-Buddy tool surface with the operator's authority; nothing narrows
-it. (The tool count is not a context cost: Pax defers an MCP server's tool
-schemas until the model loads the capability.)
+Session-Buddy tool surface with the operator's authority unless the policy plugin
+narrows it: `mahavishnu_worker_policy` installs a `ToolGuardrail` that permits
+only `WORKER_SESSION_BUDDY_TOOLS` (memory search and analytics,
+`store_reflection`, `extract_and_store_memory_tool`, and `record_fix_success`)
+and raises `ToolBlocked` -- failing the run before the tool executes -- for every
+other Session-Buddy tool, including the unprefixed generic ones. It recognises
+Session-Buddy tools through the profile's `mcp.json` server prefixes and the
+`session_buddy_` marker. (The tool count is not a context cost: Pax defers an MCP
+server's tool schemas until the model loads the capability.)
 
 A launch (both paths) reads the profile's `mcp.json` and is refused when a
 server named `session-buddy`, or any server on port 8678, is not the
@@ -168,10 +174,12 @@ installed or enabled automatically.
 Two limits worth stating plainly. `run.permissions=read-only` covers the
 filesystem, the shell and the code-mode cell; an MCP server's tools are outside
 it, so a mounted server runs with the operator's authority -- Session-Buddy's
-included, since the worker shares the operator's instance. And the durable
-launch path (`mahavishnu_launch_worker`) has no working directory of its own,
-so `repo_context` gives that worker the server's repository rather than the
-task's.
+included, since the worker shares the operator's instance. The policy plugin
+restricts which Session-Buddy tools the worker may call; it does not change the
+server's own authority, so a server outside the profile check or a bypass of the
+plugin would still run as the operator. And the durable launch path
+(`mahavishnu_launch_worker`) has no working directory of its own, so
+`repo_context` gives that worker the server's repository rather than the task's.
 
 **The denial contract across Pax versions.** `TurnEnd` became a frozen dataclass in
 Pax 0.82, so the policy plugin could no longer mark a finished turn failed: it

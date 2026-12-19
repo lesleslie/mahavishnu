@@ -22,7 +22,7 @@ from mahavishnu.workers.registry import RuntimeKind, WorkerCategory, WorkerConfi
 
 
 class TestIsolatedWorkerFactoryHappyPath:
-    """``worker_type="shepherd"`` constructs ShepherdBackendWorker."""
+    """``worker_type="terminal-shepherd"`` constructs ShepherdBackendWorker."""
 
     def test_shepherd_with_writable_root_returns_backend(
         self, monkeypatch: pytest.MonkeyPatch
@@ -42,7 +42,7 @@ class TestIsolatedWorkerFactoryHappyPath:
         )
 
         backend = _create_isolated_worker(
-            worker_type="shepherd",
+            worker_type="terminal-shepherd",
             session_buddy_client=None,
             kwargs={
                 "writable_root": "/tmp/shepherd-root",
@@ -78,13 +78,13 @@ class TestIsolatedWorkerFactoryHappyPath:
 
         with pytest.raises(MahavishnuError) as exc_info:
             _create_isolated_worker(
-                worker_type="shepherd",
+                worker_type="terminal-shepherd",
                 session_buddy_client=None,
                 kwargs={},
             )
 
         assert exc_info.value.error_code is ErrorCode.WORKER_UNAVAILABLE
-        assert exc_info.value.details.get("worker_type") == "shepherd"
+        assert exc_info.value.details.get("worker_type") == "terminal-shepherd"
         assert "writable_root" in str(exc_info.value)
 
 
@@ -122,7 +122,7 @@ class TestIsolatedWorkerFactoryUnsupportedTypes:
         message = str(exc_info.value)
         assert unsupported_type in message
         assert "2026-09-24-legacy-worker-deprecation.md" in message
-        assert "shepherd" in message
+        assert "terminal-shepherd" in message
 
 
 class TestWorkerSupportedTypesMetadata:
@@ -130,7 +130,7 @@ class TestWorkerSupportedTypesMetadata:
 
     def test_supported_types_is_exactly_shepherd(self) -> None:
         """Per Plan v3 Phase 4, only shepherd remains after the legacy purge."""
-        assert set(WORKER_SUPPORTED_TYPES) == {"shepherd"}
+        assert set(WORKER_SUPPORTED_TYPES) == {"terminal-shepherd"}
 
     def test_supported_types_is_frozenset(self) -> None:
         """Avoids accidental mutation at runtime."""
@@ -138,7 +138,7 @@ class TestWorkerSupportedTypesMetadata:
 
         assert isinstance(WORKER_SUPPORTED_TYPES, frozenset)
         # Sanity: container protocol so iteration is stable.
-        assert list(WORKER_SUPPORTED_TYPES) == ["shepherd"]
+        assert list(WORKER_SUPPORTED_TYPES) == ["terminal-shepherd"]
 
 
 # Worker types retired per docs/decisions/2026-09-24-legacy-worker-deprecation.md.
@@ -209,7 +209,7 @@ class TestCreateIsolatedWorkerFromConfigContract:
         msg = str(exc_info.value)
         assert "is not an isolated worker type" in msg, msg
         assert "runtime_kind" in msg, msg
-        assert "shepherd" in msg, msg
+        assert "terminal-shepherd" in msg, msg
         assert "2026-09-24-legacy-worker-deprecation.md" in msg, msg
 
     def test_shepherd_happy_path_returns_shepherd_backend_worker(
@@ -219,8 +219,8 @@ class TestCreateIsolatedWorkerFromConfigContract:
     ) -> None:
         """Shepherd still constructs ShepherdBackendWorker (Task 1 preserved the happy path)."""
         config = WorkerConfig(
-            name="shepherd",
-            worker_type="shepherd",
+            name="terminal-shepherd",
+            worker_type="terminal-shepherd",
             command="",
             category=WorkerCategory.CONTAINER,
             description="shepherd OS-level syscall jail",

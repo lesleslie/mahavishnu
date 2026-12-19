@@ -50,7 +50,7 @@ def captured_post(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
                     "type": "mahavishnu",
                     "min_workers": 1,
                     "max_workers": 3,
-                    "worker_type": "shepherd",
+                    "worker_type": "terminal-shepherd",
                 }
             },
         },
@@ -120,7 +120,7 @@ class TestPoolSpawnDispatch:
                     "--max",
                     "3",
                     "--worker-type",
-                    "shepherd",
+                    "terminal-shepherd",
                 ],
             )
 
@@ -144,7 +144,7 @@ class TestPoolSpawnDispatch:
         assert args["pool_type"] == "mahavishnu"
         assert args["min_workers"] == 1
         assert args["max_workers"] == 3
-        assert args["worker_type"] == "shepherd"
+        assert args["worker_type"] == "terminal-shepherd"
 
         # CLI exit must surface success.
         assert result.exit_code == 0, result.output
@@ -169,7 +169,7 @@ class TestPoolSpawnDispatch:
                     "--name",
                     "remote",
                     "--worker-type",
-                    "shepherd",
+                    "terminal-shepherd",
                 ],
             )
         mock_app_cls.assert_not_called()
@@ -194,7 +194,7 @@ class TestPoolSpawnDispatch:
                         "--name",
                         "x",
                         "--worker-type",
-                        "shepherd",
+                        "terminal-shepherd",
                     ],
                 )
 
@@ -247,7 +247,7 @@ class TestPoolSpawnDispatch:
                     "--name",
                     "fallback",
                     "--worker-type",
-                    "shepherd",
+                    "terminal-shepherd",
                 ],
             )
 

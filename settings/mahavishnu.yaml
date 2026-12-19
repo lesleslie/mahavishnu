@@ -256,7 +256,7 @@ pi_pool:
 workers:
   enabled: true  # Enable worker orchestration
   max_concurrent: 10  # Maximum concurrent workers (1-100)
-  default_type: "terminal-claude"  # Default worker type (terminal-claude, terminal-crow, terminal-pax, shepherd)
+  default_type: "terminal-claude"  # Default worker type (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)
   timeout_seconds: 300  # Default worker timeout in seconds (30-3600)
   session_buddy_integration: true  # Enable Session-Buddy result storage for workers
   container:
