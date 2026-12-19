@@ -92,12 +92,14 @@ class TestDerivePriority:
 class TestTheReasonAndTheConfidenceAgree:
     """A row must not contradict itself.
 
-    The Confidence cell and the Reason come from the same question --
+    The confidence and the Reason come from the same question --
     "what does this plan wait on" -- so they have to be answered from
-    the same place. The graph cannot answer it alone: it is closed over
-    the ranked set, because an edge to a plan outside it would strand
-    the ranker's topological sort. The resolutions carry every
-    ``blocks_on`` target, in scope or not.
+    the same place. The confidence is no longer a cell in the rendered
+    table, but it is still a field on the row the envelope carries, and
+    the row still has to agree with itself. The graph cannot answer it
+    alone: it is closed over the ranked set, because an edge to a plan
+    outside it would strand the ranker's topological sort. The
+    resolutions carry every ``blocks_on`` target, in scope or not.
     """
 
     def test_a_blocker_outside_the_ranked_set_still_counts(self) -> None:
@@ -345,6 +347,24 @@ class TestSignals:
     def test_the_priority_is_named(self) -> None:
         facts = [_facts("p1")]
         assert "priority:medium" in rank_plans(facts, {}, [])[0].signals
+
+    def test_the_published_class_is_the_priority_the_engine_was_fed(self) -> None:
+        """The document publishes a named band, not a number.
+
+        ``priority_class`` is the same ``Priority`` the engine ranked on,
+        so a reader of the table and a reader of the payload cannot be
+        shown two different bands for one plan.
+        """
+        facts = [_facts("p1")]
+        recommendation = rank_plans(facts, {}, [])[0]
+        assert recommendation.priority_class == "medium"
+        assert f"priority:{recommendation.priority_class}" in recommendation.signals
+
+    def test_a_plan_that_blocks_others_publishes_the_critical_band(self) -> None:
+        facts = [_facts("blocked"), _facts("blocker")]
+        graph = {"blocked": ["blocker"], "blocker": []}
+        ranked = {row.plan_id: row for row in rank_plans(facts, graph, [])}
+        assert ranked["blocker"].priority_class == "critical"
 
     def test_the_signals_are_sorted(self) -> None:
         facts = [_facts("blocked"), _facts("blocker")]

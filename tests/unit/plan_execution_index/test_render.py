@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, cast
@@ -131,9 +132,9 @@ class TestTheContent:
         markdown = _render("p1")
         assert "—" in markdown
 
-    def test_it_shows_the_confidence_with_its_basis(self) -> None:
+    def test_it_shows_the_class_and_the_blocker_count(self) -> None:
         markdown = _render("p1")
-        assert "rule" in markdown
+        assert "| Class | Blockers |" in markdown
 
     def test_it_says_so_when_there_are_no_bundles(self) -> None:
         markdown = _render("p1")
@@ -205,7 +206,7 @@ class TestTheLegend:
     def test_the_document_explains_its_columns(self) -> None:
         markdown = _render("p1")
         assert "## How to read this index" in markdown
-        for column in ("Order", "Surface", "Needs", "Bundle", "Score"):
+        for column in ("Order", "Surface", "Needs", "Bundle", "Class", "Blockers"):
             assert f"**{column}**" in markdown
 
     def test_it_says_the_index_does_not_name_the_entry(self) -> None:
@@ -225,15 +226,11 @@ class TestTheLegend:
         ):
             assert surface in markdown
 
-    def test_it_says_the_score_is_not_a_measurement(self) -> None:
+    def test_it_says_why_it_publishes_no_score_and_no_confidence(self) -> None:
+        """A reader who remembers the old columns has to be told."""
         markdown = _render("p1")
-        assert "a measurement of importance" in markdown
-
-    def test_it_says_what_confidence_means_and_how_it_is_computed(self) -> None:
-        markdown = _render("p1")
-        assert "**Confidence**" in markdown
-        assert "actionable" in markdown
-        assert "halved" in markdown
+        assert "No score, no confidence" in markdown
+        assert "not a measurement" in markdown
 
     def test_it_says_the_reason_is_not_an_estimate(self) -> None:
         markdown = _render("p1")
@@ -247,30 +244,81 @@ class TestTheLegend:
         )
 
 
-class TestTheConfidenceCell:
-    """The number says which precondition failed."""
+class TestThePublishedColumns:
+    """The document publishes no number that is not a measurement.
 
-    def test_a_full_confidence_reads_as_one(self) -> None:
+    Score and Confidence are functions of rules. A table of them reads
+    as a ranking of importance whatever the legend says, so the rendered
+    document does not publish them -- while the served envelope keeps
+    both, because dropping a field from an envelope breaks every
+    consumer that reads it.
+    """
+
+    def test_the_ranked_table_has_no_score_or_confidence_column(self) -> None:
+        markdown = _render("p1", "p2")
+        header = next(
+            line
+            for line in markdown.splitlines()
+            if line.startswith("| Order | Plan |")
+        )
+        cells = {cell.strip() for cell in header.strip().strip("|").split("|")}
+        assert "Score" not in cells
+        assert "Confidence" not in cells
+
+    def test_the_bundles_table_has_no_confidence_column(self) -> None:
+        """The bundle confidence is a constant per signal, not a measurement."""
+        dependent = _record("p1", related_plans=["docs/plans/p2.md"])
+        other = _record("p2")
+        facts = [facts_from_record(dependent), facts_from_record(other)]
+        corpus = corpus_from_records(
+            cast(
+                "Mapping[str, Sequence[PlanRecordDict]]",
+                {"mahavishnu": [dependent, other]},
+            )
+        )
+        markdown = render_markdown(build_index(facts, corpus=corpus))
+        header = next(
+            line for line in markdown.splitlines() if line.startswith("| Bundle |")
+        )
+        cells = {cell.strip() for cell in header.strip().strip("|").split("|")}
+        assert "Confidence" not in cells
+
+    def test_no_row_carries_a_three_decimal_number(self) -> None:
+        """No row carries a three-decimal number: neither score nor confidence.
+
+        The rule is the *shape* of the number, not the two values this
+        corpus happens to produce. A check for ``0.875`` and ``1.000``
+        alone would let a regression that published ``0.924`` through.
+        """
         markdown = _render("p1")
-        assert "1.000 (rule)" in markdown
+        rows = [
+            line
+            for line in markdown.splitlines()
+            if line.startswith("| ") and "---" not in line
+        ]
+        for row in rows:
+            assert re.search(r"\d\.\d{3}", row) is None, row
 
-    def test_a_plan_naming_no_entry_still_reads_as_one(self) -> None:
-        """The surface gate is gone, and the cell says nothing about it.
+    def test_the_class_cell_names_a_band(self) -> None:
+        markdown = _render("p1")
+        row = next(
+            line
+            for line in markdown.splitlines()
+            if line.startswith("| 1 |")
+        )
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        assert cells[6] in {"critical", "high", "medium", "low"}
 
-        The old rule halved the confidence of every row whose surface it
-        could not name, and the cell said "surface not named". The index
-        states a requirement every time, so there is no such gate.
-        """
-        markdown = _render("p1", topic="no-such-surface")
-        assert "1.000 (rule)" in markdown
-        assert "surface not named" not in markdown
+    def test_an_unblocked_plan_publishes_zero_blockers(self) -> None:
+        markdown = _render("p1")
+        row = next(
+            line for line in markdown.splitlines() if line.startswith("| 1 |")
+        )
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        assert cells[7] == "0"
 
-    def test_a_blocked_plan_says_how_many_blockers_it_waits_on(self) -> None:
-        """The one precondition that is left is the blocker count.
-
-        The cell names it in words, so a reader does not have to know
-        the signal vocabulary to read the number.
-        """
+    def test_a_blocked_plan_publishes_the_count_of_pending_blockers(self) -> None:
+        """The one number in the table is a fact about the corpus."""
         dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
         blocker = _record("blocker")
         facts = [
@@ -284,7 +332,16 @@ class TestTheConfidenceCell:
             )
         )
         markdown = render_markdown(build_index(facts, corpus=corpus))
-        assert "0.500 (rule — 1 pending blocker)" in markdown
+        rows = [
+            [cell.strip() for cell in line.strip().strip("|").split("|")]
+            for line in markdown.splitlines()
+            if line.startswith("| ") and "---" not in line
+        ]
+        # The blocker's own Signals cell names the dependent by link, so
+        # the row has to be selected on its Plan cell, not on a substring
+        # of the whole line.
+        row = next(cells for cells in rows if "(dependent.md)" in cells[1])
+        assert row[7] == "1"
 
     def test_the_signal_is_readable_rather_than_a_token(self) -> None:
         markdown = _render("p1")

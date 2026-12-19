@@ -14,10 +14,12 @@ where it came from and that nobody should edit it by hand.
 
 **It can be read without the source.** Every column carries a legend,
 and a column whose value is a number nobody can interpret is a column
-that gets ignored. So the document says what Score is -- and says that
-it is a function of the status class and the blocker count, not a
-measurement of importance -- and says what Confidence is, and how it
-is computed.
+that gets ignored. That is why the table publishes no number that is
+not a measurement: the advisory score and confidence are still
+computed and still served on the MCP payload, but printing them in a
+table reads as a ranking of importance whatever the legend says. The
+document publishes the priority **Class** and the **Blockers** count
+instead -- a named band, and a count of facts about the corpus.
 
 **It is a second writer's target, not a second writer.** ``mdformat``
 rewrites ``superseded_by: null`` to ``superseded_by:``, and the
@@ -79,7 +81,11 @@ _VIEW_NOTICE: Final[str] = (
 
 #: The legend. A reader who cannot tell what a number means reads the
 #: table as a ranking of importance -- which is not what it is -- and
-#: the columns they cannot interpret are the columns they ignore.
+#: the columns they cannot interpret are the columns they ignore. That
+#: is why the table publishes no number that is not a measurement: the
+#: advisory score and confidence are still computed and still served on
+#: the MCP payload, but a column of them in a table reads as a ranking
+#: of importance whatever the legend says about them.
 _LEGEND: Final[str] = """
 ## How to read this index
 
@@ -89,14 +95,14 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Surface** — the *kind of work* the plan asks for (`cross-repo orchestration`, `single-repo implementation`, `analysis`, `umbrella workflow`, `feature completion`), chosen by a rule from the plan's own facts.
 - **Needs** — the capability a reader must supply to do the work: the coordination, the worker, the analysis, or the adoption pass. **The index does not name the pool, the worker or the skill** — that is the reader's choice, because the reader is the one who knows what is running. What the index knows is what the work is; what the reader knows is what they have.
 - **Bundle** — the group of plans the index believes should be implemented together. The **Bundles** table names the verified signal that formed it. `—` means the plan is in no bundle.
-- **Score** — a function of the plan's status class (through its priority) and its blocker count. It is **not** a measurement of importance, and it is not comparable across repositories.
-- **Confidence** — the probability that the recommendation is **actionable**, not a quality score of the plan. It starts at `1.000` and is **halved for each pending blocker** the plan waits on. The basis says how the number was computed — `rule` means the deterministic rules below, not a model.
+- **Class** — the priority band the plan's own status maps to: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. It is a named band, not a score.
+- **Blockers** — how many *pending blockers* the plan waits on: plans that exist and have not shipped. It is a count of facts about the corpus, not an estimate — the only count in the table beside the order. A plan with `0` can start today; a plan with more than `0` cannot.
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
 - **Signals** — the facts behind the row, in the vocabulary the index computes them in. A `blocker:` signal names the state of a dependency: `pending` is the one that blocks, and `external` names a document the plan corpus never walked — a decision record, an ADR — which is not work and blocks nothing.
 
-The priority class behind the Score comes from the plan's own status: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. A document from the feature-tracking store carries that store's own status, which is mapped onto this vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is scored in the `high` band. A *pending blocker* is a plan that exists and has not shipped — it blocks.
+A document from the feature-tracking store carries that store's own status, which is mapped onto the lifecycle vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is in the `high` band.
 
-The **Bundles** table has a Confidence column too, and it means something else: it is the confidence of the *shared signal* that formed the bundle — `0.90` for a declared `related_plans` link, `0.80` for a shared `blocks_on` target, `0.70` for a shared implementation repo. It is not a probability and it is not comparable with the plan confidence above.
+**No score, no confidence.** An earlier version of this document published a Score and a Confidence column. Both were functions of rules rather than measurements, and a table of numbers reads as a ranking of importance whatever a legend says about them. They are still computed and still carried on the `mahavishnu_plan_execution` MCP payload — that envelope is a contract — but this document publishes no number that is not a measurement.
 """.strip()
 
 
@@ -261,7 +267,7 @@ def _summary(
         lines.append(
             "- Machine-dependent: this view was rendered from the "
             "repositories present on the machine that generated it, so a "
-            "plan's blocker status and confidence depend on which sibling "
+            "plan's blocker status and class depend on which sibling "
             "repositories were cloned"
         )
     return lines
@@ -315,8 +321,8 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
         return lines
     by_id = {plan.plan_id: plan for plan in _resolvable(index)}
     lines.append(
-        "| Order | Plan | Status | Surface | Needs | Bundle | Score | Confidence | Reason "
-        "| Signals |"
+        "| Order | Plan | Status | Surface | Needs | Bundle | Class | Blockers "
+        "| Reason | Signals |"
     )
     lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for plan in index.plans:
@@ -332,8 +338,8 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
                     _cell(plan.execution_surface or _NO_BUNDLE),
                     _cell(plan.needs or _NO_NEEDS),
                     _cell(bundle),
-                    f"{plan.score:.3f}",
-                    _cell(_confidence_cell(plan)),
+                    _cell(plan.priority_class),
+                    str(plan.pending_blockers),
                     _cell(plan.reason),
                     _cell(signals),
                 )
@@ -341,23 +347,6 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
             + " |"
         )
     return lines
-
-
-def _confidence_cell(plan: PlanRecommendation) -> str:
-    """The confidence, its basis, and why it is not ``1.00``.
-
-    A number on its own does not say which precondition failed, and a
-    reader who has to infer it from the Signals column has to know the
-    signal vocabulary to do it. So the cell says it.
-    """
-    cell = f"{plan.confidence:.3f} ({plan.confidence_basis.value}"
-    notes: list[str] = []
-    if plan.pending_blockers:
-        plural = "s" if plan.pending_blockers != 1 else ""
-        notes.append(f"{plan.pending_blockers} pending blocker{plural}")
-    if notes:
-        cell += " — " + ", ".join(notes)
-    return cell + ")"
 
 
 def _render_signal(
@@ -388,8 +377,8 @@ def _bundles(index: ExecutionIndex) -> list[str]:
     if not index.bundles:
         lines.append("No bundles — no two open plans share a verified signal.")
         return lines
-    lines.append("| Bundle | Plans | Purpose | Confidence | Shared reasons |")
-    lines.append("|---|---|---|---|---|")
+    lines.append("| Bundle | Plans | Purpose | Shared reasons |")
+    lines.append("|---|---|---|---|")
     titles = {plan.plan_id: plan for plan in _resolvable(index)}
     for bundle in index.bundles:
         members = ", ".join(
@@ -408,7 +397,6 @@ def _bundles(index: ExecutionIndex) -> list[str]:
                     _cell(bundle.bundle_id),
                     members,
                     _cell(bundle.purpose),
-                    f"{bundle.confidence:.2f}",
                     _cell(reasons),
                 )
             )

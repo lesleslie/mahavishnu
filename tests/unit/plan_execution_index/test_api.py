@@ -10,7 +10,10 @@ from typing import Any
 
 import pytest
 
-from mahavishnu.plan_execution_index.api import build_execution_index
+from mahavishnu.plan_execution_index.api import (
+    build_execution_index,
+    execution_payload,
+)
 from mahavishnu.plan_execution_index.render import render_markdown
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -151,6 +154,37 @@ class TestTheFilters:
         filtered = build_execution_index(REPO_ROOT, needs="no-such-requirement")
         assert filtered.ranked == ()
         assert filtered.bundles == ()
+
+
+class TestTheEnvelopeContract:
+    """The served payload is a contract; the document is not.
+
+    Removing a field from a served envelope breaks every consumer that
+    reads it, so ``score`` and ``confidence`` stay -- while the rendered
+    document publishes neither, because a column of them reads as a
+    ranking of importance whatever the legend says. The two new fields
+    are added alongside, never in place of the old ones.
+    """
+
+    def test_the_envelope_still_carries_score_and_confidence(self) -> None:
+        payload = execution_payload(build_execution_index(REPO_ROOT))
+        assert payload["ranked"], "the payload has no ranked rows"
+        for row in payload["ranked"]:
+            assert "score" in row
+            assert "confidence" in row
+            assert "confidence_basis" in row
+
+    def test_the_envelope_gains_priority_class_and_pending_blockers(self) -> None:
+        payload = execution_payload(build_execution_index(REPO_ROOT))
+        for row in payload["ranked"]:
+            assert row["priority_class"] in {"critical", "high", "medium", "low"}
+            assert isinstance(row["pending_blockers"], int)
+
+    def test_the_class_agrees_with_the_priority_signal(self) -> None:
+        """One priority per plan, read once."""
+        payload = execution_payload(build_execution_index(REPO_ROOT))
+        for row in payload["ranked"]:
+            assert f"priority:{row['priority_class']}" in row["signals"]
 
 
 class TestTheDocumentIsTheSameDocument:

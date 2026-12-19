@@ -96,6 +96,26 @@ class TestTheExecutionTool:
         assert result["corpus"]["reason"] == ""
         assert all(row["needs"] for row in result["ranked"])
 
+    async def test_the_envelope_keeps_the_old_fields_and_gains_the_new_ones(
+        self, server: FastMCP
+    ) -> None:
+        """The served envelope is a contract.
+
+        ``score`` and ``confidence`` stay: dropping a field from a served
+        envelope breaks every consumer that reads it. ``priority_class``
+        and ``pending_blockers`` are added alongside -- the rendered
+        document publishes those two and neither number.
+        """
+        result = await call_tool(server, "mahavishnu_plan_execution", {"limit": 5})
+
+        assert isinstance(result, dict)
+        assert result["ranked"]
+        for row in result["ranked"]:
+            assert "score" in row
+            assert "confidence" in row
+            assert row["priority_class"] in {"critical", "high", "medium", "low"}
+            assert isinstance(row["pending_blockers"], int)
+
     async def test_the_tool_agrees_with_the_api(self, server: FastMCP) -> None:
         """The tool's rows are the API's rows -- same filters, same order.
 

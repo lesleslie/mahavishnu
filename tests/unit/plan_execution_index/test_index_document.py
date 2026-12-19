@@ -134,13 +134,39 @@ class TestEveryPlanIsThere:
 
 
 class TestEveryRowIsComplete:
-    def test_every_row_has_an_order_a_surface_a_reason_and_a_confidence(self) -> None:
+    def test_every_row_has_an_order_a_surface_a_reason_a_class_and_blockers(
+        self,
+    ) -> None:
         document = DOCUMENT.read_text(encoding="utf-8")
         for row in _plan_rows(document):
             assert row[0], f"row has no order: {row}"
             assert row[3], f"row has no surface: {row}"
             assert row[8], f"row has no reason: {row}"
-            assert row[7], f"row has no confidence: {row}"
+            assert row[6] in {"critical", "high", "medium", "low"}, (
+                f"row has no priority class: {row}"
+            )
+            assert row[7].isdigit(), f"row has no blocker count: {row}"
+
+    def test_the_table_publishes_no_score_or_confidence_column(self) -> None:
+        """The tracked document carries no number that is not a measurement.
+
+        46 rows once carried five distinct Score values and Confidence
+        ``1.000`` on 45 of them. The rule that produced them was honest;
+        a column of them still read as a ranking of importance.
+        """
+        document = DOCUMENT.read_text(encoding="utf-8")
+        headers = [
+            line
+            for line in document.splitlines()
+            if line.startswith("| Order |") or line.startswith("| Bundle |")
+        ]
+        assert headers, "the document has no table header"
+        for header in headers:
+            cells = {cell.strip() for cell in header.strip().strip("|").split("|")}
+            assert "Score" not in cells, f"a table still publishes Score: {header}"
+            assert "Confidence" not in cells, (
+                f"a table still publishes Confidence: {header}"
+            )
 
     def test_every_row_states_what_it_needs(self) -> None:
         """The Needs cell is never blank.
@@ -168,8 +194,8 @@ class TestEveryBundleIsHonest:
     def test_every_bundle_names_its_reasons_with_their_provenance(self) -> None:
         document = DOCUMENT.read_text(encoding="utf-8")
         for row in _bundle_rows(document):
-            assert row[4], f"bundle row names no reason: {row}"
-            assert "(verified)" in row[4], (
+            assert row[3], f"bundle row names no reason: {row}"
+            assert "(verified)" in row[3], (
                 f"a bundle row's reason does not carry its provenance: {row}"
             )
 
@@ -177,6 +203,6 @@ class TestEveryBundleIsHonest:
         """REQ-PLANEXEC-007: only verified signals bundle."""
         document = DOCUMENT.read_text(encoding="utf-8")
         for row in _bundle_rows(document):
-            assert "(advisory)" not in row[4], (
+            assert "(advisory)" not in row[3], (
                 f"a bundle row carries an advisory reason: {row}"
             )

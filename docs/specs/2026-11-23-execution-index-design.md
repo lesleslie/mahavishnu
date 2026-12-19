@@ -320,8 +320,11 @@ status: active
 recommended_order: 1
 bundle_id: py315-fleet-upgrade
 execution_surface: pool    # from the live registry, not an invented enum
-confidence: 0.86
+score: 0.875               # computed from rules — served, never rendered
+confidence: 0.86           # computed from rules — served, never rendered
 confidence_basis: rule      # rule | model | mixed
+priority_class: high       # critical | high | medium | low — the band
+pending_blockers: 1        # pending blockers the plan waits on
 reason: "Blocked only by REQ-FLEETPY315-002, which is satisfied; shares the
           wheel-availability dependency with one sibling plan."
 signals:
@@ -329,6 +332,20 @@ signals:
   advisory: [named_files]
 do_not_auto_route: true    # advisory-only in v1, so this is a hint, not a gate
 ```
+
+**Which of these the document publishes.** The rendered
+`docs/plans/EXECUTION_INDEX.md` publishes `priority_class` (as **Class**) and
+`pending_blockers` (as **Blockers**) and **neither `score` nor
+`confidence`**. Both numbers are functions of rules, not measurements, and a
+column of them in a table reads as a ranking of importance whatever a legend
+says about them — the 2026-11-29 audit recorded exactly that (46 ranked rows,
+five distinct Score values, Confidence `1.000` on 45 of them) and closed it as
+a disclosure rather than a defect.
+
+The **served envelope keeps both**. `mahavishnu_plan_execution` returns
+`score` and `confidence` alongside the two new fields: an envelope field is a
+contract, and dropping one breaks every consumer that already reads it. This
+is a field addition, never a rename or a removal.
 
 ### Bundle
 
@@ -340,7 +357,7 @@ shared_reasons:            # each names its provenance
   - {reason: "same sibling repositories", provenance: verified}
   - {reason: "same validation target", provenance: verified}
 recommended_surface: pool
-confidence: 0.79
+confidence: 0.79           # computed from rules — served on the envelope, never rendered
 ```
 
 ## Bundling rules
@@ -386,7 +403,9 @@ coordination saving, not a cosmetic grouping.
   consumer can tell.
 - **Confidence semantics** → `confidence` is the probability that the
   recommendation is *actionable*, not a quality score of the plan. It is
-  accompanied by `confidence_basis` and by the signals that produced it.
+  accompanied by `confidence_basis` and by the signals that produced it. It
+  is served on the payload and is **not rendered** — see "Which of these the
+  document publishes" above.
 - **Untrusted content** → plan prose is steerable content. The boundary is
   drawn at L2 ingress: only verified facts may drive gates or bundles, and
   advisory facts are labelled as such in the output. `do_not_auto_route` is a

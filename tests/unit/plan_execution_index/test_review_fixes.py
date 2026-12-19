@@ -72,6 +72,7 @@ def _recommendation(
         score=0.875,
         confidence=confidence,
         confidence_basis=RankBasis.RULE,
+        priority_class="medium",
         reason="[dependency-respecting] no pending blockers; Priority: medium",
         signals=signals,
         pending_blockers=pending_blockers,

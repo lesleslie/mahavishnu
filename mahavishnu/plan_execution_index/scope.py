@@ -178,10 +178,10 @@ FEATURE_TRACKING_MAP: Final[dict[str, str]] = {
 #: prints a document's *own* status, so a reader meets values the scope
 #: line does not list -- and cannot apply the legend's priority rule to
 #: those rows without knowing the mapping. The mapping is what makes
-#: the Score's band readable for them.
+#: the Class column readable for them.
 _FEATURE_STATUS_NOTE: Final[str] = (
     "the feature-tracking store carries its own statuses, mapped onto the "
-    "plan lifecycle before the score is read ("
+    "plan lifecycle before the class is read ("
     + ", ".join(
         f"`{raw}` as `{mapped}`"
         for raw, mapped in sorted(FEATURE_TRACKING_MAP.items())

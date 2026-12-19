@@ -54,6 +54,22 @@ actionable recommendation, and a confidence column that cannot say so
 is a column that reads as a quality score -- which is exactly what the
 design forbids.
 
+What the document publishes
+---------------------------
+
+Score and Confidence are computed from rules, so the rendered document
+does not publish them: 46 ranked rows carried five distinct Score
+values and Confidence ``1.000`` on 45 of them, and a reader reasonably
+read a column of numbers as a ranking of importance. The document now
+publishes the **Class** -- the priority band the plan's status maps to
+-- and the **Blockers** count, which is a fact about the corpus.
+
+The served envelope keeps ``score`` and ``confidence`` and gains
+``priority_class`` and ``pending_blockers`` beside them. An envelope
+field is a contract: dropping one breaks every consumer that reads it,
+and a number that is honestly labelled in a payload is not the same
+thing as a number printed in a table where it reads as a measurement.
+
 What the Reason says
 --------------------
 
@@ -128,6 +144,15 @@ class PlanRecommendation:
     ``pending_blockers`` is the number of PENDING blockers the plan
     waits on. It is the reason the confidence is not ``1.00``, and the
     reason names them.
+
+    ``score`` and ``confidence`` are **retained for the served
+    envelope only**. They are functions of rules, not measurements, so
+    the rendered document does not publish them; a consumer that
+    already reads them off the MCP payload keeps working, because
+    removing a field from a served envelope breaks every consumer that
+    reads it. ``priority_class`` and ``pending_blockers`` are what the
+    document publishes instead -- a class is a named band, and a
+    blocker count is a fact about the corpus.
     """
 
     plan_id: str
@@ -141,6 +166,7 @@ class PlanRecommendation:
     score: float
     confidence: float
     confidence_basis: RankBasis
+    priority_class: str
     reason: str
     signals: tuple[str, ...]
     pending_blockers: int
@@ -253,15 +279,25 @@ def rank_plans(
     bundle_of = _bundle_of(bundles)
     titles = {fact.plan_id: fact.title for fact in ordered}
 
+    # One priority per plan, read once. The engine's input, the Signals
+    # column and the published ``priority_class`` are the same answer,
+    # so they are computed once rather than three times from the same
+    # facts -- a fourth call could only agree, and a disagreement would
+    # be invisible.
+    priority_of = {
+        fact.plan_id: derive_priority(
+            fact, blocks_count=len(blocking.get(fact.plan_id, ()))
+        )
+        for fact in ordered
+    }
+
     tasks: list[dict[str, object]] = []
     for fact in ordered:
-        blocks_count = len(blocking.get(fact.plan_id, ()))
-        priority = derive_priority(fact, blocks_count=blocks_count)
         tasks.append(
             {
                 "id": fact.plan_id,
                 "depends_on": list(graph.get(fact.plan_id, ())),
-                "priority": priority.value,
+                "priority": priority_of[fact.plan_id].value,
             }
         )
 
@@ -292,9 +328,7 @@ def rank_plans(
             fact,
             blockers=blockers,
             blocks=blocking.get(fact.plan_id, ()),
-            priority=derive_priority(
-                fact, blocks_count=len(blocking.get(fact.plan_id, ()))
-            ),
+            priority=priority_of[fact.plan_id],
             bundle_id=bundle_id,
         )
         recommendations.append(
@@ -310,6 +344,7 @@ def rank_plans(
                 score=recommendation.score,
                 confidence=confidence_for(pending_blockers=len(pending)),
                 confidence_basis=RankBasis.RULE,
+                priority_class=priority_of[fact.plan_id].value,
                 reason=_compose_reason(
                     recommendation,
                     blockers=pending,

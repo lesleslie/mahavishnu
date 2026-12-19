@@ -153,8 +153,17 @@ the reader must supply.
 ```
 Surface        cross-repo orchestration
 Needs          5-repo coordination + pool routing
-Confidence     1.000 (rule)
+Class          high
+Blockers       1
 ```
+
+> **Superseded in part.** This design's Confidence column no longer reaches
+> the rendered document. Phase B6 of
+> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md` removed
+> the **Score** and **Confidence** columns and publishes **Class** and
+> **Blockers** in their place; the confidence rule below still holds and
+> still feeds the served envelope, which keeps `score` and `confidence` and
+> gains `priority_class` and `pending_blockers` alongside them.
 
 **The requirement rule.** The decision table already exists in
 `recommend_surface()`; it changes what it returns rather than how it decides.
@@ -205,10 +214,12 @@ the ranker reads what the scope table produced.
 **Confidence.** Confidence answers "is this recommendation actionable?" —
 the ranking and the requirement, not the surface. It is `1.0` halved once
 per pending blocker. The surface-naming factor is gone, because the
-requirement is always stated. A plan blocked by two pending plans publishes
-`0.250`; an unblocked plan publishes `1.000`. The audit's finding #3 (a
-constant `1.00`) stays fixed, and today's uniform `0.500` disappears
-because it was an artefact of the unnameable surface, not of the ranking.
+requirement is always stated. A plan blocked by two pending plans serves
+`0.250`; an unblocked plan serves `1.000`. Both are served on the envelope,
+not published in the rendered document, which carries no confidence at all.
+The audit's finding #3 (a constant `1.00`) stays fixed, and today's uniform
+`0.500` disappears because it was an artefact of the unnameable surface, not
+of the ranking.
 
 **The surface catalogue leaves the render path.** `build_surface_catalog()`
 and its three readers (`_read_pools`, `_read_skills`, `_read_tools`) are
@@ -256,6 +267,10 @@ it introduces the column with it.
   Reason / Signals, and the legend is rewritten to say what each column is.
   The legend is load-bearing: the current one is what makes a rule-based
   Score readable, and the new one must do the same for the requirement.
+  **Superseded by Phase B6**: the rendered table is now Surface / Needs /
+  Bundle / Class / Blockers / Reason / Signals. Score and Confidence are
+  served on the envelope and published in no table, and the legend says so
+  rather than explaining a number that is not a measurement.
 
 **The Reason column** keeps its current job — it names the plans a row waits
 on — and its contract stays "one line a human can repeat".
@@ -273,10 +288,14 @@ mahavishnu/plan_execution_index/
 
 `ExecutionIndexResult` carries: `corpus` (the corpus state, below),
 `summary` (counts by exclusion reason), `ranked` (the rows: order, path,
-title, status, surface, needs, score, confidence, reason, signals, bundle),
-and `bundles`. The generator becomes a caller of `build_execution_index()`
-rather than the thing that knows how to build it, so the tracked document
-and the callable result cannot drift.
+title, status, surface, needs, score, confidence, priority_class,
+pending_blockers, reason, signals, bundle), and `bundles`. The generator
+becomes a caller of `build_execution_index()` rather than the thing that knows
+how to build it, so the tracked document and the callable result cannot
+drift. **Phase B6 added `priority_class` and `pending_blockers` to the row;
+`score` and `confidence` stay, because the envelope is a contract and
+dropping a field breaks every consumer that reads it.** The rendered document
+publishes the two new fields and neither of the two numbers.
 
 **MCP tool.**
 
@@ -497,7 +516,7 @@ in either.
 | **Triggered from** | The merge pipeline (`check_execution_index_current`), an agent calling `mahavishnu_plan_execution`, or `mahavishnu plan execution`. |
 | **Returns to / updates** | The tracked document `docs/plans/EXECUTION_INDEX.md` (regenerated); the tool's JSON result; the CLI's stdout. |
 | **Demonstrable by** | `python scripts/regenerate_execution_index.py --check` exits 0; `mahavishnu plan execution --limit 3` prints three ranked rows, each with a Surface and a Needs; `mahavishnu_plan_execution(limit=3)` returns the same three rows as JSON; the document rendered from `build_execution_index()` is byte-identical to the tracked file after date normalisation. |
-| **Rollback signal** | The merge gate reports the index is stale and cannot regenerate; a row's Confidence returns to a constant; a feature row ranks with a Needs that describes analysis for work that is already built. |
+| **Rollback signal** | The merge gate reports the index is stale and cannot regenerate; a payload row's `confidence` returns to a constant; a feature row ranks with a Needs that describes analysis for work that is already built. |
 | **Observability added** | The generator's exclusion summary already prints the reason counts; the widened corpus adds the feature-tracking counts to it. The MCP tool returns the same summary plus the corpus state in its payload, so a caller can see what was excluded and why without reading the document. |
 
 ## Verification
@@ -515,9 +534,11 @@ in either.
    `tests/fixtures/mcp_surface/tools_list.json`; the checker reports drift in
    both directions.
 7. **The corpus invariant, not a hard-coded count**: `included + excluded + needs_evidence == total`, and every ranked row has a non-empty Surface
-   and a non-empty Needs, and no row's Confidence is below 1.000 without a
-   pending blocker. A fixed number would be wrong the moment another plan
-   lands — including this design document, which is already one.
+   and a non-empty Needs, and no row's payload `confidence` is below 1.000
+   without a pending blocker. A fixed number would be wrong the moment another
+   plan lands — including this design document, which is already one. The
+   rendered document carries no Score or Confidence column at all (Phase B6);
+   its only number per row is the pending-blocker count.
 
 ## Rollback
 

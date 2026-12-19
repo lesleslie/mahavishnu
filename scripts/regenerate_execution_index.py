@@ -121,7 +121,7 @@ def _render(
         corpus_dirs=result.corpus_dirs,
         # A view over one repository is the same on every machine that
         # has that repository. A view over several reads whichever
-        # siblings are cloned, so a plan's blocker status and confidence
+        # siblings are cloned, so a plan's blocker status and class
         # depend on the machine -- which the document has to say.
         machine_dependent=len(repo_roots) > 1,
     )
