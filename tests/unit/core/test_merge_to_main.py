@@ -19,6 +19,7 @@ from mahavishnu.core.merge_to_main import (
     _CODE_QUALITY_AGENT,
     AGENT_POOL,
     CRACKERJACK_INVOCATION,
+    DECISION_NOT_AWAITED,
     DECISION_TIMEOUT,
     DISPATCH_FAILED_PREFIX,
     EXIT_CLEANUP_FAILURE,
@@ -383,8 +384,13 @@ def test_run_review_keeps_a_vetoing_failure_vetoing_across_module_copies() -> No
         attempts=1,
     )
 
+    # An ``unsafe`` reply does not settle the round -- only a ``block``
+    # does, because a pending reviewer could still return the block that
+    # outranks it -- so every reviewer is awaited and none is recorded as
+    # ``not_awaited``, however the three threads are scheduled.
     assert [r["decision"] for r in results] == ["unsafe", "unsafe", "unsafe"]
     assert [r["note"] for r in results] == [_ISOLATION_BREACH_NOTE] * 3
+    assert not any(r["decision"] == DECISION_NOT_AWAITED for r in results)
     assert aggregate_verdicts(results) == "unsafe"
 
 
@@ -1635,6 +1641,7 @@ def test_run_pipeline_isolates_the_reviewers_on_the_branch_under_review(
         *,
         worktree: dict[str, Any] | None = None,
         timeout: float | None = None,
+        cancel: object = None,
     ) -> str:
         seen["worktree"] = worktree
         seen["timeout"] = timeout

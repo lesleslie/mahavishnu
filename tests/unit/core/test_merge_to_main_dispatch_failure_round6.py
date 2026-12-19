@@ -18,6 +18,7 @@ from mahavishnu.core.merge_to_main import (
     MAX_RETRY_WAIT_SECONDS,
     REVIEW_RETRY_ATTEMPTS,
     REVIEW_RETRY_BACKOFF_SECONDS,
+    DispatchFailure,
     run_review,
 )
 from mahavishnu.mcp.tools import merge_tools
@@ -28,12 +29,13 @@ if TYPE_CHECKING:
 _POOL = ["performance-review-specialist"]
 
 
-def _dispatch_failure(prefix: str = DISPATCH_FAILED_PREFIX, retry_after: str = "") -> str:
-    """The verdict block the dispatcher synthesises for a refused task."""
+def _dispatch_failure(
+    prefix: str = DISPATCH_FAILED_PREFIX, retry_after: str = ""
+) -> DispatchFailure:
+    """The dispatcher's failure value for a refused task."""
     marker = f"[retry_after={retry_after}] " if retry_after else ""
-    return (
-        "<verdict>decision: block note: "
-        f"{prefix}{marker}the pool reported status 'rate_limited'</verdict>"
+    return DispatchFailure(
+        note=f"{prefix}{marker}the pool reported status 'rate_limited'"
     )
 
 
@@ -66,7 +68,7 @@ class TestTheCapIsJudgedAgainstThePoolsAdvice:
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure(retry_after=str(MAX_RETRY_WAIT_SECONDS - 2))
 
         run_review("python-pro", _POOL, "prompt", dispatcher)
@@ -93,7 +95,7 @@ class TestTheCapIsJudgedAgainstThePoolsAdvice:
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure(retry_after="99999")
 
         run_review("python-pro", _POOL, "prompt", dispatcher)
@@ -117,7 +119,7 @@ class TestARefusalWithNoAdviceStillGetsAWindow:
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure()
 
         run_review("python-pro", _POOL, "prompt", dispatcher)
@@ -129,7 +131,9 @@ class TestARefusalWithNoAdviceStillGetsAWindow:
         # ...and every later attempt is spaced from the one before it.
         # The first attempt waits nothing, so each reviewer sleeps once
         # per retry after that.
-        assert len(waits) == 3 * (REVIEW_RETRY_ATTEMPTS - 2)
+        assert len([wait for wait in waits if wait > 0]) == 3 * (
+            REVIEW_RETRY_ATTEMPTS - 2
+        )
 
 
 class TestTheStageIsBounded:
@@ -145,7 +149,7 @@ class TestTheStageIsBounded:
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure()
 
         # A deadline already in the past: no attempt may be made.

@@ -336,14 +336,20 @@ class TestAReviewThatCouldNotBeReadIsRetried:
 
         def dispatcher(agent: str, prompt: str) -> str:
             calls.append(agent)
+            if agent != "python-pro":
+                return "<verdict>decision: pass note: ok</verdict>"
             return "the reviewer never answered"
 
         results = run_review("python-pro", ["generalist"], "prompt", dispatcher)
-        # Three reviewers, each retried until the budget ran out -- and
-        # the merge still stops, because a review that cannot be read
-        # never arrived.
-        assert len(calls) == 3 * REVIEW_RETRY_ATTEMPTS
-        assert all(r["decision"] == "unreadable" for r in results)
+        # The reviewer whose retries ran out is unreadable; the other two
+        # still answer, because an unreadable reply does not settle a
+        # round whose pending reviewer could outrank it with a block.
+        assert calls.count("python-pro") == REVIEW_RETRY_ATTEMPTS
+        assert merge_to_main.aggregate_verdicts(results) == "unreadable"
+        by_agent = {r["agent"]: r for r in results}
+        assert by_agent["python-pro"]["decision"] == "unreadable"
+        assert by_agent["critical-audit-specialist"]["decision"] == "pass"
+        assert by_agent["generalist"]["decision"] == "pass"
 
     def test_a_readable_review_is_not_retried(self) -> None:
         calls: list[str] = []
@@ -451,6 +457,7 @@ class TestDispatcher:
             *,
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
+            cancel: object = None,
         ) -> str:
             seen["agent"] = agent
             seen["prompt"] = prompt
@@ -484,6 +491,7 @@ class TestDispatcher:
             *,
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
+            cancel: object = None,
         ) -> str:
             seen["worktree"] = worktree
             seen["timeout"] = timeout

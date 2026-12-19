@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator, Mapping
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
 import json
 import logging
@@ -47,9 +47,21 @@ from ..pools.manager import CallerKind
 from . import merge_to_main
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from pathlib import Path
+    import threading
 
 logger = logging.getLogger(__name__)
+
+#: How often an in-flight dispatch checks whether the round that asked
+#: for it has stopped waiting, in seconds.
+DISPATCH_CANCEL_POLL_SECONDS: float = 0.5
+
+#: The note of a dispatch released because the round stopped waiting.
+DISPATCH_CANCELLED_NOTE: str = (
+    "the ensemble review stopped waiting for this reviewer, so its "
+    "in-flight dispatch was cancelled and its pool slot released"
+)
 
 #: Default MCP endpoint of the Mahavishnu server (mirrors the hook
 #: default in ``.claude/hooks/mahavishnu-pool-bootstrap.py`` and the
@@ -92,6 +104,15 @@ DEFAULT_MCP_URL: str = "http://localhost:8680/mcp"
 #: the files the verdict needs) is what actually keeps a review inside
 #: its budget, and it was worth telling the reviewer regardless.
 REVIEW_DISPATCH_TIMEOUT: float = 3600.0
+
+#: How often the prompt tells a reviewer to look at its own clock, in
+#: minutes. The reviewer can run ``date +%s``; the prompt asks it to.
+REVIEW_CLOCK_CHECK_MINUTES: int = 5
+
+#: How many minutes into the dispatch the reviewer should stop reading
+#: and write its verdict with what it has. It leaves a margin below the
+#: ceiling because a reply cut off by the ceiling has no verdict in it.
+REVIEW_VERDICT_STOP_MINUTES: int = 40
 
 #: Bound on the diff context embedded in the review prompt. A repo-wide
 #: format pass touches >1000 files; pasting the whole diff would blow
@@ -224,6 +245,14 @@ def build_review_prompt(
         "Work from the summary above and read only the files you need to "
         "judge, not every changed file -- a review that reads everything is "
         "a review that runs out of budget before it reaches a verdict."
+    )
+    parts.append(
+        "Watch your own clock: run `date +%s` now and keep the result. "
+        f"Every {REVIEW_CLOCK_CHECK_MINUTES} minutes, run `date +%s` again; "
+        f"if more than {REVIEW_VERDICT_STOP_MINUTES} minutes have passed "
+        "since the first reading, stop reading and write your verdict with "
+        "what you have. A verdict written with what you have is read; a "
+        "reply cut off by the ceiling has no verdict in it at all."
     )
     parts.append(
         "You are reviewing, not implementing: do not modify any file in "
@@ -1019,6 +1048,50 @@ async def _call_tool_over_http(
         return await session.call_tool(name, arguments)
 
 
+class _Cancelled:
+    """Sentinel: the awaited call was cancelled by the round's stop signal."""
+
+
+_CANCELLED = _Cancelled()
+
+
+async def _await_unless_cancelled(
+    awaitable: Awaitable[Any], cancel: threading.Event
+) -> Any:
+    """Await ``awaitable`` unless ``cancel`` is set first.
+
+    The round that asked for a review sets ``cancel`` when it stops
+    waiting -- it settled on a block, or its budget ran out. The call is
+    then cancelled, which closes the MCP session and its HTTP stream, so
+    the dispatch stops holding the connection (and, on a server that
+    ends a request whose client went away, the pool slot) instead of
+    running to completion for an answer nobody reads.
+    """
+    task = asyncio.ensure_future(awaitable)
+    try:
+        while not task.done():
+            if cancel.is_set():
+                task.cancel()
+                # The call's own unwinding is not news: the round has
+                # already stopped waiting for whatever it would say.
+                with suppress(Exception, asyncio.CancelledError):
+                    await task
+                return _CANCELLED
+            await asyncio.wait({task}, timeout=DISPATCH_CANCEL_POLL_SECONDS)
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+
+
+def _cancelled_failure(agent: str) -> merge_to_main.DispatchFailure:
+    """The failure a dispatch reports when the round cancelled it."""
+    logger.info("review dispatch for agent %r was cancelled by the round", agent)
+    return merge_to_main.DispatchFailure(
+        note=f"{DISPATCH_FAILED_PREFIX}{DISPATCH_CANCELLED_NOTE}"
+    )
+
+
 async def dispatch_review_async(
     agent: str,
     prompt: str,
@@ -1026,6 +1099,7 @@ async def dispatch_review_async(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
+    cancel: threading.Event | None = None,
 ) -> DispatchReply | merge_to_main.DispatchFailure:
     """Dispatch one review to the pool and return the reviewer's reply.
 
@@ -1051,7 +1125,15 @@ async def dispatch_review_async(
     reviewer's answer — and turns into the error verdict, with the
     reason attached. The error says the review did not happen, which
     is a different claim about the code from a rejection.
+
+    ``cancel`` is the round's stop signal. When it is set while the
+    dispatch is in flight -- the round settled without this reviewer, or
+    ran out of budget -- the call is cancelled and a dispatch failure is
+    returned, so an orphaned dispatch does not keep its connection and
+    spend until it finishes on its own.
     """
+    if cancel is not None and cancel.is_set():
+        return _cancelled_failure(agent)
     url = mcp_url or resolve_mcp_url()
     routed_prompt = (
         f"You are acting as the {agent!r} specialist reviewer.\n\n"
@@ -1084,12 +1166,18 @@ async def dispatch_review_async(
         }
         if worktree is not None:
             tool_args["worktree"] = worktree
-        call_result = await _call_tool_over_http(
+        call = _call_tool_over_http(
             url,
             "mahavishnu_pool_route_execute",
             tool_args,
             read_timeout=timeout,
         )
+        if cancel is None:
+            call_result = await call
+        else:
+            call_result = await _await_unless_cancelled(call, cancel)
+            if call_result is _CANCELLED:
+                return _cancelled_failure(agent)
     except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
         # Fail-loud: a blocked merge, not a crash. ``CancelledError`` is
         # a ``BaseException``, so it has to be named explicitly — the
@@ -1218,6 +1306,7 @@ def dispatch_review(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
+    cancel: threading.Event | None = None,
 ) -> DispatchReply | merge_to_main.DispatchFailure:
     """Synchronous wrapper around :func:`dispatch_review_async`.
 
@@ -1238,6 +1327,7 @@ def dispatch_review(
                 mcp_url=mcp_url,
                 timeout=timeout,
                 worktree=worktree,
+                cancel=cancel,
             )
         )
     except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001

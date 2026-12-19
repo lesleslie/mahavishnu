@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import fcntl
@@ -41,6 +42,24 @@ if TYPE_CHECKING:
     from .merge_review_dispatcher import DispatchReply
 
 from .paths import get_worktree_base_path
+
+#: The deadline of the reviewer whose dispatch is currently running on
+#: this thread. ``run_review`` sets it around each dispatcher call so the
+#: default dispatcher can clamp the dispatch timeout to the reviewer's
+#: own remaining budget, not only the stage deadline. A custom dispatcher
+#: never sees it.
+_REVIEWER_DISPATCH_DEADLINE: ContextVar[float | None] = ContextVar(
+    "mahavishnu_reviewer_dispatch_deadline", default=None
+)
+
+#: The stop signal of the round whose dispatch is currently running on
+#: this thread. ``run_review`` sets it around each dispatcher call, and
+#: the default dispatcher hands it to the dispatch, which cancels itself
+#: when the round stops waiting -- so a reviewer the round settled
+#: without does not keep its pool slot and spend until it finishes.
+_REVIEWER_DISPATCH_CANCEL: ContextVar[threading.Event | None] = ContextVar(
+    "mahavishnu_reviewer_dispatch_cancel", default=None
+)
 
 REVIEW_STATE_SCHEMA_VERSION: int = 1
 REVIEW_STATE_FILENAME: str = ".review-state.json"
@@ -144,6 +163,25 @@ DECISION_UNSAFE: str = "unsafe"
 #: failure rather than a verdict about the code, and the convergence
 #: plan's retry path treats it as a retry.
 DECISION_TIMEOUT: str = "timeout"
+
+#: The verdict the pipeline records for a reviewer it **stopped awaiting**
+#: because the ensemble's outcome was already settled by the reviewers
+#: that answered.
+#:
+#: It is not a verdict about the code and not a dispatch failure: the
+#: reviewer was asked and may still answer, but its answer cannot change
+#: the outcome the round already has. A ``block``, ``unsafe`` or
+#: ``unreadable`` reply already fixes the aggregate, and a
+#: ``needs_adjustment`` with no possible quorum left fixes it too -- once
+#: any of those is known, waiting for the remaining reviewer spends the
+#: stage's budget to learn nothing.
+#:
+#: It does not affect the aggregate: it is neither a veto, nor a pass, nor
+#: an error, so it is ignored as a vote and never counts toward the quorum.
+#: Its note does NOT carry :data:`DISPATCH_FAILED_PREFIX` -- nothing
+#: failed, and a retry path that treated it as a dispatch failure would
+#: rerun a review that already has its answer.
+DECISION_NOT_AWAITED: str = "not_awaited"
 
 
 @dataclass(frozen=True)
@@ -307,6 +345,19 @@ REVIEW_JOIN_FLOOR_SECONDS: float = 1.0
 #: on two events at once. A short poll keeps that reaction prompt
 #: without spinning; it is a wake-up interval, not a budget.
 _JOIN_POLL_SECONDS: float = 0.02
+
+#: How long one reviewer's attempts may spend in total, in seconds.
+#:
+#: The dispatch ceiling (:data:`REVIEW_DISPATCH_TIMEOUT`) bounds one
+#: attempt, not a reviewer's retry loop: without this, four attempts at an
+#: hour each let a single reviewer hold the round for four hours. The
+#: retries share this ceiling with the first attempt -- it is the reviewer's
+#: own clock, and the stage's deadline still bounds the round as a whole.
+#: It bounds each attempt's TIMEOUT as well as its start: the default
+#: dispatcher clamps every dispatch to the reviewer's remaining clock, so
+#: an attempt begun near the end of the hour is not handed a fresh hour
+#: (up to the :data:`REVIEW_MIN_DISPATCH_SECONDS` floor).
+REVIEW_REVIEWER_TIMEOUT_SECONDS: float = 3600.0
 
 #: The least budget a dispatch is worth making with, in seconds.
 #:
@@ -1038,6 +1089,31 @@ def select_generalist(generalist_pool: list[str], last_generalist: str | None) -
     return generalist_pool[(index + 1) % len(generalist_pool)]
 
 
+def _ensemble_outcome_is_settled(decisions: list[str], total: int) -> bool:
+    """Whether the reviewers that answered have already fixed the outcome.
+
+    A reviewer still running can only change the round's outcome if it
+    could still produce it -- and once the outcome is settled, waiting for
+    it spends the stage's budget to learn nothing. The settled cases are:
+
+    - any ``block`` reply: it outranks every other verdict, so no pending
+      reply can change the aggregate or replace its finding;
+    - every reviewer has answered: there is nobody left to await.
+
+    Every other decision leaves a pending ``block`` able to outrank it and
+    replace the aggregate verdict and note, so the round keeps waiting.
+    That includes ``unsafe``, ``unreadable`` and the ``needs_adjustment``
+    with no quorum left: those prove the merge will not proceed, but a
+    pending block still carries the finding the operator most needs.
+    An ``error`` does NOT settle the round either: a failed dispatch means
+    nobody was asked, so the reviewers that have not answered yet can
+    still decide the aggregate.
+    """
+    if "block" in decisions:
+        return True
+    return len(decisions) >= total
+
+
 def run_review(
     domain_specialist: str,
     generalist_pool: list[str],
@@ -1103,6 +1179,19 @@ def run_review(
     caller is responsible for applying the verdict rule order (any
     block → block; any error → error; ≥2 pass → proceed; else iterate).
 
+    **The round settles as soon as the outcome is fixed.** A reviewer
+    that answers is recorded the moment it answers, and once a reviewer
+    returns ``block`` -- which outranks every other verdict -- or every
+    reviewer has answered, the round stops awaiting the rest: pending
+    reviewers are recorded as :data:`DECISION_NOT_AWAITED` and the round
+    returns without waiting out the settlement's budget. Their dispatches
+    are not left running: the round's stop signal is set as it returns,
+    and the default dispatcher's in-flight dispatch cancels itself on it,
+    releasing its connection and pool slot. An ``unsafe``,
+    ``unreadable``, ``needs_adjustment`` or ``error`` reply does not
+    settle the round while a pending reviewer could still return the
+    higher-priority ``block`` finding.
+
     **A hung reviewer costs one slot and a partial verdict.** The round
     waits for each reviewer up to the stage's budget and then returns
     what the reviewers that did answer said; a reviewer still running at
@@ -1131,6 +1220,13 @@ def run_review(
     def _review_one(agent: str) -> dict[str, Any]:
         verdict = parse_verdict("")
         started = time.monotonic()
+        # This reviewer's own clock: the retries share one ceiling with
+        # the first attempt, so a reviewer that keeps getting refused
+        # cannot spend the stage's whole budget by itself. The stage's
+        # deadline still bounds the round as a whole.
+        reviewer_deadline = started + REVIEW_REVIEWER_TIMEOUT_SECONDS
+        if deadline is not None:
+            reviewer_deadline = min(deadline, reviewer_deadline)
         # What the reply the verdict was parsed from says the dispatch
         # cost. A dispatcher that is not this repo's returns a plain
         # ``str``, which carries no measurement, and a dispatch that
@@ -1141,8 +1237,8 @@ def run_review(
         # concurrent dispatches, so it must not be rebound here.
         attempt_prompt = prompt
         for attempt in range(1, max(1, attempts) + 1):
-            remaining = None if deadline is None else deadline - time.monotonic()
-            if remaining is not None and remaining < REVIEW_MIN_DISPATCH_SECONDS:
+            remaining = reviewer_deadline - time.monotonic()
+            if remaining < REVIEW_MIN_DISPATCH_SECONDS:
                 # The stage's budget is spent, or too nearly spent for a
                 # dispatch to be worth its pool slot and its isolated
                 # worktree. The failure stands -- and the note says so,
@@ -1189,7 +1285,13 @@ def run_review(
                 }
                 cost = None
                 break
-            response = dispatcher(agent, attempt_prompt)
+            deadline_token = _REVIEWER_DISPATCH_DEADLINE.set(reviewer_deadline)
+            cancel_token = _REVIEWER_DISPATCH_CANCEL.set(round_stop)
+            try:
+                response = dispatcher(agent, attempt_prompt)
+            finally:
+                _REVIEWER_DISPATCH_CANCEL.reset(cancel_token)
+                _REVIEWER_DISPATCH_DEADLINE.reset(deadline_token)
             # The dispatcher's own failure report. It arrives as a
             # value rather than as text, so it cannot be confused with
             # a reviewer's answer -- and a reviewer's answer is never
@@ -1260,19 +1362,20 @@ def run_review(
                 # adds no wait there -- but the later attempts are still
                 # spaced, which is where the wider budget earns itself.
                 wait = advice + REVIEW_RETRY_BACKOFF_SECONDS * (attempt - 1)
-                if deadline is not None:
-                    # A backoff that outlasts the stage's budget spends
-                    # the budget on waiting rather than on reviewing --
-                    # and it must leave the minimum dispatch window
-                    # behind, or the sleep burns the whole budget and the
-                    # dispatch it was waiting for is then skipped.
-                    wait = min(
-                        wait,
-                        max(
-                            0.0,
-                            deadline - time.monotonic() - REVIEW_MIN_DISPATCH_SECONDS,
-                        ),
-                    )
+                # A backoff that outlasts this reviewer's budget spends
+                # the budget on waiting rather than on reviewing -- and it
+                # must leave the minimum dispatch window behind, or the
+                # sleep burns the whole budget and the dispatch it was
+                # waiting for is then skipped.
+                wait = min(
+                    wait,
+                    max(
+                        0.0,
+                        reviewer_deadline
+                        - time.monotonic()
+                        - REVIEW_MIN_DISPATCH_SECONDS,
+                    ),
+                )
                 if wait > 0:
                     print(
                         f"[merge_to_main] waiting {wait:.0f}s for the pool's "
@@ -1323,7 +1426,10 @@ def run_review(
     # first hung reviewer for the whole stage budget to reach a one-line
     # bug.
     attempt_failed = threading.Event()
+    wake = threading.Event()
     review_attempts = [_ReviewAttempt(agent) for agent in selected]
+    for attempt in review_attempts:
+        attempt.wake = wake
     try:
         # The start loop is INSIDE the try: ``Thread.start()`` raises
         # ``RuntimeError("can't start new thread")`` under thread
@@ -1333,21 +1439,52 @@ def run_review(
         for attempt in review_attempts:
             attempt.start(_review_one, attempt_failed)
 
-        records: list[dict[str, Any]] = []
-        # Once any reviewer has ended in an exception, the round cannot
-        # pass: an ``error`` from a dispatcher that raised is a bug, and
-        # no verdict from the others can rescue it. So every remaining
-        # join ends AT ONCE on the shared failure event rather than
-        # waiting out the stage's budget -- a bug must not sit behind a
-        # hung sibling for two hours, in ANY ordering. There is no grace
-        # period here: the event is already set by the time a later join
-        # runs, so a floor would never be spent. The reviewers still
-        # running are named as abandoned, and the exception is then
-        # raised, exactly as ``future.result()`` raised it.
-        for attempt in review_attempts:
-            wait = max(stage_deadline - time.monotonic(), REVIEW_JOIN_FLOOR_SECONDS)
-            attempt.join(wait, attempt_failed)
-            records.append(attempt.record_or_abandon())
+        # Collect records in completion order rather than submission
+        # order, so a round can settle as soon as the answers that
+        # already decide the outcome have arrived. ``wake`` is set by
+        # every attempt as it ends, so the round reacts without polling
+        # the whole interval.
+        records: list[dict[str, Any] | None] = [None] * len(review_attempts)
+        pending = list(enumerate(review_attempts))
+        decisions: list[str] = []
+        while pending:
+            for index, attempt in list(pending):
+                if attempt.finished.is_set():
+                    record = attempt.record_or_abandon()
+                    records[index] = record
+                    decisions.append(record["decision"])
+                    pending.remove((index, attempt))
+            if attempt_failed.is_set():
+                break
+            if decisions and _ensemble_outcome_is_settled(
+                decisions, len(review_attempts)
+            ):
+                for index, attempt in pending:
+                    if attempt.finished.is_set():
+                        records[index] = attempt.record_or_abandon()
+                    else:
+                        records[index] = _not_awaited_record(
+                            attempt.agent, attempt.elapsed()
+                        )
+                pending.clear()
+                break
+            if not pending:
+                break
+            now = time.monotonic()
+            if now >= stage_deadline:
+                break
+            wake.clear()
+            wake.wait(min(_JOIN_POLL_SECONDS, stage_deadline - now))
+        if pending:
+            # Either a reviewer raised (the round cannot pass, and the
+            # exception is re-raised below) or the stage deadline has
+            # passed. Each remaining attempt gets at most the join floor
+            # past the deadline -- the old per-attempt join behaviour --
+            # and an unfinished one is reported as a dispatch timeout.
+            for index, attempt in pending:
+                wait = max(stage_deadline - time.monotonic(), REVIEW_JOIN_FLOOR_SECONDS)
+                attempt.join(wait, attempt_failed)
+                records[index] = attempt.record_or_abandon()
         for attempt in review_attempts:
             # A dispatcher that raised is a bug, not a review: it is
             # re-raised here, exactly as ``future.result()`` used to
@@ -1355,7 +1492,10 @@ def run_review(
             # returns no longer hides behind it.
             if attempt.error is not None:
                 raise attempt.error
-        return records
+        return [
+            record if record is not None else attempt.record_or_abandon()
+            for record, attempt in zip(records, review_attempts, strict=True)
+        ]
     finally:
         # Set on every exit path -- normal return, the deadline, a
         # sibling's failure, the re-raise, and a failure while the
@@ -1383,6 +1523,7 @@ class _ReviewAttempt:
         self.waited: float = 0.0
         self.dispatched_at: float | None = None
         self.finished = threading.Event()
+        self.wake: threading.Event = threading.Event()
 
     def start(
         self,
@@ -1416,6 +1557,7 @@ class _ReviewAttempt:
             failed.set()
         finally:
             self.finished.set()
+            self.wake.set()
 
     def join(self, timeout: float, failed: threading.Event) -> None:
         """Wait up to ``timeout`` seconds for the reviewer to answer.
@@ -1514,6 +1656,40 @@ def _abandoned_record(agent: str, elapsed: float) -> dict[str, Any]:
     }
 
 
+def _not_awaited_record(agent: str, elapsed: float) -> dict[str, Any]:
+    """The record for a reviewer the round stopped awaiting.
+
+    The ensemble's outcome was already settled by the reviewers that
+    answered, so this reviewer's answer could not change it. The record
+    deliberately carries no :data:`DISPATCH_FAILED_PREFIX`: nothing
+    failed, and a retry path that treated it as a dispatch failure would
+    rerun a review that already has its answer. It is ignored as a vote
+    by :func:`aggregate_verdicts` -- neither a veto, nor a pass, nor an
+    error.
+
+    Every cost field is ``None``, and that is NOT a claim that the
+    dispatch cost nothing: it was still in flight when the round
+    settled, so it had spent something and reported no measurement. The
+    round's stop signal cancels it (the default dispatcher hands that
+    signal to the dispatch), and :func:`_format_review_costs` names it
+    as in flight and unmeasured rather than leaving it out.
+    """
+    return {
+        "agent": agent,
+        "decision": DECISION_NOT_AWAITED,
+        "note": sanitize_note(
+            f"the ensemble review settled on the reviewers that answered, "
+            f"so {agent!r} was not awaited ({elapsed:.1f}s since it was issued); "
+            "its dispatch was still in flight and was told to cancel"
+        ),
+        "elapsed_s": f"{elapsed:.1f}",
+        "usage": None,
+        "total_cost_usd": None,
+        "duration_ms": None,
+        "num_turns": None,
+    }
+
+
 def _reply_text(response: Any) -> str:
     """The reviewer's text, whatever shape the dispatcher returned.
 
@@ -1574,19 +1750,31 @@ def _format_review_costs(verdicts: list[dict[str, Any]]) -> str | None:
     measured nothing are different facts, and only one of them is an
     efficiency claim.
 
-    Returns ``None`` when no reviewer measured anything, so a worker
-    that is not Claude Code adds no line at all rather than a table of
-    dashes.
+    A reviewer the round stopped awaiting (:data:`DECISION_NOT_AWAITED`)
+    is listed too, as in flight and unmeasured: its dispatch was running
+    when the round settled, so it spent something this line cannot
+    measure, and leaving it out would read as a smaller bill.
+
+    Returns ``None`` when no reviewer measured anything and none was left
+    in flight, so a worker that is not Claude Code adds no line at all
+    rather than a table of dashes.
     """
     measured = [
         entry
         for entry in verdicts
         if any(_cost_field_is_measured(entry, field) for field in _REVIEW_COST_FIELDS)
+        or entry.get("decision") == DECISION_NOT_AWAITED
     ]
     if not measured:
         return None
     lines = ["[merge_to_main] stage 2 review cost:"]
     for entry in measured:
+        if entry.get("decision") == DECISION_NOT_AWAITED:
+            lines.append(
+                f"  {entry.get('agent', 'a reviewer')}: in flight when the round "
+                "settled; cancelled, spend unmeasured and not included"
+            )
+            continue
         fields = []
         for field in ("duration_ms", "num_turns", "total_cost_usd", "usage"):
             value = entry.get(field)
@@ -4125,29 +4313,41 @@ def _default_dispatcher(
     merge whose reviewers could not be reached is aborted, not waved
     through.
 
-    ``deadline`` caps this dispatch at the stage's remaining budget, so
-    a dispatch that hangs cannot outlast the stage that asked for it --
-    approximately: the floor means a dispatch begun with less than
-    ``REVIEW_MIN_DISPATCH_SECONDS`` left is given that much anyway, so
-    it can overrun the deadline by up to the floor. The floor is the
-    price of the retry loop's rule that a dispatch is not made at all
-    once less than the floor remains: a dispatch that cannot be given
+    ``deadline`` caps this dispatch at the stage's remaining budget (or
+    the reviewer's own remaining clock, whichever is sooner, when called
+    from :func:`run_review`), so a dispatch that hangs cannot outlast
+    either budget -- approximately: the floor means a dispatch begun with
+    less than ``REVIEW_MIN_DISPATCH_SECONDS`` left is given that much
+    anyway, so it can overrun the deadline by up to the floor. The floor
+    is the price of the retry loop's rule that a dispatch is not made at
+    all once less than the floor remains: a dispatch that cannot be given
     a meaningful timeout is not worth making.
     """
     from .merge_review_dispatcher import REVIEW_DISPATCH_TIMEOUT, dispatch_review
 
+    reviewer_deadline = _REVIEWER_DISPATCH_DEADLINE.get()
+    if reviewer_deadline is not None:
+        deadline = (
+            reviewer_deadline if deadline is None else min(deadline, reviewer_deadline)
+        )
+    # The round's stop signal, when called from ``run_review``: the
+    # dispatch cancels itself once the round stops waiting for it.
+    cancel = _REVIEWER_DISPATCH_CANCEL.get()
+
     timeout = REVIEW_DISPATCH_TIMEOUT
     if deadline is not None:
-        # The stage's remaining budget caps this dispatch, so a dispatch
-        # that hangs cannot outlast the stage that asked for it. The
-        # floor is the stage's own minimum useful window: the retry
-        # loop does not dispatch at all below it, so a dispatch here
-        # always has enough budget to be worth making.
+        # The stage's or reviewer's remaining budget caps this dispatch,
+        # so a dispatch that hangs cannot outlast the budget that asked
+        # for it. The floor is the minimum useful window: the retry loop
+        # does not dispatch at all below it, so a dispatch here always
+        # has enough budget to be worth making.
         timeout = max(
             REVIEW_MIN_DISPATCH_SECONDS,
             min(timeout, deadline - time.monotonic()),
         )
-    return dispatch_review(agent, prompt, worktree=worktree, timeout=timeout)
+    return dispatch_review(
+        agent, prompt, worktree=worktree, timeout=timeout, cancel=cancel
+    )
 
 
 def _one_line_reason(stderr: str | None) -> str | None:

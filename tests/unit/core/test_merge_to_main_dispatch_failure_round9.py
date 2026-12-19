@@ -62,6 +62,7 @@ class TestTheDispatchTimeoutIsCappedByTheStageBudget:
             *,
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
+            cancel: object = None,
         ) -> str:
             seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"
@@ -107,6 +108,7 @@ class TestTheDispatchTimeoutIsCappedByTheStageBudget:
             *,
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
+            cancel: object = None,
         ) -> str:
             seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"

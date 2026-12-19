@@ -28,17 +28,19 @@ if TYPE_CHECKING:
 _POOL = ["performance-review-specialist"]
 
 
-def _dispatch_failure(prefix: str = DISPATCH_FAILED_PREFIX, retry_after: int = 1) -> str:
-    """The verdict block the dispatcher synthesises for a refused task.
+def _dispatch_failure(
+    prefix: str = DISPATCH_FAILED_PREFIX, retry_after: int = 1
+) -> DispatchFailure:
+    """The dispatcher's failure value for a refused task.
 
-    The dispatcher writes ``decision: block`` because the parser only
-    knew three decisions; the note is what says the dispatch failed
-    rather than a reviewer objecting.
+    It travels as a value rather than as a verdict block, so the parser
+    cannot confuse it with a reviewer's answer.
     """
-    return (
-        "<verdict>decision: block note: "
-        f"{prefix}[retry_after={retry_after}] (limit: 4) the pool reported "
-        "status 'rate_limited'</verdict>"
+    return DispatchFailure(
+        note=(
+            f"{prefix}[retry_after={retry_after}] (limit: 4) the pool reported "
+            "status 'rate_limited'"
+        )
     )
 
 
@@ -53,7 +55,7 @@ class TestDispatchFailureIsNotAVerdict:
         its own verdict demoted, and once the demotion stopped vetoing
         a quorum, a quoted prefix was enough to open the gate.
         """
-        failure = DispatchFailure(note=_dispatch_failure())
+        failure = _dispatch_failure()
 
         assert isinstance(failure, DispatchFailure)
 
@@ -66,7 +68,7 @@ class TestDispatchFailureIsNotAVerdict:
         """
 
         def dispatcher(agent: str, prompt: str) -> str | DispatchFailure:
-            return DispatchFailure(note=_dispatch_failure())
+            return _dispatch_failure()
 
         results = merge_to_main.run_review(
             "python-pro", ["generalist"], "prompt", dispatcher
@@ -99,6 +101,10 @@ class TestDispatchFailureIsNotAVerdict:
             "python-pro", ["generalist"], "prompt", dispatcher
         )
 
+        # An unsafe reply does not settle the round while a pending
+        # reviewer could outrank it with a block, so every reviewer's
+        # unsafe record is collected.
+        assert merge_to_main.aggregate_verdicts(results) == "unsafe"
         assert all(r["decision"] == "unsafe" for r in results)
 
     def test_a_reviewers_note_that_quotes_the_prefix_is_not_demoted(self) -> None:
@@ -138,13 +144,17 @@ class TestDispatchFailureIsNotAVerdict:
 
     def test_an_unknown_decision_word_is_unreadable(self) -> None:
         """A decision word the pipeline does not know is unreadable, not a block."""
-        result = merge_to_main.parse_verdict("<verdict>decision: maybe note: unsure</verdict>")
+        result = merge_to_main.parse_verdict(
+            "<verdict>decision: maybe note: unsure</verdict>"
+        )
 
         assert result["decision"] == "unreadable"
 
     def test_a_pass_is_still_a_pass(self) -> None:
         """The demotion does not touch a verdict that was really read."""
-        result = merge_to_main.parse_verdict("<verdict>decision: pass note: ok</verdict>")
+        result = merge_to_main.parse_verdict(
+            "<verdict>decision: pass note: ok</verdict>"
+        )
 
         assert result["decision"] == "pass"
 
@@ -269,7 +279,8 @@ class TestAggregationTreatsAnErrorSeparately:
 
 class TestTheRetryActuallyRetries:
     def test_a_refused_dispatch_is_retried_until_it_succeeds(
-        self, monkeypatch: pytest.MonkeyPatch,
+        self,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A reviewer that was refused once gets another attempt.
 
@@ -280,7 +291,7 @@ class TestTheRetryActuallyRetries:
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", lambda _s: None)
         attempts: dict[str, int] = {}
 
-        def dispatcher(agent: str, _prompt: str) -> str:
+        def dispatcher(agent: str, _prompt: str) -> str | DispatchFailure:
             attempts[agent] = attempts.get(agent, 0) + 1
             if attempts[agent] == 1:
                 return _dispatch_failure()
@@ -296,7 +307,8 @@ class TestTheRetryActuallyRetries:
         assert [r["decision"] for r in results] == ["pass", "pass", "pass"]
 
     def test_the_retry_budget_is_wider_than_two_attempts(
-        self, monkeypatch: pytest.MonkeyPatch,
+        self,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """The budget is wide enough to outlast a saturated window.
 
@@ -306,7 +318,7 @@ class TestTheRetryActuallyRetries:
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", lambda _s: None)
         calls = 0
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             nonlocal calls
             calls += 1
             return _dispatch_failure()
@@ -314,10 +326,13 @@ class TestTheRetryActuallyRetries:
         merge_to_main.run_review("python-pro", _POOL, "review this diff", dispatcher)
 
         assert merge_to_main.REVIEW_RETRY_ATTEMPTS >= 4
+        # An error does not settle the round: nobody was asked, so each
+        # reviewer gets every attempt before the round gives up.
         assert calls == 3 * merge_to_main.REVIEW_RETRY_ATTEMPTS
 
     def test_the_retry_waits_longer_on_each_attempt(
-        self, monkeypatch: pytest.MonkeyPatch,
+        self,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Each retry waits longer than the last.
 
@@ -330,7 +345,7 @@ class TestTheRetryActuallyRetries:
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure()
 
         merge_to_main.run_review("python-pro", _POOL, "review this diff", dispatcher)
@@ -340,7 +355,8 @@ class TestTheRetryActuallyRetries:
         assert max(waits) - min(waits) >= merge_to_main.REVIEW_RETRY_BACKOFF_SECONDS
 
     def test_the_first_retry_waits_exactly_what_the_pool_asked_for(
-        self, monkeypatch: pytest.MonkeyPatch,
+        self,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """The pool's advice is not overridden on the first retry.
 
@@ -351,7 +367,7 @@ class TestTheRetryActuallyRetries:
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
         attempts: dict[str, int] = {}
 
-        def dispatcher(agent: str, _prompt: str) -> str:
+        def dispatcher(agent: str, _prompt: str) -> str | DispatchFailure:
             attempts[agent] = attempts.get(agent, 0) + 1
             if attempts[agent] == 1:
                 return _dispatch_failure(retry_after=30)
@@ -362,13 +378,14 @@ class TestTheRetryActuallyRetries:
         assert waits == [30.0, 30.0, 30.0]
 
     def test_a_large_pool_advice_is_honoured(
-        self, monkeypatch: pytest.MonkeyPatch,
+        self,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """When the pool asks for a long wait, the pipeline takes it."""
         waits: list[float] = []
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time.sleep", waits.append)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure(retry_after=42)
 
         merge_to_main.run_review("python-pro", _POOL, "review this diff", dispatcher)

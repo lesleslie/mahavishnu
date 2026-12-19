@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from mahavishnu.core import merge_to_main
 from mahavishnu.core.merge_to_main import (
     DISPATCH_FAILED_PREFIX,
+    DispatchFailure,
     run_review,
 )
 from mahavishnu.mcp.tools import merge_tools
@@ -47,13 +48,13 @@ class _Clock:
         self._waits.append(seconds)
 
 
-
-def _dispatch_failure(retry_after: str = "30") -> str:
-    """The verdict block the dispatcher synthesises for a refused task."""
-    return (
-        "<verdict>decision: block note: "
-        f"{DISPATCH_FAILED_PREFIX}[retry_after={retry_after}] the pool "
-        "reported status 'rate_limited'</verdict>"
+def _dispatch_failure(retry_after: str = "30") -> DispatchFailure:
+    """The dispatcher's failure value for a refused task."""
+    return DispatchFailure(
+        note=(
+            f"{DISPATCH_FAILED_PREFIX}[retry_after={retry_after}] the pool "
+            "reported status 'rate_limited'"
+        )
     )
 
 
@@ -75,7 +76,7 @@ class TestTheRetryRespectsTheStageBudget:
         clock = _Clock(waits)
         monkeypatch.setattr("mahavishnu.core.merge_to_main.time", clock)
 
-        def dispatcher(_agent: str, _prompt: str) -> str:
+        def dispatcher(_agent: str, _prompt: str) -> str | DispatchFailure:
             return _dispatch_failure(retry_after="100")
 
         run_review(
