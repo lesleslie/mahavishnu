@@ -330,7 +330,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Topic | Title |
 |---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-18 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-19 | `active` | `canonical` | `reference` | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `draft` | `implementation` |  | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
 | [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `draft` | `implementation` |  | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
 | [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `complete` | `implementation` |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
@@ -506,7 +506,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-18 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-19 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |

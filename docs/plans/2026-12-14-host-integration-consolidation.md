@@ -12,7 +12,7 @@ topic: host-integration-consolidation
 
 **Goal:** Each of the three host integrations — the session-end merge trigger, the skill and agent catalogue, and the instruction files — has exactly one implementation that every Bodai repository shares, with a path that works from Pax.
 
-**Status (2026-12-15):** the operator has held every phase. The row-by-row registry review is complete: 39 rows are retired on `refactor/registry-row-review` (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`). Nothing starts until the durable-substrate evidence is in.
+**Status (2026-12-15):** the operator has held every phase. Nothing starts until the row-by-row registry review and the durable-substrate evidence are in.
 
 ## 1. Outcome
 
@@ -79,7 +79,7 @@ In scope: 1,229 lines of merge hook, 345 of hook payload reader, 5,924 of catalo
 | crackerjack | 434 | 138 | 50 |
 
 - The code that maintains them is spread out. `scripts/stamp_version.py` rewrites a version line in `CLAUDE.md` in both Crackerjack (line 66) and Oneiric (line 65). Crackerjack's release audit checks that the `CLAUDE.md` version and coverage claims match `pyproject.toml` and `.coverage-ratchet.json` (`crackerjack/checks/release_audit.py:6-7`). `scripts/converge_line_length.py` and `scripts/_frontmatter_apply_C1.py` list the three files as targets in Crackerjack and Session-Buddy. Akosha's `tests/test_doc_drift.py` pins tool counts and environment variables against its README and `CLAUDE.md`.
-- Session-Buddy's doctor has a health check that reads a hard-coded `~/.claude/settings.local.json` (`session_buddy/doctor.py:355-368`).
+- Session-Buddy's doctor has a health check that reads a hard-coded `/Users/les/.claude/settings.local.json` (`session_buddy/doctor.py:355-368`).
 
 ### 4.4 What Pax loads
 
@@ -116,7 +116,7 @@ From the installed `pydantic-ai-pax` 0.81.0:
 
 | Phase | Change | Repositories | Gate before the next phase |
 |---|---|---|---|
-| 0 | This plan is reviewed; nothing changes | — | The operator approves the scope and the order; held on 2026-12-15 until the substrate evidence is in (the row review is complete) |
+| 0 | This plan is reviewed; nothing changes | — | The operator approves the scope and the order; held on 2026-12-15 until the row review and the substrate evidence are in |
 | 1 | Merge trigger: one implementation and four thin adapters, behaviour unchanged | mahavishnu, session-buddy, akosha, crackerjack | The Claude `SessionEnd` path still runs a real merge in all four repositories |
 | 2 | Pax merge trigger plugin: build, then test a normal exit, an interrupted session and a kill | mahavishnu | A Pax session that ends runs the merge trigger once, and only once |
 | 3 | Catalogue: `~/.agents` root with a `~/.claude` mirror, five re-exports, one signer | mcp-common and the other five | Each repository's list and install tools return what they returned before, for both roots |
@@ -129,7 +129,7 @@ From the installed `pydantic-ai-pax` 0.81.0:
 - **Phase 1:** a real SessionEnd in each of the four repositories runs the merge trigger through the new entry point — one run each, not a suite. Each adapter's diff is under 30 lines.
 - **Phase 2:** the trigger fires exactly once per ended Pax session, checked against one session that ends normally and one that is interrupted. A killed Pax is checked too: the event is either absent and detected as absent, or present.
 - **Phase 3:** for each repository, list and install through that repository's own tool name against `~/.agents` and `~/.claude`. Signatures verify through the single signer. Tool names are unchanged, and `scripts/check_mcp_tool_surface.py` still passes for Mahavishnu.
-- **Phase 4:** `AGENTS.md` and the pointer load in Pax from a clean start. The drift check reports no drift. `rg -n '/Users/|/home/' session-buddy/session_buddy` returns nothing — no absolute home path survives in the tree.
+- **Phase 4:** `AGENTS.md` and the pointer load in Pax from a clean start. The drift check reports no drift. `rg -n "/Users/les" session-buddy/session_buddy` returns nothing.
 - **Every phase:** the repository's own quality gate passes on the branch before merge.
 
 ## 8. Risks and Rollback
