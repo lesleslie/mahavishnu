@@ -22,7 +22,7 @@ server's choice and is asserted only where it is deterministic.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -105,7 +105,7 @@ async def _wire_affinity(mgr: PoolManager, pool_affinity: str | None) -> dict[st
 
 
 def _reasons(mgr: PoolManager) -> list[str]:
-    calls = mgr._persist_routing_decision.call_args_list  # type: ignore[attr-defined]
+    calls = cast("AsyncMock", mgr._persist_routing_decision).call_args_list
     return [call.args[4] for call in calls]
 
 

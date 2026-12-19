@@ -340,7 +340,7 @@ async def mahavishnu_launch_worker(
         "session_mode": session_mode,
         "model": model,
         "metadata": metadata or {},
-        "cwd": worker_cwd if worker_cwd is not None else os.getcwd(),
+        "cwd": worker_cwd if worker_cwd is not None else str(Path.cwd()),
     }
 
 

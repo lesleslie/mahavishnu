@@ -86,7 +86,7 @@ _VIEW_NOTICE: Final[str] = (
 #: advisory score and confidence are still computed and still served on
 #: the MCP payload, but a column of them in a table reads as a ranking
 #: of importance whatever the legend says about them.
-_LEGEND: Final[str] = """
+_LEGEND: Final[str] = """\
 ## How to read this index
 
 This index is **advisory**: nothing in it dispatches anything. It says what kind of work each open plan is, what it needs, in what order, and why.
@@ -103,8 +103,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 
 A document from the feature-tracking store carries that store's own status, which is mapped onto the lifecycle vocabulary before the class is read — `built` counts as `partial` and `deferred` as `draft` — so a row reading `built` is in the `high` band.
 
-**No score, no confidence.** An earlier version of this document published a Score and a Confidence column. Both were functions of rules rather than measurements, and a table of numbers reads as a ranking of importance whatever a legend says about them. They are still computed and still carried on the `mahavishnu_plan_execution` MCP payload — that envelope is a contract — but this document publishes no number that is not a measurement.
-""".strip()
+**No score, no confidence.** An earlier version of this document published a Score and a Confidence column. Both were functions of rules rather than measurements, and a table of numbers reads as a ranking of importance whatever a legend says about them. They are still computed and still carried on the `mahavishnu_plan_execution` MCP payload — that envelope is a contract — but this document publishes no number that is not a measurement."""
 
 
 # Implements: REQ-EXECIDX-003

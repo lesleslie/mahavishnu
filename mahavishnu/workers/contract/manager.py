@@ -106,7 +106,7 @@ def build_launch_command(
 def _default_shell(server_env: Mapping[str, str]) -> str:
     """The shell tmux would run a lone command string with."""
     shell = server_env.get("SHELL", "")
-    return shell if os.path.isabs(shell) else _POSIX_SHELL
+    return shell if pathlib.Path(shell).is_absolute() else _POSIX_SHELL
 
 
 class EventPublisher(Protocol):
@@ -250,7 +250,7 @@ class DurableWorkerManager:
         # Spec §6: emit STARTING before tmux creation so launch_worker
         # can return the in-flight state. F11/F19.
         server_env = dict(os.environ)
-        effective_cwd = cwd if cwd is not None else os.getcwd()
+        effective_cwd = cwd if cwd is not None else str(pathlib.Path.cwd())
         unset = (
             inherited_env_to_unset(server_env, keep=env_allowlist, explicit=env)
             if env_allowlist is not None

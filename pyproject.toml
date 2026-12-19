@@ -860,7 +860,6 @@ exclude_deps = [
     "gitpython",  # used via `subprocess`-style wrappers and git CLI fallback
     "llama-cpp-python",  # local LLM provider; lazy-loaded by LLM router
     "bandit",
-    "complexipy",
     "creosote",
     "detect-secrets",
     "hypothesis",
@@ -895,6 +894,10 @@ exclude_deps = [
     # as unreferenced. Adding it here silences "Unused dependencies" without
     # the cost of restructuring the dep into a test-only group.
     "freezegun",
+    # packaging: imported directly by tests/unit/test_lock_clause_guards.py,
+    # not by the package under paths = ["mahavishnu"]. Same reason as
+    # freezegun above.
+    "packaging",
     # aiosqlite: only used by tests/integration/test_migration_idempotency_key.py
     # (and as a SQLAlchemy URL prefix in two other tests). Already moved from
     # [project] dependencies to [dependency-groups] dev to keep runtime lean;
