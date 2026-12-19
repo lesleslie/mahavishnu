@@ -67,22 +67,16 @@ ______________________________________________________________________
 
 ```mermaid
 flowchart TD
-    START([Need Embeddings]) --> YOU{Who are you?}
+    START([Need Embeddings]) --> YOU{Which provider?}
 
-    YOU -->|Production Dev| PROD{Need<br/>Privacy?}
-    YOU -->|Dev/Testing| DEV{On Intel<br/>Mac?}
-    YOU -->|Data Scientist| CLOUD{Have<br/>Budget?}
+    YOU -->|Fleet standard| GATEWAY[🔀 Bifrost gateway<br/>text-embedding-3-small<br/>x-bf-vk auth]
+    YOU -->|No gateway| DIRECT[☁️ OpenAI direct<br/>OPENAI_API_KEY]
 
-    PROD -->|Yes| FAST[🏭 FastEmbed<br/>See: Setup Guide → Option 1]
-    PROD -->|No| CLOUD
-    DEV -->|Yes| OLLAMA[🔧 Ollama<br/>See: Setup Guide → Option 2]
-    DEV -->|No| FAST
-    CLOUD -->|Yes| OPENAI[☁️ OpenAI<br/>See: Setup Guide → Cloud]
-    CLOUD -->|No| FAST
+    GATEWAY --> DONE([✅ Generate Embeddings])
+    DIRECT --> DONE
 
-    style FAST fill:#90EE90,stroke:#333,stroke-width:3px
-    style OLLAMA fill:#87CEEB,stroke:#333,stroke-width:3px
-    style OPENAI fill:#FFD700,stroke:#333,stroke-width:3px
+    style GATEWAY fill:#90EE90,stroke:#333,stroke-width:3px
+    style DIRECT fill:#FFD700,stroke:#333,stroke-width:3px
 ```
 
 #### Step 2: Understand Configuration
@@ -128,7 +122,7 @@ flowchart TD
 
     CONFIG --> DONE
 
-    CHECK3 -->|Ollama only| START[Start Ollama:<br/>ollama serve &]
+    CHECK3 -->|Gateway down| START[Start the Bifrost gateway]
     CHECK3 -->|Yes| CHECK4{API Key Set?}
 
     START --> DONE
@@ -165,9 +159,7 @@ ______________________________________________________________________
 
 3. **Setup Guide** → [Setup Guide](../EMBEDDINGS_SETUP_GUIDE.md)
 
-   - Option 1: FastEmbed (production)
-   - Option 2: Ollama (development)
-   - Option 3: OpenAI (cloud)
+   - The OpenAI-compatible provider: Bifrost gateway, then OpenAI
 
 4. **Configuration** → [Configuration Examples](../EMBEDDINGS_SETUP_GUIDE.md#configuration-examples)
 

@@ -103,10 +103,12 @@ class OtelIngester:
 
     async def search_traces(self, query: str, limit: int = 10):
         """Semantic search over traces."""
-        from sentence_transformers import SentenceTransformer
+        from mahavishnu.core.embeddings_oneiric import (
+            get_embeddings_with_oneiric,
+        )
 
-        model = SentenceTransformer("all-MiniLM-L6-v2")
-        query_embedding = model.encode(query).tolist()
+        vectors = await get_embeddings_with_oneiric([query])
+        query_embedding = list(vectors[0])
 
         results = await self.hot_store.search_similar(
             query_embedding=query_embedding,

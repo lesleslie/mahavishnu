@@ -1,5 +1,18 @@
 # Embedding System Architecture Diagrams
 
+> **Status**: these diagrams describe the *provider-selection* design —
+> FastEmbed, Ollama and OpenAI as three interchangeable backends, with a
+> local model cache. None of that exists in this repository:
+> `fastembed` is not a dependency, Ollama is retired fleet-wide
+> (`grep -rl ollama --include='*.py' mahavishnu/` returns nothing), and
+> the chain resolves through Oneiric's `EmbeddingService`.
+>
+> The fleet standard replaces provider selection with a single
+> OpenAI-compatible provider — the Bifrost gateway, falling back to direct
+> OpenAI, both serving `text-embedding-3-small`. See
+> `mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md`. The
+> diagrams are kept as the record of the design they drew.
+
 ## 1. Overall Architecture
 
 ```mermaid
@@ -15,9 +28,8 @@ graph TB
     end
 
     subgraph "Providers"
-        FASTEMBED[FastEmbedProvider<br/>🏭 Production<br/>✅ Cross-platform<br/>⚡ Fast]
-        OLLAMA[OllamaProvider<br/>🔧 Development<br/>'🔒 Privacy-first<br/>🏠 Local]
-        OPENAI[OpenAIProvider<br/>☁️ Cloud<br/>🏆 Best Quality<br/>💰 Pay-per-use]
+        GATEWAY[OpenAI-compatible gateway<br/>🔀 Bifrost, x-bf-vk auth<br/>🏆 Fleet standard]
+        DIRECT[OpenAIProvider<br/>☁️ Cloud<br/>💰 Pay-per-use]
     end
 
     subgraph "Storage & Caching"
@@ -38,24 +50,21 @@ graph TB
     CONFIG --> SERVICE
     CONFIG --> ADAPTER
 
-    SERVICE --> FASTEMBED
-    SERVICE --> OLLAMA
-    SERVICE --> OPENAI
+    SERVICE --> GATEWAY
+    SERVICE --> DIRECT
 
     ADAPTER --> SERVICE
 
-    FASTEMBED --> MODELS
-    OLLAMA --> MODELS
-    OPENAI --> MODELS
+    GATEWAY --> MODELS
+    DIRECT --> MODELS
 
     SERVICE --> CACHE
 
     MCP --> ADAPTER
     CLIENT --> MCP
 
-    style FASTEMBED fill:#90EE90
-    style OLLAMA fill:#87CEEB
-    style OPENAI fill:#FFD700
+    style GATEWAY fill:#90EE90
+    style DIRECT fill:#FFD700
     style CONFIG fill:#DDA0DD
     style SERVICE fill:#F0E68C
 ```
