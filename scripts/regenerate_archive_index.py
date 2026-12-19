@@ -19,6 +19,17 @@ archive itself stays untracked (that is the recorded policy, in
 ``docs/decisions/2026-10-18-archive-completed-plans.md`` rule 3); the
 index is what makes the archive's *contents* reachable.
 
+**A link the clone cannot resolve is a broken link.** The archive is
+untracked, so on a fresh clone only the handful of documents that
+slipped through the policy are present. Rendering every entry as a
+markdown link therefore emits hundreds of links that resolve on the
+machine that generated the index and nowhere else -- and the merge
+gate's ``check-local-links`` hook fails on every tree that lacks the
+archive, including a fresh clone and every worktree. So the generator
+renders an untracked document's path as a code span and its tracked
+counterpart as a link: the reader gets the path either way, and only
+the links that survive a clone are links.
+
 **The file has two writers.** This generator writes it, and the
 repository's pre-commit hook runs ``mdformat`` over every markdown
 file. The hook runs *after* the generator, so the formatter's spelling
@@ -300,6 +311,7 @@ def resolve_superseded_by(superseded: str) -> str:
 def collect() -> list[dict[str, Any]]:
     """Collect every archived document's metadata."""
     rows: list[dict[str, Any]] = []
+    tracked = set(tracked_archive_files())
     for rel_dir, _label, lifecycle in ARCHIVE_DIRS:
         directory = DOCS_DIR / rel_dir
         if not directory.is_dir():
@@ -318,6 +330,7 @@ def collect() -> list[dict[str, Any]]:
                     "lifecycle": lifecycle,
                     "path": path.relative_to(REPO_ROOT).as_posix(),
                     "link": path.relative_to(DOCS_DIR).as_posix(),
+                    "tracked": path.relative_to(REPO_ROOT).as_posix() in tracked,
                     "title": _title(meta, path),
                     "status": status if isinstance(status, str) else "",
                     "role": meta.get("role")
@@ -493,15 +506,28 @@ def render(rows: list[dict[str, Any]]) -> str:
             title = row["title"].replace("|", "\\|")
             if superseded:
                 title += f" → superseded by `{superseded}`"
+            # A link the clone cannot resolve is a broken link, and the
+            # gate's link check fails on one. Only a tracked document
+            # survives a clone, so only a tracked document gets a link;
+            # the rest carry their path as a code span, which the
+            # reader can still act on.
+            # A row without the key is treated as untracked. The failure
+            # that would cause is the loud one: a link a clone cannot
+            # resolve breaks the gate, while a code span that could have
+            # been a link only costs the reader a click.
+            document = (
+                "[{title}]({path})".format(title=title, path=row["link"])
+                if row.get("tracked")
+                else "{title} — `{path}`".format(title=title, path=row["link"])
+            )
             lines.append(
-                "| {date} | {status} | {role} | {kind} | {topic} | [{title}]({path}) |".format(
+                "| {date} | {status} | {role} | {kind} | {topic} | {document} |".format(
                     date=row["date"] or "—",
                     status=row["status"] or "—",
                     role=row["role"] or "—",
                     kind=row["kind"] or "—",
                     topic=row["topic"] or "—",
-                    title=title,
-                    path=row["link"],
+                    document=document,
                 )
             )
         lines.append("")
