@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 import uuid
 
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
+from mahavishnu.core.paths import get_worktree_base_path
 
 if TYPE_CHECKING:
     from mahavishnu.core.event_store import EventStore
@@ -144,8 +145,7 @@ class WorktreeManager:
 
         Args:
             base_path: Base directory where worktrees are created. When
-                ``None``, falls back to ``$XDG_DATA_HOME/mahavishnu/worktrees``
-                via :func:`mahavishnu.core.paths.get_worktree_base_path`.
+                unset, uses :func:`mahavishnu.core.paths.get_worktree_base_path`.
             event_store: Optional EventStore for emitting worktree
                 lifecycle events. Currently unused (kept for the wire-up
                 contract with the conftest fixture).
@@ -159,13 +159,19 @@ class WorktreeManager:
         return f"wt-{uuid.uuid4().hex[:8]}"
 
     def _get_worktree_path(self, repo_path: Path, worktree_id: str) -> Path:
-        """Generate worktree path.
-
-        Per C-8 the canonical layout is ``<repo>/.worktrees/<worktree_id>``.
-        Both ``create_worktree`` and ``complete_worktree`` resolve via
-        this helper, so the path is stable across the worktree's lifetime.
-        """
-        return repo_path / ".worktrees" / worktree_id
+        """Return an external path under the configured per-repository bucket."""
+        repo = repo_path.resolve()
+        base = (
+            Path(self._base_path).expanduser().resolve()
+            if self._base_path
+            else get_worktree_base_path()
+        )
+        path = (base / repo.name / worktree_id).resolve()
+        if base.is_relative_to(repo) or path.is_relative_to(repo):
+            raise WorktreeError("Worktree location must be outside the repository")
+        if not path.is_relative_to(base):
+            raise WorktreeError("Worktree location must stay under the configured base")
+        return path
 
     async def create_worktree(
         self,
@@ -284,7 +290,9 @@ class WorktreeManager:
         if merge and repo_path is None:
             raise WorktreeError("repo_path required when merge=True")
 
-        wt_path = self._get_worktree_path(info.repo_path, worktree_id)
+        wt_path = info.worktree_path or self._get_worktree_path(
+            info.repo_path, worktree_id
+        )
         base_branch = info.base_branch
         branch_name = info.branch_name
 
@@ -370,7 +378,9 @@ class WorktreeManager:
             return False
 
         target_repo = Path(repo_path) if repo_path is not None else info.repo_path
-        worktree_path = self._get_worktree_path(info.repo_path, worktree_id)
+        worktree_path = info.worktree_path or self._get_worktree_path(
+            info.repo_path, worktree_id
+        )
         try:
             if worktree_path.exists():
 

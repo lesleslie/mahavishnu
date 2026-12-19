@@ -8,9 +8,9 @@ policy. ``WorktreeManager`` now takes ``base_path`` + ``event_store``.
 
 from __future__ import annotations
 
-import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
+import subprocess
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -112,12 +112,20 @@ class TestWorktreeManagerPathGeneration:
     def test_worktree_path_generation(self, tmp_path: Path) -> None:
         mgr = WorktreeManager(base_path=str(tmp_path / "worktrees"))
         path = mgr._get_worktree_path(Path("/tmp/repo"), "wt-123")
-        assert path == Path("/tmp/repo/.worktrees/wt-123")
+        assert path == tmp_path.resolve() / "worktrees" / "repo" / "wt-123"
 
-    def test_worktree_path_legacy(self) -> None:
-        mgr = WorktreeManager(base_path="")
-        path = mgr._get_worktree_path(Path("/repos/mahavishnu"), "wt-1")
-        assert path == Path("/repos/mahavishnu/.worktrees/wt-1")
+    def test_worktree_path_uses_canonical_bucket(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MAHAVISHNU_WORKTREE_BASE_PATH", str(tmp_path))
+        path = WorktreeManager()._get_worktree_path(Path("/repos/mahavishnu"), "wt-1")
+        assert path == tmp_path.resolve() / "mahavishnu" / "wt-1"
+
+    def test_worktree_path_rejects_a_base_inside_the_repo(self, tmp_path: Path) -> None:
+        repo = tmp_path / "repo"
+        mgr = WorktreeManager(base_path=str(repo / "worktrees"))
+        with pytest.raises(WorktreeError, match="outside the repository"):
+            mgr._get_worktree_path(repo, "wt-1")
 
 
 class TestWorktreeManagerRegistry:
@@ -195,7 +203,9 @@ class TestCreateWorktree:
             # worktree isolation path creating a worktree nobody entered.
             assert info.worktree_path is not None
             assert info.worktree_path.is_dir()
-            assert info.worktree_path == repo / ".worktrees" / info.worktree_id
+            assert (
+                info.worktree_path == wt_root.resolve() / repo.name / info.worktree_id
+            )
             assert mgr.worktree_exists(info.worktree_id)
         finally:
             # Best-effort cleanup
@@ -284,7 +294,7 @@ class TestCompleteWorktree:
                 base_branch="main",
                 ttl_seconds=3600,
             )
-            wt_path = repo / ".worktrees" / info.worktree_id
+            wt_path = wt_root.resolve() / repo.name / info.worktree_id
             (wt_path / "new_file.txt").write_text("hello\n")
             subprocess.run(
                 ["git", "add", "new_file.txt"],
@@ -347,7 +357,8 @@ class TestCleanupWorktree:
         mgr = WorktreeManager(base_path=str(tmp_path / "wt"))
         mgr._registry["wt-1"] = WorktreeInfo(
             worktree_id="wt-1",
-            repo_path=tmp_path,
+            repo_path=tmp_path / "repo",
+            worktree_path=tmp_path / "external" / "repo" / "wt-1",
             branch_name="feature/wt-1",
             base_branch="main",
             created_at=datetime.now(UTC),

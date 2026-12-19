@@ -34,8 +34,11 @@ from mahavishnu.core.worktree_options import WorktreeOptions
 
 
 @pytest.fixture
-def tmp_git_repo(tmp_path: Path) -> Path:
-    """Initialize a real git repository under ``tmp_path`` with one commit."""
+def tmp_git_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Initialize a real git repository next to a private worktree base."""
+    monkeypatch.setenv("MAHAVISHNU_WORKTREE_BASE_PATH", str(tmp_path / "worktrees"))
+    tmp_path = tmp_path / "repo"
+    tmp_path.mkdir()
     subprocess.run(
         ["git", "init", "-b", "main"],
         cwd=tmp_path,
@@ -195,7 +198,7 @@ class TestCompleteWorktreePopulates:
                 base_branch="main",
                 ttl_seconds=3600,
             )
-            wt_path = tmp_git_repo / ".worktrees" / info.worktree_id
+            wt_path = wt_root.resolve() / tmp_git_repo.name / info.worktree_id
             (wt_path / "new_file.txt").write_text("hello\n")
             subprocess.run(
                 ["git", "add", "new_file.txt"],
@@ -330,7 +333,10 @@ class TestPoolRouteExecuteWorktree:
         cwd = captured.get("cwd")
         assert cwd is not None, "the dispatch received no working directory"
         assert captured["cwd_existed"] is True
-        assert Path(str(cwd)).parent == tmp_git_repo / ".worktrees"
+        assert (
+            Path(str(cwd)).parent
+            == tmp_git_repo.resolve().parent / "worktrees" / "repo"
+        )
 
     @pytest.mark.asyncio
     async def test_no_worktree_leaves_cwd_unset(self) -> None:
@@ -386,9 +392,7 @@ class TestPoolRouteExecuteWorktree:
         # the routing -- which is exactly why the mock has to be right.
         call_count = {"n": 0}
 
-        async def _create_side_effect(
-            *args: object, **kwargs: object
-        ) -> WorktreeInfo:
+        async def _create_side_effect(*args: object, **kwargs: object) -> WorktreeInfo:
             call_count["n"] += 1
             if call_count["n"] == 1:
                 return mock_wt
@@ -485,7 +489,10 @@ class TestPoolRouteExecuteWorktree:
             ),
             patch(
                 "mahavishnu.mcp.tools.pool_tools._validate_repo_path",
-                side_effect=lambda path: (path, "allowed"),  # FIX round-8: activate worktree path
+                side_effect=lambda path: (
+                    path,
+                    "allowed",
+                ),  # FIX round-8: activate worktree path
             ),
         ):
             with pytest.raises(RuntimeError, match="dispatch failed"):
@@ -692,7 +699,10 @@ class TestTheIsolatedRepositoryIsNamed:
         assert result["status"] == "success"
         cwd = captured.get("cwd")
         assert cwd is not None, "the dispatch received no working directory"
-        assert Path(str(cwd)).parent == tmp_git_repo / ".worktrees"
+        assert (
+            Path(str(cwd)).parent
+            == tmp_git_repo.resolve().parent / "worktrees" / "repo"
+        )
 
     @pytest.mark.asyncio
     async def test_an_unresolvable_repository_refuses_before_the_dispatch(
