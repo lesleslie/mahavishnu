@@ -110,13 +110,18 @@ def resolve_public_addresses(url: str) -> list[str]:
         raise ValueError(f"DNS resolution failed for {hostname!r}: {exc}") from exc
     approved: list[str] = []
     for _, _, _, _, sockaddr in addrs:
-        ip = ipaddress.ip_address(sockaddr[0])
+        host = sockaddr[0]
+        if not isinstance(host, str):
+            raise TypeError(
+                f"DNS resolution for {hostname!r} returned a non-string address"
+            )
+        ip = ipaddress.ip_address(host)
         if _is_blocked(ip):
             raise PermissionError(
                 f"URL resolves to private/reserved address {ip} — blocked (SSRF)"
             )
-        if sockaddr[0] not in approved:
-            approved.append(sockaddr[0])
+        if host not in approved:
+            approved.append(host)
     return approved
 
 
