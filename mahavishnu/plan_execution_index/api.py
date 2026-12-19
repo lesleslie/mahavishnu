@@ -46,6 +46,7 @@ the tree and its copy.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -359,9 +360,7 @@ def _build_ranks(
             generated_at=generated_at,
         )
 
-    summary = summarize_scope(
-        record for records in by_repo.values() for record in records
-    )
+    summary = summarize_scope(chain.from_iterable(by_repo.values()))
     index = build_index(
         facts,
         corpus=collect_corpus(by_repo, roots=roots, tracked=tracked_by_repo),

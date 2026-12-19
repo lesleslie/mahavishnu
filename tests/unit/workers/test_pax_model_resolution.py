@@ -131,8 +131,8 @@ def _manager(resolver: Any = ...) -> WorkerManager:
         else WorkerManager(terminal_manager=terminal, pax_model_resolver=resolver)
     )
     # Static env/tool checks depend on the host, not on model routing.
-    manager._validate_required_env = lambda worker_type: None  # type: ignore[method-assign]
-    manager._validate_required_tool = lambda worker_type: None  # type: ignore[method-assign]
+    manager._validate_required_env = lambda worker_type: None
+    manager._validate_required_tool = lambda worker_type: None
     return manager
 
 
@@ -146,7 +146,7 @@ async def test_manager_hands_its_resolver_to_pax_workers() -> None:
 
     assert resolver.prompts == [_PROMPT]
     terminal = manager.terminal_manager
-    assert terminal.env_overrides["MAHAVISHNU_PAX_MODEL"] == _ROUTED_MODEL  # ty: ignore[unresolved-attribute]
+    assert terminal.env_overrides["MAHAVISHNU_PAX_MODEL"] == _ROUTED_MODEL  # ty: ignore[missing-attribute]
 
 
 async def test_manager_refuses_when_its_resolver_finds_no_route() -> None:
@@ -167,7 +167,7 @@ async def test_manager_explicit_model_kwarg_wins_over_resolver() -> None:
 
     assert resolver.prompts == []
     terminal = manager.terminal_manager
-    assert terminal.env_overrides["MAHAVISHNU_PAX_MODEL"] == "minimax:explicit"  # ty: ignore[unresolved-attribute]
+    assert terminal.env_overrides["MAHAVISHNU_PAX_MODEL"] == "minimax:explicit"  # ty: ignore[missing-attribute]
 
 
 def test_manager_defaults_to_the_catalogue_resolver() -> None:

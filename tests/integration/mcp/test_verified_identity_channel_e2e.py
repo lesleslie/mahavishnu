@@ -19,18 +19,22 @@ Without the fix, both calls would have been authorised by the claim.
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client, FastMCP
 import pytest
 
-import mahavishnu.mcp.auth as mcp_auth
 from mahavishnu.core.permissions import Permission
 from mahavishnu.core.principals import PrincipalSpec, write_principals
+import mahavishnu.mcp.auth as mcp_auth
 from mahavishnu.mcp.auth import require_mcp_auth
 from mahavishnu.mcp.identity import MODE_VERIFIED
 from mahavishnu.mcp.middleware.auth_context import AuthContextMiddleware
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
 
 CREDENTIAL_ENV_VAR = "MAHAVISHNU_E2E_CREDENTIAL"
 CREDENTIAL = "e2e-credential-value-that-is-long-enough-0000"
@@ -50,7 +54,7 @@ class _SpyRBAC:
 
 
 @pytest.fixture
-def verified(monkeypatch: pytest.MonkeyPatch) -> None:
+def verified(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     """Pin the identity mode to ``verified`` on both sides of the wire.
 
     The middleware reads the mode from the settings it is given; the
@@ -63,11 +67,11 @@ def verified(monkeypatch: pytest.MonkeyPatch) -> None:
         "mahavishnu.mcp.middleware.auth_context.identity_mode",
         lambda *a, **k: MODE_VERIFIED,
     )
-    yield settings  # type: ignore[misc]
+    yield settings
 
 
 def _build_server(
-    settings: object,
+    settings: Any,
     rbac: _SpyRBAC,
     headers: dict[str, str] | None,
 ) -> FastMCP:
@@ -75,7 +79,7 @@ def _build_server(
     mcp = FastMCP(name="identity-channel-e2e")
     mcp.add_middleware(
         AuthContextMiddleware(
-            settings=settings,  # type: ignore[arg-type]
+            settings=settings,
             headers_source=lambda: headers,
         )
     )
@@ -162,7 +166,9 @@ async def test_a_claim_without_a_credential_is_denied(
 
     assert payload["status"] == "error"
     assert payload["error_code"] == "AUTH_IDENTITY_UNVERIFIED"
-    assert rbac.asked_about == [], "the RBAC lookup must not run for an unverified caller"
+    assert rbac.asked_about == [], (
+        "the RBAC lookup must not run for an unverified caller"
+    )
 
 
 @pytest.mark.asyncio

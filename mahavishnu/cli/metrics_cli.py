@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 import socket
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 from urllib.parse import urlparse
@@ -205,6 +205,8 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
     is dialled at a pinned address, so the name is not looked up again.
     """
 
+    source_address: Any
+
     def __init__(self, host: str, *, addresses: Sequence[str], **kwargs: Any) -> None:
         super().__init__(host, **kwargs)
         self._addresses = tuple(addresses)
@@ -219,6 +221,9 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     SNI is sent for, and the certificate is verified against, the original
     hostname; only the socket is dialled at a pinned address.
     """
+
+    source_address: Any
+    _context: ssl.SSLContext
 
     def __init__(self, host: str, *, addresses: Sequence[str], **kwargs: Any) -> None:
         super().__init__(host, **kwargs)
@@ -237,11 +242,15 @@ class _PinnedHTTPHandler(urllib_request.HTTPHandler):
         self._addresses = addresses
 
     def http_open(self, req: urllib_request.Request) -> Any:
-        return self.do_open(_PinnedHTTPConnection, req, addresses=self._addresses)
+        return self.do_open(
+            cast("Any", _PinnedHTTPConnection), req, addresses=self._addresses
+        )
 
 
 class _PinnedHTTPSHandler(urllib_request.HTTPSHandler):
     """Open https requests with :class:`_PinnedHTTPSConnection`."""
+
+    _context: ssl.SSLContext
 
     def __init__(self, addresses: Sequence[str], **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -249,7 +258,7 @@ class _PinnedHTTPSHandler(urllib_request.HTTPSHandler):
 
     def https_open(self, req: urllib_request.Request) -> Any:
         return self.do_open(
-            _PinnedHTTPSConnection,
+            cast("Any", _PinnedHTTPSConnection),
             req,
             context=self._context,
             addresses=self._addresses,
