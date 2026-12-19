@@ -325,13 +325,13 @@ class TestRealSkillsData:
         return build_graph(skills)
 
     def test_parse_all_real_skills(self, real_graph: SkillGraph):
-        """Test parsing all 23 real skills."""
-        assert len(real_graph.skills) == 23
+        """Test parsing the operator's real skills directory."""
+        assert len(real_graph.skills) >= 23
 
     def test_real_graph_connectivity(self, real_graph: SkillGraph):
         """Test real graph is connected."""
         stats = analyze_connectivity(real_graph)
-        assert stats["total_nodes"] == 23
+        assert stats["total_nodes"] >= 23
         assert stats["total_edges"] > 0
 
     def test_real_skill_clusters(self, real_graph: SkillGraph):
@@ -352,5 +352,5 @@ class TestRealSkillsData:
 
         data = json.loads(json_str)
 
-        assert len(data["nodes"]) == 23
+        assert len(data["nodes"]) >= 23
         assert len(data["edges"]) > 0

@@ -344,8 +344,8 @@ class TestRealSkillsData:
         return build_index(real_skills_dir)
 
     def test_parse_all_real_skills(self, real_index: SearchIndex):
-        """Test parsing all 23 real skills."""
-        assert len(real_index.skills) == 23
+        """Test parsing the operator's real skills directory."""
+        assert len(real_index.skills) >= 23
 
     def test_known_skills_exist(self, real_index: SearchIndex):
         """Test that known skills exist in index."""
