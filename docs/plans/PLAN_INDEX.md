@@ -142,6 +142,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`](../../docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md) | 2026-12-19 | `active` | `canonical` | `decision` |  | `pax-only-focus` | Mahavishnu supports and integrates only Pydantic AI and Pax going forward |
 | [`docs/decisions/2026-12-18-execution-authorization-metadata.md`](../../docs/decisions/2026-12-18-execution-authorization-metadata.md) | 2026-12-18 | `active` | `canonical` | `decision` |  | `execution-index` | Execution authorization is verified metadata, separate from confidence |
 | [`docs/decisions/2026-12-18-hook-surface-registry-path.md`](../../docs/decisions/2026-12-18-hook-surface-registry-path.md) | 2026-12-18 | `active` | `canonical` |  |  | `hook-surface-registry` | 2026 12 18 hook surface registry path |
 | [`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`](../../docs/decisions/2026-12-14-pax-only-worker-surfaces.md) | 2026-12-14 | `active` | `canonical` | `decision` |  | `pax-only-worker-surfaces` | Pax is the fleet's only coding-agent harness; Shepherd and Crow stay |
@@ -534,12 +535,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (95 entries)
+### `decision` (96 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`](../../docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md) | 2026-12-19 | Mahavishnu supports and integrates only Pydantic AI and Pax going forward |
 | [`docs/decisions/2026-12-18-execution-authorization-metadata.md`](../../docs/decisions/2026-12-18-execution-authorization-metadata.md) | 2026-12-18 | Execution authorization is verified metadata, separate from confidence |
 | [`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`](../../docs/decisions/2026-12-14-pax-only-worker-surfaces.md) | 2026-12-14 | Pax is the fleet's only coding-agent harness; Shepherd and Crow stay |
 | [`docs/decisions/2026-12-13-merge-execution-procedure.md`](../../docs/decisions/2026-12-13-merge-execution-procedure.md) | 2026-12-13 | How a merge is actually executed: the pipeline runs in the branch's worktree, and the gate's output is committed |
@@ -648,10 +650,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 88 | 4 | 2 | 31 | **129** |
+| `canonical` | 4 | 89 | 4 | 2 | 31 | **130** |
 | `implementation` | 9 | 16 | 3 | 6 | 51 | **85** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 28 | **29** |
 
-| **Total** | **13** | **104** | **8** | **8** | **145** | **278** |
+| **Total** | **13** | **105** | **8** | **8** | **145** | **279** |
