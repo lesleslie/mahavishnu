@@ -82,6 +82,14 @@ REQUIRED_KEYS: tuple[str, ...] = (
 #: Topic slugs are kebab-case, 3-40 characters, starting with a letter.
 TOPIC_SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{2,40}$")
 
+#: Optional execution-readiness declarations. An absent value means
+#: "not declared", never "authorized".
+AUTHORIZATION_VALUES: tuple[str, ...] = (
+    "authorized",
+    "operator_required",
+    "held",
+)
+
 
 @dataclass(frozen=True)
 class Problem:
@@ -190,6 +198,26 @@ def check_frontmatter(path: Path, rel: str) -> list[Problem]:
                     f"{key} {front.get(key)!r} is not an ISO date",
                 )
             )
+
+    if "execution_hold" in front and not isinstance(front.get("execution_hold"), bool):
+        problems.append(
+            Problem(
+                rel,
+                "execution_hold_invalid",
+                f"execution_hold {front.get('execution_hold')!r} is not a boolean",
+            )
+        )
+
+    authorization = front.get("authorization")
+    if authorization is not None and authorization not in AUTHORIZATION_VALUES:
+        problems.append(
+            Problem(
+                rel,
+                "authorization_invalid",
+                f"authorization {authorization!r} is not one of "
+                f"{list(AUTHORIZATION_VALUES)}",
+            )
+        )
 
     # A document is superseded if and only if it says so. `role: superseded`
     # without a successor is a broken chain; a successor without the role

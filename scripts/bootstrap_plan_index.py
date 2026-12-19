@@ -255,6 +255,12 @@ def _record_from_file(
         lifecycle_state=(
             str(front["lifecycle_state"]) if front.get("lifecycle_state") else None
         ),
+        execution_hold=(
+            front.get("execution_hold") is True
+            or str(front.get("execution_hold", "")).strip().lower()
+            in {"true", "yes", "1"}
+        ),
+        authorization=str(front.get("authorization") or "").strip(),
         updated_at_ms=updated_at_ms,
     )
 

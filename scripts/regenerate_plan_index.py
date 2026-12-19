@@ -305,6 +305,8 @@ class Entry:
     topic: str  # topic slug, or "—" if missing
     title: str  # one-line title derived from first H1 / filename
     blocks_on: tuple[str, ...] = ()
+    execution_hold: bool = False
+    authorization: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -652,6 +654,14 @@ def _entry_from_file(
         if isinstance(raw_blocks_on, list)
         else ()
     )
+    raw_hold = front.get("execution_hold")
+    execution_hold = raw_hold is True or (
+        isinstance(raw_hold, str) and raw_hold.strip().lower() in {"true", "yes", "1"}
+    )
+    raw_authorization = front.get("authorization")
+    authorization = (
+        raw_authorization.strip() if isinstance(raw_authorization, str) else ""
+    )
     fallback_title = abs_path.stem.replace("-", " ").replace("_", " ")
     title = _title_from_text(text, fallback=fallback_title)
 
@@ -665,6 +675,8 @@ def _entry_from_file(
         topic=topic,
         title=title,
         blocks_on=blocks_on,
+        execution_hold=execution_hold,
+        authorization=authorization,
     )
 
 
@@ -820,6 +832,9 @@ Before implementing from any entry:
    successor before reading further.
 1. If the file has a non-empty `blocks_on:` list, verify every entry
    has shipped before scheduling the dependent work.
+1. Check the `Authorization` column: `held (execution_hold)` must not be
+   scheduled, `operator_required` needs the operator's go-ahead, and a
+   blank cell means no declaration — not authorization.
 
 Last regenerated: {generated_at}.
 """
@@ -984,10 +999,12 @@ def _render_store_table(store: str, entries: list[Entry]) -> str:
     rows: list[str] = []
     rows.append(f"### {label}")
     rows.append("")
-    rows.append("| Path | Date | Status | Role | Kind | Topic | Title |")
-    rows.append("|---|---|---|---|---|---|---|")
+    rows.append(
+        "| Path | Date | Status | Role | Kind | Authorization | Topic | Title |"
+    )
+    rows.append("|---|---|---|---|---|---|---|---|")
     if not entries:
-        rows.append("| _no entries with valid frontmatter_ | | | | | | |")
+        rows.append("| _no entries with valid frontmatter_ | | | | | | | |")
         rows.append("")
         return "\n".join(rows)
 
@@ -998,12 +1015,19 @@ def _render_store_table(store: str, entries: list[Entry]) -> str:
         link = _entry_link(entry.rel, entry.store)
         # `plan` is the default; omit the column value to keep rows readable.
         kind_cell = "" if entry.kind == "plan" else f"`{entry.kind}`"
+        if entry.execution_hold:
+            authorization_cell = "held (execution_hold)"
+        elif entry.authorization:
+            authorization_cell = f"`{entry.authorization}`"
+        else:
+            authorization_cell = ""
         rows.append(
             f"| {link} "
             f"| {entry.date or '—'} "
             f"| `{entry.status}` "
             f"| `{entry.role}` "
             f"| {kind_cell} "
+            f"| {authorization_cell} "
             f"| `{entry.topic}` "
             f"| {entry.title} |"
         )

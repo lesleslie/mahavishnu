@@ -37,8 +37,10 @@ if TYPE_CHECKING:
     from mahavishnu.plan_index.types import RequirementDict
 
 __all__ = [
+    "Authorization",
     "PlanFacts",
     "Provenance",
+    "effective_authorization",
     "facts_from_record",
 ]
 
@@ -54,6 +56,45 @@ class Provenance(StrEnum):
 
     VERIFIED = "verified"
     ADVISORY = "advisory"
+
+
+class Authorization(StrEnum):
+    """What a plan's verified frontmatter says about starting it.
+
+    This is a separate readiness dimension from dependency confidence.
+    ``execution_hold: true`` overrides a declared authorization and yields
+    ``HELD``. An absent or unrecognised declaration yields
+    ``UNSPECIFIED`` -- never an implicit ``AUTHORIZED``.
+    """
+
+    AUTHORIZED = "authorized"
+    OPERATOR_REQUIRED = "operator_required"
+    HELD = "held"
+    UNSPECIFIED = "unspecified"
+
+
+_AUTHORIZATION_DECLARATIONS: Final[frozenset[str]] = frozenset(
+    {
+        Authorization.AUTHORIZED.value,
+        Authorization.OPERATOR_REQUIRED.value,
+        Authorization.HELD.value,
+    }
+)
+
+
+def effective_authorization(
+    *, execution_hold: bool, authorization: str
+) -> Authorization:
+    """Resolve the plan's authorization state from verified frontmatter.
+
+    An explicit hold wins over any declared authorization. A declaration
+    outside the vocabulary is not a grant, so it reads as unspecified.
+    """
+    if execution_hold:
+        return Authorization.HELD
+    if authorization in _AUTHORIZATION_DECLARATIONS:
+        return Authorization(authorization)
+    return Authorization.UNSPECIFIED
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +132,8 @@ class PlanFacts:
     related_plans: tuple[str, ...] = ()
     blocks_on: tuple[str, ...] = ()
     store: str = ""
+    execution_hold: bool = False
+    authorization: str = ""
 
 
 def facts_from_record(
@@ -138,6 +181,8 @@ def facts_from_record(
         related_plans=_as_str_tuple(record.get("related_plans")),
         blocks_on=_as_str_tuple(record.get("blocks_on")),
         store=_store_of(_as_str(record.get("path"))),
+        execution_hold=record.get("execution_hold") is True,
+        authorization=_as_str(record.get("authorization")),
     )
 
 

@@ -5,6 +5,8 @@ date: 2026-12-14
 last_reviewed: 2026-12-15
 superseded_by:
 blocks_on: []
+execution_hold: true
+authorization: operator_required
 topic: host-integration-consolidation
 ---
 

@@ -103,7 +103,7 @@ one owner. It is two things with two owners, and the boundary matters.
 
 ### L1 — Plan facts (Mahavishnu, `mahavishnu/plan_index/`)
 
-Extend, do not rebuild. `PlanRecord` already carries `plan_id, path, title, status, role, topic, date, last_reviewed, superseded_by, blocks_on, sha, repo, lifecycle_state, updated_at_ms`.
+Extend, do not rebuild. `PlanRecord` already carries `plan_id, path, title, status, role, topic, date, last_reviewed, superseded_by, blocks_on, sha, repo, lifecycle_state, updated_at_ms`, and now also carries the optional readiness declarations `execution_hold` and `authorization`.
 
 Additions:
 
@@ -113,7 +113,16 @@ Additions:
 | `related_plans` | frontmatter (13 uses) | verified |
 | `blocked_by` | **derived** as the reverse edge of `blocks_on` | verified |
 | `shared_repos` | derived from `implementation_repo` + `repo` | verified |
+| `execution_hold` | frontmatter `execution_hold: true` | verified |
+| `authorization` | frontmatter `authorization: authorized \| operator_required \| held` | verified |
 | `named_files`, `named_symbols` | plan body + tree scan | **advisory** |
+
+The readiness metadata is deliberately separate from lifecycle `status`
+and from dependency confidence. An absent declaration is `unspecified`,
+never `authorized`, and `execution_hold: true` resolves to `held` even when
+`authorization` says otherwise. The plan index's store table and the
+execution index's ranked table each carry an `Authorization` column, so a
+reader sees a hold without it being deducted from confidence.
 
 **`plan_id` stays repo-scoped.** The existing derivation is
 `sha256(normalized_repo + ":" + path)[:32]` (`plan_index/rebuild.py:44-58`).
@@ -406,6 +415,16 @@ coordination saving, not a cosmetic grouping.
   accompanied by `confidence_basis` and by the signals that produced it. It
   is served on the payload and is **not rendered** — see "Which of these the
   document publishes" above.
+- **Readiness dimensions** → the execution index keeps five questions
+  separate instead of compressing them into one number: dependency readiness
+  (`Blockers` and `Reason`; `confidence` is served, not rendered), implementation readiness (`Status`, which is
+  lifecycle stage, not a readiness verdict), operator authorization
+  (`Authorization`, from verified `execution_hold` / `authorization`
+  frontmatter), repository availability, and operational/deployment
+  readiness. The last two are not asserted by the tracked index because it
+  reads no machine state. A hold is reported in the `Authorization` column
+  and never lowers dependency confidence; an unspecified declaration is not
+  a grant.
 - **Untrusted content** → plan prose is steerable content. The boundary is
   drawn at L2 ingress: only verified facts may drive gates or bundles, and
   advisory facts are labelled as such in the output. `do_not_auto_route` is a

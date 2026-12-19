@@ -339,3 +339,38 @@ class TestTitleDerivation:
         records = discover_records(tmp_path)
         assert len(records) == 1
         assert records[0].title == module._title_from_text(body, fallback="x")
+
+
+class TestAuthorizationFrontmatter:
+    """Readiness declarations are carried from the plan's own frontmatter."""
+
+    def _write_plan(self, repo_root: Path, extra: str) -> None:
+        plan_dir = repo_root / "docs" / "plans"
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        (plan_dir / "x.md").write_text(
+            "---\n"
+            "status: active\n"
+            "role: implementation\n"
+            "date: 2026-12-18\n"
+            "last_reviewed: 2026-12-18\n"
+            "topic: t\n"
+            "repo: https://github.com/lesleslie/example\n" + extra + "---\n\n# X\n",
+            encoding="utf-8",
+        )
+
+    def test_hold_and_declared_authorization_are_carried(self, tmp_path: Path) -> None:
+        self._write_plan(
+            tmp_path,
+            "execution_hold: true\nauthorization: operator_required\n",
+        )
+        record = discover_records(tmp_path)[0]
+        assert record.execution_hold is True
+        assert record.authorization == "operator_required"
+
+    def test_absent_declarations_default_to_no_hold_and_blank(
+        self, tmp_path: Path
+    ) -> None:
+        self._write_plan(tmp_path, "")
+        record = discover_records(tmp_path)[0]
+        assert record.execution_hold is False
+        assert record.authorization == ""

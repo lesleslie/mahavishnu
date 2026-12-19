@@ -97,6 +97,7 @@ This index is **advisory**: nothing in it dispatches anything. It says what kind
 - **Bundle** — the group of plans the index believes should be implemented together. The **Bundles** table names the verified signal that formed it. `—` means the plan is in no bundle.
 - **Class** — the priority band the plan's own status maps to: `critical` when the plan blocks other work, `high` when it is `partial`, `medium` when it is `active`, and `low` otherwise. It is a named band, not a score.
 - **Blockers** — how many *pending blockers* the plan waits on: plans that exist and have not shipped. It is a count of facts about the corpus, not an estimate — the only count in the table beside the order. A plan with `0` can start today; a plan with more than `0` cannot.
+- **Authorization** — the plan's own verified frontmatter declaration: `execution_hold: true` or `authorization: authorized | operator_required | held`. `held (execution_hold)` means an explicit hold wins over any declaration; `not declared` means the corpus records no authorization. This is a separate readiness dimension from Blockers — a hold does not change the blocker count, and a blocker count of `0` is not an authorization. `Status` reports lifecycle stage, not implementation readiness; repository availability and operational or deployment readiness are not asserted because this index reads no machine state.
 - **Reason** — why the plan sits where it does: the plans it waits on, by name, and the ranking engine's own factors. Nothing in it is a measured estimate.
 - **Signals** — the facts behind the row, in the vocabulary the index computes them in. A `blocker:` signal names the state of a dependency: `pending` is the one that blocks, and `external` names a document the plan corpus never walked — a decision record, an ADR — which is not work and blocks nothing.
 
@@ -322,9 +323,9 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
     by_id = {plan.plan_id: plan for plan in _resolvable(index)}
     lines.append(
         "| Order | Plan | Status | Surface | Needs | Bundle | Class | Blockers "
-        "| Reason | Signals |"
+        "| Authorization | Reason | Signals |"
     )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for plan in index.plans:
         bundle = plan.bundle_id or _NO_BUNDLE
         signals = ", ".join(_render_signal(signal, by_id) for signal in plan.signals)
@@ -340,6 +341,7 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
                     _cell(bundle),
                     _cell(plan.priority_class),
                     str(plan.pending_blockers),
+                    _cell(_authorization_cell(plan)),
                     _cell(plan.reason),
                     _cell(signals),
                 )
@@ -347,6 +349,15 @@ def _ranked_plans(index: ExecutionIndex, *, filtered: bool = False) -> list[str]
             + " |"
         )
     return lines
+
+
+def _authorization_cell(plan: PlanRecommendation) -> str:
+    """The plan's verified authorization state, separate from confidence."""
+    if plan.execution_hold:
+        return "held (execution_hold)"
+    if plan.authorization.value == "unspecified":
+        return "not declared"
+    return plan.authorization.value
 
 
 def _render_signal(

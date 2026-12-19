@@ -23,8 +23,10 @@ from mahavishnu.plan_execution_index.dependencies import (
     resolve_blocker,
 )
 from mahavishnu.plan_execution_index.facts import (
+    Authorization,
     PlanFacts,
     Provenance,
+    effective_authorization,
     facts_from_record,
 )
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
@@ -59,6 +61,7 @@ from mahavishnu.plan_execution_index.surfaces import (
 )
 
 __all__ = [
+    "Authorization",
     "BlockerResolution",
     "BlockerState",
     "BlockerTarget",
@@ -85,6 +88,7 @@ __all__ = [
     "derive_priority",
     "detect_bundles",
     "discover_repo_roots",
+    "effective_authorization",
     "facts_from_record",
     "implementation_repos",
     "is_in_scope",

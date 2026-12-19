@@ -200,6 +200,35 @@ def test_the_real_corpus_conforms() -> None:
     assert problems == [], "\n".join(str(problem) for problem in problems)
 
 
+def test_valid_execution_readiness_metadata_is_accepted(tmp_path: Path) -> None:
+    body = CLEAN_FRONTMATTER.replace(
+        "topic: audit-fixture",
+        "execution_hold: true\nauthorization: operator_required\ntopic: audit-fixture",
+    )
+    path = _write(tmp_path, "docs/decisions/hold.md", body)
+    assert check_frontmatter(path, "docs/decisions/hold.md") == []
+
+
+def test_non_boolean_execution_hold_is_rejected(tmp_path: Path) -> None:
+    body = CLEAN_FRONTMATTER.replace(
+        "topic: audit-fixture",
+        "execution_hold: maybe\ntopic: audit-fixture",
+    )
+    path = _write(tmp_path, "docs/decisions/bad-hold.md", body)
+    problems = check_frontmatter(path, "docs/decisions/bad-hold.md")
+    assert _codes(problems) == ["execution_hold_invalid"]
+
+
+def test_authorization_outside_the_vocabulary_is_rejected(tmp_path: Path) -> None:
+    body = CLEAN_FRONTMATTER.replace(
+        "topic: audit-fixture",
+        "authorization: yes-please\ntopic: audit-fixture",
+    )
+    path = _write(tmp_path, "docs/decisions/bad-auth.md", body)
+    problems = check_frontmatter(path, "docs/decisions/bad-auth.md")
+    assert _codes(problems) == ["authorization_invalid"]
+
+
 def test_schema_stores_are_the_documented_set() -> None:
     assert SCHEMA_STORES == (
         "docs/adr/",

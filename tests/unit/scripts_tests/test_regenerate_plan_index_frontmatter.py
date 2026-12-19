@@ -145,3 +145,33 @@ def test_has_frontmatter_reads_full_file_for_large_frontmatter(tmp_path: Path) -
         "_has_frontmatter returned False for a > 4 KiB frontmatter — "
         "the 4096-byte pre-filter is hiding the closing `---`."
     )
+
+
+def test_plan_index_renders_execution_authorization_column(tmp_path: Path) -> None:
+    from scripts.regenerate_plan_index import _entry_from_file, _render_store_table
+
+    plan = tmp_path / "held-plan.md"
+    plan.write_text(
+        "---\n"
+        "status: active\n"
+        "role: implementation\n"
+        "date: 2026-12-18\n"
+        "last_reviewed: 2026-12-18\n"
+        "execution_hold: true\n"
+        "authorization: operator_required\n"
+        "topic: t\n"
+        "title: Held Plan\n"
+        "---\n\n# Held Plan\n",
+        encoding="utf-8",
+    )
+    entry = _entry_from_file(plan, "docs/plans/held-plan.md", "docs/plans/", yaml)
+    assert entry is not None
+    assert entry.execution_hold is True
+    assert entry.authorization == "operator_required"
+
+    table = _render_store_table("docs/plans/", [entry])
+    assert (
+        "| Path | Date | Status | Role | Kind | Authorization | Topic | Title |"
+        in table
+    )
+    assert "| held (execution_hold) |" in table

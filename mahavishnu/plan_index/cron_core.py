@@ -370,6 +370,15 @@ def _coerce_str(value: Any) -> str:
     return str(value)
 
 
+def _coerce_bool(value: Any) -> bool:
+    """Coerce a frontmatter boolean; anything not explicitly true is false."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "yes", "1"}
+    return False
+
+
 def _coerce_blocks_on(value: Any) -> list[str]:
     """Coerce frontmatter `blocks_on` to a list of plan_id strings."""
     if value is None or value == "" or value == "null" or value == "~":
@@ -886,6 +895,8 @@ def _build_record(
     topic = _coerce_str(fm.get("topic"))
     date, last_reviewed = _resolve_dates(fm)
     blocks_on = _coerce_blocks_on(fm.get("blocks_on"))
+    execution_hold = _coerce_bool(fm.get("execution_hold"))
+    authorization = _coerce_str(fm.get("authorization")).strip()
     repo = _normalize_repo_url(_coerce_str(fm.get("repo"))) or default_repo()
     plan_id = _derive_plan_id(repo, rel, scope=id_scope)
 
@@ -909,6 +920,8 @@ def _build_record(
         requirements=_requirements_from_frontmatter(fm),
         related_plans=_related_plans_from_frontmatter(fm),
         kind=kind,
+        execution_hold=execution_hold,
+        authorization=authorization,
         updated_at_ms=int(datetime.now(tz=UTC).timestamp() * 1000),
     )
 

@@ -99,6 +99,10 @@ from mahavishnu.plan_execution_index.dependencies import (
     BlockerState,
     blocking_plans,
 )
+from mahavishnu.plan_execution_index.facts import (
+    Authorization,
+    effective_authorization,
+)
 from mahavishnu.plan_execution_index.scope import normalize_status
 
 if TYPE_CHECKING:
@@ -170,6 +174,8 @@ class PlanRecommendation:
     reason: str
     signals: tuple[str, ...]
     pending_blockers: int
+    authorization: Authorization
+    execution_hold: bool
     do_not_auto_route: bool
 
 
@@ -352,6 +358,11 @@ def rank_plans(
                 ),
                 signals=signals,
                 pending_blockers=len(pending),
+                authorization=effective_authorization(
+                    execution_hold=fact.execution_hold,
+                    authorization=fact.authorization,
+                ),
+                execution_hold=fact.execution_hold,
                 do_not_auto_route=True,
             )
         )

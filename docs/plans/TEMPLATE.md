@@ -5,6 +5,9 @@ kind: template
 date: 2026-07-16
 last_reviewed: 2026-09-13
 superseded_by:
+# Optional execution-readiness declarations (omit when not declared):
+# execution_hold: true
+# authorization: operator_required
 topic: routing-composition
 title: "Plan Template — Integration-Contract Required"
 ---

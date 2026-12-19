@@ -165,6 +165,10 @@ class PlanIndexStore:
             result["superseded_by"] = record.superseded_by
         if record.lifecycle_state is not None:
             result["lifecycle_state"] = record.lifecycle_state
+        if record.execution_hold:
+            result["execution_hold"] = True
+        if record.authorization:
+            result["authorization"] = record.authorization
         return result
 
     async def upsert(self, record: PlanRecord) -> None:

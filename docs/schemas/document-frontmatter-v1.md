@@ -67,9 +67,20 @@ id: 014-honcho-peer-model-routing-precedence
 | `last_reviewed` | yes | ISO-8601 `YYYY-MM-DD` | When the frontmatter was last verified accurate. |
 | `superseded_by` | when `role: superseded` | repo-relative path or `ext:<id>` | Resolves to an existing file at validation time. |
 | `blocks_on` | optional | array of paths or `ext:<id>` | Each entry resolves to a file or external identifier. |
+| `execution_hold` | optional | boolean | Verified execution-readiness declaration. `true` means the plan must not be scheduled even if its dependencies are satisfied. Absent means no hold, not authorization. |
+| `authorization` | optional | `authorized`, `operator_required`, or `held` | Verified execution-readiness declaration, separate from lifecycle `status` and dependency confidence. Absent or unrecognised means unspecified, never authorized. `execution_hold: true` overrides it. |
 | `topic` | yes | slug string | See the oneiric.schemas packaged `topic-vocabulary-v1.md`. |
 | `decision_date` | ADR-only | ISO-8601 `YYYY-MM-DD` | The date the decision was ratified. |
 | `id` | optional | stable identifier string | Reserved for cross-repo referencing; not required for in-repo files. |
+
+`execution_hold` and `authorization` are optional readiness metadata, not
+part of the lifecycle or role vocabularies. They let the plan and execution
+indexes report availability to start without inferring it from prose or
+folding it into dependency confidence. A plan with neither key is
+*unspecified*; consumers must not read absence as permission to start.
+`scripts/audit_doc_frontmatter.py` validates the boolean and the three-value
+authorization vocabulary; the full schema still requires only the keys marked
+above.
 
 ## Lite Schema
 

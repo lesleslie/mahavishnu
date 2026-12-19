@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mahavishnu.plan_execution_index.bundles import Bundle
 from mahavishnu.plan_execution_index.dependencies import corpus_from_records
-from mahavishnu.plan_execution_index.facts import facts_from_record
+from mahavishnu.plan_execution_index.facts import Authorization, facts_from_record
 from mahavishnu.plan_execution_index.index import ExecutionIndex, build_index
 from mahavishnu.plan_execution_index.ranking import PlanRecommendation, RankBasis
 from mahavishnu.plan_execution_index.render import (
@@ -59,6 +59,8 @@ def _recommendation(
     signals: tuple[str, ...] = (),
     pending_blockers: int = 0,
     confidence: float = 1.0,
+    authorization: Authorization = Authorization.UNSPECIFIED,
+    execution_hold: bool = False,
 ) -> PlanRecommendation:
     return PlanRecommendation(
         plan_id=plan_id,
@@ -76,6 +78,8 @@ def _recommendation(
         reason="[dependency-respecting] no pending blockers; Priority: medium",
         signals=signals,
         pending_blockers=pending_blockers,
+        authorization=authorization,
+        execution_hold=execution_hold,
         do_not_auto_route=False,
     )
 
@@ -312,3 +316,42 @@ class TestThePayloadNamesItsBundleMembers:
         outside = next(m for m in members if m["plan_id"] == "p2")
         assert outside["title"] == "Plan p2"
         assert outside["path"] == "docs/plans/p2.md"
+
+
+class TestAuthorizationIsSeparateFromConfidence:
+    """A hold is reported in its own column and does not change the blocker count."""
+
+    def test_a_held_plan_keeps_its_blocker_count_and_says_held(self) -> None:
+        held = _recommendation(
+            "p1",
+            authorization=Authorization.HELD,
+            execution_hold=True,
+        )
+        index = ExecutionIndex(
+            generated_at="2026-12-05",
+            plans=(held,),
+            bundles=(),
+        )
+
+        document = render_markdown(index)
+
+        assert "| Authorization |" in document
+        assert "| 0 | held (execution_hold) |" in document
+        assert "**Authorization**" in document
+
+    def test_operator_required_is_distinct_from_not_declared(self) -> None:
+        operator = _recommendation(
+            "p1",
+            authorization=Authorization.OPERATOR_REQUIRED,
+        )
+        undeclared = _recommendation("p2")
+        index = ExecutionIndex(
+            generated_at="2026-12-05",
+            plans=(operator, undeclared),
+            bundles=(),
+        )
+
+        document = render_markdown(index)
+
+        assert "| operator_required |" in document
+        assert "| not declared |" in document

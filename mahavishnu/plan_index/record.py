@@ -1,6 +1,6 @@
 """PlanRecord — frozen dataclass for plan-index entries.
 
-17 fields per spec §Data Model. kw_only=True prevents positional mistakes.
+19 fields per spec §Data Model. kw_only=True prevents positional mistakes.
 ``lifecycle_state`` uses a Literal; an invalid value raises ValueError
 at construction (the type checker catches it statically, the runtime
 check is defensive).
@@ -52,6 +52,8 @@ class PlanRecord:
     requirements: list[RequirementDict] = field(default_factory=list)
     related_plans: list[str] = field(default_factory=list)
     kind: str = "plan"
+    execution_hold: bool = False
+    authorization: str = ""
     updated_at_ms: int
 
     def __post_init__(self) -> None:

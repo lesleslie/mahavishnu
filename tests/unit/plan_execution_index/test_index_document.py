@@ -141,7 +141,8 @@ class TestEveryRowIsComplete:
         for row in _plan_rows(document):
             assert row[0], f"row has no order: {row}"
             assert row[3], f"row has no surface: {row}"
-            assert row[8], f"row has no reason: {row}"
+            assert row[9], f"row has no reason: {row}"
+            assert row[8], f"row has no authorization cell: {row}"
             assert row[6] in {"critical", "high", "medium", "low"}, (
                 f"row has no priority class: {row}"
             )

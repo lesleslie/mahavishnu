@@ -64,6 +64,8 @@ class PlanRecordDict(TypedDict):
     requirements: NotRequired[list[RequirementDict]]
     related_plans: NotRequired[list[str]]
     kind: NotRequired[str]
+    execution_hold: NotRequired[bool]
+    authorization: NotRequired[str]
 
 
 class PlanVitalsDict(TypedDict):

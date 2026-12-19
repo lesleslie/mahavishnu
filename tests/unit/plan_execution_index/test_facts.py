@@ -8,8 +8,10 @@ import pytest
 
 from mahavishnu import plan_execution_index
 from mahavishnu.plan_execution_index.facts import (
+    Authorization,
     PlanFacts,
     Provenance,
+    effective_authorization,
     facts_from_record,
 )
 
@@ -78,6 +80,56 @@ class TestFactsFromRecord:
     def test_a_declared_kind_is_carried(self) -> None:
         facts = facts_from_record(_record(kind="spec"))
         assert facts.kind == "spec"
+
+    def test_authorization_defaults_to_no_hold_and_no_declaration(self) -> None:
+        facts = facts_from_record(_record())
+        assert facts.execution_hold is False
+        assert facts.authorization == ""
+
+    def test_execution_hold_and_authorization_are_carried(self) -> None:
+        facts = facts_from_record(_record(execution_hold=True, authorization="held"))
+        assert facts.execution_hold is True
+        assert facts.authorization == "held"
+
+    def test_a_non_boolean_execution_hold_is_not_a_hold(self) -> None:
+        facts = facts_from_record(_record(execution_hold="true"))
+        assert facts.execution_hold is False
+
+
+class TestEffectiveAuthorization:
+    def test_absent_declaration_is_unspecified_not_authorized(self) -> None:
+        assert (
+            effective_authorization(execution_hold=False, authorization="")
+            is Authorization.UNSPECIFIED
+        )
+
+    def test_an_unrecognised_declaration_is_not_a_grant(self) -> None:
+        assert (
+            effective_authorization(execution_hold=False, authorization="maybe")
+            is Authorization.UNSPECIFIED
+        )
+
+    def test_a_declared_authorization_is_carried(self) -> None:
+        assert (
+            effective_authorization(execution_hold=False, authorization="authorized")
+            is Authorization.AUTHORIZED
+        )
+        assert (
+            effective_authorization(
+                execution_hold=False, authorization="operator_required"
+            )
+            is Authorization.OPERATOR_REQUIRED
+        )
+
+    def test_execution_hold_overrides_any_declaration(self) -> None:
+        assert (
+            effective_authorization(execution_hold=True, authorization="authorized")
+            is Authorization.HELD
+        )
+        assert (
+            effective_authorization(execution_hold=True, authorization="")
+            is Authorization.HELD
+        )
 
     def test_a_non_list_requirement_is_an_empty_tuple(self) -> None:
         facts = facts_from_record(_record(requirements="not-a-list"))
