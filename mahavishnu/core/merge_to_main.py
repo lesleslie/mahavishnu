@@ -1439,52 +1439,12 @@ def run_review(
         for attempt in review_attempts:
             attempt.start(_review_one, attempt_failed)
 
-        # Collect records in completion order rather than submission
-        # order, so a round can settle as soon as the answers that
-        # already decide the outcome have arrived. ``wake`` is set by
-        # every attempt as it ends, so the round reacts without polling
-        # the whole interval.
-        records: list[dict[str, Any] | None] = [None] * len(review_attempts)
-        pending = list(enumerate(review_attempts))
-        decisions: list[str] = []
-        while pending:
-            for index, attempt in list(pending):
-                if attempt.finished.is_set():
-                    record = attempt.record_or_abandon()
-                    records[index] = record
-                    decisions.append(record["decision"])
-                    pending.remove((index, attempt))
-            if attempt_failed.is_set():
-                break
-            if decisions and _ensemble_outcome_is_settled(
-                decisions, len(review_attempts)
-            ):
-                for index, attempt in pending:
-                    if attempt.finished.is_set():
-                        records[index] = attempt.record_or_abandon()
-                    else:
-                        records[index] = _not_awaited_record(
-                            attempt.agent, attempt.elapsed()
-                        )
-                pending.clear()
-                break
-            if not pending:
-                break
-            now = time.monotonic()
-            if now >= stage_deadline:
-                break
-            wake.clear()
-            wake.wait(min(_JOIN_POLL_SECONDS, stage_deadline - now))
-        if pending:
-            # Either a reviewer raised (the round cannot pass, and the
-            # exception is re-raised below) or the stage deadline has
-            # passed. Each remaining attempt gets at most the join floor
-            # past the deadline -- the old per-attempt join behaviour --
-            # and an unfinished one is reported as a dispatch timeout.
-            for index, attempt in pending:
-                wait = max(stage_deadline - time.monotonic(), REVIEW_JOIN_FLOOR_SECONDS)
-                attempt.join(wait, attempt_failed)
-                records[index] = attempt.record_or_abandon()
+        records = _collect_review_records(
+            review_attempts,
+            stage_deadline=stage_deadline,
+            attempt_failed=attempt_failed,
+            wake=wake,
+        )
         for attempt in review_attempts:
             # A dispatcher that raised is a bug, not a review: it is
             # re-raised here, exactly as ``future.result()`` used to
@@ -1502,6 +1462,93 @@ def run_review(
         # attempts were being started. A reviewer this round stopped
         # waiting for consults it before making another dispatch.
         round_stop.set()
+
+
+def _record_finished_attempts(
+    pending: list[tuple[int, _ReviewAttempt]],
+    records: list[dict[str, Any] | None],
+    decisions: list[str],
+) -> None:
+    """Move finished attempts out of ``pending`` and record their verdicts."""
+    for index, attempt in list(pending):
+        if attempt.finished.is_set():
+            record = attempt.record_or_abandon()
+            records[index] = record
+            decisions.append(record["decision"])
+            pending.remove((index, attempt))
+
+
+def _record_settled_pending(
+    pending: list[tuple[int, _ReviewAttempt]],
+    records: list[dict[str, Any] | None],
+) -> None:
+    """Record settled-round attempts, including those still in flight."""
+    for index, attempt in pending:
+        if attempt.finished.is_set():
+            records[index] = attempt.record_or_abandon()
+        else:
+            records[index] = _not_awaited_record(attempt.agent, attempt.elapsed())
+    pending.clear()
+
+
+def _join_pending_attempts(
+    pending: list[tuple[int, _ReviewAttempt]],
+    records: list[dict[str, Any] | None],
+    *,
+    stage_deadline: float,
+    attempt_failed: threading.Event,
+) -> None:
+    """Join attempts left pending at failure or stage deadline."""
+    for index, attempt in pending:
+        wait = max(stage_deadline - time.monotonic(), REVIEW_JOIN_FLOOR_SECONDS)
+        attempt.join(wait, attempt_failed)
+        records[index] = attempt.record_or_abandon()
+
+
+def _collect_review_records(
+    review_attempts: list[_ReviewAttempt],
+    *,
+    stage_deadline: float,
+    attempt_failed: threading.Event,
+    wake: threading.Event,
+) -> list[dict[str, Any] | None]:
+    """Collect reviewer records in completion order until settled."""
+    # Collect records in completion order rather than submission
+    # order, so a round can settle as soon as the answers that
+    # already decide the outcome have arrived. ``wake`` is set by
+    # every attempt as it ends, so the round reacts without polling
+    # the whole interval.
+    records: list[dict[str, Any] | None] = [None] * len(review_attempts)
+    pending = list(enumerate(review_attempts))
+    decisions: list[str] = []
+    while pending:
+        _record_finished_attempts(pending, records, decisions)
+        if attempt_failed.is_set():
+            break
+        if decisions and _ensemble_outcome_is_settled(decisions, len(review_attempts)):
+            _record_settled_pending(pending, records)
+            break
+        if not pending:
+            break
+        now = time.monotonic()
+        if now >= stage_deadline:
+            break
+        wake.clear()
+        wake.wait(min(_JOIN_POLL_SECONDS, stage_deadline - now))
+    if pending:
+        # Either a reviewer raised (the round cannot pass, and the
+        # exception is re-raised by the caller) or the stage deadline
+        # has passed. Each remaining attempt gets at most the join
+        # floor past the deadline -- the old per-attempt join
+        # behaviour -- and an unfinished one is reported as a dispatch
+        # timeout.
+        _join_pending_attempts(
+            pending,
+            records,
+            stage_deadline=stage_deadline,
+            attempt_failed=attempt_failed,
+        )
+    return records
 
 
 class _ReviewAttempt:
