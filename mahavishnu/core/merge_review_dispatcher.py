@@ -33,8 +33,9 @@ Design notes
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 import json
 import logging
 import os
@@ -465,6 +466,27 @@ def ensure_review_pool(
 _SDK_RESULT_RE = re.compile(r'"result"\s*:\s*"((?:[^"\\]|\\.)*)"')
 
 
+def _result_events(worker_output: str) -> Iterator[dict[str, Any]]:
+    """Every line of the capture that parses as a ``"type": "result"`` event.
+
+    The captured pane is the worker's stream-json, newline-delimited:
+    one event per line. A line that does not parse is skipped, which is
+    what makes a capture that was cut short yield nothing for the line
+    it was cut in rather than a half-read field.
+    """
+    for line in worker_output.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("{"):
+            continue
+        try:
+            event = json.loads(stripped)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get("type") != "result":
+            continue
+        yield event
+
+
 def _last_result_event_text(worker_output: str) -> str | None:
     """The ``result`` field of the last ``"type": "result"`` event.
 
@@ -480,20 +502,154 @@ def _last_result_event_text(worker_output: str) -> str | None:
     an event, which is the case for a capture that was cut short.
     """
     found: str | None = None
-    for line in worker_output.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("{"):
-            continue
-        try:
-            event = json.loads(stripped)
-        except ValueError:
-            continue
-        if not isinstance(event, dict) or event.get("type") != "result":
-            continue
+    for event in _result_events(worker_output):
         value = event.get("result")
         if isinstance(value, str) and value.strip():
             found = value
     return found
+
+
+@dataclass(frozen=True)
+class ReviewCost:
+    """What a dispatch's final result event says it cost.
+
+    The field names are the stream's own -- ``usage``,
+    ``total_cost_usd``, ``duration_ms`` and ``num_turns`` -- so nothing
+    is renamed on the way in, and ``usage`` is carried whole rather
+    than reduced to a token count this module would have to invent a
+    name for.
+
+    Every field is ``None`` when the capture carries no result event,
+    which is the case for a capture that was cut short and for a worker
+    that is not Claude Code: a measurement that was not taken is
+    reported as absent, never as ``0``.
+
+    What this record does NOT claim
+    -------------------------------
+
+    The invariant is "the cost of the dispatch whose reply became the
+    verdict". So a verdict the pipeline invented rather than read --
+    a reviewer the stage abandoned because its budget ran out, a
+    reviewer whose dispatch failed -- records ``None`` for every
+    field, and the record does not attribute the spend such a
+    dispatch may have incurred. **A budget-exhausted reviewer may have
+    incurred spend the record does not attribute.** That spend was
+    real; it belongs to a dispatch that produced no verdict, and no
+    field here says what it was. A reader who sums the records to
+    learn what a round cost is reading a lower bound on the ones that
+    produced verdicts, not the round's bill.
+    """
+
+    usage: dict[str, Any] | None
+    total_cost_usd: float | None
+    duration_ms: int | None
+    num_turns: int | None
+
+
+#: What a dispatch records when its capture carries no result event.
+_NO_COST = ReviewCost(usage=None, total_cost_usd=None, duration_ms=None, num_turns=None)
+
+
+def _event_int(event: Mapping[str, Any], key: str) -> int | None:
+    """An integral field of the event, or ``None`` when it is not one.
+
+    ``bool`` is an ``int`` in Python and is not a measurement, so it is
+    excluded; a field of another type is reported as absent rather than
+    coerced.
+    """
+    value = event.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _event_float(event: Mapping[str, Any], key: str) -> float | None:
+    """A numeric field of the event, or ``None`` when it is not one."""
+    value = event.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _event_mapping(event: Mapping[str, Any], key: str) -> dict[str, Any] | None:
+    """A mapping field of the event, copied, or ``None`` when absent.
+
+    An **empty** mapping is read as absent. A ``usage`` of ``{}`` says
+    the event carried no usage at all, and carrying it as a measured
+    ``{}`` would read as a measurement of zero tokens -- which is what
+    a later sum over it computes. A measurement that was not taken is
+    reported as absent, never as ``0``.
+    """
+    value = event.get(key)
+    if not isinstance(value, Mapping):
+        return None
+    if not value:
+        return None
+    return dict(value)
+
+
+def parse_review_cost(worker_output: str) -> ReviewCost:
+    """What the capture's final ``"type": "result"`` event says it cost.
+
+    Claude Code's stream-json result event carries ``usage``,
+    ``total_cost_usd``, ``duration_ms`` and ``num_turns``; the reply
+    path reads only its ``result`` field and drops the rest, so every
+    efficiency claim about a review was an anecdote. This reads the
+    same capture the reply comes from.
+
+    The event read here is the LAST one that parses as a result event,
+    of any shape -- a capture that ran more than one turn carries one
+    event per turn. That is not always the event the reply comes from:
+    :func:`_last_result_event_text` answers from the last event whose
+    ``result`` is a non-empty string, so a capture whose last event
+    carries no answer yields a cost from that event and a reply from
+    an earlier one. Both are the capture's own last word about its own
+    run; neither is a guess.
+
+    A capture cut short inside its result event yields ``None`` for
+    every field: a truncated line does not parse, so no event is read
+    at all rather than a partially-read one. So does a worker that is
+    not Claude Code and emits no such event.
+    """
+    last: dict[str, Any] | None = None
+    for event in _result_events(worker_output):
+        last = event
+    if last is None:
+        return _NO_COST
+    return ReviewCost(
+        usage=_event_mapping(last, "usage"),
+        total_cost_usd=_event_float(last, "total_cost_usd"),
+        duration_ms=_event_int(last, "duration_ms"),
+        num_turns=_event_int(last, "num_turns"),
+    )
+
+
+@dataclass(frozen=True)
+class DispatchReply:
+    """What one dispatch came back with: the reviewer's text and its cost.
+
+    This is a record, not a string. It was a ``str`` subclass carrying
+    a ``.cost`` attribute, and every ``str`` method returns a plain
+    ``str`` -- so a single ``str(reply)``, ``.strip()``, slice or
+    f-string anywhere in the chain dropped the measurement to ``None``,
+    which is also the documented value for "measured nothing". A seam
+    that can be crossed by an ordinary string operation is not a seam.
+
+    So the reply is read as ``reply.text`` and the measurement as
+    ``reply.cost``, and there is no way to lose one while handling the
+    other. ``run_review`` reads ``.text`` and hands it to
+    ``parse_verdict`` unchanged, so the verdict path behaves exactly as
+    it did.
+
+    ``cost`` is ``None`` when the dispatch measured nothing -- a
+    dispatcher that is not this module's returns a plain ``str``, and
+    a plain ``str`` carries no measurement. See :class:`ReviewCost`
+    for what a ``None`` here does not claim: a dispatch that was
+    abandoned may have spent money this record does not attribute.
+    """
+
+    text: str
+    cost: ReviewCost | None = None
 
 
 def _extract_agent_text(worker_output: str) -> str:
@@ -870,7 +1026,7 @@ async def dispatch_review_async(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
-) -> str | merge_to_main.DispatchFailure:
+) -> DispatchReply | merge_to_main.DispatchFailure:
     """Dispatch one review to the pool and return the reviewer's reply.
 
     ``worktree`` is passed straight through to
@@ -1041,7 +1197,18 @@ async def dispatch_review_async(
             context.get("base_branch"),
         )
 
-    return _extract_agent_text(_parse_pool_result(reply))
+    # The reply and what the dispatch cost are read from the SAME
+    # capture: the pool envelope's output is the worker's stream-json,
+    # and its result events carry the answer and the measurement. They
+    # are not necessarily the same event -- the answer comes from the
+    # last result event that carries one, the cost from the last
+    # result event of any shape -- but they are the capture's own last
+    # word about the run, read from one place.
+    worker_output = _parse_pool_result(reply)
+    return DispatchReply(
+        text=_extract_agent_text(worker_output),
+        cost=parse_review_cost(worker_output),
+    )
 
 
 def dispatch_review(
@@ -1051,7 +1218,7 @@ def dispatch_review(
     mcp_url: str | None = None,
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
-) -> str | merge_to_main.DispatchFailure:
+) -> DispatchReply | merge_to_main.DispatchFailure:
     """Synchronous wrapper around :func:`dispatch_review_async`.
 
     The merge pipeline is synchronous end to end (the SessionEnd hook and

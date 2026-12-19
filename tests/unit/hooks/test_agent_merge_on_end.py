@@ -22,6 +22,12 @@ Two more pin the push policy (2026-11-30): the hook's argv carries
 Both tests exercise the helper directly rather than the end-to-end
 ``run_hook`` lifecycle (per the multi-agent review of 2026-07-20 on
 the sister hook's test suite — helpers, not lifecycle paths).
+
+The last test does drive ``run_hook``, because the skip it pins only
+became reachable in production when the generalist rotation landed the
+first writer of ``.review-state.json``: it runs the real stage-2 write
+and the real marker writer against a real worktree and asserts the
+hook invokes the pipeline for the first and not for the second.
 """
 
 from __future__ import annotations
@@ -29,7 +35,8 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
-from typing import Protocol, cast
+import subprocess
+from typing import Any, Protocol, cast
 
 import pytest
 
@@ -49,6 +56,10 @@ class MergeHook(Protocol):
     def is_sticky_failed(self, worktree_path: str) -> bool: ...
 
     def _build_invoke_argv(self, worktree_path: str) -> list[str]: ...
+
+    def run_hook(self, *, worktree_path: str, payload: dict[str, object]) -> int: ...
+
+    subprocess: Any
 
 
 @pytest.fixture(autouse=True)
@@ -171,3 +182,94 @@ def test_invoke_argv_carries_no_force_flags(hook_module: MergeHook) -> None:
     assert "--force" not in argv
     assert "--force-with-lease" not in argv
     assert "-f" not in argv
+
+
+# ── the marker this phase activates makes the hook skip ───────────────
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
+
+
+def _repo_with_worktree(tmp_path: Path) -> Path:
+    """A real repository with a real worktree on ``feat-x``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "--initial-branch=main")
+    _git(repo, "config", "user.email", "les@wedgwoodwebworks.com")
+    _git(repo, "config", "user.name", "les")
+    (repo / "README.md").write_text("root\n")
+    _git(repo, "add", "README.md")
+    _git(repo, "commit", "-m", "chore: root")
+    _git(repo, "branch", "feat-x")
+    worktree = tmp_path / "wt"
+    _git(repo, "worktree", "add", str(worktree), "feat-x")
+    return worktree
+
+
+class _SubprocessShim:
+    """``subprocess`` with the pipeline invocation recorded instead of run."""
+
+    TimeoutExpired = subprocess.TimeoutExpired
+    CalledProcessError = subprocess.CalledProcessError
+    CompletedProcess = subprocess.CompletedProcess
+
+    def __init__(self) -> None:
+        self.invoked: list[list[str]] = []
+
+    def run(self, argv: list[str], **kwargs: object) -> Any:
+        if "rev-parse" in argv:
+            # ``is_worktree``'s own call, answered for real.
+            return subprocess.run(
+                argv, capture_output=True, text=True, check=True, timeout=5
+            )
+        self.invoked.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+def test_the_hook_skips_a_worktree_only_once_the_marker_is_written(
+    tmp_path: Path,
+    hook_module: MergeHook,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stage 2's write alone does not stop the hook; the marker does.
+
+    Landing the generalist rotation made ``write_review_state`` live in
+    production for the first time, and ``_write_sticky_failure_marker``
+    returns early unless the state file already exists — so the marker
+    now fires for the first time on a stage-4.5 hold-back, and from then
+    on the SessionEnd hook skips the worktree until the user resolves it
+    by hand. That is the designed behaviour of the decision doc; it had
+    never actually happened before, so this pins it.
+
+    Both writers are the real ones. The first half is the correction to
+    the claim that the stage-2 write alone changes anything: it leaves
+    ``stage_failed`` null, so the hook still invokes the pipeline.
+    """
+    from mahavishnu.core.merge_to_main import (
+        _write_sticky_failure_marker,
+        record_review_round,
+    )
+
+    worktree = _repo_with_worktree(tmp_path)
+    shim = _SubprocessShim()
+    monkeypatch.setattr(hook_module, "subprocess", shim)
+    monkeypatch.setenv("MAHAVISHNU_AUTO_MERGE", "1")
+
+    # Stage 2 wrote the review state: the hook still runs the pipeline.
+    record_review_round(
+        worktree,
+        generalist="qa-strategist",
+        ephemeral_branch="feat-x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+    )
+    assert hook_module.run_hook(worktree_path=str(worktree), payload={}) == 0
+    assert len(shim.invoked) == 1, "the state file alone must not stop the hook"
+
+    # Stage 4.5 held the push back and wrote the marker: the hook skips.
+    _write_sticky_failure_marker(worktree, "feat-x", ["sibling"], ["abc1234"])
+    assert hook_module.is_sticky_failed(str(worktree)) is True
+    assert hook_module.run_hook(worktree_path=str(worktree), payload={}) == 0
+    assert len(shim.invoked) == 1, "a sticky-failed worktree must not be retried"

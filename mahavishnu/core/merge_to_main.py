@@ -10,17 +10,17 @@ Implements: REQ-004, REQ-009, REQ-013, REQ-014
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import fcntl
 from functools import partial
 import json
 from pathlib import Path
-import random
 import re
 import subprocess
 import sys
+import threading
 import time
 from typing import (
     TYPE_CHECKING,
@@ -34,10 +34,29 @@ from typing import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    # The dispatcher's reply record. Imported for typing only:
+    # ``merge_review_dispatcher`` imports this module at runtime, so a
+    # runtime import back would be a cycle. The reply is therefore read
+    # duck-typed (``text`` / ``cost``) rather than by isinstance.
+    from .merge_review_dispatcher import DispatchReply
+
 from .paths import get_worktree_base_path
 
 REVIEW_STATE_SCHEMA_VERSION: int = 1
 REVIEW_STATE_FILENAME: str = ".review-state.json"
+
+#: The lock :func:`write_review_state` creates beside the state file.
+#: Named as a constant because it is one of the two untracked files the
+#: review state puts in a worktree root, and stage 6 has to know both
+#: names to take them off before ``prune-merged`` classifies the
+#: worktree (see :func:`_clear_review_state_for_cleanup`).
+REVIEW_STATE_LOCK_FILENAME: str = ".review-state.lock"
+
+#: The review-state key naming the generalist the last review round
+#: used. The rotation reads it to pick the next generalist, so the key
+#: is written in one place (``make_review_state``) and read in one
+#: place (``read_review_generalist``).
+REVIEW_STATE_GENERALIST_KEY: str = "generalist"
 
 # The reviewer's verdict vocabulary, per spec §4.4. A decision word
 # outside it is not a verdict the pipeline can act on, so the reply is
@@ -105,6 +124,26 @@ DECISION_UNREADABLE: str = "unreadable"
 #: buy a merge on the strength of a third review that was never
 #: allowed to happen.
 DECISION_UNSAFE: str = "unsafe"
+
+#: The verdict the pipeline records when **a reviewer was dispatched and
+#: never answered within the stage's budget**.
+#:
+#: It is not a word a reviewer can write: ``VALID_DECISIONS`` is the
+#: reviewer's vocabulary and this is not part of it.
+#:
+#: It is NOT the same as :data:`DECISION_ERROR`, and the difference is
+#: what keeps a partial round from passing. An ``error`` is a dispatch
+#: that failed and came back: nobody was asked, and the quorum rule
+#: decides -- two reviewers who did read the change and approved it are
+#: still a quorum. A ``timeout`` is a reviewer that was asked, ran, and
+#: never returned. The round returns what the reviewers that did answer
+#: said, but it must not aggregate to ``pass`` on their strength: the
+#: missing voice is not known to be silent, only unheard.
+#:
+#: Its note carries :data:`DISPATCH_FAILED_PREFIX`, so it is a dispatch
+#: failure rather than a verdict about the code, and the convergence
+#: plan's retry path treats it as a retry.
+DECISION_TIMEOUT: str = "timeout"
 
 
 @dataclass(frozen=True)
@@ -248,6 +287,26 @@ MAX_RETRY_WAIT_SECONDS: float = 120.0
 #: attempts. It is the old worst case, so the wider attempt budget does
 #: not make the slow path slower.
 REVIEW_STAGE_TIMEOUT_SECONDS: float = 2 * 3600.0
+
+#: The least the round waits for a reviewer once the stage's budget is
+#: spent, in seconds.
+#:
+#: A round that gives up the instant its budget runs out can abandon a
+#: reviewer that was microseconds from finishing, and a reviewer that
+#: has not finished a second past the stage's budget is not going to.
+#: The floor is what separates "has not been scheduled yet" from
+#: "never returns", and it is the only wait the round adds to the
+#: stage's own budget.
+REVIEW_JOIN_FLOOR_SECONDS: float = 1.0
+
+#: How often a join re-checks whether a sibling reviewer has failed, in
+#: seconds.
+#:
+#: The round must notice an exception from any reviewer without first
+#: joining a hung one ahead of it, and the standard library has no wait
+#: on two events at once. A short poll keeps that reaction prompt
+#: without spinning; it is a wake-up interval, not a budget.
+_JOIN_POLL_SECONDS: float = 0.02
 
 #: The least budget a dispatch is worth making with, in seconds.
 #:
@@ -510,7 +569,7 @@ def write_review_state(worktree_root: Path, state: dict[str, Any]) -> None:
     target = worktree_root / REVIEW_STATE_FILENAME
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(state, indent=2, sort_keys=True)
-    lock_path = worktree_root / ".review-state.lock"
+    lock_path = worktree_root / REVIEW_STATE_LOCK_FILENAME
     lock_path.touch(exist_ok=True)
     with open(lock_path, "w") as lock_fd:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
@@ -548,8 +607,17 @@ def make_review_state(
     reviewers_invoked: list[dict[str, Any]],
     audit_log_path: str | None,
     session_buddy_reflection_id: str | None,
+    *,
+    generalist: str | None = None,
 ) -> dict[str, Any]:
-    """Construct a fresh review-state dict per spec §4.4 schema."""
+    """Construct a fresh review-state dict per spec §4.4 schema.
+
+    ``generalist`` names the generalist the review round used. It is
+    the rotation's "last generalist": the next round reads it and picks
+    the entry after it. The key is added here, in the constructor, so
+    a later phase extends the state through the same seam rather than
+    through a second, parallel file.
+    """
     return {
         "schema_version": REVIEW_STATE_SCHEMA_VERSION,
         "ephemeral_branch": ephemeral_branch,
@@ -561,7 +629,84 @@ def make_review_state(
         "reviewers_invoked": reviewers_invoked,
         "audit_log_path": audit_log_path,
         "session_buddy_reflection_id": session_buddy_reflection_id,
+        REVIEW_STATE_GENERALIST_KEY: generalist,
     }
+
+
+def read_review_generalist(worktree_root: Path) -> str | None:
+    """The generalist the last review round on this worktree used.
+
+    ``None`` when the worktree has no review state, or when the state
+    does not name a generalist -- a rotation with nothing to advance
+    from starts at the head of the pool.
+    """
+    state = read_review_state(worktree_root)
+    if state is None:
+        return None
+    recorded = state.get(REVIEW_STATE_GENERALIST_KEY)
+    if isinstance(recorded, str) and recorded:
+        return recorded
+    return None
+
+
+def record_review_round(
+    worktree_root: Path,
+    *,
+    generalist: str,
+    ephemeral_branch: str,
+    base: str,
+    current_stage: str,
+    reviewers_invoked: list[dict[str, Any]],
+) -> None:
+    """Write the review round's record to the worktree's review state.
+
+    This is the production call site for :func:`write_review_state`.
+    The generalist goes in through :func:`make_review_state` -- the
+    constructor every reader of that file already goes through -- so a
+    later phase can add the reviewed tree hash and the base SHA
+    without a second file and without touching the readers.
+
+    Two fields are deliberately left empty:
+
+    - ``pre_rebase_base_sha`` is empty because the base SHA before the
+      rebase is not known at review time. Stage 4's re-verification
+      reads it and stays inert until some phase records it.
+    - ``stages_completed`` is empty because the pipeline does not track
+      the stages it has completed. Filling it in would change how the
+      pre-push consolidation gate classifies a sibling worktree, and
+      that classification is not this phase's to change.
+
+    **This is a full overwrite, not a read-modify-write.** The state is
+    rebuilt from the arguments and the file it replaces is never read,
+    so a marker another writer left is erased by this round. Inside one
+    pipeline run that cannot bite -- stage 2 precedes the stage-4.5
+    gate that writes the marker, and the two are never concurrent. Across
+    runs it is the "the operator re-ran the merge by hand" path, where
+    clearing the marker is arguably the right answer: they resolved it.
+
+    The hazard that is real is concurrency. ``write_review_state`` takes
+    a lock, but the lock guards only the write, and
+    :func:`_write_sticky_failure_marker` takes no lock at all and writes
+    in place. Two merge invocations on one worktree -- one at stage 2,
+    one at stage 4.5 -- can each lose the other's write. That weakness
+    in the marker writer predates this phase; what this phase adds is
+    the second writer that makes it reachable.
+    """
+    write_review_state(
+        worktree_root,
+        make_review_state(
+            ephemeral_branch=ephemeral_branch,
+            base=base,
+            pre_rebase_base_sha="",
+            stages_completed=[],
+            current_stage=current_stage,
+            stage_failed=None,
+            reviewers_invoked=reviewers_invoked,
+            audit_log_path=None,
+            session_buddy_reflection_id=None,
+            generalist=generalist,
+        ),
+    )
 
 
 #: Control characters, including ESC (0x1b) which opens an ANSI escape.
@@ -804,8 +949,9 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     return {"decision": decision_raw, "note": sanitize_note(note_raw)}
 
 
-# In-repo generalist pool per spec §4.4 (verified 2026-10-03). The random
-# generalist is drawn uniformly from this list; each invocation re-shuffles.
+# In-repo generalist pool per spec §4.4 (verified 2026-10-03). The
+# generalist is not rolled: it is the next entry in this list after the
+# one the last round used, wrapping around the end.
 #: A review that produced no answer is worth another try: the
 #: reply could not be read, or the dispatch itself failed. Both mean
 #: the review did not happen, which is not the same as a reviewer
@@ -871,21 +1017,52 @@ AGENT_POOL: list[str] = [
 _CODE_QUALITY_AGENT: str = "critical-audit-specialist"
 
 
+def select_generalist(generalist_pool: list[str], last_generalist: str | None) -> str:
+    """The next generalist in the pool after the one used last.
+
+    The rotation is deterministic and auditable: the entry after the
+    one the last round used, wrapping around the end of the pool. A
+    pool of one entry selects that entry -- the rotation of a single
+    entry is itself -- so a caller can still pin the generalist by
+    pinning the pool.
+
+    ``last_generalist`` that is not in the pool (the pool changed under
+    the state, or a caller pinned a pool of its own) starts the
+    rotation at the head of the pool rather than guessing.
+    """
+    if not generalist_pool:
+        raise ValueError("the generalist pool is empty; there is nobody to select")
+    if last_generalist is None or last_generalist not in generalist_pool:
+        return generalist_pool[0]
+    index = generalist_pool.index(last_generalist)
+    return generalist_pool[(index + 1) % len(generalist_pool)]
+
+
 def run_review(
     domain_specialist: str,
     generalist_pool: list[str],
     prompt: str,
-    dispatcher: Callable[[str, str], str | DispatchFailure],
+    dispatcher: Callable[[str, str], str | DispatchReply | DispatchFailure],
     *,
     attempts: int = REVIEW_RETRY_ATTEMPTS,
     deadline: float | None = None,
-) -> list[dict[str, str]]:
+    last_generalist: str | None = None,
+) -> list[dict[str, Any]]:
     """Run a 3-agent ensemble review (REQ-004, spec §4.4).
 
     Dispatches the prompt to three reviewers:
       1. ``domain_specialist`` (worker-supplied; default ``python-pro`` upstream)
       2. ``_CODE_QUALITY_AGENT`` (constant)
-      3. one random pick from ``generalist_pool`` (default ``AGENT_POOL``)
+      3. the generalist the rotation picks from ``generalist_pool``
+         (default ``AGENT_POOL``): the entry after the one used last,
+         wrapping around the end of the pool.
+
+    ``last_generalist`` is the generalist the previous round used, as
+    the review state records it. The choice is a rotation, not a roll:
+    the same pool and the same recorded state always select the same
+    generalist, and what a round paid is attributable to a named
+    agent. A pool of one entry still selects that entry, so a caller
+    can still pin the generalist by pinning the pool.
 
     The three run **concurrently**. Each dispatch is an I/O-bound MCP
     round trip to a Mahavishnu worker pool, so dispatching them one
@@ -920,16 +1097,46 @@ def run_review(
 
     Returns a list of three ``{'agent', 'decision', 'note'}`` dicts in
     dispatch order, each carrying the wall-clock seconds that reviewer's
-    dispatch took. The caller is responsible for applying the verdict
-    rule order (any block → block; any error → error; ≥2 pass →
-    proceed; else iterate).
+    dispatch took and what the dispatch's result event said it cost
+    (``usage``, ``total_cost_usd``, ``duration_ms``, ``num_turns`` --
+    each ``None`` when the dispatch measured nothing, never ``0``). The
+    caller is responsible for applying the verdict rule order (any
+    block → block; any error → error; ≥2 pass → proceed; else iterate).
+
+    **A hung reviewer costs one slot and a partial verdict.** The round
+    waits for each reviewer up to the stage's budget and then returns
+    what the reviewers that did answer said; a reviewer still running at
+    that point is recorded as :data:`DECISION_TIMEOUT` and named in its
+    note, rather than holding the round silent until it returns. Its
+    dispatch may still be holding a concurrency slot, which the gate's
+    own watchdog gives back -- see
+    :class:`mahavishnu.core.concurrency_gate.ConcurrencyLease`.
     """
-    generalist = random.choice(generalist_pool)
+    generalist = select_generalist(generalist_pool, last_generalist)
     selected = (domain_specialist, _CODE_QUALITY_AGENT, generalist)
 
-    def _review_one(agent: str) -> dict[str, str]:
+    # Set the moment the round decides to return, for ANY reason --
+    # normal return, the stage's deadline, or the error waiver. A
+    # reviewer this round has stopped waiting for must never start a new
+    # dispatch: the round returns about a second into a two-hour budget
+    # on the waiver path, so a reviewer between retries would otherwise
+    # wake, see the deadline far away, and spend a real slot, a real
+    # isolated worktree and real money on a record nobody reads.
+    round_stop = threading.Event()
+
+    def _round_has_returned() -> bool:
+        """Whether this round has already decided to return."""
+        return round_stop.is_set()
+
+    def _review_one(agent: str) -> dict[str, Any]:
         verdict = parse_verdict("")
         started = time.monotonic()
+        # What the reply the verdict was parsed from says the dispatch
+        # cost. A dispatcher that is not this repo's returns a plain
+        # ``str``, which carries no measurement, and a dispatch that
+        # failed returns a ``DispatchFailure``, which measured nothing:
+        # both leave every cost field ``None``.
+        cost: Any = None
         # Local to this reviewer: the prompt is shared by the three
         # concurrent dispatches, so it must not be rebound here.
         attempt_prompt = prompt
@@ -949,6 +1156,38 @@ def run_review(
                         "dispatch this reviewer"
                     ),
                 }
+                # The verdict is the pipeline's own, not a reviewer's: no
+                # dispatch was made for it, so it carries no
+                # measurement. A cost measured on an earlier attempt
+                # would otherwise be attributed to a verdict that no
+                # dispatch produced -- the quiet mis-attribution this
+                # record exists to prevent. The spend that earlier
+                # attempt incurred was real, but it belongs to a
+                # dispatch that produced no verdict, and the field
+                # here says what the dispatch whose reply became this
+                # verdict cost.
+                cost = None
+                break
+            # The one stop check, and it sits immediately before the
+            # dispatch because that is the only place a new dispatch can
+            # start. It covers every attempt, including the ones that
+            # come after a backoff: the sleep is at the end of the loop
+            # body, so the next iteration reaches this line before it
+            # dispatches. The round returns about a second into a
+            # two-hour budget on the failure path, so without this a
+            # reviewer between retries would wake, read a stage deadline
+            # that is still far away, and spend a real slot, a real
+            # isolated worktree and real money on a record nobody reads.
+            if _round_has_returned():
+                verdict = {
+                    "decision": DECISION_TIMEOUT,
+                    "note": (
+                        f"{DISPATCH_FAILED_PREFIX}the ensemble review had already "
+                        "returned, so no further dispatch was made for this "
+                        "reviewer"
+                    ),
+                }
+                cost = None
                 break
             response = dispatcher(agent, attempt_prompt)
             # The dispatcher's own failure report. It arrives as a
@@ -976,8 +1215,14 @@ def run_review(
                     "decision": decision,
                     "note": sanitize_note(response.note),
                 }
+                cost = None
             else:
-                verdict = parse_verdict(response)
+                verdict = parse_verdict(_reply_text(response))
+                # Duck-typed on purpose: ``merge_review_dispatcher``
+                # imports this module, so importing its reply type back
+                # would be a cycle. A reply that carries no measurement
+                # leaves every cost field ``None``.
+                cost = _reply_cost(response)
             if not _is_retryable(verdict["note"]):
                 break
             if attempt < attempts:
@@ -1046,16 +1291,316 @@ def run_review(
             "decision": verdict["decision"],
             "note": verdict["note"],
             "elapsed_s": f"{elapsed:.1f}",
+            # What the dispatch whose reply became this verdict said it
+            # cost, under the stream's own field names. A retried
+            # reviewer records the attempt whose reply was kept; every
+            # field is ``None`` when nothing was measured.
+            "usage": getattr(cost, "usage", None),
+            "total_cost_usd": getattr(cost, "total_cost_usd", None),
+            "duration_ms": getattr(cost, "duration_ms", None),
+            "num_turns": getattr(cost, "num_turns", None),
         }
 
-    with ThreadPoolExecutor(max_workers=len(selected)) as executor:
-        futures = [executor.submit(_review_one, agent) for agent in selected]
-        # Collected in submission order, so the verdict list is in
-        # dispatch order however the reviews interleave.
-        return [future.result() for future in futures]
+    # The three reviewers run on daemon threads rather than in a
+    # ThreadPoolExecutor: an executor joins its worker threads at
+    # interpreter exit, so a reviewer that never returns would hold the
+    # merge process open after the round had already returned. A daemon
+    # thread cannot.
+    #
+    # The round waits for each reviewer up to the stage's budget, in
+    # submission order, and returns what the reviewers that did answer
+    # said. A reviewer still running when the budget is spent is named
+    # as a dispatch failure, not as a verdict about the code.
+    stage_deadline = (
+        deadline
+        if deadline is not None
+        else time.monotonic() + REVIEW_STAGE_TIMEOUT_SECONDS
+    )
+    # Set by ANY attempt the moment it ends in an exception, so the round
+    # notices a raising reviewer without waiting for an earlier hung one.
+    # Joins run in submission order, and the raising reviewer is commonly
+    # the second or third -- without this the round would sit behind the
+    # first hung reviewer for the whole stage budget to reach a one-line
+    # bug.
+    attempt_failed = threading.Event()
+    review_attempts = [_ReviewAttempt(agent) for agent in selected]
+    try:
+        # The start loop is INSIDE the try: ``Thread.start()`` raises
+        # ``RuntimeError("can't start new thread")`` under thread
+        # exhaustion, and a reviewer started before the failure would
+        # otherwise keep dispatching after ``run_review`` had propagated
+        # the exception with the stop signal never set.
+        for attempt in review_attempts:
+            attempt.start(_review_one, attempt_failed)
+
+        records: list[dict[str, Any]] = []
+        # Once any reviewer has ended in an exception, the round cannot
+        # pass: an ``error`` from a dispatcher that raised is a bug, and
+        # no verdict from the others can rescue it. So every remaining
+        # join ends AT ONCE on the shared failure event rather than
+        # waiting out the stage's budget -- a bug must not sit behind a
+        # hung sibling for two hours, in ANY ordering. There is no grace
+        # period here: the event is already set by the time a later join
+        # runs, so a floor would never be spent. The reviewers still
+        # running are named as abandoned, and the exception is then
+        # raised, exactly as ``future.result()`` raised it.
+        for attempt in review_attempts:
+            wait = max(stage_deadline - time.monotonic(), REVIEW_JOIN_FLOOR_SECONDS)
+            attempt.join(wait, attempt_failed)
+            records.append(attempt.record_or_abandon())
+        for attempt in review_attempts:
+            # A dispatcher that raised is a bug, not a review: it is
+            # re-raised here, exactly as ``future.result()`` used to
+            # re-raise it. What changed is that a reviewer that never
+            # returns no longer hides behind it.
+            if attempt.error is not None:
+                raise attempt.error
+        return records
+    finally:
+        # Set on every exit path -- normal return, the deadline, a
+        # sibling's failure, the re-raise, and a failure while the
+        # attempts were being started. A reviewer this round stopped
+        # waiting for consults it before making another dispatch.
+        round_stop.set()
 
 
-def _format_verdicts(verdicts: list[dict[str, str]]) -> str:
+class _ReviewAttempt:
+    """One reviewer's dispatch, run on a daemon thread.
+
+    Holds the record the reviewer produced, the exception it raised, or
+    nothing at all when it never came back. The last of those is the
+    case this class exists for: a thread that is still alive when the
+    stage's budget is spent is abandoned and reported as a dispatch
+    failure, and the thread is left to finish or die on its own -- it is
+    a daemon, so it cannot hold the process open.
+    """
+
+    def __init__(self, agent: str) -> None:
+        self.agent = agent
+        self.thread: threading.Thread | None = None
+        self.record: dict[str, Any] | None = None
+        self.error: BaseException | None = None
+        self.waited: float = 0.0
+        self.dispatched_at: float | None = None
+        self.finished = threading.Event()
+
+    def start(
+        self,
+        review_one: Callable[[str], dict[str, Any]],
+        failed: threading.Event,
+    ) -> None:
+        """Run ``review_one(agent)`` on a daemon thread.
+
+        ``failed`` is shared by every attempt and is set the moment this
+        one ends in an exception, so the round can notice a raising
+        reviewer without first joining a hung one ahead of it.
+        """
+        self.dispatched_at = time.monotonic()
+        self.thread = threading.Thread(
+            target=self._run,
+            args=(review_one, failed),
+            name=f"merge-review-{self.agent}",
+            daemon=True,
+        )
+        self.thread.start()
+
+    def _run(
+        self,
+        review_one: Callable[[str], dict[str, Any]],
+        failed: threading.Event,
+    ) -> None:
+        try:
+            self.record = review_one(self.agent)
+        except BaseException as exc:  # noqa: BLE001 — re-raised in the caller
+            self.error = exc
+            failed.set()
+        finally:
+            self.finished.set()
+
+    def join(self, timeout: float, failed: threading.Event) -> None:
+        """Wait up to ``timeout`` seconds for the reviewer to answer.
+
+        The wait also ends the moment ANY attempt has failed: the round
+        cannot pass once one has, so waiting out the rest of the budget
+        for a hung sibling ahead of it tells the operator nothing they
+        can act on.
+        """
+        if self.thread is None:
+            return
+        started = time.monotonic()
+        limit = started + max(0.0, timeout)
+        while not self.finished.is_set():
+            if failed.is_set():
+                break
+            remaining = limit - time.monotonic()
+            if remaining <= 0:
+                break
+            # Polled rather than waited on two events at once: the
+            # stdlib has no multi-event wait, and a short step keeps the
+            # round's reaction to a sibling's failure prompt without
+            # spinning.
+            self.finished.wait(min(_JOIN_POLL_SECONDS, remaining))
+        self.waited = time.monotonic() - started
+
+    def elapsed(self) -> float:
+        """Seconds since this reviewer was dispatched.
+
+        The join window is NOT the elapsed time: with two hung reviewers
+        the second is joined only for the floor, so reporting the window
+        would tell the operator a two-hour reviewer waited one second.
+        """
+        if self.dispatched_at is None:
+            return self.waited
+        return time.monotonic() - self.dispatched_at
+
+    def record_or_abandon(self) -> dict[str, Any]:
+        """The reviewer's record, or the record that says it never came back."""
+        if self.record is not None:
+            return self.record
+        if self.error is not None:
+            # The caller re-raises it; the placeholder keeps the list
+            # shape honest if it does not.
+            return _abandoned_record(self.agent, self.elapsed())
+        if self.thread is not None and not self.thread.is_alive():
+            # The thread ended without a record and without an
+            # exception. Nothing produced a verdict, so it is reported
+            # as the dispatch failure it is rather than as silence.
+            return _abandoned_record(self.agent, self.elapsed())
+        print(
+            f"[merge_to_main] reviewer {self.agent!r} did not answer within the "
+            f"ensemble review's budget ({self.elapsed():.1f}s since it was "
+            "dispatched); it is still running and is reported as a dispatch "
+            "failure",
+            file=sys.stderr,
+        )
+        return _abandoned_record(self.agent, self.elapsed())
+
+
+def _abandoned_record(agent: str, elapsed: float) -> dict[str, Any]:
+    """The record for a reviewer the round stopped waiting for.
+
+    ``elapsed`` is the time since the reviewer was DISPATCHED, not the
+    window the round spent joining it: with two hung reviewers the
+    second is joined only for the join floor, and reporting that window
+    would tell the operator a two-hour reviewer waited one second.
+
+    The decision is :data:`DECISION_TIMEOUT`, which no quorum can be
+    reached over: the reviewer was asked and never answered, so what it
+    would have said is unknown rather than absent. The note carries
+    :data:`DISPATCH_FAILED_PREFIX` because this is a dispatch failure --
+    it says nothing about the code, and the convergence plan's retry
+    path retries it.
+
+    Every cost field is ``None``: no reply became this verdict, so there
+    is no dispatch whose measurement it could carry. The dispatch may
+    well have spent money; the record does not attribute it, and
+    :class:`~mahavishnu.core.merge_review_dispatcher.ReviewCost` says so
+    in the place the record's semantics are defined.
+    """
+    return {
+        "agent": agent,
+        "decision": DECISION_TIMEOUT,
+        "note": sanitize_note(
+            f"{DISPATCH_FAILED_PREFIX}the dispatch for {agent!r} did not answer "
+            f"within the ensemble review's budget ({elapsed:.1f}s since it was "
+            "dispatched); it is still running and was abandoned, so this round "
+            "carries only the reviewers that did answer"
+        ),
+        "elapsed_s": f"{elapsed:.1f}",
+        "usage": None,
+        "total_cost_usd": None,
+        "duration_ms": None,
+        "num_turns": None,
+    }
+
+
+def _reply_text(response: Any) -> str:
+    """The reviewer's text, whatever shape the dispatcher returned.
+
+    The production dispatcher returns a record carrying ``text`` and
+    ``cost``; a dispatcher that is not this repo's returns a plain
+    ``str``. Both are read here, so the verdict path takes text and
+    only text -- which is what keeps a measurement from being dropped
+    by a string operation somewhere in the chain.
+    """
+    text = getattr(response, "text", None)
+    return text if isinstance(text, str) else str(response)
+
+
+def _reply_cost(response: Any) -> Any:
+    """What the dispatch measured, or ``None`` when it measured nothing.
+
+    A plain ``str`` reply carries no measurement, and neither does a
+    reply record whose capture had no result event; both read as
+    ``None`` rather than as ``0``.
+    """
+    return getattr(response, "cost", None)
+
+
+#: The cost fields a reviewer's record carries, under the stream's own
+#: names.
+_REVIEW_COST_FIELDS: tuple[str, ...] = (
+    "usage",
+    "total_cost_usd",
+    "duration_ms",
+    "num_turns",
+)
+
+
+def _cost_field_is_measured(entry: dict[str, Any], field: str) -> bool:
+    """Whether a reviewer's record measured this cost field.
+
+    An absent field is unmeasured. So is an **empty** mapping: a
+    ``usage`` of ``{}`` says the event carried no usage at all, and
+    printing it as ``usage={}`` reads as a measurement of zero tokens
+    -- which is what a later sum over it would compute. A measurement
+    that was not taken is reported as absent, never as ``0``.
+    """
+    value = entry.get(field)
+    if value is None:
+        return False
+    if isinstance(value, Mapping):
+        return bool(value)
+    return True
+
+
+def _format_review_costs(verdicts: list[dict[str, Any]]) -> str | None:
+    """What each reviewer's dispatch cost, one line each, or ``None``.
+
+    The record carries the measurement whether or not anyone reads it;
+    this is the operator's side of the same record, printed beside the
+    verdicts. A field that was not measured is written as ``-`` and
+    never as ``0``: a dispatch that cost nothing and a dispatch that
+    measured nothing are different facts, and only one of them is an
+    efficiency claim.
+
+    Returns ``None`` when no reviewer measured anything, so a worker
+    that is not Claude Code adds no line at all rather than a table of
+    dashes.
+    """
+    measured = [
+        entry
+        for entry in verdicts
+        if any(_cost_field_is_measured(entry, field) for field in _REVIEW_COST_FIELDS)
+    ]
+    if not measured:
+        return None
+    lines = ["[merge_to_main] stage 2 review cost:"]
+    for entry in measured:
+        fields = []
+        for field in ("duration_ms", "num_turns", "total_cost_usd", "usage"):
+            value = entry.get(field)
+            if not _cost_field_is_measured(entry, field):
+                fields.append(f"{field}=-")
+            elif field == "usage":
+                fields.append(f"usage={json.dumps(value, sort_keys=True)}")
+            else:
+                fields.append(f"{field}={value}")
+        lines.append(f"  {entry.get('agent', 'a reviewer')}: " + " ".join(fields))
+    return "\n".join(lines)
+
+
+def _format_verdicts(verdicts: list[dict[str, Any]]) -> str:
     """The reviewer verdicts, one line each, for the operator's stderr.
 
     Spec §4.4 asks for a stderr message naming the reviewer that
@@ -1073,11 +1618,11 @@ def _format_verdicts(verdicts: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
-def aggregate_verdicts(verdicts: list[dict[str, str]]) -> str:
+def aggregate_verdicts(verdicts: list[dict[str, Any]]) -> str:
     """Apply the spec §4.4 verdict rule order (priority high to low).
 
     Returns one of: "proceed", "iterate", "block", "error",
-    "unreadable", "unsafe".
+    "unreadable", "unsafe", "timeout".
     """
     decisions = [v["decision"] for v in verdicts]
     # Rule 1: any block → block (highest priority)
@@ -1098,6 +1643,15 @@ def aggregate_verdicts(verdicts: list[dict[str, str]]) -> str:
     # nobody was asked, versus a reviewer whose answer is unknown.
     if DECISION_UNREADABLE in decisions:
         return DECISION_UNREADABLE
+    # Rule 3b: any timeout → timeout. A reviewer that was dispatched and
+    # never answered is not a missing voice the quorum can be reached
+    # over: what it would have said is unknown, not absent, so two
+    # passes cannot buy a merge on the strength of the reviewers that
+    # did answer. It sits below the unreadable rule because both stop
+    # the merge and an unreadable reply is the stronger claim -- that
+    # reviewer DID answer and the pipeline could not read it.
+    if DECISION_TIMEOUT in decisions:
+        return DECISION_TIMEOUT
     # Rule 4: ≥2 pass → proceed. The quorum is two passes, and an
     # `error` is not a veto: it records that a reviewer was never
     # reached, which is the absence of a third voice rather than a
@@ -3391,12 +3945,12 @@ def _default_dispatcher(
     *,
     worktree: dict[str, Any] | None = None,
     deadline: float | None = None,
-) -> str | DispatchFailure:
+) -> DispatchReply | DispatchFailure:
     """Default stage-2 dispatcher.
 
     Routes the prompt to ``agent`` via the Mahavishnu pool — the
     ``pool_route_execute`` MCP tool — and returns the reviewer's reply
-    text. The routing itself lives in
+    record (``text`` and ``cost``). The routing itself lives in
     :mod:`mahavishnu.core.merge_review_dispatcher`.
 
     ``worktree`` is forwarded to the pool tool. The pipeline sets it
@@ -3626,7 +4180,7 @@ def _resolve_branch(worktree_root: Path, branch_override: str | None) -> str:
     return branch_result.stdout.strip() or "main"
 
 
-def _summarise_verdicts(verdicts: list[dict[str, str]]) -> str:
+def _summarise_verdicts(verdicts: list[dict[str, Any]]) -> str:
     """The per-reviewer verdicts, one clause each, for an outcome.
 
     Each verdict's NOTE is bounded -- by ``REASON_NOTE_LIMIT``, the
@@ -3649,6 +4203,28 @@ def _summarise_verdicts(verdicts: list[dict[str, str]]) -> str:
         clause = f"{entry.get('agent', 'a reviewer')}: {entry['decision']}"
         parts.append(f"{clause} ({note})" if note else clause)
     return "; ".join(parts)
+
+
+#: The position of the generalist's record in a round's records.
+#: ``run_review`` dispatches the domain specialist, the code-quality
+#: specialist and the generalist, and returns one record per reviewer
+#: in that order.
+_GENERALIST_RECORD_INDEX: int = 2
+
+
+def _generalist_of(records: list[dict[str, Any]]) -> str | None:
+    """The generalist that ran in the round, read off the round's records.
+
+    The name is read from the record rather than recomputed from the
+    pool, so what the review state records is what actually ran.
+    ``None`` when the round returned no generalist record at all.
+    """
+    if len(records) <= _GENERALIST_RECORD_INDEX:
+        return None
+    agent = records[_GENERALIST_RECORD_INDEX].get("agent")
+    if isinstance(agent, str) and agent:
+        return agent
+    return None
 
 
 def _run_review_stage(
@@ -3753,19 +4329,62 @@ def _run_review_stage(
     # The stage's wall clock is bounded, so the wider attempt budget
     # cannot turn a hung dispatch into a multi-hour merge.
     stage_deadline = time.monotonic() + REVIEW_STAGE_TIMEOUT_SECONDS
-    verdicts = run_review(
-        domain_specialist="python-pro",
-        generalist_pool=AGENT_POOL,
-        prompt=prompt,
-        dispatcher=partial(
-            _default_dispatcher,
-            worktree=worktree_options,
+    # The generalist is not rolled. It is the next entry in the pool
+    # after the one the last round on this worktree used, and the
+    # choice is recorded below, so the next round reads it and
+    # advances again.
+    last_generalist = read_review_generalist(worktree_root)
+    # The same pure call ``run_review`` makes to choose the third
+    # reviewer, over the same pool and the same recorded state, so the
+    # round's own generalist is known here whatever the round then
+    # does. It is a pure function of its two arguments, so the answer
+    # is the one ``run_review`` selects.
+    selected_generalist = select_generalist(AGENT_POOL, last_generalist)
+    verdicts: list[dict[str, Any]] = []
+    try:
+        verdicts = run_review(
+            domain_specialist="python-pro",
+            generalist_pool=AGENT_POOL,
+            prompt=prompt,
+            dispatcher=partial(
+                _default_dispatcher,
+                worktree=worktree_options,
+                deadline=stage_deadline,
+            ),
             deadline=stage_deadline,
-        ),
-        deadline=stage_deadline,
-    )
+            last_generalist=last_generalist,
+        )
+    finally:
+        # Record the round before the verdict is read, and whatever the
+        # round did: the generalist ran whichever way it went, and a
+        # round that rejected the change is exactly the round whose next
+        # attempt should not pick the same generalist again.
+        #
+        # When the records came back, the name is read off them -- what
+        # actually ran, not what was asked for. When ``run_review``
+        # re-raised a dispatcher's exception there are no records, and
+        # the round has already spent the generalist's pool slot and its
+        # isolated worktree; recording the selected name keeps the next
+        # round on this worktree advancing past it instead of selecting
+        # the same generalist again, which is what the plan's rollback
+        # signal ("the same generalist twice in a row on one worktree")
+        # would otherwise fire on.
+        generalist = _generalist_of(verdicts)
+        record_review_round(
+            worktree_root,
+            generalist=generalist or selected_generalist,
+            ephemeral_branch=branch,
+            base=base,
+            current_stage="stage_2_review",
+            reviewers_invoked=verdicts,
+        )
     verdict = aggregate_verdicts(verdicts)
     print(_format_verdicts(verdicts), file=sys.stderr)
+    # What the dispatches cost, beside what they said. Nothing is
+    # printed when no reviewer measured anything.
+    costs = _format_review_costs(verdicts)
+    if costs is not None:
+        print(costs, file=sys.stderr)
     # The per-reviewer verdicts are printed to stderr, and the MCP
     # surface cannot read stderr -- so the reason carries them. Both
     # outcomes carry them: an operator whose merge was rejected needs
@@ -3804,6 +4423,19 @@ def _run_review_stage(
             "the ensemble review did not complete: one or more reviewers "
             f"were never reached. The per-reviewer verdicts were: {summary}. "
             "Run the review again."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_UNAVAILABLE, reason, None
+    if verdict == DECISION_TIMEOUT:
+        # A reviewer was dispatched and never answered within the
+        # stage's budget. The round carries what the reviewers that did
+        # answer said, but it does not proceed on their strength: the
+        # missing voice is unheard, not silent. The reason names the
+        # reviewer, which is in the summary.
+        reason = (
+            "the ensemble review did not complete: one or more reviewers "
+            "were dispatched and did not answer within the stage's budget. "
+            f"The per-reviewer verdicts were: {summary}. Run the review again."
         )
         print(f"[merge_to_main] {reason}", file=sys.stderr)
         return EXIT_REVIEW_UNAVAILABLE, reason, None
@@ -3997,6 +4629,66 @@ def _run_push_stage(
     return ("ok" if _origin_remote_exists() else "no_remote"), None
 
 
+def _clear_review_state_for_cleanup(worktree_root: Path) -> None:
+    """Take the review state off the worktree so stage 6 can see it clean.
+
+    Stage 6 removes the worktree through ``prune-merged``, whose dirty
+    guard runs ``git status --short`` and counts **untracked** files.
+    The review state is untracked files in the worktree root -- the
+    state file, the lock :func:`write_review_state` creates beside it,
+    and the temp file an interrupted write would have left -- and no
+    Bodai repository ignores those names. So a worktree this pipeline
+    has just reviewed reads as ``dirty``, ``_prune_candidate_for``
+    drops it, the CLI's ``--path`` branch exits 1 because the named
+    worktree still exists and was not removed, and the merge ends at
+    ``EXIT_CLEANUP_FAILURE`` with the worktree and its ephemeral branch
+    still on disk. That is every merge with ``review_mode != "none"``.
+
+    Removing the files here is the fix. The alternative the review
+    names -- passing ``--include-dirty`` -- would withdraw the dirty
+    guard for this worktree, and that guard is what stops a sweep from
+    deleting uncommitted work. A review state being on disk is not a
+    reason to remove that protection.
+
+    **The rotation does not lose a round on the path that matters.**
+    The state is read by the next round on this worktree, and the next
+    round is stage 2, which runs before stage 6. On the path where the
+    cleanup succeeds the worktree itself is removed, so the cursor was
+    never going to outlive this call.
+
+    **The one case that costs something is a cleanup that FAILS.** The
+    worktree then survives without its state, and a later round on it
+    reads nothing and starts at the head of the pool instead of
+    advancing. That is a rotation reset, not a wrong generalist. The
+    alternative -- putting the files back -- would re-dirty the very
+    worktree stage 6 has to see clean on its next attempt, so the
+    reset is the cheaper of the two.
+    """
+    state_path = worktree_root / REVIEW_STATE_FILENAME
+    for leftover in (
+        state_path,
+        worktree_root / REVIEW_STATE_LOCK_FILENAME,
+        state_path.with_suffix(".json.tmp"),
+    ):
+        try:
+            leftover.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            # The merge has already landed and pushed. Failing here
+            # would turn a cleanup problem into a failed merge, so the
+            # removal is best-effort and says what it could not do --
+            # prune-merged will then refuse the worktree and stage 6
+            # will report the CLI's own reason, which is the honest
+            # outcome.
+            print(
+                f"[merge_to_main] could not remove {leftover.name} before "
+                f"cleanup ({exc!r}); prune-merged may refuse the worktree "
+                "as dirty",
+                file=sys.stderr,
+            )
+
+
 def _run_cleanup_stage(
     worktree_root: Path,
     branch: str,
@@ -4016,6 +4708,10 @@ def _run_cleanup_stage(
     """
     if no_cleanup or held_back:
         return False, None
+    # The review state this run wrote is untracked, and prune-merged's
+    # dirty guard counts untracked files: without this the worktree the
+    # pipeline just merged reads as dirty and is never removed.
+    _clear_review_state_for_cleanup(worktree_root)
     cleanup_rc, cleanup_stderr = _run_cleanup(worktree_root)
     if cleanup_rc != 0:
         # The REASON reaches the operator. Exit 5 says "the cleanup

@@ -22,12 +22,14 @@ from typing import Any, Self
 
 import pytest
 
+from mahavishnu.core import merge_to_main
 from mahavishnu.core.merge_review_dispatcher import (
     DISPATCH_FAILED_PERMANENT_PREFIX,
     DISPATCH_FAILED_PREFIX,
     POOL_TASK_SHAPE_ERROR,
     REVIEW_DISPATCH_TIMEOUT,
     REVIEW_REPLY_BUDGET_CHARS,
+    DispatchReply,
     _call_tool_over_http,
     _extract_agent_text,
     _extract_reply_text,
@@ -36,12 +38,17 @@ from mahavishnu.core.merge_review_dispatcher import (
     build_review_prompt,
     dispatch_review_async,
     ensure_review_pool_async,
+    parse_review_cost,
 )
 from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
+    REVIEW_MIN_DISPATCH_SECONDS,
     DispatchFailure,
+    _default_dispatcher,
+    _format_review_costs,
     _is_retryable,
     parse_verdict,
+    run_review,
     sanitize_note,
 )
 
@@ -58,6 +65,7 @@ def _failure_note(reply: str | DispatchFailure) -> str:
         "the dispatcher returned a reply, not a failure report"
     )
     return sanitize_note(reply.note)
+
 
 #: The tail of Claude Code's stream-json result line, as the pool
 #: captures it: the head is a cut window, and the ``"result"`` field
@@ -453,7 +461,8 @@ class TestTheDispatchReportsWhyItFailed:
             _fake_call(envelope),
         )
         reply = await dispatch_review_async("python-pro", "review this")
-        verdict = parse_verdict(reply)
+        assert isinstance(reply, DispatchReply)
+        verdict = parse_verdict(reply.text)
         assert verdict["decision"] == "pass"
         assert verdict["note"] == "smoke test"
 
@@ -1337,3 +1346,1278 @@ class TestTheTransportCarriesTheBudget:
 
         assert captured_timeouts[0].read == REVIEW_DISPATCH_TIMEOUT
         assert captured_timeouts[0].read != httpx_utils.MCP_DEFAULT_SSE_READ_TIMEOUT
+
+
+#: A Claude Code stream-json result event, as the pool captures it.
+#:
+#: The field names are the stream's own, read from the installed Claude
+#: Agent SDK's wire parser
+#: (``claude_agent_sdk/_internal/message_parser.py``, case ``"result"``:
+#: ``duration_ms``, ``duration_api_ms``, ``is_error``, ``num_turns``,
+#: ``session_id``, ``subtype``, and the optional ``total_cost_usd``,
+#: ``usage`` and ``result``), and corroborated by the bundled CLI's own
+#: strings. Nothing here is named from memory.
+RESULT_EVENT = json.dumps(
+    {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "duration_ms": 41235,
+        "duration_api_ms": 39870,
+        "num_turns": 12,
+        "session_id": "6f0a2c1e-0f1e-4c9a-9f3d-2b7c1d0a5e11",
+        "total_cost_usd": 0.4213,
+        "usage": {
+            "input_tokens": 15234,
+            "output_tokens": 2211,
+            "cache_creation_input_tokens": 2048,
+            "cache_read_input_tokens": 8192,
+        },
+        "result": "<verdict>\ndecision: pass\nnote: smoke test\n</verdict>",
+    }
+)
+
+#: The same capture, cut short inside its result event: the pane keeps
+#: the newest 64 KB, so a long reply loses the head of the line and the
+#: line no longer parses as an event.
+TRUNCATED_RESULT_EVENT = RESULT_EVENT[len(RESULT_EVENT) // 2 :]
+
+#: The other way a capture is cut short -- the line still opens as an
+#: event and the pane ends before the event does.
+TAIL_CUT_RESULT_EVENT = RESULT_EVENT[: len(RESULT_EVENT) // 2]
+
+#: A worker that is not Claude Code: one JSON envelope of its own
+#: protocol, with no ``"type": "result"`` event in it at all.
+FOREIGN_EVENT = json.dumps(
+    {
+        "event": "completed",
+        "output": "<verdict>decision: pass note: ok</verdict>",
+    }
+)
+
+
+class TestTheDispatchRecordsWhatItCost:
+    """A dispatch's record carries its usage, cost, duration and turns.
+
+    Before this the reply path read only the event's ``result`` field
+    and parsed past everything else, so every efficiency claim about a
+    review was an anecdote. A measurement that was not taken is
+    recorded as ``None`` -- never as ``0``, which would read as a
+    dispatch that cost nothing.
+    """
+
+    def test_a_recorded_result_event_carries_all_four_fields(self) -> None:
+        cost = parse_review_cost(RESULT_EVENT)
+
+        assert cost.usage == {
+            "input_tokens": 15234,
+            "output_tokens": 2211,
+            "cache_creation_input_tokens": 2048,
+            "cache_read_input_tokens": 8192,
+        }
+        assert cost.total_cost_usd == 0.4213
+        assert cost.duration_ms == 41235
+        assert cost.num_turns == 12
+
+    def test_a_truncated_capture_measures_nothing(self) -> None:
+        cost = parse_review_cost(TRUNCATED_RESULT_EVENT)
+
+        assert cost.usage is None
+        assert cost.total_cost_usd is None
+        assert cost.duration_ms is None
+        assert cost.num_turns is None
+
+    def test_an_event_cut_at_the_tail_measures_nothing(self) -> None:
+        """A line that opens as an event and stops is not half-read.
+
+        The line parses as nothing, so no field is read from it: a
+        partially-read event would report a cost the dispatch never
+        finished incurring.
+        """
+        cost = parse_review_cost(TAIL_CUT_RESULT_EVENT)
+
+        assert cost.usage is None
+        assert cost.total_cost_usd is None
+        assert cost.duration_ms is None
+        assert cost.num_turns is None
+
+    def test_a_worker_that_is_not_claude_code_measures_nothing(self) -> None:
+        """A stream that carries no result event says nothing about cost.
+
+        A worker that is not Claude Code emits its own protocol: one
+        JSON envelope of its own shape, with no ``"type": "result"``
+        event in it at all. Nothing there measures anything, so the
+        cost is absent -- and a guess is worse than an absence, because
+        it reads as a measurement.
+        """
+        cost = parse_review_cost(FOREIGN_EVENT)
+
+        assert cost.usage is None
+        assert cost.total_cost_usd is None
+        assert cost.duration_ms is None
+        assert cost.num_turns is None
+
+    def test_an_empty_usage_is_not_a_measurement(self) -> None:
+        """``"usage": {}`` says the event carried no usage at all.
+
+        Carried as a measured ``{}``, it reads as a measurement of
+        zero tokens -- which is exactly what a later sum over it
+        computes -- and it prints as ``usage={}`` beside a dispatch
+        that really did spend tokens. An empty mapping is an absence,
+        so it is read as one.
+        """
+        event = json.dumps(
+            {
+                "type": "result",
+                "result": "<verdict>decision: pass note: ok</verdict>",
+                "usage": {},
+                "num_turns": 3,
+            }
+        )
+
+        cost = parse_review_cost(event)
+
+        assert cost.usage is None
+        assert cost.num_turns == 3
+
+    def test_a_field_the_event_does_not_carry_is_none_not_zero(self) -> None:
+        event = json.dumps(
+            {
+                "type": "result",
+                "result": "<verdict>decision: pass note: ok</verdict>",
+                "num_turns": 3,
+            }
+        )
+
+        cost = parse_review_cost(event)
+
+        assert cost.num_turns == 3
+        assert cost.usage is None
+        assert cost.total_cost_usd is None
+        assert cost.duration_ms is None
+
+    def test_the_last_result_event_is_the_one_measured(self) -> None:
+        """A capture that ran more than one turn carries one event per turn."""
+        first = json.dumps(
+            {"type": "result", "result": "first", "num_turns": 1, "duration_ms": 10}
+        )
+        second = json.dumps(
+            {"type": "result", "result": "second", "num_turns": 2, "duration_ms": 20}
+        )
+
+        cost = parse_review_cost(f"{first}\n{second}")
+
+        assert cost.num_turns == 2
+        assert cost.duration_ms == 20
+
+    @pytest.mark.asyncio
+    async def test_the_reply_carries_the_cost_without_changing_the_verdict(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        envelope = _envelope(RESULT_EVENT)
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(envelope),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        verdict = parse_verdict(reply.text)
+        assert verdict["decision"] == "pass"
+        assert verdict["note"] == "smoke test"
+        assert reply.cost is not None
+        assert reply.cost.num_turns == 12
+        assert reply.cost.duration_ms == 41235
+        assert reply.cost.total_cost_usd == 0.4213
+        assert reply.cost.usage is not None
+        assert reply.cost.usage["input_tokens"] == 15234
+
+
+class TestTheReviewRecordCarriesWhatItCost:
+    """``run_review``'s per-reviewer record carries the measurement."""
+
+    def test_a_dispatch_with_a_result_event_is_measured(self) -> None:
+        def dispatcher(agent: str, prompt: str) -> str:
+            return DispatchReply(
+                "<verdict>decision: pass note: ok</verdict>",
+                parse_review_cost(RESULT_EVENT),
+            )
+
+        records = run_review(
+            "python-pro", ["generalist"], "prompt", dispatcher, attempts=1
+        )
+
+        assert len(records) == 3
+        for record in records:
+            assert record["usage"] == {
+                "input_tokens": 15234,
+                "output_tokens": 2211,
+                "cache_creation_input_tokens": 2048,
+                "cache_read_input_tokens": 8192,
+            }
+            assert record["total_cost_usd"] == 0.4213
+            assert record["duration_ms"] == 41235
+            assert record["num_turns"] == 12
+            assert record["decision"] == "pass"
+
+    def test_a_truncated_capture_records_none_for_every_field(self) -> None:
+        def dispatcher(agent: str, prompt: str) -> str:
+            return DispatchReply(
+                "<verdict>decision: pass note: ok</verdict>",
+                parse_review_cost(TRUNCATED_RESULT_EVENT),
+            )
+
+        records = run_review(
+            "python-pro", ["generalist"], "prompt", dispatcher, attempts=1
+        )
+
+        for record in records:
+            assert record["usage"] is None
+            assert record["total_cost_usd"] is None
+            assert record["duration_ms"] is None
+            assert record["num_turns"] is None
+
+    def test_a_dispatcher_that_measures_nothing_records_none(self) -> None:
+        """A plain ``str`` reply carries no measurement, and none is invented."""
+
+        def dispatcher(agent: str, prompt: str) -> str:
+            return "<verdict>decision: pass note: ok</verdict>"
+
+        records = run_review(
+            "python-pro", ["generalist"], "prompt", dispatcher, attempts=1
+        )
+
+        for record in records:
+            assert record["usage"] is None
+            assert record["total_cost_usd"] is None
+            assert record["duration_ms"] is None
+            assert record["num_turns"] is None
+
+
+def _cost_record(
+    agent: str,
+    *,
+    usage: dict[str, Any] | None = None,
+    total_cost_usd: float | None = None,
+    duration_ms: int | None = None,
+    num_turns: int | None = None,
+) -> dict[str, Any]:
+    """A reviewer's record, shaped as ``run_review`` builds it."""
+    return {
+        "agent": agent,
+        "decision": "pass",
+        "note": "ok",
+        "elapsed_s": "1.0",
+        "usage": usage,
+        "total_cost_usd": total_cost_usd,
+        "duration_ms": duration_ms,
+        "num_turns": num_turns,
+    }
+
+
+class TestTheCostIsFormattedForTheOperator:
+    """The operator's side of the record: what each dispatch cost.
+
+    This is the one place a ``0`` could reach a reader. The record
+    carries ``None`` for a field that was not measured, and the line
+    the operator reads has to say the same thing: a ``0`` there reads
+    as a dispatch that cost nothing, which is a different fact from a
+    dispatch that measured nothing -- and only one of them is an
+    efficiency claim.
+    """
+
+    def test_every_measured_field_is_printed(self) -> None:
+        text = _format_review_costs(
+            [
+                _cost_record(
+                    "python-pro",
+                    usage={"input_tokens": 15234},
+                    total_cost_usd=0.4213,
+                    duration_ms=41235,
+                    num_turns=12,
+                )
+            ]
+        )
+
+        assert text is not None
+        assert "python-pro" in text
+        assert "duration_ms=41235" in text
+        assert "num_turns=12" in text
+        assert "total_cost_usd=0.4213" in text
+        assert 'usage={"input_tokens": 15234}' in text
+        assert "=-" not in text
+
+    def test_an_unmeasured_field_is_printed_as_a_dash(self) -> None:
+        """The fields the event did not carry are dashes, not zeroes."""
+        text = _format_review_costs(
+            [
+                _cost_record(
+                    "python-pro",
+                    usage={"input_tokens": 15234},
+                    num_turns=12,
+                )
+            ]
+        )
+
+        assert text is not None
+        assert 'usage={"input_tokens": 15234}' in text
+        assert "num_turns=12" in text
+        assert "total_cost_usd=-" in text
+        assert "duration_ms=-" in text
+        assert "=0" not in text
+
+    def test_nothing_measured_prints_nothing(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """No reviewer measured anything, so the operator reads nothing.
+
+        A line of dashes would say that every reviewer cost nothing,
+        which is a claim nobody made. The function returns ``None``
+        and the caller prints only what it is given, so nothing is
+        printed at all.
+        """
+        text = _format_review_costs([_cost_record("python-pro")])
+
+        assert text is None
+        assert capsys.readouterr().err == ""
+
+    def test_an_empty_usage_reads_as_unmeasured(self) -> None:
+        """An empty ``usage`` is an absence, not a measurement of zero."""
+        text = _format_review_costs([_cost_record("python-pro", usage={}, num_turns=3)])
+
+        assert text is not None
+        assert "num_turns=3" in text
+        assert "usage=-" in text
+
+
+class TestTheCostSurvivesTheProductionChain:
+    """The measurement survives the chain production actually runs.
+
+    Production does not call ``dispatch_review_async``: it calls
+    ``dispatch_review`` (the sync wrapper), through
+    ``_default_dispatcher``, into ``run_review``.
+
+    The reply used to be a ``str`` subclass carrying ``.cost``, so any
+    ``str(reply)``, ``.strip()``, slice or f-string along that chain
+    dropped the measurement silently -- and ``None`` is also the
+    documented value for "measured nothing", so nothing downstream
+    would notice the loss. The reply is a record now, and this test is
+    what notices if the chain ever stops reading it as one.
+    """
+
+    def test_the_cost_reaches_the_review_record(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(RESULT_EVENT)),
+        )
+
+        records = run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            _default_dispatcher,
+            attempts=1,
+        )
+
+        assert len(records) == 3
+        for record in records:
+            assert record["decision"] == "pass"
+            assert record["usage"] == {
+                "input_tokens": 15234,
+                "output_tokens": 2211,
+                "cache_creation_input_tokens": 2048,
+                "cache_read_input_tokens": 8192,
+            }
+            assert record["total_cost_usd"] == 0.4213
+            assert record["duration_ms"] == 41235
+            assert record["num_turns"] == 12
+
+    def test_the_reply_is_a_record_no_string_operation_can_strip(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The seam is closed: a string operation cannot lose the cost.
+
+        The old reply was a ``str`` subclass, so every string method
+        returned a plain ``str`` and the measurement was gone. The
+        reply is a record now, and this asserts the property the
+        production-chain test above depends on -- the dispatcher hands
+        back something whose text and cost travel together and cannot
+        be separated by an ordinary string operation.
+        """
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(RESULT_EVENT)),
+        )
+
+        reply = _default_dispatcher("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        assert not isinstance(reply, str)
+        assert reply.text == ("<verdict>\ndecision: pass\nnote: smoke test\n</verdict>")
+        assert reply.cost is not None
+        # The verdict path takes text and only text, and the text is
+        # what the parser reads.
+        assert parse_verdict(reply.text)["decision"] == "pass"
+
+
+class _FakeClock:
+    """A monotonic clock the test advances by hand.
+
+    ``run_review``'s budget is a wall-clock deadline, and the branch
+    this test needs is "the stage's budget is spent". Real time
+    would make the test wait out the ten-second floor; a clock the
+    test owns makes the branch the thing under test.
+    """
+
+    def __init__(self, now: float = 1_000.0) -> None:
+        self.now = now
+        self.slept: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+class TestTheBudgetExhaustedReviewerCarriesNoCost:
+    """A verdict the pipeline invented carries no measurement.
+
+    The budget-exhausted branch replaces the verdict with the
+    pipeline's own "too little time left to dispatch this reviewer" --
+    a verdict that no dispatch produced. A cost measured on an
+    earlier attempt must not be attributed to it: the record says
+    what the dispatch whose reply became the verdict cost, and this
+    verdict came from no dispatch at all.
+    """
+
+    def test_a_budget_exhausted_reviewer_records_no_cost(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = _FakeClock()
+        monkeypatch.setattr(merge_to_main, "time", clock)
+        deadline = clock.monotonic() + REVIEW_MIN_DISPATCH_SECONDS + 0.5
+
+        def dispatcher(agent: str, prompt: str) -> str:
+            # The dispatch consumed the stage's budget, and its reply
+            # could not be read -- so the pipeline wants another
+            # attempt, and there is no budget left for one.
+            clock.now += 100.0
+            return DispatchReply(
+                "no verdict in this reply", parse_review_cost(RESULT_EVENT)
+            )
+
+        records = run_review(
+            "python-pro",
+            ["generalist"],
+            "prompt",
+            dispatcher,
+            attempts=2,
+            deadline=deadline,
+        )
+
+        assert len(records) == 3
+        for record in records:
+            assert record["decision"] == "error"
+            assert record["note"] == (
+                "the ensemble review had too little time left to dispatch this reviewer"
+            )
+            assert record["usage"] is None
+            assert record["total_cost_usd"] is None
+            assert record["duration_ms"] is None
+            assert record["num_turns"] is None
+
+
+def _capture_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    fail_on_start: int | None = None,
+    before_fail: Any = None,
+) -> list[Any]:
+    """Record the attempts this round starts, optionally failing one start.
+
+    ``fail_on_start`` makes that start raise, the way ``Thread.start()``
+    raises ``RuntimeError("can't start new thread")`` under thread
+    exhaustion. ``before_fail`` runs first, so a test can make the
+    failure happen only once the reviewers that DID start are
+    demonstrably running -- which is what makes "a dispatch recorded
+    after the round returned" unambiguous rather than a race with an
+    attempt already in flight.
+    """
+    attempts: list[Any] = []
+    real_start = merge_to_main._ReviewAttempt.start
+    counter = {"n": 0}
+
+    def recording_start(self: Any, review_one: Any, failed: Any) -> Any:
+        counter["n"] += 1
+        attempts.append(self)
+        if fail_on_start is not None and counter["n"] == fail_on_start:
+            if before_fail is not None:
+                before_fail()
+            raise RuntimeError("can't start new thread")
+        return real_start(self, review_one, failed)
+
+    monkeypatch.setattr(merge_to_main._ReviewAttempt, "start", recording_start)
+    return attempts
+
+
+def _wait_for_attempts_to_end(
+    attempts: list[Any],
+    *,
+    skip: frozenset[str] = frozenset(),
+    timeout: float = 20.0,
+) -> None:
+    """Assert every captured attempt's thread ended, within ``timeout``.
+
+    ``skip`` names the agents whose threads stay alive by design -- a
+    reviewer the test hangs on purpose.
+    """
+    import time
+
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        alive = [
+            attempt
+            for attempt in attempts
+            if attempt.agent not in skip
+            and attempt.thread is not None
+            and attempt.thread.is_alive()
+        ]
+        if not alive:
+            return
+        time.sleep(0.1)
+    pytest.fail(
+        "an abandoned reviewer's thread never ended, so it may still dispatch: "
+        + ", ".join(attempt.agent for attempt in attempts if attempt.agent not in skip)
+    )
+
+
+def _run_review_bounded(
+    call: Any,
+    *,
+    timeout: float = 30.0,
+) -> list[dict[str, Any]]:
+    """Run ``run_review`` on a daemon thread and fail fast if it blocks.
+
+    The hung-reviewer tests exist to catch a round that never returns.
+    Calling ``run_review`` directly would turn that defect into a
+    blocked test: the round waits on a reviewer that never answers, the
+    300 s pytest timeout fires, and under ``-n auto`` the whole worker
+    goes with it. So the round runs on a daemon thread here and the
+    test itself does the waiting: a reintroduced defect fails this
+    assertion within ``timeout`` seconds instead of killing the
+    session.
+
+    What the test proves is unchanged -- it still asserts that
+    ``run_review`` returns, and it still reads the records it returned.
+    Only the way the test waits for that return changed.
+    """
+    import threading
+
+    outcome: dict[str, Any] = {}
+
+    def _run() -> None:
+        try:
+            outcome["records"] = call()
+        except BaseException as exc:  # noqa: BLE001 — re-raised below
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=_run, name="bounded-run-review", daemon=True)
+    thread.start()
+    thread.join(timeout=timeout)
+
+    if thread.is_alive():
+        pytest.fail(
+            f"run_review did not return within {timeout:.0f}s: the round is "
+            "blocked on a reviewer that never answers, which is the defect "
+            "this test exists to catch"
+        )
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["records"]
+
+
+def _limited_gate(limit: int = 4) -> Any:
+    """A real ``ConcurrencyGate`` with a ``CODE_GENERATION`` limit."""
+    from mahavishnu.core.concurrency_gate import ConcurrencyGate
+    from mahavishnu.core.config import (
+        ConcurrencyLimitSpec,
+        ConcurrencyLimitsSettings,
+    )
+    from mahavishnu.core.model_routing import TaskCategory
+
+    return ConcurrencyGate(
+        ConcurrencyLimitsSettings(
+            by_category={
+                TaskCategory.CODE_GENERATION: ConcurrencyLimitSpec(
+                    concurrency_limit=limit,
+                    refill_rate_per_second=0.0,
+                    global_override=False,
+                )
+            }
+        )
+    )
+
+
+class TestAHungReviewerCostsOneSlotAndAPartialVerdict:
+    """One wedged reviewer no longer silences a round or leaks a slot.
+
+    The two defects are one behaviour: a dispatch that never returns
+    used to hold ``run_review`` on ``future.result()`` until it did, and
+    its concurrency slot was never given back because the code that
+    releases it is reached only when the dispatch unwinds. Eight such
+    leaks saturated the bucket and every later dispatch was refused in
+    about 6.5 seconds.
+    """
+
+    def test_the_round_returns_partial_and_the_slot_comes_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import threading
+        import time
+
+        from mahavishnu.core.model_routing import TaskCategory
+
+        # The stage refuses to dispatch at all once less than
+        # ``REVIEW_MIN_DISPATCH_SECONDS`` remains, so the budget this
+        # test gives the round has to clear that floor or nothing is
+        # dispatched and nothing hangs. The floor is the pipeline's
+        # policy, not the thing under test here.
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+
+        gate = _limited_gate()
+        starting = gate.active_count(TaskCategory.CODE_GENERATION, None)
+        never = threading.Event()
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            # A real slot, taken the way the dispatch tool takes one --
+            # with the watchdog that gives it back when the holder never
+            # does.
+            lease = gate.try_acquire_lease(
+                TaskCategory.CODE_GENERATION, None, expire_after=0.2
+            )
+            if lease is None:
+                raise AssertionError("the gate refused a slot it should have had")
+            if agent == "critical-audit-specialist":
+                # This reviewer never returns. The slot it holds can only
+                # come back from the watchdog.
+                never.wait()
+            lease.release()
+            return DispatchReply(
+                text="<verdict>decision: pass note: ok</verdict>",
+                cost=parse_review_cost(RESULT_EVENT),
+            )
+
+        budget = 0.5
+        started = time.monotonic()
+        outcome = _run_review_bounded(
+            lambda: run_review(
+                "python-pro",
+                ["generalist"],
+                "prompt",
+                dispatcher,
+                attempts=1,
+                deadline=started + budget,
+            )
+        )
+        elapsed = time.monotonic() - started
+
+        # The round came back rather than waiting for the reviewer that
+        # never answers. The floor on the wait is
+        # ``REVIEW_JOIN_FLOOR_SECONDS``; the bound asserted here is the
+        # stage's budget plus that floor plus slack, which is the whole
+        # of what a hung reviewer may cost the round.
+        assert elapsed < budget + merge_to_main.REVIEW_JOIN_FLOOR_SECONDS + 5.0
+
+        records = outcome
+        assert len(records) == 3
+        by_agent = {record["agent"]: record for record in records}
+        hung = by_agent["critical-audit-specialist"]
+        assert hung["decision"] == merge_to_main.DECISION_TIMEOUT
+        # Named as a dispatch failure, not as a verdict about the code:
+        # the note carries the prefix the convergence plan's retry path
+        # reads, and it names the reviewer.
+        assert hung["note"].startswith(merge_to_main.DISPATCH_FAILED_PREFIX)
+        assert "critical-audit-specialist" in hung["note"]
+        # The elapsed time is measured from when the reviewer was
+        # dispatched, so it is at least the budget the round gave it --
+        # never the (much shorter) window the round spent joining it.
+        assert float(hung["elapsed_s"]) >= budget
+        # No reply became this verdict, so no measurement is attributed
+        # to it.
+        assert hung["usage"] is None
+        assert hung["total_cost_usd"] is None
+
+        # The reviewers that did answer are in the round.
+        for agent in ("python-pro", "generalist"):
+            assert by_agent[agent]["decision"] == "pass"
+
+        # And the slot the hung dispatch held came back.
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == starting
+
+    def test_a_second_hung_reviewer_reports_the_time_since_it_was_dispatched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The join window is not the elapsed time.
+
+        With two hung reviewers the round joins the first for the whole
+        budget and the second only for the floor, so reporting the join
+        window would tell the operator a reviewer that has been running
+        for seconds waited one. The observability contract is the hung
+        reviewer's identity and elapsed time, so elapsed is measured
+        from the dispatch.
+        """
+        import threading
+        import time
+
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+        never = threading.Event()
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            if agent in {"critical-audit-specialist", "python-pro"}:
+                never.wait()
+            return DispatchReply(
+                text="<verdict>decision: pass note: ok</verdict>",
+                cost=parse_review_cost(RESULT_EVENT),
+            )
+
+        budget = 1.5
+        started = time.monotonic()
+        records = _run_review_bounded(
+            lambda: run_review(
+                "python-pro",
+                ["generalist"],
+                "prompt",
+                dispatcher,
+                attempts=1,
+                deadline=started + budget,
+            )
+        )
+        round_elapsed = time.monotonic() - started
+
+        by_agent = {record["agent"]: record for record in records}
+        # Submission order is python-pro, critical-audit-specialist,
+        # generalist, so python-pro is joined first -- for the whole
+        # budget -- and critical-audit-specialist is joined second, for
+        # the floor alone.
+        first = by_agent["python-pro"]
+        later = by_agent["critical-audit-specialist"]
+
+        assert first["decision"] == merge_to_main.DECISION_TIMEOUT
+        assert later["decision"] == merge_to_main.DECISION_TIMEOUT
+        assert by_agent["generalist"]["decision"] == "pass"
+
+        # Both were dispatched at the same moment, so both have been
+        # running for at least the budget.
+        assert float(first["elapsed_s"]) >= budget
+        assert float(later["elapsed_s"]) >= budget
+        # The one joined second has been running LONGER than the budget,
+        # because the round spent the budget on the first. Reporting its
+        # join window would have said the floor instead.
+        assert float(later["elapsed_s"]) > budget
+        assert float(later["elapsed_s"]) > merge_to_main.REVIEW_JOIN_FLOOR_SECONDS
+        assert float(later["elapsed_s"]) <= round_elapsed + 1.0
+
+    def test_a_dispatcher_that_raises_is_not_delayed_behind_a_hung_sibling(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A bug surfaces at once; it does not wait out the stage's budget.
+
+        One reviewer raising is a bug, not a review, and the round cannot
+        pass once it has happened -- so nothing is gained by waiting two
+        hours for the reviewer that never answers. The remaining joins
+        spend at most the join floor between them, and the exception is
+        raised.
+        """
+        import threading
+        import time
+
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+        never = threading.Event()
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            if agent == "critical-audit-specialist":
+                never.wait()
+            if agent == "python-pro":
+                raise RuntimeError("the dispatcher is broken")
+            return DispatchReply(
+                text="<verdict>decision: pass note: ok</verdict>",
+                cost=parse_review_cost(RESULT_EVENT),
+            )
+
+        budget = 600.0
+        started = time.monotonic()
+
+        def _call() -> Any:
+            return run_review(
+                "python-pro",
+                ["generalist"],
+                "prompt",
+                dispatcher,
+                attempts=1,
+                deadline=started + budget,
+            )
+
+        outcome: dict[str, Any] = {}
+
+        # The round must raise, so the bounded helper's "it returned
+        # records" contract does not fit: run it on a thread directly
+        # and wait here, so a reintroduced defect fails fast instead of
+        # blocking the session on the 300 s pytest timeout.
+        def _run() -> None:
+            try:
+                _call()
+            except BaseException as exc:  # noqa: BLE001 — asserted below
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_run, name="bounded-raise", daemon=True)
+        thread.start()
+        thread.join(timeout=30.0)
+        elapsed = time.monotonic() - started
+
+        assert not thread.is_alive(), (
+            "run_review did not surface the dispatcher's exception: it is "
+            "still waiting behind a reviewer that never answers"
+        )
+        assert isinstance(outcome.get("error"), RuntimeError)
+        # It surfaced within the join floor, nowhere near the stage's
+        # 600-second budget.
+        assert elapsed < 30.0
+
+    def test_an_exception_behind_a_hung_reviewer_is_noticed_in_any_ordering(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The waiver holds whichever reviewer raises.
+
+        Joins run in submission order, and the raising reviewer is
+        commonly the second or third. Arming the waiver only once the
+        erroring attempt has been JOINED would leave a one-line bug
+        sitting behind a hung first reviewer for the whole stage budget.
+        """
+        import threading
+        import time
+
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+        never = threading.Event()
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            if agent == "python-pro":
+                # The FIRST reviewer hangs, so it is joined first.
+                never.wait()
+            if agent == "critical-audit-specialist":
+                # The SECOND reviewer raises.
+                raise RuntimeError("the dispatcher is broken")
+            return DispatchReply(
+                text="<verdict>decision: pass note: ok</verdict>",
+                cost=parse_review_cost(RESULT_EVENT),
+            )
+
+        budget = 600.0
+        started = time.monotonic()
+        outcome: dict[str, Any] = {}
+
+        def _run() -> None:
+            try:
+                run_review(
+                    "python-pro",
+                    ["generalist"],
+                    "prompt",
+                    dispatcher,
+                    attempts=1,
+                    deadline=started + budget,
+                )
+            except BaseException as exc:  # noqa: BLE001 — asserted below
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_run, name="bounded-raise-order", daemon=True)
+        thread.start()
+        thread.join(timeout=30.0)
+        elapsed = time.monotonic() - started
+
+        assert not thread.is_alive(), (
+            "run_review did not surface the second reviewer's exception: it "
+            "is still waiting behind the hung first reviewer"
+        )
+        assert isinstance(outcome.get("error"), RuntimeError)
+        assert elapsed < 30.0
+
+    def test_no_dispatch_starts_after_the_round_has_returned(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An abandoned reviewer never dispatches again.
+
+        The round returns about a second into a two-hour budget on the
+        waiver path, so the stage deadline is far away when an abandoned
+        reviewer wakes from its backoff. Without a round-level stop
+        signal it reads that deadline, dispatches again, and spends a
+        real slot, a real isolated worktree and real money on a record
+        nobody reads -- up to ``attempts - 1`` more times.
+        """
+        import threading
+        import time
+
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+        never = threading.Event()
+        attempts = _capture_attempts(monkeypatch)
+        # Set by the reviewer whose retries this test watches. The round
+        # is made to fail only AFTER that reviewer's first dispatch has
+        # been recorded, so a dispatch recorded after the round returned
+        # is unambiguously a NEW attempt and not one already in flight --
+        # a reviewer that had passed the stop check a few bytecodes
+        # before the round returned could otherwise record a first
+        # dispatch late and make the test flaky rather than wrong.
+        dispatched = threading.Event()
+        dispatches: list[tuple[str, float]] = []
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            dispatches.append((agent, time.monotonic()))
+            if agent == "generalist":
+                dispatched.set()
+            if agent == "python-pro":
+                dispatched.wait(timeout=10.0)
+                raise RuntimeError("the dispatcher is broken")
+            if agent == "critical-audit-specialist":
+                never.wait()
+            # A pool refusal carrying a retry window: the reviewer goes
+            # to sleep and would try again.
+            return DispatchFailure(
+                note="the dispatch failed: pool saturated [retry_after=4]"
+            )
+
+        started = time.monotonic()
+        outcome: dict[str, Any] = {}
+
+        def _run() -> None:
+            try:
+                run_review(
+                    "python-pro",
+                    ["generalist"],
+                    "prompt",
+                    dispatcher,
+                    attempts=2,
+                    deadline=started + 600.0,
+                )
+            except BaseException as exc:  # noqa: BLE001 — asserted below
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_run, name="bounded-late", daemon=True)
+        thread.start()
+        thread.join(timeout=30.0)
+
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), RuntimeError)
+        returned_at = time.monotonic()
+
+        # The abandoned reviewer's thread has to END -- not merely stop
+        # being read. The hung reviewer's thread stays, by design. The
+        # attempts are this round's own, captured at start, so another
+        # test's hung reviewer cannot be mistaken for them.
+        _wait_for_attempts_to_end(
+            attempts, skip=frozenset({"critical-audit-specialist"})
+        )
+
+        late = [entry for entry in dispatches if entry[1] > returned_at]
+        assert late == [], f"a dispatch started after the round returned: {late}"
+        # And it made exactly the one attempt it was entitled to.
+        assert [agent for agent, _ in dispatches].count("generalist") == 1
+
+    def test_a_failure_while_starting_the_reviewers_stops_them_dispatching(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The stop signal is set even when the round dies before it collects.
+
+        ``Thread.start()`` raises ``RuntimeError("can't start new
+        thread")`` under thread exhaustion. If the start loop sits
+        outside the ``try`` that owns the ``finally``, the exception
+        propagates out of ``run_review`` with the stop signal never set,
+        and a reviewer that was already started keeps dispatching -- a
+        real slot, a real isolated worktree and real spend on a record
+        nobody reads.
+        """
+        import threading
+        import time
+
+        dispatched = threading.Event()
+        dispatches: list[tuple[str, float]] = []
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            dispatches.append((agent, time.monotonic()))
+            dispatched.set()
+            return DispatchFailure(
+                note="the dispatch failed: pool saturated [retry_after=1]"
+            )
+
+        attempts = _capture_attempts(
+            monkeypatch,
+            fail_on_start=2,
+            before_fail=lambda: dispatched.wait(timeout=10.0),
+        )
+
+        round_started = time.monotonic()
+        outcome: dict[str, Any] = {}
+
+        def _run() -> None:
+            try:
+                run_review(
+                    "python-pro",
+                    ["generalist"],
+                    "prompt",
+                    dispatcher,
+                    attempts=3,
+                    deadline=round_started + 600.0,
+                )
+            except BaseException as exc:  # noqa: BLE001 — asserted below
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_run, name="bounded-start", daemon=True)
+        thread.start()
+        thread.join(timeout=30.0)
+
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), RuntimeError)
+        returned_at = time.monotonic()
+
+        # The reviewer that was already started must stop, not merely go
+        # unread.
+        _wait_for_attempts_to_end(attempts)
+
+        late = [entry for entry in dispatches if entry[1] > returned_at]
+        assert late == [], f"a dispatch started after the round returned: {late}"
+
+    def test_the_waiver_names_its_abandoned_reviewers_and_gives_their_slots_back(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The waiver path names who it abandoned, and no slot is left held.
+
+        Both halves were correct but unguarded: stderr has to name the
+        hung reviewer AND the healthy reviewer the waiver abandoned, and
+        the bucket has to come back to where it started -- the raising
+        reviewer's ``finally`` releases its own slot and the hung one is
+        reclaimed by its watchdog.
+        """
+        import threading
+        import time
+
+        from mahavishnu.core.model_routing import TaskCategory
+
+        monkeypatch.setattr(merge_to_main, "REVIEW_MIN_DISPATCH_SECONDS", 0.05)
+        gate = _limited_gate()
+        starting = gate.active_count(TaskCategory.CODE_GENERATION, None)
+        never = threading.Event()
+
+        def dispatcher(agent: str, prompt: str) -> Any:
+            lease = gate.try_acquire_lease(
+                TaskCategory.CODE_GENERATION, None, expire_after=0.2
+            )
+            if lease is None:
+                raise AssertionError("the gate refused a slot it should have had")
+            try:
+                if agent == "python-pro":
+                    raise RuntimeError("the dispatcher is broken")
+                if agent == "critical-audit-specialist":
+                    never.wait()
+                # Slow enough that the waiver abandons it mid-dispatch.
+                time.sleep(5.0)
+                return DispatchFailure(
+                    note="the dispatch failed: pool saturated [retry_after=4]"
+                )
+            finally:
+                lease.release()
+
+        started = time.monotonic()
+        outcome: dict[str, Any] = {}
+
+        def _run() -> None:
+            try:
+                run_review(
+                    "python-pro",
+                    ["generalist"],
+                    "prompt",
+                    dispatcher,
+                    attempts=2,
+                    deadline=started + 600.0,
+                )
+            except BaseException as exc:  # noqa: BLE001 — asserted below
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_run, name="bounded-waiver", daemon=True)
+        thread.start()
+        thread.join(timeout=30.0)
+
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), RuntimeError)
+
+        err = capsys.readouterr().err
+        assert "critical-audit-specialist" in err
+        assert "generalist" in err
+        assert "did not answer" in err
+
+        # Only the raising reviewer's slot comes back through its own
+        # ``finally``. The hung reviewer's and the slow reviewer's slots
+        # are both reclaimed by their watchdogs at 0.2 s -- the slow
+        # reviewer's own ``lease.release()`` at 5 s is a no-op, because
+        # the watchdog already gave that slot back.
+        time.sleep(1.5)
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == starting
+
+    def test_a_partial_round_does_not_aggregate_to_pass(self) -> None:
+        """Two passes and a hung reviewer are not a quorum.
+
+        The hung reviewer was asked and never answered, so what it would
+        have said is unknown rather than absent -- which is what
+        separates it from a dispatch that failed and came back, and what
+        keeps the round from passing on the strength of the two that
+        answered.
+        """
+        verdicts = [
+            {"agent": "python-pro", "decision": "pass", "note": "ok"},
+            {"agent": "generalist", "decision": "pass", "note": "ok"},
+            {
+                "agent": "critical-audit-specialist",
+                "decision": merge_to_main.DECISION_TIMEOUT,
+                "note": f"{merge_to_main.DISPATCH_FAILED_PREFIX}it never answered",
+            },
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == (
+            merge_to_main.DECISION_TIMEOUT
+        )
+        assert merge_to_main.aggregate_verdicts(verdicts) != "proceed"
+
+    def test_a_dispatch_that_failed_and_came_back_still_reaches_its_quorum(
+        self,
+    ) -> None:
+        """The change is scoped: an ``error`` is still not a veto.
+
+        A dispatch that failed and came back means nobody was asked, and
+        the quorum rule decides. Only a reviewer that was asked and never
+        answered stops the round.
+        """
+        verdicts = [
+            {"agent": "python-pro", "decision": "pass", "note": "ok"},
+            {"agent": "generalist", "decision": "pass", "note": "ok"},
+            {"agent": "critical-audit-specialist", "decision": "error", "note": "x"},
+        ]
+
+        assert merge_to_main.aggregate_verdicts(verdicts) == "proceed"
+
+
+class TestTheConcurrencySlotIsReleasedOnEveryPath:
+    """A slot is given back on the paths that used to leak it."""
+
+    def test_a_lease_released_twice_frees_one_slot(self) -> None:
+        """Releasing a lease twice frees the slot it held, and only that one.
+
+        The property is load-bearing, not cosmetic: the watchdog reclaims
+        a hung holder's slot, a later dispatch takes it, and the hung
+        holder finally unwinds and calls ``release()`` in its ``finally``.
+        Without idempotence that second release frees a slot a LIVE
+        dispatch owns, and the configured limit is then exceeded.
+
+        So the assertion is made against a slot that is still held: with
+        a limit of two and both slots taken, releasing one lease twice
+        must leave exactly one slot occupied. Asserting against an empty
+        bucket cannot fail -- ``_decrement`` clamps at zero -- so a test
+        written that way passes with or without the guard.
+        """
+        from mahavishnu.core.model_routing import TaskCategory
+
+        gate = _limited_gate(limit=2)
+        first = gate.try_acquire_lease(TaskCategory.CODE_GENERATION, None)
+        second = gate.try_acquire_lease(TaskCategory.CODE_GENERATION, None)
+
+        assert first is not None
+        assert second is not None
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 2
+
+        first.release()
+        first.release()
+
+        # One slot came back; the other is still held by a live lease.
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 1
+
+        # A later dispatch takes the slot the first lease gave back --
+        # exactly what happens after a watchdog reclaim.
+        third = gate.try_acquire_lease(TaskCategory.CODE_GENERATION, None)
+        assert third is not None
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 2
+
+        # The stale lease finally unwinds and releases again. It must
+        # not free the slot the live holder owns: without idempotence
+        # this decrement would put the bucket over its configured limit.
+        first.release()
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 2
+
+        # Both live leases still own their slots.
+        third.release()
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 1
+        second.release()
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 0
+
+    def test_a_lease_whose_holder_never_releases_is_reclaimed(self) -> None:
+        import time
+
+        from mahavishnu.core.model_routing import TaskCategory
+
+        gate = _limited_gate(limit=1)
+        lease = gate.try_acquire_lease(
+            TaskCategory.CODE_GENERATION, None, expire_after=0.1
+        )
+
+        assert lease is not None
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 1
+
+        # The holder is a dispatch that never unwinds. The watchdog is
+        # the only thing that can give the slot back.
+        time.sleep(0.5)
+
+        assert lease.expired is True
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 0
+        # And the bucket is usable again.
+        assert gate.try_acquire_lease(TaskCategory.CODE_GENERATION, None) is not None
+
+    def test_a_release_survives_the_cancellation_of_its_holder(self) -> None:
+        """A cancelled coroutine still gives its slot back.
+
+        The release used to await an ``asyncio`` lock from the
+        dispatcher's ``finally`` block, and a cancellation raises at the
+        next await -- so the block ran and the decrement did not. The
+        release is synchronous now, so there is no await for a
+        cancellation to land on.
+        """
+        import asyncio
+
+        from mahavishnu.core.model_routing import TaskCategory
+
+        gate = _limited_gate(limit=1)
+
+        async def _hold_then_hang() -> None:
+            lease = gate.try_acquire_lease(TaskCategory.CODE_GENERATION, None)
+            try:
+                await asyncio.sleep(60)
+            finally:
+                _release_slot(lease)
+
+        async def _cancel_it() -> None:
+            task = asyncio.ensure_future(_hold_then_hang())
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        asyncio.run(_cancel_it())
+
+        assert gate.active_count(TaskCategory.CODE_GENERATION, None) == 0
+
+
+def _release_slot(lease: Any) -> None:
+    """The dispatch tool's release, called the way its ``finally`` calls it."""
+    from mahavishnu.mcp.tools.pool_tools import _release_concurrency_slot
+
+    _release_concurrency_slot(lease)

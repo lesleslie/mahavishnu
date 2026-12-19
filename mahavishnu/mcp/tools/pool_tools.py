@@ -778,28 +778,81 @@ async def _lookup_idempotency(
     return existing_event, idem_store, breaker, None
 
 
+#: How long a slot may be held before the gate's watchdog reclaims it,
+#: when the dispatch named no timeout of its own.
+#:
+#: A dispatch that never returns holds its slot until something else
+#: gives it back; without a ceiling that is the life of the process,
+#: which is how eight wedged reviews saturated the ``CODE_GENERATION``
+#: bucket and made every later dispatch fail in about 6.5 seconds.
+DEFAULT_SLOT_LEASE_SECONDS: float = 3600.0
+
+#: Slack added to the dispatch's own timeout before the watchdog fires.
+#:
+#: The watchdog is a backstop, not the dispatch's budget: a slot must
+#: not be reclaimed from a run that is still finishing, so the timer is
+#: set past the point the run itself was allowed to reach.
+SLOT_LEASE_GRACE_SECONDS: float = 300.0
+
+
+def _slot_lease_seconds(timeout: float | None) -> float:
+    """How long a slot may be held before the watchdog reclaims it.
+
+    The reclaim is a **backstop, and it is deliberately blunt**: nothing
+    ties it to the dispatch actually terminating. A run that outlives
+    its own timeout by more than ``SLOT_LEASE_GRACE_SECONDS`` keeps
+    running with its slot already given back, so past that point the
+    configured limit is advisory for a dispatch that has not ended --
+    another dispatch may be admitted while that one is still working.
+
+    That is the trade this phase took, and it is stated rather than
+    hidden: a slot leaked for the life of the process is worse than a
+    slot reclaimed from a run that should have ended already. The
+    alternative -- keeping the slot until the run is known to have
+    terminated -- is exactly the leak that saturated the bucket, because
+    a wedged run never reports that it has terminated.
+    """
+    budget = timeout if timeout is not None and timeout > 0 else None
+    if budget is None:
+        budget = DEFAULT_SLOT_LEASE_SECONDS
+    return budget + SLOT_LEASE_GRACE_SECONDS
+
+
 async def _acquire_concurrency_slot(
     gate: Any,
     task_category: TaskCategoryType | None,
-) -> tuple[bool, dict[str, Any] | None]:
+    *,
+    expire_after: float | None = None,
+) -> tuple[Any, dict[str, Any] | None]:
     """Acquire a per-category concurrency slot.
 
-    Returns ``(acquired, early_response)``. ``early_response`` is set
-    only when the defensive import of ``RateLimitError`` failed; the
-    normal saturation path raises ``RateLimitError`` so the caller's
-    error mapper can build the canonical rate-limit response.
+    Returns ``(lease, early_response)``. The lease is ``None`` when
+    there is no gate or no category to gate on; otherwise it is the
+    object that gives the slot back. ``early_response`` is set only
+    when the defensive import of ``RateLimitError`` failed; the normal
+    saturation path raises ``RateLimitError`` so the caller's error
+    mapper can build the canonical rate-limit response.
+
+    ``expire_after`` arms the lease's watchdog. It is passed on every
+    dispatch: a run that hangs never reaches the ``finally`` that
+    releases the slot, so the watchdog is the only thing that gives the
+    slot back on that path. See :func:`_slot_lease_seconds` for what the
+    watchdog deliberately does NOT check -- it reclaims on a timer, not
+    on termination, so a run that outlives its timeout keeps working
+    with its slot already given back.
     """
     if gate is None or task_category is None:
-        return False, None
-    if await gate.try_acquire(task_category, None):
-        return True, None
+        return None, None
+    lease = gate.try_acquire_lease(task_category, None, expire_after=expire_after)
+    if lease is not None:
+        return lease, None
     spec = gate.spec_for(task_category)
     if RateLimitError is None:
         # Sentinel: defensive import failed; surface as a
         # generic rate-limit response so the caller still
         # gets a structured status (matches the dispatched
         # path's RateLimitError contract).
-        return False, {
+        return None, {
             "status": "rate_limited",
             "retry_after_seconds": 0,
             "limit": f"task_category={task_category.value}",
@@ -811,20 +864,27 @@ async def _acquire_concurrency_slot(
     )
 
 
-async def _release_concurrency_slot(
-    acquired: bool,
-    gate: Any,
-    task_category: TaskCategoryType | None,
-) -> None:
+def _release_concurrency_slot(lease: Any) -> None:
     """Release the per-category concurrency slot, whatever the outcome.
 
     Called from the dispatch tool's ``finally`` block, so it must cover
     the success path and every failure path. Without it the per-process
     counter would never decrement and the gate would saturate permanently
     after one burst.
+
+    It is **synchronous on purpose**. The release it used to await took
+    an ``asyncio`` lock from this ``finally`` block. A single
+    ``task.cancel()`` does not break that -- CPython lets an ``await``
+    inside a ``finally`` run to completion -- but a SECOND cancellation
+    (a task-group teardown, a repeated cancel, a timeout firing again
+    while the first is still unwinding) raises at that await, and the
+    decrement is lost. A release with no await in it removes the whole
+    class of interruption rather than one case of it. The lease itself
+    is idempotent, so the watchdog reclaiming the slot after this runs
+    cannot double-decrement.
     """
-    if acquired and gate is not None and task_category is not None:
-        await gate.release(task_category, None)
+    if lease is not None:
+        lease.release()
 
 
 async def _prepare_worktree(
@@ -1877,7 +1937,7 @@ def register_pool_tools(
         task_category = _classify_prompt(prompt)
 
         gate = get_concurrency_gate()
-        acquired = False
+        lease: Any = None
         idem_store: Any = None
         breaker: Any = None
         existing_event: Any = None
@@ -1894,7 +1954,12 @@ def register_pool_tools(
             if early is not None:
                 return early
 
-            acquired, gate_error = await _acquire_concurrency_slot(gate, task_category)
+            # The lease carries the watchdog: a dispatch that hangs never
+            # reaches the ``finally`` below, so the slot is reclaimed on
+            # its own budget rather than held for the life of the process.
+            lease, gate_error = await _acquire_concurrency_slot(
+                gate, task_category, expire_after=_slot_lease_seconds(timeout)
+            )
             if gate_error is not None:
                 return gate_error
 
@@ -1991,7 +2056,10 @@ def register_pool_tools(
             return response
         finally:
             # Release the concurrency slot regardless of outcome (success,
-            # rate-limit denial, timeout, dispatch failure).
-            await _release_concurrency_slot(acquired, gate, task_category)
+            # rate-limit denial, timeout, dispatch failure). The call is
+            # synchronous so a cancellation cannot interrupt it, and the
+            # lease is idempotent so the watchdog reclaiming the slot
+            # afterwards cannot double-decrement.
+            _release_concurrency_slot(lease)
 
     logger.info("Registered 11 pool management tools")

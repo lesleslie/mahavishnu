@@ -4,6 +4,7 @@ agent-review workflow (REQ-004, REQ-013, REQ-014).
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 from pathlib import Path
 import shutil
@@ -18,6 +19,7 @@ from mahavishnu.core.merge_to_main import (
     _CODE_QUALITY_AGENT,
     AGENT_POOL,
     CRACKERJACK_INVOCATION,
+    DECISION_TIMEOUT,
     DISPATCH_FAILED_PREFIX,
     EXIT_CLEANUP_FAILURE,
     EXIT_CRACKERJACK_FAILURE,
@@ -32,23 +34,30 @@ from mahavishnu.core.merge_to_main import (
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
     _find_main_checkout_path,
+    _generalist_of,
     _head_attachment,
     _list_repo_worktrees,
     _parse_worktree_paths,
     _resolve_base,
     _resolve_local_branch,
+    _ReviewAttempt,
     _run_consolidation_gate,
     _run_crackerjack_stage,
+    _write_sticky_failure_marker,
     aggregate_verdicts,
     parse_verdict,
+    read_review_generalist,
     read_review_state,
+    record_review_round,
     run_crackerjack_gate,
     run_pipeline,
     run_pipeline_detailed,
     run_review,
     run_squash_merge,
+    select_generalist,
     write_review_state,
 )
+from mahavishnu.core.worktree_prune_merged import find_merged_worktrees
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -171,20 +180,15 @@ def test_parse_verdict_needs_adjustment() -> None:
     }
 
 
-def test_run_review_three_agents_in_dispatch_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """run_review dispatches to domain + code-quality + random generalist in order.
+def test_run_review_three_agents_in_dispatch_order() -> None:
+    """run_review dispatches to domain + code-quality + the generalist in order.
 
     Each agent's response is parsed via parse_verdict. The generalist is
-    drawn from the supplied pool via random.choice; monkeypatched here to
-    a known agent for determinism.
+    the next entry in the pool after the one used last, so the recorded
+    last generalist is passed in here for determinism.
     """
     domain = "python-pro"
     pool = ["performance-review-specialist", "test-coverage-review-specialist"]
-    monkeypatch.setattr(
-        "mahavishnu.core.merge_to_main.random.choice", lambda _: pool[1]
-    )
 
     canned = {
         domain: "<verdict>decision: pass note: looks good</verdict>",
@@ -197,7 +201,9 @@ def test_run_review_three_agents_in_dispatch_order(
         calls.append((agent, prompt))
         return canned[agent]
 
-    results = run_review(domain, pool, "review this diff", dispatcher)
+    results = run_review(
+        domain, pool, "review this diff", dispatcher, last_generalist=pool[0]
+    )
 
     # The three dispatches now run concurrently, so the order in which
     # they *start* is not defined. The results are still in dispatch
@@ -382,6 +388,412 @@ def test_run_review_keeps_a_vetoing_failure_vetoing_across_module_copies() -> No
     assert aggregate_verdicts(results) == "unsafe"
 
 
+def test_run_review_selects_the_next_entry_after_the_recorded_generalist() -> None:
+    """The generalist advances by one entry in the pool — it is not rolled.
+
+    The rotation is deterministic: the same pool and the same recorded
+    generalist always select the same agent, so the choice that carries
+    the review's cost is attributable to a named agent.
+    """
+    pool = ["alpha", "beta", "gamma"]
+
+    def dispatcher(agent: str, prompt: str) -> str:
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    advanced = run_review(
+        "python-pro",
+        pool,
+        "review this diff",
+        dispatcher,
+        attempts=1,
+        last_generalist="alpha",
+    )
+    assert advanced[2]["agent"] == "beta"
+
+    # The rotation wraps around the end of the pool.
+    wrapped = run_review(
+        "python-pro",
+        pool,
+        "review this diff",
+        dispatcher,
+        attempts=1,
+        last_generalist="gamma",
+    )
+    assert wrapped[2]["agent"] == "alpha"
+
+
+def test_run_review_with_a_one_entry_pool_selects_that_entry() -> None:
+    """A caller can still pin the generalist by pinning the pool.
+
+    The rotation of a single entry is that entry, so a one-entry pool
+    still selects it — even when the recorded generalist names somebody
+    else entirely.
+    """
+    dispatched: list[str] = []
+
+    def dispatcher(agent: str, prompt: str) -> str:
+        dispatched.append(agent)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    results = run_review(
+        "python-pro",
+        ["pinned-specialist"],
+        "review this diff",
+        dispatcher,
+        attempts=1,
+        last_generalist="some-other-specialist",
+    )
+    assert [r["agent"] for r in results] == [
+        "python-pro",
+        _CODE_QUALITY_AGENT,
+        "pinned-specialist",
+    ]
+    assert "pinned-specialist" in dispatched
+
+
+def test_select_generalist_advances_by_one_and_wraps(tmp_path: Path) -> None:
+    """Two consecutive selections advance by one entry and wrap around.
+
+    The state is the worktree's review state: each round reads the
+    generalist the last round recorded and writes its own, so the
+    rotation advances rather than sticking.
+    """
+    pool = ["alpha", "beta", "gamma"]
+
+    def one_round() -> str:
+        """A round: read the recorded generalist, select, record."""
+        selected = select_generalist(pool, read_review_generalist(tmp_path))
+        record_review_round(
+            tmp_path,
+            generalist=selected,
+            ephemeral_branch="feat/x",
+            base="main",
+            current_stage="stage_2_review",
+            reviewers_invoked=[],
+        )
+        return selected
+
+    # Nothing recorded yet: the rotation starts at the head of the pool.
+    assert one_round() == "alpha"
+    # Each round advances by one entry...
+    assert one_round() == "beta"
+    assert one_round() == "gamma"
+    # ...and advancing off the last entry lands on the first.
+    assert one_round() == "alpha"
+    # The state advanced with it rather than sticking on one entry.
+    assert read_review_generalist(tmp_path) == "alpha"
+
+
+def test_select_generalist_with_an_unknown_last_starts_at_the_head() -> None:
+    """A recorded generalist that is not in the pool does not guess.
+
+    The pool can change under the state, and a caller can pin a pool
+    of its own. Either way the rotation starts at the head of the pool
+    instead of picking something arbitrary.
+    """
+    pool = ["alpha", "beta"]
+    assert select_generalist(pool, None) == "alpha"
+    assert select_generalist(pool, "not-in-the-pool") == "alpha"
+    assert select_generalist(pool, "alpha") == "beta"
+    assert select_generalist(pool, "beta") == "alpha"
+
+
+def test_select_generalist_rejects_an_empty_pool() -> None:
+    """An empty pool is a programming error, and it says so."""
+    with pytest.raises(ValueError, match="empty"):
+        select_generalist([], None)
+
+
+def test_the_review_state_records_the_generalist_the_round_used(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The generalist that ran is on the record, in the review state.
+
+    This is the production path: the real ``run_review``, the real
+    rotation and the real review-state write. Only the dispatch and
+    the stages after stage 2 are stubbed, so this test also proves the
+    production call site exists and is exercised.
+
+    ``no_cleanup=True`` because the claim is about what the ROUND
+    recorded. Stage 6 takes the review state off the worktree before
+    ``prune-merged`` classifies it (see
+    ``_clear_review_state_for_cleanup``), so a run that reaches stage 6
+    leaves no state behind to read; what stage 6 does with the files is
+    covered by
+    ``test_a_reviewed_worktree_is_still_a_prune_candidate_after_stage_2``.
+    """
+    dispatched: list[str] = []
+
+    def fake_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        dispatched.append(agent)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", fake_dispatcher
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: tmp_path,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.build_review_prompt",
+        lambda *args, **kwargs: "review this diff",
+    )
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=[], stub_run_review=False)
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="main", no_cleanup=True)
+    assert rc == EXIT_OK
+
+    # The generalist that ran is the one on the record.
+    assert AGENT_POOL[0] in dispatched
+    assert read_review_generalist(tmp_path) == AGENT_POOL[0]
+
+    # The next round on this worktree advances to the next entry of the
+    # pool instead of picking the same generalist again.
+    dispatched.clear()
+    rc = run_pipeline(tmp_path, branch="feat-test", base="main", no_cleanup=True)
+    assert rc == EXIT_OK
+    assert AGENT_POOL[1] in dispatched
+    assert read_review_generalist(tmp_path) == AGENT_POOL[1]
+
+
+def _review_stage_stubs(monkeypatch: pytest.MonkeyPatch, repo_root: Path) -> None:
+    """Stub only what stage 2 needs to dispatch: pool, prompt, repo, dispatcher.
+
+    Everything the review round itself does — ``run_review``, the
+    rotation, the review-state write — stays real.
+    """
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: repo_root,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.build_review_prompt",
+        lambda *args, **kwargs: "review this diff",
+    )
+
+
+def test_a_reviewed_worktree_is_still_a_prune_candidate_after_stage_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Stage 6 still finds the worktree the pipeline has just reviewed.
+
+    ``record_review_round`` puts untracked files in the worktree root,
+    and ``prune-merged``'s dirty guard runs ``git status --short``,
+    which counts untracked files. So a worktree the pipeline had just
+    reviewed read as ``dirty``, ``_prune_candidate_for`` dropped it,
+    the CLI's ``--path`` branch exited 1, and every reviewed merge
+    ended at ``EXIT_CLEANUP_FAILURE`` with the worktree and its
+    ephemeral branch still on disk.
+
+    This runs the REAL pipeline through stage 2 against a REAL
+    repository and a REAL worktree, and then the REAL classification
+    ``_run_cleanup`` delegates to — ``find_merged_worktrees`` with
+    ``include_dirty=False`` and ``only_path``, which is what
+    ``mahavishnu worktree prune-merged --path`` runs. Only the
+    reviewer's dispatch, the stages after stage 2, and the subprocess
+    that shells out to the CLI are stubbed; the classifier is not.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    _make_branch(repo, "feat-x", "wip: one")
+    _squash_merge(repo, "feat-x")
+    worktree = tmp_path / "wt"
+    _git(repo, "worktree", "add", str(worktree), "feat-x")
+
+    def fake_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    seen: dict[str, Any] = {}
+
+    def classify(worktree_root: Path) -> tuple[int, str]:
+        """What ``_run_cleanup`` asks the CLI, answered by the classifier."""
+        seen["status"] = subprocess.run(
+            ["git", "status", "--short"],
+            cwd=worktree_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+        seen["state_exists"] = (worktree_root / ".review-state.json").exists()
+        candidates = asyncio.run(
+            find_merged_worktrees(
+                repo,
+                main_branch="main",
+                include_dirty=False,
+                only_path=worktree_root,
+            )
+        )
+        seen["candidates"] = [str(c.worktree_path) for c in candidates]
+        if candidates:
+            return (0, "")
+        reason = (
+            f"No removal candidate for {worktree_root}: it still exists, but "
+            "the classifier did not mark it as a merged, clean worktree."
+        )
+        return (1, reason)
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", fake_dispatcher
+    )
+    _review_stage_stubs(monkeypatch, repo)
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=[], stub_run_review=False)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: repo,
+    )
+    monkeypatch.setattr("mahavishnu.core.merge_to_main._run_cleanup", classify)
+
+    rc = run_pipeline(worktree, branch="feat-x", base="main")
+
+    assert rc == EXIT_OK, (
+        "stage 6 must still remove a reviewed worktree; exit 5 here means "
+        "the review state made prune-merged read it as dirty"
+    )
+    # The state was taken off before the classification, and the
+    # worktree is clean because of it — not because nothing was written.
+    assert seen["state_exists"] is False
+    assert seen["status"] == ""
+    assert seen["candidates"] == [str(worktree.resolve())]
+
+
+def test_a_round_that_raises_still_advances_the_rotation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A round whose dispatcher raised still leaves the cursor advanced.
+
+    ``run_review`` re-raises a dispatcher's exception before it returns
+    the records, so a record written only from those records is never
+    written on this path. The generalist was still selected and
+    dispatched — the pool slot and the isolated worktree were spent —
+    and without this the next round on the worktree would read the
+    PREVIOUS round's generalist and select the same one again.
+    """
+    _review_stage_stubs(monkeypatch, tmp_path)
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=[], stub_run_review=False)
+
+    def exploding_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        raise RuntimeError("dispatch exploded")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", exploding_dispatcher
+    )
+    with pytest.raises(RuntimeError, match="dispatch exploded"):
+        run_pipeline(tmp_path, branch="feat-test", base="main")
+
+    # The round that raised is on the record: it selected the head of
+    # the pool, so that is what the state names.
+    assert read_review_generalist(tmp_path) == AGENT_POOL[0]
+
+    # The next round advances past it rather than selecting it again.
+    dispatched: list[str] = []
+
+    def passing_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        dispatched.append(agent)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", passing_dispatcher
+    )
+    assert run_pipeline(tmp_path, branch="feat-test", base="main") == EXIT_OK
+    assert AGENT_POOL[1] in dispatched
+    assert AGENT_POOL[0] not in dispatched
+
+
+def test_an_abandoned_generalist_record_still_names_the_generalist() -> None:
+    """A generalist the round stopped waiting for is still on the record.
+
+    The round's claim is that what ran is what the state names, and a
+    reviewer cut off by the stage's budget was dispatched and never
+    answered. Its record is the abandoned one; if that record stopped
+    carrying ``agent``, the state would silently name nobody and the
+    rotation would stick.
+
+    Driven through the real attempt class rather than a timed round:
+    a round that abandons a reviewer has to spend the stage's minimum
+    dispatch budget first, and the invariant under test does not
+    depend on the clock.
+    """
+    never = threading.Event()
+
+    def never_answers(agent: str) -> dict[str, Any]:
+        never.wait(10)
+        return {"agent": agent, "decision": "pass", "note": ""}
+
+    attempt = _ReviewAttempt("gamma")
+    attempt.start(never_answers, threading.Event())
+
+    record = attempt.record_or_abandon()
+
+    assert record["agent"] == "gamma"
+    assert record["decision"] == DECISION_TIMEOUT
+    assert _generalist_of([{}, {}, record]) == "gamma"
+
+
+def test_a_held_back_sibling_is_classified_d_only_once_the_marker_is_written(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The stage-2 write alone does not weaken the push hold-back; the marker does.
+
+    Landing this phase made ``write_review_state`` live for the first
+    time, and ``_write_sticky_failure_marker`` is a no-op unless the
+    state file already exists — so the marker now fires for the first
+    time on a stage-4.5 hold-back. Two consequences ride on it, and
+    this pins the one the gate reads: a held-back sibling is classified
+    (d) and stops holding back other pushes.
+
+    The middle assertion is the correction the review made to the
+    implementer's own account: the stage-2 write passes
+    ``stage_failed=None`` and ``stages_completed=[]``, so it satisfies
+    neither (c) nor (d) and the sibling falls through to the (a) checks
+    exactly as it did with no file at all.
+    """
+    sibling = tmp_path / "sibling"
+    sibling.mkdir()
+    worktree_list_output = f"worktree {sibling.resolve()}\nHEAD refs/heads/feat-wip\n"
+
+    def fake_run(args: list[str], **kwargs: Any) -> _FakeProc:
+        if "rev-parse" in args:
+            return _FakeProc(returncode=0, stdout="feat-wip")
+        if "merge-base" in args:
+            return _FakeProc(returncode=1, stdout="")
+        return _FakeProc(returncode=0, stdout="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    def check() -> str | None:
+        return _check_sibling_worktree_state(
+            tmp_path, sibling, "main", worktree_list_output
+        )
+
+    # No state at all: the sibling's unmerged branch holds the push back.
+    assert check() is not None
+
+    # Stage 2's write on its own changes nothing.
+    record_review_round(
+        sibling,
+        generalist="qa-strategist",
+        ephemeral_branch="feat-wip",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+    )
+    assert check() is not None
+
+    # The marker is what reaches (d).
+    _write_sticky_failure_marker(sibling, "feat-wip", ["sibling"], ["abc1234"])
+    assert check() is None
+
+
 def test_aggregate_any_block_blocks() -> None:
     verdicts = [
         {"decision": "pass", "note": ""},
@@ -535,6 +947,7 @@ def _stub_helpers_for_pipeline(
     monkeypatch: pytest.MonkeyPatch,
     *,
     verdicts: list[dict[str, str]],
+    stub_run_review: bool = True,
 ) -> None:
     """Stub the helpers ``run_pipeline`` composes so the test exercises
     only the stage-2 verdict → exit-code mapping.
@@ -543,11 +956,15 @@ def _stub_helpers_for_pipeline(
     only variable in the test is the canned ``verdicts`` list. The
     ``run_review`` stub returns the canned list verbatim; the real
     ``aggregate_verdicts`` is invoked to apply the spec §4.4 rule order.
+
+    ``stub_run_review=False`` leaves the real ``run_review`` in place,
+    for a test that exercises the generalist rotation itself.
     """
-    monkeypatch.setattr(
-        "mahavishnu.core.merge_to_main.run_review",
-        lambda *args, **kwargs: verdicts,
-    )
+    if stub_run_review:
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_to_main.run_review",
+            lambda *args, **kwargs: verdicts,
+        )
     # The review names the repository the branch belongs to, so the pool
     # forks the reviewer's worktree from the right place.
     monkeypatch.setattr(

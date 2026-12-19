@@ -186,7 +186,7 @@ class TestIsolationIsVerified:
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        assert parse_verdict(reply)["decision"] == "pass"
+        assert parse_verdict(reply.text)["decision"] == "pass"
 
     @pytest.mark.asyncio
     async def test_an_isolated_dispatch_yields_its_verdict(
@@ -208,7 +208,7 @@ class TestIsolationIsVerified:
             "python-pro", "review this", worktree=WORKTREE_OPTION
         )
 
-        verdict = parse_verdict(reply)
+        verdict = parse_verdict(reply.text)
         assert verdict["decision"] == "pass"
         assert verdict["note"] == "smoke test"
 
@@ -221,7 +221,7 @@ class TestIsolationIsVerified:
 
         reply = await dispatch_review_async("python-pro", "review this")
 
-        assert parse_verdict(reply)["decision"] == "pass"
+        assert parse_verdict(reply.text)["decision"] == "pass"
 
 
 class TestAFailedDispatchReportsItsOwnReason:
