@@ -1,62 +1,105 @@
 {
-  "version": 1,
   "hooks": [
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/worktree-session-isolation.py",
+        "session-start"
+      ],
       "event": "session_start",
-      "command": ["{python}", ".pax/hooks/worktree-session-isolation.py", "session-start"],
       "timeout": 60
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/jot-session-start.py"
+      ],
       "event": "session_start",
-      "command": ["{python}", ".pax/hooks/jot-session-start.py"],
       "timeout": 30
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/mahavishnu-pool-bootstrap.py"
+      ],
       "event": "session_start",
-      "command": ["{python}", ".pax/hooks/mahavishnu-pool-bootstrap.py"],
       "timeout": 30
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/bodai-agent-mirror.py"
+      ],
       "event": "session_start",
-      "command": ["{python}", ".pax/hooks/bodai-agent-mirror.py"],
       "timeout": 60
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/bodai-activity-subscriber.py",
+        "--mode",
+        "session-start"
+      ],
       "event": "session_start",
-      "command": ["{python}", ".pax/hooks/bodai-activity-subscriber.py", "--mode", "session-start"],
       "timeout": 20
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/jot-capture.py"
+      ],
       "event": "user_prompt_submit",
-      "command": ["{python}", ".pax/hooks/jot-capture.py"],
       "timeout": 15
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/bodai-activity-post-tool-use.py"
+      ],
       "event": "after_tool",
-      "tools": ["mcp__*"],
-      "command": ["{python}", ".pax/hooks/bodai-activity-post-tool-use.py"],
-      "timeout": 30
+      "timeout": 30,
+      "tools": [
+        "mcp__*"
+      ]
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/jot-post-tool-use.py"
+      ],
       "event": "after_tool",
-      "tools": ["mcp__*"],
-      "command": ["{python}", ".pax/hooks/jot-post-tool-use.py"],
-      "timeout": 15
+      "timeout": 15,
+      "tools": [
+        "mcp__*"
+      ]
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/worktree-session-isolation.py",
+        "session-end"
+      ],
       "event": "session_end",
-      "command": ["{python}", ".pax/hooks/worktree-session-isolation.py", "session-end"],
       "timeout": 120
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/bodai-activity-subscriber.py",
+        "--mode",
+        "session-stop"
+      ],
       "event": "session_end",
-      "command": ["{python}", ".pax/hooks/bodai-activity-subscriber.py", "--mode", "session-stop"],
       "timeout": 15
     },
     {
+      "command": [
+        "{python}",
+        ".pax/hooks/agent-merge-on-end.py"
+      ],
       "event": "session_end",
-      "command": ["{python}", ".pax/hooks/agent-merge-on-end.py"],
       "timeout": 660
     }
-  ]
+  ],
+  "version": 1
 }

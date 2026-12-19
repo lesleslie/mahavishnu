@@ -612,7 +612,11 @@ def test_a_reviewed_worktree_is_still_a_prune_candidate_after_stage_2(
     repo.mkdir()
     _init_repo(repo)
     _make_branch(repo, "feat-x", "wip: one")
-    _squash_merge(repo, "feat-x")
+    # The branch is checked out in `repo`; a worktree can only hold it
+    # once the main checkout is off it. The real pipeline's stage 4
+    # checks out the base to land the squash, and the pre-landing
+    # `_squash_merge` used to do it here.
+    _git(repo, "checkout", "main")
     worktree = tmp_path / "wt"
     _git(repo, "worktree", "add", str(worktree), "feat-x")
 
@@ -653,6 +657,22 @@ def test_a_reviewed_worktree_is_still_a_prune_candidate_after_stage_2(
     )
     _review_stage_stubs(monkeypatch, repo)
     _stub_helpers_for_pipeline(monkeypatch, verdicts=[], stub_run_review=False)
+
+    def fake_squash_merge(
+        worktree_root: Path, base: str, branch: str
+    ) -> tuple[int, str]:
+        """Land the squash the way stage 4 would, so the classifier sees it.
+
+        The shared stub is a no-op, and this test needs the merge to
+        have happened for stage 6's classifier to find the worktree.
+        """
+        _squash_merge(repo, branch, base)
+        return (0, "")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.run_squash_merge",
+        fake_squash_merge,
+    )
     monkeypatch.setattr(
         "mahavishnu.core.merge_to_main._find_main_checkout_path",
         lambda *args, **kwargs: repo,

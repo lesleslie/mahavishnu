@@ -17,8 +17,10 @@ from datetime import UTC, datetime
 import fcntl
 from functools import partial
 import json
+import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -454,6 +456,10 @@ EXIT_CLEANUP_FAILURE = 5
 #: per-reviewer verdicts; this one says only that the ensemble is
 #: incomplete, and the remedy is to run the review again.
 EXIT_REVIEW_UNAVAILABLE = 6
+#: The branch's content is already on the base -- the merge would change
+#: nothing, so there was nothing to review and nothing to land. This is
+#: not a failure: the work is already merged.
+EXIT_NOTHING_TO_LAND = 7
 
 #: The local branch stage 5 pushes. ``run_push`` hard-codes ``main``, so
 #: the consolidation gate's eligibility range is anchored here rather
@@ -2989,6 +2995,12 @@ def _commit_squash_merge(
     # inspect it via ``git stash list`` and recover manually.
     if commit_result.returncode == 0 and stash_ref is not None:
         _pop_stash_safely(main_checkout, stash_ref)
+    if commit_result.returncode == 0:
+        # The branch has landed. Any OTHER pipeline still running for
+        # it is now reviewing code that is already on the base, and
+        # it keeps stashing and restoring the shared checkout while
+        # it does. Stop it.
+        _terminate_stale_pipelines_for_branch(branch)
     elif commit_result.returncode != 0 and stash_ref is not None:
         print(
             "[merge_to_main] commit failed; auto-stash preserved in "
@@ -2998,6 +3010,71 @@ def _commit_squash_merge(
         )
 
     return (commit_result.returncode, commit_result.stderr)
+
+
+def _terminate_stale_pipelines_for_branch(
+    branch: str, keep_pid: int | None = None
+) -> list[int]:
+    """Stop any other merge pipeline still running for ``branch``.
+
+    Returns the PIDs it signalled.
+
+    **Why this exists.** A pipeline outlives its merge unless it is
+    stopped. A merge lands the branch and the pipeline keeps going --
+    reviewing code that is already on the base, spending the review's
+    cost on a diff that will never land, and stashing and restoring the
+    shared checkout's dirty tree while it does. On 2026-12-19 a
+    ``--review default`` pipeline was still running 52 minutes after its
+    branch had landed, with five reviewer processes burning tokens on a
+    diff whose content was already on ``main``.
+
+    The signal is ``SIGTERM``, not ``SIGKILL``: the pipeline's own
+    cleanup (restoring the stash it took, clearing its review state) is
+    worth more than the few milliseconds a kill would save.
+
+    Only processes whose command line names this exact ``--branch`` are
+    signalled, and never the calling process. A pipeline for a
+    *different* branch is left alone -- it may be landing that branch's
+    work.
+    """
+    marker = f"--branch {branch}"
+    signalled: list[int] = []
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["ps", "-eo", "pid=,args="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except OSError, subprocess.SubprocessError:
+        return signalled
+    if result.returncode != 0:
+        return signalled
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        pid_text, _, args = line.partition(" ")
+        if not pid_text.isdigit():
+            continue
+        pid = int(pid_text)
+        if pid == keep_pid or pid == os.getpid():
+            continue
+        if "merge_to_main" not in args or marker not in args:
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            continue
+        signalled.append(pid)
+    if signalled:
+        print(
+            f"[merge_to_main] stopped {len(signalled)} pipeline(s) still running "
+            f"for {branch}: {', '.join(str(p) for p in signalled)}",
+            file=sys.stderr,
+        )
+    return signalled
 
 
 def run_squash_merge(
@@ -4635,6 +4712,80 @@ def _generalist_of(records: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def _merge_tree_result(repo_root: Path, base: str, branch: str) -> str | None:
+    """The tree ``git merge-tree`` would produce, or ``None``.
+
+    ``None`` means git could not answer at all -- the command failed to
+    start, timed out, or printed no tree. A merge that CONFLICTS is not
+    a failure here: ``merge-tree`` exits 1 in that case and still prints
+    the tree it computed, which is the tree the review would judge.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "merge-tree", "--write-tree", base, branch],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_PROBE_TIMEOUT,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    first = result.stdout.strip().splitlines()
+    if not first:
+        return None
+    tree = first[0].strip()
+    return tree or None
+
+
+def _merge_would_change_anything(
+    repo_root: Path, base: str, branch: str
+) -> bool | None:
+    """Whether merging ``branch`` into ``base`` would change any file.
+
+    ``None`` means the probe could not answer -- git failed, the merge
+    conflicts, or the refs do not resolve. The caller must then proceed
+    with the merge, because a probe that cannot tell is not a reason to
+    skip the review.
+
+    **Why this exists.** The ensemble review is the most expensive stage
+    in the pipeline: three specialist reviewers, roughly $45 and forty
+    minutes. The diff those reviewers are shown is
+    ``git diff base...branch`` -- the three-dot form, which diffs from
+    the MERGE-BASE. So when a branch's content already reached ``base``
+    by another route (a squash merge, or a sibling branch landing the
+    same work), the review is handed the branch's original diff again
+    and asked to judge code that is already on the base. The reviewers
+    re-derive findings about landed work, and the stage's cost buys
+    nothing.
+
+    This probe computes the merge itself, in the object store, without
+    touching a worktree or an index: ``git merge-tree --write-tree``
+    produces the tree the merge would result in, and a diff against
+    ``base`` says whether anything would actually land. An empty diff
+    means the merge is a no-op and there is nothing to review.
+
+    ``merge-tree`` is the right instrument because it accounts for what
+    the merge would do -- it is not a proxy for the merge, it is the
+    merge -- and it needs no checkout, no worktree, and no index lock,
+    so it can run before the review is dispatched at no token cost.
+    """
+    # ``merge-tree`` exits 1 when the merge CONFLICTS, and its stdout
+    # still carries the tree it computed. The generic git helper treats a
+    # non-zero exit as "could not answer", which would make every
+    # conflicting branch -- the ones that most need a review -- look
+    # unanswerable. So this reads stdout directly and takes the tree from
+    # the first line, which is the tree whether or not the merge
+    # conflicted.
+    tree_hash = _merge_tree_result(repo_root, base, branch)
+    if tree_hash is None:
+        return None
+    changed = _git_output_lines(repo_root, ["diff", "--name-only", base, tree_hash])
+    if changed is None:
+        return None
+    return bool(changed)
+
+
 def _run_review_stage(
     worktree_root: Path,
     branch: str,
@@ -5265,6 +5416,35 @@ def run_pipeline_detailed(
     branch = _resolve_branch(worktree_root, branch)
 
     # Stage 2 — ensemble review (REQ-004).
+    #
+    # The pre-flight asks whether the merge would change anything at all.
+    # A branch whose content already reached `base` by another route --
+    # a squash merge, or a sibling branch landing the same work -- would
+    # otherwise send three specialist reviewers (roughly $45, forty
+    # minutes) to re-derive findings about code that is already on the
+    # base. The probe costs one git command and no tokens.
+    #
+    # `None` from the probe means it could not answer, and a probe that
+    # cannot tell is a reason to proceed with the review, not to skip
+    # it. Only a definitive "nothing would change" skips the stage.
+    if review_mode != "none":
+        would_change = _merge_would_change_anything(
+            _find_main_checkout_path(worktree_root) or worktree_root, base, branch
+        )
+        if would_change is False:
+            print(
+                f"[merge_to_main] {branch} is already on {base}: the merge would "
+                "change nothing, so the review was not dispatched",
+                file=sys.stderr,
+            )
+            return _pipeline_outcome(
+                EXIT_NOTHING_TO_LAND,
+                reason=(
+                    f"{branch} is already on {base}; the merge would change no "
+                    "files, so there was nothing to review or land"
+                ),
+            )
+
     review_rc, review_reason, review_note = _run_review_stage(
         worktree_root, branch, base, review_mode
     )
