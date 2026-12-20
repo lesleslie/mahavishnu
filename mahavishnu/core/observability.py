@@ -50,6 +50,64 @@ _DEFAULT_OTLP_PROTOCOL = "http/protobuf"
 _TRACES_PATH = "/v1/traces"
 _METRICS_PATH = "/v1/metrics"
 
+#: Failures from reading an optional settings block: the settings object is
+#: missing the attribute (``AttributeError``), or the value cannot be coerced
+#: to ``float``/``int``/``str``/``bool`` (``TypeError``/``ValueError``).
+#: Pydantic ``ValidationError`` is a ``ValueError`` subclass.
+_CONFIG_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError, ValueError)
+
+#: Failures initializing OpenTelemetry or flushing/shutting down its providers:
+#: a partial or broken install (``ImportError`` from the lazy exporter import),
+#: malformed endpoints or provider arguments (``ValueError``/``TypeError``),
+#: missing SDK attributes (``AttributeError``), and provider setup/export
+#: failures (``RuntimeError``/``OSError``). The callees are
+#: ``Resource.create``, ``TracerProvider``, ``MeterProvider``,
+#: ``PeriodicExportingMetricReader``, ``SystemMetricsInstrumentor().instrument``,
+#: and ``get_meter_provider()`` / ``get_tracer_provider()`` on
+#: ``force_flush`` and ``shutdown``.
+_OTEL_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures in a best-effort OTel metric instrument write (``Counter.add`` /
+#: ``UpDownCounter.add``): amount/attribute validation raises
+#: ``TypeError``/``ValueError``, a partially initialized instrument may lack
+#: the method (``AttributeError``), and a stub or reader can raise
+#: ``RuntimeError``.
+_OTEL_METRIC_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures in best-effort OTel span emission (``Tracer.start_as_current_span``
+#: and the span attribute builders): SDK span lifecycle errors raise
+#: ``RuntimeError``/``TypeError``/``ValueError``, missing attributes raise
+#: ``AttributeError``, and ``socket.gethostname()`` can raise ``OSError``.
+_OTEL_SPAN_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures in a best-effort detector ``reset()``: a custom detector may lack
+#: the method (``AttributeError``) or fail while clearing state
+#: (``RuntimeError``/``TypeError``/``ValueError``).
+_DETECTOR_RESET_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 def _resolve_otlp_protocol() -> str:
     """Resolve the OTLP transport: ``http/protobuf`` or ``grpc``.
@@ -462,7 +520,7 @@ class ObservabilityManager:
                 description="1 while the change-point detector tick loop is running, 0 when it is not.",
             )
 
-        except Exception as e:  # OTel init may fail on partial/broken installations; fall back gracefully  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_ERRORS as e:  # partial/broken install or bad config; fall back
             self.logger.warning(f"Failed to initialize OpenTelemetry: {e}")
             self._init_fallback_components()
 
@@ -723,7 +781,7 @@ class ObservabilityManager:
                     cadence = float(
                         getattr(changepoint_cfg, "sampler_cadence_seconds", 60.0)
                     )
-            except Exception:  # config block may be missing or malformed; use default cadence  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CONFIG_ERRORS:  # config block missing or malformed; default cadence
                 self.logger.debug(
                     "config has no changepoint block; using default cadence"
                 )
@@ -898,7 +956,7 @@ class ObservabilityManager:
             if changepoint_cfg is None:
                 return False
             return bool(getattr(changepoint_cfg, "enabled", False))
-        except Exception:  # config gating; missing/malformed config => feature disabled  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_ERRORS:  # config gating; missing/malformed config => disabled
             return False
 
     def _changepoint_reference_mode(self) -> str:
@@ -907,7 +965,7 @@ class ObservabilityManager:
             if changepoint_cfg is None:
                 return "none"
             return str(getattr(changepoint_cfg, "reference_detector", "three_sigma"))
-        except Exception:  # config gating; missing/malformed config => reference disabled  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_ERRORS:  # config gating; missing/malformed config => disabled
             return "none"
 
     def _get_or_create_changepoint_detector(self):
@@ -947,7 +1005,7 @@ class ObservabilityManager:
                     defaults.target_mean_auto_window,
                 )
             )
-        except Exception:  # config block malformed; fall back to model defaults  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_ERRORS:  # config block malformed; fall back to model defaults
             from mahavishnu.core.config import ChangepointConfig
 
             defaults = ChangepointConfig()
@@ -992,7 +1050,7 @@ class ObservabilityManager:
                         max(10, auto_window // 2),
                     )
                     return None
-            except Exception:  # sampler/detector warmup may fail; defer detector creation  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CONFIG_ERRORS:  # warmup failed; defer detector creation
                 return None
 
         if algo == "page_hinkley":
@@ -1054,7 +1112,7 @@ class ObservabilityManager:
             if changepoint_cfg is None:
                 return "pool_queue_depth"
             return str(getattr(changepoint_cfg, "target_metric", "pool_queue_depth"))
-        except Exception:  # config read fallback; default target is documented  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_ERRORS:  # config read fallback; default target is documented
             return "pool_queue_depth"
 
     @staticmethod
@@ -1195,7 +1253,7 @@ class ObservabilityManager:
         try:
             cfg = getattr(self.config, "observability", None)
             override = getattr(cfg, "drift_runbook_url", None)
-        except Exception:  # config read best-effort; fall back to default runbook URL  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except AttributeError:  # config missing; fall back to default runbook URL
             override = None
         return override or default
 
@@ -1301,7 +1359,7 @@ class ObservabilityManager:
                         "detector": detector_name,
                     },
                 )
-        except Exception as exc:  # OTel counter writes are best-effort; we still log the drift event  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_METRIC_ERRORS as exc:  # best-effort counter write
             self._log_debug("drift counter increment failed: %s", exc)
         self._last_two_stage_result = None
 
@@ -1337,7 +1395,7 @@ class ObservabilityManager:
                     self._changepoint_active_raised = True
                 else:
                     active.add(0)
-        except Exception as exc:  # liveness is best-effort; never break the tick loop  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_METRIC_ERRORS as exc:  # best-effort liveness record
             self._log_debug("changepoint liveness record failed: %s", exc)
 
     def _reset_changepoint_detector_after_fire(self) -> None:
@@ -1352,7 +1410,7 @@ class ObservabilityManager:
             detector_obj = getattr(self, "_changepoint_detector", None)
             if detector_obj is not None and hasattr(detector_obj, "reset"):
                 detector_obj.reset()
-        except Exception as exc:  # detector reset is best-effort; next fire restarts the score cleanly either way  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _DETECTOR_RESET_ERRORS as exc:  # best-effort detector reset
             self._log_debug("detector reset failed: %s", exc)
 
     def _emit_drift_otel_span(self, span_attributes: dict[str, object]) -> None:
@@ -1367,7 +1425,7 @@ class ObservabilityManager:
                     attributes=cast("Any", span_attributes),
                 ):
                     pass
-        except Exception as exc:  # OTel span emission is best-effort; structured log captures the drift regardless  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_SPAN_ERRORS as exc:  # best-effort span emission
             self._log_debug("OTel span emission failed: %s", exc)
 
     def _log_drift_event(
@@ -1415,7 +1473,7 @@ class ObservabilityManager:
                         "detector": detector_name,
                     },
                 )
-        except Exception as exc:  # drift warning counter write is best-effort; structured log still fires  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_METRIC_ERRORS as exc:  # best-effort warning counter
             self._log_debug("drift warning counter increment failed: %s", exc)
 
     def _build_drift_warning_span_attributes(
@@ -1480,7 +1538,7 @@ class ObservabilityManager:
                     attributes=cast("Any", span_attributes),
                 ):
                     pass
-        except Exception as exc:  # OTel span emission is best-effort; structured log records the warning either way  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_SPAN_ERRORS as exc:  # best-effort warning span emission
             self._log_debug("drift warning span emission failed: %s", exc)
 
     def _on_drift_warning(self, metric_name: str, value: float, result) -> None:
@@ -1652,7 +1710,7 @@ class ObservabilityManager:
                 from opentelemetry.trace import get_tracer_provider
 
                 get_tracer_provider().force_flush()  # ty: ignore[missing-attribute]
-            except Exception as e:  # OTel force_flush may fail; log a warning but never raise from cleanup  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _OTEL_ERRORS as e:  # force_flush failed; never raise from cleanup
                 self.logger.warning(f"Failed to flush metrics: {e}")
 
     def start_change_point_tick_loop(
@@ -1812,7 +1870,7 @@ class ObservabilityManager:
 
                 get_meter_provider().shutdown()  # ty: ignore[missing-attribute]
                 get_tracer_provider().shutdown()  # ty: ignore[missing-attribute]
-            except Exception as e:  # OTel shutdown is best-effort; never raise from cleanup  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _OTEL_ERRORS as e:  # shutdown failed; never raise from cleanup
                 self.logger.warning(f"Error during observability shutdown: {e}")
 
 

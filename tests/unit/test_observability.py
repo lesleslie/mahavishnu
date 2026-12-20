@@ -37,6 +37,27 @@ class _Histogram:
         self.calls.append((amount, attributes))
 
 
+class _ExplodingCounter:
+    def __init__(self, exc: type[Exception]) -> None:
+        self._exc = exc
+
+    def add(self, amount: int, attributes: dict[str, str] | None = None) -> None:
+        raise self._exc("instrument failed")
+
+
+class _RaisingAttr:
+    """Settings stub exposing an attribute that raises ``exc``."""
+
+    def __init__(self, name: str, exc: type[Exception]) -> None:
+        self._name = name
+        self._exc = exc
+
+    def __getattr__(self, name: str) -> object:
+        if name == self._name:
+            raise self._exc(f"unexpected failure reading {name}")
+        raise AttributeError(name)
+
+
 class _Tracer:
     def start_as_current_span(
         self, name: str, attributes: dict[str, str] | None = None
@@ -643,3 +664,319 @@ def test_span_export_does_not_block_the_calling_thread(
         # pytest session. ``TracerProvider`` has no context-manager protocol
         # in the installed OTel SDK, so this cannot be a ``with`` block.
         provider.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# BLE001 narrowing: expected errors degrade; unexpected errors propagate
+# ---------------------------------------------------------------------------
+
+
+def _fallback_manager() -> obs.ObservabilityManager:
+    return obs.ObservabilityManager(_config(metrics_enabled=False))
+
+
+def test_init_otel_components_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(obs, "OTEL_AVAILABLE", True)
+
+    class _BadResource:
+        @staticmethod
+        def create(_attrs: dict[str, str]) -> None:
+            raise KeyError("unexpected init failure")
+
+    monkeypatch.setattr(obs, "Resource", _BadResource, raising=False)
+    with pytest.raises(KeyError):
+        obs.ObservabilityManager(_config(metrics_enabled=True))
+
+
+def test_init_otel_components_import_error_falls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_otel_globals(monkeypatch)
+
+    def _broken_processor(_self: object) -> object:
+        raise ImportError("missing otlp exporter")
+
+    monkeypatch.setattr(
+        obs.ObservabilityManager, "_build_span_processor", _broken_processor
+    )
+    manager = obs.ObservabilityManager(_config(metrics_enabled=True))
+    assert isinstance(manager.meter, _Meter)
+
+
+@pytest.mark.asyncio
+async def test_flush_and_shutdown_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_otel_globals(monkeypatch)
+    manager = obs.ObservabilityManager(_config(metrics_enabled=False))
+
+    class _BadProvider:
+        def force_flush(self) -> None:
+            raise KeyError("unexpected flush failure")
+
+        def shutdown(self) -> None:
+            raise KeyError("unexpected shutdown failure")
+
+    bad_provider = _BadProvider()
+    metrics_mod = types.ModuleType("opentelemetry.metrics")
+    metrics_mod.get_meter_provider = lambda: bad_provider
+    trace_mod = types.ModuleType("opentelemetry.trace")
+    trace_mod.get_tracer_provider = lambda: bad_provider
+    monkeypatch.setitem(sys.modules, "opentelemetry.metrics", metrics_mod)
+    monkeypatch.setitem(sys.modules, "opentelemetry.trace", trace_mod)
+
+    with pytest.raises(KeyError):
+        await manager.flush_metrics()
+    with pytest.raises(KeyError):
+        manager.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("method_name", "default"),
+    [
+        ("_changepoint_enabled", False),
+        ("_changepoint_reference_mode", "none"),
+        ("_get_changepoint_target_metric", "pool_queue_depth"),
+    ],
+)
+def test_config_readers_fall_back_when_config_is_missing(
+    method_name: str, default: object
+) -> None:
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    assert getattr(manager, method_name)() == default
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    [
+        "_get_metric_sampler",
+        "_changepoint_enabled",
+        "_changepoint_reference_mode",
+        "_get_changepoint_target_metric",
+    ],
+)
+def test_config_readers_propagate_unexpected_errors(method_name: str) -> None:
+    manager = _fallback_manager()
+    manager.config = _RaisingAttr("changepoint", KeyError)  # ty: ignore[invalid-assignment]
+    with pytest.raises(KeyError):
+        getattr(manager, method_name)()
+
+
+def test_metric_sampler_falls_back_on_malformed_cadence() -> None:
+    manager = _fallback_manager()
+    manager.config = SimpleNamespace(
+        changepoint=SimpleNamespace(sampler_cadence_seconds="not-a-number")
+    )
+    assert manager._get_metric_sampler().cadence_seconds == 60.0
+
+
+def test_config_gating_falls_back_on_malformed_values() -> None:
+    class _BadBool:
+        def __bool__(self) -> bool:
+            raise TypeError("not a bool")
+
+    class _BadStr:
+        def __str__(self) -> str:
+            raise ValueError("not a string")
+
+    manager = _fallback_manager()
+    manager.config = SimpleNamespace(
+        changepoint=SimpleNamespace(enabled=_BadBool(), reference_detector=_BadStr())
+    )
+    assert manager._changepoint_enabled() is False
+    assert manager._changepoint_reference_mode() == "none"
+
+
+def test_detector_creation_falls_back_on_malformed_config() -> None:
+    from mahavishnu.core.config import ChangepointConfig
+
+    manager = _fallback_manager()
+    manager.config = SimpleNamespace(
+        changepoint=SimpleNamespace(
+            slack="not-a-number",
+            threshold=4.0,
+            detector="cusum",
+            target_mean=0.0,
+            target_mean_auto=False,
+            target_mean_auto_window=60,
+        )
+    )
+    detector = manager._get_or_create_changepoint_detector()
+    defaults = ChangepointConfig()
+    assert detector.slack == defaults.slack
+    assert detector.threshold == defaults.threshold
+
+
+def test_detector_creation_propagates_unexpected_config_error() -> None:
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.config = _RaisingAttr("changepoint", KeyError)
+    with pytest.raises(KeyError):
+        manager._get_or_create_changepoint_detector()
+
+
+def test_auto_target_warmup_defers_on_expected_error() -> None:
+    manager = _fallback_manager()
+    manager.config = SimpleNamespace(
+        changepoint=SimpleNamespace(
+            slack=0.25,
+            threshold=14.0,
+            detector="cusum",
+            target_mean=0.0,
+            target_mean_auto=True,
+            target_mean_auto_window=60,
+            target_metric="pool_queue_depth",
+            sampler_cadence_seconds=-1.0,
+        )
+    )
+    assert manager._get_or_create_changepoint_detector() is None
+
+
+def test_auto_target_warmup_propagates_unexpected_error() -> None:
+    class _BadSampler:
+        def values(self, metric: str) -> list[float]:
+            raise KeyError("unexpected sampler failure")
+
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    manager.config = SimpleNamespace(
+        changepoint=SimpleNamespace(
+            slack=0.25,
+            threshold=14.0,
+            detector="cusum",
+            target_mean=0.0,
+            target_mean_auto=True,
+            target_mean_auto_window=60,
+            target_metric="pool_queue_depth",
+        )
+    )
+    manager._metric_sampler = _BadSampler()
+    with pytest.raises(KeyError):
+        manager._get_or_create_changepoint_detector()
+
+
+def test_resolve_drift_runbook_url_falls_back_and_propagates() -> None:
+    default = "docs/runbooks/MAHAVISHNU_DRIFT_DETECTION.md"
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    assert manager._resolve_drift_runbook_url() == default
+
+    manager.config = SimpleNamespace(
+        observability=SimpleNamespace(drift_runbook_url="https://example.test/rb")
+    )
+    assert manager._resolve_drift_runbook_url() == "https://example.test/rb"
+
+    manager.config = _RaisingAttr("observability", KeyError)
+    with pytest.raises(KeyError):
+        manager._resolve_drift_runbook_url()
+
+
+def test_drift_counter_expected_error_degrades_and_unexpected_propagates() -> None:
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    result = SimpleNamespace(samples_since_reset=3)
+
+    manager.drift_detected_counter = _ExplodingCounter(RuntimeError)
+    manager._emit_drift_prometheus_counters("m", "cusum", "minor", result)
+
+    manager.drift_detected_counter = _ExplodingCounter(KeyError)
+    with pytest.raises(KeyError):
+        manager._emit_drift_prometheus_counters("m", "cusum", "minor", result)
+
+
+def test_liveness_record_expected_error_degrades_and_unexpected_propagates() -> None:
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    manager.changepoint_active_counter = None
+
+    manager.changepoint_evaluations_counter = _ExplodingCounter(RuntimeError)
+    manager._record_changepoint_evaluation()
+
+    manager.changepoint_evaluations_counter = _ExplodingCounter(KeyError)
+    with pytest.raises(KeyError):
+        manager._record_changepoint_evaluation()
+
+
+def test_detector_reset_expected_error_degrades_and_unexpected_propagates() -> None:
+    class _Detector:
+        def __init__(self, exc: type[Exception]) -> None:
+            self._exc = exc
+
+        def reset(self) -> None:
+            raise self._exc("reset failed")
+
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    manager._changepoint_detector = _Detector(RuntimeError)
+    manager._reset_changepoint_detector_after_fire()
+
+    manager._changepoint_detector = _Detector(KeyError)
+    with pytest.raises(KeyError):
+        manager._reset_changepoint_detector_after_fire()
+
+
+def test_span_emission_expected_error_degrades_and_unexpected_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(obs, "OTEL_AVAILABLE", True)
+
+    class _SpanTracer:
+        def __init__(self, exc: type[Exception]) -> None:
+            self._exc = exc
+
+        def start_as_current_span(
+            self, name: str, attributes: dict[str, object] | None = None
+        ) -> object:
+            raise self._exc("span failed")
+
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    manager.tracer = _SpanTracer(RuntimeError)
+    manager._emit_drift_otel_span({"k": "v"})
+
+    manager.tracer = _SpanTracer(KeyError)
+    with pytest.raises(KeyError):
+        manager._emit_drift_otel_span({"k": "v"})
+
+
+def test_warning_counter_expected_error_degrades_and_unexpected_propagates() -> None:
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+
+    manager.drift_warning_counter = _ExplodingCounter(RuntimeError)
+    manager._increment_drift_warning_counter("m", "cusum")
+
+    manager.drift_warning_counter = _ExplodingCounter(KeyError)
+    with pytest.raises(KeyError):
+        manager._increment_drift_warning_counter("m", "cusum")
+
+
+def test_warning_span_expected_error_degrades_and_unexpected_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(obs, "OTEL_AVAILABLE", True)
+
+    class _SpanTracer:
+        def start_as_current_span(
+            self, name: str, attributes: dict[str, object] | None = None
+        ) -> object:
+            raise KeyError("unexpected span failure")
+
+    manager = obs.ObservabilityManager.__new__(obs.ObservabilityManager)
+    manager.logger = None
+    manager.config = SimpleNamespace(observability=SimpleNamespace())
+
+    # Builder reads missing warn_result fields: AttributeError degrades.
+    manager._emit_drift_warning_span("m", "cusum", SimpleNamespace(), 1.0, 0.0, 0.0, "")
+
+    warn_result = SimpleNamespace(
+        score_high=0.0,
+        score_low=0.0,
+        score=1.0,
+        threshold=1.0,
+        samples_since_reset=1,
+        direction="up",
+    )
+    manager.tracer = _SpanTracer()
+    with pytest.raises(KeyError):
+        manager._emit_drift_warning_span("m", "cusum", warn_result, 1.0, 0.0, 0.0, "")
