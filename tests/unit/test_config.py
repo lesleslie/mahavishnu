@@ -16,7 +16,6 @@ from mahavishnu.core.config import (
     GoalTeamsFeatureFlags,
     GoalTeamsLimitsConfig,
     HealthConfig,
-    HNSWIndexConfig,
     IntegrationConfig,
     LLMConfig,
     MahavishnuSettings,
@@ -486,28 +485,6 @@ class TestSessionBuddyPollingConfigValidation:
     def test_interval_range(self):
         with pytest.raises(Exception):
             SessionBuddyPollingConfig(interval_seconds=3)
-
-
-class TestHNSWIndexConfigValidation:
-    def test_defaults(self):
-        cfg = HNSWIndexConfig()
-        assert cfg.m == 16
-        assert cfg.ef_construction == 64
-        assert cfg.ef_search == 40
-
-    def test_m_range(self):
-        with pytest.raises(Exception):
-            HNSWIndexConfig(m=2)
-        with pytest.raises(Exception):
-            HNSWIndexConfig(m=60)
-
-    def test_ef_construction_range(self):
-        with pytest.raises(Exception):
-            HNSWIndexConfig(ef_construction=10)
-
-    def test_ef_search_range(self):
-        with pytest.raises(Exception):
-            HNSWIndexConfig(ef_search=5)
 
 
 class TestGoalTeamsConfigValidation:

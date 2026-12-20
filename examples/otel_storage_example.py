@@ -331,7 +331,7 @@ async def main():
         print("  1. Ensure PostgreSQL is running")
         print("  2. Verify pgvector extension is installed")
         print("  3. Check database connection string in config")
-        print("  4. Run setup script: ./scripts/setup_otel_storage.sh")
+        print("  4. Schema is created on first use by the pgvector adapter")
         raise
 
 

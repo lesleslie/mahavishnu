@@ -3078,67 +3078,6 @@
       ]
     },
     {
-      "file": "mahavishnu/core/vector_search.py",
-      "orphans": [
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 122,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "create_hnsw_index"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 162,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "create_ivfflat_index"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 188,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "drop_index"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 275,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "delete_embedding"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "class",
-          "line": 332,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "VectorSearch"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "class",
-          "line": 708,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "TaskSimilarity"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 714,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "compute_similarity_matrix"
-        },
-        {
-          "added_or_modified": "2026-11-07T09:27:34-08:00",
-          "kind": "method",
-          "line": 751,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "find_duplicates"
-        }
-      ]
-    },
-    {
       "file": "mahavishnu/core/webhook_handler.py",
       "orphans": [
         {

@@ -18,7 +18,6 @@ from mahavishnu.core.config import (
     GoalTeamsConfig,
     HatchetConfig,
     HealthConfig,
-    HNSWIndexConfig,
     IntegrationConfig,
     LearningConfig,
     LLMConfig,
@@ -298,43 +297,6 @@ class TestOTelStorageConfig:
             OTelStorageConfig(embedding_dimension=64)  # too low, min is 128
         with pytest.raises(ValidationError):
             OTelStorageConfig(embedding_dimension=2048)  # too high, max is 1024
-
-
-# ============================================================================
-# Test HNSWIndexConfig
-# ============================================================================
-
-
-class TestHNSWIndexConfig:
-    """Tests for HNSWIndexConfig."""
-
-    def test_default_values(self):
-        """Test HNSW defaults."""
-        config = HNSWIndexConfig()
-        assert config.m == 16
-        assert config.ef_construction == 64
-        assert config.ef_search == 40
-
-    def test_m_bounds(self):
-        """Test m parameter bounds (4-48)."""
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(m=2)
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(m=64)
-
-    def test_ef_construction_bounds(self):
-        """Test ef_construction bounds (16-256)."""
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(ef_construction=8)
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(ef_construction=512)
-
-    def test_ef_search_bounds(self):
-        """Test ef_search bounds (10-200)."""
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(ef_search=5)
-        with pytest.raises(ValidationError):
-            HNSWIndexConfig(ef_search=300)
 
 
 # ============================================================================

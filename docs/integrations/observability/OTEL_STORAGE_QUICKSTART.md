@@ -14,12 +14,11 @@ docker run -d \
   pgvector/pgvector:pg16
 ```
 
-### 2. Run Setup Script
+### 2. Schema Setup
 
-```bash
-cd ~/Projects/mahavishnu
-./scripts/setup_otel_storage.sh
-```
+No setup script is needed. The pgvector adapter
+(`mahavishnu/adapters/pgvector_adapter.py`) runs `CREATE EXTENSION IF NOT EXISTS vector`
+and creates the tables and indexes on first use.
 
 ### 3. Enable OTel Storage
 
@@ -316,13 +315,13 @@ psql "postgresql://postgres:password@localhost:5432/otel_traces" < otel_backup.s
 - Full documentation: `docs/integrations/observability/ONEIRIC_OTEL_STORAGE.md`
 - Troubleshooting section in docs
 - Example code: `examples/otel_storage_example.py`
-- Setup script: `scripts/setup_otel_storage.sh`
+- Schema setup: created by `mahavishnu/adapters/pgvector_adapter.py` on first use
 
 ## Quick Reference
 
 | Task | Command |
 |------|---------|
-| Install | `./scripts/setup_otel_storage.sh` |
+| Install | `uv sync` (schema is created on first use) |
 | Enable | Edit `settings/mahavishnu.yaml` |
 | Test | `python examples/otel_storage_example.py` |
 | Health check | `adapter.health_check()` |

@@ -180,7 +180,7 @@ Five storage backends, each behind a declared dependency group.
 
 ### PostgreSQL
 
-- asyncpg cannot bind identifiers in DDL, so `mahavishnu/core/vector_search.py` restricts caller-supplied index and table names to `^[A-Za-z_][A-Za-z0-9_]*$` before interpolating them. Keep that guard when you add DDL.
+- asyncpg cannot bind identifiers in DDL, so `mahavishnu/adapters/pgvector_adapter.py` (`_sanitize_identifier`, `SAFE_IDENTIFIER_PATTERN`) sanitizes schema and table names to `^[A-Za-z_][A-Za-z0-9_]*$` before interpolating them. Keep that guard when you add DDL.
 - `mahavishnu/core/database.py` is the module that opens the PostgreSQL pool — go through it rather than opening your own.
 
 ### Redis
@@ -196,8 +196,8 @@ Five storage backends, each behind a declared dependency group.
 
 ### Vector
 
-- Vector search is PostgreSQL + pgvector, not a separate vector database: `mahavishnu/core/vector_search.py` (hybrid vector + full-text search) and `mahavishnu/adapters/pgvector_adapter.py` (HNSW and IVFFlat index types).
-- The `vector` dependency group (`turbovec[llama-index]`) is the LlamaIndex adapter's store — it is not the store the core vector search uses.
+- Vector search is PostgreSQL + pgvector, not a separate vector database: `mahavishnu/adapters/pgvector_adapter.py` (HNSW and IVFFlat index types).
+- The `vector` dependency group (`turbovec[llama-index]`) is the LlamaIndex adapter's store — it is not the store the pgvector adapter uses.
 
 ### Operations
 

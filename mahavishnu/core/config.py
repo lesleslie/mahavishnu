@@ -1006,59 +1006,13 @@ class PiPoolSettings(BaseModel):
         return self
 
 
-class HNSWIndexConfig(BaseModel):
-    """HNSW index configuration for high-performance vector search.
-
-    HNSW (Hierarchical Navigable Small World) is an approximate nearest
-    neighbor search algorithm optimized for high-dimensional vectors.
-
-    Performance Targets:
-    - 10K+ queries per second with proper tuning
-    - ~10-20ms query latency (vs ~100ms for exact search)
-
-    Configuration can be set via:
-    1. settings/mahavishnu.yaml under otel_storage.hnsw
-    2. settings/local.yaml
-    3. Environment variables: MAHAVISHNU_OTEL_STORAGE__HNSW__M, etc.
-
-    Example YAML:
-        otel_storage:
-          enabled: true
-          hnsw:
-            m: 16
-            ef_construction: 64
-            ef_search: 40
-    """
-
-    m: int = Field(
-        default=16,
-        ge=4,
-        le=48,
-        description="Number of bi-directional links per node (4-48, higher = better recall, more memory)",
-    )
-    ef_construction: int = Field(
-        default=64,
-        ge=16,
-        le=256,
-        description="Search depth during index construction (16-256, higher = better index quality, slower build)",
-    )
-    ef_search: int = Field(
-        default=40,
-        ge=10,
-        le=200,
-        description="Search depth during queries (10-200, higher = better recall, slower search)",
-    )
-
-    model_config = ConfigDict(extra="forbid")
-
-
 class OTelStorageConfig(_OneiricOTelStorageSettings):
     """OpenTelemetry trace storage with PostgreSQL + pgvector.
 
     Inherits the canonical connection-string / embedding / batching /
     circuit-breaker fields from
     ``oneiric.adapters.observability.settings.OTelStorageSettings`` (the
-    upstream Bodai shared settings) and layers on three mahavishnu-only
+    upstream Bodai shared settings) and layers on two mahavishnu-only
     extensions:
 
       - ``enabled`` feature toggle (OTel storage is opt-in here; oneiric
@@ -1067,8 +1021,6 @@ class OTelStorageConfig(_OneiricOTelStorageSettings):
       - ``cache_size`` default + upper bound bumped to 10K / 100K (vs
         oneiric's 1K / 10K) to match the higher-throughput Mahavishnu
         workload
-      - ``hnsw`` HNSW index tuning block for 10K+ QPS vector search
-        (oneiric has no high-QPS path)
 
     The ``connection_string`` default is also overridden to ``""`` (vs
     oneiric's insecure ``postgres:postgres@localhost`` literal) so a
@@ -1113,10 +1065,6 @@ class OTelStorageConfig(_OneiricOTelStorageSettings):
     enabled: bool = Field(
         default=False,
         description="Enable OTel trace storage with PostgreSQL + pgvector",
-    )
-    hnsw: HNSWIndexConfig = Field(
-        default_factory=HNSWIndexConfig,
-        description="HNSW index configuration for high-performance vector search",
     )
 
     @field_validator("connection_string")
@@ -4384,7 +4332,6 @@ __all__ = [
     "GoalTeamsConfig",
     "GoalTeamsFeatureFlags",
     "GoalTeamsLimitsConfig",
-    "HNSWIndexConfig",
     "HatchetConfig",
     "HealthConfig",
     "IdempotencySettings",

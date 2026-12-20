@@ -15,7 +15,6 @@
 
 ## Scripts and Examples
 
-- [x] `~/Projects/mahavishnu/scripts/setup_otel_storage.sh` - Database setup script (executable)
 - [x] `~/Projects/mahavishnu/examples/otel_storage_example.py` - Usage examples (10KB)
 
 ## Pre-Setup Validation
@@ -392,4 +391,4 @@ For issues or questions:
 - Full documentation: `docs/ONEIRIC_OTEL_STORAGE.md`
 - Quick start: `docs/OTEL_STORAGE_QUICKSTART.md`
 - Example code: `examples/otel_storage_example.py`
-- Setup script: `scripts/setup_otel_storage.sh`
+- Schema setup: created by `mahavishnu/adapters/pgvector_adapter.py` on first use
