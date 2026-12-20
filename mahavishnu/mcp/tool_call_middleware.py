@@ -12,12 +12,15 @@ The subclass:
 - Gates enrichment on ``context.method == "tools/call"`` so the
   overhead is paid only for tool calls, not for resources/read,
   prompts/get, notifications.
+- Resolves the tool name against the server's registered tools with a
+  local resolver mirroring the upstream middleware's canonical-name
+  contract, so ``selector`` carries the canonical served name instead
+  of the raw client-supplied ``context.message.name``.
 - Times the ``call_next`` invocation to produce ``duration_ms`` and
-  classifies the result/exception into the closed enumeration
-  ``success|error|cancelled|timeout`` mirroring
-  ``_classify_tool_result`` in ``mahavishnu/mcp/server_core.py:220``.
-- Reads the tool name from ``context.message.name`` (same source the
-  upstream middleware uses for ``mcp.tool.name``).
+  classifies the result/exception into the two-value outcome vocabulary
+  ``success|error`` that the receiver's scored summary counts and that
+  mcp-common emits. Cancellation and timeout fold into ``error`` so they
+  remain in the failure rate's denominator.
 - Sets attributes on the upstream's active span via
   ``opentelemetry.trace.get_current_span()``. We do NOT start a new
   span (that would create a child span and double the cardinality of
@@ -33,7 +36,7 @@ to.
 
 from __future__ import annotations
 
-import asyncio
+import re
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -52,43 +55,46 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
+#: MCP tool-name grammar (SEP-986); mirrors the upstream middleware's
+#: canonical-name contract without importing its private symbols.
+_CANONICAL_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
-def _extract_tool_name(context: MiddlewareContext[Any]) -> str:
-    """Return ``context.message.name`` or ``"<unknown>"`` if missing.
+#: The fixed placeholder for a call naming no tool the server serves.
+_UNRESOLVED_TOOL_NAME = "unknown"
 
-    Mirrors the upstream middleware's ``_component_name`` shape — for
-    ``tools/call``, ``context.message.name`` is the qualified tool name.
-    Falls back to a sentinel so the analyzer's per-selector breakdown
-    never has a null/empty key (which would bucket every unknown call
-    into the same selector and defeat the per-tool signal).
+
+def _tool_outcome(result: Any) -> str:
+    """Whether a returned tool result succeeded or failed.
+
+    Mirrors the upstream middleware's two-value vocabulary: only the
+    MCP error flag counts (``error`` on a dict, ``isError`` on the wire
+    form, ``is_error`` on FastMCP's result), never a payload ``status``
+    string.
     """
-    message = context.message
-    name = getattr(message, "name", None)
-    if isinstance(name, str) and name:
-        return name
-    return "<unknown>"
-
-
-def _classify(exc: BaseException | None) -> str:
-    """Map a call_next exception to the closed enumeration.
-
-    Mirrors ``_classify_tool_result`` in
-    ``mahavishnu/mcp/server_core.py:220`` plus the explicit exception
-    classes that ``_wrap_tool_handler`` classifies. The two systems
-    classify independently; both produce the same enumeration.
-
-    No ``call_next_result`` parameter — the original signature had one
-    but the only call site (``_classify(None, exc)`` in the ``finally``
-    branch) always passed ``None``. Removed 2026-09-27 after the
-    Performance lens flagged the dead parameter.
-    """
-    if exc is None:
+    if isinstance(result, dict):
+        if result.get("error") is not None or result.get("isError"):
+            return "error"
         return "success"
-    if isinstance(exc, asyncio.CancelledError):
-        return "cancelled"
-    if isinstance(exc, TimeoutError):
-        return "timeout"
-    return "error"
+    return "error" if getattr(result, "is_error", False) else "success"
+
+
+def _classify(exc: BaseException | None, result: Any = None) -> str:
+    """Map a call's exception or result to the two-value outcome.
+
+    The receiver's scored summary counts only ``success`` and ``error``
+    (``akosha/storage/span_query.py``), and mcp-common emits the same
+    two-value vocabulary. A cancellation or timeout is a failure for
+    that accounting: folding it into ``error`` keeps the call inside the
+    denominator, whereas a separate word would drop the row from it.
+
+    A returned result's failure signal is the MCP error flag, using the
+    same rules as the upstream middleware so the two producers cannot
+    disagree about whether a call failed. A ``status`` string is not a
+    failure signal -- it is the server's payload vocabulary.
+    """
+    if exc is not None:
+        return "error"
+    return _tool_outcome(result)
 
 
 class ToolCallEnrichmentMiddleware(FastMCPOpenTelemetryMiddleware):
@@ -100,6 +106,40 @@ class ToolCallEnrichmentMiddleware(FastMCPOpenTelemetryMiddleware):
     (same tracer, same OTel context).
     """
 
+    async def _resolve_tool_name(self, context: MiddlewareContext[Any]) -> str:
+        """Resolve a tool-call name to the served tool, or ``unknown``.
+
+        A client-supplied name is emitted only after the server confirms
+        it serves that tool; bad grammar, no server, a failing lookup or
+        an unserved name all collapse to one fixed placeholder.
+        """
+        raw = getattr(context.message, "name", None)
+        if not isinstance(raw, str) or not _CANONICAL_TOOL_NAME_RE.fullmatch(raw):
+            return _UNRESOLVED_TOOL_NAME
+
+        fastmcp_context = getattr(context, "fastmcp_context", None)
+        if fastmcp_context is None:
+            return _UNRESOLVED_TOOL_NAME
+        try:
+            server = fastmcp_context.fastmcp
+        except Exception:
+            log.exception("mcp tool-name server lookup failed for name=%r", raw)
+            return _UNRESOLVED_TOOL_NAME
+        if server is None:
+            return _UNRESOLVED_TOOL_NAME
+
+        try:
+            tool = await server.get_tool(raw)
+        except Exception:
+            log.exception("mcp tool-name lookup failed for name=%r", raw)
+            return _UNRESOLVED_TOOL_NAME
+        if tool is None:
+            return _UNRESOLVED_TOOL_NAME
+        name = getattr(tool, "name", None)
+        if not isinstance(name, str) or not _CANONICAL_TOOL_NAME_RE.fullmatch(name):
+            return _UNRESOLVED_TOOL_NAME
+        return name
+
     async def on_message(
         self, context: MiddlewareContext[Any], call_next: CallNext
     ) -> Any:
@@ -110,24 +150,25 @@ class ToolCallEnrichmentMiddleware(FastMCPOpenTelemetryMiddleware):
             # notifications — we only add ours for tool calls.
             return await call_next(context)
 
-        tool_name = _extract_tool_name(context)
+        # Resolve against the server's registered tools with the same
+        # canonical-name contract as the upstream middleware. A
+        # client-supplied name is emitted only after it resolves to a
+        # served tool; every other path collapses to the fixed "unknown"
+        # placeholder.
+        tool_name = await self._resolve_tool_name(context)
         span = trace.get_current_span()
         start = time.perf_counter()
         exc: BaseException | None = None
+        result: Any = None
         try:
-            return await call_next(context)
-        except asyncio.CancelledError as e:
-            exc = e
-            raise
-        except TimeoutError as e:
-            exc = e
-            raise
-        except Exception as e:
+            result = await call_next(context)
+            return result
+        except BaseException as e:
             exc = e
             raise
         finally:
             duration_ms = (time.perf_counter() - start) * 1000.0
-            status = _classify(exc)
+            status = _classify(exc, result)
             try:
                 enrich_tool_call_span(
                     span,

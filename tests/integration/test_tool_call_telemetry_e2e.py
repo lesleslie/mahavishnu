@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -79,6 +80,28 @@ def in_memory_exporter():
     yield exporter
 
 
+class _FakeServer:
+    """A server that serves exactly one registered tool name."""
+
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    async def get_tool(self, name: str) -> SimpleNamespace | None:
+        if name == self._name:
+            return SimpleNamespace(name=self._name)
+        return None
+
+
+def _serving_context(tool_name: str) -> SimpleNamespace:
+    """Build a tools/call context whose server serves ``tool_name``."""
+    return SimpleNamespace(
+        method="tools/call",
+        type="request",
+        message=SimpleNamespace(name=tool_name),
+        fastmcp_context=SimpleNamespace(fastmcp=_FakeServer(tool_name)),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Writer-side contract tests — the integration shape the plan promised.
 # ---------------------------------------------------------------------------
@@ -95,7 +118,7 @@ async def test_tools_call_emits_all_four_required_attributes(
     around the call; the enricher sets four attributes on it; the
     in-memory exporter captures it for assertion.
     """
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import AsyncMock
 
     from opentelemetry import trace
 
@@ -104,9 +127,7 @@ async def test_tools_call_emits_all_four_required_attributes(
     middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
     tracer = trace.get_tracer("mahavishnu.test")
 
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "my_test_tool"
+    ctx = _serving_context("my_test_tool")
     call_next = AsyncMock(return_value="ok")
 
     with tracer.start_as_current_span("outer-span"):
@@ -136,8 +157,8 @@ async def test_tools_call_emits_all_four_required_attributes(
 async def test_tools_call_emits_error_outcome_on_exception(
     in_memory_exporter,
 ) -> None:
-    """When call_next raises, the captured span has outcome='error' (or timeout/cancelled)."""
-    from unittest.mock import AsyncMock, MagicMock
+    """When call_next raises, the captured span has outcome='error'."""
+    from unittest.mock import AsyncMock
 
     from opentelemetry import trace
 
@@ -146,9 +167,7 @@ async def test_tools_call_emits_error_outcome_on_exception(
     middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
     tracer = trace.get_tracer("mahavishnu.test")
 
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "tool_that_raises"
+    ctx = _serving_context("tool_that_raises")
     call_next = AsyncMock(side_effect=ValueError("boom"))
 
     with tracer.start_as_current_span("outer"):
@@ -165,9 +184,9 @@ async def test_tools_call_emits_error_outcome_on_exception(
 
 
 @pytest.mark.asyncio
-async def test_tools_call_emits_cancelled_on_cancellation(in_memory_exporter) -> None:
-    """asyncio.CancelledError maps to outcome='cancelled'."""
-    from unittest.mock import AsyncMock, MagicMock
+async def test_tools_call_emits_error_on_cancellation(in_memory_exporter) -> None:
+    """asyncio.CancelledError folds into the two-value outcome 'error'."""
+    from unittest.mock import AsyncMock
 
     from opentelemetry import trace
 
@@ -176,9 +195,7 @@ async def test_tools_call_emits_cancelled_on_cancellation(in_memory_exporter) ->
     middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
     tracer = trace.get_tracer("mahavishnu.test")
 
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "cancelled_tool"
+    ctx = _serving_context("cancelled_tool")
     call_next = AsyncMock(side_effect=asyncio.CancelledError())
 
     with tracer.start_as_current_span("outer"):
@@ -187,13 +204,13 @@ async def test_tools_call_emits_cancelled_on_cancellation(in_memory_exporter) ->
 
     spans = in_memory_exporter.get_finished_spans()
     attrs = dict(spans[-1].attributes or {})
-    assert attrs.get("outcome") == "cancelled"
+    assert attrs.get("outcome") == "error"
 
 
 @pytest.mark.asyncio
-async def test_tools_call_emits_timeout_on_timeout_error(in_memory_exporter) -> None:
-    """TimeoutError maps to outcome='timeout'."""
-    from unittest.mock import AsyncMock, MagicMock
+async def test_tools_call_emits_error_on_timeout_error(in_memory_exporter) -> None:
+    """TimeoutError folds into the two-value outcome 'error'."""
+    from unittest.mock import AsyncMock
 
     from opentelemetry import trace
 
@@ -202,9 +219,7 @@ async def test_tools_call_emits_timeout_on_timeout_error(in_memory_exporter) -> 
     middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
     tracer = trace.get_tracer("mahavishnu.test")
 
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "slow_tool"
+    ctx = _serving_context("slow_tool")
     call_next = AsyncMock(side_effect=TimeoutError())
 
     with tracer.start_as_current_span("outer"):
@@ -213,7 +228,7 @@ async def test_tools_call_emits_timeout_on_timeout_error(in_memory_exporter) -> 
 
     spans = in_memory_exporter.get_finished_spans()
     attrs = dict(spans[-1].attributes or {})
-    assert attrs.get("outcome") == "timeout"
+    assert attrs.get("outcome") == "error"
 
 
 @pytest.mark.asyncio
@@ -247,14 +262,12 @@ async def test_enrichment_failure_does_not_break_call_next_response() -> None:
     that ignores ``set_attribute``. The middleware's finally block
     catches any enricher exception so it never reaches the caller.
     """
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import AsyncMock
 
     from mahavishnu.mcp.tool_call_middleware import ToolCallEnrichmentMiddleware
 
     middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "tool_with_no_active_span"
+    ctx = _serving_context("tool_with_no_active_span")
     call_next = AsyncMock(return_value="ok")
 
     # No active span context — the finally block runs, enricher no-ops
@@ -311,7 +324,17 @@ def test_enricher_rejects_every_out_of_set_value() -> None:
         def set_attribute(self, key: str, value: Any) -> None:
             pass
 
-    for bad in ("SUCCESS", "", "ok", "finished", "  cancelled  ", None, "SuCcEsS"):
+    for bad in (
+        "SUCCESS",
+        "",
+        "ok",
+        "finished",
+        "cancelled",
+        "timeout",
+        "  cancelled  ",
+        None,
+        "SuCcEsS",
+    ):
         with pytest.raises(ValueError, match="status must be one of"):
             enrich_tool_call_span(
                 FakeSpan(), tool_name="t", status=bad, duration_ms=0.0
@@ -338,35 +361,47 @@ def test_enricher_handles_both_no_op_span_branches() -> None:
     )
 
 
-def test_extract_tool_name_returns_unknown_sentinel_for_missing() -> None:
-    """_extract_tool_name returns <unknown> for missing/empty message.name."""
-    from unittest.mock import MagicMock
+@pytest.mark.asyncio
+async def test_unregistered_tool_name_collapses_to_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unregistered name becomes the fixed 'unknown' selector."""
+    from unittest.mock import AsyncMock
 
-    from mahavishnu.mcp.tool_call_middleware import _extract_tool_name
+    from mahavishnu.mcp.tool_call_middleware import ToolCallEnrichmentMiddleware
 
-    # Missing name attribute.
-    ctx = MagicMock()
-    ctx.message.name = None
-    assert _extract_tool_name(ctx) == "<unknown>"
+    middleware = ToolCallEnrichmentMiddleware(service_name="test-svc")
+    ctx = _serving_context("real_tool")
+    ctx.message.name = "not_served"
+    call_next = AsyncMock(return_value="ok")
 
-    # Empty string name.
-    ctx.message.name = ""
-    assert _extract_tool_name(ctx) == "<unknown>"
+    captured: dict[str, Any] = {}
 
-    # Valid name.
-    ctx.message.name = "real_tool"
-    assert _extract_tool_name(ctx) == "real_tool"
+    class FakeSpan:
+        def set_attribute(self, key: str, value: Any) -> None:
+            captured[key] = value
+
+    monkeypatch.setattr(
+        "mahavishnu.mcp.tool_call_middleware.trace.get_current_span",
+        lambda: FakeSpan(),
+    )
+    await middleware.on_message(ctx, call_next)
+
+    assert captured["selector"] == "unknown"
 
 
-def test_classify_returns_correct_enumeration_for_each_exception_type() -> None:
-    """_classify maps each exception class to the right outcome."""
+def test_classify_returns_two_value_outcome_for_each_exception_type() -> None:
+    """_classify maps exceptions and results into the two-value outcome."""
     from mahavishnu.mcp.tool_call_middleware import _classify
 
     assert _classify(None) == "success"
-    assert _classify(asyncio.CancelledError()) == "cancelled"
-    assert _classify(TimeoutError()) == "timeout"
+    assert _classify(asyncio.CancelledError()) == "error"
+    assert _classify(TimeoutError()) == "error"
     assert _classify(ValueError("x")) == "error"
     assert _classify(RuntimeError("x")) == "error"
+    assert _classify(None, {"error": "failed"}) == "error"
+    assert _classify(None, {"isError": True}) == "error"
+    assert _classify(None, {"status": "healthy"}) == "success"
 
 
 # ---------------------------------------------------------------------------
@@ -387,18 +422,14 @@ def test_middleware_overhead_under_p99_budget() -> None:
     the budget is supposed to measure. All 1000 iterations share a
     single event loop (no per-iteration ``asyncio.run`` overhead).
     """
-    from unittest.mock import AsyncMock, MagicMock
-
-    from opentelemetry import trace
+    from unittest.mock import AsyncMock
 
     from mahavishnu.mcp.tool_call_middleware import ToolCallEnrichmentMiddleware
 
     exporter, tracer = _build_in_memory_exporter()
 
     middleware = ToolCallEnrichmentMiddleware(service_name="perf")
-    ctx = MagicMock()
-    ctx.method = "tools/call"
-    ctx.message.name = "perf_tool"
+    ctx = _serving_context("perf_tool")
     call_next = AsyncMock(return_value="ok")
 
     async def run_n(n: int) -> list[float]:

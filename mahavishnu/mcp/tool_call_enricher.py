@@ -11,10 +11,12 @@ with the four attributes Akosha's fitness analyzer consumes plus the
     - ``selector=<tool_name>`` — the per-tool breakdown key in
       ``akosha/processing/fitness_analyzer.py:174-181`` (NOT
       ``mcp.tool.name``; that one is set by the upstream middleware
-      and we deliberately do not duplicate it).
-    - ``outcome=<status>`` — closed enumeration
-      (``success|error|cancelled|timeout``) consumed by the analyzer's
-      failure_rate computation.
+      and we deliberately do not duplicate it). The name is the
+      canonical registered tool name resolved against the server, not
+      raw client-supplied text.
+    - ``outcome=<status>`` — two-value vocabulary
+      (``success|error``) consumed by the receiver's scored summary and
+      matching what mcp-common emits.
     - ``duration_ms=<float>`` — consumed by the analyzer's p99 latency
       computation.
 
@@ -33,13 +35,11 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from opentelemetry.trace import Span
 
-# Closed enumeration of outcome values; mirrors ``_classify_tool_result``
-# in ``mahavishnu/mcp/server_core.py:220`` so the analyzer's per-tool
-# failure_rate computation has signal. Do NOT extend this set without
-# also extending the analyzer's outcome-handling.
-_OUTCOME_VALUES: Final[frozenset[str]] = frozenset(
-    {"success", "error", "cancelled", "timeout"}
-)
+# Closed enumeration of outcome values. The receiver's scored summary
+# counts only success and error (``akosha/storage/span_query.py``), and
+# mcp-common emits the same two values; cancelled and timeout fold into
+# error so a call never leaves the failure rate's denominator.
+_OUTCOME_VALUES: Final[frozenset[str]] = frozenset({"success", "error"})
 
 # Filter key for Akosha's ``query_local_traces(task_class=...)``. Hardcoded
 # so a typo on the writer side surfaces as a missing task_class in Akosha
@@ -63,11 +63,12 @@ def enrich_tool_call_span(
     Args:
         span: The OpenTelemetry span to enrich. Obtained from
             ``opentelemetry.trace.get_current_span()`` at call time.
-        tool_name: The tool's qualified name (``context.message.name``).
-            Used as ``selector`` so the analyzer's per-tool breakdown keys
+        tool_name: The canonical registered tool name resolved against
+            the server (``"unknown"`` when it did not resolve). Used as
+            ``selector`` so the analyzer's per-tool breakdown keys
             correctly. Already public via ``tools/list`` — no PII risk.
-        status: Closed enumeration from ``_OUTCOME_VALUES``.
-            ``outcome="success|error|cancelled|timeout"``.
+        status: Two-value outcome from ``_OUTCOME_VALUES``.
+            ``outcome="success|error"``.
         duration_ms: Wall-clock duration of the tool call in
             milliseconds. Bounded; no PII.
 
