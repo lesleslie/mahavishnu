@@ -40,6 +40,33 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+#: Failures a FastMCP Context state read can raise outside the key-value
+#: store's own error hierarchy: ``RuntimeError`` when no session or live
+#: FastMCP instance exists, ``TypeError`` from runtime type checks or a
+#: non-awaitable state read, and ``AttributeError`` when the context does
+#: not expose the expected state surface.
+_STATE_READ_ERRORS: tuple[type[Exception], ...] = (
+    RuntimeError,
+    TypeError,
+    AttributeError,
+)
+
+
+def _state_read_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors a FastMCP Context state read can raise.
+
+    The lazy state store's own ``BaseKeyValueError`` hierarchy is added
+    on the error path. ``py-key-value-aio`` is a transitive dependency of
+    fastmcp rather than one this project declares directly, so importing
+    it is guarded.
+    """
+    try:
+        from key_value.aio.errors import BaseKeyValueError
+    except ImportError:  # pragma: no cover - fastmcp requires key-value-aio
+        return _STATE_READ_ERRORS
+    return (BaseKeyValueError, *_STATE_READ_ERRORS)
+
+
 # req: REQ-SUB-006
 INTERNAL_SERVICE_USER_ID = "mahavishnu-internal"
 """Identity the in-process substrate presents on its self-call.
@@ -148,8 +175,7 @@ def request_headers() -> Any:
         from fastmcp.server.dependencies import get_http_request
 
         return get_http_request().headers
-    # MCP tool error handler — no HTTP request in scope
-    except Exception:  # noqa: BLE001, RUF100
+    except ImportError, RuntimeError:
         return None
 
 
@@ -169,11 +195,9 @@ async def internal_principal_verified() -> bool:
         from fastmcp.server.dependencies import get_context
 
         ctx = get_context()
-    # MCP tool error handler — no active context
-    except Exception:  # noqa: BLE001, RUF100
+    except ImportError, RuntimeError:
         return False
     try:
         return bool(await ctx.get_state(INTERNAL_PRINCIPAL_STATE_KEY))
-    # MCP tool error handler — state read failed
-    except Exception:  # noqa: BLE001, RUF100
+    except _state_read_errors():
         return False

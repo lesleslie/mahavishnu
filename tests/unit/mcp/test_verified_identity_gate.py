@@ -22,12 +22,20 @@ one the server chose.
 
 from __future__ import annotations
 
+from typing import Any
+
+from key_value.aio.errors import DeserializationError
 import pytest
 
-import mahavishnu.mcp.auth as mcp_auth
 from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.permissions import Permission
-from mahavishnu.mcp.auth import require_mcp_auth, resolved_user_id
+import mahavishnu.mcp.auth as mcp_auth
+from mahavishnu.mcp.auth import (
+    require_mcp_auth,
+    resolve_identity_mode,
+    resolved_user_id,
+    verified_principal,
+)
 from mahavishnu.mcp.identity import MODE_CLAIMED, MODE_VERIFIED
 
 
@@ -213,7 +221,9 @@ class TestAnUndeterminableModeDenies:
     """Uncertainty must not be answered with the more permissive mode."""
 
     @pytest.mark.asyncio
-    async def test_an_unreadable_mode_denies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_an_unreadable_mode_denies(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The gate does not know which channel is live, so it denies.
 
         ``claimed`` is the more permissive channel. A gate that answered
@@ -294,3 +304,200 @@ class TestResolvedUserIdAgreesWithTheGate:
         """
         _pin_principal(monkeypatch, "mahavishnu-operator")
         assert await resolved_user_id("alice") == "alice"
+
+
+class _StateContext:
+    """Context stand-in whose state read returns a value or raises."""
+
+    def __init__(self, value: object = None, error: Exception | None = None) -> None:
+        self._value = value
+        self._error = error
+
+    async def get_state(self, _key: str) -> object:
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+def _raising(error: Exception) -> Any:
+    def _raise() -> Any:
+        raise error
+
+    return _raise
+
+
+def _patch_context(monkeypatch: pytest.MonkeyPatch, context: Any) -> None:
+    from fastmcp.server import dependencies
+
+    monkeypatch.setattr(dependencies, "get_context", lambda: context)
+
+
+def _patch_get_context_error(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    from fastmcp.server import dependencies
+
+    monkeypatch.setattr(dependencies, "get_context", _raising(error))
+
+
+def _state_read_errors() -> list[Exception]:
+    return [
+        RuntimeError("no session"),
+        TypeError("bad state"),
+        AttributeError("no get_state"),
+        DeserializationError("bad state payload"),
+    ]
+
+
+class TestIdentityModeReadFailuresAreContained:
+    """A known settings-read failure is uncertainty, so the mode is None."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ConfigurationError("the settings could not be read"),
+            ValueError("the settings could not be parsed"),
+            ImportError("config module unavailable"),
+        ],
+    )
+    async def test_a_known_config_failure_returns_none(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        async def _no_state_mode() -> str:
+            return ""
+
+        monkeypatch.setattr(mcp_auth, "read_identity_mode", _no_state_mode)
+        monkeypatch.setattr(mcp_auth, "identity_mode", _raising(error))
+
+        assert await resolve_identity_mode() is None
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _no_state_mode() -> str:
+            return ""
+
+        monkeypatch.setattr(mcp_auth, "read_identity_mode", _no_state_mode)
+        monkeypatch.setattr(
+            mcp_auth, "identity_mode", _raising(LookupError("programming bug"))
+        )
+
+        with pytest.raises(LookupError):
+            await resolve_identity_mode()
+
+
+class TestVerifiedPrincipalReadFailuresAreContained:
+    """A missing context or failed state read means no verified principal."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active context found."),
+        ],
+    )
+    async def test_context_unavailable_returns_none(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_get_context_error(monkeypatch, error)
+
+        assert await verified_principal() is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error", _state_read_errors())
+    async def test_state_read_failure_returns_none(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_context(monkeypatch, _StateContext(error=error))
+
+        assert await verified_principal() is None
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_context(monkeypatch, _StateContext(error=ValueError("bug")))
+
+        with pytest.raises(ValueError):
+            await verified_principal()
+
+    @pytest.mark.asyncio
+    async def test_a_state_read_failure_denies_in_verified_mode(
+        self, verified_mode: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_context(monkeypatch, _StateContext(error=RuntimeError("no session")))
+        rbac = _SpyRBAC()
+        decorator = require_mcp_auth(
+            rbac_manager=rbac, required_permission=Permission.READ_REPO
+        )
+
+        @decorator
+        async def tool(user_id: str | None = None) -> dict:
+            return {"status": "success"}
+
+        result = await tool(user_id="admin")
+
+        assert result["error_code"] == "AUTH_IDENTITY_UNVERIFIED"
+        assert rbac.calls == 0
+
+
+class TestResolvedUserIdReadFailuresAreContained:
+    """Claimed-mode resolution falls back when the context state is unreadable."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active context found."),
+        ],
+    )
+    async def test_context_unavailable_returns_fallback(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        async def _claimed() -> str:
+            return MODE_CLAIMED
+
+        monkeypatch.setattr(mcp_auth, "resolve_identity_mode", _claimed)
+        _patch_get_context_error(monkeypatch, error)
+
+        assert await resolved_user_id("alice") == "alice"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error", _state_read_errors())
+    async def test_state_read_failure_returns_fallback(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        async def _claimed() -> str:
+            return MODE_CLAIMED
+
+        monkeypatch.setattr(mcp_auth, "resolve_identity_mode", _claimed)
+        _patch_context(monkeypatch, _StateContext(error=error))
+
+        assert await resolved_user_id("alice") == "alice"
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _claimed() -> str:
+            return MODE_CLAIMED
+
+        monkeypatch.setattr(mcp_auth, "resolve_identity_mode", _claimed)
+        _patch_context(monkeypatch, _StateContext(error=ValueError("bug")))
+
+        with pytest.raises(ValueError):
+            await resolved_user_id("alice")
+
+    @pytest.mark.asyncio
+    async def test_state_value_is_preferred_over_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _claimed() -> str:
+            return MODE_CLAIMED
+
+        monkeypatch.setattr(mcp_auth, "resolve_identity_mode", _claimed)
+        _patch_context(monkeypatch, _StateContext(value="from-state"))
+
+        assert await resolved_user_id("alice") == "from-state"

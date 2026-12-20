@@ -22,6 +22,7 @@ from .identity import (
 from .internal_auth import (
     INTERNAL_PRINCIPAL_STATE_KEY,
     INTERNAL_SERVICE_USER_ID,
+    _state_read_errors,
     internal_principal_verified,
 )
 
@@ -68,7 +69,7 @@ async def resolve_identity_mode() -> str | None:
         return state_mode
     try:
         return identity_mode()
-    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — a security decision must not raise
+    except ConfigurationError, ImportError, ValueError:
         # The mode could not be determined. Any failure to read it — a
         # malformed settings file, an unknown mode, a config error —
         # lands here, and the answer is the same: the gate does not know
@@ -105,15 +106,11 @@ async def verified_principal() -> str | None:
         from fastmcp.server.dependencies import get_context
 
         ctx = get_context()
-    except (
-        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — no active context
-    ):
+    except ImportError, RuntimeError:
         return None
     try:
         state_principal = await ctx.get_state(PRINCIPAL_STATE_KEY)
-    except (
-        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — state read failed
-    ):
+    except _state_read_errors():
         return None
     return state_principal or None
 
@@ -157,15 +154,11 @@ async def resolved_user_id(fallback: str | None = None) -> str | None:
         from fastmcp.server.dependencies import get_context
 
         ctx = get_context()
-    except (
-        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — no active context
-    ):
+    except ImportError, RuntimeError:
         return fallback
     try:
         state_user_id = await ctx.get_state(USER_ID_STATE_KEY)
-    except (
-        Exception  # noqa: BLE001, RUF100  # MCP tool error handler — state read failed
-    ):
+    except _state_read_errors():
         return fallback
     return state_user_id or fallback
 

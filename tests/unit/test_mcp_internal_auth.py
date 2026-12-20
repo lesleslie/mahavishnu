@@ -22,6 +22,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from key_value.aio.errors import DeserializationError
 import pytest
 
 from mahavishnu.core.permissions import Permission
@@ -31,6 +32,8 @@ from mahavishnu.mcp.internal_auth import (
     INTERNAL_SERVICE_USER_ID,
     bearer_token_from_headers,
     get_internal_token,
+    internal_principal_verified,
+    request_headers,
     verify_internal_token,
 )
 
@@ -108,6 +111,121 @@ class TestBearerTokenExtraction:
     def test_handles_missing_headers(self) -> None:
         assert bearer_token_from_headers(None) is None
         assert bearer_token_from_headers({}) is None
+
+
+class _StateContext:
+    """Context stand-in whose state read returns a value or raises."""
+
+    def __init__(self, value: object = None, error: Exception | None = None) -> None:
+        self._value = value
+        self._error = error
+
+    async def get_state(self, _key: str) -> object:
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+def _raising(error: Exception) -> Any:
+    def _raise() -> Any:
+        raise error
+
+    return _raise
+
+
+def _patch_dependency(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
+    from fastmcp.server import dependencies
+
+    monkeypatch.setattr(dependencies, name, value)
+
+
+class TestRequestHeadersFailClosed:
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active HTTP request found."),
+        ],
+    )
+    def test_request_unavailable_returns_none(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_dependency(monkeypatch, "get_http_request", _raising(error))
+
+        assert request_headers() is None
+
+    def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_dependency(monkeypatch, "get_http_request", _raising(ValueError("bug")))
+
+        with pytest.raises(ValueError):
+            request_headers()
+
+    def test_returns_the_request_headers_when_present(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        request = SimpleNamespace(headers={"authorization": "Bearer token"})
+        _patch_dependency(monkeypatch, "get_http_request", lambda: request)
+
+        assert request_headers() == {"authorization": "Bearer token"}
+
+
+class TestInternalPrincipalVerifiedFailures:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active context found."),
+        ],
+    )
+    async def test_context_unavailable_returns_false(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_dependency(monkeypatch, "get_context", _raising(error))
+
+        assert await internal_principal_verified() is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RuntimeError("no session"),
+            TypeError("bad state"),
+            AttributeError("no get_state"),
+            DeserializationError("bad state payload"),
+        ],
+    )
+    async def test_state_read_failure_returns_false(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_dependency(
+            monkeypatch, "get_context", lambda: _StateContext(error=error)
+        )
+
+        assert await internal_principal_verified() is False
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_dependency(
+            monkeypatch,
+            "get_context",
+            lambda: _StateContext(error=ValueError("bug")),
+        )
+
+        with pytest.raises(ValueError):
+            await internal_principal_verified()
+
+    @pytest.mark.asyncio
+    async def test_verified_state_returns_true(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_dependency(monkeypatch, "get_context", lambda: _StateContext(value=True))
+
+        assert await internal_principal_verified() is True
 
 
 # =============================================================================

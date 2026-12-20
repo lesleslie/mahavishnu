@@ -31,6 +31,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
+from key_value.aio.errors import DeserializationError
 import pytest
 
 from mahavishnu.core.permissions import Permission, RBACManager
@@ -41,6 +42,7 @@ from mahavishnu.mcp.fleet_auth import (
     MIN_FLEET_CREDENTIAL_LENGTH,
     PLAN_READER_USER_ID,
     fleet_credential,
+    fleet_credential_verified,
     verify_fleet_credential,
 )
 
@@ -415,3 +417,82 @@ class TestMiddlewareRecordsTheCredential:
         await ac.AuthContextMiddleware().on_call_tool(ctx, lambda _c: _noop())
 
         assert ctx.fastmcp_context.state["mahavishnu.user_id"] == "someone-else"
+
+
+class _StateReadContext:
+    """Context stand-in whose state read returns a value or raises."""
+
+    def __init__(self, value: object = None, error: Exception | None = None) -> None:
+        self._value = value
+        self._error = error
+
+    async def get_state(self, _key: str) -> object:
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+def _raising(error: Exception) -> Any:
+    def _raise() -> Any:
+        raise error
+
+    return _raise
+
+
+def _patch_get_context(monkeypatch: pytest.MonkeyPatch, value: Any) -> None:
+    from fastmcp.server import dependencies
+
+    monkeypatch.setattr(dependencies, "get_context", value)
+
+
+class TestFleetCredentialVerifiedFailClosed:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active context found."),
+        ],
+    )
+    async def test_context_unavailable_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_get_context(monkeypatch, _raising(error))
+
+        assert await fleet_credential_verified() is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RuntimeError("no session"),
+            TypeError("bad state"),
+            AttributeError("no get_state"),
+            DeserializationError("bad state payload"),
+        ],
+    )
+    async def test_state_read_failure_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_get_context(monkeypatch, lambda: _StateReadContext(error=error))
+
+        assert await fleet_credential_verified() is False
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_get_context(
+            monkeypatch, lambda: _StateReadContext(error=ValueError("bug"))
+        )
+
+        with pytest.raises(ValueError):
+            await fleet_credential_verified()
+
+    @pytest.mark.asyncio
+    async def test_verified_state_is_true(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_get_context(monkeypatch, lambda: _StateReadContext(value=True))
+
+        assert await fleet_credential_verified() is True

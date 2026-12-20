@@ -79,6 +79,7 @@ import os
 from typing import TYPE_CHECKING
 
 from ..core.errors import ConfigurationError
+from .internal_auth import _state_read_errors
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -188,7 +189,7 @@ def _declared_principals() -> list[PrincipalSpec]:
 
     try:
         return read_principals()
-    except Exception:  # noqa: BLE001, RUF100  # a bad policy file must not stop the server
+    except ConfigurationError, OSError:
         logger.warning(
             "Could not read the declared principals; the identity channel "
             "is limited to the built-in bindings",
@@ -460,10 +461,10 @@ async def read_identity_mode() -> str:
         from fastmcp.server.dependencies import get_context
 
         ctx = get_context()
-    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — no active context
+    except ImportError, RuntimeError:
         return ""
     try:
         state_mode = await ctx.get_state(MODE_STATE_KEY)
-    except Exception:  # noqa: BLE001, RUF100  # MCP tool error handler — state read failed
+    except _state_read_errors():
         return ""
     return state_mode or ""

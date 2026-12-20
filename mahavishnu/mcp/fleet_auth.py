@@ -40,7 +40,7 @@ import os
 
 from oneiric.core.logging import get_logger
 
-from .internal_auth import bearer_token_from_headers
+from .internal_auth import _state_read_errors, bearer_token_from_headers
 
 logger = get_logger(__name__)
 
@@ -126,13 +126,11 @@ async def fleet_credential_verified() -> bool:
         from fastmcp.server.dependencies import get_context
 
         ctx = get_context()
-    # MCP tool error handler — no active context
-    except Exception:  # noqa: BLE001, RUF100
+    except ImportError, RuntimeError:
         return False
     try:
         return bool(await ctx.get_state(FLEET_CREDENTIAL_STATE_KEY))
-    # MCP tool error handler — state read failed
-    except Exception:  # noqa: BLE001, RUF100
+    except _state_read_errors():
         return False
 
 

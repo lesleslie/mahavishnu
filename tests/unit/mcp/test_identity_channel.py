@@ -21,9 +21,10 @@ These tests pin:
 from __future__ import annotations
 
 import hmac
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
+from key_value.aio.errors import DeserializationError
 import pytest
 
 from mahavishnu.core.errors import ConfigurationError
@@ -32,13 +33,19 @@ from mahavishnu.mcp.fleet_auth import PLAN_READER_USER_ID
 from mahavishnu.mcp.identity import (
     MIN_CREDENTIAL_LENGTH,
     MODE_CLAIMED,
+    MODE_STATE_KEY,
     MODE_VERIFIED,
     CredentialBinding,
+    _declared_principals,
     build_credential_bindings,
     identity_mode,
+    read_identity_mode,
     resolve_credential,
 )
 from mahavishnu.mcp.internal_auth import INTERNAL_SERVICE_USER_ID, get_internal_token
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 FLEET_CREDENTIAL_ENV_VAR = "MAHAVISHNU_FLEET_CREDENTIAL"
 
@@ -314,3 +321,113 @@ class TestTheMode:
         """
         with pytest.raises(ConfigurationError):
             identity_mode(SimpleNamespace())
+
+
+class _StateContext:
+    """Context stand-in whose state read returns a value or raises."""
+
+    def __init__(self, value: object = None, error: Exception | None = None) -> None:
+        self._value = value
+        self._error = error
+
+    async def get_state(self, _key: str) -> object:
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+def _raising(error: Exception) -> Any:
+    def _raise() -> Any:
+        raise error
+
+    return _raise
+
+
+def _patch_get_context(monkeypatch: pytest.MonkeyPatch, value: Any) -> None:
+    from fastmcp.server import dependencies
+
+    monkeypatch.setattr(dependencies, "get_context", value)
+
+
+class TestDeclaredPrincipalsFailures:
+    """A malformed or unreadable policy file must not stop the server."""
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ConfigurationError("negative permission grant"),
+            OSError("the principals file could not be read"),
+        ],
+    )
+    def test_a_read_failure_degrades_to_no_declared_principals(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        from mahavishnu.core import principals
+
+        monkeypatch.setattr(principals, "read_principals", _raising(error))
+
+        assert _declared_principals() == []
+
+    def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import principals
+
+        monkeypatch.setattr(principals, "read_principals", _raising(ValueError("bug")))
+
+        with pytest.raises(ValueError):
+            _declared_principals()
+
+
+class TestReadIdentityModeFailures:
+    """Without a readable Context state the middleware's mode is unknown."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ImportError("fastmcp unavailable"),
+            RuntimeError("No active context found."),
+        ],
+    )
+    async def test_context_unavailable_returns_empty(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_get_context(monkeypatch, _raising(error))
+
+        assert await read_identity_mode() == ""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RuntimeError("no session"),
+            TypeError("bad state"),
+            AttributeError("no get_state"),
+            DeserializationError("bad state payload"),
+        ],
+    )
+    async def test_state_read_failure_returns_empty(
+        self, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        _patch_get_context(monkeypatch, lambda: _StateContext(error=error))
+
+        assert await read_identity_mode() == ""
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_failure_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_get_context(monkeypatch, lambda: _StateContext(error=ValueError("bug")))
+
+        with pytest.raises(ValueError):
+            await read_identity_mode()
+
+    @pytest.mark.asyncio
+    async def test_state_mode_is_returned(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_get_context(monkeypatch, lambda: _StateContext(value=MODE_VERIFIED))
+
+        assert await read_identity_mode() == MODE_VERIFIED
+        assert MODE_STATE_KEY == "mahavishnu.identity_mode"
