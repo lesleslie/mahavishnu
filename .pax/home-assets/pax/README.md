@@ -51,7 +51,7 @@ those changes must live here.
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
 | `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
-| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity |
+| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
 | `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered ASCII splash frames instead of Pax's animation |
@@ -86,17 +86,23 @@ those changes must live here.
 - **penny.py** — on session start draws the welcome panel: Penny wordmark, a
   highlight sweep, a random scatter of twinkling stars on all four sides
   (`_star_sides` / `_star_cells`; `PENNY_STARS_SECONDS`, `PENNY_STAR_SEED`), and
-  a full-width bordered Bodai ecosystem snapshot panel covering the five core
-  components (Mahavishnu, Session-Buddy, Akosha, Crackerjack, Oneiric), each
-  with its MCP (`initialize` probe) and `/health` status shown as `mcp / health`
-  with short labels (`ok`, `warn`, `fail`, `unk`, `down`, `off`, `check`).
-  The components lay out in three columns (2 / 2 / 1 rows), falling back to two
-  columns then one as the terminal narrows. The workspace name on the
-  `Workspace:` line uses the `edit_file` orange; the hint line paints `/fleet`
-  and `/tasks` in shell violet, then leaves a blank line before Pax's plugin
-  lines.
+  a full-width bordered Bodai ecosystem snapshot panel covering the six core
+  components (Mahavishnu, Session-Buddy, Akosha, Crackerjack, Oneiric,
+  Bodai-Kit), each with its MCP (`initialize` probe) and `/health` status shown
+  as `mcp / health` with short labels (`ok`, `warn`, `fail`, `unk`, `down`,
+  `off`, `check`). Bodai-Kit is health-only and reads `n/a / health` because
+  its MCP runs over stdio rather than HTTP.
+  The components lay out in three columns (2 / 2 / 2 rows), falling back to two
+  columns then one as the terminal narrows. The `mcp / health` subtitle uses the
+  theme's muted grey (not `dim`, which is too faint on dark terminals). The
+  panel and its health probes only run when the workspace is a core component
+  checkout (`mahavishnu`, `session-buddy`, `akosha`, `crackerjack`, `oneiric`,
+  `bodai`); in any other workspace the welcome shows only the wordmark,
+  workspace line and hint. The workspace name on the `Workspace:` line uses the
+  `edit_file` orange; the hint line paints `/fleet` and `/tasks` in shell
+  violet, then leaves a blank line before Pax's plugin lines.
   Adds `/fleet`. `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the
-  panel instead.
+  panel instead of the sweep; the stars still twinkle after the video settles.
 - **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment
   (or a reading of the shell steps) into the tool-call header summary. Its
   `_ToolHeader` is a Penny-aware header whose dot the launcher drives.
@@ -113,12 +119,13 @@ those changes must live here.
 |---|---|
 | `PENNY_COLOURS=0` | Skip the colour/UX patches (keep splash, diff and branding patches) |
 | `PENNY_SPLASH_VIDEO=0` | Do not replay splash frames |
-| `PENNY_SPLASH_FRAMES` | Path to splash frames JSON (default `~/.config/pydantic-ai-pax/penny-splash/frames.json`) |
-| `PENNY_WELCOME_VIDEO=1` | Play splash frames inside the welcome panel |
+| `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
+| `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
+| `PENNY_WELCOME_VIDEO=1` | Play the welcome video frames inside the welcome panel |
 | `PENNY_STARS_SECONDS` | Seconds the welcome stars twinkle (0–15, default 5) |
 | `PENNY_STAR_SEED` | Repeatable star layout; unset means fresh each start |
 | `PENNY_DIFF_EVENT_CHARS` / `PENNY_DIFF_SOURCE_CHARS` / `PENNY_DIFF_LINE_PAIRS` | Raised diff limits |
-| `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe |
+| `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `BODAI_KIT_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe (Bodai-Kit is health-only) |
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 `display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`.

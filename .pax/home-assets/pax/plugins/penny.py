@@ -24,7 +24,7 @@ from rich.table import Table
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
     from rich.console import Console
 
@@ -121,6 +121,11 @@ CORE_COMPONENTS = (
     ),
 )
 HEALTH_ONLY_COMPONENTS = frozenset({"bodai-kit"})
+# Repo directory names for the core components above. The startup snapshot is
+# only relevant when Penny runs inside one of their checkouts (or worktrees).
+CORE_WORKSPACES = frozenset(
+    {key for _name, key, _url, _env in CORE_COMPONENTS} | {"bodai"}
+)
 AUTH_ENV = {"mahavishnu": "MAHAVISHNU_OPERATOR_CREDENTIAL"}
 MCP_INITIALIZE = {
     "jsonrpc": "2.0",
@@ -162,17 +167,30 @@ def _component_text(
     return row
 
 
+def _muted_style() -> str:
+    """Theme muted grey, legible on dark terminals; `dim` is too faint."""
+    try:
+        from pydantic_ai_pax.ui.rendering import theme
+
+        return theme.color(theme.MUTED)
+    except ImportError, AttributeError:
+        return "#8F888E"
+
+
+def _is_core_workspace(directory: Path) -> bool:
+    """Whether the workspace lives inside a core Bodai component checkout."""
+    return any(part in CORE_WORKSPACES for part in directory.parts)
+
+
 def _workspace_text(workspace: str) -> Text:
     try:
         from pydantic_ai_pax.ui.rendering import theme
 
-        muted_style = theme.color(theme.MUTED)
         name_style = theme.color(EDIT_ORANGE)
     except ImportError, AttributeError:
-        muted_style = "dim"
         name_style = EDIT_ORANGE
     text = Text(no_wrap=True, overflow="ellipsis")
-    text.append("Workspace: ", style=muted_style)
+    text.append("Workspace: ", style=_muted_style())
     text.append(workspace, style=name_style)
     return text
 
@@ -182,10 +200,9 @@ def _hint_text() -> Text:
         from pydantic_ai_pax.ui.rendering import theme
 
         command_style = theme.color(SHELL_VIOLET)
-        muted_style = theme.color(theme.MUTED)
     except ImportError, AttributeError:
         command_style = SHELL_VIOLET
-        muted_style = "dim"
+    muted_style = _muted_style()
     hint = Text()
     for chunk, is_command in (
         ("/fleet", True),
@@ -398,7 +415,7 @@ def _snapshot_panel(console: Console, statuses: Sequence[Sequence[str]]) -> Pane
         _snapshot_grid(statuses, groups),
         title=Text("Bodai ecosystem · startup snapshot", style="bold"),
         title_align="left",
-        subtitle=Text("mcp / health", style="dim"),
+        subtitle=Text("mcp / health", style=_muted_style()),
         subtitle_align="right",
         box=box.ROUNDED,
         border_style=ACCENT,
@@ -412,19 +429,20 @@ def _welcome_panel(
     workspace: str,
     statuses: Sequence[Sequence[str]],
     *,
+    show_snapshot: bool = True,
     top_padding: int = BANNER_TOP_PADDING,
     bottom_padding: int = BANNER_BOTTOM_PADDING,
 ) -> Group:
-    return Group(
+    body = [
         *(Text("") for _ in range(top_padding)),
         heading,
         *(Text("") for _ in range(bottom_padding)),
         _workspace_text(workspace),
-        Text(""),
-        _snapshot_panel(console, statuses),
-        _hint_text(),
-        Text(""),
-    )
+    ]
+    if show_snapshot:
+        body.extend((Text(""), _snapshot_panel(console, statuses)))
+    body.extend((_hint_text(), Text("")))
+    return Group(*body)
 
 
 def _welcome(
@@ -434,6 +452,7 @@ def _welcome(
     statuses: Sequence[Sequence[str]],
     *,
     sweep: tuple[int, int] | None = None,
+    show_snapshot: bool = True,
 ) -> Group:
     heading = Text(wordmark, style=f"bold {WORDMARK}", no_wrap=True)
     if sweep is not None:
@@ -444,7 +463,9 @@ def _welcome(
             if start < end:
                 heading.stylize(HIGHLIGHT, offset + start, offset + end)
             offset += len(line) + 1
-    return _welcome_panel(console, heading, workspace, statuses)
+    return _welcome_panel(
+        console, heading, workspace, statuses, show_snapshot=show_snapshot
+    )
 
 
 def _stars_seconds() -> float:
@@ -573,9 +594,9 @@ def _store_statuses(pending: list[list[str]], results: list[tuple[str, str]]) ->
 
 
 def _apply_health(
-    health: asyncio.Task[list[tuple[str, str]]], pending: list[list[str]]
+    health: asyncio.Task[list[tuple[str, str]]] | None, pending: list[list[str]]
 ) -> None:
-    if not health.done():
+    if health is None or not health.done():
         return
     try:
         results = health.result()
@@ -587,8 +608,10 @@ def _apply_health(
 
 
 async def _finish_health(
-    health: asyncio.Task[list[tuple[str, str]]], pending: list[list[str]]
+    health: asyncio.Task[list[tuple[str, str]]] | None, pending: list[list[str]]
 ) -> None:
+    if health is None:
+        return
     _apply_health(health, pending)
     if health.done():
         return
@@ -601,13 +624,66 @@ async def _finish_health(
     _store_statuses(pending, results)
 
 
+async def _twinkle(
+    console: Console,
+    live: Live,
+    *,
+    wordmark: str,
+    width: int,
+    left: int,
+    workspace: str,
+    statuses: list[list[str]],
+    health: asyncio.Task[list[tuple[str, str]]] | None,
+    settle: Callable[[], Group],
+    show_snapshot: bool = True,
+) -> None:
+    """Twinkle stars around the banner, then restore the settled panel."""
+    stars_seconds = _stars_seconds()
+    if not width or stars_seconds <= 0:
+        return
+    lines = wordmark.splitlines()
+    cells = _star_cells(
+        rows=len(lines) + 2,
+        left=left,
+        width=width,
+        right=console.width - 1,
+    )
+    await asyncio.sleep(STAR_PAUSE)
+    started = time.monotonic()
+    while (elapsed := time.monotonic() - started) < stars_seconds:
+        _apply_health(health, statuses)
+        heading = _star_heading(
+            lines,
+            width=width,
+            left=left,
+            right=console.width - 1,
+            cells=cells,
+            elapsed=elapsed,
+        )
+        live.update(
+            _welcome_panel(
+                console,
+                heading,
+                workspace,
+                statuses,
+                show_snapshot=show_snapshot,
+                top_padding=0,
+                bottom_padding=0,
+            ),
+            refresh=True,
+        )
+        await asyncio.sleep(STAR_INTERVAL)
+    live.update(settle(), refresh=True)
+
+
 async def _play_splash(
     console: Console,
     splash: tuple[list[str], int, int, float],
     frame_panel: Callable[[str], Group],
     settle: Callable[[], Group],
-    health: asyncio.Task[list[tuple[str, str]]],
+    health: asyncio.Task[list[tuple[str, str]]] | None,
     pending: list[list[str]],
+    stars: Callable[[Live], Awaitable[None]] | None = None,
 ) -> None:
     frames, _cols, _rows, interval = splash
 
@@ -625,12 +701,16 @@ async def _play_splash(
         await asyncio.sleep(interval)
         await _finish_health(health, pending)
         live.update(settle(), refresh=True)
+        if stars is not None:
+            await stars(live)
 
 
 async def _show_welcome(
     console: Console,
     workspace: str,
-    health: asyncio.Task[list[tuple[str, str]]],
+    health: asyncio.Task[list[tuple[str, str]]] | None,
+    *,
+    show_snapshot: bool = True,
 ) -> None:
     wordmark, width = _pick_wordmark(console)
     left = max(0, (console.width - (width or len(wordmark))) // 2)
@@ -643,11 +723,28 @@ async def _show_welcome(
             workspace,
             pending,
             sweep=sweep,
+            show_snapshot=show_snapshot,
         )
 
     def video_frame(frame: str) -> Group:
         heading = Text.from_ansi(indent(frame, " " * left), no_wrap=True)
-        return _welcome_panel(console, heading, workspace, pending)
+        return _welcome_panel(
+            console, heading, workspace, pending, show_snapshot=show_snapshot
+        )
+
+    def stars(live: Live) -> Awaitable[None]:
+        return _twinkle(
+            console,
+            live,
+            wordmark=wordmark,
+            width=width,
+            left=left,
+            workspace=workspace,
+            statuses=pending,
+            health=health,
+            settle=welcome,
+            show_snapshot=show_snapshot,
+        )
 
     splash = _load_welcome_splash()
     if (
@@ -657,7 +754,9 @@ async def _show_welcome(
         and splash[1] <= console.width
         and splash[2] + SPLASH_CHROME_ROWS <= console.height
     ):
-        await _play_splash(console, splash, video_frame, welcome, health, pending)
+        await _play_splash(
+            console, splash, video_frame, welcome, health, pending, stars
+        )
         return
     if console.no_color or not console.color_system or not width:
         await _finish_health(health, pending)
@@ -680,40 +779,7 @@ async def _show_welcome(
         await asyncio.sleep(SWEEP_INTERVAL)
         await _finish_health(health, pending)
         live.update(welcome(), refresh=True)
-        stars_seconds = _stars_seconds()
-        if width and stars_seconds > 0:
-            lines = wordmark.splitlines()
-            cells = _star_cells(
-                rows=len(lines) + 2,
-                left=left,
-                width=width,
-                right=console.width - 1,
-            )
-            await asyncio.sleep(STAR_PAUSE)
-            started = time.monotonic()
-            while (elapsed := time.monotonic() - started) < stars_seconds:
-                _apply_health(health, pending)
-                heading = _star_heading(
-                    lines,
-                    width=width,
-                    left=left,
-                    right=console.width - 1,
-                    cells=cells,
-                    elapsed=elapsed,
-                )
-                live.update(
-                    _welcome_panel(
-                        console,
-                        heading,
-                        workspace,
-                        pending,
-                        top_padding=0,
-                        bottom_padding=0,
-                    ),
-                    refresh=True,
-                )
-                await asyncio.sleep(STAR_INTERVAL)
-            live.update(welcome(), refresh=True)
+        await stars(live)
 
 
 async def _fleet_status() -> dict[str, str]:
@@ -755,19 +821,27 @@ class Penny(Plugin):
             sys.stdin.isatty() and console.is_terminal
         ):
             return
-        health = asyncio.create_task(_startup_health())
+        directory = self.host.directory
+        show_snapshot = _is_core_workspace(directory)
+        health = asyncio.create_task(_startup_health()) if show_snapshot else None
         try:
-            await _show_welcome(console, self.host.directory.name or "/", health)
+            await _show_welcome(
+                console,
+                directory.name or "/",
+                health,
+                show_snapshot=show_snapshot,
+            )
         finally:
-            if health.done():
-                if not health.cancelled():
-                    health.exception()
-            else:
-                health.cancel()
-                try:
-                    await health
-                except asyncio.CancelledError:
-                    pass
+            if health is not None:
+                if health.done():
+                    if not health.cancelled():
+                        health.exception()
+                else:
+                    health.cancel()
+                    try:
+                        await health
+                    except asyncio.CancelledError:
+                        pass
 
     async def _show_fleet(self, args: list[str]) -> str:
         if args:
