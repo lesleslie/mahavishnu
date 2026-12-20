@@ -124,6 +124,19 @@ class TestReleaseClusterClaim:
         mock_backend.delete = fake_delete
         await release_cluster_claim(mock_backend, "cluster-1")  # must not raise
 
+    async def test_release_swallows_backend_runtime_error(
+        self, mock_backend: AsyncMock
+    ) -> None:
+        mock_backend.delete = AsyncMock(side_effect=RuntimeError("substrate down"))
+        await release_cluster_claim(mock_backend, "cluster-1")  # must not raise
+
+    async def test_release_unexpected_error_propagates(
+        self, mock_backend: AsyncMock
+    ) -> None:
+        mock_backend.delete = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await release_cluster_claim(mock_backend, "cluster-1")
+
 
 class TestConcurrentDAGError:
     def test_existing_job_id_attribute(self) -> None:

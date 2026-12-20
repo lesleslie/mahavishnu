@@ -191,6 +191,69 @@ async def test_audit_one_repo_connection_refused_records_error():
 
 
 @pytest.mark.asyncio
+async def test_audit_one_repo_raw_oserror_records_error():
+    """A raw socket error outside httpx's hierarchy still becomes a row."""
+
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise OSError("network is unreachable")
+
+    with patch_async_client(boom, _TARGET_MODULE):
+        row = await audit_one_repo("session-buddy", host="127.0.0.1", port=8678)
+    assert row["http_code"] is None
+    assert row["body_status"] is None
+    assert row["silent_degraded"] is False
+    assert "OSError" in row["error"]
+
+
+@pytest.mark.asyncio
+async def test_audit_one_repo_unexpected_error_propagates():
+    """A programming error outside the probe set is not turned into a row."""
+
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("bug")
+
+    with (
+        patch_async_client(boom, _TARGET_MODULE),
+        pytest.raises(RuntimeError, match="bug"),
+    ):
+        await audit_one_repo("session-buddy", host="127.0.0.1", port=8678)
+
+
+@pytest.mark.asyncio
+async def test_audit_one_repo_invalid_json_body_is_not_silent_degraded():
+    """Invalid JSON body is treated as no status, not silent-degraded."""
+    handler = make_response_handler(
+        httpx.Response(
+            200,
+            content=b"{not-json",
+            headers={"content-type": "application/json"},
+        )
+    )
+    with patch_async_client(handler, _TARGET_MODULE):
+        row = await audit_one_repo("mahavishnu", host="127.0.0.1", port=8680)
+    assert row["http_code"] == 200
+    assert row["body_status"] is None
+    assert row["silent_degraded"] is False
+
+
+@pytest.mark.asyncio
+async def test_audit_one_repo_undecodable_json_body_is_not_silent_degraded():
+    """Undecodable JSON body bytes are treated as no status."""
+    handler = make_response_handler(
+        httpx.Response(
+            200,
+            content=b"\xff\xfe",
+            headers={"content-type": "application/json"},
+        )
+    )
+    with patch_async_client(handler, _TARGET_MODULE):
+        row = await audit_one_repo("mahavishnu", host="127.0.0.1", port=8680)
+    assert row["http_code"] == 200
+    assert row["body_status"] is None
+    assert row["silent_degraded"] is False
+
+
+@pytest.mark.asyncio
 async def test_audit_one_repo_oneiric_skipped():
     """Oneiric (port=None) is reported as skipped=True, never probed."""
     row = await audit_one_repo("oneiric", host="127.0.0.1", port=None)
@@ -317,13 +380,13 @@ def test_cli_audit_health_real_subset():
     requested repo names.
     """
     runner = CliRunner()
-    # Queue: mahavishnu healthy, then the queue is empty so the
-    # akosha probe raises (the transport raises an
-    # AssertionError on the un-queued request which the audit
-    # catches and records as http_code=None + error string).
-    handler = make_response_handler(
-        httpx.Response(200, json={"status": "healthy"}),
-    )
+
+    # mahavishnu answers healthy; the akosha probe raises a transport
+    # error, which the audit records as http_code=None + error string.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8680:
+            return httpx.Response(200, json={"status": "healthy"})
+        raise httpx.ConnectError("Connection refused", request=request)
 
     with patch_async_client(handler, _TARGET_MODULE):
         result = runner.invoke(

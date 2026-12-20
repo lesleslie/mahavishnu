@@ -12,6 +12,10 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 if TYPE_CHECKING:
     from mahavishnu.core.state_backends.mcp import MCPStateBackend
 
@@ -37,6 +41,23 @@ from mahavishnu.core.state_backends.mcp import MCPStateBackendUnavailable
 # In-process locks keyed by cluster_id. Cross-process dedup is out of scope
 # (MCPStateBackend.put() is not CAS — see spec §3 Non-Goals + §6.4 v4 MAJOR-fix M4).
 _cluster_locks: dict[str, asyncio.Lock] = {}
+
+#: Failures ``MCPStateBackend.delete`` or a substituted backend can raise while
+#: releasing: typed MCP client errors (``MCPServerError``/``MCPError``),
+#: HTTP/socket failures (``httpx.HTTPError``/``OSError``), session-setup
+#: ``RuntimeError``, malformed payloads (``ValueError``), and the anyio
+#: task-group ``ExceptionGroup``. The backend's own delete already swallows
+#: these; this guard keeps a release failure from shadowing the original DAG
+#: exception when the backend is substituted or its wrapper raises first.
+_RELEASE_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 def _get_cluster_lock(cluster_id: str) -> asyncio.Lock:
@@ -111,7 +132,7 @@ async def release_cluster_claim(
     sentinel_key = mcp_backend.in_flight_key(cluster_id)
     try:
         await mcp_backend.delete(sentinel_key)
-    except Exception as exc:  # best-effort MCP state cleanup — broad catch isolates transient backend failures from release path  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _RELEASE_ERRORS as exc:  # best-effort release; never shadow caller
         logger.warning(
             "release_cluster_claim: delete failed for %s (%s); continuing",
             sentinel_key,

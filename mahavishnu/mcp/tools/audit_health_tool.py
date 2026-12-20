@@ -35,6 +35,7 @@ REQ-HC-004 (Phase 2) from
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import time
@@ -78,6 +79,24 @@ SILENT_DEGRADED_STATUSES: frozenset[str] = frozenset({"degraded", "failed"})
 
 # Status values that count as "healthy" for the aggregate count.
 HEALTHY_STATUSES: frozenset[str] = frozenset({"healthy", "ok", "warming_up"})
+
+#: Non-HTTP failures a probe can raise: raw transport/socket I/O (``OSError``),
+#: a malformed probe URL (``httpx.InvalidURL``), and a stream protocol failure
+#: (``httpx.StreamError``, a ``RuntimeError`` subclass outside ``HTTPError``).
+_PROBE_ERRORS: tuple[type[Exception], ...] = (
+    httpx.InvalidURL,
+    httpx.StreamError,
+    OSError,
+)
+
+#: Failures parsing a JSON health body: malformed JSON
+#: (``json.JSONDecodeError``) and undecodable body bytes
+#: (``UnicodeDecodeError``). Both are ``ValueError`` subclasses, named here as
+#: the two concrete decode failures.
+_JSON_BODY_ERRORS: tuple[type[Exception], ...] = (
+    json.JSONDecodeError,
+    UnicodeDecodeError,
+)
 
 
 def _is_silent_degraded(http_code: int | None, body_status: str | None) -> bool:
@@ -210,7 +229,7 @@ async def audit_one_repo(
             "error": f"{type(exc).__name__}: {exc}",
             "silent_degraded": False,
         }
-    except Exception as exc:  # non-httpx transport error (DNS, connection-refused); surface as a partial-fleet row, never raise  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _PROBE_ERRORS as exc:  # raw transport/URL failure → partial-fleet row
         return {
             "repo": name,
             "host": host,
@@ -229,7 +248,7 @@ async def audit_one_repo(
     if content_type.startswith("application/json"):
         try:
             payload = response.json()
-        except Exception:  # body is not valid JSON; treat as no status (silent-degraded stays False)  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _JSON_BODY_ERRORS:  # body is not valid JSON; no status
             payload = None
         if isinstance(payload, dict):
             # Prefer canonical_status (Phase 1.1 addition) when present;

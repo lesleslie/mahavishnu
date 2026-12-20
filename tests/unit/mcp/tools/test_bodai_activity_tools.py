@@ -228,6 +228,32 @@ async def test_unreachable_bus_returns_empty_not_error(
 
 
 @pytest.mark.asyncio
+async def test_redis_error_returns_empty_not_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Redis client failure is a bus failure, not a tool error."""
+    redis_exceptions = pytest.importorskip("redis.exceptions")
+    _patch_reader(monkeypatch, redis_exceptions.RedisError("connection lost"))
+
+    result = await bodai_activity_tools.collect_bodai_activity()
+
+    assert result["sources"] == []
+    assert result["envelope_count"] == 0
+    assert result["bus_reachable"] is False
+
+
+@pytest.mark.asyncio
+async def test_unexpected_reader_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A programming error is not reported as an unreachable bus."""
+    _patch_reader(monkeypatch, TypeError("bug"))
+
+    with pytest.raises(TypeError, match="bug"):
+        await bodai_activity_tools.collect_bodai_activity()
+
+
+@pytest.mark.asyncio
 async def test_source_filter_narrows_results(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

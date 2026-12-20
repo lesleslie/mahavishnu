@@ -460,6 +460,18 @@ async def test_a_raising_pipeline_is_reported_not_raised(
 
 
 @pytest.mark.asyncio
+async def test_an_unexpected_pipeline_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A programming error outside the pipeline's failure set is not hidden."""
+    _spy_pipeline(monkeypatch, ZeroDivisionError("bug"))
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await merge_tools.run_merge_cycle(worktree_root=str(tmp_path))
+
+
+@pytest.mark.asyncio
 async def test_a_missing_worktree_root_is_reported(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

@@ -10,12 +10,36 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.auth.permissions import Permission
+from mcp_common.exceptions import MCPServerError
 
 from ...mcp.auth import require_mcp_auth
 
 if TYPE_CHECKING:
     from ...core.permissions import RBACManager
+
+#: Failures the optional Session-Buddy integration boundary can raise: the
+#: lazy import (``ImportError``), an integration object without the requested
+#: method (``AttributeError``), client construction or session setup
+#: (``RuntimeError``), MCP/HTTP transport errors (``MCPServerError``/
+#: ``MCPError``/``httpx.HTTPError``/``ExceptionGroup``), socket I/O
+#: (``OSError``), and malformed payloads (``ValueError``/``TypeError``/
+#: ``LookupError``). A programming error outside this set propagates.
+_SESSION_BUDDY_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    ExceptionGroup,
+    ImportError,
+    AttributeError,
+    RuntimeError,
+    OSError,
+    ValueError,
+    TypeError,
+    LookupError,
+)
 
 
 def register_git_analytics_tools(
@@ -362,8 +386,7 @@ def register_git_analytics_tools(
                 "dict[str, Any]",
                 await cast("Any", integration).get_workflow_metrics(repo_path),
             )
-        except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-            # Session-Buddy might not be available or configured
+        except _SESSION_BUDDY_ERRORS:  # Session-Buddy might not be configured
             return {"status": "unavailable", "metrics": {}}
 
     async def _query_session_buddy_patterns(app, days_back: int) -> list[dict]:
@@ -384,7 +407,7 @@ def register_git_analytics_tools(
                 "list[dict[str, Any]]",
                 await cast("Any", integration).detect_patterns(days_back),
             )
-        except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SESSION_BUDDY_ERRORS:  # Session-Buddy unavailable → no patterns
             return []
 
     async def _query_quality_patterns(app, days_back: int) -> list[dict]:
@@ -405,7 +428,7 @@ def register_git_analytics_tools(
                 "list[dict[str, Any]]",
                 await cast("Any", integration).get_quality_patterns(days_back),
             )
-        except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SESSION_BUDDY_ERRORS:  # Session-Buddy unavailable → no patterns
             return []
 
     def _calculate_health_score(

@@ -388,6 +388,21 @@ class TestCloneRefactorStatus:
         result = await tools.clone_refactor_status()
         assert result == []
 
+    async def test_unexpected_list_prefix_error_propagates(self, mock_app, monkeypatch):
+        """A programming error is not reported as an empty status list."""
+        from unittest.mock import AsyncMock
+
+        from mahavishnu.mcp.tools.clone_tools import CloneTools
+
+        tools = CloneTools(mock_app)
+        mock_backend = AsyncMock()
+        mock_backend.list_prefix = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        monkeypatch.setattr(
+            "mahavishnu.mcp.tools.clone_tools.mcp_backend", mock_backend
+        )
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await tools.clone_refactor_status()
+
 
 # ---------------------------------------------------------------------------
 # Registration tests

@@ -8,6 +8,10 @@ import re
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from mahavishnu.core.loop_helpers import detect_until_dry as _detect_until_dry
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.core.state_backends.mcp import MCPStateBackend, MCPStateConfig
@@ -108,6 +112,22 @@ CLUSTER_ID_RE = re.compile(r"^[a-z0-9-]{3,64}$")
 # ---------------------------------------------------------------------------
 
 _background_tasks: set[asyncio.Task] = set()
+
+#: Failures ``mcp_backend.list_prefix`` or a substituted backend can raise:
+#: typed MCP client errors (``MCPServerError``/``MCPError``), HTTP/socket
+#: failures (``httpx.HTTPError``/``OSError``), session-setup ``RuntimeError``,
+#: malformed payloads (``ValueError``), and the anyio task-group
+#: ``ExceptionGroup``. The operator-status query reports these as an empty
+#: list; a programming error outside this set propagates.
+_MCP_SUBSTRATE_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 class CloneTools:
@@ -542,7 +562,7 @@ class CloneTools:
             records = await mcp_backend.list_prefix("workflow/v1/")
             # Sort by UUID7 lexicographically (newest first).
             return sorted(records, key=lambda kv: kv[0], reverse=True)[:limit]
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure → empty list
             logger.warning(
                 "clone_refactor_status: list_prefix failed (%s); returning []", exc
             )

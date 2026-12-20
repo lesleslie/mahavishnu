@@ -51,6 +51,22 @@ MAX_EVENTS_PER_SOURCE = 20
 #: The envelope count the tool reads by default.
 DEFAULT_ENVELOPE_COUNT = 100
 
+#: Failures a bus read can raise before any Redis client is involved: a
+#: missing ``redis.asyncio`` (``RuntimeError``), a malformed Redis URL
+#: (``ValueError``), and socket I/O (``OSError``). Redis is an optional
+#: dependency, so its ``RedisError`` hierarchy is added lazily by
+#: :func:`_bus_read_errors`.
+_BUS_READ_ERRORS: tuple[type[Exception], ...] = (RuntimeError, ValueError, OSError)
+
+
+def _bus_read_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors a Bodai bus read can raise."""
+    try:
+        from redis.exceptions import RedisError
+    except ImportError:  # pragma: no cover - redis absent, so no client errors
+        return _BUS_READ_ERRORS
+    return (RedisError, *_BUS_READ_ERRORS)
+
 
 # ---------------------------------------------------------------------------
 # TypedDicts (no Any in the tool's I/O shape)
@@ -164,9 +180,7 @@ async def collect_bodai_activity(
             redis_url=redis_url,
             newest=True,
         )
-    except Exception as exc:  # noqa: BLE001 - the bus is an observability
-        # channel, not a dependency: a caller must never see an exception
-        # because Redis was down. Any failure reads as "no activity".
+    except _bus_read_errors() as exc:  # bus read failure → no activity
         logger.warning("bodai_status: bus read failed", error=str(exc))
         return {"sources": [], "envelope_count": 0, "bus_reachable": False}
 

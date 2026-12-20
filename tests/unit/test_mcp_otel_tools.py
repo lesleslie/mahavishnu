@@ -26,7 +26,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.mcp.tools.otel_tools import register_otel_tools
+from mahavishnu.mcp.tools.otel_tools import (
+    _ingest_direct_traces,
+    _ingest_log_files,
+    register_otel_tools,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -276,6 +280,26 @@ class TestIngestOtelTracesMixed:
                 log_files=[str(log_file)]
             )
         assert any("Failed to process" in e for e in result["errors"])
+
+    @pytest.mark.asyncio
+    async def test_unexpected_log_file_error_propagates(self, tmp_path) -> None:
+        """A programming error is not collected as a per-file failure."""
+        log_file = tmp_path / "traces.json"
+        log_file.write_text("[]")
+        ingester = _make_mock_ingester(
+            ingest_batch=AsyncMock(side_effect=ZeroDivisionError("bug"))
+        )
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await _ingest_log_files(ingester, [str(log_file)], "sys")
+
+    @pytest.mark.asyncio
+    async def test_unexpected_direct_trace_error_propagates(self) -> None:
+        """A programming error is not collected as a direct-trace failure."""
+        ingester = _make_mock_ingester(
+            ingest_batch=AsyncMock(side_effect=ZeroDivisionError("bug"))
+        )
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await _ingest_direct_traces(ingester, [{"trace_id": "t1"}], "sys")
 
 
 # =============================================================================

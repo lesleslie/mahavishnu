@@ -245,6 +245,48 @@ class TestRepositoryHealth:
         assert result["result"]["workflow_performance"]["status"] == "unavailable"
 
     @pytest.mark.asyncio
+    async def test_session_buddy_missing_method_is_unavailable(
+        self, registered, fake_mcp
+    ):
+        """An integration without the method still degrades to unavailable."""
+        fake_mcp.query_time_series = AsyncMock(
+            return_value=[{"stale_prs": 0, "stale_branches": 0, "open_prs": 0}]
+        )
+        with (
+            patch("mahavishnu.core.mcp_adapter.MCPAdapter", return_value=fake_mcp),
+            patch(
+                "mahavishnu.session_buddy.integration.SessionBuddyIntegration",
+                return_value=object(),
+            ),
+        ):
+            result = await registered.tools["mahavishnu_get_repository_health"](
+                repo_path="/x/repo-a", user_id="u1"
+            )
+        assert result["status"] == "success"
+        assert result["result"]["workflow_performance"]["status"] == "unavailable"
+
+    @pytest.mark.asyncio
+    async def test_session_buddy_unexpected_error_is_reported(
+        self, registered, fake_mcp
+    ):
+        """A programming error is not swallowed as an unavailable service."""
+        fake_mcp.query_time_series = AsyncMock(
+            return_value=[{"stale_prs": 0, "stale_branches": 0, "open_prs": 0}]
+        )
+        with (
+            patch("mahavishnu.core.mcp_adapter.MCPAdapter", return_value=fake_mcp),
+            patch(
+                "mahavishnu.session_buddy.integration.SessionBuddyIntegration",
+                side_effect=ZeroDivisionError("bug"),
+            ),
+        ):
+            result = await registered.tools["mahavishnu_get_repository_health"](
+                repo_path="/x/repo-a", user_id="u1"
+            )
+        assert result["status"] == "error"
+        assert "bug" in result["error"]
+
+    @pytest.mark.asyncio
     async def test_missing_app(self, registered, fake_mcp):
         """Missing server.app should yield error dict."""
         registered.app = None
@@ -283,7 +325,9 @@ class TestCrossProjectPatterns:
                 return_value=sb,
             ),
         ):
-            result = await registered.tools["mahavishnu_get_cross_project_patterns"](user_id="u1")
+            result = await registered.tools["mahavishnu_get_cross_project_patterns"](
+                user_id="u1"
+            )
 
         assert result["status"] == "success"
         r = result["result"]
@@ -341,7 +385,9 @@ class TestCrossProjectPatterns:
                 return_value=sb,
             ),
         ):
-            result = await registered.tools["mahavishnu_get_cross_project_patterns"](user_id="u1")
+            result = await registered.tools["mahavishnu_get_cross_project_patterns"](
+                user_id="u1"
+            )
 
         corr_types = [c["type"] for c in result["result"]["correlations"]]
         assert "workflow_failure_pattern" in corr_types
@@ -353,9 +399,30 @@ class TestCrossProjectPatterns:
             "mahavishnu.core.mcp_adapter.MCPAdapter",
             side_effect=RuntimeError("nope"),
         ):
-            result = await registered.tools["mahavishnu_get_cross_project_patterns"](user_id="u1")
+            result = await registered.tools["mahavishnu_get_cross_project_patterns"](
+                user_id="u1"
+            )
         assert result["status"] == "error"
         assert "nope" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_session_buddy_missing_methods_yield_empty_patterns(
+        self, registered, fake_mcp
+    ):
+        """Missing pattern methods degrade to empty lists, not tool failure."""
+        with (
+            patch("mahavishnu.core.mcp_adapter.MCPAdapter", return_value=fake_mcp),
+            patch(
+                "mahavishnu.session_buddy.integration.SessionBuddyIntegration",
+                return_value=object(),
+            ),
+        ):
+            result = await registered.tools["mahavishnu_get_cross_project_patterns"](
+                user_id="u1"
+            )
+        assert result["status"] == "success"
+        assert result["result"]["workflow_patterns"] == []
+        assert result["result"]["quality_patterns"] == []
 
 
 # =============================================================================

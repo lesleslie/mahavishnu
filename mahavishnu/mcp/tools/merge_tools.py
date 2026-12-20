@@ -77,8 +77,12 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+import subprocess
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
 from oneiric.core.logging import get_logger
 
 from mahavishnu.core.merge_to_main import (
@@ -124,6 +128,29 @@ _EXIT_TO_FAILED_STAGE: dict[int, str] = {
 #: Exit code the tool reports when the pipeline raised rather than
 #: returning a code. The pipeline's own codes are 0-8.
 _EXIT_PIPELINE_RAISED = -1
+
+#: Failures the merge pipeline can raise instead of returning an outcome:
+#: subprocess/git I/O (``OSError``/``subprocess.SubprocessError``), a review
+#: dispatcher's MCP/HTTP error (``MCPServerError``/``MCPError``/
+#: ``httpx.HTTPError``/``ExceptionGroup``), session or thread setup
+#: (``RuntimeError``), malformed stage payloads or configuration
+#: (``ValueError``/``TypeError``/``LookupError``/``AttributeError``), and a
+#: lazy import of an optional stage dependency (``ImportError``). A
+#: programming error outside this set propagates.
+_PIPELINE_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    subprocess.SubprocessError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ImportError,
+    ExceptionGroup,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -294,9 +321,7 @@ async def run_merge_cycle(
             no_consolidation_gate=False,
             no_crackerjack=False,
         )
-    except Exception as exc:  # noqa: BLE001 - a pipeline that raises is
-        # reported as a result, not propagated: the caller gets the exit
-        # code, the stage list and the message.
+    except _PIPELINE_ERRORS as exc:  # reported as a result, not raised
         logger.warning("merge_to_main: pipeline raised", error=str(exc))
         return {
             "exit_code": _EXIT_PIPELINE_RAISED,

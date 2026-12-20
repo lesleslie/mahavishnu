@@ -8,6 +8,10 @@ from logging import getLogger
 from pathlib import Path
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 
 def _read_json_file(path: Path) -> Any:
     """Read and JSON-parse a file synchronously; for ``asyncio.to_thread`` use only.
@@ -34,6 +38,25 @@ _STORAGE_BACKEND_LABELS = {
     "duckdb": "duckdb_hotstore",
     "postgresql": "postgresql_pgvector",
 }
+
+#: Failures processing one ingestion input: filesystem I/O (``OSError``),
+#: malformed JSON or decoding (``ValueError``), a payload shape the trace
+#: walker cannot iterate (``TypeError``/``AttributeError``), ingester or
+#: backend setup (``RuntimeError``/``ImportError``), and the MCP/HTTP
+#: transport errors the Akosha embedder's client can surface
+#: (``MCPServerError``/``MCPError``/``httpx.HTTPError``/``ExceptionGroup``).
+_INGEST_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    ImportError,
+    ExceptionGroup,
+)
 
 
 def _configured_storage_type(app: Any) -> str:
@@ -136,7 +159,7 @@ async def _ingest_log_files(
             files_processed += 1
             logger.info(f"Ingested {len(traces)} traces from {log_file}")
 
-        except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _INGEST_ERRORS as e:  # per-file failure collected, not raised
             error_msg = f"Failed to process {log_file}: {e!s}"
             logger.error(error_msg)
             errors.append(error_msg)
@@ -161,7 +184,7 @@ async def _ingest_direct_traces(
         await ingester.ingest_batch(trace_data)
         logger.info(f"Ingested {len(trace_data)} direct traces")
         return len(trace_data), errors
-    except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _INGEST_ERRORS as e:  # direct-trace failure collected, not raised
         error_msg = f"Failed to process direct traces: {e!s}"
         logger.error(error_msg)
         errors.append(error_msg)
