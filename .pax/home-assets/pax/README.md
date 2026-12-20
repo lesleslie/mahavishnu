@@ -91,8 +91,10 @@ those changes must live here.
   with its MCP (`initialize` probe) and `/health` status shown as `mcp / health`
   with short labels (`ok`, `warn`, `fail`, `unk`, `down`, `off`, `check`).
   The components lay out in three columns (2 / 2 / 1 rows), falling back to two
-  columns then one as the terminal narrows. The hint line paints `/fleet` and
-  `/tasks` in shell violet, then leaves a blank line before Pax's plugin lines.
+  columns then one as the terminal narrows. The workspace name on the
+  `Workspace:` line uses the `edit_file` orange; the hint line paints `/fleet`
+  and `/tasks` in shell violet, then leaves a blank line before Pax's plugin
+  lines.
   Adds `/fleet`. `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the
   panel instead.
 - **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment

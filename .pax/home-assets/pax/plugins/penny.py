@@ -56,6 +56,7 @@ WORDMARK = "#FF2424"
 ACCENT = "#6B93FF"
 HIGHLIGHT = "#FFFFFF"
 SHELL_VIOLET = "#A06BFF"
+EDIT_ORANGE = "#FF9E2E"
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
@@ -146,6 +147,21 @@ def _component_text(
         _status_label(health).ljust(status_width), style=STYLES.get(health, "dim")
     )
     return row
+
+
+def _workspace_text(workspace: str) -> Text:
+    try:
+        from pydantic_ai_pax.ui.rendering import theme
+
+        muted_style = theme.color(theme.MUTED)
+        name_style = theme.color(EDIT_ORANGE)
+    except (ImportError, AttributeError):
+        muted_style = "dim"
+        name_style = EDIT_ORANGE
+    text = Text(no_wrap=True, overflow="ellipsis")
+    text.append("Workspace: ", style=muted_style)
+    text.append(workspace, style=name_style)
+    return text
 
 
 def _hint_text() -> Text:
@@ -376,12 +392,7 @@ def _welcome_panel(
         *(Text("") for _ in range(top_padding)),
         heading,
         *(Text("") for _ in range(bottom_padding)),
-        Text(
-            f"Workspace: {workspace}",
-            style="dim",
-            no_wrap=True,
-            overflow="ellipsis",
-        ),
+        _workspace_text(workspace),
         Text(""),
         _snapshot_panel(console, statuses),
         _hint_text(),
