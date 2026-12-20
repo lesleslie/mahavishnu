@@ -39,7 +39,26 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID, MCPClient
+
+#: Failures an ``MCPClient.call_tool`` round trip can raise: typed MCP
+#: client errors (``MCPServerError`` subclasses and the transport's
+#: ``MCPError``), HTTP/socket failures, session-setup ``RuntimeError``,
+#: malformed payloads, and the ``ExceptionGroup`` anyio raises when the
+#: streamable-HTTP task group fails to connect.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 @dataclass
@@ -77,7 +96,7 @@ class MCPKvClient:
             envelope = await self._client.call_tool(
                 "mahavishnu_kv_get", {"key": key, "user_id": INTERNAL_SERVICE_USER_ID}
             )
-        except Exception:  # KV backend is non-authoritative — any MCP failure degrades to a no-op rather than crashing the caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS:  # non-authoritative KV — failed read → None
             return None
         if not isinstance(envelope, dict):
             return None
@@ -104,7 +123,7 @@ class MCPKvClient:
                     "user_id": INTERNAL_SERVICE_USER_ID,
                 },
             )
-        except Exception:  # KV backend is non-authoritative — any MCP failure degrades to a no-op rather than crashing the caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS:  # non-authoritative KV — a failed write is a no-op
             return
 
     async def list_prefix(self, prefix: str) -> list[tuple[str, str]]:
@@ -115,7 +134,7 @@ class MCPKvClient:
                 "mahavishnu_kv_list",
                 {"prefix": prefix, "user_id": INTERNAL_SERVICE_USER_ID},
             )
-        except Exception:  # KV backend is non-authoritative — any MCP failure degrades to a no-op rather than crashing the caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS:  # non-authoritative KV — a failed list degrades to []
             return []
         if not isinstance(envelope, dict):
             return []
@@ -151,7 +170,7 @@ class MCPKvClient:
                 "mahavishnu_kv_delete",
                 {"key": key, "user_id": INTERNAL_SERVICE_USER_ID},
             )
-        except Exception:  # KV backend is non-authoritative — any MCP failure degrades to a no-op rather than crashing the caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS:  # non-authoritative KV — a failed delete is a no-op
             return
 
     async def aclose(self) -> None:

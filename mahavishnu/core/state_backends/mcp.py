@@ -27,9 +27,40 @@ import json
 import logging
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
 
 logger = logging.getLogger(__name__)
+
+#: Failures a substrate ``MCPClient`` call (``put`` / ``call_tool``) can
+#: raise: typed MCP client errors (``MCPServerError`` subclasses and the
+#: transport's ``MCPError``), HTTP/socket failures, session-setup
+#: ``RuntimeError``, malformed payloads, and the ``ExceptionGroup`` anyio
+#: raises when the streamable-HTTP task group fails to connect.
+_MCP_SUBSTRATE_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+#: Failures of best-effort log emission: ``_safe_extra`` on a non-mapping
+#: context (``AttributeError``), a reserved or non-string extra key
+#: (``KeyError`` / ``TypeError``), a malformed format or extra value
+#: (``ValueError``), and a misconfigured logger or handler (``RuntimeError``).
+_LOG_EMIT_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+    RuntimeError,
+)
 
 
 def _decode_payload(value: Any) -> Any:
@@ -220,7 +251,7 @@ class MCPStateBackend:
         try:
             await self._client.put(key, value, ttl=ttl)
             self._record_success()
-        except Exception as exc:  # circuit-breaker sink: any substrate failure flips state to degraded  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure trips the breaker
             self._record_failure()
             logger.debug("MCP put(%r) failed: %s", key, exc)
 
@@ -234,8 +265,8 @@ class MCPStateBackend:
         """Persist key/value with structured-log context on failure.
 
         Returns True on success, False if the substrate is unavailable
-        or circuit-open. NEVER raises — substrate failures are logged
-        with the caller's log_context so the audit trail is intact.
+        or circuit-open. NEVER raises on a substrate failure — those are
+        logged with the caller's log_context so the audit trail is intact.
 
         Implements: REQ-CLONE-014
         Used by the clone-refactor DAG so the structured
@@ -257,26 +288,26 @@ class MCPStateBackend:
                         "clone_refactor.substrate_silent_write",
                         extra={"key": key, **_safe_extra(log_context)},
                     )
-                except Exception:  # best-effort log emission; never block the disabled-substrate short-circuit  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _LOG_EMIT_ERRORS:  # best-effort log emission
                     pass
                 return False
             await self._client.put(key, value, ttl=None)
             self._record_success()
             return True
-        except Exception as exc:  # outer catch for any substrate failure during try_put_with_log_context  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure — log and return False
             # SF-M1 + CR-m1: wrap _record_failure() in try/except so a
             # metrics-sink failure cannot suppress the structured log
             # line. Log the _record_failure failure at WARNING (not DEBUG)
             # per CLAUDE.md style.
             try:
                 self._record_failure()
-            except Exception as record_exc:  # metrics-sink failure must never suppress the structured log line  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _LOG_EMIT_ERRORS as record_exc:  # never suppress the log line
                 try:
                     logger.warning(
                         "MCPStateBackend._record_failure failed; continuing",
                         exc_info=record_exc,
                     )
-                except Exception:  # nested log-warning emission; pass should never be reached  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _LOG_EMIT_ERRORS:  # nested log emission; never mask the return
                     pass
             try:
                 logger.warning(
@@ -287,7 +318,7 @@ class MCPStateBackend:
                         **_safe_extra(log_context),
                     },
                 )
-            except Exception:  # best-effort log emission; substrate failures must not propagate  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _LOG_EMIT_ERRORS:  # best-effort log emission; never mask the return
                 pass
             return False
 
@@ -363,7 +394,7 @@ class MCPStateBackend:
                 payload = _decode_payload(result.get("value"))
                 return payload if isinstance(payload, dict) else None
             return None
-        except Exception as exc:  # circuit-breaker sink for get(): substrate failure → return None  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure → return None
             self._record_failure()
             logger.debug("MCP get(%r) failed: %s", key, exc)
             return None
@@ -378,7 +409,7 @@ class MCPStateBackend:
                 {"key": key, "user_id": INTERNAL_SERVICE_USER_ID},
             )
             self._record_success()
-        except Exception as exc:  # circuit-breaker sink for delete(): substrate failure → no-op  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure → no-op
             self._record_failure()
             logger.debug("MCP delete(%r) failed: %s", key, exc)
 
@@ -400,7 +431,7 @@ class MCPStateBackend:
                 for item in items
                 if isinstance(item, dict) and isinstance(item.get("key"), str)
             ]
-        except Exception as exc:  # circuit-breaker sink for list_prefix(): substrate failure → []  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS as exc:  # substrate failure → []
             self._record_failure()
             logger.debug("MCP list_prefix(%r) failed: %s", prefix, exc)
             return []
@@ -425,7 +456,7 @@ class MCPStateBackend:
             self._available = True
             self._consecutive_failures = 0
             return True
-        except Exception:  # probe sink: any failure flips availability to False  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_SUBSTRATE_ERRORS:  # substrate unreachable — mark unavailable
             self._available = False
             logger.warning("MCP unavailable — state persistence disabled")
             return False

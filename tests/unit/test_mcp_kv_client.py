@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp_common.exceptions import MCPServerError
 import pytest
 
 from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
@@ -80,6 +81,25 @@ class TestMCPKvClientGet:
         assert result is None
 
     @pytest.mark.asyncio
+    async def test_get_returns_none_on_mcp_server_error(self):
+        client = _make_client(
+            call_tool=AsyncMock(side_effect=MCPServerError("server down"))
+        )
+
+        result = await client.get("plan_index/meta/cycles_total")
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_propagates_unexpected_error(self):
+        client = _make_client(
+            call_tool=AsyncMock(side_effect=TypeError("programming bug"))
+        )
+
+        with pytest.raises(TypeError):
+            await client.get("plan_index/meta/cycles_total")
+
+    @pytest.mark.asyncio
     async def test_get_returns_none_when_disabled(self):
         client = _make_client(enabled=False)
         result = await client.get("k")
@@ -114,6 +134,14 @@ class TestMCPKvClientPut:
         await client.put("k", "v")  # must not raise
 
         mock_call_tool.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_put_propagates_unexpected_error(self):
+        mock_call_tool = AsyncMock(side_effect=TypeError("programming bug"))
+        client = _make_client(call_tool=mock_call_tool)
+
+        with pytest.raises(TypeError):
+            await client.put("k", "v")
 
     @pytest.mark.asyncio
     async def test_put_is_noop_when_disabled(self):
@@ -153,6 +181,25 @@ class TestMCPKvClientListPrefix:
         result = await client.list_prefix("plan_index/")
         assert result == []
 
+    @pytest.mark.asyncio
+    async def test_list_prefix_returns_empty_on_error(self):
+        client = _make_client(
+            call_tool=AsyncMock(side_effect=MCPServerError("server down"))
+        )
+
+        result = await client.list_prefix("plan_index/")
+
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_list_prefix_propagates_unexpected_error(self):
+        client = _make_client(
+            call_tool=AsyncMock(side_effect=TypeError("programming bug"))
+        )
+
+        with pytest.raises(TypeError):
+            await client.list_prefix("plan_index/")
+
 
 class TestMCPKvClientDelete:
     @pytest.mark.asyncio
@@ -176,6 +223,23 @@ class TestMCPKvClientDelete:
         client = _make_client(enabled=False, call_tool=mock_call_tool)
         await client.delete("k")
         mock_call_tool.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_delete_degrades_on_mcp_server_error(self):
+        mock_call_tool = AsyncMock(side_effect=MCPServerError("server down"))
+        client = _make_client(call_tool=mock_call_tool)
+
+        await client.delete("k")  # must not raise
+
+        mock_call_tool.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_delete_propagates_unexpected_error(self):
+        mock_call_tool = AsyncMock(side_effect=TypeError("programming bug"))
+        client = _make_client(call_tool=mock_call_tool)
+
+        with pytest.raises(TypeError):
+            await client.delete("k")
 
 
 class TestMCPKvClientContract:

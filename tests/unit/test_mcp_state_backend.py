@@ -5,8 +5,10 @@ schedule_put fire-and-forget, probe behavior, and config-disabled no-op.
 """
 
 import json
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp_common.exceptions import MCPServerError
 import pytest
 
 from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
@@ -102,6 +104,23 @@ class TestMCPStateBackendPut:
 
         mock_put.assert_awaited_once_with("key", {"status": "ok"}, ttl=None)
 
+    @pytest.mark.asyncio
+    async def test_put_degrades_on_mcp_server_error(self):
+        mock_put = AsyncMock(side_effect=MCPServerError("substrate down"))
+        backend = _make_backend(mcp_put=mock_put)
+
+        await backend.put("key", {})
+
+        assert backend._consecutive_failures == 1
+
+    @pytest.mark.asyncio
+    async def test_put_propagates_unexpected_error(self):
+        mock_put = AsyncMock(side_effect=TypeError("not JSON serializable"))
+        backend = _make_backend(mcp_put=mock_put)
+
+        with pytest.raises(TypeError):
+            await backend.put("key", {"bad": object()})
+
 
 class TestMCPStateBackendGet:
     @pytest.mark.asyncio
@@ -147,6 +166,14 @@ class TestMCPStateBackendGet:
 
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_get_propagates_unexpected_error(self):
+        backend = _make_backend()
+        backend._client.call_tool = AsyncMock(side_effect=TypeError("bug"))
+
+        with pytest.raises(TypeError):
+            await backend.get("workflow/v1/abc")
+
 
 class TestMCPStateBackendProbe:
     @pytest.mark.asyncio
@@ -169,6 +196,45 @@ class TestMCPStateBackendProbe:
 
         assert result is False
         assert backend.available is False
+
+    @pytest.mark.asyncio
+    async def test_probe_propagates_unexpected_error(self):
+        backend = _make_backend()
+        backend._client.call_tool = AsyncMock(side_effect=TypeError("bug"))
+
+        with pytest.raises(TypeError):
+            await backend.probe()
+
+
+class TestMCPStateBackendDelete:
+    @pytest.mark.asyncio
+    async def test_delete_calls_client_when_available(self):
+        backend = _make_backend()
+        backend._client.call_tool = AsyncMock(return_value={"ok": True})
+
+        await backend.delete("workflow/v1/abc")
+
+        backend._client.call_tool.assert_awaited_once_with(
+            "mahavishnu_kv_delete",
+            {"key": "workflow/v1/abc", "user_id": INTERNAL_SERVICE_USER_ID},
+        )
+
+    @pytest.mark.asyncio
+    async def test_delete_degrades_on_substrate_error(self):
+        backend = _make_backend()
+        backend._client.call_tool = AsyncMock(side_effect=RuntimeError("down"))
+
+        await backend.delete("workflow/v1/abc")  # must not raise
+
+        assert backend._consecutive_failures == 1
+
+    @pytest.mark.asyncio
+    async def test_delete_propagates_unexpected_error(self):
+        backend = _make_backend()
+        backend._client.call_tool = AsyncMock(side_effect=TypeError("bug"))
+
+        with pytest.raises(TypeError):
+            await backend.delete("workflow/v1/abc")
 
 
 class TestSchedulePut:
@@ -437,6 +503,50 @@ class TestTryPutWithLogContext:
         result = await backend.try_put_with_log_context("k", {"v": 1})
         assert result is False
 
+    async def test_returns_false_when_disabled_and_log_context_invalid(self) -> None:
+        backend = MCPStateBackend(
+            base_url="http://x", config=MCPStateConfig(enabled=False)
+        )
+        bad_context = cast("dict[str, Any]", ["not-a-mapping"])
+        result = await backend.try_put_with_log_context(
+            "k", {"v": 1}, log_context=bad_context
+        )
+        assert result is False
+
+    async def test_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = MCPStateBackend(base_url="http://x")
+
+        async def fake_put_raises(key, value, ttl=None):
+            raise TypeError("not serializable")
+
+        monkeypatch.setattr(backend._client, "put", fake_put_raises)
+        with pytest.raises(TypeError):
+            await backend.try_put_with_log_context("k", {"v": 1})
+
+    async def test_never_raises_when_record_failure_and_logging_fail(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = MCPStateBackend(base_url="http://x")
+
+        async def fake_put_raises(key, value, ttl=None):
+            raise ConnectionError("substrate down")
+
+        def fake_record_failure() -> None:
+            raise RuntimeError("metrics sink misconfigured")
+
+        def fake_warning(*args, **kwargs):
+            raise RuntimeError("logger misconfigured")
+
+        monkeypatch.setattr(backend._client, "put", fake_put_raises)
+        monkeypatch.setattr(backend, "_record_failure", fake_record_failure)
+        monkeypatch.setattr(
+            "mahavishnu.core.state_backends.mcp.logger.warning", fake_warning
+        )
+        result = await backend.try_put_with_log_context("k", {"v": 1})
+        assert result is False
+
     async def test_returns_false_when_circuit_open(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -496,3 +606,15 @@ class TestListPrefixReturnShape:
         assert isinstance(value, dict)
         assert key == "workflow/v1/aaa"
         assert value == {"status": "queued"}
+
+    async def test_list_prefix_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        backend = MCPStateBackend(base_url="http://x")
+
+        async def fake_call_tool(name: str, args: dict):
+            raise TypeError("bug")
+
+        monkeypatch.setattr(backend._client, "call_tool", fake_call_tool)
+        with pytest.raises(TypeError):
+            await backend.list_prefix("workflow/v1/")
