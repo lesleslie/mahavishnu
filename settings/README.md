@@ -10,7 +10,8 @@ Run `mahavishnu config validate --strict` to verify all files against the Pydant
 | `mahavishnu.yaml` | Main application config — all `MahavishnuSettings` fields | Yes |
 | `local.yaml` | Local overrides (gitignored) — same structure as `mahavishnu.yaml` | No |
 | `models.yaml` | LLM provider and model configuration — its `task_routing` blocks are the live routing | Yes |
-| `embeddings.yaml` | Embedding model configuration for content ingestion | Yes |
+| `embeddings.yaml` | Embedding model configuration loaded by `EmbeddingConfig` (settings under the `embeddings:` key) | Yes |
+| `agno_teams/*.yaml` | Team configuration files loaded by `mahavishnu team create --config <path-or-name>` | Yes |
 | `ecosystem.yaml` | Canonical repository manifest with roles, tags, and descriptions | No (see `ecosystem.yaml.example`; required on first install) |
 | `ecosystem.yaml.example` | Template for `ecosystem.yaml` — placeholders only, safe to commit | Yes |
 | `registry_metadata.yaml` | Shareable per-repo overlay (phase, provenance, fastmcp_pin, registry notes) | Yes |

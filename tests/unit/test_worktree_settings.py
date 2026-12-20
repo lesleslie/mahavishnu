@@ -45,16 +45,12 @@ def test_worktree_cache_settings_key_prefix_is_canonical() -> None:
     assert s.l2_db == 1
 
 
-def test_mahavishnu_settings_exposes_worktree_blocks() -> None:
-    """Top-level MahavishnuSettings must include worktree_storage + worktree_cache."""
+def test_mahavishnu_settings_exposes_worktree_cache_only() -> None:
+    """Top-level MahavishnuSettings keeps worktree_cache, not worktree_storage."""
     settings = MahavishnuSettings()
-    assert isinstance(settings.worktree_storage, WorktreeStorageSettings)
     assert isinstance(settings.worktree_cache, WorktreeCacheSettings)
-    # Defaults carry through
     assert settings.worktree_cache.key_prefix == "mahavishnu:worktree-cache:"
-    # New shape defaults
-    assert settings.worktree_storage.enabled is False
-    assert settings.worktree_storage.max_concurrent == 5
+    assert "worktree_storage" not in MahavishnuSettings.model_fields
 
 
 def test_worktree_cache_settings_env_override(monkeypatch: object) -> None:

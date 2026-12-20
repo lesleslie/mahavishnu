@@ -1868,6 +1868,43 @@ class ACPSettings(BaseModel):
     )
 
 
+class CallerQuotaConfig(BaseModel):
+    """Per-caller_kind fixed-window quota for ``pool_route_execute``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(
+        default=True,
+        description="Enforce caller-kind quotas on dispatch",
+    )
+    default: int = Field(
+        default=60,
+        ge=1,
+        le=10000,
+        description="Default quota per caller_kind per window",
+    )
+    window_seconds: int = Field(
+        default=60,
+        ge=60,
+        le=86400,
+        description="Rolling quota window in seconds",
+    )
+
+
+class PersistenceConfig(BaseModel):
+    """Storage-consolidation PostgreSQL connection settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    postgres_url: str = Field(
+        default="",
+        description=(
+            "PostgreSQL connection URL for metrics persistence. Set via "
+            "MAHAVISHNU_PERSISTENCE__POSTGRES_URL."
+        ),
+    )
+
+
 class ContainerSettings(BaseModel):
     """Runtime discovery and socket settings for the container worker."""
 
@@ -1893,20 +1930,6 @@ class WorkerConfig(BaseModel):
         le=100,
         description="Maximum number of concurrent workers (1-100)",
     )
-    default_type: str = Field(
-        default="terminal-claude",
-        description="Default worker type (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)",
-    )
-    timeout_seconds: int = Field(
-        default=300,
-        ge=30,
-        le=3600,
-        description="Default worker timeout in seconds (30-3600)",
-    )
-    session_buddy_integration: bool = Field(
-        default=True,
-        description="Enable Session-Buddy result storage for workers",
-    )
     permission_modes: dict[str, str] = Field(
         default_factory=dict,
         description=(
@@ -1916,10 +1939,6 @@ class WorkerConfig(BaseModel):
             "allowlist for that CLI (see workers.registry.PERMISSION_MODES). "
             "Types not listed here keep the registry default."
         ),
-    )
-    container: ContainerSettings = Field(
-        default_factory=ContainerSettings,
-        description="Container worker runtime discovery and socket settings",
     )
 
     model_config = ConfigDict(extra="forbid")
@@ -2018,7 +2037,6 @@ class HatchetConfig(BaseModel):
         hatchet:
           server_url: "localhost:7077"
           namespace: "mahavishnu"
-          max_runs: 10
           poll_interval_seconds: 2.0
           task_timeout_seconds: 300
     """
@@ -2030,12 +2048,6 @@ class HatchetConfig(BaseModel):
     namespace: str = Field(
         default="mahavishnu",
         description="Hatchet namespace for workflow isolation",
-    )
-    max_runs: int = Field(
-        default=10,
-        ge=1,
-        le=100,
-        description="Maximum concurrent Hatchet workflow runs",
     )
     poll_interval_seconds: float = Field(
         default=2.0,
@@ -2392,14 +2404,6 @@ class GoalTeamsConfig(BaseModel):
     Example YAML:
         goal_teams:
           enabled: true
-          goal_parsing:
-            min_length: 10
-            max_length: 2000
-            fallback_strategy: simple
-          limits:
-            max_teams_per_user: 10
-            team_ttl_hours: 24
-            max_concurrent_executions: 5
           feature_flags:
             mcp_tools_enabled: true
             cli_commands_enabled: true
@@ -2407,24 +2411,12 @@ class GoalTeamsConfig(BaseModel):
 
     Example Environment Variables:
         MAHAVISHNU_GOAL_TEAMS__ENABLED=true
-        MAHAVISHNU_GOAL_TEAMS__GOAL_PARSING__MIN_LENGTH=20
-        MAHAVISHNU_GOAL_TEAMS__LIMITS__MAX_TEAMS_PER_USER=20
         MAHAVISHNU_GOAL_TEAMS__FEATURE_FLAGS__MCP_TOOLS_ENABLED=true
     """
 
     enabled: bool = Field(
         default=False,
         description="Enable Goal-Driven Teams feature",
-    )
-
-    goal_parsing: GoalParsingConfig = Field(
-        default_factory=GoalParsingConfig,
-        description="Goal parsing configuration",
-    )
-
-    limits: GoalTeamsLimitsConfig = Field(
-        default_factory=GoalTeamsLimitsConfig,
-        description="Limits and quotas configuration",
     )
 
     feature_flags: GoalTeamsFeatureFlags = Field(
@@ -3170,7 +3162,12 @@ class FleetServicesConfig(BaseModel):
             if not isinstance(raw, dict):
                 logger.warning("fleet_services: endpoint %r is not a mapping", name)
                 continue
-            cleaned = _filter_subconfig_keys(raw, ServiceEndpointConfig)
+            cleaned = _filter_subconfig_keys(
+                raw,
+                ServiceEndpointConfig,
+                section=f"services.endpoints.{name}",
+                warn=False,
+            )
             try:
                 usable[name] = ServiceEndpointConfig.model_validate(cleaned)
             except ValidationError:
@@ -3236,9 +3233,6 @@ class MahavishnuSettings(BaseSettings):
         pools:
             enabled: true
             default_type: mahavishnu
-        otel_storage:
-            enabled: true
-            connection_string: postgresql://user:pass@host/db
         auth:
             enabled: true
             secret: your-secret-key
@@ -3450,10 +3444,6 @@ class MahavishnuSettings(BaseSettings):
     )
 
     # Jot inbox (drain sub-plan 3) — see spec §5.8 for field semantics.
-    jot: JotSettings = Field(
-        default_factory=JotSettings,
-        description="Jot inbox surfacing + drain config. Access via get_settings().jot.surfacing.* / .drain.*",
-    )
 
     # Cross-project authentication (for Session Buddy integration)
     cross_project_auth_secret: str | None = Field(
@@ -3491,13 +3481,6 @@ class MahavishnuSettings(BaseSettings):
         description="Pool management configuration",
     )
 
-    # Pi coding-agent pool (D1). Sibling of `pools` so each pool type can
-    # be enabled independently. See PiPoolSettings for the full contract.
-    pi_pool: PiPoolSettings = Field(
-        default_factory=PiPoolSettings,
-        description="Pi coding-agent pool configuration (D1).",
-    )
-
     # Tier 1 Phase 6/8: change-point detector on observability metrics.
     # Top-level `changepoint:` block (matches pi_pool:, runpod_pool:,
     # caller_quota:, verification:, worktree_providers: precedent)
@@ -3519,10 +3502,14 @@ class MahavishnuSettings(BaseSettings):
         description="Task-orphan sweeper configuration (T9).",
     )
 
-    # OpenTelemetry storage
-    otel_storage: OTelStorageConfig = Field(
-        default_factory=OTelStorageConfig,
-        description="OpenTelemetry trace storage configuration",
+    caller_quota: CallerQuotaConfig = Field(
+        default_factory=CallerQuotaConfig,
+        description="Per-caller_kind fixed-window quota for pool_route_execute.",
+    )
+
+    persistence: PersistenceConfig = Field(
+        default_factory=PersistenceConfig,
+        description="Storage-consolidation PostgreSQL connection configuration.",
     )
 
     # OpenTelemetry ingester
@@ -3539,22 +3526,12 @@ class MahavishnuSettings(BaseSettings):
         description="Model evaluation configuration",
     )
 
-    # Worktree storage + isolation (C-1 prep). Replaces the previous
-    # multi-backend storage hierarchy. C-8 reads every field on this model.
-    worktree_storage: WorktreeStorageSettings = Field(
-        default_factory=WorktreeStorageSettings,
-        description="Worktree storage + isolation settings (C-1 prep; C-8 reads every field).",
-    )
     worktree_cache: WorktreeCacheSettings = Field(
         default_factory=WorktreeCacheSettings,
         description="Worktree multi-tier cache (L1 memory + L2 Redis).",
     )
 
-    # C-1 prep — 4 net-new top-level sections (no-backcompat, no deprecation)
-    idempotency: IdempotencySettings = Field(
-        default_factory=IdempotencySettings,
-        description="Idempotency layer on mahavishnu_pool_route_execute (fail_mode defaults to closed).",
-    )
+    # C-1 prep — net-new top-level sections (no-backcompat, no deprecation)
     webhook_intake: WebhookIntakeSettings = Field(
         default_factory=WebhookIntakeSettings,
         description="C-10 simplified ecosystem intake (no HMAC, no DLQ).",
@@ -3682,10 +3659,6 @@ class MahavishnuSettings(BaseSettings):
     )
 
     # Adapter registry configuration
-    adapter_registry: AdapterRegistryConfig = Field(
-        default_factory=AdapterRegistryConfig,
-        description="Hybrid adapter registry configuration",
-    )
 
     # Goal-Driven Teams configuration
     goal_teams: GoalTeamsConfig = Field(
@@ -3898,6 +3871,7 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
             # emits a Pydantic 2.11 deprecation warning that will hard-
             # error in Pydantic V3.
             oneiric_declared = set(type(oneiric_obj).model_fields)
+            shared_known_keys: dict[str, frozenset[str]] = {}
 
             # 2026-10-19: pull fields declared on BOTH OneiricSettings and
             # MahavishnuSettings (currently ``adapters``) via
@@ -3920,6 +3894,9 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
                 dumped = field_val.model_dump(mode="python", exclude_unset=False)
                 if dumped is not None:
                     merged[field_name] = dumped
+                    shared_known_keys[field_name] = frozenset(
+                        type(field_val).model_fields
+                    )
 
             # Pydantic v2 stores ``extra="allow"`` additions on a private
             # attr. These are operator-supplied keys Oneiric doesn't
@@ -3929,11 +3906,14 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
             # model_dump path above.
             extras = getattr(oneiric_obj, "__pydantic_extra__", None) or {}
             for k, v in extras.items():
-                if (
-                    k in MahavishnuSettings.model_fields
-                    and v is not None
-                    and k not in merged
-                ):
+                if k not in MahavishnuSettings.model_fields:
+                    logger.warning(
+                        "Ignoring unknown top-level config key %r "
+                        "(not a MahavishnuSettings field)",
+                        k,
+                    )
+                    continue
+                if v is not None and k not in merged:
                     merged[k] = v
 
             # 2026-12-05: the public ``services:`` YAML block (the fleet's
@@ -3968,7 +3948,12 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
             for k in list(merged.keys()):
                 if k in MahavishnuSettings.model_fields:
                     annotation = MahavishnuSettings.model_fields[k].annotation
-                    merged[k] = _filter_subconfig_keys(merged[k], annotation)
+                    merged[k] = _filter_subconfig_keys(
+                        merged[k],
+                        annotation,
+                        section=k,
+                        suppress=shared_known_keys.get(k),
+                    )
 
             # Apply MAHAVISHNU_* env vars as a final overlay so they win
             # over Oneiric-loaded values where they collide. This
@@ -4203,7 +4188,9 @@ def _mahavishnu_env_overlay() -> dict[str, Any]:
 
     for section in list(overlay):
         annotation = MahavishnuSettings.model_fields[section].annotation
-        overlay[section] = _filter_subconfig_keys(overlay[section], annotation)
+        overlay[section] = _filter_subconfig_keys(
+            overlay[section], annotation, section=section
+        )
     return overlay
 
 
@@ -4289,7 +4276,14 @@ def _resolve_pydantic_model_cls(annotation: Any) -> type[BaseModel] | None:
     return None
 
 
-def _filter_subconfig_keys(value: Any, annotation: Any) -> Any:
+def _filter_subconfig_keys(
+    value: Any,
+    annotation: Any,
+    *,
+    section: str = "",
+    warn: bool = True,
+    suppress: frozenset[str] | None = None,
+) -> Any:
     """Drop dict keys that the target Pydantic sub-config does not declare.
 
     Defensive against operator ``local.yaml`` drift: a stray key
@@ -4299,22 +4293,40 @@ def _filter_subconfig_keys(value: Any, annotation: Any) -> Any:
     keys still take effect). Recurses into nested sub-models so the same
     holds below the top section (``a2a.card.capabilities``). Returns the
     value unchanged for non-dict inputs and non-Pydantic annotations.
+
+    Each dropped key is logged as a WARNING naming the key and its
+    section path, so a typo or a stale key is visible at startup instead
+    of silently doing nothing. ``warn=False`` is for callers that already
+    report the same drop themselves.
     """
     if not isinstance(value, dict):
         return value
     value_model_cls = _mapping_value_model_cls(annotation)
     if value_model_cls is not None:
         # Keys are operator-chosen names; only each value is a sub-config.
-        return {k: _filter_subconfig_keys(v, value_model_cls) for k, v in value.items()}
+        filtered_map: dict[Any, Any] = {}
+        for k, v in value.items():
+            child_section = f"{section}.{k}" if section else str(k)
+            filtered_map[k] = _filter_subconfig_keys(
+                v, value_model_cls, section=child_section, warn=warn
+            )
+        return filtered_map
     model_cls = _resolve_pydantic_model_cls(annotation)
     if model_cls is None:
         return value
     fields = model_cls.model_fields
-    return {
-        k: _filter_subconfig_keys(v, fields[k].annotation)
-        for k, v in value.items()
-        if k in fields
-    }
+    filtered: dict[str, Any] = {}
+    for k, v in value.items():
+        if k not in fields:
+            if warn and (suppress is None or k not in suppress):
+                where = section or model_cls.__name__
+                logger.warning("Ignoring unknown config key %r in section %r", k, where)
+            continue
+        child_section = f"{section}.{k}" if section else k
+        filtered[k] = _filter_subconfig_keys(
+            v, fields[k].annotation, section=child_section, warn=warn
+        )
+    return filtered
 
 
 def set_settings(settings: MahavishnuSettings) -> None:
@@ -4360,6 +4372,7 @@ __all__ = [
     "AgnoMemoryConfig",
     "AgnoToolsConfig",
     "AuthConfig",
+    "CallerQuotaConfig",
     "ChangepointConfig",
     "ConcurrencyLimitSpec",
     "ConcurrencyLimitsSettings",
@@ -4387,6 +4400,7 @@ __all__ = [
     "ObservabilityConfig",
     "OneiricMCPConfig",
     "OpenSearchConfig",
+    "PersistenceConfig",
     "PoolConfig",
     "PrefectConfig",
     "QualityControlConfig",

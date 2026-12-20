@@ -3,35 +3,35 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 import os
+from pathlib import Path
 import subprocess
 import tempfile
 import time
-import uuid
-from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock
+import uuid
 
-import pytest
-import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from freezegun import freeze_time
+import pytest
+import pytest_asyncio
 
 from mahavishnu.core.config import (
-    MahavishnuSettings,
     get_settings,
 )
-from mahavishnu.core.event_store import EventStore
 from mahavishnu.core.database import (
     Database,
 )  # FIX round-6: EventStore takes a Database, not a Path
+from mahavishnu.core.event_store import EventStore
 from mahavishnu.pools import PoolManager
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
+
     from mahavishnu.core.worktree_manager import (
         WorktreeManager,
     )  # FIX round-6: real module is worktree_manager, not worktree
@@ -101,12 +101,11 @@ async def worktree_manager_factory(
     constructs, it does not teardown."""
     from mahavishnu.core.worktree_manager import WorktreeManager
 
-    settings = get_settings()
     # FIX round-6: WorktreeManager takes a Database, not a Path, and EventStore
     # takes a Database, not a Path. Construct both from the isolated_database path.
     db = Database(isolated_database)
     mgr = WorktreeManager(
-        base_path=settings.worktree_storage.storage_root,
+        base_path=None,
         event_store=EventStore(db),
     )
     yield mgr
@@ -174,17 +173,10 @@ def frozen_clock() -> Iterator[freeze_time]:
 
 
 @pytest.fixture(autouse=True)
-def idempotency_flag_monkeypatch(
-    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
-) -> Iterator[None]:
-    """Patch get_settings() cache so idempotency.fail_mode is per-test.
-    Without this, xdist workers race on a shared global flag.
-    Default fail_mode is 'fail_closed'. Individual tests can override via
-    @pytest.mark.idempotency('fail_open') marker."""
-    marker = request.node.get_closest_marker("idempotency")
-    fail_mode = marker.args[0] if marker else "fail_closed"
+def idempotency_flag_monkeypatch(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Patch get_settings() cache so tests share one settings instance.
+    Without this, xdist workers race on a shared global settings cache."""
     settings = get_settings()
-    settings.idempotency.fail_mode = fail_mode
     monkeypatch.setattr("mahavishnu.core.config.get_settings_cached", lambda: settings)
     yield
 

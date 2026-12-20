@@ -1,4 +1,4 @@
-# Mahavishnu Configuration with Terminal Management
+# Mahavishnu Configuration example
 
 # Repository manifest path
 repos_path: settings/ecosystem.yaml
@@ -7,24 +7,30 @@ repos_path: settings/ecosystem.yaml
 max_concurrent_workflows: 10
 
 # Adapter configuration - Core Components
-# Prefect: High-level orchestration with dynamic flows
-prefect_enabled: true
-# LlamaIndex: RAG pipelines for ingesting repos/docs, embedding with OpenAI-compatible llama-server
-llamaindex_enabled: true
-# Agno: Fast, scalable single/multi-agents with memory and tools
-agno_enabled: true
+adapters:
+  # Prefect: High-level orchestration with dynamic flows
+  prefect_enabled: true
+  # LlamaIndex: RAG pipelines for ingesting repos/docs, embedding with OpenAI-compatible llama-server
+  llamaindex_enabled: true
+  # Agno: Fast, scalable single/multi-agents with memory and tools
+  agno_enabled: true
+  # Hatchet: durable event-driven agent loops; requires HATCHET_CLIENT_TOKEN
+  hatchet_enabled: false
 
 # LLM configuration for LlamaIndex and Agno
-# llm_model: qwen3.5  # llama-server embedding model
-# base_url: http://localhost:8081  # llama-server (llama.cpp) API endpoint
+# llm:
+#   model: qwen3-8b-q4_k_m  # llama-server embedding model
+#   base_url: http://localhost:8081  # llama-server (llama.cpp) API endpoint
 
 # Quality control
-qc_enabled: true
-qc_min_score: 80
+qc:
+  enabled: true
+  min_score: 80
 
 # Session management
-session_enabled: true
-checkpoint_interval: 60
+session:
+  enabled: true
+  checkpoint_interval: 60
 
 # Terminal management
 terminal:

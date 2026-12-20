@@ -246,6 +246,7 @@ class PoolManager:
         message_bus: MessageBus | None = None,
         event_publisher: Any = None,
         mcp_state: Any = None,
+        caller_quota: Any = None,
     ):
         """Initialize pool manager.
 
@@ -253,6 +254,8 @@ class PoolManager:
             terminal_manager: TerminalManager for terminal control
             session_buddy_client: Optional Session-Buddy MCP client
             message_bus: Optional MessageBus for inter-pool communication
+            caller_quota: Optional CallerQuotaConfig controlling the
+                per-caller_kind fixed-window quota.
         """
         self.terminal_manager = terminal_manager
         self.session_buddy_client = session_buddy_client
@@ -324,8 +327,16 @@ class PoolManager:
         # Populated lazily on first request for each ``CallerKind`` to
         # avoid paying for buckets callers never touch. Defaults (60
         # requests per 60-second window) match the plan's recommended
-        # baseline; T3.4 wires operator-configurable overrides from
-        # ``settings/mahavishnu.yaml``.
+        # baseline; operators override via settings.caller_quota.
+        self._caller_quota_enabled = True
+        self._caller_quota_limit = 60
+        self._caller_quota_window_seconds = 60
+        if caller_quota is not None:
+            self._caller_quota_enabled = bool(getattr(caller_quota, "enabled", True))
+            self._caller_quota_limit = int(getattr(caller_quota, "default", 60))
+            self._caller_quota_window_seconds = int(
+                getattr(caller_quota, "window_seconds", 60)
+            )
         self._caller_quota: dict[CallerKind, _QuotaState] = {}
 
         logger.info(
@@ -2013,11 +2024,19 @@ class PoolManager:
                 ``"caller_kind=<kind>"`` and ``exc.details["retry_after_seconds"]``
                 carries the seconds until the next window opens.
         """
+        if not getattr(self, "_caller_quota_enabled", True):
+            return
+        quota_limit = getattr(self, "_caller_quota_limit", 60)
+        quota_window = getattr(self, "_caller_quota_window_seconds", 60)
         if now is None:
             now = datetime.now(UTC)
         state = self._caller_quota.get(caller_kind)
         if state is None:
-            state = _QuotaState(window_start=now)
+            state = _QuotaState(
+                window_start=now,
+                window_size_seconds=quota_window,
+                max_per_window=quota_limit,
+            )
             self._caller_quota[caller_kind] = state
 
         elapsed = (now - state.window_start).total_seconds()

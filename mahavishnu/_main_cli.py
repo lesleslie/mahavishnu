@@ -2394,6 +2394,7 @@ async def _spawn_transient(
         terminal_manager=terminal_mgr,
         session_buddy_client=maha_app.session_buddy,
         message_bus=message_bus,
+        caller_quota=getattr(maha_app.config, "caller_quota", None),
     )
 
     config = PoolConfig(

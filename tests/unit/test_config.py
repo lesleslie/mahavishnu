@@ -23,6 +23,7 @@ from mahavishnu.core.config import (
     MonitoringConfig,
     ObservabilityConfig,
     OneiricMCPConfig,
+    OTelStorageConfig,
     PoolConfig,
     PrefectConfig,
     QualityControlConfig,
@@ -72,7 +73,7 @@ def test_default_config_values(monkeypatch: pytest.MonkeyPatch):
     assert config.observability.otlp_metrics_endpoint == "http://localhost:14318"
     assert config.auth.enabled is False
     # SECURITY: Empty connection string by default, not default credentials
-    assert config.otel_storage.connection_string == ""
+    assert OTelStorageConfig().connection_string == ""
 
 
 def test_health_dependencies_loaded_from_mahavishnu_yaml() -> None:
@@ -100,6 +101,17 @@ def test_health_dependencies_loaded_from_mahavishnu_yaml() -> None:
     assert settings.health.dependencies["session_buddy"].required is True
     assert "akosha" in settings.health.dependencies
     assert settings.health.dependencies["akosha"].required is False
+
+
+def test_caller_quota_and_persistence_loaded_from_yaml() -> None:
+    """The caller_quota and persistence blocks bind to settings fields."""
+    project_root = Path(__file__).resolve().parents[2]
+    reset_settings()
+    settings = get_settings(project_root=project_root)
+    assert settings.caller_quota.enabled is True
+    assert settings.caller_quota.default == 60
+    assert settings.caller_quota.window_seconds == 60
+    assert settings.persistence.postgres_url == ""
 
 
 def test_eventbridge_default_factory_resolves() -> None:
@@ -207,243 +219,137 @@ def test_config_validation_bounds():
 
 
 class TestOTelStorageConnectionStringSecurity:
-    """Security tests for OTel storage connection string validation."""
+    """Security tests for OTelStorageConfig connection string validation."""
 
     def test_empty_connection_string_when_disabled(self):
         """Test that empty connection string is allowed when storage is disabled."""
-        config = MahavishnuSettings(
-            otel_storage={"enabled": False, "connection_string": ""}
-        )
-        assert config.otel_storage.connection_string == ""
+        config = OTelStorageConfig(enabled=False, connection_string="")
+        assert config.connection_string == ""
 
     def test_empty_connection_string_rejected_when_enabled(self):
         """Test that empty connection string is rejected when storage is enabled."""
         with pytest.raises(ValueError, match="connection_string must be set"):
-            MahavishnuSettings(otel_storage={"enabled": True, "connection_string": ""})
+            OTelStorageConfig(enabled=True, connection_string="")
 
-    def test_default_password_rejected(self):
-        """Test that connection string with 'password@' is rejected."""
+    @pytest.mark.parametrize(
+        "connection_string",
+        [
+            "postgresql://postgres:password@localhost:5432/otel_traces",
+            "postgresql://postgres:postgres@localhost:5432/otel_traces",
+            "postgresql://admin:admin@localhost:5432/otel_traces",
+            "postgresql://root:root@localhost:5432/otel_traces",
+            "postgresql://test:test@localhost:5432/otel_traces",
+            "postgresql://postgres:PASSWORD@localhost:5432/otel_traces",
+            "postgresql://POSTGRES:POSTGRES@localhost:5432/otel_traces",
+        ],
+    )
+    def test_insecure_default_credentials_rejected(self, connection_string):
         with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://postgres:password@localhost:5432/otel_traces",
-                }
-            )
+            OTelStorageConfig(enabled=True, connection_string=connection_string)
 
-    def test_postgres_postgres_rejected(self):
-        """Test that postgres:postgres@ credentials are rejected."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://postgres:postgres@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_explicit_default_password_rejected(self):
-        """Test that explicit postgres:password@ is rejected."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://postgres:password@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_admin_admin_rejected(self):
-        """Test that admin:admin@ credentials are rejected."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://admin:admin@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_root_root_rejected(self):
-        """Test that root:root@ credentials are rejected."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://root:root@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_test_test_rejected(self):
-        """Test that test:test@ credentials are rejected."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://test:test@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_case_insensitive_pattern_matching(self):
-        """Test that pattern matching is case-insensitive."""
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://postgres:PASSWORD@localhost:5432/otel_traces",
-                }
-            )
-
-        with pytest.raises(ValueError, match="contains insecure default credentials"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://POSTGRES:POSTGRES@localhost:5432/otel_traces",
-                }
-            )
-
-    def test_invalid_scheme_rejected(self):
-        """Test that non-PostgreSQL schemes are rejected."""
+    @pytest.mark.parametrize(
+        "connection_string",
+        [
+            "mysql://user:pass@localhost:3306/db",
+            "mongodb://user:pass@localhost:27017/db",
+        ],
+    )
+    def test_invalid_scheme_rejected(self, connection_string):
         with pytest.raises(
             ValueError, match="must use postgresql:// or postgres:// scheme"
         ):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "mysql://user:pass@localhost:3306/db",
-                }
-            )
-
-        with pytest.raises(
-            ValueError, match="must use postgresql:// or postgres:// scheme"
-        ):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "mongodb://user:pass@localhost:27017/db",
-                }
-            )
+            OTelStorageConfig(enabled=True, connection_string=connection_string)
 
     def test_postgres_scheme_accepted(self):
-        """Test that postgres:// scheme (short form) is accepted."""
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgres://user:StrongPassword123!@localhost:5432/otel_traces",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgres://user:StrongPassword123!@localhost:5432/otel_traces",
         )
         assert (
-            config.otel_storage.connection_string
+            config.connection_string
             == "postgres://user:StrongPassword123!@localhost:5432/otel_traces"
         )
 
     def test_missing_at_separator_rejected(self):
-        """Test that connection string without @ separator is rejected."""
         with pytest.raises(ValueError, match="missing '@' separator"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://localhost:5432/otel_traces",
-                }
+            OTelStorageConfig(
+                enabled=True,
+                connection_string="postgresql://localhost:5432/otel_traces",
             )
 
     def test_missing_database_rejected(self):
-        """Test that connection string without database name is rejected."""
         with pytest.raises(ValueError, match="missing database name"):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://user:pass@localhost:5432",
-                }
+            OTelStorageConfig(
+                enabled=True,
+                connection_string="postgresql://user:pass@localhost:5432",
             )
 
     def test_valid_connection_string_accepted(self):
-        """Test that valid connection string with strong password is accepted."""
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://otel_user:xK9$mP2@nL5*qR7!localhost:5432/otel_traces",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://otel_user:xK9$mP2@nL5*qR7!localhost:5432/otel_traces",
         )
         assert (
-            config.otel_storage.connection_string
+            config.connection_string
             == "postgresql://otel_user:xK9$mP2@nL5*qR7!localhost:5432/otel_traces"
         )
 
     def test_valid_connection_string_with_port(self):
-        """Test that valid connection string with custom port is accepted."""
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://otel_user:SecurePass456@db.example.com:5433/otel_traces",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://otel_user:SecurePass456@db.example.com:5433/otel_traces",
         )
         assert (
-            config.otel_storage.connection_string
+            config.connection_string
             == "postgresql://otel_user:SecurePass456@db.example.com:5433/otel_traces"
         )
 
     def test_strong_password_with_special_characters(self):
-        """Test that strong passwords with special characters are accepted."""
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://user:P@ssw0rd!#$@localhost:5432/db",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://user:P@ssw0rd!#$@localhost:5432/db",
         )
-        assert "P@ssw0rd!#$@" in config.otel_storage.connection_string
+        assert "P@ssw0rd!#$@" in config.connection_string
 
     def test_password_not_containing_insecure_patterns(self):
-        """Test that passwords containing but not matching insecure patterns are accepted."""
-        # "password" as part of a longer secure password should be allowed
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://user:MypasswordIsVeryLong456!@localhost:5432/db",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://user:MypasswordIsVeryLong456!@localhost:5432/db",
         )
-        # This should work because it's not exactly "password@"
-        assert "MypasswordIsVeryLong456!@" in config.otel_storage.connection_string
+        assert "MypasswordIsVeryLong456!@" in config.connection_string
 
     def test_connection_string_with_unix_socket(self):
-        """Test that Unix socket connection strings are validated."""
-        # Unix socket paths should still pass format validation
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://user:SecurePass@%2Fvar%2Frun%2Fpostgresql:5432/db",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://user:SecurePass@%2Fvar%2Frun%2Fpostgresql:5432/db",
         )
         assert (
-            config.otel_storage.connection_string
+            config.connection_string
             == "postgresql://user:SecurePass@%2Fvar%2Frun%2Fpostgresql:5432/db"
         )
 
     def test_connection_string_with_ssl_mode(self):
-        """Test that connection strings with SSL parameters are accepted."""
-        config = MahavishnuSettings(
-            otel_storage={
-                "enabled": True,
-                "connection_string": "postgresql://user:SecurePass123@localhost:5432/db?sslmode=require",
-            }
+        config = OTelStorageConfig(
+            enabled=True,
+            connection_string="postgresql://user:SecurePass123@localhost:5432/db?sslmode=require",
         )
         assert (
-            config.otel_storage.connection_string
+            config.connection_string
             == "postgresql://user:SecurePass123@localhost:5432/db?sslmode=require"
         )
 
     def test_environment_variable_override_description(self):
-        """Test that error messages reference environment variable for setup."""
         with pytest.raises(
             ValueError, match="MAHAVISHNU_OTEL_STORAGE__CONNECTION_STRING"
         ):
-            MahavishnuSettings(otel_storage={"enabled": True, "connection_string": ""})
+            OTelStorageConfig(enabled=True, connection_string="")
 
         with pytest.raises(
             ValueError, match="MAHAVISHNU_OTEL_STORAGE__CONNECTION_STRING"
         ):
-            MahavishnuSettings(
-                otel_storage={
-                    "enabled": True,
-                    "connection_string": "postgresql://postgres:password@localhost:5432/db",
-                }
+            OTelStorageConfig(
+                enabled=True,
+                connection_string="postgresql://postgres:password@localhost:5432/db",
             )
 
 
@@ -512,7 +418,6 @@ class TestWorkerConfigValidation:
         cfg = WorkerConfig()
         assert cfg.enabled is True
         assert cfg.max_concurrent == 10
-        assert cfg.default_type == "terminal-claude"
 
     def test_max_concurrent_range(self):
         with pytest.raises(Exception):
@@ -609,8 +514,6 @@ class TestGoalTeamsConfigValidation:
     def test_defaults(self):
         cfg = GoalTeamsConfig()
         assert cfg.enabled is False
-        assert isinstance(cfg.goal_parsing, GoalParsingConfig)
-        assert isinstance(cfg.limits, GoalTeamsLimitsConfig)
         assert isinstance(cfg.feature_flags, GoalTeamsFeatureFlags)
 
 
@@ -731,6 +634,103 @@ class TestMahavishnuSettingsReposPath:
     def test_repos_path_expands_tilde(self):
         cfg = MahavishnuSettings(repos_path="~/custom.yaml")
         assert "~" not in cfg.repos_path
+
+
+def _write_project_config(tmp_path: Path, text: str) -> Path:
+    project_root = tmp_path / "project"
+    (project_root / "settings").mkdir(parents=True)
+    (project_root / "settings" / "mahavishnu.yaml").write_text(text)
+    return project_root
+
+
+def test_unknown_top_level_key_warns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An undeclared top-level YAML key is dropped with a warning."""
+    import logging
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    project_root = _write_project_config(
+        tmp_path,
+        "log_level: INFO\nunknown_top_level_key: 1\n",
+    )
+    reset_settings()
+    with caplog.at_level(logging.WARNING, logger="mahavishnu.core.config"):
+        get_settings(project_root=project_root)
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "unknown_top_level_key" in message and "top-level" in message
+        for message in messages
+    )
+
+
+def test_unknown_subkey_warns_with_section_and_key(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An undeclared sub-key is dropped with a warning naming section + key."""
+    import logging
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    project_root = _write_project_config(
+        tmp_path,
+        "health:\n  enabled: true\n  unknown_subkey: 1\n",
+    )
+    reset_settings()
+    with caplog.at_level(logging.WARNING, logger="mahavishnu.core.config"):
+        settings = get_settings(project_root=project_root)
+    assert settings.health.enabled is True
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "unknown_subkey" in message and "health" in message for message in messages
+    )
+
+
+def test_known_keys_do_not_warn_unknown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Known top-level keys and sub-keys emit no dropped-key warning."""
+    import logging
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    project_root = _write_project_config(
+        tmp_path,
+        "log_level: INFO\nhealth:\n  enabled: true\n  check_timeout_seconds: 7\n",
+    )
+    reset_settings()
+    with caplog.at_level(logging.WARNING, logger="mahavishnu.core.config"):
+        settings = get_settings(project_root=project_root)
+    assert settings.log_level == "INFO"
+    assert settings.health.check_timeout_seconds == 7
+    messages = [record.getMessage() for record in caplog.records]
+    assert not any("unknown" in message.lower() for message in messages)
+
+
+def test_shipped_config_emits_no_dropped_key_warnings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Every key in the tracked settings/mahavishnu.yaml binds to a field."""
+    import logging
+
+    repo_root = Path(__file__).resolve().parents[2]
+    shipped = (repo_root / "settings" / "mahavishnu.yaml").read_text()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    project_root = _write_project_config(tmp_path, shipped)
+    reset_settings()
+    with caplog.at_level(logging.WARNING, logger="mahavishnu.core.config"):
+        get_settings(project_root=project_root)
+    messages = [record.getMessage() for record in caplog.records]
+    assert not [message for message in messages if "unknown" in message.lower()], (
+        "shipped config must not emit dropped-key warnings: "
+        f"{[m for m in messages if 'unknown' in m.lower()]}"
+    )
 
 
 # ============================================================================

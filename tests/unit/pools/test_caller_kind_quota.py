@@ -19,6 +19,7 @@ async adapters nor MCP are involved.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -40,7 +41,7 @@ class _StubPool:
 
     pool_id = "pool_test"
     config = MagicMock(min_workers=1, max_workers=2, pool_type="mahavishnu")
-    _workers: dict[str, str] = {"w1": "w1"}
+    _workers: ClassVar[dict[str, str]] = {"w1": "w1"}
 
     async def execute_task(self, task):
         return {"pool_id": self.pool_id, "status": "completed", "result": "ok"}
@@ -133,6 +134,35 @@ class TestQuotaFirstRequestInitializesState:
         state = pool_mgr_with_quota._caller_quota[CallerKind.ULTRA_CODE]
         assert isinstance(state, _QuotaState)
         assert state.request_count == 1
+
+    def test_manager_uses_configured_caller_quota(self) -> None:
+        """PoolManager honours settings.caller_quota values."""
+        from mahavishnu.core.config import CallerQuotaConfig
+
+        mgr = PoolManager(
+            terminal_manager=None,
+            caller_quota=CallerQuotaConfig(default=2, window_seconds=120),
+        )
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        mgr._enforce_caller_quota(CallerKind.CLI, now=now)
+        mgr._enforce_caller_quota(CallerKind.CLI, now=now)
+        with pytest.raises(RateLimitError):
+            mgr._enforce_caller_quota(CallerKind.CLI, now=now)
+        state = mgr._caller_quota[CallerKind.CLI]
+        assert state.max_per_window == 2
+        assert state.window_size_seconds == 120
+
+    def test_manager_respects_caller_quota_disabled(self) -> None:
+        from mahavishnu.core.config import CallerQuotaConfig
+
+        mgr = PoolManager(
+            terminal_manager=None,
+            caller_quota=CallerQuotaConfig(enabled=False, default=1),
+        )
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        for _ in range(5):
+            mgr._enforce_caller_quota(CallerKind.CLI, now=now)
+        assert CallerKind.CLI not in mgr._caller_quota
 
 
 # ---------------------------------------------------------------------------

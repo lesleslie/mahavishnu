@@ -78,6 +78,7 @@ def get_pool_manager(
         if _pool_manager is None:
             # Get terminal manager singleton first
             tm = get_terminal_manager()
+            from mahavishnu.core.config import get_settings
 
             _pool_manager = PoolManager(
                 terminal_manager=tm,
@@ -85,6 +86,7 @@ def get_pool_manager(
                 message_bus=message_bus,
                 event_publisher=event_publisher,
                 mcp_state=mcp_state,
+                caller_quota=get_settings().caller_quota,
             )
 
     return _pool_manager

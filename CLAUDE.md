@@ -286,9 +286,9 @@ repos:
 ```yaml
 server_name: "Mahavishnu Orchestrator"
 adapters:
-  prefect: true     # Fully implemented
-  llamaindex: true  # Fully implemented
-  agno: true        # Fully implemented
+  prefect_enabled: true     # Fully implemented
+  llamaindex_enabled: true  # Fully implemented
+  agno_enabled: true        # Fully implemented
 qc:
   enabled: true
   min_score: 80
@@ -309,7 +309,9 @@ pools:
 
 **settings/local.yaml**: Local overrides (gitignored)
 
-**settings/embeddings.yaml**: Embedding model configuration for content ingestion
+**settings/embeddings.yaml**: Embedding model configuration loaded by `EmbeddingConfig` (settings nested under `embeddings:`)
+
+**settings/agno_teams/\*.yaml**: Team configs loaded by `mahavishnu team create --config <path-or-name>` (resolved via `agno.teams_config_path`)
 
 **oneiric.yaml**: Legacy Oneiric config (still supported for backward compatibility)
 

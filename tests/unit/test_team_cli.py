@@ -7,6 +7,8 @@ to avoid filesystem access and external dependencies.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -570,6 +572,127 @@ class TestCreateTeam:
         assert "Team ID:" in result.output
         assert "team_1" in result.output
 
+        team_cli_mod._active_teams.clear()
+
+
+# ===========================================================================
+# create-team from YAML config
+# ===========================================================================
+
+
+class TestCreateTeamFromConfig:
+    """``mahavishnu team create --config`` loads a YAML team config."""
+
+    @staticmethod
+    def _write_team_yaml(path: Path, name: str = "yaml_team") -> Path:
+        path.write_text(
+            f"team:\n"
+            f"  name: {name}\n"
+            f"  description: A team from YAML\n"
+            f"  mode: coordinate\n"
+            f"  leader:\n"
+            f"    name: coordinator\n"
+            f"    role: Coordinates\n"
+            f"    model: MiniMax-M4\n"
+            f"    instructions: Coordinate the work.\n"
+            f"  members:\n"
+            f"    - name: analyst\n"
+            f"      role: Analyst\n"
+            f"      model: MiniMax-M4\n"
+            f"      instructions: Analyze the code carefully.\n"
+        )
+        return path
+
+    def test_create_team_from_yaml_path(self, tmp_path: Path) -> None:
+        import mahavishnu.cli.team_cli as team_cli_mod
+
+        team_cli_mod._active_teams.clear()
+        yaml_path = self._write_team_yaml(tmp_path / "team.yaml")
+        app = _make_app()
+        result = runner.invoke(app, ["team", "create", "--config", str(yaml_path)])
+        assert result.exit_code == 0, result.output
+        assert "Team created successfully" in result.output
+        assert "yaml_team" in result.output
+        assert "analyst" in result.output
+        team_cli_mod._active_teams.clear()
+
+    def test_create_team_from_name_uses_agno_teams_config_path(
+        self, tmp_path: Path
+    ) -> None:
+        import mahavishnu.cli.team_cli as team_cli_mod
+
+        team_cli_mod._active_teams.clear()
+        teams_dir = tmp_path / "teams"
+        teams_dir.mkdir()
+        self._write_team_yaml(teams_dir / "research.yaml", name="research_team")
+        fake_settings = SimpleNamespace(
+            agno=SimpleNamespace(teams_config_path=str(teams_dir))
+        )
+        app = _make_app()
+        with patch("mahavishnu.core.config.get_settings", return_value=fake_settings):
+            result = runner.invoke(app, ["team", "create", "--config", "research"])
+        assert result.exit_code == 0, result.output
+        assert "research_team" in result.output
+        team_cli_mod._active_teams.clear()
+
+    def test_create_team_from_yaml_dry_run(self, tmp_path: Path) -> None:
+        yaml_path = self._write_team_yaml(tmp_path / "team.yaml")
+        app = _make_app()
+        result = runner.invoke(
+            app,
+            ["team", "create", "--config", str(yaml_path), "--dry-run"],
+        )
+        assert result.exit_code == 0, result.output
+        assert "Dry run" in result.output
+        assert "Team created successfully" not in result.output
+
+    def test_create_team_from_yaml_missing_file(self, tmp_path: Path) -> None:
+        app = _make_app()
+        result = runner.invoke(
+            app,
+            ["team", "create", "--config", str(tmp_path / "missing.yaml")],
+        )
+        assert result.exit_code != 0
+        assert "not found" in result.output
+
+    def test_create_team_from_yaml_invalid_shape(self, tmp_path: Path) -> None:
+        yaml_path = tmp_path / "bad.yaml"
+        yaml_path.write_text("team:\n  name: missing_members\n")
+        app = _make_app()
+        result = runner.invoke(app, ["team", "create", "--config", str(yaml_path)])
+        assert result.exit_code != 0
+        assert "Invalid team config" in result.output
+
+    def test_create_team_rejects_goal_and_config(self, tmp_path: Path) -> None:
+        yaml_path = self._write_team_yaml(tmp_path / "team.yaml")
+        app = _make_app()
+        result = runner.invoke(
+            app,
+            [
+                "team",
+                "create",
+                "--goal",
+                "Review code",
+                "--config",
+                str(yaml_path),
+            ],
+        )
+        assert result.exit_code != 0
+
+    def test_create_team_shipped_research_yaml(self) -> None:
+        import mahavishnu.cli.team_cli as team_cli_mod
+
+        team_cli_mod._active_teams.clear()
+        repo_root = Path(__file__).resolve().parents[2]
+        yaml_path = repo_root / "settings" / "agno_teams" / "research.yaml"
+        app = _make_app()
+        result = runner.invoke(
+            app,
+            ["team", "create", "--config", str(yaml_path), "--verbose"],
+        )
+        assert result.exit_code == 0, result.output
+        assert "research_team" in result.output
+        assert "web_researcher" in result.output
         team_cli_mod._active_teams.clear()
 
 

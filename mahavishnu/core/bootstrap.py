@@ -1062,6 +1062,7 @@ def init_pool_manager(app: Any) -> Any:
             session_buddy_client=app.session_buddy,
             message_bus=message_bus,
             mcp_state=getattr(app, "_mcp_state", None),
+            caller_quota=getattr(app.config, "caller_quota", None),
         )
         selector = PoolSelector(app.config.pools.routing_strategy)
         pool_manager.set_pool_selector(selector)

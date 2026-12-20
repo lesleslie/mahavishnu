@@ -15,10 +15,7 @@ from mahavishnu.core.config import (
     AgnoMemoryConfig,
     AgnoToolsConfig,
     AuthConfig,
-    FallbackStrategy,
-    GoalParsingConfig,
     GoalTeamsConfig,
-    GoalTeamsLimitsConfig,
     HatchetConfig,
     HealthConfig,
     HNSWIndexConfig,
@@ -822,9 +819,6 @@ class TestWorkerConfig:
         config = WorkerConfig()
         assert config.enabled is True
         assert config.max_concurrent == 10
-        assert config.default_type == "terminal-claude"
-        assert config.timeout_seconds == 300
-        assert config.session_buddy_integration is True
 
     def test_max_concurrent_bounds(self):
         """Test max_concurrent validation (1-100)."""
@@ -864,16 +858,8 @@ class TestHatchetConfig:
         config = HatchetConfig()
         assert config.server_url == "localhost:7077"
         assert config.namespace == "mahavishnu"
-        assert config.max_runs == 10
         assert config.poll_interval_seconds == 2.0
         assert config.task_timeout_seconds == 300
-
-    def test_max_runs_bounds(self):
-        """Test max_runs validation (1-100)."""
-        with pytest.raises(ValidationError):
-            HatchetConfig(max_runs=0)
-        with pytest.raises(ValidationError):
-            HatchetConfig(max_runs=150)
 
 
 # ============================================================================
@@ -923,12 +909,6 @@ class TestGoalTeamsConfig:
         """Test GoalTeamsConfig defaults."""
         config = GoalTeamsConfig()
         assert config.enabled is False
-        assert config.goal_parsing.min_length == 10
-        assert config.goal_parsing.max_length == 2000
-        assert config.goal_parsing.fallback_strategy == FallbackStrategy.SIMPLE
-        assert config.limits.max_teams_per_user == 10
-        assert config.limits.team_ttl_hours == 24
-        assert config.limits.max_concurrent_executions == 5
         assert config.feature_flags.mcp_tools_enabled is True
         assert config.feature_flags.cli_commands_enabled is True
         assert config.feature_flags.llm_fallback_enabled is True
@@ -937,20 +917,6 @@ class TestGoalTeamsConfig:
         assert config.feature_flags.learning_system_enabled is False
         assert config.feature_flags.auto_mode_selection_enabled is True
         assert config.feature_flags.custom_skills_enabled is False
-
-    def test_goal_parsing_bounds(self):
-        """Test GoalParsingConfig bounds."""
-        with pytest.raises(ValidationError):
-            GoalParsingConfig(min_length=0)
-        with pytest.raises(ValidationError):
-            GoalParsingConfig(max_length=50)
-
-    def test_limits_bounds(self):
-        """Test GoalTeamsLimitsConfig bounds."""
-        with pytest.raises(ValidationError):
-            GoalTeamsLimitsConfig(max_teams_per_user=0)
-        with pytest.raises(ValidationError):
-            GoalTeamsLimitsConfig(team_ttl_hours=200)
 
 
 # ============================================================================
@@ -1079,7 +1045,6 @@ class TestMahavishnuSettingsNestedConfigs:
         # Check that all expected nested configs exist and have expected types
         assert hasattr(settings, "prefect")
         assert hasattr(settings, "pools")
-        assert hasattr(settings, "otel_storage")
         assert hasattr(settings, "otel_ingester")
         assert hasattr(settings, "opensearch")
         assert hasattr(settings, "auth")
@@ -1096,7 +1061,6 @@ class TestMahavishnuSettingsNestedConfigs:
         assert hasattr(settings, "agno")
         assert hasattr(settings, "hatchet")
         assert hasattr(settings, "oneiric_mcp")
-        assert hasattr(settings, "adapter_registry")
         assert hasattr(settings, "goal_teams")
         assert hasattr(settings, "health")
         assert hasattr(settings, "integrations")

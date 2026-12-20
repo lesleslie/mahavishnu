@@ -238,9 +238,7 @@ class TestLoadConfig:
         assert "probe" in cfg.fleet_services.endpoints, (
             "the operator's services block was dropped by the loader"
         )
-        assert (
-            cfg.fleet_services.endpoints["probe"].url == "http://probe.invalid:9999"
-        )
+        assert cfg.fleet_services.endpoints["probe"].url == "http://probe.invalid:9999"
 
     def test_load_config_raises_on_invalid_config(self, monkeypatch):
         """Wraps exceptions in ConfigurationError."""
@@ -734,7 +732,12 @@ class TestBootstrapDeepHelpers:
 
         class FakePoolManager:
             def __init__(
-                self, terminal_manager, session_buddy_client, message_bus, mcp_state
+                self,
+                terminal_manager,
+                session_buddy_client,
+                message_bus,
+                mcp_state,
+                caller_quota=None,
             ):
                 captured["init"] = (
                     terminal_manager,
@@ -742,6 +745,7 @@ class TestBootstrapDeepHelpers:
                     message_bus,
                     mcp_state,
                 )
+                captured["caller_quota"] = caller_quota
                 self.selector = None
 
             def set_pool_selector(self, selector):
@@ -756,6 +760,7 @@ class TestBootstrapDeepHelpers:
         )
         monkeypatch.setitem(sys.modules, "mahavishnu.pools.manager", fake_pools_module)
 
+        quota = SimpleNamespace(enabled=True, default=60, window_seconds=60)
         app = SimpleNamespace(
             terminal_manager="term",
             session_buddy="buddy",
@@ -763,13 +768,15 @@ class TestBootstrapDeepHelpers:
             config=SimpleNamespace(
                 pools=SimpleNamespace(
                     routing_strategy="least_loaded", default_type="mahavishnu"
-                )
+                ),
+                caller_quota=quota,
             ),
         )
 
         pool_manager = bootstrap.init_pool_manager(app)
         assert pool_manager is not None
         assert captured["init"][0] == "term"
+        assert captured["caller_quota"] is quota
         assert captured["selector"].strategy == "least_loaded"
 
         class BoomPoolManager:

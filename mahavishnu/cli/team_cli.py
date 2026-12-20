@@ -22,19 +22,26 @@ Example:
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError as PydanticValidationError
 from rich.console import Console
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
 import typer
+import yaml
 
 from mahavishnu.core import team_learning
 from mahavishnu.core.async_patterns import run_sync
-from mahavishnu.core.errors import GoalParsingError, GoalTeamError
+from mahavishnu.core.errors import ErrorCode, GoalParsingError, GoalTeamError
 from mahavishnu.core.feature_flags import is_feature_enabled
-from mahavishnu.engines.agno_teams.config import TeamConfig, TeamMode
+from mahavishnu.engines.agno_teams.config import (
+    TeamConfig,
+    TeamConfigFile,
+    TeamMode,
+)
 from mahavishnu.engines.goal_team_factory import (
     SKILL_MAPPING,
     GoalDrivenTeamFactory,
@@ -219,9 +226,69 @@ def _display_team_config_yaml(config: TeamConfig) -> None:
 _active_teams: dict[str, TeamConfig] = {}
 
 
+def _resolve_team_config_path(config_arg: str) -> Path:
+    """Resolve a ``--config`` argument to a YAML file.
+
+    An existing path is used as-is. A bare team name (or a relative path
+    not found in the working directory) is resolved under
+    ``agno.teams_config_path`` from settings, with or without a ``.yaml``
+    suffix.
+    """
+    candidate = Path(config_arg).expanduser()
+    if candidate.is_file():
+        return candidate
+
+    from mahavishnu.core.config import get_settings
+
+    teams_dir = Path(get_settings().agno.teams_config_path).expanduser()
+    options = [teams_dir / config_arg]
+    if not config_arg.endswith((".yaml", ".yml")):
+        options.append(teams_dir / f"{config_arg}.yaml")
+    for option in options:
+        if option.is_file():
+            return option
+    raise GoalTeamError(
+        f"Team config file not found: {config_arg}",
+        error_code=ErrorCode.CONFIGURATION_ERROR,
+        details={"path": config_arg},
+    )
+
+
+def _load_team_config_from_yaml(config_arg: str) -> TeamConfig:
+    """Load and validate a ``TeamConfig`` from a YAML ``team:`` file."""
+    path = _resolve_team_config_path(config_arg)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (
+        Exception
+    ) as exc:  # CLI config loader wraps YAML/read failures in a typed error
+        raise GoalTeamError(
+            f"Failed to read team config {path}: {exc}",
+            error_code=ErrorCode.CONFIGURATION_ERROR,
+            details={"path": str(path)},
+        ) from exc
+    try:
+        return TeamConfigFile.model_validate(data).team
+    except PydanticValidationError as exc:
+        raise GoalTeamError(
+            f"Invalid team config {path}: {exc}",
+            error_code=ErrorCode.CONFIGURATION_ERROR,
+            details={"path": str(path)},
+        ) from exc
+
+
 @app.command("create")
 def create_team(
-    goal: str = typer.Option(..., "--goal", "-g", help="Natural language goal"),
+    goal: str | None = typer.Option(None, "--goal", "-g", help="Natural language goal"),
+    config_path: str | None = typer.Option(
+        None,
+        "--config",
+        "-c",
+        help=(
+            "YAML team config file, or a team name under the configured "
+            "agno.teams_config_path directory"
+        ),
+    ),
     name: str | None = typer.Option(None, "--name", "-n", help="Team name"),
     mode: str | None = typer.Option(
         None,
@@ -240,28 +307,34 @@ def create_team(
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed output"),
 ) -> None:
-    """Create an agent team from a natural language goal.
+    """Create an agent team from a natural language goal or YAML config.
 
     The goal is parsed using pattern matching (fast, free) or LLM fallback
-    (slower) to determine the required skills and team structure.
+    (slower) to determine the required skills and team structure. With
+    ``--config`` a ``team:`` YAML file (or a team name under
+    ``agno.teams_config_path``) is loaded directly instead.
 
     Examples:
         $ mahavishnu team create --goal "Review code for security vulnerabilities"
         $ mahavishnu team create -g "Analyze performance" --name perf_team --mode coordinate
         $ mahavishnu team create -g "Write tests" --dry-run
+        $ mahavishnu team create --config settings/agno_teams/research.yaml
+        $ mahavishnu team create --config research --dry-run
         $ mahavishnu team create -g "Debug this issue" --run --task "Fix the login bug"
     """
     # Check feature flags
     _check_feature_flags()
 
+    if (goal is None) == (config_path is None):
+        raise typer.BadParameter("Provide exactly one of --goal or --config.")
+    if config_path is not None and (name is not None or mode is not None):
+        raise typer.BadParameter("--name/--mode cannot be combined with --config.")
+
+    goal_text = goal if goal is not None else ""
+    config_arg = config_path
+
     async def _create():
         try:
-            factory = _get_factory()
-
-            # Parse the goal first
-            parsed = await factory.parse_goal(goal)
-            _display_parsed_goal(parsed)
-
             # Validate mode if provided
             team_mode = None
             if mode:
@@ -274,12 +347,17 @@ def create_team(
                     )
                     raise typer.Exit(code=1) from None
 
-            # Create team configuration
-            config = await factory.create_team_from_goal(
-                goal=goal,
-                name=name,
-                mode=team_mode,
-            )
+            if config_arg is not None:
+                config = _load_team_config_from_yaml(config_arg)
+            else:
+                factory = _get_factory()
+                parsed = await factory.parse_goal(goal_text)
+                _display_parsed_goal(parsed)
+                config = await factory.create_team_from_goal(
+                    goal=goal_text,
+                    name=name,
+                    mode=team_mode,
+                )
 
             # Display configuration
             if dry_run:
@@ -297,8 +375,9 @@ def create_team(
             team_id = f"team_{len(_active_teams) + 1}"
             _active_teams[team_id] = config
 
-            # Display created team
-            _display_team_config(config, verbose=verbose)
+            # Display created team (YAML configs echo their members so the
+            # loaded file is visible without requiring --verbose).
+            _display_team_config(config, verbose=verbose or config_arg is not None)
             console.print("\n[green]Team created successfully![/green]")
             console.print(f"[cyan]Team ID:[/cyan] {team_id}")
 

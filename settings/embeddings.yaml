@@ -1,33 +1,11 @@
-# Mahavishnu Configuration
-# Generated: 2026-02-02
+# Embedding configuration
+#
+# Loaded by `mahavishnu.core.embeddings_oneiric.EmbeddingConfig.load()`
+# (between `settings/mahavishnu.yaml` and `settings/local.yaml` in the
+# layered order, with MAHAVISHNU_EMBEDDINGS_* env vars on top). The
+# settings live under the `embeddings:` key; top-level keys in this file
+# are not consumed.
 
-server_name: "Mahavishnu Orchestrator"
-
-# Adapters
-adapters:
-  prefect: true
-  llamaindex: false  # Disabled due to httpx conflict with fastmcp
-  agno: true
-
-# Quality Control
-qc:
-  enabled: true
-  min_score: 80
-
-# Pool Management
-pools_enabled: true
-default_pool_type: "mahavishnu"
-pool_routing_strategy: "least_loaded"
-
-# Memory Aggregation
-memory_aggregation_enabled: true
-memory_sync_interval: 60
-session_buddy_pool_url: "http://localhost:8678/mcp"
-akosha_url: "http://localhost:8682/mcp"
-
-# =============================================================================
-# Embeddings Configuration
-# =============================================================================
 embeddings:
   # Provider: fastembed, openai
   # - fastembed: Production, cross-platform (recommended)

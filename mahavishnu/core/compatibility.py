@@ -96,7 +96,6 @@ def build_contract_app() -> Any:
     from .config import (
         MahavishnuSettings,
         ObservabilityConfig,
-        OTelStorageConfig,
         PoolConfig,
         TerminalSettings,
         WorkerConfig,
@@ -108,7 +107,6 @@ def build_contract_app() -> Any:
         terminal=TerminalSettings(enabled=False),
         pools=PoolConfig(enabled=False),
         workers=WorkerConfig(enabled=False),
-        otel_storage=OTelStorageConfig(enabled=False),
     )
 
     app = Mock()

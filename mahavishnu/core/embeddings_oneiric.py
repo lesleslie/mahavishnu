@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from oneiric.core.logging import get_logger
@@ -32,6 +33,16 @@ from mahavishnu.core.embeddings import (
 )
 
 logger = get_logger(__name__)
+
+
+def _provider_value(provider: EmbeddingProvider | str) -> str:
+    """Return the string value of an embedding provider.
+
+    ``EmbeddingConfig.model_config`` sets ``use_enum_values=True``, so a
+    provider loaded from YAML is already a plain string while the default
+    field value can be the enum member.
+    """
+    return provider.value if isinstance(provider, EmbeddingProvider) else str(provider)
 
 
 class EmbeddingConfig(BaseModel):
@@ -82,7 +93,29 @@ class EmbeddingConfig(BaseModel):
     model_config = ConfigDict(use_enum_values=True)
 
     @classmethod
-    def load_from_file(cls, config_path: str | None = None) -> EmbeddingConfig:
+    def _read_yaml_section(cls, path: Path) -> dict[str, Any]:
+        """Read the declared embedding fields from a YAML file.
+
+        The canonical files nest their settings under an ``embeddings:``
+        key (``settings/embeddings.yaml`` and the old ``mahavishnu.yaml``
+        block); a flat top-level file is still accepted for callers that
+        pass a small standalone file. Keys the model does not declare are
+        ignored so the loader stays fail-soft on YAML drift.
+        """
+        import yaml
+
+        with path.open() as f:
+            data = yaml.safe_load(f) or {}
+        if not isinstance(data, dict):
+            return {}
+        section = data.get("embeddings", data)
+        if not isinstance(section, dict):
+            return {}
+        declared = cls.model_fields
+        return {k: v for k, v in section.items() if k in declared}
+
+    @classmethod
+    def load_from_file(cls, config_path: str | Path | None = None) -> EmbeddingConfig:
         """Load configuration from YAML file (Oneiric pattern).
 
         Args:
@@ -91,18 +124,15 @@ class EmbeddingConfig(BaseModel):
         Returns:
             EmbeddingConfig instance
         """
-        import yaml
-
-        if config_path and os.path.exists(config_path):
-            with open(config_path) as f:
-                data = yaml.safe_load(f) or {}
-                return cls(**data)
+        if config_path and Path(config_path).exists():
+            data = cls._read_yaml_section(Path(config_path))
+            return cls(**data)
 
         # Return defaults if file doesn't exist
         return cls()
 
     @classmethod
-    def load_from_env(cls) -> EmbeddingConfig:
+    def load_from_env(cls, config: EmbeddingConfig | None = None) -> EmbeddingConfig:
         """Load configuration from environment variables.
 
         Environment variables (MAHAVISHNU_EMBEDDINGS_ prefix):
@@ -113,10 +143,15 @@ class EmbeddingConfig(BaseModel):
         - BATCH_SIZE: batch size
         - ENABLE_CACHE: true/false
 
+        Args:
+            config: Existing config to overlay onto. Defaults to a fresh
+                instance carrying the model defaults.
+
         Returns:
             EmbeddingConfig instance
         """
-        config = cls()
+        if config is None:
+            config = cls()
 
         # Provider
         if provider_env := os.getenv("MAHAVISHNU_EMBEDDINGS_PROVIDER"):
@@ -150,34 +185,43 @@ class EmbeddingConfig(BaseModel):
         return config
 
     @classmethod
-    def load(cls) -> EmbeddingConfig:
+    def load(cls, settings_dir: Path | str | None = None) -> EmbeddingConfig:
         """Load configuration using Oneiric layered pattern.
 
         Order:
         1. Default values (in this model)
         2. settings/mahavishnu.yaml
-        3. settings/local.yaml
-        4. Environment variables
+        3. settings/embeddings.yaml
+        4. settings/local.yaml
+        5. Environment variables
+
+        Args:
+            settings_dir: Directory holding the settings files. Defaults to
+                the repository's ``settings/`` directory so loading does
+                not depend on the process working directory.
 
         Returns:
             EmbeddingConfig instance
         """
-        config = cls()
-
-        # Try loading from YAML files
-        for yaml_file in [
-            "settings/mahavishnu.yaml",
-            "settings/local.yaml",
-        ]:
+        base = (
+            Path(settings_dir)
+            if settings_dir is not None
+            else Path(__file__).resolve().parents[2] / "settings"
+        )
+        merged: dict[str, Any] = {}
+        for filename in ("mahavishnu.yaml", "embeddings.yaml", "local.yaml"):
+            path = base / filename
+            if not path.exists():
+                continue
             try:
-                config = config.load_from_file(yaml_file)
+                merged.update(cls._read_yaml_section(path))
             except Exception as e:  # Layered config loader skips missing/unreadable YAML files and falls through to the next layer  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
                 logger.debug("Config file skipped: %s", e)
 
-        # Override with environment variables
-        config = config.load_from_env()
+        config = cls(**merged) if merged else cls()
 
-        return config
+        # Override with environment variables
+        return cls.load_from_env(config)
 
 
 # Global configuration singleton (lazy-loaded)
@@ -291,7 +335,7 @@ class OneiricEmbeddingsAdapter:
             Dictionary with provider info
         """
         return {
-            "provider": self.config.provider.value,
+            "provider": _provider_value(self.config.provider),
             "model": self.config.model,
             "batch_size": str(self.config.batch_size),
             "cache_enabled": str(self.config.enable_cache),
@@ -364,6 +408,6 @@ async def mcp_tool_get_embeddings(
     return {
         "embeddings": embeddings,
         "model": config.model,
-        "provider": config.provider.value,
+        "provider": _provider_value(config.provider),
         "dimension": len(embeddings[0]) if embeddings else 0,
     }

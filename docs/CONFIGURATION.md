@@ -107,7 +107,7 @@ For the full design rationale and tradeoffs, see `docs/decisions/2026-10-13-work
 ## Other Configuration Files
 
 - `settings/ecosystem.yaml` — Repository manifest with tags and metadata (**gitignored, local-only**; the tracked template is `settings/ecosystem.yaml.example`).
-- `settings/embeddings.yaml` — Embedding model configuration used by content-ingestion components.
+- `settings/embeddings.yaml` — Embedding model configuration loaded by `mahavishnu.core.embeddings_oneiric.EmbeddingConfig`; the settings live under its `embeddings:` key.
 - `settings/models.yaml` — LLM provider and task-routing model registry. Its `task_routing` blocks are the **live** routing: edit one and the next dispatch uses it.
 - `settings/principals.yaml.example` — Template for the **declared RBAC principals**. The live store is *not* in the repository: it is `~/.mahavishnu/principals.yaml`, written at mode 0600 inside a directory created at 0700. The file holds the list of principal names that pass the RBAC lookup, and the repository is public — so a tracked copy would publish that list, and `git checkout` would reset its permissions and discard the operator's declarations. One machine-local store also means a declaration made in a worktree is the same declaration the running server reads. See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `oneiric.yaml` — Legacy Oneiric config (backward compatible).
@@ -138,7 +138,6 @@ Additional supported overrides include:
 - `MAHAVISHNU_OPENSEARCH__VERIFY_CERTS` — OpenSearch certificate verification (`true`).
 - `MAHAVISHNU_OPENSEARCH__CA_CERTS` — OpenSearch CA certificate path (`null` unless configured).
 - `MAHAVISHNU_PERSISTENCE__POSTGRES_URL` — PostgreSQL URL for the storage-consolidation persistence block.
-- `MAHAVISHNU_OTEL_STORAGE__CONNECTION_STRING` — PostgreSQL + pgvector URL for OTel storage.
 - `MAHAVISHNU_SUBSCRIPTION_AUTH__SECRET` — Subscription-auth secret.
 - `MAHAVISHNU_HEALTH__DEPENDENCIES__SESSION_BUDDY__HOST` — Health dependency host; the same `__` form applies to `PORT`, `USE_TLS`, and other dependency fields.
 - `MAHAVISHNU_AGNO__LLM__PROVIDER` — Agno LLM provider (`anthropic`, `openai`, `minimax`, or `llama_server`).
@@ -154,6 +153,8 @@ Additional supported overrides include:
 
 ## Top-Level Scalar Settings
 
+- `server_name` — `str`, default `Mahavishnu Orchestrator`; service label used by health responses and MCP metrics.
+- `log_level` — `str`, default `INFO`; logging level.
 - `cross_project_auth_secret` — `str | null`, default `None`; cross-project authentication secret.
 - `repos_path` — `str`, default `settings/ecosystem.yaml`; repository-manifest path.
 - `allowed_repo_paths` — `list[str]`, default `["~/Projects"]`; allowed repository base paths.
@@ -208,25 +209,7 @@ pools:
   max_workers: 10
 ```
 
-### `pi_pool.*` — Pi coding-agent pool
-
-- `enabled` — `bool`, default `False`; opt-in pool backend.
-- `npx_command` — `tuple[str, ...]`, default `("npx", "-y", "@earendil-works/pi-coding-agent")`; allowlisted Pi invocation. The pool drives the agent as a **one-shot CLI** — each `execute_task` spawns one `npx ... <prompt>` subprocess and reaps it; there is no `--rpc` JSON-RPC bridge, no long-lived subprocess and no Content-Length framing (`mahavishnu/pools/pi_pool.py:1-15`). Override the env var `MAHAVISHNU_PI_POOL__NPX_COMMAND` (comma-separated) to pin a specific version, e.g. `npx,-y,@earendil-works/pi-coding-agent@1.3.0`.
-
-### `otel_storage.*` and `otel_ingester.*` — OpenTelemetry
-
-**`otel_storage`** (PostgreSQL + pgvector):
-
-- `enabled` — `bool`, default `False`; enables the storage backend.
-- `connection_string` — `str`, default `""`; PostgreSQL URL required when enabled.
-- `embedding_model` — `str`, default `all-MiniLM-L6-v2`; semantic embedding model.
-- `embedding_dimension` — `int`, default `384`; vector dimension.
-- `cache_size` — `int`, model default `10000` (`mahavishnu/core/config.py:1086`); the shipped `settings/mahavishnu.yaml` sets `1000`, which is the effective value.
-- `similarity_threshold` — `float`, default `0.85`; minimum search score.
-- `batch_size` / `batch_interval_seconds` — `int`, defaults `100` / `5`; batch write controls.
-- `max_retries` — `int`, default `3`; retry attempts.
-- `circuit_breaker_threshold` — `int`, default `5`; failures before opening the circuit.
-- `hnsw.m` / `hnsw.ef_construction` / `hnsw.ef_search` — `int`, defaults `16` / `64` / `40`; HNSW index tuning.
+### `otel_ingester.*` — OpenTelemetry
 
 **`otel_ingester`** (DuckDB or pgvector):
 
@@ -340,7 +323,7 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 
 - `metrics_enabled` — `bool`, default `False`; enables OpenTelemetry metric **export**. Off by default because export is a deployment choice, not a capability one. OR'd with the top-level `otel_metrics_enabled` — either one turns export on.
 - `tracing_enabled` — `bool`, default `True`; enables distributed tracing.
-- `otlp_endpoint` — `str`, default `http://localhost:4317`; OTLP endpoint for **both** metrics and traces.
+- `otlp_endpoint` — `str`, default `http://localhost:4318`; OTLP endpoint for **both** metrics and traces.
 - `tool_enrichment_enabled` — `bool`, default `False`; enables the local tool-call span enrichment layer.
 - `drift_runbook_url` — `str \| None`, default `None`; URL of the drift-detection runbook.
 
@@ -359,46 +342,19 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `card` — `A2ACardSettings`, default agent card with name `Mahavishnu`, description `Bodai ecosystem orchestrator`, streaming `True`, push notifications `False`.
 - `agents` — `list[A2AAgentEntry]`, default `[]`; outbound agent registry.
 
-### `workers.*`, `worker_registry.*`, and `worker_contract.*`
+### `workers.*` and `worker_registry.*`
 
 **`workers`** (runtime orchestration):
 
 - `enabled` — `bool`, default `True`; enables worker orchestration.
 - `max_concurrent` — `int`, default `10`; maximum concurrent workers.
-- `default_type` — `str`, default `terminal-claude`; default worker type. One of the registry rows: `terminal-claude`, `terminal-crow`, `terminal-pax`, `shepherd`.
-- `timeout_seconds` — `int`, default `300`; default worker timeout.
-- `session_buddy_integration` — `bool`, default `True`; stores worker results in Session-Buddy.
-- `container.runtime` — `str | null`, default `None`; auto-detects OrbStack, Docker, or Podman.
-- `container.socket_path` — `str | null`, default `None`; optional container socket override.
+- `permission_modes` — `dict[str, str]`, default `{}`; per-worker-type approval/sandbox mode overrides.
 
 **`worker_registry`**:
 
 - `entries` — `list[WorkerEntry]`, default `[]`; capability-bearing worker definitions. Each entry requires `worker_type`; `name`, `description`, `command_argv`, `completion_markers`, `provides`, `tags`, `required_env`, and `one_shot` have model defaults.
 
-**`worker_contract`** (compatibility YAML block):
-
-- `enabled` — `bool`, default `False`; enables the worker contract runtime.
-- `default_session_mode` — `str`, default `managed_tmux`; default session mode.
-- `default_backend` — `str`, default `claude_tui`; default worker backend.
-- `max_wait_ms` — `int`, default `30000`; maximum worker startup wait.
-- `default_grace_ms` — `int`, default `5000`; graceful shutdown wait.
-- `socket_dir` / `records_dir` — `str`, defaults `~/.mahavishnu/tmux` / `~/.mahavishnu/worker-sessions`; runtime state locations.
-- `event_topic_prefix` — `str`, default `worker`; worker event topic prefix.
-
-### `worktree_providers.*` and worktree storage/cache
-
-**`worktree_providers`** (compatibility YAML block):
-
-- `session_buddy_enabled` — `bool`, default `True`; registers the Session-Buddy provider before the direct Git fallback.
-
-**`worktree_storage`**:
-
-- `backend_preference` — `list[str]`, default `["local", "s3"]`; provider selection order.
-- `local.base_path` — `Path`, default from `get_worktree_base_path()`; local worktree directory.
-- `local.create_parents` — `bool`, default `True`; creates missing parent directories.
-- `s3.bucket` / `s3.region` / `s3.endpoint_url` — `str | null`, default `None`; optional S3-compatible storage.
-- `gcs.bucket` / `gcs.credentials_path` — `str | null`, default `None`; optional GCS storage.
-- `azure.container` — `str | null`, default `None`; optional Azure Blob container.
+### `worktree_cache`
 
 **`worktree_cache`**:
 
@@ -411,13 +367,11 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 - `l2_password` — `str | null`, default `None`; optional Redis password.
 - `l2_ssl` — `bool`, default `False`; enables TLS for L2.
 - `key_prefix` — `str`, default `mahavishnu:worktree-cache:`; Redis key prefix.
-- `default_ttl_seconds` — `int`, default `3600`; cache fallback lifetime.
 
 ### `hatchet.*` — durable workflow engine
 
 - `server_url` — `str`, default `localhost:7077`; Hatchet gRPC endpoint.
 - `namespace` — `str`, default `mahavishnu`; workflow namespace.
-- `max_runs` — `int`, default `10`; concurrent runs.
 - `poll_interval_seconds` — `float`, default `2.0`; completion polling interval.
 - `task_timeout_seconds` — `int`, default `300`; per-task timeout.
 
@@ -436,7 +390,7 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 - `llm.provider` — `LLMProvider`, default `minimax`; provider enum (`anthropic`, `openai`, `minimax`, `llama_server`).
 - `llm.model_id` — `str`; provider model. Defaults per provider (`mahavishnu/core/config.py:153-158`): `MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`. The `llama_server` default id is `qwen3-8b-q4_k_m` — **not** `qwen3.5` — but the provider itself is disabled in the shipped `settings/models.yaml` (see below).
 - `llm.api_key_env` — `str | null`, default `None`; environment variable containing the provider key. Derived per provider when unset.
-- `llm.base_url` — `str | null`, default `None`; endpoint override. `None` lets each provider resolve its own endpoint (llama-server → `http://localhost:8081`; cloud providers → the Bifrost gateway when routed, otherwise their public API).
+- `llm.base_url` — `str | null`, default `None`; endpoint override. `None` lets each provider resolve its own endpoint (llama-server → `http://localhost:8081`; cloud providers → their public API).
 - `llm.fallback_providers` — `list[LLMProvider]`, model default `[llama_server]` (`mahavishnu/core/config.py:244-245`); ordered providers tried when the primary has no usable credential, and the first available provider wins. The shipped `settings/mahavishnu.yaml` sets this to `[]` — empty on purpose for a cloud-only deployment; re-enable by adding `- llama_server`.
 - `llm.temperature` — `float`, default `0.7`; sampling temperature.
 - `llm.max_tokens` — `int`, default `4096`; response token limit.
@@ -445,12 +399,12 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 - `memory.db_path` — `str`, default `data/agno.db`; SQLite path.
 - `memory.connection_string` — `str | null`, default `None`; PostgreSQL memory URL.
 - `memory.num_history_runs` — `int`, default `10`; retained historical runs.
-- `teams_config_path` — `str`, default `settings/agno_teams`; team configuration directory.
+- `teams_config_path` — `str`, default `settings/agno_teams`; directory whose `*.yaml` files `mahavishnu team create --config <name>` loads.
 - `default_timeout_seconds` — `int`, default `300`; agent timeout.
 - `max_concurrent_agents` — `int`, default `5`; agent concurrency.
 - `telemetry_enabled` — `bool`, default `True`; enables instrumentation.
 
-### `oneiric_mcp.*` and `adapter_registry.*`
+### `oneiric_mcp.*`
 
 **`oneiric_mcp`**:
 
@@ -462,25 +416,11 @@ Set `adapters.hatchet_enabled: true` and provide `HATCHET_CLIENT_TOKEN` to activ
 - `circuit_breaker_threshold` — `int`, default `3`; failures before opening the circuit.
 - `circuit_breaker_duration_sec` — `int`, default `300`; circuit-open duration.
 
-**`adapter_registry`**:
-
-- `enabled` — `bool`, default `True`; enables hybrid adapter discovery.
-- `allowlist_patterns` — `list[str]`, default `mahavishnu.adapters.*`, `mahavishnu.engines.*`; allowed module patterns.
-- `verify_signatures` — `bool`, default `False`; signature verification.
-- `reject_unsigned` — `bool`, default `False`; reject unsigned adapters.
-- `cache_ttl_seconds` — `int`, default `300`; metadata cache lifetime.
-- `discovery_timeout_seconds` — `int`, default `30`; discovery timeout.
-
 ### `goal_teams.*` and `engines.*`
 
 **`goal_teams`**:
 
 - `enabled` — `bool`, default `False`; enables goal-driven teams.
-- `goal_parsing.min_length` / `max_length` — `int`, defaults `10` / `2000`; accepted goal size.
-- `goal_parsing.fallback_strategy` — `str`, default `simple`; `simple`, `reject`, or `default_team`.
-- `limits.max_teams_per_user` — `int`, default `10`; active team limit.
-- `limits.team_ttl_hours` — `int`, default `24`; team lifetime (`0` disables expiry).
-- `limits.max_concurrent_executions` — `int`, default `5`; concurrent team executions.
 - `feature_flags.mcp_tools_enabled` / `cli_commands_enabled` — `bool`, default `True`; tool and CLI access.
 - `feature_flags.llm_fallback_enabled` / `websocket_broadcasts_enabled` / `prometheus_metrics_enabled` — `bool`, default `True`; fallback, broadcasts, and metrics.
 - `feature_flags.learning_system_enabled` / `custom_skills_enabled` — `bool`, default `False`; experimental capabilities.
@@ -540,47 +480,19 @@ into the same shape — but `SERVICES` is the spelling to write: it is the
 public key, and it is what the documented precedence (defaults → YAML → env
 vars) is defined against.
 
-### `persistence.*`, `verification.*`, `caller_quota.*`, and `feature_flags.*`
+### `persistence.*` and `caller_quota.*`
 
-These are storage- and workflow-control YAML compatibility blocks. The values below are the committed YAML defaults; `MahavishnuSettings` currently permits extra YAML keys for them.
+**`persistence`**:
 
-- `persistence.write_mode` — `str`, default `dual`; `dual`, `legacy`, or `postgres`.
-- `persistence.read_source` — `str`, default `legacy`; `legacy` or `postgres`.
-- `persistence.postgres_url` — `str`, default `""`; PostgreSQL URL.
-- `persistence.task_store_write` / `search_write` / `event_write` — `str | null`, default `null`; per-component write overrides.
-- `verification.enabled` — `bool`, default `True`; enables proposal verification.
-- `verification.alert_threshold` — `float`, default `0.5`; reject-rate alert threshold.
-- `verification.block_on_reject` — `bool`, default `False`; block approval on rejection.
-- `verification.timeout_seconds` — `int`, default `30`; per-refuter timeout.
-- `caller_quota.enabled` — `bool`, default `True`; enforces caller-kind quotas.
-- `caller_quota.default` — `int`, default `100`; default quota per window.
-- `caller_quota.window_seconds` — `int`, default `3600`; rolling quota window.
-- `feature_flags.use_hybrid_registry` — `bool`, default `True`; uses the hybrid registry.
-- `feature_flags.use_capability_routing` — `bool`, default `True`; uses capability routing.
-- `feature_flags.fallback_to_legacy` — `bool`, default `True`; falls back to legacy initialization.
+- `postgres_url` — `str`, default `""`; PostgreSQL URL. Read by `mahavishnu metrics` (also overridable via `MAHAVISHNU_PERSISTENCE__POSTGRES_URL`).
 
-### `embeddings.*` and `runpod_pool.*`
+**`caller_quota`**:
 
-**`embeddings`**:
+- `enabled` — `bool`, default `True`; enforces caller-kind quotas on `pool_route_execute`.
+- `default` — `int`, default `60`; default quota per caller_kind per window.
+- `window_seconds` — `int`, default `60`; fixed quota window.
 
-- `provider` — `str`, default `auto`; `auto`, `fastembed`, or `openai`.
-- `model` — `str`, default `BAAI/bge-small-en-v1.5`; embedding model.
-- `dimension` — `int`, default `384`; vector dimension.
-- `cache` — nested cache settings; default L1 size `10000`, L2 enabled, Redis URL `redis://localhost:6379/0`, L2 TLS disabled, verification enabled, auth disabled, TTL `86400` seconds.
-- `rate_limit.enabled` — `bool`, default `True`; enables rate limiting.
-- `rate_limit.max_batch_size` / `max_text_length` / `max_concurrent` — `int`, defaults `100` / `100000` / `5`.
-- `rate_limit.timeout_seconds` — `float`, default `60.0`; request timeout.
-- `budget.enabled` — `bool`, default `False`; enables budget tracking.
-- `budget.daily_limit` — `int`, default `1000000`; daily embedding budget.
-- `budget.alert_threshold` — `float`, default `0.8`; alert threshold.
-
-**`runpod_pool`**:
-
-- `enabled` — `bool`, default `False`; enables RunPod pool spawning.
-- `default_gpu` — `str`, default `NVIDIA_GEFORCE_RTX_4090`; default GPU.
-- `default_workers` — `int`, default `3`; default worker count.
-- `default_endpoint_name` — `str`, default `mahavishnu-worker`; endpoint name.
-- `default_dependencies` — `list[str]`, default `torch`, `transformers`; endpoint dependencies.
+The quota block is passed into `PoolManager` at boot; the fixed-window state is per process.
 
 ### `terminal.*` and `eventbridge.*`
 
@@ -591,7 +503,7 @@ These are storage- and workflow-control YAML compatibility blocks. The values be
 - `capture_lines` — `int`, default `100`; captured output lines.
 - `poll_interval` — `float`, default `0.5`; output polling interval.
 - `max_concurrent_sessions` — `int`, default `20`; session limit.
-- `adapter_preference` — `str`, model default `mock`; accepted values `mock`, `tmux`, `crow`, or `auto` (`mahavishnu/terminal/config.py:58-60`). The shipped `settings/mahavishnu.yaml` sets `tmux`; `settings/mahavishnu.yaml.example` still offers `mcpretentious`, which was removed 2026-08-12 and is rejected by the manager.
+- `adapter_preference` — `str`, model default `mock`; accepted values `mock`, `tmux`, `crow`, or `auto` (`mahavishnu/terminal/config.py:58-60`). The shipped `settings/mahavishnu.yaml` sets `tmux`.
 - `crow_enabled` — `bool`, default `False`; enables the Crow adapter.
 - `crow_http_host` / `crow_http_port` — `str` / `int`, defaults `127.0.0.1` / `8693`; Crow server endpoint.
 
@@ -658,43 +570,15 @@ Note that `settings/models.yaml` does **not** configure the provider chain — w
 
 ## C-1 Config Sections
 
-### `worktree_storage.*` (C-1)
-
-Replaces the previous multi-backend storage hierarchy (no sibling). C-8 reads every field.
-
-- `enabled` — `bool`, default `False`; master switch.
-- `default_isolation` — `str`, default `"host"`; `"host"` or `"worktree"`.
-- `base_branch` — `str`, default `"main"`; branch worktrees base from.
-- `storage_root` — `str | null`, default `null` → `$XDG_DATA_HOME/mahavishnu/worktrees/`.
-- `max_concurrent` — `int`, `1`-`100`, default `5`.
-- `cleanup_grace_seconds` — `int`, `≥0`, default `300`.
-- `ttl_seconds` — `int`, `≥60`, default `86400`.
-
-Env vars: `MAHAVISHNU_WORKTREE_STORAGE__ENABLED`, `MAHAVISHNU_WORKTREE_STORAGE__DEFAULT_ISOLATION`, `MAHAVISHNU_WORKTREE_STORAGE__BASE_BRANCH`, `MAHAVISHNU_WORKTREE_STORAGE__STORAGE_ROOT`, `MAHAVISHNU_WORKTREE_STORAGE__MAX_CONCURRENT`, `MAHAVISHNU_WORKTREE_STORAGE__CLEANUP_GRACE_SECONDS`, `MAHAVISHNU_WORKTREE_STORAGE__TTL_SECONDS`.
-
-### `idempotency.*` (C-1)
-
-Idempotency layer on `pool_route_execute`. Default `fail_mode` is `closed` (reject on DB outage).
-
-- `enabled` — `bool`, default `True`.
-- `default_ttl_seconds` — `int`, `≥1`, default `86400`.
-- `fail_mode` — `str`, default `"closed"`; `"open"` or `"closed"`.
-- `storage_backend` — `str`, default `"event_store"`; `"event_store"` or `"session_buddy"`.
-- `pending_timeout_seconds` — `int`, `≥1`, default `30`.
-
-Env vars: `MAHAVISHNU_IDEMPOTENCY__ENABLED`, `MAHAVISHNU_IDEMPOTENCY__DEFAULT_TTL_SECONDS`, `MAHAVISHNU_IDEMPOTENCY__FAIL_MODE`, `MAHAVISHNU_IDEMPOTENCY__STORAGE_BACKEND`, `MAHAVISHNU_IDEMPOTENCY__PENDING_TIMEOUT_SECONDS`.
-
 ### `webhook_intake.*` (C-1)
 
 C-10 simplified ecosystem intake. No HMAC, no nonce, no DLQ.
 
 - `enabled` — `bool`, default `False`; master switch.
-- `bind_host` — `str`, default `"127.0.0.1"`.
-- `bind_port` — `int`, default `8695`.
-- `tls_required` — `bool`, default `True`.
 - `max_payload_size_bytes` — `int`, `≥1024`, default `1048576`.
+- `allowed_sources` — `frozenset[str]`, default empty; extra source allowlist.
 
-Env vars: `MAHAVISHNU_WEBHOOK_INTAKE__ENABLED`, `MAHAVISHNU_WEBHOOK_INTAKE__BIND_HOST`, `MAHAVISHNU_WEBHOOK_INTAKE__BIND_PORT`, `MAHAVISHNU_WEBHOOK_INTAKE__TLS_REQUIRED`, `MAHAVISHNU_WEBHOOK_INTAKE__MAX_PAYLOAD_SIZE_BYTES`.
+Env vars: `MAHAVISHNU_WEBHOOK_INTAKE__ENABLED`, `MAHAVISHNU_WEBHOOK_INTAKE__MAX_PAYLOAD_SIZE_BYTES`.
 
 ### `concurrency_limits.*` (C-1)
 
@@ -717,11 +601,7 @@ Env vars: `MAHAVISHNU_CONCURRENCY_LIMITS__ENABLED`, `MAHAVISHNU_CONCURRENCY_LIMI
 C-11 markdown board watcher scoped to our jot files.
 
 - `enabled` — `bool`, default `False`.
-- `default_path` — `str`, default `".mahavishnu/board.md"`.
-- `path_resolution` — `str`, default `"repo"`; `"repo"` or `"global"`.
-- `watcher_debounce_seconds` — `float`, `≥0.0`, default `1.0`.
 - `watcher_lag_seconds` — `float`, `≥1.0`, default `30.0`.
 - `state_sidecar_suffix` — `str`, default `".state.json"`.
-- `section_mapping` — `dict[str, str]`, default `backlog→backlog`, `ready→ready`, `in_progress→in_progress`, `done→done`.
 
-Env vars: `MAHAVISHNU_MARKDOWN_BOARD__ENABLED`, `MAHAVISHNU_MARKDOWN_BOARD__DEFAULT_PATH`, `MAHAVISHNU_MARKDOWN_BOARD__PATH_RESOLUTION`, `MAHAVISHNU_MARKDOWN_BOARD__WATCHER_DEBOUNCE_SECONDS`, `MAHAVISHNU_MARKDOWN_BOARD__WATCHER_LAG_SECONDS`, `MAHAVISHNU_MARKDOWN_BOARD__STATE_SIDECAR_SUFFIX`.
+Env vars: `MAHAVISHNU_MARKDOWN_BOARD__ENABLED`, `MAHAVISHNU_MARKDOWN_BOARD__WATCHER_LAG_SECONDS`, `MAHAVISHNU_MARKDOWN_BOARD__STATE_SIDECAR_SUFFIX`.

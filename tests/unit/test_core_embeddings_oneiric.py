@@ -130,6 +130,29 @@ class TestLoadFromFile:
         # Defaults
         assert cfg.batch_size == 32
 
+    def test_loads_nested_embeddings_section(self, tmp_path):
+        """The canonical files nest settings under an ``embeddings:`` key."""
+        yaml_file = tmp_path / "embeddings.yaml"
+        yaml_file.write_text(
+            "server_name: ignored\n"
+            "embeddings:\n"
+            "  provider: openai\n"
+            "  model: nested-model\n"
+            "  batch_size: 16\n"
+            "  enable_cache: false\n"
+        )
+        cfg = EmbeddingConfig.load_from_file(str(yaml_file))
+        assert cfg.model == "nested-model"
+        assert cfg.batch_size == 16
+        assert cfg.enable_cache is False
+        assert str(cfg.provider) == "openai"
+
+    def test_load_from_file_accepts_path_object(self, tmp_path):
+        yaml_file = tmp_path / "embeddings.yaml"
+        yaml_file.write_text("embeddings:\n  model: from-path\n")
+        cfg = EmbeddingConfig.load_from_file(yaml_file)
+        assert cfg.model == "from-path"
+
 
 # ============================== load_from_env ==============================
 
@@ -212,6 +235,23 @@ class TestLayeredLoad:
         cfg = EmbeddingConfig.load()
         assert cfg.model == "from-env"
 
+    def test_load_merges_layers_in_precedence_order(self, clean_env, tmp_path):
+        (tmp_path / "mahavishnu.yaml").write_text(
+            "embeddings:\n  model: from-main\n  batch_size: 8\n"
+        )
+        (tmp_path / "embeddings.yaml").write_text(
+            "embeddings:\n  model: from-embeddings\n  enable_cache: false\n"
+        )
+        (tmp_path / "local.yaml").write_text("embeddings:\n  batch_size: 12\n")
+        cfg = EmbeddingConfig.load(tmp_path)
+        assert cfg.model == "from-embeddings"
+        assert cfg.batch_size == 12
+        assert cfg.enable_cache is False
+
+    def test_load_missing_dir_returns_defaults(self, clean_env, tmp_path):
+        cfg = EmbeddingConfig.load(tmp_path / "missing")
+        assert cfg.batch_size == 32
+
 
 # ============================== get_embedding_config (singleton) ==============================
 
@@ -242,7 +282,7 @@ class TestGetEmbeddingsWithOneiric:
     """The high-level helper that delegates to EmbeddingService."""
 
     async def test_uses_provided_config(self, mock_embedding_service):
-        mock_cls, service = mock_embedding_service
+        _mock_cls, service = mock_embedding_service
         cfg = EmbeddingConfig(provider=EmbeddingProvider.FASTEMBED)
         result = await get_embeddings_with_oneiric(["hello", "world"], cfg)
         assert result == [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
@@ -258,7 +298,7 @@ class TestGetEmbeddingsWithOneiric:
     ):
         monkeypatch.chdir(tmp_path)
         await get_embeddings_with_oneiric(["x"])
-        mock_cls, service = mock_embedding_service
+        _mock_cls, service = mock_embedding_service
         service.embed.assert_awaited_once()
 
 

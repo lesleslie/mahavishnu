@@ -7,8 +7,6 @@
 
 # Server settings
 server_name: "Mahavishnu Orchestrator"
-cache_root: .oneiric_cache
-health_ttl_seconds: 60.0
 
 # Logging
 log_level: INFO
@@ -39,7 +37,6 @@ adapters:
 hatchet:
   server_url: "localhost:7077"
   namespace: "mahavishnu"
-  max_runs: 10
   poll_interval_seconds: 2.0
   task_timeout_seconds: 300
 
@@ -55,8 +52,7 @@ llm:
 # "connection refused" into every cloud-outage error message. The adapter
 # now fails fast on the primary.
 # `base_url` is deliberately unset — each provider resolves its own endpoint
-# (llama-server -> :8081; cloud providers -> the Bifrost gateway when it is
-# routed, otherwise their public API).
+# (llama-server -> :8081; cloud providers -> their public API).
 agno:
   llm:
     provider: minimax
@@ -64,32 +60,6 @@ agno:
     fallback_providers: []
     temperature: 0.7
     max_tokens: 4096
-
-# Bifrost LLM gateway (Phase A scaffolding + Phase G local provider).
-# Schema is defined by ``mahavishnu.core.config.BifrostConfig`` (BaseModel,
-# ConfigDict(extra="forbid")). Env var override pattern:
-# ``MAHAVISHNU_BIFROST__<FIELD>`` (e.g. ``MAHAVISHNU_BIFROST__ENABLED=true``).
-# Block is intentionally commented-out below so the BifrostConfig
-# ``default_factory`` owns the values at runtime; uncomment to override.
-# Spec: docs/specs/2026-10-15-bifrost-gateway-wiring-design.md v1.5
-# Plan: docs/plans/2026-10-15-bifrost-gateway-wiring.md §5 Phase A + Phase G
-# bifrost:
-#   enabled: false  # Enable Bifrost gateway routing for mahavishnu LLM callers
-#   base_url: http://127.0.0.1:8471  # Bifrost gateway base URL
-#   anthropic_base_url: http://127.0.0.1:8471/anthropic  # Anthropic-compatible endpoint
-#   caller_id: mahavishnu  # Caller identity in BifrostGatewayRequest
-#   cache_mode: off  # off, direct, semantic
-#   cache_ttl_seconds: 300  # Bifrost cache TTL in seconds
-#   request_timeout_seconds: 30  # Per-request HTTP timeout for Bifrost dispatch
-#   # AI-CLI worker opt-in flags (each independent; default off)
-#   route_claude_code: false  # Inject ANTHROPIC_BASE_URL into terminal-claude workers
-#   route_qwen_code: false  # Unread since terminal-qwen was retired (2026-12-16); see the note above `bifrost:`
-#   qwen_env_var: OPENAI_BASE_URL  # Unread since terminal-qwen was retired (2026-12-16)
-#   auth_env: BIFROST_API_KEY  # Env var carrying the optional Bifrost bearer token
-#   # Phase G fields — see plan §5 Phase G
-#   local_provider_enabled: true  # Runtime kill-switch: bypass llama-server without removing the plist or provider block
-#   local_provider_url: http://127.0.0.1:8081  # llama-server base URL (Bifrost-side)
-#   local_provider_model: qwen3-8b-q4_k_m  # Documentation; routing rules hardcode the model literal in config/bifrost/config.template.json
 
 # OpenSearch configuration for vector storage and observability
 opensearch:
@@ -99,38 +69,6 @@ opensearch:
   ca_certs: null  # Path to CA certificate file if using self-signed certs
   use_ssl: true
   ssl_assert_hostname: true
-
-# 2026-10-16 (superseded by the 2026-12-16 note below): Bifrost Phase D
-# Qwen gate verified end-to-end. Flip
-# route_qwen_code to true so every deployment gets the
-# Bifrost-gateway env injection for terminal-qwen workers
-# (OPENAI_BASE_URL=<bifrost.base_url>/v1). The local.yaml
-# override that preceded this is now redundant; operators
-# can keep it as documentation of the issue but it is
-# otherwise inert. See `mahavishnu bifrost verify-gate`.
-# for the operator-action verification path.
-#
-# 2026-12-16: `terminal-qwen` was retired by the registry row review
-# (docs/decisions/2026-12-14-pax-only-worker-surfaces.md), and the
-# terminal manager no longer injects any Qwen env. `route_qwen_code`
-# and `qwen_env_var` are kept because the Bifrost lane is outside that
-# retirement's scope; no runtime code reads either key now.
-bifrost:
-  route_qwen_code: true
-  ssl_show_warn: true
-
-# OpenTelemetry trace storage with semantic search
-otel_storage:
-  enabled: false  # Set to true to enable PostgreSQL + pgvector storage
-  connection_string: ""  # Set via MAHAVISHNU_OTEL_STORAGE__CONNECTION_STRING environment variable
-  embedding_model: "all-MiniLM-L6-v2"  # Sentence transformer model
-  embedding_dimension: 384  # Vector dimension (match model)
-  cache_size: 1000  # Max embeddings in memory cache
-  similarity_threshold: 0.85  # Min similarity for search (0.0-1.0)
-  batch_size: 100  # Traces per batch write
-  batch_interval_seconds: 5  # Seconds between batch flushes
-  max_retries: 3  # Retry attempts for failed operations
-  circuit_breaker_threshold: 5  # Failures before circuit breaker opens
 
 # OpenTelemetry trace ingester with Akosha HotStore (DuckDB)
 otel_ingester:
@@ -212,68 +150,16 @@ pools:
   queueing_enabled: true
   queueing_warmup_min_observations: 100
   queueing_warmup_min_seconds: 600.0
-  # Default filesystem path the ShepherdBackendWorker may write to.
-  # When a pool is created without an explicit `writable_root` on
-  # the PoolConfig, MahavishnuPool.__init__ falls back through this
-  # list (first existing/writable wins):
-  #   1. ~/.local/state/mahavishnu/worktrees/<pool_name>/workspace
-  #      (matches the worktree preference in CLAUDE.md; persistent)
-  #   2. $XDG_DATA_HOME/mahavishnu/pools/<pool_name>/workspace
-  #      (per-OS user data dir; e.g. ~/Library/Application Support/...)
-  #   3. /tmp/mahavishnu-ephemeral/<pool_name>/workspace
-  #      (last-resort for serverless / ephemeral contexts; lost on
-  #      reboot but always writable in containerized environments)
-  # The ShepherdBackendWorker only accepts a single path; this is the
-  # single-path default. Operators who need a list of write targets
-  # (e.g. code root + plist root + model dir) should set them via
-  # per-pool PoolConfig.writable_root on a case-by-case basis.
-  default_writable_root: "~/.local/state/mahavishnu/worktrees/"
-
-# RunPod Flash pool configuration
-# Set RUNPOD_API_KEY env var before spawning runpod pools
-runpod_pool:
-  enabled: false           # set to true to allow runpod pool spawning
-  default_gpu: "NVIDIA_GEFORCE_RTX_4090"
-  default_workers: 3
-  default_endpoint_name: "mahavishnu-worker"
-  default_dependencies:
-    - "torch"
-    - "transformers"
-
-# Pi coding-agent pool configuration
-# Set pi_pool.enabled: true in settings/local.yaml to opt in.
-# Operators must ensure `npx` is on PATH and the @earendil-works/pi-coding-agent
-# package is reachable. See docs/plans/2026-09-07-pi-pool-backend.md for the
-# threat model and Integration Contract.
-pi_pool:
-  enabled: false
-  # NOTE (2026-09-27 audit): default_model, rpc_timeout_seconds,
-  # probe_timeout_seconds, heartbeat_interval_seconds, pinned_version,
-  # npx_command, env_allowlist were removed from the schema (no consumers).
-  # Only ``enabled`` remains.
-
 # Worker orchestration for headless AI execution
 workers:
   enabled: true  # Enable worker orchestration
   max_concurrent: 10  # Maximum concurrent workers (1-100)
-  default_type: "terminal-claude"  # Default worker type (terminal-claude, terminal-crow, terminal-pax, terminal-shepherd)
-  timeout_seconds: 300  # Default worker timeout in seconds (30-3600)
-  session_buddy_integration: true  # Enable Session-Buddy result storage for workers
-  container:
-    runtime: null  # auto-detect (orbstack > docker > podman)
-    # NOTE (2026-09-27 audit): socket_path removed from schema (no consumers).
 
 # Storage Consolidation feature flags
 # See: docs/plans/2026-04-02-storage-consolidation-and-akosha-role.md
 persistence:
-  # Read source: legacy or postgres
-  read_source: "legacy"
   # PostgreSQL connection (set via environment for production)
   postgres_url: ""  # Set via MAHAVISHNU_PERSISTENCE__POSTGRES_URL
-  # Per-component overrides (optional)
-  task_store_write: null  # Override for task storage
-  search_write: null  # Override for search/documents
-  event_write: null  # Override for audit events
 
 # Quality control (off by default — opt-in for production)
 qc:
@@ -423,48 +309,6 @@ terminal:
   adapter_preference: "tmux"
   # NOTE (2026-09-27 audit): fallback_on_probe_failure removed from schema (no consumers).
 
-# Embedding configuration with security and caching
-embeddings:
-  provider: "auto"  # auto, fastembed, openai
-  model: "BAAI/bge-small-en-v1.5"  # Default model for FastEmbed
-  dimension: 384  # Vector dimension
-
-  # Cache configuration
-  cache:
-    l1_max_size: 10000  # In-memory LRU cache size
-    l2_enabled: true  # Enable Redis L2 cache
-    l2_redis_url: "redis://localhost:6379/0"  # Use rediss:// for TLS
-    l2_tls_enabled: false  # Set true in production
-    l2_tls_verify: true  # Verify TLS certificate
-    l2_auth_enabled: false  # Enable Redis AUTH
-    l2_auth_username: ""  # Redis username (set via env var)
-    l2_ttl_seconds: 86400  # 24 hours TTL
-
-  # Rate limiting and DoS protection
-  rate_limit:
-    enabled: true
-    max_batch_size: 100  # Maximum texts per batch
-    max_text_length: 100000  # 100KB max text length
-    max_concurrent: 5  # Max concurrent embedding requests
-    timeout_seconds: 60.0  # Request timeout
-
-  # Budget tracking (optional)
-  budget:
-    enabled: false
-    daily_limit: 1000000  # Max embeddings per day
-    alert_threshold: 0.8  # Alert at 80% of limit
-
-# Adapter Registry Configuration (Hybrid Plugin Architecture)
-adapter_registry:
-  enabled: true  # Enable hybrid adapter registry with dynamic discovery
-  allowlist_patterns:
-    - "mahavishnu.adapters.*"  # Core adapters
-    - "mahavishnu.engines.*"   # Engine adapters (prefect, agno)
-  verify_signatures: false  # Enable in production for security
-  reject_unsigned: false  # Dev mode: accept unsigned adapters
-  cache_ttl_seconds: 300  # Resolution cache TTL
-  discovery_timeout_seconds: 30  # Timeout for adapter discovery
-
 # Oneiric MCP adapter registry integration for remote adapter discovery.
 # The historical oneiric_mcp key is retained for settings compatibility.
 oneiric_mcp:
@@ -472,23 +316,9 @@ oneiric_mcp:
   base_url: "http://localhost:8681/mcp"
   cache_ttl_sec: 300  # Adapter metadata cache TTL
 
-# Feature flags for hybrid registry
-feature_flags:
-  use_hybrid_registry: true  # Use HybridAdapterRegistry instead of hardcoded
-  use_capability_routing: true  # Use CapabilityRouter for task routing
-  fallback_to_legacy: true  # Fall back to legacy initialization on failure
-
 # Goal-Driven Teams configuration
 goal_teams:
   enabled: true  # Master switch for Goal-Driven Teams feature
-  goal_parsing:
-    min_length: 10  # Minimum goal length in characters
-    max_length: 2000  # Maximum goal length in characters
-    fallback_strategy: "simple"  # Fallback when goal parsing fails (simple, reject, default_team)
-  limits:
-    max_teams_per_user: 10  # Maximum active teams per user
-    team_ttl_hours: 24  # Team time-to-live in hours (0 for no expiry)
-    max_concurrent_executions: 5  # Maximum concurrent team executions
   feature_flags:
     # Core feature flags
     mcp_tools_enabled: true  # Enable MCP tools for goal-driven teams
@@ -526,11 +356,6 @@ health:
   check_timeout_seconds: 5  # Timeout for individual health check requests
   retry_base_delay_seconds: 1.0  # Base delay for exponential backoff
   retry_max_delay_seconds: 16.0  # Maximum delay between retries
-  # Per-feed aggregator halflife (env: HEALTH_FEED_HALFLIFE_SECONDS).
-  # Documented for operator discoverability; the runtime reads the
-  # env var directly via ``os.getenv`` in
-  # ``mahavishnu.core.health_aggregator._resolve_halflife_seconds``.
-  feed_halflife_seconds: 60
   # Service dependencies to check on startup
   dependencies:
     session_buddy:
@@ -590,22 +415,13 @@ services:
       required: false  # Optional foundation layer
       timeout_s: 5
 
-# Ultracode Phase 1 — adversarial diverse-refuter verification gate.
-# See: docs/plans/2026-07-11-ultracode-integration-wiring.md §Phase 1
-# Persists verdict records to MCP under `verification/{proposal_id}/`.
-verification:
-  enabled: true  # Run diverse-refuter verification on PROPOSE_APPROVE flows
-  alert_threshold: 0.5  # Reject-rate (consensus=reject / total) that triggers an alert
-  block_on_reject: false  # When true, reject outcomes block human approval (opt-in)
-  timeout_seconds: 30  # Per-refuter wall-clock budget (1-300)
-
 # Ultracode Phase 3 — caller-kind quota for `pool_route_execute`.
 # See: docs/plans/2026-07-11-ultracode-integration-wiring.md §Phase 3
 # Caps how often each caller_kind can dispatch within the window.
 caller_quota:
   enabled: true  # Enforce caller-kind quotas on dispatch
-  default: 100  # Default quota per caller_kind per window (1-10000)
-  window_seconds: 3600  # Rolling quota window in seconds (60-86400)
+  default: 60  # Default quota per caller_kind per window (1-10000)
+  window_seconds: 60  # Rolling quota window in seconds (60-86400)
 
 # A2A (Agent-to-Agent) protocol — Google A2A spec
 # Set enabled: true and add agent entries to activate
@@ -626,26 +442,6 @@ a2a:
   #     url: "http://agent.example.com"
   #     description: "External code generation agent"
   #     api_key_env: "CODEGEN_API_KEY"
-
-# Worktree provider configuration
-# When `worktree_providers.session_buddy_enabled: true` (default),
-# the WorktreeCoordinator registers both the SessionBuddyWorktreeProvider
-# (primary) and the DirectGitWorktreeProvider (fallback). The three
-# tools (`list_worktrees`, `create_worktree`, `remove_worktree`) were
-# added to session-buddy on 2026-07-26 (commit 6fc9595f) —
-# see docs/plans/2026-07-26-session-buddy-worktree-tools.md.
-worktree_providers:
-  session_buddy_enabled: true
-
-worker_contract:
-  enabled: false
-  default_session_mode: managed_tmux
-  default_backend: claude_tui
-  max_wait_ms: 30000
-  default_grace_ms: 5000
-  socket_dir: ~/.mahavishnu/tmux
-  records_dir: ~/.mahavishnu/worker-sessions
-  event_topic_prefix: worker
 
 # Worker registry (Stage 2 of capability refactor)
 # Loaded by Oneiric into MahavishnuSettings.worker_registry
@@ -668,29 +464,6 @@ worker_registry:
       requires_tool: pydantic-ai-pax
       one_shot: true
       provides: ["worker:pax-oneshot", "worker:ai-context"]
-# Jot inbox (sub-plan 3: Drain) — see docs/specs/2026-09-10-jot-drain-design.md §5.8
-jot:
-  surfacing:
-    enabled: true
-    # NOTE (2026-09-27 audit): session_start, tool_result, throttle_ms,
-    # lexical_threshold, semantic_threshold, semantic_enabled,
-    # semantic_max_jots, max_results, short_context_min_tokens removed
-    # from schema (no consumers). Only ``enabled`` remains.
-  # NOTE (2026-09-27 audit): drain subsection removed entirely
-  # (JotDrainSettings class deleted, all fields DEAD).
-
-# C-1: append to existing settings/mahavishnu.yaml
-worktree_storage:
-  enabled: false
-  storage_root: null
-  max_concurrent: 5
-  ttl_seconds: 86400
-
-idempotency:
-  enabled: true
-  fail_mode: "closed"            # closed = reject on DB outage
-  storage_backend: "event_store"
-
 webhook_intake:
   enabled: false
   max_payload_size_bytes: 1048576

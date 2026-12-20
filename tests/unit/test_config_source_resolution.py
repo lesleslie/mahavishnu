@@ -66,10 +66,10 @@ FIELD_PROBES: list[tuple[str, str, str, str]] = [
     ("hatchet", "namespace", "HATCHET__NAMESPACE", "probe-ns"),
     ("oneiric_mcp", "base_url", "ONEIRIC_MCP__BASE_URL", "http://probe-mcp:8681/mcp"),
     (
-        "adapter_registry",
-        "cache_ttl_seconds",
-        "ADAPTER_REGISTRY__CACHE_TTL_SECONDS",
-        "99",
+        "caller_quota",
+        "default",
+        "CALLER_QUOTA__DEFAULT",
+        "42",
     ),
     (
         "mcp_state",
