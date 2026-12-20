@@ -241,6 +241,17 @@ def test_health_endpoint_returns_200_on_warm_startup(mcp_server: Any) -> None:
     assert set(body["feed_states"].keys()) == {"storage", "message_bus", "adapters"}
     assert isinstance(body["reason_codes"], list)
     assert isinstance(body["aggregate_duration_ms"], (int, float))
+    assert isinstance(body["data_feeds_ok"], bool)
+    for feed_name, check in body["checks"].items():
+        assert isinstance(check.get("source"), str), (
+            f"/health feed {feed_name!r} has no source naming its producer"
+        )
+        assert check["source"]
+    for feed_name, feed_dict in body["feed_states"].items():
+        assert isinstance(feed_dict.get("source"), str), (
+            f"/health feed_states entry {feed_name!r} has no source"
+        )
+        assert feed_dict["source"]
 
 
 @pytest.mark.parametrize(

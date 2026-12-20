@@ -34,10 +34,11 @@ per-reason-code guidance to know what action to take.
 | `error_outside_halflife` | healthy | ignore | transient error decayed past halflife |
 | `ingester_not_running` | failed | escalate | producer task died; restart may be needed |
 
-The remaining `ReasonCode` enum values
-(`warming_up_never_cycled`, `no_producer_ever_cycled`,
-`producer_not_alive`) are forward-compatibility slots reserved for
-future use; current probes don't emit them.
+Every `ReasonCode` enum value is emitted by `is_healthy` in current
+`mcp-common` source; there are no reserved or unused codes. Releases
+through `0.37.4` still define `warming_up_never_cycled`,
+`no_producer_ever_cycled` and `producer_not_alive`, which are never
+emitted; those members are removed in the next `mcp-common` release.
 
 ______________________________________________________________________
 
@@ -212,24 +213,6 @@ unrecoverable error → page the on-call; the server is in a broken
 state and needs a code fix, not just a config tweak.
 
 ______________________________________________________________________
-
-## Forward-compatibility codes
-
-These `ReasonCode` enum values are reserved for future use but
-no current probe emits them:
-
-- `warming_up_never_cycled` — reserved for a future probe shape
-  that distinguishes "never cycled" (warming_up) from "never
-  populated" (degraded). Current probes emit
-  `feed_never_populated` directly via the HNSW hardening branch.
-- `no_producer_ever_cycled` — reserved for a future probe shape
-  that surfaces per-producer state in a multi-producer feed.
-- `producer_not_alive` — synonym for `ingester_not_running`;
-  reserved for a future rename.
-
-If you see these codes in production logs, the code is from a
-newer `mcp-common` version that introduced them. Update this
-runbook with the new action guidance.
 
 ______________________________________________________________________
 

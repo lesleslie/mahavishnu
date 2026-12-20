@@ -390,6 +390,15 @@ _STATUS_TO_LEGACY: dict[str, str] = {
     StatusValue.FAILED.value: "unhealthy",
 }
 
+#: Producer behind each canonical feed. The /health body carries this as
+#: the feed's ``source`` so an operator can trace a feed's state to the
+#: subsystem that produces it rather than guessing from the feed name.
+_CANONICAL_FEED_SOURCES: dict[str, str] = {
+    "storage": "mahavishnu.core.kv_store.ProcessLocalKV",
+    "message_bus": "mahavishnu.core.events.contract.InMemoryEventTransport",
+    "adapters": "mahavishnu.core.config.MahavishnuSettings.adapters",
+}
+
 
 def _normalise_component_check(check: Mapping[str, Any]) -> dict[str, Any]:
     """Give a component check the same field vocabulary as a data feed.
@@ -443,6 +452,11 @@ def build_mahavishnu_health_body(
     the same ``checks`` dict, and a failing component check escalates
     the overall verdict to ``degraded``.
 
+    Every feed entry carries a ``source`` string naming its producer,
+    and ``data_feeds_ok`` is true only when every feed's ``healthy``
+    flag is true -- so "which feeds are live" has a machine-readable
+    answer on ``/health``.
+
     Args:
         repo: Label for the emitted PromQL metrics. Stable component
             name (``"mahavishnu"``), matching the fleet convention —
@@ -467,6 +481,7 @@ def build_mahavishnu_health_body(
             "last_updated_timestamp": feed_snapshot["last_updated_timestamp"],
             "cycles_total": feed_snapshot["cycles_total"],
             "errors_total": feed_snapshot["errors_total"],
+            "source": _CANONICAL_FEED_SOURCES.get(feed_name, feed_name),
         }
         for feed_name, feed_snapshot in verdict.snapshot["checks"].items()
     }
@@ -488,6 +503,7 @@ def build_mahavishnu_health_body(
                 overall = StatusValue.DEGRADED.value
 
     http_status = _status_to_http(StatusValue(overall))
+    data_feeds_ok = all(bool(check["healthy"]) for check in checks.values())
 
     body: dict[str, Any] = {
         # The legacy v1 status string, unchanged for the consumers that
@@ -508,6 +524,7 @@ def build_mahavishnu_health_body(
         "canonical_reason_codes": reason_codes,
         "reason_codes": reason_codes,
         "worst_status": overall,
+        "data_feeds_ok": data_feeds_ok,
         "feed_states": canonical_checks,
         "aggregate_duration_ms": verdict.duration_ms,
         "http_status": http_status,

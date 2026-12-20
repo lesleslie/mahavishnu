@@ -300,6 +300,18 @@ def _register_dispatch_specialist_tools(server: FastMCPServer) -> None:
     )
 
 
+#: Producer behind each MCP-local feed. The /health body carries this as
+#: the feed's ``source`` so an operator can name what populates it.
+_COMPONENT_FEED_SOURCES: dict[str, str] = {
+    "eval": "mahavishnu.mcp.eval_feed.record_eval_cycle",
+    "skills_signer": "mahavishnu.mcp.signer_feed.init_signer_feed_state",
+    "plan_index": "mahavishnu.plan_index.cron_core.run_rebuild_cycle",
+    "task_orphan_sweeper": (
+        "mahavishnu.mcp.sweepers.task_orphan_sweeper.TaskOrphanSweeper"
+    ),
+}
+
+
 async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str, Any]]:
     """Collect the MCP-local feed checks the canonical aggregator does not own.
 
@@ -335,9 +347,13 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             "ok": True,
             "status": "warming_up",
             "feed": "eval",
+            "source": _COMPONENT_FEED_SOURCES["eval"],
         }
     else:
-        checks["eval"] = dict(eval_state.as_dict())
+        checks["eval"] = {
+            **eval_state.as_dict(),
+            "source": _COMPONENT_FEED_SOURCES["eval"],
+        }
 
     # Phase 1.5 — the skills_signer feed (per plan §10.3.3). Mirrors the
     # signer_feed.SignerFeedState ``warm``-flag contract: cold = always
@@ -348,9 +364,13 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             "ok": True,
             "status": "warming_up",
             "feed": "skills_signer",
+            "source": _COMPONENT_FEED_SOURCES["skills_signer"],
         }
     else:
-        checks["skills_signer"] = dict(state.as_dict())
+        checks["skills_signer"] = {
+            **state.as_dict(),
+            "source": _COMPONENT_FEED_SOURCES["skills_signer"],
+        }
 
     # Task 13 — plan_index feed (mcp-backend-wiring-discipline 4-signal
     # contract). None means no rebuild cycle has run on this process
@@ -361,9 +381,13 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             "ok": True,
             "status": "warming_up",
             "feed": "plan_index",
+            "source": _COMPONENT_FEED_SOURCES["plan_index"],
         }
     else:
-        checks["plan_index"] = dict(plan_state.as_dict())
+        checks["plan_index"] = {
+            **plan_state.as_dict(),
+            "source": _COMPONENT_FEED_SOURCES["plan_index"],
+        }
 
     # Task 10 — task_orphan_sweeper feed. The sweeper is wired in
     # ``mahavishnu.mcp.lifecycle.start_server``; ``server._task_orphan_sweeper``
@@ -378,6 +402,7 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             "ok": True,
             "status": "warming_up",
             "feed": "task_orphan_sweeper",
+            "source": _COMPONENT_FEED_SOURCES["task_orphan_sweeper"],
         }
     else:
         sweeper_ok = await sweeper.health()
@@ -385,6 +410,7 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             "ok": bool(sweeper_ok),
             "status": "healthy" if sweeper_ok else "degraded",
             "feed": "task_orphan_sweeper",
+            "source": _COMPONENT_FEED_SOURCES["task_orphan_sweeper"],
             # The sweeper's own counters. Without them a healthy check
             # cannot distinguish a working sweeper from one whose group
             # holds 18,198 zombie pending entries and 437 leaked

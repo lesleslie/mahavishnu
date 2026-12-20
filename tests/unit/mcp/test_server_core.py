@@ -1332,6 +1332,12 @@ class TestAdapterAndHealthTools:
         for feed in result["canonical_checks"].values():
             assert feed["status"] in {"healthy", "warming_up", "degraded", "failed"}
             assert isinstance(feed["healthy"], bool)
+            assert isinstance(feed["source"], str) and feed["source"]
+        assert isinstance(result["data_feeds_ok"], bool)
+        for name, feed in result["checks"].items():
+            assert isinstance(feed.get("source"), str) and feed["source"], (
+                f"feed {name!r} has no source naming its producer"
+            )
         assert result["http_status"] in {200, 503}
 
     async def test_get_health_status_is_healthy_when_every_feed_is_healthy(
@@ -1381,6 +1387,7 @@ class TestAdapterAndHealthTools:
         assert result["canonical_status"] == "degraded"
         assert result["http_status"] == 503
         assert result["canonical_checks"]["adapters"]["healthy"] is False
+        assert result["data_feeds_ok"] is False
 
     async def test_get_health_wraps_top_level_failure(
         self,

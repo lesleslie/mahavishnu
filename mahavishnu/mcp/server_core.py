@@ -1594,7 +1594,8 @@ class FastMCPServer:
                 (``healthy``/``warming_up``/``degraded``/``failed``),
                 ``checks`` (every feed -- the canonical subsystem feeds
                 plus the MCP-local signer / plan-index / sweeper
-                feeds), ``canonical_checks``, ``reason_codes``,
+                feeds, each carrying its ``source``), ``canonical_checks``,
+                ``reason_codes``, ``data_feeds_ok``,
                 ``aggregate_duration_ms``, ``http_status``, plus the
                 legacy ``service``/``version``/``uptime_seconds``/
                 ``timestamp`` fields v1 API consumers read.

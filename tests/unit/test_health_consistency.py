@@ -169,6 +169,12 @@ def test_http_health_route_serves_the_canonical_feeds(server: FastMCPServer) -> 
     )
     assert "canonical_checks" in body
     assert CANONICAL_FEEDS.issubset(set(body["canonical_checks"]))
+    assert isinstance(body["data_feeds_ok"], bool)
+    for feed_name, check in body["checks"].items():
+        assert isinstance(check.get("source"), str), (
+            f"feed {feed_name!r} has no source naming its producer"
+        )
+        assert check["source"]
 
 
 # ---------------------------------------------------------------------------
@@ -195,7 +201,7 @@ async def test_mcp_get_health_body_matches_http_route(server: FastMCPServer) -> 
     mcp_body = result.structured_content
     assert mcp_body is not None
 
-    for field in ("status", "service", "version", "canonical_status"):
+    for field in ("status", "service", "version", "canonical_status", "data_feeds_ok"):
         assert mcp_body[field] == http_body[field], (
             f"MCP/HTTP drift on {field!r}: MCP={mcp_body[field]!r} HTTP={http_body[field]!r}"
         )
@@ -204,6 +210,8 @@ async def test_mcp_get_health_body_matches_http_route(server: FastMCPServer) -> 
         http_body["canonical_checks"]
     )
     assert set(mcp_body["checks"]) == set(http_body["checks"])
+    for name in http_body["checks"]:
+        assert mcp_body["checks"][name]["source"] == http_body["checks"][name]["source"]
 
     assert mcp_body["http_status"] == http_response.status_code
 
@@ -279,7 +287,7 @@ async def test_the_pool_health_tool_matches_the_health_route(
     pool_body = result.structured_content
     assert pool_body is not None
 
-    for field in ("status", "canonical_status", "worst_status"):
+    for field in ("status", "canonical_status", "worst_status", "data_feeds_ok"):
         assert pool_body[field] == http_body[field], (
             f"pool/health drift on {field!r}: "
             f"pool={pool_body[field]!r} health={http_body[field]!r}"
@@ -294,3 +302,170 @@ async def test_the_pool_health_tool_matches_the_health_route(
     assert pool_body["pool_status"] == "degraded"
     assert pool_body["pools_active"] == 1
     assert pool_body["pool_summary"]["pools_active"] == 1
+
+
+# ---------------------------------------------------------------------------
+# data_feeds_ok and per-feed source
+# ---------------------------------------------------------------------------
+
+
+def _healthy_feed_state() -> Any:
+    """A populated, running, error-free feed state."""
+    import time
+
+    from mcp_common.health.feed import HealthFeedState
+
+    return HealthFeedState(
+        entities_count=1,
+        last_updated_timestamp=time.time(),
+        cycles_total=1,
+        ingester_running=True,
+    )
+
+
+def _patch_healthy_canonical_feeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make all three canonical probes report healthy."""
+    from mahavishnu.core import health_aggregator
+
+    for name in (
+        "_probe_storage_state",
+        "_probe_message_bus_state",
+        "_probe_adapters_state",
+    ):
+        monkeypatch.setattr(health_aggregator, name, _healthy_feed_state)
+
+
+def test_data_feeds_ok_true_when_every_feed_is_healthy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``data_feeds_ok`` follows the per-feed verdicts."""
+    _patch_healthy_canonical_feeds(monkeypatch)
+
+    from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+    body, status = build_mahavishnu_health_body(
+        component_checks={
+            "eval": {
+                "ok": True,
+                "status": "healthy",
+                "source": "mahavishnu.mcp.eval_feed.record_eval_cycle",
+            }
+        }
+    )
+
+    assert status == 200
+    assert body["data_feeds_ok"] is True
+    for feed_name, check in body["checks"].items():
+        assert isinstance(check.get("source"), str) and check["source"], (
+            f"feed {feed_name!r} has no source naming its producer"
+        )
+
+
+def test_data_feeds_ok_false_when_a_canonical_feed_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed canonical feed makes ``data_feeds_ok`` false."""
+    from mcp_common.health.feed import HealthFeedState
+
+    from mahavishnu.core import health_aggregator
+
+    _patch_healthy_canonical_feeds(monkeypatch)
+    monkeypatch.setattr(
+        health_aggregator,
+        "_probe_adapters_state",
+        lambda: HealthFeedState(
+            entities_count=0,
+            cycles_total=0,
+            ingester_running=False,
+        ),
+    )
+
+    body, status = health_aggregator.build_mahavishnu_health_body()
+
+    assert status == 503
+    assert body["data_feeds_ok"] is False
+    assert body["canonical_checks"]["adapters"]["healthy"] is False
+    assert body["canonical_checks"]["adapters"]["source"]
+
+
+def test_data_feeds_ok_false_when_a_component_check_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed MCP-local feed also makes ``data_feeds_ok`` false."""
+    _patch_healthy_canonical_feeds(monkeypatch)
+
+    from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+    body, status = build_mahavishnu_health_body(
+        component_checks={
+            "eval": {
+                "ok": False,
+                "status": "degraded",
+                "source": "mahavishnu.mcp.eval_feed.record_eval_cycle",
+            }
+        }
+    )
+
+    assert status == 503
+    assert body["data_feeds_ok"] is False
+    assert body["checks"]["eval"]["source"] == (
+        "mahavishnu.mcp.eval_feed.record_eval_cycle"
+    )
+
+
+def test_canonical_feeds_name_their_producers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each canonical feed's ``source`` names the subsystem behind it."""
+    _patch_healthy_canonical_feeds(monkeypatch)
+
+    from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
+
+    body, _status = build_mahavishnu_health_body()
+
+    sources = {
+        name: check["source"] for name, check in body["canonical_checks"].items()
+    }
+    assert "kv_store" in sources["storage"]
+    assert "InMemoryEventTransport" in sources["message_bus"]
+    assert "MahavishnuSettings" in sources["adapters"]
+
+
+@pytest.mark.asyncio
+async def test_component_checks_name_their_producers(
+    server: FastMCPServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every MCP-local feed carries a source, warm or initialized."""
+    from mahavishnu.mcp import eval_feed, signer_feed
+    from mahavishnu.mcp.bootstrap import collect_component_checks
+    from mahavishnu.plan_index import health as plan_health
+
+    class _State:
+        def as_dict(self) -> dict[str, Any]:
+            return {"ok": True, "status": "healthy", "entities_count": 1}
+
+    class _Sweeper:
+        async def health(self) -> bool:
+            return True
+
+        def feed_state(self) -> dict[str, Any]:
+            return {"entities_count": 1, "cycles_total": 1, "errors_total": 0}
+
+    monkeypatch.setattr(eval_feed, "get_eval_feed_state", lambda: _State())
+    monkeypatch.setattr(signer_feed, "get_signer_feed_state", lambda: _State())
+    monkeypatch.setattr(plan_health, "get_plan_index_feed_state", lambda: _State())
+    monkeypatch.setattr(server, "_task_orphan_sweeper", _Sweeper(), raising=False)
+
+    checks = await collect_component_checks(server)
+
+    assert set(checks) == {
+        "eval",
+        "skills_signer",
+        "plan_index",
+        "task_orphan_sweeper",
+    }
+    for name, check in checks.items():
+        assert isinstance(check.get("source"), str) and check["source"], (
+            f"component feed {name!r} has no source naming its producer"
+        )
