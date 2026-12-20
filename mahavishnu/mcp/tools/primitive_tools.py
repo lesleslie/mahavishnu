@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from fastmcp.exceptions import FastMCPError, MCPError
+
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
 
 if TYPE_CHECKING:
@@ -24,6 +26,24 @@ if TYPE_CHECKING:
 # exclude them from category="primitives" results to avoid showing a tool
 # that lists itself.
 _PRIMITIVE_TOOL_NAMES: frozenset[str] = frozenset({"list_primitives", "show_primitive"})
+
+#: Failures of ``FastMCP.list_tools`` during introspection: FastMCP's own
+#: errors and the MCP transport error it wraps, path/I/O errors, middleware or
+#: provider runtime failures, malformed tool metadata (``ValueError``/
+#: ``TypeError``/``LookupError``/``AttributeError``), and the
+#: ``ExceptionGroup`` an async provider task group can surface. Unexpected
+#: errors propagate -- introspection returns ``[]`` only for these.
+_FETCH_TOOLS_ERRORS: tuple[type[Exception], ...] = (
+    FastMCPError,
+    MCPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
 
 
 def _categorize_tool(name: str) -> str:
@@ -51,9 +71,7 @@ async def _fetch_tools(server: FastMCP) -> list[Any]:
     """
     try:
         tools = await server.list_tools()
-    except (
-        Exception  # noqa: BLE001, RUF100
-    ):
+    except _FETCH_TOOLS_ERRORS:
         return []
     return list(tools)
 

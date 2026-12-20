@@ -56,6 +56,16 @@ async def test_a_publish_failure_never_blocks_the_caller() -> None:
 
 
 @pytest.mark.unit
+async def test_an_unexpected_publish_failure_propagates() -> None:
+    """A programming error outside the publish failure set is not swallowed."""
+    adapter = MagicMock()
+    adapter.enqueue = AsyncMock(side_effect=ZeroDivisionError("bug"))
+    with patch.object(th, "_get_publisher_adapter", return_value=adapter):
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await th._publish_task_event("task.handoff_orphan", {"task_id": "t-1"})
+
+
+@pytest.mark.unit
 async def test_a_missing_publisher_never_blocks_the_caller() -> None:
     with patch.object(
         th,

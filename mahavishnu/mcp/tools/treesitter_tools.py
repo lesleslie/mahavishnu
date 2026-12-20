@@ -23,6 +23,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures of reading one candidate file while grepping for symbol usages:
+#: filesystem errors (``OSError``) and undecodable file contents
+#: (``UnicodeDecodeError``, a ``ValueError`` subclass). Unexpected errors
+#: propagate.
+_USAGE_READ_ERRORS: tuple[type[Exception], ...] = (OSError, UnicodeDecodeError)
+
 # Global parser instance (shared cache)
 _parser: Any = None
 
@@ -103,7 +109,7 @@ def _collect_symbol_usages(
                                 "context": line.strip()[:80],
                             }
                         )
-        except Exception as e:  # per-file read may fail with any IO/decoding error; skip silently  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _USAGE_READ_ERRORS as e:  # unreadable/undecodable file; skip
             logger.debug("Tree-sitter pattern match skipped: %s", e)
             continue
     return usages

@@ -385,6 +385,20 @@ MAHAVISHNU_MANDATORY_GROUPS: set[str] = {
 }
 
 
+#: Failures of loading the layered settings for the profile fallback: a
+#: missing/broken config module (``ImportError``), path resolution or file I/O
+#: (``OSError``/``RuntimeError`` from ``Path.resolve``), and pydantic
+#: validation or argument-shape errors from ``get_settings``
+#: (``ValueError``/``TypeError``). Unexpected errors propagate.
+_SETTINGS_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+)
+
+
 def settings_yaml_loader() -> dict | None:
     """Load ``tool_profile`` key from mahavishnu's settings (Oneiric layered).
 
@@ -398,6 +412,6 @@ def settings_yaml_loader() -> dict | None:
         tool_profile = getattr(get_settings(), "tool_profile", None)
         if tool_profile:
             return {"tool_profile": str(tool_profile)}
-    except Exception:  # MCP tool profile fallback returns None on any settings load failure  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _SETTINGS_LOAD_ERRORS:
         return None
     return None

@@ -17,11 +17,15 @@ import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
+from mcp_common.exceptions import MCPServerError
 from mcp_common.websocket import (  # exposed for tests via patch()
     MessageType,
     WebSocketMessage,
 )
+from websockets.exceptions import WebSocketException
 
 from mahavishnu.core.config import get_settings as _get_settings
 from mahavishnu.core.database import get_database
@@ -34,6 +38,39 @@ if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
 
 logger = logging.getLogger(__name__)
+
+#: Failures of one fan-out source: typed MCP errors (``MCPServerError``
+#: subclasses and the transport's ``MCPError``), HTTP/socket failures
+#: (``httpx.HTTPError``/``OSError``), session-setup ``RuntimeError``, malformed
+#: payloads/coercion (``ValueError``/``TypeError``/``LookupError``/
+#: ``AttributeError``), and the ``ExceptionGroup`` anyio raises when the
+#: streamable-HTTP task group fails. Anything else propagates.
+_FANOUT_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+#: Failures of the optional WebSocket broadcast: the server factory's
+#: import/config/TLS errors (``ImportError``/``OSError``/``RuntimeError``/
+#: ``TypeError``/``ValueError``), a malformed message or payload rejected by
+#: pydantic (``ValueError``/``TypeError``), and a peer send/close error
+#: (``WebSocketException``). Anything else propagates.
+_BROADCAST_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    WebSocketException,
+)
 
 
 # =============================================================================
@@ -142,7 +179,7 @@ async def _fan_out_akosha(
                 combined.append(r)
         finally:
             await akosha_client.aclose()
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _FANOUT_ERRORS as exc:
         logger.warning("mahavishnu_cross_repo_search: akosha fan-out failed: %s", exc)
         sources.append(
             {
@@ -191,7 +228,7 @@ async def _fan_out_session_buddy(
                 combined.append(c)
         finally:
             await sb_client.aclose()
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _FANOUT_ERRORS as exc:
         logger.warning(
             "mahavishnu_cross_repo_search: session-buddy fan-out failed: %s", exc
         )
@@ -251,7 +288,7 @@ async def _broadcast_cross_repo_result(
                 },
             )
             await server.broadcast_to_room(channel, msg)
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _BROADCAST_ERRORS as exc:
         logger.warning(
             "mahavishnu_cross_repo_search: websocket broadcast failed: %s", exc
         )

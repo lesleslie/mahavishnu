@@ -147,3 +147,32 @@ async def test_show_primitive_handles_tool_without_parameters(
     assert result["name"] == "gamma"
     assert result["parameters"]["type"] == "object"
     assert result["parameters"]["properties"] == {}
+
+
+class _FailingServer:
+    """Stub server whose ``list_tools`` raises a configured exception."""
+
+    def __init__(self, exc: BaseException) -> None:
+        self._exc = exc
+
+    async def list_tools(self) -> list[Any]:
+        raise self._exc
+
+
+@pytest.mark.unit
+async def test_fetch_tools_returns_empty_on_runtime_error() -> None:
+    """A FastMCP runtime failure degrades to an empty introspection list."""
+    from mahavishnu.mcp.tools.primitive_tools import _fetch_tools
+
+    server = _FailingServer(RuntimeError("middleware unavailable"))
+    assert await _fetch_tools(server) == []  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.unit
+async def test_fetch_tools_propagates_unexpected_error() -> None:
+    """An error outside the FastMCP failure set is not swallowed."""
+    from mahavishnu.mcp.tools.primitive_tools import _fetch_tools
+
+    server = _FailingServer(ZeroDivisionError("bug"))
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await _fetch_tools(server)  # ty: ignore[invalid-argument-type]

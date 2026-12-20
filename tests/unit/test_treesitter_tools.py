@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.mcp.tools.treesitter_tools import register_treesitter_tools
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from mahavishnu.mcp.tools.treesitter_tools import (
+    _collect_symbol_usages,
+    register_treesitter_tools,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers / Fixtures
@@ -109,7 +109,9 @@ class TestTreesitterExtractSymbolsExceptions:
             "mahavishnu.mcp.tools.treesitter_tools._get_parser",
             side_effect=RuntimeError("extract error"),
         ):
-            result = await tools["mahavishnu_treesitter_extract_symbols"]("/fake/file.py")
+            result = await tools["mahavishnu_treesitter_extract_symbols"](
+                "/fake/file.py"
+            )
         assert result["success"] is False
         assert result["symbols"] == []
         assert "extract error" in result["error"]
@@ -124,7 +126,9 @@ class TestTreesitterFindUsagesExceptions:
             "mahavishnu.mcp.tools.treesitter_tools._get_parser",
             side_effect=RuntimeError("usages error"),
         ):
-            result = await tools["mahavishnu_treesitter_find_usages"]("/fake/file.py", "my_sym")
+            result = await tools["mahavishnu_treesitter_find_usages"](
+                "/fake/file.py", "my_sym"
+            )
         assert result["success"] is False
         assert result["usages"] == []
         assert "usages error" in result["error"]
@@ -264,7 +268,9 @@ class TestTreesitterExtractSymbolsSuccess:
         with patch(
             "mahavishnu.mcp.tools.treesitter_tools._get_parser", return_value=parser
         ):
-            result = await tools["mahavishnu_treesitter_extract_symbols"]("/fake/file.py")
+            result = await tools["mahavishnu_treesitter_extract_symbols"](
+                "/fake/file.py"
+            )
         assert result["success"] is True
         assert isinstance(result["symbols"], list)
         assert result["total_symbols"] == 1
@@ -337,7 +343,9 @@ class TestTreesitterFindUsagesSuccess:
         with patch(
             "mahavishnu.mcp.tools.treesitter_tools._get_parser", return_value=parser
         ):
-            result = await tools["mahavishnu_treesitter_find_usages"]("/fake/file.py", "sym")
+            result = await tools["mahavishnu_treesitter_find_usages"](
+                "/fake/file.py", "sym"
+            )
         assert result["success"] is False
         assert "parse failed" in result["error"]
 
@@ -371,7 +379,9 @@ class TestTreesitterQuerySuccess:
         with patch(
             "mahavishnu.mcp.tools.treesitter_tools._get_parser", return_value=parser
         ):
-            result = await tools["mahavishnu_treesitter_query"]("/fake/file.py", "(func)")
+            result = await tools["mahavishnu_treesitter_query"](
+                "/fake/file.py", "(func)"
+            )
         assert result["success"] is False
         assert "Unknown language" in result["error"]
 
@@ -383,9 +393,39 @@ class TestTreesitterQuerySuccess:
         with patch(
             "mahavishnu.mcp.tools.treesitter_tools._get_parser", return_value=parser
         ):
-            result = await tools["mahavishnu_treesitter_query"]("/fake/file.py", "(func)")
+            result = await tools["mahavishnu_treesitter_query"](
+                "/fake/file.py", "(func)"
+            )
         assert result["success"] is True
         assert result["matches"] == []
+
+
+class TestCollectSymbolUsagesReadErrors:
+    def test_skips_undecodable_and_unreadable_candidates(self, tmp_path: Path) -> None:
+        (tmp_path / "bad.py").write_bytes(b"\xff\xfe\xfd")
+        (tmp_path / "as_dir.py").mkdir()
+        good = tmp_path / "good.py"
+        good.write_text("needle = 1\n")
+
+        usages = _collect_symbol_usages(
+            tmp_path, tmp_path / "definition.py", "needle", ".py"
+        )
+
+        assert [u["file"] for u in usages] == [str(good)]
+
+    def test_propagates_unexpected_read_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "candidate.py").write_text("needle = 1\n")
+
+        def _boom(self: Path, *args: object, **kwargs: object) -> str:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(Path, "read_text", _boom)
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            _collect_symbol_usages(
+                tmp_path, tmp_path / "definition.py", "needle", ".py"
+            )
 
 
 class TestTreesitterBatchAnalyzeSuccess:
@@ -408,7 +448,7 @@ class TestTreesitterBatchAnalyzeSuccess:
         self, tmp_path: Path, mock_parser_and_result
     ) -> None:
         (tmp_path / "a.py").write_text("x = 1")
-        parser, parse_result = mock_parser_and_result
+        parser, _ = mock_parser_and_result
         mcp = _make_mock_mcp()
         tools = _register_and_get(mcp)
         with patch(

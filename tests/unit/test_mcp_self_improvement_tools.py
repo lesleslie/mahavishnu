@@ -271,6 +271,20 @@ class TestReviewAndFix:
             )
         assert result["issues_created"] == 0
 
+    async def test_issue_creation_unexpected_error_propagates(
+        self, tools, mock_coordination_manager
+    ):
+        """An error outside the manager failure set is not swallowed."""
+        mock_coordination_manager.create_issue.side_effect = ZeroDivisionError("bug")
+        with patch.object(tools, "_run_review") as mock_run:
+            mock_run.return_value = [
+                {"id": "f-1", "title": "a", "description": "a", "affected_files": []},
+            ]
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await tools.review_and_fix(
+                    scope=ReviewScope.ALL, auto_fix=False, dry_run=False
+                )
+
     async def test_auto_fix_called_when_requested(self, tools):
         """With auto_fix=True and findings, _auto_fix should be called."""
         with (
@@ -337,6 +351,14 @@ class TestRequestApproval:
         assert result["status"] == "failed"
         assert "kaboom" in result["error"]
 
+    async def test_request_approval_unexpected_error_propagates(
+        self, tools, mock_approval_manager
+    ):
+        """An error outside the approval failure set is not swallowed."""
+        mock_approval_manager.create_request.side_effect = ZeroDivisionError("bug")
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await tools.request_approval(approval_type="publish", context={})
+
 
 # =============================================================================
 # respond_to_approval
@@ -389,6 +411,14 @@ class TestRespondToApproval:
         result = await tools.respond_to_approval(approval_id="apr-1", approved=True)
         assert result["approved"] is False
         assert "not found or expired" in result["error"]
+
+    async def test_respond_unexpected_error_propagates(
+        self, tools, mock_approval_manager
+    ):
+        """An error outside the approval failure set is not swallowed."""
+        mock_approval_manager.respond.side_effect = ZeroDivisionError("bug")
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await tools.respond_to_approval(approval_id="apr-1", approved=True)
 
 
 # =============================================================================

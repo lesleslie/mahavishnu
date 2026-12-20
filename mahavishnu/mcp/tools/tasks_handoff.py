@@ -40,6 +40,9 @@ import re
 import time
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from mahavishnu.core.workflow_execution import register_workflow_completion_hook
@@ -348,6 +351,32 @@ def _get_publisher_adapter() -> Any:
     return _PUBLISHER_ADAPTER
 
 
+def _task_event_publish_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors a task-event publish can raise.
+
+    The Oneiric adapter raises ``LifecycleError`` when its client is missing,
+    while ``coredis.exceptions.RedisError`` is an optional cache-group
+    dependency. Both are named only when importable so a minimal install
+    still narrows to the concrete runtime/IO/payload errors.
+    """
+    from oneiric.core.lifecycle import LifecycleError
+
+    errors: list[type[Exception]] = [
+        LifecycleError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        ExceptionGroup,
+    ]
+    try:
+        from coredis.exceptions import RedisError
+    except ImportError:  # pragma: no cover - coredis absent, no Redis client
+        return tuple(errors)
+    errors.append(RedisError)
+    return tuple(errors)
+
+
 async def _publish_task_event(event_type: str, payload: dict[str, Any]) -> None:
     """Publish a ``task.*`` event onto the ``bodai:events`` stream.
 
@@ -362,7 +391,7 @@ async def _publish_task_event(event_type: str, payload: dict[str, Any]) -> None:
         return
     try:
         await adapter.enqueue({"channel": event_type, **payload})
-    except Exception as exc:  # best-effort event publish — broad catch so a fire-and-forget audit event never blocks the caller  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _task_event_publish_errors() as exc:
         logger.warning("tasks_handoff: publish %s failed: %s", event_type, exc)
 
 
@@ -654,6 +683,28 @@ async def _write_outcome_to_task(
     )
 
 
+#: Failures of writing a workflow outcome back to session-buddy: the narrow
+#: adapter's typed ``SessionBuddyToolError``, MCP client errors
+#: (``MCPServerError``/``MCPError``), HTTP/socket failures
+#: (``httpx.HTTPError``/``OSError``), session-setup ``RuntimeError``,
+#: malformed payload/response handling (``ValueError``/``TypeError``/
+#: ``LookupError``/``AttributeError``), and the anyio ``ExceptionGroup`` on a
+#: failed transport task group. Unexpected errors propagate.
+_TASK_OUTCOME_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    SessionBuddyToolError,
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+
 async def write_back_workflow_outcome(  # req: REQ-TASKLINK-010
     workflow_id: str,
     status: str,
@@ -677,7 +728,7 @@ async def write_back_workflow_outcome(  # req: REQ-TASKLINK-010
     summary = _summarize_workflow_outcome(workflow_id, status, outcome)
     try:
         await _write_outcome_to_task(dispatch, status, summary)
-    except Exception:  # outcome write-back — broad catch keeps a session-buddy outage from failing the workflow  # noqa: BLE001, RUF100
+    except _TASK_OUTCOME_WRITE_ERRORS:
         logger.exception(
             "tasks_handoff: outcome write-back FAILED for workflow %s "
             "(task %s) — the task keeps its previous state and no outcome "

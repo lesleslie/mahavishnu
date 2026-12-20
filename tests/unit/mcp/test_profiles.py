@@ -12,6 +12,7 @@ for env-var mutation; no async surface in the SUT.
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from mcp_common.tools import ToolProfile
@@ -24,6 +25,7 @@ from mahavishnu.mcp.tools.profiles import (
     REGISTRATION_MAP,
     STANDARD_REGISTRATIONS,
     get_active_profile,
+    settings_yaml_loader,
 )
 
 pytestmark = pytest.mark.unit
@@ -348,3 +350,46 @@ def test_get_active_profile_uses_clear_os_environ(
     monkeypatch.delenv("MAHAVISHNU_TOOL_PROFILE", raising=False)
     with patch.dict(os.environ, {}, clear=True):
         assert get_active_profile() == ToolProfile.FULL
+
+
+# =============================================================================
+# settings_yaml_loader
+# =============================================================================
+
+
+def test_settings_yaml_loader_returns_configured_profile() -> None:
+    """A configured ``tool_profile`` is returned as the loader mapping."""
+    with patch(
+        "mahavishnu.core.config.get_settings",
+        return_value=SimpleNamespace(tool_profile="standard"),
+    ):
+        assert settings_yaml_loader() == {"tool_profile": "standard"}
+
+
+def test_settings_yaml_loader_returns_none_when_profile_unset() -> None:
+    """An unset ``tool_profile`` returns ``None``."""
+    with patch(
+        "mahavishnu.core.config.get_settings",
+        return_value=SimpleNamespace(tool_profile=None),
+    ):
+        assert settings_yaml_loader() is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("bad settings"), RuntimeError("settings unavailable")],
+)
+def test_settings_yaml_loader_returns_none_on_settings_error(error: Exception) -> None:
+    """Known settings-load failures degrade to the default profile."""
+    with patch("mahavishnu.core.config.get_settings", side_effect=error):
+        assert settings_yaml_loader() is None
+
+
+def test_settings_yaml_loader_propagates_unexpected_error() -> None:
+    """An unexpected settings failure is not swallowed."""
+    with patch(
+        "mahavishnu.core.config.get_settings",
+        side_effect=ZeroDivisionError("bug"),
+    ):
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            settings_yaml_loader()

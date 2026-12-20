@@ -935,3 +935,44 @@ class TestTheRealClientTakesThePublicPath:
         arguments = sent[0][1]
         assert arguments["task_id"] == _VALID_TASK_ID
         assert arguments["result_notes"], "the outcome note must not be empty"
+
+
+class TestWriteBackFailureIsolation:
+    """The outcome write-back isolates session-buddy failures, not bugs."""
+
+    @pytest.fixture(autouse=True)
+    def _clear_dispatch_records(self) -> Any:
+        th._TASK_DISPATCHES.clear()
+        yield
+        th._TASK_DISPATCHES.clear()
+
+    @pytest.mark.asyncio
+    async def test_session_buddy_failure_is_logged_and_record_kept(self) -> None:
+        client = MagicMock(name="session_buddy_client")
+        client.tasks_complete = AsyncMock(
+            side_effect=SessionBuddyToolError("session-buddy down")
+        )
+        th.remember_task_dispatch("wf-fail", _VALID_TASK_ID, client)
+
+        await th.write_back_workflow_outcome(
+            workflow_id="wf-fail",
+            status="completed",
+            outcome={"status": "completed", "repos_processed": 1},
+        )
+
+        assert "wf-fail" in th._TASK_DISPATCHES
+
+    @pytest.mark.asyncio
+    async def test_unexpected_write_back_error_propagates(self) -> None:
+        client = MagicMock(name="session_buddy_client")
+        client.tasks_complete = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        th.remember_task_dispatch("wf-bug", _VALID_TASK_ID, client)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await th.write_back_workflow_outcome(
+                workflow_id="wf-bug",
+                status="completed",
+                outcome={"status": "completed", "repos_processed": 1},
+            )
+
+        assert "wf-bug" in th._TASK_DISPATCHES

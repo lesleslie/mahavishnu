@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING, Any
 
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.core.verification import (
     Consensus,
@@ -24,6 +25,33 @@ if TYPE_CHECKING:
     from mahavishnu.core.app import MahavishnuApp
 
 logger = logging.getLogger(__name__)
+
+#: Failures of creating one review issue: the coordination manager's domain
+#: error hierarchy (``MahavishnuError``), a manager/runtime failure, malformed
+#: finding payloads (``AttributeError``/``KeyError``/``TypeError``), and
+#: invalid arguments (``ValueError``). Unexpected errors propagate.
+_REVIEW_ISSUE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    KeyError,
+)
+
+#: Failures of the approval manager calls: its domain/validation/runtime
+#: errors (``MahavishnuError``/``ValueError``/``RuntimeError``), malformed
+#: request/response objects (``AttributeError``/``KeyError``/``TypeError``),
+#: and persistence I/O errors (``OSError``). Unexpected errors propagate.
+_APPROVAL_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    RuntimeError,
+    OSError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    KeyError,
+)
 
 
 # Verification helpers (`is_verification_enabled`, `build_default_store`) live in
@@ -194,7 +222,7 @@ class SelfImprovementTools:
                         },
                     )
                     issues_created += 1
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _REVIEW_ISSUE_ERRORS as e:
                 logger.warning(
                     f"Failed to create issue for finding {finding.get('id')}: {e}"
                 )
@@ -273,7 +301,7 @@ class SelfImprovementTools:
                 "expires_at": request_dict.get("expires_at"),
                 "options": request_dict.get("options", []),
             }
-        except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _APPROVAL_ERRORS as e:
             logger.error(f"Failed to create approval request: {e}")
             return {
                 "error": str(e),
@@ -357,7 +385,7 @@ class SelfImprovementTools:
                 "error": error_msg,
                 "approved": False,
             }
-        except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _APPROVAL_ERRORS as e:
             logger.error(f"Unexpected error responding to approval: {e}")
             return {
                 "error": f"Request {approval_id} not found or expired",

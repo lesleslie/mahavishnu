@@ -12,7 +12,7 @@ instead of httpx2.AsyncClient.post.
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -66,7 +66,9 @@ class TestRegisterSearchTools:
         register_search_tools(app)
         import inspect
 
-        assert inspect.iscoroutinefunction(app.registered["mahavishnu_cross_repo_search"])
+        assert inspect.iscoroutinefunction(
+            app.registered["mahavishnu_cross_repo_search"]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -527,3 +529,53 @@ class TestQueryHashStability:
             r1 = await fn(query="foo", scope="capabilities")
             r2 = await fn(query="foo", scope="runs")
         assert r1["query_hash"] != r2["query_hash"]
+
+
+# ---------------------------------------------------------------------------
+# Narrowed exception boundaries
+# ---------------------------------------------------------------------------
+
+
+class TestNarrowedCrossRepoBoundaries:
+    @pytest.mark.asyncio
+    async def test_fanout_propagates_unexpected_error(self) -> None:
+        from mahavishnu.mcp.tools import search_tools as st
+
+        fake = MagicMock()
+        fake.call_tool = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        fake.aclose = AsyncMock()
+        sources: list[dict[str, Any]] = []
+        combined: list[dict[str, Any]] = []
+
+        with patch.object(st, "CommonMCPClient", return_value=fake):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await st._fan_out_akosha(
+                    "http://localhost:8682/mcp",
+                    "capabilities",
+                    "q",
+                    None,
+                    10,
+                    sources,
+                    combined,
+                )
+
+        assert sources == []
+
+    @pytest.mark.asyncio
+    async def test_broadcast_logs_known_failure(self) -> None:
+        from mahavishnu.mcp.tools import search_tools as st
+
+        fake_server = MagicMock()
+        fake_server.broadcast_to_room = AsyncMock(side_effect=ValueError("bad payload"))
+        with patch.object(st, "_get_websocket_server", return_value=fake_server):
+            await st._broadcast_cross_repo_result("cross-repo:test", {"query": "q"})
+
+    @pytest.mark.asyncio
+    async def test_broadcast_propagates_unexpected_error(self) -> None:
+        from mahavishnu.mcp.tools import search_tools as st
+
+        fake_server = MagicMock()
+        fake_server.broadcast_to_room = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        with patch.object(st, "_get_websocket_server", return_value=fake_server):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await st._broadcast_cross_repo_result("cross-repo:test", {"query": "q"})
