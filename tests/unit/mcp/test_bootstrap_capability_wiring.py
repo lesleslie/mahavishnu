@@ -90,12 +90,12 @@ def test_capability_block_registers_four_core_tools() -> None:
         )
         mp.setattr(
             "mahavishnu.mcp.tools.get_capability_result_tool.register_get_capability_result",
-            MagicMock(side_effect=Exception("mcp unreachable")),
+            MagicMock(side_effect=RuntimeError("mcp unreachable")),
             raising=False,
         )
         mp.setattr(
             "mahavishnu.core.mcp_adapter.MCPClient",
-            MagicMock(side_effect=Exception("mcp unreachable")),
+            MagicMock(side_effect=ValueError("invalid mcp url")),
             raising=False,
         )
         bootstrap._register_capability_block(server)
@@ -127,7 +127,7 @@ def test_capability_block_skips_get_capability_result_when_mcp_init_fails() -> N
         )
         mp.setattr(
             "mahavishnu.core.mcp_adapter.MCPClient",
-            MagicMock(side_effect=RuntimeError("simulated MCP outage")),
+            MagicMock(side_effect=ValueError("invalid mcp url")),
             raising=False,
         )
         # get_capability_result should NOT be called when MCP init fails.

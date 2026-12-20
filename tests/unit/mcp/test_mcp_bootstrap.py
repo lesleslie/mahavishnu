@@ -180,13 +180,13 @@ class TestBuildCrowAdapter:
     def test_falls_back_to_mock_when_client_construction_fails(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An unreachable crow HTTP server degrades to mock, loudly."""
+        """An invalid crow endpoint degrades to mock, loudly."""
         from mahavishnu.mcp import crow_server
 
         monkeypatch.setattr(
             crow_server,
             "create_crow_mcp_client",
-            MagicMock(side_effect=ConnectionError("crow unreachable")),
+            MagicMock(side_effect=ValueError("invalid crow port")),
         )
 
         config = SimpleNamespace(
@@ -1068,14 +1068,19 @@ class TestA2ARouteMount:
         mount_webhooks.assert_called_once_with(starlette_app)
         assert original_http_app.call_args.kwargs["path"] == "/mcp"
 
-    def test_swallows_build_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """An A2A build failure leaves ``http_app`` untouched."""
+    def test_swallows_unavailable_a2a_dependency(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An unavailable A2A dependency leaves ``http_app`` untouched."""
         from mahavishnu.a2a import server as a2a_server
 
         monkeypatch.setattr(
-            a2a_server,
-            "build_a2a_router",
-            MagicMock(side_effect=RuntimeError("a2a unavailable")),
+            a2a_server, "build_a2a_router", MagicMock(return_value=object())
+        )
+        monkeypatch.setattr(
+            bootstrap,
+            "_make_a2a_execute_fn",
+            MagicMock(side_effect=ImportError("a2a deps unavailable")),
         )
         server = _stub_server(
             config=SimpleNamespace(a2a=SimpleNamespace(enabled=True), auth=None),
@@ -1403,7 +1408,7 @@ class TestW0Registrars:
         monkeypatch.setattr(
             core_bootstrap,
             "resolve_mcp_url",
-            MagicMock(side_effect=RuntimeError("mcp unconfigured")),
+            MagicMock(side_effect=ValueError("mcp unconfigured")),
         )
         server = _stub_server()
 

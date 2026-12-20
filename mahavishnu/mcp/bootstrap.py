@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from oneiric.core.logging import get_logger
 from starlette.responses import JSONResponse
 
+from ..core.errors import ConfigurationError
 from ..terminal.adapters.mock import MockTerminalAdapter
 from ..terminal.manager import TerminalManager
 
@@ -41,6 +42,74 @@ def _mhv_server(fastmcp: FastMCP) -> FastMCPServer:
 
 
 logger = get_logger(__name__)
+
+#: ``importlib.util.find_spec("akosha.storage")`` raises ``ModuleNotFoundError``
+#: (an ``ImportError``) when ``akosha`` is absent and ``ValueError`` when the
+#: module is in ``sys.modules`` with ``__spec__ = None``. Importing the parent
+#: package can also surface an upstream Pydantic schema failure as
+#: ``RuntimeError`` (``PydanticUserError``) or ``NameError``
+#: (``PydanticUndefinedAnnotation``), which the OTel block's docstring promises
+#: to tolerate so MCP boot survives a broken Akosha install.
+_OTEL_SPEC_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    NameError,
+    RuntimeError,
+    ValueError,
+)
+
+#: FastMCP's ``FunctionTool`` rejects registration with ``TypeError`` (bad
+#: signature/decorator), ``ValueError`` (schema validation, including Pydantic
+#: ``ValidationError``), or ``RuntimeError`` (``PydanticUserError``). The block
+#: also imports the OTel tool module lazily, which can raise ``ImportError``.
+_OTEL_REGISTER_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: ``resolve_mcp_url`` only reads validated config attributes (a missing
+#: attribute is a defect); ``MCPClient`` raises ``ValueError`` from
+#: ``CommonMCPClient``'s scheme guard, and ``urlparse`` errors are already
+#: caught inside ``is_loopback_url``.
+_MCP_CLIENT_ERRORS: tuple[type[Exception], ...] = (ValueError,)
+
+#: ``register_get_capability_result`` adds one FastMCP tool; the decorator
+#: raises ``TypeError``/``ValueError`` on an invalid signature or schema and
+#: ``RuntimeError`` for ``PydanticUserError``.
+_CAPABILITY_REGISTER_ERRORS: tuple[type[Exception], ...] = (
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Errors ``init_terminal_manager`` can raise while resolving and constructing
+#: the adapter and manager: ``ConfigurationError`` from the crow factory's
+#: documented checks, ``ImportError`` from lazy adapter imports, ``OSError``
+#: from worker-store/tmux directory creation, ``RuntimeError`` from
+#: ``Path.home()``, and ``ValueError`` from ``TerminalSettings`` /
+#: ``asyncio.Semaphore`` validation.
+_TERMINAL_MANAGER_ERRORS: tuple[type[Exception], ...] = (
+    ConfigurationError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+#: Errors building the crow client/adapter: ``ImportError`` from the lazy
+#: ``crow_server`` import, and ``ValueError`` from the configured port
+#: (``int()``) or an invalid composed URL in ``BodaiComponentMCPClient``.
+_CROW_ADAPTER_ERRORS: tuple[type[Exception], ...] = (ImportError, ValueError)
+
+#: Errors constructing the durable worker manager: lazy imports
+#: (``ImportError``), directory creation/chmod (``OSError``), and
+#: ``Path.home()`` resolution (``RuntimeError``).
+_DURABLE_MANAGER_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+)
 
 
 def _build_tmux_adapter() -> TerminalAdapter:
@@ -110,7 +179,7 @@ def _build_crow_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
                 getattr(config, "crow_http_host", "127.0.0.1"),
                 getattr(config, "crow_http_port", 8693),
             )
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CROW_ADAPTER_ERRORS as exc:
             logger.warning(
                 "Failed to construct crow MCP client (%s); falling back to mock "
                 "adapter. Pools will NOT execute real work. Verify the bodai-crow "
@@ -219,7 +288,7 @@ def init_terminal_manager(server: FastMCPServer | Any) -> TerminalManager | None
             terminal_config.max_concurrent_sessions,
         )
         return manager
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _TERMINAL_MANAGER_ERRORS as exc:
         logger.error("Failed to initialize terminal manager: %s", exc)
         return None
 
@@ -644,7 +713,7 @@ def _try_build_durable_worker_manager() -> Any:
             publisher=publisher,
             socket_dir=pathlib.Path.home() / ".mahavishnu" / "tmux",
         )
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _DURABLE_MANAGER_ERRORS as exc:
         logger.warning("Failed to build durable worker manager: %s", exc)
         return None
 
@@ -722,7 +791,7 @@ def _register_otel_block(server: FastMCPServer) -> None:
 
     try:
         akosha_spec = importlib.util.find_spec("akosha.storage")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_SPEC_ERRORS as exc:
         logger.warning("Skipping OTel tool registration: akosha import failed: %s", exc)
         return
 
@@ -737,7 +806,7 @@ def _register_otel_block(server: FastMCPServer) -> None:
             server.server, server.app, getattr(server, "mcp_client", None)
         )
         logger.info("Registered 4 OTel trace management tools with MCP server")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_REGISTER_ERRORS as exc:
         logger.warning("Skipping OTel tool registration after spec found: %s", exc)
 
 
@@ -864,7 +933,7 @@ def _register_capability_block(server: FastMCPServer) -> None:
     try:
         mcp_url = resolve_mcp_url(server.app.config)
         mcp = MCPClient(base_url=mcp_url, timeout=10.0, internal=True)
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _MCP_CLIENT_ERRORS as exc:
         logger.warning(
             "Skipping mahavishnu_get_capability_result registration: %s", exc
         )
@@ -873,7 +942,7 @@ def _register_capability_block(server: FastMCPServer) -> None:
     try:
         register_get_capability_result(server.server, mcp=mcp)
         logger.info("Registered mahavishnu_get_capability_result tool with MCP server")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _CAPABILITY_REGISTER_ERRORS as exc:
         logger.warning(
             "Skipping mahavishnu_get_capability_result registration after MCP init: %s",
             exc,
@@ -998,7 +1067,7 @@ def _register_a2a_routes_block(server: FastMCPServer) -> None:
         logger.info(
             "Mounted A2A server routes (/.well-known/agent.json, /tasks/send, /tasks/sendSubscribe)"
         )
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ImportError as exc:  # optional a2a module unavailable
         logger.warning("A2A server routes not mounted: %s", exc)
 
 
@@ -1474,7 +1543,7 @@ def _register_otel_tools(server: FastMCPServer) -> None:
 
     try:
         akosha_spec = importlib.util.find_spec("akosha.storage")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_SPEC_ERRORS as exc:
         logger.warning("Skipping OTel tool registration: akosha import failed: %s", exc)
         return
     if akosha_spec is None:
@@ -1487,7 +1556,7 @@ def _register_otel_tools(server: FastMCPServer) -> None:
             server.server, server.app, getattr(server, "mcp_client", None)
         )
         logger.info("Registered 4 OTel trace management tools with MCP server")
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_REGISTER_ERRORS as exc:
         logger.warning("Skipping OTel tool registration after spec found: %s", exc)
 
 
