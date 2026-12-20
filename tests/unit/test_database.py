@@ -13,6 +13,7 @@ Note: Integration tests with actual PostgreSQL are in tests/integration/
 from __future__ import annotations
 
 import os
+import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -176,6 +177,47 @@ class TestDatabase:
             assert db.status == DatabaseStatus.CONNECTED
             assert db._pool is mock_pool
             mock_create.assert_called_once()
+
+    def test_ssl_config_disable(self) -> None:
+        """ssl_mode=disable turns SSL off."""
+        db = Database(DatabaseConfig(ssl_mode="disable"))
+
+        assert db._get_ssl_config() is False
+
+    def test_ssl_config_require(self) -> None:
+        """ssl_mode=require returns an SSLContext (TLS required)."""
+        db = Database(DatabaseConfig(ssl_mode="require"))
+
+        assert isinstance(db._get_ssl_config(), ssl.SSLContext)
+
+    def test_ssl_config_prefer_does_not_force_tls(self) -> None:
+        """ssl_mode=prefer must not be True, which asyncpg treats as required."""
+        db = Database(DatabaseConfig(ssl_mode="prefer"))
+
+        ssl_config = db._get_ssl_config()
+
+        assert ssl_config is not True
+        assert ssl_config == "prefer"
+
+    @pytest.mark.asyncio
+    async def test_connect_passes_prefer_ssl_to_pool(self) -> None:
+        """In prefer mode the pool gets asyncpg's TLS-with-fallback value."""
+        db = Database(DatabaseConfig(ssl_mode="prefer"))
+
+        mock_pool = MagicMock()
+        mock_pool.get_size.return_value = 2
+        mock_pool.get_min_size.return_value = 2
+        mock_pool.get_max_size.return_value = 10
+        mock_pool.get_idle_size.return_value = 2
+
+        with patch(
+            "mahavishnu.core.database.asyncpg.create_pool", new_callable=AsyncMock
+        ) as mock_create:
+            mock_create.return_value = mock_pool
+
+            await db.connect()
+
+            assert mock_create.call_args.kwargs["ssl"] == "prefer"
 
     @pytest.mark.asyncio
     async def test_connect_is_idempotent(self) -> None:

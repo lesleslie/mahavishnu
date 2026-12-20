@@ -247,8 +247,10 @@ class Database:
             ssl_context.verify_mode = ssl.CERT_NONE
             return ssl_context
         else:  # prefer
-            # Prefer SSL but allow fallback
-            return True
+            # asyncpg treats ssl=True as "require verified TLS", which fails
+            # against a non-TLS server. The string "prefer" makes it try TLS
+            # first and fall back to a plain connection if the server rejects it.
+            return "prefer"
 
     async def disconnect(self) -> None:
         """Close database connection pool."""
