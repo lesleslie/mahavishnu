@@ -1,5 +1,7 @@
 """OpenSearch integration for log analytics and search."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 import logging
 from typing import Any
@@ -7,6 +9,60 @@ from typing import Any
 from mahavishnu.core.opensearch_constants import OPENSEARCH_AVAILABLE
 
 logger = logging.getLogger(__name__)
+
+#: Built-in failures a single OpenSearch client call can raise: the client's
+#: required-argument guard and URL parsing (``ValueError``), a host that
+#: normalizes to ``None`` during connection setup (``TypeError``), and TLS
+#: certificate loading (``OSError``, which covers ``ssl.SSLError``).
+_CLIENT_BASE_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError, TypeError)
+
+#: Failures of reading a response payload: missing ``hits``/``aggregations``
+#: keys (``KeyError``), plus the ``TypeError`` above when the payload or an
+#: aggregation bucket is not a mapping.
+_RESPONSE_PARSE_ERRORS: tuple[type[Exception], ...] = (KeyError,)
+
+#: Built-in failures of constructing the client: a malformed endpoint URL
+#: (``ValueError``), a missing or non-string config attribute
+#: (``AttributeError``), or an argument the constructor rejects (``TypeError``).
+_INIT_BASE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    ValueError,
+)
+
+
+def _opensearch_errors() -> tuple[type[Exception], ...]:
+    """Return OpenSearch's exception bases, or nothing when absent.
+
+    ``OpenSearchException`` covers transport, serialization and HTTP status
+    errors; ``ImproperlyConfigured`` is the connection pool and TLS setup
+    sibling error. Resolved when a handler runs rather than at import because
+    ``opensearchpy`` is optional and may be imported or reloaded later, and
+    exception classes match by identity.
+    """
+    try:
+        from opensearchpy.exceptions import (
+            ImproperlyConfigured,
+            OpenSearchException,
+        )
+    except ImportError:
+        return ()
+    return (OpenSearchException, ImproperlyConfigured)
+
+
+def _init_errors() -> tuple[type[Exception], ...]:
+    """Return the failures that make client initialization fall back."""
+    return (*_INIT_BASE_ERRORS, *_opensearch_errors())
+
+
+def _client_errors() -> tuple[type[Exception], ...]:
+    """Return the failures one OpenSearch client request can raise."""
+    return (*_CLIENT_BASE_ERRORS, *_opensearch_errors())
+
+
+def _search_errors() -> tuple[type[Exception], ...]:
+    """Return the failures of sending a search and reading its response."""
+    return (*_client_errors(), *_RESPONSE_PARSE_ERRORS)
 
 
 class MockIndicesClient:
@@ -73,7 +129,7 @@ class OpenSearchLogAnalytics:
                 # Defer index initialization to first async call
                 # Cannot use asyncio.create_task() in sync __init__ context
                 self._indices_initialized = False
-            except Exception as e:  # initialization fallback — broad catch to fall back to mock client  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _init_errors() as e:  # malformed config or constructor failure
                 logger.warning("Failed to initialize OpenSearch client: %s", e)
                 self.client = MockAsyncOpenSearch()
         else:
@@ -115,7 +171,7 @@ class OpenSearchLogAnalytics:
                     }
                 }
                 await self.client.indices.create(index=self.log_index, body=mapping)
-        except Exception as e:  # initialization best-effort — broad catch to log and continue  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _client_errors() as e:  # exists or create failed; log and continue
             logger.warning("Failed to create log index: %s", e)
 
     async def _create_workflow_index(self):
@@ -148,7 +204,7 @@ class OpenSearchLogAnalytics:
                 await self.client.indices.create(
                     index=self.workflow_index, body=mapping
                 )
-        except Exception as e:  # initialization best-effort — broad catch to log and continue  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _client_errors() as e:  # exists or create failed; log and continue
             logger.warning("Failed to create workflow index: %s", e)
 
     async def log_event(
@@ -180,7 +236,7 @@ class OpenSearchLogAnalytics:
             }
 
             await self.client.index(index=self.log_index, body=doc)
-        except Exception as e:  # best-effort logging — broad catch so log errors never break callers  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _client_errors() as e:  # index write failed; log and continue
             logger.warning("Failed to log event to OpenSearch: %s", e)
 
     async def log_workflow_event(
@@ -203,7 +259,7 @@ class OpenSearchLogAnalytics:
             }
 
             await self.client.index(index=self.workflow_index, body=doc)
-        except Exception as e:  # best-effort logging — broad catch so log errors never break callers  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _client_errors() as e:  # index write failed; log and continue
             logger.warning("Failed to log workflow event to OpenSearch: %s", e)
 
     async def search_logs(
@@ -258,7 +314,7 @@ class OpenSearchLogAnalytics:
             response = await self.client.search(index=self.log_index, body=search_body)
 
             return [hit["_source"] for hit in response["hits"]["hits"]]
-        except Exception as e:  # search failure — broad catch to return empty results to caller  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _search_errors() as e:  # search or response parse failed; return []
             logger.warning("Failed to search logs in OpenSearch: %s", e)
             return []
 
@@ -318,7 +374,7 @@ class OpenSearchLogAnalytics:
             )
 
             return [hit["_source"] for hit in response["hits"]["hits"]]
-        except Exception as e:  # search failure — broad catch to return empty results to caller  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _search_errors() as e:  # search or response parse failed; return []
             logger.warning("Failed to search workflows in OpenSearch: %s", e)
             return []
 
@@ -369,7 +425,7 @@ class OpenSearchLogAnalytics:
                 "status_breakdown": status_breakdown,
                 "adapter_breakdown": adapter_breakdown,
             }
-        except Exception as e:  # stats fetch failure — broad catch to return empty stats  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _search_errors() as e:  # stats fetch or parse failed; return {}
             logger.warning("Failed to get workflow stats from OpenSearch: %s", e)
             return {}
 
@@ -401,7 +457,7 @@ class OpenSearchLogAnalytics:
             }
 
             return {"total_logs": total_logs, "level_breakdown": level_breakdown}
-        except Exception as e:  # stats fetch failure — broad catch to return empty stats  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _search_errors() as e:  # stats fetch or parse failed; return {}
             logger.warning("Failed to get log stats from OpenSearch: %s", e)
             return {}
 

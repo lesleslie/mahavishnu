@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -69,6 +70,7 @@ def _config() -> SimpleNamespace:
 @pytest.fixture(autouse=True)
 def _force_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", False)
+    monkeypatch.setattr(osi, "OPENSEARCH_AVAILABLE", False)
 
 
 @pytest.mark.asyncio
@@ -104,7 +106,7 @@ async def test_create_indices_handles_exceptions(
 
     class _BadIndices(_FakeIndices):
         async def exists(self, index: str) -> bool:
-            raise RuntimeError("exists failed")
+            raise ValueError("exists failed")
 
     bad = _FakeClient()
     bad.indices = _BadIndices()
@@ -116,10 +118,71 @@ async def test_create_indices_handles_exceptions(
     assert "Failed to create workflow index" in caplog.text
 
 
+@pytest.mark.asyncio
+async def test_create_indices_handles_create_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BadCreate(_FakeIndices):
+        async def create(self, index: str, body: dict) -> dict:
+            raise OSError("unwritable")
+
+    bad = _FakeClient()
+    bad.indices = _BadCreate()
+    analytics.client = bad
+
+    await analytics._create_log_index()
+    await analytics._create_workflow_index()
+    assert "Failed to create log index" in caplog.text
+    assert "Failed to create workflow index" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_create_indices_handles_opensearch_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _OpenSearchDown(_FakeIndices):
+        async def exists(self, index: str) -> bool:
+            raise opensearch_exceptions.OpenSearchException("down")
+
+    bad = _FakeClient()
+    bad.indices = _OpenSearchDown()
+    analytics.client = bad
+
+    await analytics._create_log_index()
+    await analytics._create_workflow_index()
+    assert "Failed to create log index" in caplog.text
+    assert "Failed to create workflow index" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_create_indices_propagates_unexpected_error() -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BuggyIndices(_FakeIndices):
+        async def exists(self, index: str) -> bool:
+            raise RuntimeError("bug")
+
+    bad = _FakeClient()
+    bad.indices = _BuggyIndices()
+    analytics.client = bad
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics._create_log_index()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics._create_workflow_index()
+
+
 def test_init_with_opensearch_available_success_and_fallback(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+    monkeypatch.setattr(osi, "OPENSEARCH_AVAILABLE", True)
 
     class _CtorClient:
         def __init__(self, **kwargs) -> None:
@@ -131,11 +194,55 @@ def test_init_with_opensearch_available_success_and_fallback(
 
     class _BoomClient:
         def __init__(self, **kwargs) -> None:
-            raise RuntimeError("ctor failed")
+            raise ValueError("ctor failed")
 
     monkeypatch.setattr(osi, "AsyncOpenSearch", _BoomClient)
     analytics_fail = osi.OpenSearchLogAnalytics(_config())
     assert isinstance(analytics_fail.client, osi.MockAsyncOpenSearch)
+    assert "Failed to initialize OpenSearch client" in caplog.text
+
+
+def test_init_falls_back_on_opensearch_typed_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    monkeypatch.setattr(osi, "OPENSEARCH_AVAILABLE", True)
+
+    class _MisconfiguredClient:
+        def __init__(self, **kwargs) -> None:
+            raise opensearch_exceptions.ImproperlyConfigured("bad tls")
+
+    monkeypatch.setattr(osi, "AsyncOpenSearch", _MisconfiguredClient)
+    analytics = osi.OpenSearchLogAnalytics(_config())
+    assert isinstance(analytics.client, osi.MockAsyncOpenSearch)
+    assert "Failed to initialize OpenSearch client" in caplog.text
+
+
+def test_init_propagates_unexpected_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(osi, "OPENSEARCH_AVAILABLE", True)
+
+    class _BugClient:
+        def __init__(self, **kwargs) -> None:
+            raise RuntimeError("bug")
+
+    monkeypatch.setattr(osi, "AsyncOpenSearch", _BugClient)
+    with pytest.raises(RuntimeError, match="bug"):
+        osi.OpenSearchLogAnalytics(_config())
+
+
+def test_opensearch_errors_resolve_lazily(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    assert osi._opensearch_errors() == (
+        opensearch_exceptions.OpenSearchException,
+        opensearch_exceptions.ImproperlyConfigured,
+    )
+
+    monkeypatch.setitem(sys.modules, "opensearchpy", None)
+    monkeypatch.setitem(sys.modules, "opensearchpy.exceptions", None)
+    assert osi._opensearch_errors() == ()
 
 
 def test_import_success_branch_uses_real_async_client_symbol(
@@ -218,7 +325,7 @@ async def test_create_index_and_log_event_error_branches(
 
     class _BoomClient(_FakeClient):
         async def index(self, index: str, body: dict) -> dict:
-            raise RuntimeError("boom")
+            raise ValueError("boom")
 
     analytics.client = _BoomClient()
     await analytics.log_event(level="INFO", message="hello")
@@ -227,6 +334,43 @@ async def test_create_index_and_log_event_error_branches(
     )
     assert "Failed to log event to OpenSearch" in caplog.text
     assert "Failed to log workflow event to OpenSearch" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_log_events_handle_opensearch_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _DownClient(_FakeClient):
+        async def index(self, index: str, body: dict) -> dict:
+            raise opensearch_exceptions.OpenSearchException("down")
+
+    analytics.client = _DownClient()
+    await analytics.log_event(level="INFO", message="hello")
+    await analytics.log_workflow_event(
+        workflow_id="w", adapter="a", task_type="t", status="s"
+    )
+    assert "Failed to log event to OpenSearch" in caplog.text
+    assert "Failed to log workflow event to OpenSearch" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_log_events_propagate_unexpected_error() -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BugClient(_FakeClient):
+        async def index(self, index: str, body: dict) -> dict:
+            raise RuntimeError("bug")
+
+    analytics.client = _BugClient()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.log_event(level="INFO", message="hello")
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.log_workflow_event(
+            workflow_id="w", adapter="a", task_type="t", status="s"
+        )
 
 
 @pytest.mark.asyncio
@@ -271,10 +415,46 @@ async def test_search_logs_handles_exceptions_and_none_client() -> None:
 
     class _BadClient(_FakeClient):
         async def search(self, index: str, body: dict) -> dict:
-            raise RuntimeError("boom")
+            raise ValueError("boom")
 
     analytics.client = _BadClient()
     assert await analytics.search_logs(query="x") == []
+
+
+@pytest.mark.asyncio
+async def test_search_logs_handles_opensearch_error_and_malformed_response(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _DownClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise opensearch_exceptions.OpenSearchException("down")
+
+    analytics.client = _DownClient()
+    assert await analytics.search_logs(query="x") == []
+    assert "Failed to search logs in OpenSearch" in caplog.text
+
+    class _MalformedClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            return {"hits": {}}
+
+    analytics.client = _MalformedClient()
+    assert await analytics.search_logs() == []
+
+
+@pytest.mark.asyncio
+async def test_search_logs_propagates_unexpected_error() -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BugClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise RuntimeError("bug")
+
+    analytics.client = _BugClient()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.search_logs(query="x")
 
 
 @pytest.mark.asyncio
@@ -306,10 +486,46 @@ async def test_search_workflows_builds_filters_and_handles_error() -> None:
 
     class _BadClient(_FakeClient):
         async def search(self, index: str, body: dict) -> dict:
-            raise RuntimeError("boom")
+            raise ValueError("boom")
 
     analytics.client = _BadClient()
     assert await analytics.search_workflows() == []
+
+
+@pytest.mark.asyncio
+async def test_search_workflows_handles_opensearch_error_and_malformed_response(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _MalformedClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            return {"hits": {}}
+
+    analytics.client = _MalformedClient()
+    assert await analytics.search_workflows() == []
+
+    class _DownClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise opensearch_exceptions.OpenSearchException("down")
+
+    analytics.client = _DownClient()
+    assert await analytics.search_workflows(status="done") == []
+    assert "Failed to search workflows in OpenSearch" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_search_workflows_propagates_unexpected_error() -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BugClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise RuntimeError("bug")
+
+    analytics.client = _BugClient()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.search_workflows(status="done")
 
 
 @pytest.mark.asyncio
@@ -352,11 +568,52 @@ async def test_workflow_and_log_stats_happy_and_error_paths() -> None:
 
     class _BadClient(_FakeClient):
         async def search(self, index: str, body: dict) -> dict:
-            raise RuntimeError("boom")
+            raise ValueError("boom")
 
     analytics.client = _BadClient()
     assert await analytics.get_workflow_stats() == {}
     assert await analytics.get_log_stats() == {}
+
+
+@pytest.mark.asyncio
+async def test_stats_handle_opensearch_error_and_malformed_response(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _DownClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise opensearch_exceptions.OpenSearchException("down")
+
+    analytics.client = _DownClient()
+    assert await analytics.get_workflow_stats() == {}
+    assert await analytics.get_log_stats() == {}
+    assert "Failed to get workflow stats from OpenSearch" in caplog.text
+    assert "Failed to get log stats from OpenSearch" in caplog.text
+
+    class _MalformedClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            return {}
+
+    analytics.client = _MalformedClient()
+    assert await analytics.get_workflow_stats() == {}
+    assert await analytics.get_log_stats() == {}
+
+
+@pytest.mark.asyncio
+async def test_stats_propagate_unexpected_error() -> None:
+    analytics = osi.OpenSearchLogAnalytics(_config())
+
+    class _BugClient(_FakeClient):
+        async def search(self, index: str, body: dict) -> dict:
+            raise RuntimeError("bug")
+
+    analytics.client = _BugClient()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.get_workflow_stats()
+    with pytest.raises(RuntimeError, match="bug"):
+        await analytics.get_log_stats()
 
 
 @pytest.mark.asyncio
