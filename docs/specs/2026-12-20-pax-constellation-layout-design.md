@@ -400,7 +400,7 @@ Bodai ecosystem · recent activity
      `sources`, or denial fields).
 - Show newest first, up to eight rows, after flattening all sources and
   sorting by parsed timestamp. Tie-break by source name and message id.
-- Skip events with unparseable/`unknown` timestamps. Display local `HH:MM`.
+- Skip events with unparsable/`unknown` timestamps. Display local `HH:MM`.
 - Each row shows time, source, topic, and a compact payload summary. Use a
   small allowlist of scalar keys first (`status`, `workflow_id`, `stage`,
   `passed`, `failed`, `suite`, `tool_name`), then fall back to the first two

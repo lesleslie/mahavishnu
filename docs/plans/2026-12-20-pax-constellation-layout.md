@@ -171,9 +171,9 @@ fragments through Pax's `get_status_segments()`.
      `bus_reachable: bool | None`, `activity_truncated: bool | None`;
    - `last_error: str | None` and per-slice freshness/error state;
    - an in-flight guard so refreshes do not stack.
-   Define `services_complete` as a successful read with `errors == []`, every
-   expected service present, and every entry parseable; do not infer it from
-   key presence alone.
+     Define `services_complete` as a successful read with `errors == []`, every
+     expected service present, and every entry parseable; do not infer it from
+     key presence alone.
 2. Add pure formatting helpers for:
    - fleet aggregate text (`fleet 6/6`, `fleet 5/6 !Oneiric`,
      `fleet 5/6 off`, `fleet ?`), with `FLEET_FRAGMENT_MAX = 24`;
@@ -187,12 +187,12 @@ fragments through Pax's `get_status_segments()`.
      before the client cancels;
    - activity: `mahavishnu_get_bodai_status`, `count=100`,
      `exclude_topic_prefixes=["bodai.hooks."]`, under a 7-second budget.
-   Run them concurrently; each updates only its slice. Normalise dicts and
-   FastMCP `Root` models. For both reads treat `is_error`, `data is None`, a
-   missing/non-dict `services` or `sources`, and denial fields
-   (`status`/`error_code`) as errors, not empty success. Catch the existing
-   client failure set (`FastMCPError`, `MCPError`, `OSError`, `RuntimeError`,
-   `TimeoutError`, `ValueError`, `AttributeError`) and record it per slice.
+     Run them concurrently; each updates only its slice. Normalise dicts and
+     FastMCP `Root` models. For both reads treat `is_error`, `data is None`, a
+     missing/non-dict `services` or `sources`, and denial fields
+     (`status`/`error_code`) as errors, not empty success. Catch the existing
+     client failure set (`FastMCPError`, `MCPError`, `OSError`, `RuntimeError`,
+     `TimeoutError`, `ValueError`, `AttributeError`) and record it per slice.
 4. Start the refresh task in `Penny.on_session_start` alongside the startup
    snapshot and before the welcome animation, so it overlaps the sweep/stars.
    Cancel it in `on_session_end`. Catch and record refresh errors; never
@@ -338,7 +338,7 @@ surfaces agree.
    - `uv run python scripts/audit_plan_index.py`
    - `uv run python scripts/audit_doc_frontmatter.py`
    - `uv run python scripts/check_mcp_tool_surface.py --capture tests/fixtures/mcp_surface/tools_list.json`
-   The generated indexes and surface fixture are committed, not hand-edited.
+     The generated indexes and surface fixture are committed, not hand-edited.
 3. Run the targeted tests and the Pax-interpreter compile/import smoke
    check; run a Penny session smoke check for the footer, `/fleet`,
    `/activity`, and `/tasks`.
