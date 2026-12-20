@@ -52,6 +52,7 @@ from mahavishnu.jot.drain import (
 )
 from mahavishnu.jot.errors import (
     JotDispatchError,
+    JotLogCorruptError,
     JotLogUnwritableError,
     JotRetryError,
     JotValidationError,
@@ -711,3 +712,154 @@ def test_surface_relevant_log_unreadable_returns_degraded_result(
     assert result.matches == []
     assert result.surface_degraded is True
     assert result.surface_reason == "embeddings_down"
+
+
+# ---------------------------------------------------------------------------
+# BLE001 narrowing — typed error boundaries
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_auto_retry_after_handles_corrupt_log_and_missing_handle(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Corrupt log and unresolved handle are typed fold failures → return."""
+    import mahavishnu.jot.drain as drain_module
+
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=JotLogCorruptError("corrupt log")),
+    )
+    fired = AsyncMock()
+    try:
+        with patch("mahavishnu.jot.drain._mcp_trigger_workflow", fired):
+            await _auto_retry_after("e1", backoff_s=0)
+        fired.assert_not_called()
+
+        monkeypatch.setattr(
+            "mahavishnu.jot.fold.parse_events", MagicMock(return_value=[])
+        )
+        with patch("mahavishnu.jot.drain._mcp_trigger_workflow", fired):
+            await _auto_retry_after("missing", backoff_s=0)
+        fired.assert_not_called()
+    finally:
+        drain_module._retry_waiters.pop("e1", None)
+        drain_module._retry_waiters.pop("missing", None)
+
+
+@pytest.mark.asyncio
+async def test_auto_retry_after_handles_ambiguous_handle(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ambiguous handle is a typed resolution failure → return, no retry."""
+    import mahavishnu.jot.drain as drain_module
+
+    _write(
+        isolated_log,
+        _ev(op="capture", jot_id="e1", text="one", ms=0),
+        _ev(op="capture", jot_id="e2", text="two", ms=0),
+    )
+    fired = AsyncMock()
+    try:
+        with patch("mahavishnu.jot.drain._mcp_trigger_workflow", fired):
+            await _auto_retry_after("e", backoff_s=0)
+        fired.assert_not_called()
+    finally:
+        drain_module._retry_waiters.pop("e", None)
+
+
+@pytest.mark.asyncio
+async def test_auto_retry_after_propagates_unexpected_fold_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Non-typed fold failure is a bug and must propagate, not be swallowed."""
+    import mahavishnu.jot.drain as drain_module
+
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=RuntimeError("unexpected")),
+    )
+    try:
+        with pytest.raises(RuntimeError, match="unexpected"):
+            await _auto_retry_after("e1", backoff_s=0)
+    finally:
+        drain_module._retry_waiters.pop("e1", None)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_handles_jot_dispatch_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Wrapped substrate failure logs and returns without raising."""
+    jot = _make_summary()
+    monkeypatch.setattr("mahavishnu.jot.drain._now_ms", lambda: 1000)
+    fake_status = AsyncMock(
+        side_effect=JotDispatchError("status down", error_id="E_STATUS")
+    )
+    with patch("mahavishnu.jot.drain._mcp_get_workflow_status", fake_status):
+        await _reconcile_if_in_flight(jot)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_propagates_unexpected_status_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unexpected status-check failure is a bug and must propagate."""
+    jot = _make_summary()
+    monkeypatch.setattr("mahavishnu.jot.drain._now_ms", lambda: 1000)
+    fake_status = AsyncMock(side_effect=RuntimeError("unexpected"))
+    with patch("mahavishnu.jot.drain._mcp_get_workflow_status", fake_status):
+        with pytest.raises(RuntimeError, match="unexpected"):
+            await _reconcile_if_in_flight(jot)
+
+
+def test_drain_plan_handles_corrupt_log_as_structured_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Typed log corruption becomes DrainPlan.error rather than raising."""
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=JotLogCorruptError("corrupt log")),
+    )
+    plan = drain_plan(query=None)
+    assert plan.candidates == []
+    assert plan.error is not None
+    assert "corrupt log" in plan.error
+
+
+def test_drain_plan_propagates_unexpected_fold_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unexpected fold failure is a bug and must propagate."""
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=RuntimeError("unexpected")),
+    )
+    with pytest.raises(RuntimeError, match="unexpected"):
+        drain_plan(query=None)
+
+
+def test_surface_relevant_handles_corrupt_log_as_degraded(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Typed log corruption degrades the surfacing result."""
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=JotLogCorruptError("corrupt log")),
+    )
+    result = surface_relevant("hook-trigger", "ctx text")
+    assert result.matches == []
+    assert result.surface_degraded is True
+    assert result.surface_reason == "embeddings_down"
+
+
+def test_surface_relevant_propagates_unexpected_fold_error(
+    isolated_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unexpected fold failure is a bug and must propagate."""
+    monkeypatch.setattr(
+        "mahavishnu.jot.fold.parse_events",
+        MagicMock(side_effect=RuntimeError("unexpected")),
+    )
+    with pytest.raises(RuntimeError, match="unexpected"):
+        surface_relevant("hook-trigger", "ctx text")

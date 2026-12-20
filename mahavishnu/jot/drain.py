@@ -15,9 +15,12 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 from oneiric.core.logging import get_logger
 
 from mahavishnu.jot.errors import (
+    JotAmbiguousHandleError,
     JotDeferError,
     JotDispatchError,
+    JotLogCorruptError,
     JotLogUnwritableError,
+    JotNotFoundError,
     JotRetryError,
     JotValidationError,
 )
@@ -513,7 +516,12 @@ async def _auto_retry_after(handle: str, backoff_s: int) -> None:
             events = parse_events(log_path())
             states = build_states(events, enrich=False).states
             current = resolve_handle(states, handle)
-        except Exception as exc:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            JotAmbiguousHandleError,
+            JotLogCorruptError,
+            JotNotFoundError,
+            OSError,
+        ) as exc:  # unreadable log or unresolvable handle
             log.error(
                 "JOT_AUTO_RETRY_FOLD_FAILED",
                 handle=handle,
@@ -657,7 +665,7 @@ async def _reconcile_if_in_flight(jot: JotSummary) -> None:
             workflow_id=workflow_id,
         )
         return
-    except Exception as exc:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except JotDispatchError as exc:  # wrapper wraps substrate failures
         log.error(
             "JOT_RECONCILE_STATUS_FAILED",
             handle=jot.short_id,
@@ -845,7 +853,7 @@ def drain_plan(
     try:
         events = parse_events(log_path())
         states = build_states(events, enrich=False).states
-    except Exception as exc:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (JotLogCorruptError, OSError) as exc:  # unreadable log
         log.error("JOT_DRAIN_PLAN_FOLD_FAILED", error=f"{type(exc).__name__}: {exc}")
         return DrainPlan(query=query, candidates=[], error=str(exc))
 
@@ -1102,6 +1110,24 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
 _last_surface_degraded: bool = False
 
 
+def _embedding_call_errors() -> tuple[type[Exception], ...]:
+    """Concrete errors a synchronous ``embeddings.embed`` call can raise.
+
+    ``OneiricEmbeddingsAdapter.embed`` is async, so the production call
+    returns a coroutine (closed in ``_semantic_score``) instead of raising.
+    Synchronous providers and test doubles raise the service's
+    ``EmbeddingServiceError``, ``RuntimeError``, ``ValueError`` or
+    ``OSError`` (``TimeoutError`` is an ``OSError`` subclass). The import
+    is deferred so the heavy numpy/oneiric stack is only touched on the
+    error path.
+    """
+    try:
+        from mahavishnu.core.embeddings import EmbeddingServiceError
+    except ImportError:  # pragma: no cover - embeddings stack absent
+        return (RuntimeError, ValueError, OSError)
+    return (EmbeddingServiceError, RuntimeError, ValueError, OSError)
+
+
 def _semantic_score(jot_text: str, ctx_text: str, embeddings: Any) -> float:
     """Batch cosine via EmbeddingsService. Returns 0.0 on any error or
     empty/wrong-shape result; sets _last_surface_degraded=True on errors.
@@ -1109,10 +1135,7 @@ def _semantic_score(jot_text: str, ctx_text: str, embeddings: Any) -> float:
     global _last_surface_degraded
     try:
         emb = embeddings.embed([jot_text, ctx_text])
-    except (
-        TimeoutError,
-        Exception,  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-    ):  # best-effort embeddings probe — broad catch marks surface degraded and returns 0.0
+    except _embedding_call_errors():  # embeddings probe failed; degrade surface
         _last_surface_degraded = True
         return 0.0
     # The embeddings adapter is async: OneiricEmbeddingsAdapter.embed
@@ -1263,7 +1286,7 @@ def surface_relevant(
     try:
         events = parse_events(log_path())
         states = build_states(events, enrich=False).states
-    except Exception as exc:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (JotLogCorruptError, OSError) as exc:  # unreadable log
         log.warning(
             "JOT_SURFACE_FOLD_FAILED",
             error=f"{type(exc).__name__}: {exc}",

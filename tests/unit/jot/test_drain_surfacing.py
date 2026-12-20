@@ -6,6 +6,7 @@ from typing import Any, TYPE_CHECKING
 
 import pytest
 
+from mahavishnu.core.embeddings import EmbeddingServiceError
 from mahavishnu.jot.drain import (
     SurfacingResult,
     _cosine_similarity,
@@ -385,6 +386,40 @@ def test_semantic_score_orthogonal_returns_zero() -> None:
     drain_module._last_surface_degraded = False
     score = _semantic_score("hello", "world", _OrthogonalEmbeddings())
     assert score == pytest.approx(0.0)
+    assert drain_module._last_surface_degraded is False
+
+
+class _ServiceErrorEmbeddings:
+    """Embeddings stub that raises the service's domain error."""
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise EmbeddingServiceError("provider unavailable")
+
+
+class _BugEmbeddings:
+    """Embeddings stub that raises an unexpected programming error."""
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise ZeroDivisionError("unexpected bug")
+
+
+def test_semantic_score_degrades_on_embedding_service_error() -> None:
+    """EmbeddingServiceError → 0.0, surface_degraded=True."""
+    import mahavishnu.jot.drain as drain_module
+
+    drain_module._last_surface_degraded = False
+    score = _semantic_score("hello", "world", _ServiceErrorEmbeddings())
+    assert score == 0.0
+    assert drain_module._last_surface_degraded is True
+
+
+def test_semantic_score_propagates_unexpected_embedding_error() -> None:
+    """Unexpected embedding error is a bug and must propagate."""
+    import mahavishnu.jot.drain as drain_module
+
+    drain_module._last_surface_degraded = False
+    with pytest.raises(ZeroDivisionError, match="unexpected bug"):
+        _semantic_score("hello", "world", _BugEmbeddings())
     assert drain_module._last_surface_degraded is False
 
 
