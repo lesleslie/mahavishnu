@@ -88,7 +88,7 @@ those changes must live here.
   (`_star_sides` / `_star_cells`; `PENNY_STARS_SECONDS`, `PENNY_STAR_SEED`), and
   a full-width bordered Bodai ecosystem snapshot panel covering the five core
   components (Mahavishnu, Session-Buddy, Akosha, Crackerjack, Oneiric), each
-  with its MCP (`initialize` probe) and `/health` status shown as `mcp/health`
+  with its MCP (`initialize` probe) and `/health` status shown as `mcp / health`
   with short labels (`ok`, `warn`, `fail`, `unk`, `down`, `off`, `check`).
   The components lay out in three columns (2 / 2 / 1 rows), falling back to two
   columns then one as the terminal narrows. The hint line paints `/fleet` and

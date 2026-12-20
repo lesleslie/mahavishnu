@@ -140,8 +140,8 @@ def _component_text(
     mcp, health = statuses
     row = Text(no_wrap=True)
     row.append(f"{name:<{name_width}}  ")
-    row.append(_status_label(mcp).ljust(status_width), style=STYLES.get(mcp, "dim"))
-    row.append("/", style="dim")
+    row.append(_status_label(mcp).rjust(status_width), style=STYLES.get(mcp, "dim"))
+    row.append(" / ", style="dim")
     row.append(
         _status_label(health).ljust(status_width), style=STYLES.get(health, "dim")
     )
@@ -344,7 +344,7 @@ def _snapshot_panel(console: Console, statuses: Sequence[Sequence[str]]) -> Pane
             max(len(CORE_COMPONENTS[index][0]) for index in group)
             + 2
             + 2 * WORST_STATUS_WIDTH
-            + 1
+            + 3
             for group in candidate
         ]
         content_width = sum(widths) + CELL_GAP * (len(candidate) - 1)
