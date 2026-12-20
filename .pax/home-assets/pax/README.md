@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-launch.py` | `~/.local/bin/penny-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars) and `/constellation` fleet health |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars) and `/fleet` ecosystem health |
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
@@ -86,8 +86,15 @@ those changes must live here.
 - **penny.py** — on session start draws the welcome panel: Penny wordmark, a
   highlight sweep, a random scatter of twinkling stars on all four sides
   (`_star_sides` / `_star_cells`; `PENNY_STARS_SECONDS`, `PENNY_STAR_SEED`), and
-  the Mahavishnu / Session-Buddy health snapshot. Adds `/constellation`.
-  `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the panel instead.
+  a full-width bordered Bodai ecosystem snapshot panel covering the five core
+  components (Mahavishnu, Session-Buddy, Akosha, Crackerjack, Oneiric), each
+  with its MCP (`initialize` probe) and `/health` status shown as `mcp/health`
+  with short labels (`ok`, `warn`, `fail`, `unk`, `down`, `off`, `check`).
+  The components lay out in three columns (2 / 2 / 1 rows), falling back to two
+  columns then one as the terminal narrows. The hint line paints `/fleet` and
+  `/tasks` in shell violet, then leaves a blank line before Pax's plugin lines.
+  Adds `/fleet`. `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the
+  panel instead.
 - **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment
   (or a reading of the shell steps) into the tool-call header summary. Its
   `_ToolHeader` is a Penny-aware header whose dot the launcher drives.
@@ -109,10 +116,17 @@ those changes must live here.
 | `PENNY_STARS_SECONDS` | Seconds the welcome stars twinkle (0–15, default 5) |
 | `PENNY_STAR_SEED` | Repeatable star layout; unset means fresh each start |
 | `PENNY_DIFF_EVENT_CHARS` / `PENNY_DIFF_SOURCE_CHARS` / `PENNY_DIFF_LINE_PAIRS` | Raised diff limits |
-| `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` | Startup snapshot endpoints |
+| `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe |
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
-`display.theme`, `MAHAVISHNU_MCP_URL` for `/constellation`.
+`display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`.
+
+## Follow-ups
+
+- Add `/activity` (or `/bodai`) alongside `/fleet` for
+  `mahavishnu_get_bodai_status`: the Oneiric EventBridge activity stream showing
+  what Mahavishnu, Akosha and Crackerjack have been doing recently, distinct
+  from `/fleet`'s `/health` snapshot from `mahavishnu_ecosystem_status`.
 
 ## Editing and testing
 

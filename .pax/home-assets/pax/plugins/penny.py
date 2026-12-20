@@ -16,13 +16,15 @@ from typing import TYPE_CHECKING
 import httpx
 from pydantic_ai_pax.commands import Command
 from pydantic_ai_pax.plugins import Plugin, SessionStart
+from rich import box
 from rich.console import Group
 from rich.live import Live
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from rich.console import Console
 
@@ -53,6 +55,7 @@ BANNER_BOTTOM_PADDING = 1
 WORDMARK = "#FF2424"
 ACCENT = "#6B93FF"
 HIGHLIGHT = "#FFFFFF"
+SHELL_VIOLET = "#A06BFF"
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
@@ -63,7 +66,7 @@ STAR_INTERVAL = 0.1
 STAR_DENSITY = 0.05
 STAR_COLOURS = (HIGHLIGHT, ACCENT, "#9A9086")
 SPLASH_PATH = Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
-SPLASH_CHROME_ROWS = 9
+SPLASH_CHROME_ROWS = 10
 REPORT_BUDGET = 7.0
 STYLES = {
     "ok": "#2CF54A",
@@ -76,9 +79,44 @@ STATUSES = {
     "healthy": "ok",
     "ok": "ok",
     "degraded": "degraded",
+    "warming_up": "degraded",
     "unhealthy": "unhealthy",
+    "failed": "unhealthy",
     "disabled": "disabled",
     "unknown": "unknown",
+}
+STATUS_LABELS = {
+    "degraded": "warn",
+    "unhealthy": "fail",
+    "disabled": "off",
+    "unknown": "unk",
+    "unavailable": "down",
+    "checking": "check",
+}
+WORST_STATUS_WIDTH = max(len(label) for label in ("ok", *STATUS_LABELS.values()))
+CELL_GAP = 2
+CORE_COMPONENTS = (
+    ("Mahavishnu", "mahavishnu", "http://127.0.0.1:8680", "MAHAVISHNU_HEALTH_URL"),
+    (
+        "Session-Buddy",
+        "session-buddy",
+        "http://127.0.0.1:8678",
+        "SESSION_BUDDY_HEALTH_URL",
+    ),
+    ("Akosha", "akosha", "http://127.0.0.1:8682", "AKOSHA_HEALTH_URL"),
+    ("Crackerjack", "crackerjack", "http://127.0.0.1:8676", "CRACKERJACK_HEALTH_URL"),
+    ("Oneiric", "oneiric", "http://127.0.0.1:8681", "ONEIRIC_HEALTH_URL"),
+)
+AUTH_ENV = {"mahavishnu": "MAHAVISHNU_OPERATOR_CREDENTIAL"}
+MCP_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "penny", "version": "1"},
+    },
 }
 
 
@@ -90,6 +128,44 @@ def _row(label: str, status: str) -> Text:
     row = Text(f"{label}  ")
     row.append(status, style=STYLES.get(status, "dim"))
     return row
+
+
+def _status_label(status: str) -> str:
+    return STATUS_LABELS.get(status, status)
+
+
+def _component_text(
+    name: str, statuses: Sequence[str], name_width: int, status_width: int
+) -> Text:
+    mcp, health = statuses
+    row = Text(no_wrap=True)
+    row.append(f"{name:<{name_width}}  ")
+    row.append(_status_label(mcp).ljust(status_width), style=STYLES.get(mcp, "dim"))
+    row.append("/", style="dim")
+    row.append(
+        _status_label(health).ljust(status_width), style=STYLES.get(health, "dim")
+    )
+    return row
+
+
+def _hint_text() -> Text:
+    try:
+        from pydantic_ai_pax.ui.rendering import theme
+
+        command_style = theme.color(SHELL_VIOLET)
+        muted_style = theme.color(theme.MUTED)
+    except (ImportError, AttributeError):
+        command_style = SHELL_VIOLET
+        muted_style = "dim"
+    hint = Text()
+    for chunk, is_command in (
+        ("/fleet", True),
+        (" for ecosystem health · ", False),
+        ("/tasks", True),
+        (" for local agents", False),
+    ):
+        hint.append(chunk, style=command_style if is_command else muted_style)
+    return hint
 
 
 async def _health(client: httpx.AsyncClient, url: str) -> str:
@@ -107,21 +183,72 @@ async def _health(client: httpx.AsyncClient, url: str) -> str:
     return "unknown" if response.status_code == 503 and verdict == "ok" else verdict
 
 
-async def _startup_health() -> tuple[str, str]:
+def _mcp_headers(key: str) -> dict[str, str]:
+    headers = {"Accept": "application/json, text/event-stream"}
+    env = AUTH_ENV.get(key)
+    token = os.environ.get(env) if env else None
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _mcp_status(response: httpx.Response) -> str:
+    if response.status_code >= 500:
+        return "unhealthy"
+    if response.status_code >= 400:
+        return "degraded"
+    if '"result"' not in response.text:
+        return "degraded"
+    return "ok"
+
+
+async def _mcp(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> str:
+    session_id: str | None = None
+    try:
+        async with asyncio.timeout(STARTUP_BUDGET):
+            response = await client.post(url, json=MCP_INITIALIZE, headers=headers)
+            session_id = response.headers.get("mcp-session-id")
+            status = _mcp_status(response)
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+        return "unavailable"
+    if session_id:
+        try:
+            async with asyncio.timeout(STARTUP_BUDGET):
+                await client.delete(
+                    url, headers={**headers, "Mcp-Session-Id": session_id}
+                )
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+            pass
+    return status
+
+
+async def _component_health(
+    client: httpx.AsyncClient,
+    key: str,
+    base_url: str,
+    health_env: str,
+) -> tuple[str, str]:
+    health_url = (os.environ.get(health_env) or f"{base_url.rstrip('/')}/health").rstrip(
+        "/"
+    )
+    mcp_base = health_url.removesuffix("/health")
+    mcp, health = await asyncio.gather(
+        _mcp(client, f"{mcp_base}/mcp", _mcp_headers(key)),
+        _health(client, health_url),
+    )
+    return mcp, health
+
+
+async def _startup_health() -> list[tuple[str, str]]:
     async with httpx.AsyncClient(trust_env=False) as client:
-        mahavishnu, session_buddy = await asyncio.gather(
-            _health(
-                client,
-                os.environ.get("MAHAVISHNU_HEALTH_URL", "http://127.0.0.1:8680/health"),
-            ),
-            _health(
-                client,
-                os.environ.get(
-                    "SESSION_BUDDY_HEALTH_URL", "http://127.0.0.1:8678/health"
-                ),
-            ),
+        return list(
+            await asyncio.gather(
+                *(
+                    _component_health(client, key, base_url, health_env)
+                    for _name, key, base_url, health_env in CORE_COMPONENTS
+                )
+            )
         )
-    return mahavishnu, session_buddy
 
 
 def _pick_wordmark(console: Console) -> tuple[str, int]:
@@ -169,11 +296,78 @@ def _load_welcome_splash() -> tuple[list[str], int, int, float] | None:
     return frames, cols, rows, max(0.02, min(1.0 / fps, 0.25))
 
 
+def _column_groups(count: int, columns: int) -> list[list[int]]:
+    base, extra = divmod(count, columns)
+    groups: list[list[int]] = []
+    start = 0
+    for index in range(columns):
+        size = base + (1 if index < extra else 0)
+        if size:
+            groups.append(list(range(start, start + size)))
+            start += size
+    return groups
+
+
+def _snapshot_grid(
+    statuses: Sequence[Sequence[str]], groups: list[list[int]]
+) -> Table:
+    status_width = max(
+        (len(_status_label(status)) for pair in statuses for status in pair),
+        default=2,
+    )
+    columns: list[Table] = []
+    for group in groups:
+        name_width = max(len(CORE_COMPONENTS[index][0]) for index in group)
+        column = Table.grid()
+        for index in group:
+            column.add_row(
+                _component_text(
+                    CORE_COMPONENTS[index][0],
+                    statuses[index],
+                    name_width,
+                    status_width,
+                )
+            )
+        columns.append(column)
+    grid = Table.grid(padding=(0, CELL_GAP), expand=True)
+    for _column in columns:
+        grid.add_column()
+    grid.add_row(*columns)
+    return grid
+
+
+def _snapshot_panel(console: Console, statuses: Sequence[Sequence[str]]) -> Panel:
+    groups = _column_groups(len(CORE_COMPONENTS), 1)
+    for columns in (3, 2, 1):
+        candidate = _column_groups(len(CORE_COMPONENTS), columns)
+        widths = [
+            max(len(CORE_COMPONENTS[index][0]) for index in group)
+            + 2
+            + 2 * WORST_STATUS_WIDTH
+            + 1
+            for group in candidate
+        ]
+        content_width = sum(widths) + CELL_GAP * (len(candidate) - 1)
+        groups = candidate
+        if content_width + 4 <= console.width or columns == 1:
+            break
+    return Panel(
+        _snapshot_grid(statuses, groups),
+        title=Text("Bodai ecosystem · startup snapshot", style="bold"),
+        title_align="left",
+        subtitle=Text("mcp / health", style="dim"),
+        subtitle_align="right",
+        box=box.ROUNDED,
+        border_style=ACCENT,
+        padding=(0, 1),
+    )
+
+
 def _welcome_panel(
+    console: Console,
     heading: Text,
     workspace: str,
-    mahavishnu: str,
-    session_buddy: str,
+    statuses: Sequence[Sequence[str]],
     *,
     top_padding: int = BANNER_TOP_PADDING,
     bottom_padding: int = BANNER_BOTTOM_PADDING,
@@ -188,18 +382,18 @@ def _welcome_panel(
             no_wrap=True,
             overflow="ellipsis",
         ),
-        Text("\nBodai ecosystem · startup snapshot", style="bold"),
-        _row("Mahavishnu", mahavishnu),
-        _row("Session-Buddy", session_buddy),
-        Text("/constellation for fleet health · /tasks for local agents", style="dim"),
+        Text(""),
+        _snapshot_panel(console, statuses),
+        _hint_text(),
+        Text(""),
     )
 
 
 def _welcome(
+    console: Console,
     wordmark: str,
     workspace: str,
-    mahavishnu: str,
-    session_buddy: str,
+    statuses: Sequence[Sequence[str]],
     *,
     sweep: tuple[int, int] | None = None,
 ) -> Group:
@@ -212,7 +406,7 @@ def _welcome(
             if start < end:
                 heading.stylize(HIGHLIGHT, offset + start, offset + end)
             offset += len(line) + 1
-    return _welcome_panel(heading, workspace, mahavishnu, session_buddy)
+    return _welcome_panel(console, heading, workspace, statuses)
 
 
 def _stars_seconds() -> float:
@@ -337,31 +531,40 @@ def _star_heading(
     return heading
 
 
+def _store_statuses(
+    pending: list[list[str]], results: list[tuple[str, str]]
+) -> None:
+    for slot, (mcp, health) in zip(pending, results, strict=True):
+        slot[0], slot[1] = mcp, health
+
+
 def _apply_health(
-    health: asyncio.Task[tuple[str, str]], pending: list[str]
+    health: asyncio.Task[list[tuple[str, str]]], pending: list[list[str]]
 ) -> None:
     if not health.done():
         return
     try:
-        pending[0], pending[1] = health.result()
+        results = health.result()
     except asyncio.CancelledError:
         raise
     except (httpx.HTTPError, OSError, TimeoutError, ValueError):
-        pending[0], pending[1] = ("unavailable", "unavailable")
+        results = [("unavailable", "unavailable") for _ in pending]
+    _store_statuses(pending, results)
 
 
 async def _finish_health(
-    health: asyncio.Task[tuple[str, str]], pending: list[str]
+    health: asyncio.Task[list[tuple[str, str]]], pending: list[list[str]]
 ) -> None:
     _apply_health(health, pending)
     if health.done():
         return
     try:
-        pending[0], pending[1] = await health
+        results = await health
     except asyncio.CancelledError:
         raise
     except (httpx.HTTPError, OSError, TimeoutError, ValueError):
-        pending[0], pending[1] = ("unavailable", "unavailable")
+        results = [("unavailable", "unavailable") for _ in pending]
+    _store_statuses(pending, results)
 
 
 async def _play_splash(
@@ -369,8 +572,8 @@ async def _play_splash(
     splash: tuple[list[str], int, int, float],
     frame_panel: Callable[[str], Group],
     settle: Callable[[], Group],
-    health: asyncio.Task[tuple[str, str]],
-    pending: list[str],
+    health: asyncio.Task[list[tuple[str, str]]],
+    pending: list[list[str]],
 ) -> None:
     frames, _cols, _rows, interval = splash
 
@@ -393,24 +596,24 @@ async def _play_splash(
 async def _show_welcome(
     console: Console,
     workspace: str,
-    health: asyncio.Task[tuple[str, str]],
+    health: asyncio.Task[list[tuple[str, str]]],
 ) -> None:
     wordmark, width = _pick_wordmark(console)
     left = max(0, (console.width - (width or len(wordmark))) // 2)
-    pending = ["checking", "checking"]
+    pending = [["checking", "checking"] for _ in CORE_COMPONENTS]
 
     def welcome(*, sweep: tuple[int, int] | None = None) -> Group:
         return _welcome(
+            console,
             indent(wordmark, " " * left),
             workspace,
-            pending[0],
-            pending[1],
+            pending,
             sweep=sweep,
         )
 
     def video_frame(frame: str) -> Group:
         heading = Text.from_ansi(indent(frame, " " * left), no_wrap=True)
-        return _welcome_panel(heading, workspace, pending[0], pending[1])
+        return _welcome_panel(console, heading, workspace, pending)
 
     splash = _load_welcome_splash()
     if (
@@ -470,10 +673,10 @@ async def _show_welcome(
                 )
                 live.update(
                     _welcome_panel(
+                        console,
                         heading,
                         workspace,
-                        pending[0],
-                        pending[1],
+                        pending,
                         top_padding=0,
                         bottom_padding=0,
                     ),
@@ -509,9 +712,9 @@ class Penny(Plugin):
             return []
         return [
             Command(
-                name="constellation",
+                name="fleet",
                 description="Show the latest Bodai ecosystem health snapshot",
-                handler=self._show_constellation,
+                handler=self._show_fleet,
                 live=True,
             )
         ]
@@ -524,7 +727,7 @@ class Penny(Plugin):
             return
         health = asyncio.create_task(_startup_health())
         try:
-            await _show_welcome(console, self.host.workspace.name or "/", health)
+            await _show_welcome(console, self.host.directory.name or "/", health)
         finally:
             if health.done():
                 if not health.cancelled():
@@ -536,9 +739,9 @@ class Penny(Plugin):
                 except asyncio.CancelledError:
                     pass
 
-    async def _show_constellation(self, args: list[str]) -> str:
+    async def _show_fleet(self, args: list[str]) -> str:
         if args:
-            return "Usage: /constellation"
+            return "Usage: /fleet"
         from fastmcp.exceptions import FastMCPError
         from mcp import MCPError
 
@@ -552,18 +755,26 @@ class Penny(Plugin):
             TimeoutError,
             ValueError,
         ) as exc:
-            return f"Constellation: fleet snapshot unavailable ({type(exc).__name__})."
+            return f"Fleet: snapshot unavailable ({type(exc).__name__})."
         if not services:
-            return "Constellation: Mahavishnu returned no service health data."
+            return "Fleet: Mahavishnu returned no service health data."
+        labels = {key: label for label, key, _url, _env in CORE_COMPONENTS}
+        ordered = [
+            key for _label, key, _url, _env in CORE_COMPONENTS if key in services
+        ]
+        ordered += sorted(key for key in services if key not in labels)
         console = self.host.console
         console.print(
             Panel(
                 Group(
-                    *(_row(name, status) for name, status in sorted(services.items()))
+                    *(
+                        _row(labels.get(key, key), services[key]) for key in ordered
+                    )
                 ),
-                title="Constellation · fleet health",
+                title=Text("Bodai ecosystem · fleet health", style="bold"),
+                title_align="left",
+                box=box.ROUNDED,
                 border_style=ACCENT,
-                width=min(console.width, 64),
             )
         )
         return ""
