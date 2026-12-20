@@ -1374,3 +1374,184 @@ class TestCreateOtelIngester:
             assert ingester._duckdb_path.startswith("/")
         finally:
             await ingester.close()
+
+
+# ============== Narrowed exception boundaries ==============
+
+
+class TestNarrowedExceptionBoundaries:
+    """Best-effort handlers swallow their documented failures and nothing else."""
+
+    async def test_check_available_swallows_exception_group(self) -> None:
+        """anyio raises an ExceptionGroup when the streamable-HTTP connect fails."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            side_effect=ExceptionGroup("connect", [OSError("refused")])
+        )
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            assert await embedder.check_available() is False
+
+    async def test_check_available_swallows_httpx_error(self) -> None:
+        import httpx2 as httpx
+
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(side_effect=httpx.ConnectError("refused"))
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            assert await embedder.check_available() is False
+
+    async def test_check_available_unexpected_error_propagates(self) -> None:
+        embedder = AkoshaEmbedder()
+        with (
+            patch.object(embedder, "_get_client", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            await embedder.check_available()
+        assert embedder._available is None
+
+    async def test_encode_async_unexpected_error_propagates(self) -> None:
+        embedder = AkoshaEmbedder()
+        with (
+            patch.object(embedder, "_get_client", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            await embedder._encode_async("text")
+
+    async def test_encode_batch_async_unexpected_error_propagates(self) -> None:
+        embedder = AkoshaEmbedder()
+        with (
+            patch.object(embedder, "_get_client", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            await embedder.encode_batch_async(["a"])
+
+    def test_fallback_backend_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester(preferred_backend="sentence_transformers")
+        with (
+            patch.object(ingester, "_create_embedder", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            ingester._try_fallback_backends()
+
+    def test_fallback_backend_os_error_tries_next(self) -> None:
+        ingester = _make_ingester(preferred_backend="sentence_transformers")
+        success = MagicMock()
+        with patch.object(
+            ingester,
+            "_create_embedder",
+            side_effect=[OSError("model download failed"), success],
+        ):
+            assert ingester._try_fallback_backends() is success
+
+    async def test_ingest_trace_malformed_span_is_absorbed(self) -> None:
+        ingester = _make_ingester()
+        ingester._hot_store = AsyncMock()
+        _attach_embedder(ingester)
+        # A span that is not a mapping raises AttributeError in the helpers.
+        await ingester._ingest_trace_duckdb({"trace_id": "bad", "spans": ["oops"]})
+        ingester._hot_store.insert.assert_not_called()
+
+    async def test_ingest_trace_pgvector_postgres_error_is_absorbed(self) -> None:
+        from asyncpg.exceptions import PostgresError
+
+        ingester = _make_ingester(
+            storage_type="postgresql", pgvector_dsn="postgres://x"
+        )
+        adapter = AsyncMock()
+        adapter.upsert = AsyncMock(side_effect=PostgresError("pg down"))
+        ingester._pgvector_adapter = adapter
+        _attach_embedder(ingester)
+        await ingester._ingest_trace_pgvector(_sample_trace())
+
+    async def test_ingest_trace_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester()
+        ingester._hot_store = AsyncMock()
+        ingester._hot_store.insert = AsyncMock(side_effect=NameError("bug"))
+        _attach_embedder(ingester)
+        with pytest.raises(NameError):
+            await ingester._ingest_trace_duckdb(_sample_trace())
+
+    async def test_batch_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester()
+        with (
+            patch.object(
+                ingester, "ingest_trace", AsyncMock(side_effect=NameError("x"))
+            ),
+            pytest.raises(NameError),
+        ):
+            await ingester.ingest_batch([_sample_trace()])
+
+    async def test_batch_runtime_error_is_collected(self) -> None:
+        ingester = _make_ingester()
+        with patch.object(
+            ingester, "ingest_trace", AsyncMock(side_effect=RuntimeError("no store"))
+        ):
+            stats = await ingester.ingest_batch([_sample_trace("t9")])
+        assert stats["error_count"] == 1
+        assert "t9" in stats["errors"][0]
+
+    async def test_search_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester()
+        embedder = _attach_embedder(ingester)
+        embedder.encode.side_effect = NameError("bug")
+        with pytest.raises(NameError):
+            await ingester.search_traces("query")
+
+    async def test_get_trace_duckdb_short_row_returns_none(self) -> None:
+        ingester = _make_ingester()
+        hot = MagicMock()
+        hot.conn.execute.return_value.fetchall.return_value = [("only-one-column",)]
+        ingester._hot_store = hot
+        assert await ingester._get_trace_duckdb("t") is None
+
+    async def test_get_trace_pgvector_bad_metadata_returns_none(self) -> None:
+        ingester = _make_ingester(
+            storage_type="postgresql", pgvector_dsn="postgres://x"
+        )
+        adapter = AsyncMock()
+        # Metadata that decodes to a list has no ``.get``.
+        adapter.get = AsyncMock(return_value=[{"id": "t", "metadata": "[1, 2]"}])
+        ingester._pgvector_adapter = adapter
+        assert await ingester._get_trace_pgvector("t") is None
+
+    async def test_close_swallows_postgres_interface_error(self) -> None:
+        from asyncpg.exceptions import InterfaceError
+
+        ingester = _make_ingester(
+            storage_type="postgresql", pgvector_dsn="postgres://x"
+        )
+        adapter = AsyncMock()
+        adapter.cleanup = AsyncMock(side_effect=InterfaceError("pool closed"))
+        ingester._pgvector_adapter = adapter
+        await ingester.close()
+
+    async def test_close_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester()
+        hot = AsyncMock()
+        hot.close = AsyncMock(side_effect=NameError("bug"))
+        ingester._hot_store = hot
+        with pytest.raises(NameError):
+            await ingester.close()
+
+    async def test_turboquant_decompress_unexpected_error_propagates(self) -> None:
+        ingester = _make_ingester()
+        compressor = MagicMock()
+        compressor.available = True
+        compressor.decompress_batch.side_effect = NameError("bug")
+        ingester._compressor = compressor
+        ingester._embedding_cache["text"] = b"packed"
+        _attach_embedder(ingester)
+        with pytest.raises(NameError):
+            await ingester._get_embedding("text")
+
+    async def test_turboquant_compress_value_error_caches_raw(self) -> None:
+        ingester = _make_ingester()
+        compressor = MagicMock()
+        compressor.available = True
+        compressor.compress_batch.side_effect = ValueError("edge vector")
+        ingester._compressor = compressor
+        embedder = _attach_embedder(ingester)
+        result = await ingester._get_embedding("text")
+        assert result is embedder.encode.return_value
+        assert ingester._embedding_cache["text"] is result

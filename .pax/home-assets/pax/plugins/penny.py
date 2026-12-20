@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import math
 import os
+from pathlib import Path
+import random
 import sys
 from textwrap import indent
+import time
 from typing import TYPE_CHECKING
 
 import httpx
@@ -17,6 +22,8 @@ from rich.panel import Panel
 from rich.text import Text
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from rich.console import Console
 
 
@@ -41,20 +48,29 @@ WORDMARKS = (
                    /___/""",
 )
 BANNER_PADDING = 2
-WORDMARK = "#ff4048"
-ACCENT = "#4DA6FF"
+BANNER_TOP_PADDING = 1
+BANNER_BOTTOM_PADDING = 1
+WORDMARK = "#FF2424"
+ACCENT = "#6B93FF"
 HIGHLIGHT = "#FFFFFF"
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
 STARTUP_BUDGET = 0.35
+STAR_SECONDS = 5.0
+STAR_PAUSE = 0.35
+STAR_INTERVAL = 0.1
+STAR_DENSITY = 0.05
+STAR_COLOURS = (HIGHLIGHT, ACCENT, "#9A9086")
+SPLASH_PATH = Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
+SPLASH_CHROME_ROWS = 9
 REPORT_BUDGET = 7.0
 STYLES = {
-    "ok": "#4ADE80",
-    "degraded": "#FFD75F",
-    "unhealthy": "#FF5C5C",
-    "disabled": "#7A8B9C",
-    "unknown": "#7A8B9C",
+    "ok": "#2CF54A",
+    "degraded": "#FFF566",
+    "unhealthy": "#FF2424",
+    "disabled": "#9A9086",
+    "unknown": "#9A9086",
 }
 STATUSES = {
     "healthy": "ok",
@@ -118,6 +134,67 @@ def _pick_wordmark(console: Console) -> tuple[str, int]:
     return "Penny Pax", 0
 
 
+def _load_welcome_splash() -> tuple[list[str], int, int, float] | None:
+    """Read video frames for the welcome panel when the opted-in mode is on."""
+    if (
+        os.environ.get("PENNY_WELCOME_VIDEO") != "1"
+        or os.environ.get("PENNY_SPLASH_VIDEO") == "0"
+    ):
+        return None
+    path = Path(os.environ.get("PENNY_SPLASH_FRAMES", SPLASH_PATH)).expanduser()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    frames = data.get("frames")
+    cols = data.get("cols")
+    rows = data.get("rows")
+    fps = data.get("fps", 12.0)
+    if (
+        not isinstance(frames, list)
+        or not frames
+        or not all(isinstance(frame, str) for frame in frames)
+        or not isinstance(cols, int)
+        or isinstance(cols, bool)
+        or not isinstance(rows, int)
+        or isinstance(rows, bool)
+        or cols <= 0
+        or rows <= 0
+    ):
+        return None
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
+        fps = 12.0
+    return frames, cols, rows, max(0.02, min(1.0 / fps, 0.25))
+
+
+def _welcome_panel(
+    heading: Text,
+    workspace: str,
+    mahavishnu: str,
+    session_buddy: str,
+    *,
+    top_padding: int = BANNER_TOP_PADDING,
+    bottom_padding: int = BANNER_BOTTOM_PADDING,
+) -> Group:
+    return Group(
+        *(Text("") for _ in range(top_padding)),
+        heading,
+        *(Text("") for _ in range(bottom_padding)),
+        Text(
+            f"Workspace: {workspace}",
+            style="dim",
+            no_wrap=True,
+            overflow="ellipsis",
+        ),
+        Text("\nBodai ecosystem · startup snapshot", style="bold"),
+        _row("Mahavishnu", mahavishnu),
+        _row("Session-Buddy", session_buddy),
+        Text("/constellation for fleet health · /tasks for local agents", style="dim"),
+    )
+
+
 def _welcome(
     wordmark: str,
     workspace: str,
@@ -135,34 +212,226 @@ def _welcome(
             if start < end:
                 heading.stylize(HIGHLIGHT, offset + start, offset + end)
             offset += len(line) + 1
-    return Group(
-        heading,
-        Text(
-            f"Workspace: {workspace}",
-            style="dim",
-            no_wrap=True,
-            overflow="ellipsis",
-        ),
-        Text("\nBodai ecosystem · startup snapshot", style="bold"),
-        _row("Mahavishnu", mahavishnu),
-        _row("Session-Buddy", session_buddy),
-        Text("/constellation for fleet health · /tasks for local agents", style="dim"),
-    )
+    return _welcome_panel(heading, workspace, mahavishnu, session_buddy)
+
+
+def _stars_seconds() -> float:
+    raw = os.environ.get("PENNY_STARS_SECONDS", str(STAR_SECONDS))
+    try:
+        seconds = float(raw)
+    except ValueError:
+        return STAR_SECONDS
+    return max(0.0, min(seconds, 15.0))
+
+
+def _star_rng() -> random.Random:
+    """Fresh star placement every start, or a repeatable one from `PENNY_STAR_SEED`."""
+    seed = os.environ.get("PENNY_STAR_SEED")
+    return random.Random(seed) if seed is not None else random.Random()
+
+
+def _star_sides(
+    *, rows: int, left: int, width: int, right: int
+) -> list[list[tuple[int, int]]]:
+    """Star cells around each side of the banner: above, below, left and right."""
+    middle = range(1, rows - 1)
+    sides = [
+        [(0, col) for col in range(right)],
+        [(rows - 1, col) for col in range(right)],
+        [(row, col) for row in middle for col in range(left)],
+        [(row, col) for row in middle for col in range(left + width, right)],
+    ]
+    return [side for side in sides if side]
+
+
+def _star_cells(
+    *, rows: int, left: int, width: int, right: int
+) -> dict[int, dict[int, tuple[float, float, str]]]:
+    sides = _star_sides(rows=rows, left=left, width=width, right=right)
+    rng = _star_rng()
+    total = sum(len(side) for side in sides)
+    count = max(8, min(36, round(total * STAR_DENSITY)))
+    count = min(count, total)
+    # Deal stars round-robin across sides, so every side with room gets its share, then
+    # drop each side's stars at random cells within it.
+    rng.shuffle(sides)
+    quotas = [0] * len(sides)
+    remaining = count
+    while remaining:
+        progressed = False
+        for index, side in enumerate(sides):
+            if remaining and quotas[index] < len(side):
+                quotas[index] += 1
+                remaining -= 1
+                progressed = True
+        if not progressed:
+            break
+    cells: dict[int, dict[int, tuple[float, float, str]]] = {}
+    for side, quota in zip(sides, quotas):
+        for row, col in rng.sample(side, quota):
+            phase = rng.uniform(0.0, math.tau)
+            speed = rng.uniform(1.4, 3.2)
+            colour = rng.choices(STAR_COLOURS, weights=(5, 3, 2))[0]
+            cells.setdefault(row, {})[col] = (phase, speed, colour)
+    return cells
+
+
+def _star_glyph(phase: float, speed: float, elapsed: float) -> tuple[str, float]:
+    level = (math.sin(elapsed * speed + phase) + 1.0) / 2.0
+    if level > 0.86:
+        return "✦", level
+    if level > 0.66:
+        return "✧", level
+    if level > 0.46:
+        return "*", level
+    if level > 0.26:
+        return "·", level
+    return " ", level
+
+
+def _star_segment(
+    row_cells: dict[int, tuple[float, float, str]],
+    start: int,
+    end: int,
+    elapsed: float,
+) -> Text:
+    segment = Text(no_wrap=True)
+    for col in range(start, end):
+        spec = row_cells.get(col)
+        if spec is None:
+            segment.append(" ")
+            continue
+        phase, speed, colour = spec
+        glyph, level = _star_glyph(phase, speed, elapsed)
+        style = f"bold {colour}" if level > 0.86 else colour
+        segment.append(glyph, style=style)
+    return segment
+
+
+def _star_heading(
+    lines: list[str],
+    *,
+    width: int,
+    left: int,
+    right: int,
+    cells: dict[int, dict[int, tuple[float, float, str]]],
+    elapsed: float,
+) -> Text:
+    heading = Text(no_wrap=True)
+    rows = len(lines) + 2
+    for row in range(rows):
+        if row:
+            heading.append("\n")
+        row_cells = cells.get(row, {})
+        if row in (0, rows - 1):
+            heading.append_text(_star_segment(row_cells, 0, right, elapsed))
+            continue
+        line = lines[row - 1]
+        heading.append_text(_star_segment(row_cells, 0, left, elapsed))
+        heading.append(line, style=f"bold {WORDMARK}")
+        if len(line) < width:
+            heading.append(" " * (width - len(line)))
+        heading.append_text(
+            _star_segment(row_cells, left + width, right, elapsed)
+        )
+    return heading
+
+
+def _apply_health(
+    health: asyncio.Task[tuple[str, str]], pending: list[str]
+) -> None:
+    if not health.done():
+        return
+    try:
+        pending[0], pending[1] = health.result()
+    except asyncio.CancelledError:
+        raise
+    except (httpx.HTTPError, OSError, TimeoutError, ValueError):
+        pending[0], pending[1] = ("unavailable", "unavailable")
+
+
+async def _finish_health(
+    health: asyncio.Task[tuple[str, str]], pending: list[str]
+) -> None:
+    _apply_health(health, pending)
+    if health.done():
+        return
+    try:
+        pending[0], pending[1] = await health
+    except asyncio.CancelledError:
+        raise
+    except (httpx.HTTPError, OSError, TimeoutError, ValueError):
+        pending[0], pending[1] = ("unavailable", "unavailable")
+
+
+async def _play_splash(
+    console: Console,
+    splash: tuple[list[str], int, int, float],
+    frame_panel: Callable[[str], Group],
+    settle: Callable[[], Group],
+    health: asyncio.Task[tuple[str, str]],
+    pending: list[str],
+) -> None:
+    frames, _cols, _rows, interval = splash
+
+    with Live(
+        frame_panel(frames[0]),
+        console=console,
+        auto_refresh=False,
+        redirect_stdout=False,
+        redirect_stderr=False,
+    ) as live:
+        for frame in frames[1:]:
+            await asyncio.sleep(interval)
+            _apply_health(health, pending)
+            live.update(frame_panel(frame), refresh=True)
+        await asyncio.sleep(interval)
+        await _finish_health(health, pending)
+        live.update(settle(), refresh=True)
 
 
 async def _show_welcome(
-    console: Console, workspace: str, mahavishnu: str, session_buddy: str
+    console: Console,
+    workspace: str,
+    health: asyncio.Task[tuple[str, str]],
 ) -> None:
     wordmark, width = _pick_wordmark(console)
     left = max(0, (console.width - (width or len(wordmark))) // 2)
-    args = (indent(wordmark, " " * left), workspace, mahavishnu, session_buddy)
+    pending = ["checking", "checking"]
+
+    def welcome(*, sweep: tuple[int, int] | None = None) -> Group:
+        return _welcome(
+            indent(wordmark, " " * left),
+            workspace,
+            pending[0],
+            pending[1],
+            sweep=sweep,
+        )
+
+    def video_frame(frame: str) -> Group:
+        heading = Text.from_ansi(indent(frame, " " * left), no_wrap=True)
+        return _welcome_panel(heading, workspace, pending[0], pending[1])
+
+    splash = _load_welcome_splash()
+    if (
+        splash is not None
+        and not console.no_color
+        and console.color_system
+        and splash[1] <= console.width
+        and splash[2] + SPLASH_CHROME_ROWS <= console.height
+    ):
+        await _play_splash(
+            console, splash, video_frame, welcome, health, pending
+        )
+        return
     if console.no_color or not console.color_system or not width:
-        console.print(_welcome(*args))
+        await _finish_health(health, pending)
+        console.print(welcome())
         return
 
     sweep_width = max(SWEEP_WIDTH, (width + SWEEP_FRAMES - 1) // SWEEP_FRAMES)
     with Live(
-        _welcome(*args, sweep=(left, left + sweep_width)),
+        welcome(sweep=(left, left + sweep_width)),
         console=console,
         auto_refresh=False,
         redirect_stdout=False,
@@ -170,12 +439,48 @@ async def _show_welcome(
     ) as live:
         for frame in range(1, SWEEP_FRAMES):
             await asyncio.sleep(SWEEP_INTERVAL)
+            _apply_health(health, pending)
             start = left + frame * width // SWEEP_FRAMES
             live.update(
-                _welcome(*args, sweep=(start, start + sweep_width)), refresh=True
+                welcome(sweep=(start, start + sweep_width)), refresh=True
             )
         await asyncio.sleep(SWEEP_INTERVAL)
-        live.update(_welcome(*args))
+        await _finish_health(health, pending)
+        live.update(welcome(), refresh=True)
+        stars_seconds = _stars_seconds()
+        if width and stars_seconds > 0:
+            lines = wordmark.splitlines()
+            cells = _star_cells(
+                rows=len(lines) + 2,
+                left=left,
+                width=width,
+                right=console.width - 1,
+            )
+            await asyncio.sleep(STAR_PAUSE)
+            started = time.monotonic()
+            while (elapsed := time.monotonic() - started) < stars_seconds:
+                _apply_health(health, pending)
+                heading = _star_heading(
+                    lines,
+                    width=width,
+                    left=left,
+                    right=console.width - 1,
+                    cells=cells,
+                    elapsed=elapsed,
+                )
+                live.update(
+                    _welcome_panel(
+                        heading,
+                        workspace,
+                        pending[0],
+                        pending[1],
+                        top_padding=0,
+                        bottom_padding=0,
+                    ),
+                    refresh=True,
+                )
+                await asyncio.sleep(STAR_INTERVAL)
+            live.update(welcome(), refresh=True)
 
 
 async def _fleet_status() -> dict[str, str]:
@@ -217,10 +522,19 @@ class Penny(Plugin):
             sys.stdin.isatty() and console.is_terminal
         ):
             return
-        mahavishnu, session_buddy = await _startup_health()
-        await _show_welcome(
-            console, self.host.workspace.name or "/", mahavishnu, session_buddy
-        )
+        health = asyncio.create_task(_startup_health())
+        try:
+            await _show_welcome(console, self.host.workspace.name or "/", health)
+        finally:
+            if health.done():
+                if not health.cancelled():
+                    health.exception()
+            else:
+                health.cancel()
+                try:
+                    await health
+                except asyncio.CancelledError:
+                    pass
 
     async def _show_constellation(self, args: list[str]) -> str:
         if args:

@@ -35,7 +35,12 @@ import urllib.parse
 import httpx2 as httpx
 import structlog
 
-from ..core.embeddings import EmbeddingProvider, EmbeddingService, get_embedding_service
+from ..core.embeddings import (
+    EmbeddingProvider,
+    EmbeddingService,
+    EmbeddingServiceError,
+    get_embedding_service,
+)
 from ..core.observability import observe
 from .quality_scorer import ContentQualityScorer
 from .turboquant_compressor import TurboQuantCompressor
@@ -78,6 +83,31 @@ __all__ = [
 
 
 logger = structlog.get_logger()
+
+
+@lru_cache(maxsize=1)
+def _document_parser_errors() -> tuple[type[Exception], ...]:
+    """Exception types raised by the optional PDF and EPUB parsers.
+
+    ``pypdf`` and ``ebooklib`` are lazy, optional dependencies, so their
+    error bases are resolved on first use rather than at import time. A
+    parser that is not installed contributes nothing: the readers already
+    turn that case into a ``RuntimeError``.
+    """
+    errors: list[type[Exception]] = []
+    try:
+        from pypdf.errors import PyPdfError
+
+        errors.append(PyPdfError)
+    except ImportError:
+        pass
+    try:
+        from ebooklib.epub import EpubException
+
+        errors.append(EpubException)
+    except ImportError:
+        pass
+    return tuple(errors)
 
 
 class ContentType(Enum):
@@ -332,7 +362,8 @@ class ContentIngester:
                 ratio=savings["ratio"],
                 bits=self._compressor.bits,
             )
-        except Exception as e:  # Compression estimation logs and returns None so ingestion can proceed without compression metrics  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (ArithmeticError, KeyError, TypeError) as e:
+            # Compression metrics are optional; ingestion proceeds without them.
             self._log.warning("turboquant_estimate_failed", error=str(e))
             return None
 
@@ -704,7 +735,9 @@ class ContentIngester:
         """
         try:
             report = self._quality_scorer.score(text, content_id=content_id)
-        except Exception as exc:  # best-effort scoring — a scoring failure must not stop ingestion  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (RuntimeError, ValueError, LookupError) as exc:
+            # RuntimeError: textblob absent; LookupError: textblob corpus missing.
+            # A scoring failure must not stop ingestion.
             self._log.warning("quality_scoring_unavailable", error=str(exc))
             return None
 
@@ -830,7 +863,13 @@ class ContentIngester:
 
             return result
 
-        except Exception as e:  # Top-level ingestion wraps any failure into an IngestionResult rather than propagating  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            EmbeddingServiceError,
+            RuntimeError,
+            ValueError,
+            OSError,
+        ) as e:
+            # Fetch/SSRF/embedding/output-write failures become a failed result.
             self._log.error("ingestion_failed", url=url, error=str(e))
             return IngestionResult(
                 success=False,
@@ -944,7 +983,15 @@ class ContentIngester:
 
             return result
 
-        except Exception as e:  # File ingestion wraps any failure into an IngestionResult rather than propagating  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            EmbeddingServiceError,
+            RuntimeError,
+            ValueError,
+            OSError,
+            KeyError,
+            *_document_parser_errors(),
+        ) as e:
+            # Read/parse/embedding failures become a failed result.
             self._log.error(
                 "file_ingestion_failed", file_path=str(file_path), error=str(e)
             )

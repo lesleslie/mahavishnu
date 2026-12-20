@@ -1148,7 +1148,7 @@ class TestAkoshaEmbedder:
         """A network failure falls back to zero vectors of the right size."""
         embedder = AkoshaEmbedder(dimension=4)
         fake_client = MagicMock()
-        fake_client.post = AsyncMock(side_effect=RuntimeError("net down"))
+        fake_client.call_tool = AsyncMock(side_effect=RuntimeError("net down"))
         embedder._client = fake_client
 
         result = await embedder.encode_batch_async(["a", "b"])

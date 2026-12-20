@@ -1,0 +1,834 @@
+"""Summarize each `run_code` call and shell command instead of printing their raw text.
+
+The plugin asks the model to open every `run_code` snippet with a
+`# Purpose: ...` comment, and shows that sentence in the tool-call header where
+Pax otherwise prints the start of the code. When the comment is absent, a
+leading comment or docstring is used, and failing that, the literal tool calls
+in the snippet name what it does, as in
+`running pytest -q; searching for "Popen" in repos`. A snippet with no tools and
+no leading prose keeps Pax's default header.
+
+For `shell` tools, a `# Purpose:` comment (or else a reading of the command's
+simple steps, as in `reading lines 3470-3550 of …/_docs/reference.md;
+searching for "list_tasks" in …/pydantic_ai_pax/ui +2`) replaces Pax's
+multi-line shell header. Commands with a heredoc (`<<`) keep Pax's default
+header so the snippet stays visible. This also covers `shell` calls nested
+inside `run_code`, which code mode renders as their own lines.
+
+Long summaries wrap onto continuation lines under the summary column instead of
+being clipped to the terminal width.
+
+The summary is drawn in the `detailed` and `grouped` tool-call styles, and by
+delegated tasks' renderers. In `compact` mode Pax hides the enclosing `run_code`
+header when the snippet calls tools, so only snippets without nested calls get
+this line there; shell summaries are left to compact mode's own folding.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import shlex
+from collections.abc import Sequence
+
+from pydantic_ai import AgentStreamEvent, FunctionToolCallEvent
+from pydantic_ai.capabilities import AgentCapability, Capability
+from pydantic_ai_harness.shell import CommandStartedEvent
+from pydantic_ai_pax.plugins import NoSettings, Plugin, PluginHost, TaskProgress
+from pydantic_ai_pax.ui.rendering import theme
+from rich.console import Console, ConsoleOptions, Group, RenderResult, RenderableType
+from rich.text import Text
+
+TOOL_COLORS: dict[str, str] = {
+    'run_code': 'bold #2A55FF',
+    'shell': 'bold #A06BFF',
+    'read_pax_docs': f'bold {theme.THINKING}',
+    'search_pax_docs': f'bold {theme.THINKING}',
+    'load_capability': f'bold {theme.THINKING}',
+}
+"""Colour of each tool family's name: a theme role or a hex colour."""
+DEFAULT_TOOL_COLOR = theme.ACCENT
+"""Colour for every other tool this plugin heads, matching the built-in headers."""
+
+PURPOSE_INSTRUCTIONS = (
+    'Begin every run_code snippet with a comment on its first line in exactly this form: '
+    '"# Purpose: <one short sentence, present participle, saying what the snippet is doing and why>". '
+    "The user sees that sentence as the snippet's title in place of its code, so write it for them; "
+    'without it they see only a summary of the tools the snippet calls. '
+    'When a shell command chains several steps or uses long paths, put the same first-line '
+    '"# Purpose: ..." comment in the command; the shell ignores it.'
+)
+"""Added to the agent's instructions so new snippets explain themselves in the header."""
+
+MAX_SUMMARY_CHARS = 160
+"""Longest summary shown; longer ones wrap under the summary column."""
+
+_PURPOSE_RE = re.compile(r'^[ \t]*#[ \t]*(?:purpose|goal|summary|task)[ \t]*[:\-–—][ \t]*(.+?)[ \t]*$', re.I | re.M)
+_PURPOSE_WORD_RE = re.compile(r'^(?:purpose|goal|summary|task)[ \t]*[:\-–—][ \t]*', re.I)
+_DIRECTIVE_RE = re.compile(r'^(noqa|type:|fmt:|pragma|ruff|pyright|mypy|coding[:=\s]|-\*-|!|shellcheck|nosec)', re.I)
+_TOOL_RE = re.compile(
+    r'\b('
+    r'read_file|write_file|edit_file|create_directory|list_directory|list_files|file_info|'
+    r'find_files|search_files|grep|shell|start_command|check_command|stop_command|'
+    r'read_pax_docs|search_pax_docs|load_capability'
+    r')\s*\('
+)
+_TOOL_NAMES = frozenset(
+    {
+        'read_file',
+        'write_file',
+        'edit_file',
+        'create_directory',
+        'list_directory',
+        'list_files',
+        'file_info',
+        'find_files',
+        'search_files',
+        'grep',
+        'shell',
+        'start_command',
+        'check_command',
+        'stop_command',
+        'read_pax_docs',
+        'search_pax_docs',
+        'load_capability',
+    }
+)
+_DOC_TOOL_NAMES = frozenset({'read_pax_docs', 'search_pax_docs', 'load_capability'})
+_NO_GENERIC_WRAP = _TOOL_NAMES | frozenset(
+    {
+        'ask_user_question',
+        'delegate_task',
+        'list_tasks',
+        'check_task',
+        'message_task',
+        'answer_task',
+        'cancel_task',
+        'ask_parent',
+    }
+)
+"""Tools with Pax display of their own (file tools, shell, tasks, questions) left on the default header."""
+_PYTHON_NAMES = frozenset(
+    {
+        'abs',
+        'all',
+        'any',
+        'ascii',
+        'bin',
+        'bool',
+        'bytearray',
+        'bytes',
+        'callable',
+        'chr',
+        'classmethod',
+        'complex',
+        'dict',
+        'dir',
+        'divmod',
+        'enumerate',
+        'filter',
+        'float',
+        'format',
+        'frozenset',
+        'getattr',
+        'globals',
+        'hasattr',
+        'hash',
+        'hex',
+        'id',
+        'input',
+        'int',
+        'isinstance',
+        'issubclass',
+        'iter',
+        'len',
+        'list',
+        'locals',
+        'map',
+        'max',
+        'min',
+        'next',
+        'object',
+        'oct',
+        'open',
+        'ord',
+        'pow',
+        'print',
+        'property',
+        'range',
+        'repr',
+        'reversed',
+        'round',
+        'set',
+        'setattr',
+        'slice',
+        'sorted',
+        'staticmethod',
+        'str',
+        'sum',
+        'super',
+        'tuple',
+        'type',
+        'vars',
+        'zip',
+    }
+)
+"""Python builtins a snippet may call that are not tools."""
+_GREP_VALUE_FLAGS = frozenset(
+    {
+        '-e',
+        '--regexp',
+        '-f',
+        '--file',
+        '-A',
+        '-B',
+        '-C',
+        '--after-context',
+        '--before-context',
+        '--context',
+        '-m',
+        '--max-count',
+        '-g',
+        '--glob',
+        '-t',
+        '--type',
+        '--include',
+        '--exclude',
+        '--exclude-dir',
+        '-d',
+        '--directories',
+    }
+)
+_SHELL_NOISE = frozenset(
+    {
+        'echo',
+        'printf',
+        'true',
+        'false',
+        ':',
+        'set',
+        'export',
+        'unset',
+        'cd',
+        'source',
+        '.',
+        'trap',
+        'if',
+        'then',
+        'elif',
+        'else',
+        'fi',
+        'for',
+        'while',
+        'until',
+        'do',
+        'done',
+        'case',
+        'esac',
+        'function',
+        'return',
+    }
+)
+
+
+def _clean(text: str) -> str:
+    """One terminal-safe line, cut to `MAX_SUMMARY_CHARS`."""
+    line = ' '.join(''.join(char if char.isprintable() or char in '\t\n' else ' ' for char in text).split())
+    return line if len(line) <= MAX_SUMMARY_CHARS else f'{line[: MAX_SUMMARY_CHARS - 1]}…'
+
+
+def _clip(text: str, limit: int) -> str:
+    """`text` cleaned and clipped to `limit` characters."""
+    line = _clean(text)
+    return line if len(line) <= limit else f'{line[: limit - 1].rstrip()}…'
+
+
+def _basename(path: str) -> str:
+    """The last path component, without a trailing slash."""
+    stripped = path.rstrip('/')
+    return stripped.rsplit('/', 1)[-1] or path
+
+
+def _short_path(path: str, limit: int = 36) -> str:
+    """`path`, or its last two components when a long path exceeds `limit`."""
+    stripped = path.strip().rstrip('/')
+    if not stripped:
+        return '.'
+    if len(stripped) <= limit:
+        return stripped
+    parts = [part for part in stripped.split('/') if part]
+    if len(parts) >= 2:
+        return f'…/{parts[-2]}/{parts[-1]}'
+    return f'…/{parts[-1]}'
+
+
+def _purpose_comment(code: str) -> str | None:
+    """An explicit `# Purpose:` comment anywhere in the snippet."""
+    match = _PURPOSE_RE.search(code)
+    return _clean(match.group(1)) if match else None
+
+
+def _leading_comment(code: str) -> str | None:
+    """The first comment before any code, ignoring shebangs and tool directives."""
+    for line in code.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not stripped.startswith('#'):
+            return None
+        text = stripped.lstrip('#').strip()
+        if not text or _DIRECTIVE_RE.match(text):
+            continue
+        return _clean(_PURPOSE_WORD_RE.sub('', text))
+    return None
+
+
+def _docstring(code: str) -> str | None:
+    """The first line of a leading docstring, with a `Purpose:` label removed."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    first = tree.body[0] if tree.body else None
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+        lines = first.value.value.strip().splitlines()
+        if lines:
+            return _clean(_PURPOSE_WORD_RE.sub('', lines[0].strip()))
+    return None
+
+
+def _call_name(func: ast.expr) -> str | None:
+    """The bare name of a called function, or the attribute of a method call."""
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+class _CallVisitor(ast.NodeVisitor):
+    """Collect literal-argument calls to the tools `run_code` exposes, in source order."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, str], list[str]]] = []
+
+    def visit_Call(self, node: ast.Call) -> None:
+        name = _call_name(node.func)
+        bare = isinstance(node.func, ast.Name)
+        if name in _TOOL_NAMES or (bare and name is not None and name not in _PYTHON_NAMES):
+            kwargs = {
+                keyword.arg: keyword.value.value
+                for keyword in node.keywords
+                if keyword.arg is not None
+                and isinstance(keyword.value, ast.Constant)
+                and isinstance(keyword.value.value, str)
+            }
+            positional = [
+                argument.value
+                for argument in node.args
+                if isinstance(argument, ast.Constant) and isinstance(argument.value, str)
+            ]
+            self.calls.append((name, kwargs, positional))
+        self.generic_visit(node)
+
+
+def _action(name: str, kwargs: dict[str, str], positional: list[str]) -> str:
+    """A short phrase for one tool call, using a literal argument when the snippet has one."""
+    first = positional[0] if positional else None
+    path = kwargs.get('path') or kwargs.get('file_path') or kwargs.get('directory') or kwargs.get('root')
+    if name in ('shell', 'start_command', 'check_command', 'stop_command'):
+        command = kwargs.get('command') or first
+        if command:
+            verb = 'checking' if name == 'check_command' else 'stopping' if name == 'stop_command' else 'running'
+            return f'{verb} `{_clip(command.splitlines()[0], 60)}`'
+        return 'running a shell command'
+    if name in ('grep', 'search_files'):
+        pattern = kwargs.get('pattern') or kwargs.get('query') or first
+        if pattern:
+            where = f' in {_clip(path, 30)}' if path else ''
+            return f'searching for "{_clip(pattern, 40)}"{where}'
+        return 'searching files'
+    if name == 'find_files':
+        pattern = kwargs.get('pattern') or kwargs.get('glob') or first
+        return f'finding files matching "{_clip(pattern, 40)}"' if pattern else 'finding files'
+    if name in ('list_files', 'list_directory'):
+        return f'listing {_clip(path, 40)}' if path else 'listing files'
+    if name in ('read_file', 'file_info'):
+        target = path or first
+        return f'reading {_clip(target, 50)}' if target else 'reading files'
+    if name in ('write_file', 'edit_file'):
+        target = path or first
+        return f'writing {_clip(target, 50)}' if target else 'writing files'
+    if name == 'create_directory':
+        return f'creating {_clip(path, 40)}' if path else 'creating a directory'
+    if name == 'read_pax_docs':
+        target = kwargs.get('path') or first
+        return f'reading Pax docs for "{_clip(target, 40)}"' if target else 'reading Pax docs'
+    if name == 'search_pax_docs':
+        query = kwargs.get('query') or first
+        return f'searching Pax docs for "{_clip(query, 60)}"' if query else 'searching Pax docs'
+    if name == 'load_capability':
+        target = kwargs.get('id') or first
+        return f'loading the {_clip(target, 40)} capability' if target else 'loading a capability'
+    if name in _TOOL_NAMES:
+        return name
+    argument = next(iter(kwargs.values()), first)
+    if argument:
+        return f'calling {name} with "{_clip(argument, 40)}"'
+    return f'calling {name}'
+
+
+def _tool_summary(code: str) -> str | None:
+    """What the snippet's literal tool calls do, or a count when the snippet cannot be parsed."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        counts: dict[str, int] = {}
+        for match in _TOOL_RE.finditer(code):
+            counts[match.group(1)] = counts.get(match.group(1), 0) + 1
+        return ', '.join(f'{count}× {name}' for name, count in counts.items()) or None
+    visitor = _CallVisitor()
+    visitor.visit(tree)
+    actions = list(dict.fromkeys(_action(name, kwargs, positional) for name, kwargs, positional in visitor.calls))
+    if not actions:
+        return None
+    summary = '; '.join(actions[:3])
+    if len(actions) > 3:
+        summary += f'; +{len(actions) - 3} more'
+    return summary
+
+
+def _summarize(code: str) -> str | None:
+    """The snippet's stated purpose, or else what its tool calls do; `None` when it shows neither."""
+    if not code.strip():
+        return None
+    if purpose := _purpose_comment(code):
+        return purpose
+    if purpose := _leading_comment(code):
+        return purpose
+    if purpose := _docstring(code):
+        return purpose
+    if summary := _tool_summary(code):
+        return _clean(summary)
+    first_line = next((line.strip() for line in code.splitlines() if line.strip()), '')
+    return _clean(first_line) if first_line else None
+
+
+def _strip_shell_comments(command: str) -> str:
+    """Drop whole-line shell comments so fallback parsing sees commands only."""
+    return '\n'.join(line for line in command.splitlines() if not line.lstrip().startswith('#'))
+
+
+def _split_unquoted(text: str, operators: tuple[str, ...]) -> list[str]:
+    """Split `text` on any of `operators` outside quotes; a backslash escapes the next character."""
+    ordered = sorted(operators, key=len, reverse=True)
+    parts: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if escaped:
+            buf.append(char)
+            escaped = False
+            index += 1
+            continue
+        if char == '\\' and quote != "'":
+            buf.append(char)
+            escaped = True
+            index += 1
+            continue
+        if quote is not None:
+            buf.append(char)
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in ('"', "'"):
+            quote = char
+            buf.append(char)
+            index += 1
+            continue
+        operator = next((op for op in ordered if text.startswith(op, index)), None)
+        if operator is not None:
+            parts.append(''.join(buf))
+            buf = []
+            index += len(operator)
+            continue
+        buf.append(char)
+        index += 1
+    parts.append(''.join(buf))
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _shell_tokens(simple: str) -> list[str]:
+    """Tokenize one simple shell command, falling back to whitespace split when quoting is malformed."""
+    try:
+        return shlex.split(simple, posix=True)
+    except ValueError:
+        return simple.split()
+
+
+def _sed_action(args: list[str]) -> str:
+    """What a `sed` invocation reads or edits."""
+    script: str | None = None
+    paths: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ('-e', '--expression') and index + 1 < len(args):
+            script = args[index + 1]
+            index += 2
+            continue
+        if arg in ('-f', '--file') and index + 1 < len(args):
+            index += 2
+            continue
+        if arg.startswith('-'):
+            index += 1
+            continue
+        if script is None:
+            script = arg
+        else:
+            paths.append(arg)
+        index += 1
+    target = f' of {_short_path(paths[0])}' if paths else ''
+    if script and (match := re.fullmatch(r'(\d+)(?:,(\d+))?p', script)):
+        start, end = match.groups()
+        span = f'lines {start}-{end}' if end else f'line {start}'
+        return f'reading {span}{target}'
+    if script and script.startswith('s'):
+        return f'editing {_short_path(paths[0])}' if paths else 'editing text'
+    return f'viewing {_short_path(paths[0])}' if paths else 'viewing text'
+
+
+def _grep_action(args: list[str]) -> str:
+    """What a `grep` or `rg` invocation searches for and where."""
+    pattern: str | None = None
+    paths: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ('-e', '--regexp') and index + 1 < len(args):
+            if pattern is None:
+                pattern = args[index + 1]
+            index += 2
+            continue
+        if arg in _GREP_VALUE_FLAGS and index + 1 < len(args):
+            index += 2
+            continue
+        if arg.startswith('-'):
+            index += 1
+            continue
+        if pattern is None:
+            pattern = arg
+        else:
+            paths.append(arg)
+        index += 1
+    if pattern is None:
+        return 'searching files'
+    where = ''
+    if paths:
+        where = f' in {_short_path(paths[0], 30)}'
+        if len(paths) > 1:
+            where += f' +{len(paths) - 1}'
+    return f'searching for "{_clip(pattern, 40)}"{where}'
+
+
+def _head_tail_action(which: str, args: list[str]) -> str:
+    """What a `head` or `tail` invocation reads."""
+    count: str | None = None
+    paths: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == '-n' and index + 1 < len(args):
+            count = args[index + 1]
+            index += 2
+            continue
+        if arg.startswith('-n') and len(arg) > 2:
+            count = arg[2:]
+            index += 1
+            continue
+        if re.fullmatch(r'-\d+', arg):
+            count = arg[1:]
+            index += 1
+            continue
+        if arg in ('-c', '--bytes') and index + 1 < len(args):
+            index += 2
+            continue
+        if arg.startswith('-') and arg != '-':
+            index += 1
+            continue
+        paths.append(arg)
+        index += 1
+    where = f' of {_short_path(paths[0])}' if paths else ''
+    if count:
+        return f'reading {which} {count} lines{where}'
+    return f'reading {which} lines{where}'
+
+
+def _git_action(args: list[str]) -> str:
+    """What a `git` invocation does."""
+    index = 0
+    while index < len(args) and args[index].startswith('-'):
+        if args[index] in ('-C', '-c', '--git-dir', '--work-tree') and index + 1 < len(args):
+            index += 2
+        else:
+            index += 1
+    if index >= len(args):
+        return 'checking git status'
+    sub = args[index]
+    verbs = {
+        'status': 'checking git status',
+        'diff': 'viewing git diff',
+        'log': 'reading git log',
+        'show': 'viewing git show',
+        'branch': 'checking git branches',
+        'add': 'staging changes',
+        'commit': 'committing changes',
+        'push': 'pushing commits',
+        'pull': 'pulling commits',
+        'fetch': 'fetching git updates',
+        'stash': 'stashing changes',
+        'remote': 'reading git remotes',
+        'rev-parse': 'checking the git revision',
+    }
+    return verbs.get(sub, f'running git {sub}')
+
+
+def _simple_command_action(tokens: list[str]) -> str | None:
+    """A short phrase for one simple command, or `None` for noise such as `echo`."""
+    while tokens and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', tokens[0]):
+        tokens = tokens[1:]
+    while tokens:
+        head = tokens[0]
+        if head in ('env', 'command', 'time', 'exec', 'nohup'):
+            rest = tokens[1:]
+            while rest and rest[0].startswith('-'):
+                rest = rest[1:]
+            tokens = rest
+            continue
+        if head == 'uv' and len(tokens) > 1 and tokens[1] == 'run':
+            rest = tokens[2:]
+            while rest and rest[0].startswith('-'):
+                option = rest.pop(0)
+                if option in ('--group', '--with', '--python', '-p', '--directory', '--project') and rest:
+                    rest.pop(0)
+            tokens = rest
+            continue
+        break
+    if not tokens:
+        return None
+    name = _basename(tokens[0])
+    args = tokens[1:]
+    if name in _SHELL_NOISE:
+        return None
+    if name == 'sed':
+        return _sed_action(args)
+    if name in ('grep', 'egrep', 'fgrep', 'rg', 'ag'):
+        return _grep_action(args)
+    if name in ('cat', 'bat', 'less', 'more'):
+        paths = [arg for arg in args if not arg.startswith('-')]
+        return f'reading {_short_path(paths[0])}' if paths else 'reading files'
+    if name in ('head', 'tail'):
+        return _head_tail_action('first' if name == 'head' else 'last', args)
+    if name in ('ls', 'tree'):
+        paths = [arg for arg in args if not arg.startswith('-')]
+        return f'listing {_short_path(paths[0])}' if paths else 'listing files'
+    if name == 'find':
+        for flag in ('-name', '-iname', '-path'):
+            if flag in args and args.index(flag) + 1 < len(args):
+                return f'finding files matching "{_clip(args[args.index(flag) + 1], 40)}"'
+        return 'finding files'
+    if name == 'git':
+        return _git_action(args)
+    if name in ('pytest', 'py.test'):
+        target = next((arg for arg in args if not arg.startswith('-')), None)
+        return f'running pytest {_short_path(target, 40)}' if target else 'running pytest'
+    if name in ('python', 'python3') or re.fullmatch(r'python3\.\d+', name):
+        if '-c' in args:
+            return 'running a Python one-liner'
+        script = next((arg for arg in args if not arg.startswith('-')), None)
+        return f'running {_short_path(script, 40)}' if script else 'running Python'
+    if name in ('node', 'bun', 'deno'):
+        script = next((arg for arg in args if not arg.startswith('-')), None)
+        return f'running {_short_path(script, 40)}' if script else f'running {name}'
+    if name in ('ruff', 'mypy', 'pyright', 'ty'):
+        sub = next((arg for arg in args if not arg.startswith('-')), None)
+        return f'running {name} {sub}' if sub else f'running {name}'
+    if name == 'wc':
+        paths = [arg for arg in args if not arg.startswith('-')]
+        return f'counting {_short_path(paths[0])}' if paths else 'counting lines'
+    if name == 'mkdir':
+        paths = [arg for arg in args if not arg.startswith('-')]
+        return f'creating {_short_path(paths[0])}' if paths else 'creating a directory'
+    return f'running {name}'
+
+
+def _shell_actions(command: str) -> list[str]:
+    """The distinct steps a shell command performs, from its simple commands in order."""
+    actions: list[str] = []
+    for chain in _split_unquoted(_strip_shell_comments(command), (';', '&&', '||', '\n')):
+        for simple in _split_unquoted(chain, ('|',)):
+            simple = simple.strip().strip('()').strip()
+            if not simple:
+                continue
+            action = _simple_command_action(_shell_tokens(simple))
+            if action is not None:
+                actions.append(action)
+                break
+    return list(dict.fromkeys(actions))
+
+
+def _shell_summary(command: str) -> str | None:
+    """A shell command's purpose comment or its steps; `None` to keep Pax's default header.
+
+    A heredoc command keeps the default header so the snippet it carries stays visible.
+    """
+    if '<<' in command:
+        return None
+    if purpose := _purpose_comment(command):
+        return purpose
+    if purpose := _leading_comment(command):
+        return purpose
+    actions = _shell_actions(command)
+    if not actions:
+        return None
+    summary = '; '.join(actions[:3])
+    if len(actions) > 3:
+        summary += f'; +{len(actions) - 3} more'
+    return _clean(summary)
+
+
+class _ToolHeader:
+    """A tool call row: muted marker, coloured name, muted summary, wrapped under the summary."""
+
+    _penny_header = True
+    """Tells the Penny launcher this header's dot can pulse and settle with its call."""
+
+    def __init__(self, name: str, summary: str) -> None:
+        self.name = name
+        self.summary = summary
+        self.dot_style: str | None = None
+        """A Rich style for the marker, set by the launcher while the call runs; `None` keeps it muted."""
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        muted = theme.color(theme.MUTED)
+        prefix = Text('● ', style=self.dot_style or muted)
+        prefix.append(
+            self.name,
+            style=theme.color(TOOL_COLORS.get(self.name, DEFAULT_TOOL_COLOR)),
+        )
+        if not self.summary:
+            yield prefix
+            return
+        prefix.append(' · ', style=muted)
+        indent = Text(' ' * prefix.cell_len)
+        width = max(options.max_width - prefix.cell_len, 20)
+        lines = Text(self.summary, style=muted).wrap(console, width, overflow='fold', no_wrap=False)
+        for index, line in enumerate(lines):
+            row = prefix.copy() if index == 0 else indent.copy()
+            row.append(line.plain.rstrip(), style=muted)
+            yield row
+
+
+def _header(name: str, summary: str) -> RenderableType:
+    """A tool call row that wraps long summaries instead of clipping them."""
+    return _ToolHeader(name, summary)
+
+
+def _args_summary(event: FunctionToolCallEvent) -> str | None:
+    """A direct tool call's arguments, joined for a wrapped header."""
+    parts: list[str] = []
+    for key, value in event.part.args_as_dict().items():
+        if isinstance(value, str):
+            text = value.replace('"', '\\"')
+            parts.append(f'{key}="{_clip(text, 120)}"')
+        elif isinstance(value, bool):
+            parts.append(f'{key}={str(value).lower()}')
+        elif isinstance(value, (int, float)):
+            parts.append(f'{key}={value}')
+    return _clean(', '.join(parts)) if parts else None
+
+
+def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
+    """A header replacing a tool call's clipped row, or `None` to keep the default."""
+    if not isinstance(event, FunctionToolCallEvent):
+        return None
+    if event.part.tool_name in _DOC_TOOL_NAMES:
+        summary = _args_summary(event)
+        return _header(event.part.tool_name, summary) if summary is not None else None
+    if event.part.tool_name == 'run_code':
+        return _run_code_summary(event)
+    if type(event) is not FunctionToolCallEvent or event.part.tool_name in _NO_GENERIC_WRAP:
+        return None
+    summary = _args_summary(event)
+    return _header(event.part.tool_name, summary) if summary is not None else None
+
+
+def _run_code_summary(event: FunctionToolCallEvent) -> RenderableType | None:
+    code = event.part.args_as_dict().get('code')
+    if not isinstance(code, str):
+        return None
+    summary = _summarize(code)
+    return _header('run_code', summary) if summary is not None else None
+
+
+class RunSummary(Plugin):
+    """Show what each `run_code` snippet or shell command is for, in place of its raw text."""
+
+    def __init__(self, host: PluginHost[None], settings: NoSettings) -> None:
+        super().__init__(host, settings)
+        self._shell_calls: set[str] = set()
+        """Shell calls whose header this plugin drew, so their `CommandStartedEvent` is swallowed."""
+
+    def get_capabilities(self) -> Sequence[AgentCapability[None]]:
+        return (Capability[None](instructions=PURPOSE_INSTRUCTIONS),)
+
+    def _setting(self, key: str) -> object:
+        """A Pax setting's effective value, or `None` when the host has no settings."""
+        try:
+            return self.host.setting(key)
+        except KeyError:
+            return None
+
+    def _compact(self) -> bool:
+        return self._setting('display.transcript') == 'compact'
+
+    def _suppress_shell_started(self) -> bool:
+        """Whether Pax's own shell header would print on `CommandStartedEvent` (detailed mode)."""
+        return not self._compact() and self._setting('display.tool_calls') != 'grouped'
+
+    def _shell_call(self, event: FunctionToolCallEvent) -> RenderableType | None:
+        call_id = event.part.tool_call_id
+        if self._compact():
+            return None
+        command = event.part.args_as_dict().get('command')
+        if not isinstance(command, str):
+            return None
+        summary = _shell_summary(command)
+        if summary is None:
+            return None
+        if call_id:
+            self._shell_calls.add(call_id)
+            if len(self._shell_calls) > 256:
+                self._shell_calls.pop()
+        return _header('shell', summary)
+
+    def _shell_started(self, event: CommandStartedEvent) -> RenderableType | None:
+        call_id = event.tool_call_id
+        if not call_id or call_id not in self._shell_calls:
+            return None
+        self._shell_calls.discard(call_id)
+        return Group() if self._suppress_shell_started() else None
+
+    def render(self, event: AgentStreamEvent) -> RenderableType | None:
+        if isinstance(event, CommandStartedEvent):
+            return self._shell_started(event)
+        if isinstance(event, FunctionToolCallEvent) and event.part.tool_name == 'shell':
+            return self._shell_call(event)
+        return _summary_for(event)
+
+    def render_task(self, event: TaskProgress) -> RenderableType | None:
+        return _summary_for(event.event)

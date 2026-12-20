@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **631** across 177 files (559 with `, RUF100`; 72 plain).
-- Directive lines: 562 on the `except` line, 69 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **614** across 175 files (542 with `, RUF100`; 72 plain).
+- Directive lines: 545 on the `except` line, 69 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 631
+- Total sites: 614
 - Keep: 173
-- Refactor: 458
+- Refactor: 441
 - Delete: 0
 
 ## Triage sheet
@@ -409,23 +409,6 @@ it is quoted in the Notes column.
 | `mahavishnu/engines/prefect_adapter_impl.py` | 1061 | Keep | health_probe | fn=`get_health`; handler=log+return; rationale: health check — broad catch to report any error as unhealthy |
 | `mahavishnu/factories.py` | 183 | Refactor | narrow: catch the typed errors of MahavishnuSettings, \_resolve_bridge_from_env; propagate the rest | fn=`_wire_eventbridge_publisher`; handler=log; rationale: EventBridge is opt-in feature; server runs without publisher |
 | `mahavishnu/factories.py` | 212 | Refactor | narrow: catch the typed errors of importlib.import_module, factory; propagate the rest | fn=`_resolve_bridge_from_env`; handler=return; rationale: opt-in factory hook — invalid env var implies no bridge configured |
-| `mahavishnu/ingesters/content_ingester.py` | 335 | Refactor | narrow: catch the typed errors of self.\_compressor.estimate_savings, TurboQuantCompressionInfo; propagate the rest | fn=`_make_tq_info`; handler=log+return; rationale: Compression estimation logs and returns None so ingestion can proceed without compression metrics |
-| `mahavishnu/ingesters/content_ingester.py` | 707 | Refactor | narrow: catch the typed errors of self.\_quality_scorer.score; propagate the rest | fn=`_score_quality`; handler=log+return; rationale: best-effort scoring — a scoring failure must not stop ingestion |
-| `mahavishnu/ingesters/content_ingester.py` | 833 | Refactor | narrow: catch the typed errors of self.\_fetch_url, fetched.get; propagate the rest | fn=`ingest_url`; handler=log+return; rationale: Top-level ingestion wraps any failure into an IngestionResult rather than propagating |
-| `mahavishnu/ingesters/content_ingester.py` | 947 | Refactor | narrow: catch the typed errors of self.\_read_pdf, self.\_read_epub; propagate the rest | fn=`ingest_file`; handler=log+return; rationale: File ingestion wraps any failure into an IngestionResult rather than propagating |
-| `mahavishnu/ingesters/otel_ingester.py` | 248 | Refactor | narrow: catch the typed errors of self.\_get_client, client.call_tool; propagate the rest | fn=`check_available`; handler=log+assign+return; rationale: MCP call_tool may surface any error; soft-fail to mark embedder unavailable |
-| `mahavishnu/ingesters/otel_ingester.py` | 302 | Refactor | narrow: catch the typed errors of self.\_get_client, client.call_tool; propagate the rest | fn=`_encode_async`; handler=log+return; rationale: MCP call_tool may surface any error; fall back to zero-vector placeholder |
-| `mahavishnu/ingesters/otel_ingester.py` | 327 | Refactor | narrow: catch the typed errors of self.\_get_client, client.call_tool; propagate the rest | fn=`encode_batch_async`; handler=log+return; rationale: MCP call_tool may surface any error; fall back to zero-vector placeholders |
-| `mahavishnu/ingesters/otel_ingester.py` | 683 | Refactor | narrow: catch the typed errors of self.\_create_embedder; propagate the rest | fn=`_try_fallback_backends`; handler=log+continue; rationale: backend factory may raise any error during init; try next fallback |
-| `mahavishnu/ingesters/otel_ingester.py` | 774 | Refactor | narrow: catch the typed errors of trace_data.get, ValidationError; propagate the rest | fn=`_ingest_trace_duckdb`; handler=log; rationale: per-trace soft-fail so one bad trace doesn't abort batch |
-| `mahavishnu/ingesters/otel_ingester.py` | 837 | Refactor | narrow: catch the typed errors of trace_data.get, ValidationError; propagate the rest | fn=`_ingest_trace_pgvector`; handler=log; rationale: per-trace soft-fail so one bad trace doesn't abort batch |
-| `mahavishnu/ingesters/otel_ingester.py` | 864 | Refactor | narrow: catch the typed errors of self.ingest_trace; propagate the rest | fn=`ingest_batch`; handler=augassign+assign+log+log; rationale: batch driver collects per-trace errors; caller inspects errors list |
-| `mahavishnu/ingesters/otel_ingester.py` | 928 | Refactor | narrow: catch the typed errors of self.\_search_pgvector, self.\_search_duckdb; propagate the rest | fn=`search_traces`; handler=log+return; rationale: search wrapper soft-fails; downstream callers handle empty results |
-| `mahavishnu/ingesters/otel_ingester.py` | 1060 | Refactor | narrow: catch the typed errors of conn.execute('\\n SELECT system_id, conversation_id, content, timestamp, metadata\\n FROM conversations\\n WHERE conversation_id = ?\\n LIMIT 1\\n ', [trace_id]).fetchall, conn.execute; propagate the rest | fn=`_get_trace_duckdb`; handler=log+return; rationale: read path returns None on any backend failure; caller handles missing trace |
-| `mahavishnu/ingesters/otel_ingester.py` | 1097 | Refactor | narrow: catch the typed errors of self.\_pgvector_adapter.get, metadata.get; propagate the rest | fn=`_get_trace_pgvector`; handler=log+return; rationale: read path returns None on any backend failure; caller handles missing trace |
-| `mahavishnu/ingesters/otel_ingester.py` | 1117 | Refactor | narrow: catch the typed errors of self.\_pgvector_adapter.cleanup, self.\_hot_store.close; propagate the rest | fn=`close`; handler=log; rationale: cleanup must not raise; log and continue |
-| `mahavishnu/ingesters/otel_ingester.py` | 1143 | Refactor | narrow: catch the typed errors of self.\_compressor.decompress_batch; propagate the rest | fn=`_get_embedding`; handler=log+delete; rationale: TurboQuant decompressor can fail on format drift; evict and re-embed # # Cache entry is corrupt (e.g. bit-width changed after restart). Evict it and fall through to re-generate a fresh embedding. |
-| `mahavishnu/ingesters/otel_ingester.py` | 1170 | Refactor | narrow: catch the typed errors of self.\_compressor.compress_batch; propagate the rest | fn=`_get_embedding`; handler=log+assign; rationale: TurboQuant compress can fail on edge vectors; cache raw as fallback |
 | `mahavishnu/integrations/session_buddy_poller.py` | 283 | Refactor | narrow: catch the typed errors of self.\_call_mcp_tool, self.\_convert_to_otel; propagate the rest | fn=`poll_once`; handler=assign+log+log+log; rationale: no in-tree rationale |
 | `mahavishnu/integrations/session_buddy_poller.py` | 596 | Refactor | narrow: catch the typed errors of metric.get, self.observability.meter.create_counter; propagate the rest | fn=`_record_metrics`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/integrations/session_buddy_poller.py` | 623 | Refactor | narrow: catch the typed errors of self.observability.meter.create_counter, error_counter.add; propagate the rest | fn=`_record_error`; handler=log; rationale: no in-tree rationale |

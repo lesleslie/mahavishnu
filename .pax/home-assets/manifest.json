@@ -51,6 +51,18 @@
       "name": "pax-plugins",
       "source": "pax/plugins",
       "target": "~/.config/pydantic-ai-pax/plugins"
+    },
+    {
+      "kind": "file",
+      "name": "pax-penny-launcher",
+      "source": "pax/penny-launch.py",
+      "target": "~/.local/bin/penny-launch.py"
+    },
+    {
+      "kind": "file",
+      "name": "pax-spinners",
+      "source": "pax/spinners.json",
+      "target": "~/.config/pydantic-ai-pax/spinners.json"
     }
   ],
   "description": "Home-scoped operator assets owned by the Mahavishnu fleet configuration. Copy-published to the user's home; never symlinked, never pruned.",

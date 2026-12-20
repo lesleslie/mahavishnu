@@ -1,0 +1,152 @@
+# Penny: the Pax customisation layer
+
+Penny is the operator's interface to `pydantic-ai-pax`. The installed Pax package
+is never edited: everything is layered from the home directory through a launcher
+shim and drop-in plugins. The tracked copies here are the source of truth and are
+published to `$HOME` by `scripts/publish_home_assets.py` (see the
+[home-assets README](../README.md)).
+
+## Layout
+
+| Tracked source | Home destination | What it is |
+|---|---|---|
+| `penny-launch.py` | `~/.local/bin/penny-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars) and `/constellation` fleet health |
+| `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
+| `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
+| `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
+| `spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` | Penny working animations (`/spinner` picks one) |
+| `hooks/` | `~/.config/pydantic-ai-pax/hooks/` | Hook scripts and `hooks.json` manifest read by `harness_hooks.py` |
+
+`~/.local/bin/penny` is an untracked, 18-line shell shim that runs the installed
+Pax entry point's interpreter on `penny-launch.py` with `PENNY_LAUNCH=1`. Launch
+Pax as `penny`; the `pax` console script runs unmodified Pax.
+
+Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/frames.json`
+is the pre-rendered splash video the launcher and welcome panel replay.
+
+## How the launcher patches Pax
+
+`penny-launch.py` installs a `MetaPathFinder` (`_PennyFinder`) before importing
+`pydantic_ai_pax.__main__`. When Pax imports (or reloads) one of the module names
+in `PATCHES`, `_PennyLoader.exec_module` runs the original module and then its
+patch function. `PATCHES` is built by `_patches()`; setting `PENNY_COLOURS=0`
+leaves out the colour/UX patches and keeps only the splash, diff-limit and
+update/branding ones.
+
+Patches reach into Pax internals by module path, class and function name. A Pax
+upgrade can move them; the launcher guards attribute lookups where it can, but
+after upgrading Pax re-run the import smoke test below. Patches are also why
+plugin APIs alone cannot reach some surfaces (for example tool-call headers):
+those changes must live here.
+
+### Patch catalogue
+
+| Pax module | Patch | Effect |
+|---|---|---|
+| `ui.rendering.welcome` | `_patch_welcome` | Drops Pax's wordmark; colours the welcome hint's slash commands violet |
+| `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, 16-colour slots, diff colours; installs the plain diff renderer |
+| `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
+| `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
+| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver) |
+| `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
+| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity |
+| `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
+| `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
+| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered ASCII splash frames instead of Pax's animation |
+| `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
+| `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
+| `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny` in resume hints and similar messages |
+
+### Tool-call dots
+
+- Colour: `_dot_style(theme, colour, status)` returns a Rich style. While
+  `running` it blends the tool's accent (or green for an `Explored` group) toward
+  the terminal background on a 1.8 s sine (`DOT_PULSE_PERIOD`), never below 28%
+  brightness. Once settled it is solid `SUCCESS` (green), `ERROR` (red) or
+  `WARNING` (cancelled).
+- Rendering: each live header and `Explored` line is a `MarkdownBlock` created
+  with `expanded=render`, so `block.invalidate()` re-renders it in place. The
+  existing `LivePrompt.tick` (every 0.1 s while a turn runs) calls `_pulse_dots()`
+  to bump those blocks' revision — no extra timer.
+- Plugin-drawn headers count too: `run_summary.py`'s `_ToolHeader` sets
+  `_penny_header = True` and takes a `dot_style`; the `StreamRenderer._render_with_plugins`
+  wrapper swaps its static line for a live block keyed by the call's id, so
+  `run_code` and summarised `shell` headers pulse and settle like Pax's own.
+- Outcome: `StreamRenderer._render_result` calls `_settle_call(tool_call_id,
+  failed=...)`; a non-zero shell `exit_code` also settles the dot red; an aborted
+  run settles remaining dots `cancelled`; an error is never overwritten by a
+  later success. A failure inside an `Explored` group turns the group's dot red.
+- Caveat: a header row that has scrolled into the terminal's own scrollback keeps
+  the frame it was last painted in; only rows still owned by the live prompt can
+  be repainted.
+
+## Plugins
+
+- **penny.py** — on session start draws the welcome panel: Penny wordmark, a
+  highlight sweep, a random scatter of twinkling stars on all four sides
+  (`_star_sides` / `_star_cells`; `PENNY_STARS_SECONDS`, `PENNY_STAR_SEED`), and
+  the Mahavishnu / Session-Buddy health snapshot. Adds `/constellation`.
+  `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the panel instead.
+- **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment
+  (or a reading of the shell steps) into the tool-call header summary. Its
+  `_ToolHeader` is a Penny-aware header whose dot the launcher drives.
+- **harness_hooks.py** — runs `hooks.json` manifests as a session-scoped plugin
+  (session/turn lifecycle, `before_tool`/`after_tool` hooks).
+- **minimax.py** — registers `minimax:` models via `MINIMAX_API_KEY` (or the
+  `/keys` entry) and `MINIMAX_BASE_URL`.
+- **spinners.json** — `penny-spin`, `penny-roll`, `coin-toss`, `bar-wave`,
+  `typing-pulse`; selected by `display.spinner`.
+
+## Knobs
+
+| Variable | Effect |
+|---|---|
+| `PENNY_COLOURS=0` | Skip the colour/UX patches (keep splash, diff and branding patches) |
+| `PENNY_SPLASH_VIDEO=0` | Do not replay splash frames |
+| `PENNY_SPLASH_FRAMES` | Path to splash frames JSON (default `~/.config/pydantic-ai-pax/penny-splash/frames.json`) |
+| `PENNY_WELCOME_VIDEO=1` | Play splash frames inside the welcome panel |
+| `PENNY_STARS_SECONDS` | Seconds the welcome stars twinkle (0–15, default 5) |
+| `PENNY_STAR_SEED` | Repeatable star layout; unset means fresh each start |
+| `PENNY_DIFF_EVENT_CHARS` / `PENNY_DIFF_SOURCE_CHARS` / `PENNY_DIFF_LINE_PAIRS` | Raised diff limits |
+| `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` | Startup snapshot endpoints |
+
+Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
+`display.theme`, `MAHAVISHNU_MCP_URL` for `/constellation`.
+
+## Editing and testing
+
+1. Edit the tracked copy under `.pax/home-assets/pax/`.
+2. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
+   the tracked change).
+3. Restart `penny` — the launcher's patches and plugins load at process start.
+
+Checks that work without the live TUI:
+
+```sh
+# Every patched module still imports through the launcher's finder, and the
+# plugin and launcher compile, in the interpreter Pax itself runs.
+python=$(head -1 ~/.local/bin/pydantic-ai-pax | sed 's/^#!//')
+"$python" - <<'PY'
+import importlib.util, pathlib, py_compile, sys
+
+launcher = pathlib.Path.home() / ".local/bin/penny-launch.py"
+plugin = pathlib.Path.home() / ".config/pydantic-ai-pax/plugins/penny.py"
+py_compile.compile(str(launcher), doraise=True)
+py_compile.compile(str(plugin), doraise=True)
+
+spec = importlib.util.spec_from_file_location("penny_launch", launcher)
+pl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pl)
+sys.meta_path.insert(0, pl._PennyFinder())
+for name in pl.PATCHES:
+    __import__(name)
+print("ok:", len(pl.PATCHES), "patched modules")
+PY
+```
+
+For rendering checks, build a real `PromptSurface(output=io.StringIO(),
+size=lambda: (100, 40))` and a `Console(file=surface, force_terminal=True,
+color_system="truecolor", width=100)`, apply the patch functions directly, then
+drive `ToolOutput` / `ExploredGroup` and inspect `MarkdownBlock.rows(width=100)`.

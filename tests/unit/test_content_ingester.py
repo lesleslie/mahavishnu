@@ -2520,7 +2520,127 @@ class TestQualityDrift:
         assert len(results) == 2
 
         drift_events = [
-            entry for entry in logs if entry.get("event") == "batch_ingest_quality_drift"
+            entry
+            for entry in logs
+            if entry.get("event") == "batch_ingest_quality_drift"
         ]
         assert drift_events, "the batch must report the drift it produced"
         assert drift_events[0]["documents"] == 2
+
+
+class TestNarrowedExceptionBoundaries:
+    """The best-effort handlers catch their documented failures, not everything."""
+
+    @staticmethod
+    def _ingester(tmp_path: Path) -> ContentIngester:
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._embedding_service = AsyncMock()
+        ingester._embedding_service.embed.return_value = MagicMock(
+            embeddings=[[0.1] * 4]
+        )
+        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
+        return ingester
+
+    def test_tq_info_estimate_failure_returns_none(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        compressor = MagicMock()
+        compressor.available = True
+        compressor.estimate_savings.side_effect = ZeroDivisionError("bad ratio")
+        ingester._compressor = compressor
+
+        assert ingester._make_tq_info(3) is None
+
+    def test_tq_info_unexpected_error_propagates(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        compressor = MagicMock()
+        compressor.available = True
+        compressor.estimate_savings.side_effect = NameError("a programming error")
+        ingester._compressor = compressor
+
+        with pytest.raises(NameError):
+            ingester._make_tq_info(3)
+
+    def test_scoring_unexpected_error_propagates(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._quality_scorer = MagicMock()
+        ingester._quality_scorer.score.side_effect = NameError("a programming error")
+
+        with pytest.raises(NameError):
+            ingester._score_quality("text", content_id="doc")
+
+    @pytest.mark.asyncio
+    async def test_ingest_url_embedding_failure_becomes_a_failed_result(
+        self, tmp_path: Path
+    ):
+        from mahavishnu.core.embeddings import EmbeddingServiceError
+
+        ingester = self._ingester(tmp_path)
+        ingester._embedding_service.embed.side_effect = EmbeddingServiceError("down")
+
+        with (
+            patch.object(ingester, "_validate_url"),
+            patch.object(
+                ingester,
+                "_fetch_url",
+                AsyncMock(return_value={"text": "some words", "title": "T"}),
+            ),
+        ):
+            result = await ingester.ingest_url("https://example.com")
+
+        assert result.success is False
+        assert result.error == "down"
+
+    @pytest.mark.asyncio
+    async def test_ingest_url_unexpected_error_propagates(self, tmp_path: Path):
+        ingester = self._ingester(tmp_path)
+
+        with (
+            patch.object(ingester, "_validate_url"),
+            patch.object(
+                ingester,
+                "_fetch_url",
+                AsyncMock(return_value={"text": "some words", "title": "T"}),
+            ),
+            patch.object(ingester, "_chunk_text", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            await ingester.ingest_url("https://example.com")
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_corrupt_pdf_becomes_a_failed_result(
+        self, tmp_path: Path
+    ):
+        pytest.importorskip("pypdf")
+        ingester = self._ingester(tmp_path)
+        pdf = tmp_path / "broken.pdf"
+        pdf.write_bytes(b"this is not a pdf")
+
+        result = await ingester.ingest_file(pdf)
+
+        assert result.success is False
+        assert result.error
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_missing_file_becomes_a_failed_result(
+        self, tmp_path: Path
+    ):
+        ingester = self._ingester(tmp_path)
+
+        result = await ingester.ingest_file(tmp_path / "absent.txt")
+
+        assert result.success is False
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_unexpected_error_propagates(self, tmp_path: Path):
+        ingester = self._ingester(tmp_path)
+        text_file = tmp_path / "doc.txt"
+        text_file.write_text("hello there", encoding="utf-8")
+
+        with (
+            patch.object(ingester, "_chunk_text", side_effect=NameError("bug")),
+            pytest.raises(NameError),
+        ):
+            await ingester.ingest_file(text_file)

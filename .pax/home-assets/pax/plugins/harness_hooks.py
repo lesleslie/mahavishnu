@@ -27,15 +27,15 @@ Tool names are translated to the Claude shape the ported scripts expect
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field, replace
 import fnmatch
 import inspect
 import json
 import os
-import sys
-import uuid
-from dataclasses import dataclass, field, replace
 from pathlib import Path
+import sys
 from typing import Any
+import uuid
 
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import SkipToolExecution, UserError
@@ -490,17 +490,26 @@ class HarnessHooks(Plugin):
     def get_capabilities(self):
         return [HookContextCapability(plugin=self)]
 
-    async def _run_event(self, event: str, payload: dict[str, Any]) -> list[HookResult]:
-        results = []
-        for entry in self.runner.matching(event):
-            result = await self.runner.run(
-                entry, payload, str(self.host.directory)
+    async def _run_event(
+        self, event: str, payload: dict[str, Any], *, parallel: bool = False
+    ) -> list[HookResult]:
+        entries = self.runner.matching(event)
+        cwd = str(self.host.directory)
+        if parallel and len(entries) > 1:
+            results = list(
+                await asyncio.gather(
+                    *(self.runner.run(entry, payload, cwd) for entry in entries)
+                )
             )
+        else:
+            results = []
+            for entry in entries:
+                results.append(await self.runner.run(entry, payload, cwd))
+        for entry, result in zip(entries, results, strict=True):
             if DEBUG and result.returncode not in (0,):
                 self.host.warn(
                     f"hook {entry['source']} rc={result.returncode}: {result.stderr.strip()[:300]}"
                 )
-            results.append(result)
         return results
 
     async def on_session_start(self, event: SessionStart) -> None:
@@ -508,7 +517,9 @@ class HarnessHooks(Plugin):
             self.runner.set_workspace(Path(self.host.directory))
             source = "startup" if event.reason == "startup" else "resume"
             payload = self.payload("SessionStart", source=source)
-            for result in await self._run_event("session_start", payload):
+            for result in await self._run_event(
+                "session_start", payload, parallel=True
+            ):
                 pieces, _ = _parse_context(result.stdout)
                 self.add_pending(pieces)
         except Exception as exc:  # hook failures must never break Pax startup

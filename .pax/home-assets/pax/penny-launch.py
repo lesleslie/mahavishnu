@@ -1,0 +1,1405 @@
+"""Run installed Pax with Penny's wordmark, colours, and ASCII startup splash."""
+
+from __future__ import annotations
+
+from importlib.abc import MetaPathFinder
+from importlib.machinery import PathFinder, SourceFileLoader
+import json
+import math
+import os
+from pathlib import Path
+import sys
+from textwrap import indent
+import time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from importlib.machinery import ModuleSpec
+    from types import ModuleType
+    from typing import Any
+
+WELCOME_MODULE = "pydantic_ai_pax.ui.rendering.welcome"
+THEME_MODULE = "pydantic_ai_pax.ui.rendering.theme"
+TOOL_OUTPUT_MODULE = "pydantic_ai_pax.ui.rendering.tool_output"
+EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
+RENDERING_MODULE = "pydantic_ai_pax.ui.rendering.rendering"
+LIVE_PROMPT_MODULE = "pydantic_ai_pax.ui.prompt.live_prompt"
+PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
+TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
+TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
+SESSION_RUNTIME_MODULE = "pydantic_ai_pax.runtime.session_runtime"
+SPLASH_MODULE = "pydantic_ai_pax.ui.rendering.splash"
+INSTALL_MODULE = "pydantic_ai_pax.cli.install"
+DIFF_EVENTS_MODULE = "pydantic_ai_harness.file_system._events"
+DIFF_CHANGES_MODULE = "pydantic_ai_harness.file_system._changes"
+DIFF_TOOLSET_MODULE = "pydantic_ai_harness.file_system._toolset"
+SELF_UPDATE_MODULE = "pydantic_ai_pax.cli.self_update"
+SPLASH_FRAMES = (
+    Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
+)
+UPDATE_PYTHON = "3.15"
+
+# Diff limits, raised from Pax's defaults (8192 event chars, 32768 source chars, 65536
+# line pairs) so edits to normal-sized files show their diff instead of "Diff truncated."
+# Override each with PENNY_DIFF_EVENT_CHARS, PENNY_DIFF_SOURCE_CHARS, and
+# PENNY_DIFF_LINE_PAIRS; sources default to four times the event limit.
+DEFAULT_DIFF_EVENT_CHARS = 65_536
+DEFAULT_DIFF_LINE_PAIRS = 2_000_000
+
+# Penny's colours: a bright vivid blue accent, bold deep blue for information, electric cyan
+# while the model thinks, vivid green for success, bold yellow for warnings, vivid red for
+# errors, and a warm grey for the quiet chrome around them.
+#
+# Every role keeps an ANSI slot and a 16-colour code, so a terminal without 24-bit colour still
+# tells the roles apart; the light-terminal shades are darkened to stay at or above WCAG AA's
+# 4.5:1 on white.
+PENNY_ROLES: dict[str, tuple[str, str, int, str, int, bool]] = {
+    # base constant: (role constant, hex, 16-colour code, light hex, light 256 index, bold)
+    "LITHIUM": ("ACCENT", "#6B93FF", 94, "#2C5BD6", 26, True),
+    "AI_CYAN": ("INFO", "#2A55FF", 94, "#1A3ED0", 26, True),
+    "PURPLE": ("THINKING", "#22D3EE", 96, "#147F8F", 30, False),
+    "AQUA": ("SUCCESS", "#2CF54A", 92, "#0D7A2B", 22, False),
+    "AI_YELLOW": ("WARNING", "#FFF566", 93, "#786A12", 95, True),
+    "CALCIUM": ("ERROR", "#FF2424", 91, "#C41B1B", 160, False),
+    "GREY": ("MUTED", "#9A9086", 90, "#6B635A", 242, False),
+    "SUGAR": ("", "#C9D6E2", 97, "#6F767C", 243, False),
+}
+
+SHELL_VIOLET = "#A06BFF"
+LIGHT_VIOLET = "#6D3FD1"
+EDIT_ORANGE = "#FF9E2E"
+LIGHT_EDIT_ORANGE = "#9A5310"
+RUN_CODE_BLUE = "#2A55FF"
+DIFF_ADDITION = "#1D7A3A"
+DIFF_DELETION = "#9B2640"
+
+TOOL_ACCENTS: dict[str, str] = {
+    "read_file": "SUCCESS",
+    "file_info": "SUCCESS",
+    "list_directory": "SUCCESS",
+    "list_files": "SUCCESS",
+    "find_files": "SUCCESS",
+    "search_files": "SUCCESS",
+    "grep": "SUCCESS",
+    "edit_file": EDIT_ORANGE,
+    "write_file": EDIT_ORANGE,
+    "run_code": f"bold {RUN_CODE_BLUE}",
+    "shell": SHELL_VIOLET,
+    "start_command": SHELL_VIOLET,
+    "check_command": SHELL_VIOLET,
+    "stop_command": SHELL_VIOLET,
+    "read_pax_docs": "THINKING",
+    "search_pax_docs": "THINKING",
+    "load_capability": "THINKING",
+}
+"""Tool-name accents: a theme role name or a hex colour; other tools keep `ACCENT`."""
+
+
+def _skip_wordmark(_console: object) -> None:
+    """Leave Pax's version and welcome hints to the original renderer."""
+
+
+def _hide_wordmark(module: ModuleType) -> None:
+    """Drop Pax's own wordmark, so Penny's panel is the only banner."""
+    namespace = vars(module)
+    if callable(namespace.get("print_banner")):
+        namespace["print_banner"] = _skip_wordmark
+
+
+WELCOME_HINT = (
+    "/new starts a session; /resume restores one; /input sets up keys; /exit quits. "
+    "Esc or Ctrl+C interrupts a turn."
+)
+WELCOME_COMMANDS = ("/new", "/resume", "/input", "/exit")
+
+
+def _welcome_hint(theme: ModuleType) -> Any:
+    """The welcome hint line with its slash commands painted like `shell`."""
+    from rich.text import Text
+
+    muted = theme.color(theme.MUTED)
+    command = theme.color(SHELL_VIOLET)
+    text = Text()
+    position = 0
+    for word in WELCOME_COMMANDS:
+        start = WELCOME_HINT.find(word, position)
+        if start < 0:
+            continue
+        if start > position:
+            text.append(WELCOME_HINT[position:start], style=muted)
+        text.append(word, style=command)
+        position = start + len(word)
+    text.append(WELCOME_HINT[position:], style=muted)
+    return text
+
+
+def _patch_welcome(module: ModuleType) -> None:
+    """Drop Pax's own wordmark and colour the welcome hint's slash commands."""
+    _hide_wordmark(module)
+    namespace = vars(module)
+    original = namespace.get("print_welcome")
+    if not callable(original):
+        return
+    theme = module.theme
+
+    def print_welcome(project: Any, console: Any, *, worktree: Any = None) -> None:
+        original_print = console.print
+
+        def print(*args: Any, **kwargs: Any) -> Any:
+            if len(args) == 1 and args[0] == WELCOME_HINT:
+                args = (_welcome_hint(theme),)
+                kwargs = {**kwargs, "style": None}
+            return original_print(*args, **kwargs)
+
+        console.print = print
+        try:
+            original(project, console, worktree=worktree)
+        finally:
+            console.print = original_print
+
+    namespace["print_welcome"] = print_welcome
+
+
+def _recolour_theme(module: ModuleType) -> None:
+    """Give Pax's roles Penny's colours, keeping the slots and light shades consistent."""
+    namespace = vars(module)
+    present = {
+        constant: namespace[constant]
+        for constant in PENNY_ROLES
+        if isinstance(namespace.get(constant), str)
+    }
+    swap = {old: PENNY_ROLES[constant] for constant, old in present.items()}
+
+    if "_SLOTS" in namespace:
+        namespace["_SLOTS"] = {
+            (swap[colour][1] if colour in swap else colour): slot
+            for colour, slot in namespace["_SLOTS"].items()
+        }
+        # INFO paints cobalt now; share ACCENT's bright-blue slot under palettes and 16-colour `sgr`.
+        namespace["_SLOTS"][PENNY_ROLES["AI_CYAN"][1]] = 12
+        namespace["_SLOTS"][RUN_CODE_BLUE] = 12
+        namespace["_SLOTS"][SHELL_VIOLET] = 5
+        namespace["_SLOTS"][EDIT_ORANGE] = 3
+    if "_ON_LIGHT" in namespace:
+        namespace["_ON_LIGHT"] = {
+            (swap[colour][1] if colour in swap else colour): (
+                (swap[colour][3], swap[colour][4]) if colour in swap else (shade, index)
+            )
+            for colour, (shade, index) in namespace["_ON_LIGHT"].items()
+        }
+        namespace["_ON_LIGHT"][SHELL_VIOLET] = (LIGHT_VIOLET, 61)
+        namespace["_ON_LIGHT"][EDIT_ORANGE] = (LIGHT_EDIT_ORANGE, 94)
+    if "_BASIC" in namespace:
+        namespace["_BASIC"] = {
+            (swap[colour][1] if colour in swap else colour): (
+                swap[colour][2] if colour in swap else code
+            )
+            for colour, code in namespace["_BASIC"].items()
+        }
+        namespace["_BASIC"][SHELL_VIOLET] = 95
+        namespace["_BASIC"][EDIT_ORANGE] = 93
+
+    for constant, spec in PENNY_ROLES.items():
+        if constant in present:
+            namespace[constant] = spec[1]
+        role = spec[0]
+        if role:
+            namespace[role] = f"bold {spec[1]}" if spec[5] else spec[1]
+    if isinstance(namespace.get("DIFF_ADDITION"), str):
+        namespace["DIFF_ADDITION"] = DIFF_ADDITION
+    if isinstance(namespace.get("DIFF_DELETION"), str):
+        namespace["DIFF_DELETION"] = DIFF_DELETION
+    _patch_plain_diff(module)
+
+
+def _tool_colour(theme: ModuleType, name: str) -> str:
+    """The Rich colour for a tool's name, bold and resolved against the active theme."""
+    accent = TOOL_ACCENTS.get(name)
+    if accent is None:
+        return theme.color(theme.ACCENT)
+    if accent.startswith("bold "):
+        return theme.color(accent)
+    if accent.startswith("#"):
+        return theme.color(f"bold {accent}")
+    return theme.color(f"bold {getattr(theme, accent)}")
+
+
+class _RoleOverride:
+    """A view of the theme module that paints some roles as others."""
+
+    def __init__(self, theme: ModuleType, overrides: dict[str, str]) -> None:
+        self._theme = theme
+        self._overrides = overrides
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._theme, name)
+
+    def color(self, role: str) -> str:
+        replacement = self._overrides.get(role)
+        return self._theme.color(replacement if replacement is not None else role)
+
+
+DOT_PULSE_PERIOD = 1.8
+"""Seconds for one fade in and out of a running tool-call dot."""
+
+_DOT_SETTLED = {"ok": "SUCCESS", "error": "ERROR", "cancelled": "WARNING"}
+_DOT_RANK = {"running": 0, "ok": 1, "cancelled": 2, "error": 3}
+
+
+class _DotState:
+    """A tool-call dot's live state: its accent colour, outcome, and rendered block."""
+
+    def __init__(self, *, colour: str) -> None:
+        self.colour = colour
+        self.status = "running"
+        self.failed = False
+        self.block: Any = None
+
+
+_DOT_STATES: dict[str, _DotState] = {}
+"""Live tool-call header dots by tool call id."""
+_EXPLORED_STATES: dict[int, _DotState] = {}
+"""Live explored-group dots by their `ExploredGroup` instance's id."""
+_CALL_GROUPS: dict[str, _DotState] = {}
+"""Explored groups by a call they count, so a failure settles the group's dot too."""
+_EXPLORED_STATE: _DotState | None = None
+"""The explored-group state being rendered, while its bound renderer runs."""
+
+
+def _blend(start: str, end: str, weight: float) -> str:
+    """Mix two `#RRGGBB` colours; weight 0 gives `start`, 1 gives `end`."""
+    channels = zip(
+        (int(start[index : index + 2], 16) for index in (1, 3, 5)),
+        (int(end[index : index + 2], 16) for index in (1, 3, 5)),
+    )
+    return "#" + "".join(f"{round(a + (b - a) * weight):02X}" for a, b in channels)
+
+
+def _dot_background(theme: ModuleType) -> str:
+    """The colour a running dot fades towards: the terminal's background."""
+    palette = theme.current()
+    if palette is not None:
+        return palette.bg.upper()
+    if theme.light_background() is not None:
+        return "#FFFFFF"
+    return "#000000"
+
+
+def _dot_style(theme: ModuleType, colour: str, status: str) -> str:
+    """A Rich style for a tool-call dot: fading in and out while running, solid on outcome."""
+    settled = _DOT_SETTLED.get(status)
+    if settled is not None:
+        return theme.color(getattr(theme, settled))
+    base = theme.color(colour).removeprefix("bold ").upper()
+    pulse = 0.5 + 0.5 * math.sin(time.monotonic() * math.tau / DOT_PULSE_PERIOD)
+    if len(base) == 7 and base.startswith("#"):
+        # Never quite the background, so the dot stays visible at the bottom of the fade.
+        return _blend(_dot_background(theme), base, 0.28 + 0.72 * pulse)
+    return base if pulse >= 0.5 else theme.MUTED
+
+
+def _pulse_dots() -> None:
+    """Invalidate running dot blocks, so the next frame redraws their fading colour."""
+    states = (*tuple(_DOT_STATES.values()), *tuple(_EXPLORED_STATES.values()))
+    for state in states:
+        if state.status == "running" and state.block is not None:
+            state.block.invalidate()
+
+
+def _settle_dot(state: _DotState, status: str) -> None:
+    """Give a dot its outcome colour and repaint it once; a worse outcome is never undone."""
+    if state.status == status or _DOT_RANK[status] < _DOT_RANK.get(state.status, 0):
+        return
+    state.status = status
+    if state.block is not None:
+        state.block.invalidate()
+
+
+def _settle_call(tool_call_id: str, *, failed: bool) -> None:
+    """Settle a finished call's header dot, and its explored group's dot when the call failed."""
+    state = _DOT_STATES.get(tool_call_id)
+    if state is not None:
+        _settle_dot(state, "error" if failed else "ok")
+    group = _CALL_GROUPS.pop(tool_call_id, None)
+    if group is not None and failed:
+        group.failed = True
+        _settle_dot(group, "error")
+
+
+def _patch_tool_output(module: ModuleType) -> None:
+    """Colour tool headers by name, with fading dots that settle on outcome, and green exit-0 rows."""
+    from functools import partial
+
+    from rich.console import Group
+    from rich.text import Text
+
+    theme = module.theme
+    terminal_text = module.terminal_text
+
+    def header_group(
+        *, name: str, argument: str | Text = "", dot_style: str
+    ) -> Group:
+        text = Text("● ", style=dot_style, overflow="ellipsis", no_wrap=True)
+        text.append(terminal_text(name, keep=""), style=_tool_colour(theme, name))
+        if isinstance(argument, Text):
+            if argument:
+                text.append(" ")
+                text.append_text(argument)
+        elif argument:
+            text.append(
+                f' {terminal_text(argument, keep="")}',
+                style=theme.color(theme.MUTED),
+            )
+        return Group(text)
+
+    def tool_header(*, name: str, argument: str | Text = "") -> Group:
+        return header_group(
+            name=name, argument=argument, dot_style=theme.color(theme.MUTED)
+        )
+
+    module.tool_header = tool_header
+
+    def draw_shell_header(console: Any, command: str, *, dot_style: str) -> None:
+        """Pax's shell header rows, with the dot styled by the caller."""
+        muted = theme.color(theme.MUTED)
+        if not command.strip():
+            console.print(header_group(name="shell", dot_style=dot_style))
+            return
+        head = Text.assemble(
+            ("● ", dot_style), ("shell ", theme.color(f"bold {SHELL_VIOLET}"))
+        )
+        padding = Text(" " * head.cell_len)
+        width = max(console.width - head.cell_len, 1)
+        command = terminal_text(command.strip("\n"))
+        shown = len("\n".join(command.split("\n")[: module.SHELL_COMMAND_ROWS]))
+        end = min(shown, (module.SHELL_COMMAND_ROWS + 1) * width)
+        rows = module.highlight_command(command, end=end).wrap(
+            console, width, overflow="fold"
+        )
+        total = len(Text(command).wrap(console, width, overflow="fold"))
+        for index, row in enumerate(rows[: module.SHELL_COMMAND_ROWS]):
+            row.rstrip()
+            console.print(
+                (head if index == 0 else padding) + row,
+                overflow="ellipsis",
+                no_wrap=True,
+            )
+        if total > module.SHELL_COMMAND_ROWS:
+            console.print(
+                padding
+                + Text(
+                    f"… +{total - module.SHELL_COMMAND_ROWS} lines", style=muted
+                ),
+                no_wrap=True,
+            )
+
+    def _print_shell_header(console: Any, command: str) -> None:
+        draw_shell_header(console, command, dot_style=theme.color(theme.MUTED))
+
+    module._print_shell_header = _print_shell_header
+
+    def header_ansi(
+        *,
+        source: str,
+        width: int,
+        colors: Any,
+        name: str,
+        argument: str | Text,
+        state: _DotState,
+    ) -> str:
+        style = _dot_style(theme, state.colour, state.status)
+
+        def draw(console: Any) -> None:
+            console.print(
+                header_group(name=name, argument=argument, dot_style=style),
+                overflow="ellipsis",
+                no_wrap=True,
+            )
+
+        return module.render_to_ansi(draw, width=width, colors=colors)
+
+    def shell_header_ansi(
+        *, source: str, width: int, colors: Any, state: _DotState
+    ) -> str:
+        style = _dot_style(theme, state.colour, state.status)
+
+        def draw(console: Any) -> None:
+            draw_shell_header(console, source, dot_style=style)
+
+        return module.render_to_ansi(draw, width=width, colors=colors)
+
+    original_header = module.ToolOutput.header
+
+    def header(
+        self: Any, tool_call_id: str | None, *, name: str, argument: str | Text = ""
+    ) -> None:
+        state = _DOT_STATES.get(tool_call_id) if tool_call_id is not None else None
+        if state is None:
+            state = _DotState(colour=_tool_colour(theme, name))
+            if tool_call_id is not None:
+                _DOT_STATES[tool_call_id] = state
+        surface = self.console.file
+        if not (
+            self.console.is_terminal and isinstance(surface, module.PromptSurface)
+        ):
+            original_header(self, tool_call_id, name=name, argument=argument)
+            return
+        self.separate()
+        colors = module.color_system(self.console)
+        width = self.console.width
+        if name == "shell" and isinstance(argument, str):
+            render = partial(shell_header_ansi, colors=colors, state=state)
+            block = surface.markdown(render=render, width=width, expanded=render)
+            block.extend(argument)
+            block.write(render(source=argument, width=width))
+            label = argument.strip().split("\n", 1)[0]
+        else:
+            render = partial(
+                header_ansi, colors=colors, name=name, argument=argument, state=state
+            )
+            block = surface.markdown(render=render, width=width, expanded=render)
+            block.write(render(source="", width=width))
+            label = (
+                f"{name} {argument.plain if isinstance(argument, Text) else argument}"
+            ).rstrip()
+        state.block = block
+        self._labels[tool_call_id] = label
+        self._owed = tool_call_id
+        self._blank_owed = True
+
+    module.ToolOutput.header = header
+
+    original_discard = module.ToolOutput.discard_call
+
+    def discard_call(self: Any, tool_call_id: str) -> None:
+        _DOT_STATES.pop(tool_call_id, None)
+        original_discard(self, tool_call_id)
+
+    module.ToolOutput.discard_call = discard_call
+
+    original_render = module.ToolOutput.render
+
+    def render(self: Any, event: Any) -> bool:
+        handled = original_render(self, event)
+        finished = getattr(module, "CommandFinishedEvent", None)
+        if (
+            handled
+            and finished is not None
+            and isinstance(event, finished)
+            and event.exit_code not in (None, 0)
+        ):
+            state = _DOT_STATES.get(event.tool_call_id)
+            if state is not None:
+                _settle_dot(state, "error")
+        return handled
+
+    module.ToolOutput.render = render
+
+    original_abort = module.ToolOutput.abort
+
+    def abort(self: Any) -> None:
+        for state in (
+            *tuple(_DOT_STATES.values()),
+            *tuple(_EXPLORED_STATES.values()),
+        ):
+            if state.status == "running":
+                _settle_dot(state, "cancelled")
+        _DOT_STATES.clear()
+        original_abort(self)
+
+    module.ToolOutput.abort = abort
+
+    original_result_row = module.draw_result_row
+
+    def draw_result_row(
+        console: Any,
+        *,
+        text: str,
+        role: str,
+        label: str = "",
+        log: str | None = None,
+        hint: bool = False,
+    ) -> None:
+        if role == theme.MUTED and text.startswith("exit 0"):
+            role = theme.SUCCESS
+        original_result_row(
+            console, text=text, role=role, label=label, log=log, hint=hint
+        )
+
+    module.draw_result_row = draw_result_row
+
+
+def _patch_explored_group(module: ModuleType) -> None:
+    """Paint the `● Explored …` line and its call names green, with a fading dot that settles on outcome."""
+    theme = module.theme
+    module.theme = _RoleOverride(theme, {theme.ACCENT: theme.SUCCESS})
+
+    def explored_ansi(*, source: str, width: int, colors: Any, expanded: bool) -> str:
+        calls = [line.partition("\t")[::2] for line in source.splitlines() if line]
+        counts = module.Counter(module.GATHERING_NOUNS[name] for name, _ in calls)
+        summary = ", ".join(
+            f"{count} {one if count == 1 else many}"
+            for (one, many), count in counts.items()
+        )
+        role_theme = module.theme
+        muted = role_theme.color(role_theme.MUTED)
+        accent = role_theme.color(role_theme.ACCENT)
+        state = _EXPLORED_STATE
+        dot = (
+            theme.color(theme.SUCCESS)
+            if state is None
+            else _dot_style(theme, state.colour, state.status)
+        )
+        head = module.Text.assemble(
+            ("● ", dot), ("Explored", accent), (f" {summary}", muted)
+        )
+        if not expanded and head.cell_len + len(module.EXPAND_HINT) + 3 <= width:
+            head.append(f" · {module.EXPAND_HINT}", style=muted)
+
+        def draw(console: Any) -> None:
+            console.print(head, overflow="ellipsis", no_wrap=True)
+            if expanded:
+                for index, (name, argument) in enumerate(calls):
+                    console.print(
+                        module._call_row(name, argument, first=index == 0),
+                        no_wrap=True,
+                        overflow="ignore",
+                        crop=False,
+                    )
+            if source.endswith("\n\n"):
+                console.print()
+
+        return module.render_to_ansi(draw, width=width, colors=colors)
+
+    module.explored_ansi = explored_ansi
+
+    def bound(render: Any, state: _DotState) -> Any:
+        def bound_render(*, source: str, width: int) -> str:
+            global _EXPLORED_STATE
+            previous = _EXPLORED_STATE
+            _EXPLORED_STATE = state
+            try:
+                return render(source=source, width=width)
+            finally:
+                _EXPLORED_STATE = previous
+
+        return bound_render
+
+    original_add = module.ExploredGroup.add
+    original_close = module.ExploredGroup.close
+
+    def add(self: Any, part: Any, *, grep_shown: bool, arg_chars: int) -> bool:
+        added = original_add(self, part, grep_shown=grep_shown, arg_chars=arg_chars)
+        if not added:
+            return False
+        state = _EXPLORED_STATES.get(id(self))
+        if state is None:
+            state = _DotState(colour=theme.SUCCESS)
+            state.block = self._block
+            self._block._render = bound(self._block._render, state)
+            self._block.expanded = bound(self._block.expanded, state)
+            _EXPLORED_STATES[id(self)] = state
+        _CALL_GROUPS[part.tool_call_id] = state
+        return True
+
+    def close(self: Any) -> None:
+        state = _EXPLORED_STATES.get(id(self))
+        original_close(self)
+        if state is not None:
+            _EXPLORED_STATES.pop(id(self), None)
+            _settle_dot(state, "error" if state.failed else "ok")
+
+    module.ExploredGroup.add = add
+    module.ExploredGroup.close = close
+
+
+def _patch_markdown_style(module: ModuleType) -> None:
+    """Paint Markdown borders, bullets and list numbers orange, and the prompt marker green."""
+    from dataclasses import replace
+
+    from rich.text import Text
+
+    original = module.markdown_style
+    theme = module.theme
+
+    def markdown_style() -> Any:
+        style = original()
+        if theme.current() is not None:
+            return style
+        return replace(style, symbol=theme.color(EDIT_ORANGE))
+
+    module.markdown_style = markdown_style
+
+    def prompt_line(text: str) -> Any:
+        background = theme.prompt_background()
+        on = "" if background is None else f" on {background}"
+        marker = f"bold {theme.SUCCESS}"
+        return Text.assemble(
+            (module.PROMPT_MARKER, theme.color(marker) + on),
+            (module.terminal_text(text), "bold" + on),
+        )
+
+    module.prompt_line = prompt_line
+
+    renderer = getattr(module, "StreamRenderer", None)
+    original_result = getattr(renderer, "_render_result", None)
+    if callable(original_result):
+
+        def _render_result(self: Any, event: Any) -> None:
+            part = event.part
+            _settle_call(part.tool_call_id, failed=part.outcome != "success")
+            original_result(self, event)
+
+        renderer._render_result = _render_result
+
+    with_plugins = getattr(renderer, "_render_with_plugins", None)
+    if callable(with_plugins):
+        from functools import partial
+
+        from pydantic_ai_pax.ui.rendering.tool_output import render_to_ansi
+
+        def header_render(
+            *, source: str, width: int, colors: Any, renderable: Any, state: _DotState
+        ) -> str:
+            renderable.dot_style = _dot_style(theme, state.colour, state.status)
+            return render_to_ansi(
+                lambda console: console.print(renderable), width=width, colors=colors
+            )
+
+        async def _render_with_plugins(self: Any, event: Any) -> bool:
+            for plugin_renderer in self._renderers:
+                renderable = plugin_renderer(event)
+                if renderable is None:
+                    continue
+                call = (
+                    event if isinstance(event, module.FunctionToolCallEvent) else None
+                )
+                surface = self.console.file
+                if (
+                    call is not None
+                    and getattr(renderable, "_penny_header", False)
+                    and self.console.is_terminal
+                    and isinstance(surface, module.PromptSurface)
+                ):
+                    await self._before_plugin_renderable(event)
+                    await self.finish()
+                    self.stop_loading()
+                    state = _DotState(colour=_tool_colour(theme, renderable.name))
+                    _DOT_STATES[call.part.tool_call_id] = state
+                    colors = module.color_system(self.console)
+                    width = self.console.width
+                    render = partial(
+                        header_render, colors=colors, renderable=renderable, state=state
+                    )
+                    block = surface.markdown(render=render, width=width, expanded=render)
+                    block.write(render(source="", width=width))
+                    state.block = block
+                    self.console.print()
+                    return True
+                await self._before_plugin_renderable(event)
+                await self.print_renderable(renderable)
+                return True
+            return False
+
+        renderer._render_with_plugins = _render_with_plugins
+
+
+def _truecolour(colour: str, *, bold: bool = False) -> str:
+    red, green, blue = (int(colour[index : index + 2], 16) for index in (1, 3, 5))
+    return f"\x1b[{'1;' if bold else ''}38;2;{red};{green};{blue}m"
+
+
+_BASIC_HEX = {
+    SHELL_VIOLET: 95,
+    LIGHT_VIOLET: 95,
+    EDIT_ORANGE: 93,
+    LIGHT_EDIT_ORANGE: 93,
+    RUN_CODE_BLUE: 94,
+    "#FFFFFF": 97,
+    "#3A3A3A": 90,
+}
+
+
+def _style_sgr(theme: ModuleType, colour: str) -> str:
+    """ANSI SGR for a role or hex colour, safe on terminals without 24-bit colour."""
+    resolved = theme.color(colour)
+    bold = resolved.startswith("bold ")
+    hexcolour = resolved.removeprefix("bold ")
+    if theme.truecolor() and len(hexcolour) == 7 and hexcolour.startswith("#"):
+        return _truecolour(hexcolour.upper(), bold=bold)
+    code = _BASIC_HEX.get(hexcolour.upper())
+    if code is not None:
+        return f"\x1b[{'1;' if bold else ''}{code}m"
+    try:
+        return theme.sgr(colour)
+    except KeyError:
+        return f"\x1b[{'1;' if bold else ''}97m"
+
+
+def _rule_style(theme: ModuleType) -> str:
+    """Bold white for the prompt's rules, kept readable on light terminals and palettes."""
+    palette = theme.current()
+    if palette is not None:
+        return _style_sgr(theme, f"bold {palette.fg}")
+    if theme.light_background() is not None:
+        return _style_sgr(theme, "bold #3A3A3A")
+    return _style_sgr(theme, "bold #FFFFFF")
+
+
+def _task_name_colour(theme: ModuleType, name: str) -> str:
+    """General-purpose tasks are white; other agents keep the info blue."""
+    if name in ("self", "general-purpose"):
+        palette = theme.current()
+        if palette is not None:
+            return f"bold {palette.fg}"
+        if theme.light_background() is not None:
+            return "bold #3A3A3A"
+        return "bold #FFFFFF"
+    return theme.color(theme.INFO)
+
+
+def _activity_colour(theme: ModuleType, activity: str) -> str:
+    """The colour a working spinner takes for the session's current activity."""
+    if activity == "thinking":
+        return theme.THINKING
+    if activity.startswith(("tool: ", "running: ")):
+        _, _, tool = activity.partition(": ")
+        return _tool_colour(theme, tool)
+    return theme.ACCENT
+
+
+def _shimmer_label(word: str, theme: ModuleType, now: float) -> str:
+    """Sweep a violet glint across `word` over the accent colour."""
+    position = (now * 4.0) % (len(word) + 2.0) - 1.0
+    base = theme.color(theme.ACCENT).removeprefix("bold ")
+    high = theme.color(SHELL_VIOLET).removeprefix("bold ")
+    blendable = (
+        theme.truecolor()
+        and len(base) == 7
+        and base.startswith("#")
+        and len(high) == 7
+        and high.startswith("#")
+    )
+    fallback_base = _style_sgr(theme, theme.ACCENT)
+    fallback_high = _style_sgr(theme, f"bold {SHELL_VIOLET}")
+    out: list[str] = []
+    for index, char in enumerate(word):
+        weight = min(1.0, max(0.0, 1.0 - abs(index - position) / 1.6))
+        if blendable:
+            out.append(_truecolour(_blend(base, high, weight), bold=True) + char)
+        else:
+            out.append((fallback_high if weight >= 0.5 else fallback_base) + char)
+    return "".join(out)
+
+
+def _patch_session_runtime(module: ModuleType) -> None:
+    """Give the editor the shown session's status, so the working spinner can follow it."""
+    runtime = getattr(module, "SessionRuntime", None)
+    original = getattr(runtime, "_attach_editor", None)
+    if not callable(original):
+        return
+
+    def _attach_editor(self: Any, editor: Any) -> None:
+        editor._penny_status = self.status
+        original(self, editor)
+
+    runtime._attach_editor = _attach_editor
+
+
+def _patch_live_prompt(module: ModuleType) -> None:
+    """Colour the working spinner by what the session is doing, with white prompt rules."""
+    theme = module.theme
+    prompt = getattr(module, "LivePrompt", None)
+    original_title = getattr(prompt, "_working_title", None)
+    original_frame = getattr(prompt, "frame", None)
+
+    if callable(original_title):
+
+        def _working_title(self: Any, width: int, *, muted: str) -> str:
+            title = original_title(self, width, muted=muted)
+            head = "─ Working "
+            if not title.startswith(head):
+                return title
+            status = getattr(self, "_penny_status", None)
+            activity = ""
+            if status is not None:
+                shown = status.sub_agent() or status
+                activity = getattr(shown, "activity", "") or ""
+            colour = _activity_colour(theme, activity)
+            glyph_style = _style_sgr(theme, colour)
+            rule = _rule_style(theme)
+            tail = title[len(head) :]
+            accent = theme.sgr(theme.ACCENT)
+            if tail.startswith(accent):
+                tail = tail[len(accent) :]
+            split = "\x1b[0m" + muted
+            if split in tail:
+                glyph_part, rest = tail.split(split, 1)
+                return f"{rule}─ Working {glyph_style}{glyph_part}\x1b[0m{rule}{rest}{rule}"
+            return f"{rule}─ Working {glyph_style}{tail}{rule}"
+
+        prompt._working_title = _working_title
+
+    if callable(original_frame):
+
+        def frame(self: Any) -> tuple[str, ...]:
+            rows = list(original_frame(self))
+            width = max(1, self.console.size[0])
+            muted = theme.sgr(theme.MUTED)
+            reset = "\x1b[0m"
+            rule = _rule_style(theme)
+            status = module.truncate(self.steering_status(), width)
+            dashes = "─" * max(0, width - module.visible_length(status))
+            bottom = f"{muted}{status}{dashes}{reset}"
+            if status:
+                spaced = (
+                    f"{status} "
+                    if module.visible_length(status) < width
+                    else status
+                )
+                rest = "─" * max(0, width - module.visible_length(spaced))
+                white_bottom = f"{rule}{spaced}{rule}{rest}{reset}"
+            else:
+                white_bottom = f"{rule}{dashes}{reset}"
+            marker_prefix = f"{theme.sgr(theme.ACCENT)}❯"
+            prompt_marker = f"{_style_sgr(theme, f'bold {theme.SUCCESS}')}❯"
+            shell_prefix = f"{theme.sgr(theme.ACCENT)}!"
+            shell_marker = f"{_style_sgr(theme, f'bold {SHELL_VIOLET}')}!"
+            for index, row in enumerate(rows):
+                if row == bottom:
+                    rows[index] = white_bottom
+                elif not self.interrupts.active and row == f"{muted}{'─' * width}{reset}":
+                    rows[index] = f"{rule}{'─' * width}{reset}"
+                elif row.startswith(marker_prefix):
+                    rows[index] = prompt_marker + row[len(marker_prefix) :]
+                elif row.startswith(shell_prefix):
+                    rows[index] = shell_marker + row[len(shell_prefix) :]
+            return tuple(rows)
+
+        prompt.frame = frame
+
+    original_tick = getattr(prompt, "tick", None)
+    if callable(original_tick):
+
+        def tick(self: Any) -> float:
+            _pulse_dots()
+            return original_tick(self)
+
+        prompt.tick = tick
+
+
+def _patch_prompt_surface(module: ModuleType) -> None:
+    """Paint the 'more below' hint in the rule colour with no background."""
+    original = getattr(module, "_show_scrolled_hint", None)
+    if not callable(original):
+        return
+    theme = module.theme
+
+    def _show_scrolled_hint(frame: Any, *, top: int, keyboard: Any) -> bool:
+        rules = [
+            y
+            for y in range(top, frame.height)
+            if frame.row_text(y) == "─" * frame.width
+        ]
+        y = rules[-1] if rules else top - 1
+        text = module.scrolled_hint(width=frame.width, keyboard=keyboard)
+        if not text:
+            return False
+        hint = f"{_rule_style(theme)}{text}\x1b[0m"
+        frame.region(module.Rect(0, y, frame.width, 1)).ansi(
+            max(0, frame.width - module.visible_length(text)), 0, hint
+        )
+        return y < top
+
+    module._show_scrolled_hint = _show_scrolled_hint
+
+
+def _patch_tasks(module: ModuleType) -> None:
+    """Colour task rows and background-tool rows by what they run."""
+    theme = module.theme
+    tasks = getattr(module, "Tasks", None)
+
+    if callable(getattr(tasks, "_panel_row", None)):
+
+        def _panel_row(
+            self: Any, record: Any, records: Any, *, depth: int, now: float, glyph: str
+        ) -> str:
+            descendants = sum(self._descends(child, record.id) for child in records)
+            activity = self.progress.get(
+                record.id, module.Status(activity="starting")
+            ).activity
+            state = activity.removeprefix("running: ").removeprefix("tool: ")
+            state = state if record.status == "running" else record.outcome
+            end = now if record.finished_at is None else record.finished_at
+            elapsed = module.format_duration(
+                end - record.started_at, started_at=record.started_at
+            )
+            name = module._display_name(record.agent_name)
+            mode = "background" if record.background else "foreground"
+            suffix = f" · {descendants} descendants" if descendants else ""
+            if record.status == "running":
+                state_style = _style_sgr(theme, _activity_colour(theme, activity))
+            else:
+                role = (
+                    theme.WARNING
+                    if record.outcome in ("cancelled", "interrupted")
+                    else theme.ERROR
+                )
+                state_style = _style_sgr(theme, role)
+            marker = glyph if record.status == "running" else "!"
+            muted = theme.sgr(theme.MUTED)
+            name_style = _style_sgr(theme, _task_name_colour(theme, name))
+            return (
+                f'{"  " * depth}{state_style}{marker} {name_style}{name} '
+                f'{muted}[{record.id[:8]}] {elapsed} · {mode} · '
+                f'{state_style}{module.terminal_text(state or "")}{muted}{suffix}\x1b[0m'
+            )
+
+        tasks._panel_row = _panel_row
+
+    if callable(getattr(tasks, "_tool_panel_row", None)):
+
+        def _tool_panel_row(self: Any, call: Any, *, glyph: str) -> str:
+            style = _style_sgr(theme, _tool_colour(theme, call.tool_name))
+            muted = theme.sgr(theme.MUTED)
+            clean_name = module.terminal_text(call.tool_name, keep="")
+            clean_id = module.terminal_text(call.call_id[:8], keep="")
+            return (
+                f"{style}{glyph} {style}{clean_name} "
+                f"{muted}[{clean_id}] · background\x1b[0m"
+            )
+
+        tasks._tool_panel_row = _tool_panel_row
+
+    if callable(getattr(tasks, "_panel_hint", None)):
+
+        def _panel_hint(
+            self: Any, *, has_tasks: bool = True, hint_tools: Any = ()
+        ) -> str:
+            key = _style_sgr(theme, f"bold {SHELL_VIOLET}")
+            muted = theme.sgr(theme.MUTED)
+            can_background = bool(hint_tools) or any(
+                record.backgroundable for record in self._foreground_tasks()
+            )
+            if not has_tasks:
+                target = (
+                    f" {module.terminal_text(hint_tools[0].tool_name, keep='')}"
+                    if len(hint_tools) == 1
+                    else ""
+                )
+                return f"{key}Ctrl+B{muted} background{target}\x1b[0m"
+            hint = f"{key}/tasks{muted} inspect"
+            if can_background:
+                hint += f" · {key}Ctrl+B{muted} background"
+            return hint + "\x1b[0m"
+
+        tasks._panel_hint = _panel_hint
+
+    original_task_row = getattr(module, "task_row", None)
+    if callable(original_task_row):
+
+        def task_row(
+            event: Any,
+            *,
+            model_name: str | None = None,
+            show_model: bool = True,
+            started_at: float | None = None,
+        ) -> Any:
+            row = original_task_row(
+                event,
+                model_name=model_name,
+                show_model=show_model,
+                started_at=started_at,
+            )
+            started = getattr(module, "DelegationStartedEvent", None)
+            if row is not None and started is not None and isinstance(event, started):
+                name = module._display_name(event.agent_name)
+                if name == "general-purpose":
+                    row.stylize(_task_name_colour(theme, name), 2, 2 + len(name))
+            return row
+
+        module.task_row = task_row
+
+
+def _patch_task_view(module: ModuleType) -> None:
+    """Colour `/tasks` rows by task type, with general-purpose and shell handled."""
+    theme = module.theme
+
+    def _row_lines(
+        row: Any, *, selected: bool, frame: str, width: int
+    ) -> tuple[str, str]:
+        if isinstance(row, module.ToolRow):
+            return _tool_row_lines(
+                row.tool, selected=selected, frame=frame, width=width
+            )
+        info = row.info
+        running = info.status == "running"
+        if running:
+            glyph = frame
+            colour_style = _style_sgr(theme, _activity_colour(theme, info.activity))
+            glyph_style = colour_style
+            state_style = colour_style
+        else:
+            glyph, role = module._SETTLED.get(
+                info.outcome or "", ("✗", theme.ERROR)
+            )
+            glyph_style = _style_sgr(theme, role)
+            state_style = glyph_style
+        indent = "  " * row.depth
+        marker = (
+            f"{_style_sgr(theme, theme.ACCENT)}❯{module._RESET}" if selected else " "
+        )
+        age = module.format_duration(
+            (
+                (info.finished_at or module.datetime.now(module.UTC))
+                - info.started_at
+            ).total_seconds(),
+            started_at=info.started_at.timestamp(),
+        )
+        name = module.terminal_text(f"{info.agent} {info.id[:8]}", keep="")
+        gap = " " * max(1, width - len(indent) - len(name) - len(age) - 4)
+        name_style = _style_sgr(theme, _task_name_colour(theme, info.agent))
+        head = (
+            f"{marker}{indent} {glyph_style}{glyph} {name_style}{name}"
+            f"{theme.sgr(theme.MUTED)}{gap}{age}{module._RESET}"
+        )
+        state = info.activity if running else info.outcome or info.status
+        mode = " · bg" if running and info.background else ""
+        return head, f"{indent}    {state_style}{module.terminal_text(state, keep='')}{mode}{module._RESET}"
+
+    def _tool_row_lines(
+        tool: Any, *, selected: bool, frame: str, width: int
+    ) -> tuple[str, str]:
+        running = tool.status == "running"
+        family_style = _style_sgr(theme, _tool_colour(theme, tool.tool_name))
+        if running:
+            glyph = frame
+            glyph_style = family_style
+            state_style = family_style
+        else:
+            glyph, role = module._SETTLED.get(
+                tool.outcome or "", ("✗", theme.ERROR)
+            )
+            glyph_style = _style_sgr(theme, role)
+            state_style = glyph_style
+        marker = (
+            f"{_style_sgr(theme, theme.ACCENT)}❯{module._RESET}" if selected else " "
+        )
+        age = module.format_duration(
+            (tool.finished_at or module.time.time()) - tool.started_at,
+            started_at=tool.started_at,
+        )
+        name = module.terminal_text(f"{tool.tool_name} {tool.id[:8]}", keep="")
+        gap = " " * max(1, width - len(name) - len(age) - 4)
+        head = (
+            f"{marker} {glyph_style}{glyph} {family_style}{name}"
+            f"{theme.sgr(theme.MUTED)}{gap}{age}{module._RESET}"
+        )
+        state = "tool · bg" if running else f"tool · {tool.outcome or tool.status}"
+        return head, f"    {state_style}{module.terminal_text(state, keep='')}{module._RESET}"
+
+    module._row_lines = _row_lines
+    module._tool_row_lines = _tool_row_lines
+
+
+def _patch_plain_diff(module: ModuleType) -> None:
+    """Draw diffs on near-black rows: bold + / -, syntax text, removed lines dimmed."""
+    from termflow.ansi.color import bg_color, fg_color
+    from termflow.ansi.utils import visible, visible_length
+    from termflow.diff.renderer import ANSI_SGR_RE, BOLD_ON, RESET, DiffRenderer
+
+    theme = module
+    dark_delete, dark_add = "#1A1416", "#1E2620"
+    light_delete, light_add = "#F7ECEC", "#E9F3EA"
+
+    def pair() -> tuple[str, str]:
+        palette = theme.current()
+        if palette is not None:
+            try:
+                red, green, blue = (
+                    int(palette.bg[index : index + 2], 16) for index in (1, 3, 5)
+                )
+                if 0.299 * red + 0.587 * green + 0.114 * blue > 128:
+                    return light_delete, light_add
+            except (AttributeError, TypeError, ValueError):
+                pass
+            return dark_delete, dark_add
+        if theme.light_background() is not None:
+            return light_delete, light_add
+        return dark_delete, dark_add
+
+    class PlainDiffRenderer(DiffRenderer):
+        def __init__(self, *, highlighter: Any, width: int | None = None) -> None:
+            super().__init__(highlighter=highlighter)
+            self.width = width
+
+        def _paint(self, ansi_text: str, background: str) -> str:
+            bg = bg_color(background)
+            reasserted = ANSI_SGR_RE.sub(
+                lambda match: match.group(0) + bg, ansi_text
+            )
+            painted = f"{bg}{reasserted}{RESET}"
+            if self.width:
+                cells = visible_length(visible(painted).expandtabs())
+                padding = " " * (-cells % self.width)
+                if padding:
+                    painted = f"{painted}{bg}{padding}{RESET}"
+            return painted
+
+        def render_line(self, line: Any, language: str = "text") -> str | None:
+            if line.kind == "header":
+                if not self.show_headers:
+                    return None
+                return f"\x1b[2m{line.raw}{RESET}"
+            if not line.raw:
+                return ""
+            delete_bg, add_bg = pair()
+            if line.kind == "add":
+                marker = f"{BOLD_ON}{fg_color(theme.color(theme.SUCCESS))}+ {RESET}"
+                return self._paint(marker + self._highlight(line, language), add_bg)
+            if line.kind == "remove":
+                marker = f"{BOLD_ON}{fg_color(theme.color(theme.ERROR))}- {RESET}"
+                dim = "\x1b[2m"
+                text = ANSI_SGR_RE.sub(
+                    lambda match: match.group(0) + dim,
+                    self._highlight(line, language),
+                )
+                return self._paint(marker + dim + text, delete_bg)
+            return f"  {self._highlight(line, language)}"
+
+    original = module.diff_renderer
+
+    def diff_renderer(*, width: int | None = None) -> Any:
+        rendered = original(width=width)
+        return PlainDiffRenderer(highlighter=rendered.highlighter, width=width)
+
+    module.diff_renderer = diff_renderer
+
+
+def _load_splash() -> tuple[list[str], int, int, float] | None:
+    """Read pre-rendered ASCII splash frames, or None to keep Pax's own splash."""
+    if os.environ.get("PENNY_SPLASH_VIDEO") == "0":
+        return None
+    path = Path(os.environ.get("PENNY_SPLASH_FRAMES", SPLASH_FRAMES)).expanduser()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    frames = data.get("frames")
+    cols = data.get("cols")
+    rows = data.get("rows")
+    fps = data.get("fps", 12.0)
+    if (
+        not isinstance(frames, list)
+        or not frames
+        or not all(isinstance(frame, str) for frame in frames)
+        or not isinstance(cols, int)
+        or isinstance(cols, bool)
+        or not isinstance(rows, int)
+        or isinstance(rows, bool)
+        or cols <= 0
+        or rows <= 0
+    ):
+        return None
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
+        fps = 12.0
+    return frames, cols, rows, float(fps)
+
+
+def _env_int(name: str, default: int) -> int:
+    """A positive integer from `name`, or `default` when unset or invalid."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _diff_limits() -> tuple[int, int, int]:
+    """Diff event chars, source chars, and line pairs, from the environment or the defaults."""
+    event_chars = _env_int("PENNY_DIFF_EVENT_CHARS", DEFAULT_DIFF_EVENT_CHARS)
+    source_chars = _env_int("PENNY_DIFF_SOURCE_CHARS", 4 * event_chars)
+    line_pairs = _env_int("PENNY_DIFF_LINE_PAIRS", DEFAULT_DIFF_LINE_PAIRS)
+    return event_chars, source_chars, line_pairs
+
+
+def _patch_diff_events(module: ModuleType) -> None:
+    """Raise the file-system event diff limits, so a normal file edit is not cut or skipped."""
+    event_chars, source_chars, _ = _diff_limits()
+    module.MAX_EVENT_DIFF_CHARS = event_chars
+    module.MAX_DIFF_SOURCE_CHARS = source_chars
+
+
+def _patch_diff_changes(module: ModuleType) -> None:
+    """Raise the limits read by `unified_diff`, including its line-pair guard."""
+    event_chars, source_chars, line_pairs = _diff_limits()
+    module.MAX_EVENT_DIFF_CHARS = event_chars
+    module.MAX_DIFF_SOURCE_CHARS = source_chars
+    module._MAX_DIFF_LINE_PAIRS = line_pairs
+
+
+def _patch_diff_toolset(module: ModuleType) -> None:
+    """Raise the byte cap above which the old file text is not decoded for a diff."""
+    _, source_chars, _ = _diff_limits()
+    if hasattr(module, "MAX_DIFF_SOURCE_CHARS"):
+        module.MAX_DIFF_SOURCE_CHARS = source_chars
+    module._DIFF_SOURCE_BYTES = 4 * source_chars
+
+
+def _patch_splash(module: ModuleType) -> None:
+    """Replace the startup splash's animation with Penny's ASCII frames."""
+    splash = _load_splash()
+    if splash is None:
+        return
+    frames, cols, rows, fps = splash
+    original_frame = getattr(module.Splash, "frame", None)
+    original_run = getattr(module.Splash, "_run", None)
+    if not callable(original_frame) or not callable(original_run):
+        return
+
+    def render(self: Any, index: int) -> str:
+        size = self._size
+        left = max(0, (size.columns - cols) // 2)
+        top = max(1, (size.lines - rows) // 2 + 1)
+        return f"\x1b[{top};1H" + indent(frames[index], " " * left)
+
+    def frame(self: Any, phase: int) -> str:
+        size = self._size
+        if cols > size.columns or rows > size.lines:
+            return original_frame(self, phase)
+        started = getattr(self, "_penny_splash_started", None)
+        if started is None:
+            started = time.monotonic()
+            self._penny_splash_started = started
+        index = int((time.monotonic() - started) * fps) % len(frames)
+        return render(self, index)
+
+    def run(self: Any) -> None:
+        size = self._size
+        if cols > size.columns or rows > size.lines:
+            original_run(self)
+            return
+        try:
+            self._stream.write("\x1b[?1049h\x1b[?25l\x1b[2J")
+            started = time.monotonic()
+            index = -1
+            while not self._stop.is_set():
+                current = int((time.monotonic() - started) * fps) % len(frames)
+                if current != index:
+                    index = current
+                    self._stream.write(
+                        "\x1b[?2026h" + render(self, index) + "\x1b[?2026l"
+                    )
+                    self._stream.flush()
+                # Keep stop() responsive while only painting when the frame changes.
+                self._stop.wait(0.02)
+        except OSError:
+            pass
+
+    module.Splash.frame = frame
+    module.Splash._run = run
+
+
+def _pin_update_command(module: ModuleType) -> None:
+    """Pin Pax's own update to Python 3.15 and run uv outside any project's configuration.
+
+    Pax's `Update.command` runs `uv tool install --force --compile-bytecode` with no
+    `--python`, so uv rebuilds the tool environment on its default interpreter (3.13).
+    `--directory` keeps a repository's `[tool.uv]` settings, such as mahavishnu's
+    seven-day `exclude-newer`, from hiding releases or main-channel sdists during
+    resolution.
+    """
+    original = module.Update.command
+
+    def command(self: Any, *args: Any, **kwargs: Any) -> list[str]:
+        parts = original(self, *args, **kwargs)
+        if len(parts) < 2:
+            return parts
+        options = [*parts[1:-1], "--python", UPDATE_PYTHON]
+        if "--directory" not in parts:
+            options = ["--directory", str(Path.home()), *options]
+        return [parts[0], *options, parts[-1]]
+
+    module.Update.command = command
+
+
+def _brand_command(module: ModuleType) -> None:
+    'Name penny in resume hints and other messages that say how to start Pax.'
+    module.command_name = lambda: "penny"
+
+
+class _PennyLoader(SourceFileLoader):
+    def __init__(
+        self, fullname: str, path: str, patch: Callable[[ModuleType], None]
+    ) -> None:
+        super().__init__(fullname, path)
+        self._patch = patch
+
+    def exec_module(self, module: ModuleType) -> None:
+        super().exec_module(module)
+        self._patch(module)
+
+
+class _PennyFinder(MetaPathFinder):
+    """Apply the overrides on import and reload, without importing Pax early."""
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: Sequence[str] | None = None,
+        target: ModuleType | None = None,
+    ) -> ModuleSpec | None:
+        patch = PATCHES.get(fullname)
+        if patch is None:
+            return None
+        spec = PathFinder.find_spec(fullname, path, target)
+        if spec and isinstance(spec.loader, SourceFileLoader) and spec.origin:
+            spec.loader = _PennyLoader(fullname, spec.origin, patch)
+            return spec
+        return None
+
+
+def _patches() -> dict[str, Callable[[ModuleType], None]]:
+    patches: dict[str, Callable[[ModuleType], None]] = {
+        WELCOME_MODULE: _patch_welcome,
+        SPLASH_MODULE: _patch_splash,
+        DIFF_EVENTS_MODULE: _patch_diff_events,
+        DIFF_CHANGES_MODULE: _patch_diff_changes,
+        DIFF_TOOLSET_MODULE: _patch_diff_toolset,
+        SELF_UPDATE_MODULE: _pin_update_command,
+        INSTALL_MODULE: _brand_command,
+    }
+    if os.environ.get("PENNY_COLOURS") != "0":
+        patches[THEME_MODULE] = _recolour_theme
+        patches[TOOL_OUTPUT_MODULE] = _patch_tool_output
+        patches[EXPLORED_GROUP_MODULE] = _patch_explored_group
+        patches[RENDERING_MODULE] = _patch_markdown_style
+        patches[SESSION_RUNTIME_MODULE] = _patch_session_runtime
+        patches[LIVE_PROMPT_MODULE] = _patch_live_prompt
+        patches[PROMPT_SURFACE_MODULE] = _patch_prompt_surface
+        patches[TASKS_MODULE] = _patch_tasks
+        patches[TASK_VIEW_MODULE] = _patch_task_view
+    return patches
+
+
+PATCHES = _patches()
+
+
+def main() -> None:
+    # The shell supplies the original executable path, followed by its arguments.
+    del sys.argv[0]
+    sys.meta_path.insert(0, _PennyFinder())
+
+    from pydantic_ai_pax.__main__ import main as pax_main
+
+    pax_main()
+
+
+if __name__ == "__main__":
+    main()

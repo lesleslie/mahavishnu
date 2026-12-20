@@ -13,11 +13,16 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from functools import lru_cache
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, Self, runtime_checkable
 
+from asyncpg.exceptions import InterfaceError, PostgresError
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
+from mcp_common.exceptions import MCPServerError
 
 # Feature detection for embedding backends
 # Try sentence-transformers first (best quality), then fastembed (cross-platform)
@@ -51,6 +56,66 @@ from mahavishnu.ingesters.turboquant_compressor import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Failures a ``CommonMCPClient.call_tool`` round trip can raise: typed MCP
+# client errors (``MCPServerError`` subclasses and the transport's
+# ``MCPError``), HTTP/socket failures, session-setup ``RuntimeError``,
+# malformed payloads, and the ``ExceptionGroup`` anyio raises when the
+# streamable-HTTP task group fails to connect.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+# TurboQuant is an optional third-party codec: it raises ``ImportError`` when
+# absent, ``RuntimeError`` from ``compress_batch``, and value/shape errors on
+# edge-case or stale (format-drifted) vectors.
+_TURBOQUANT_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+)
+
+
+@lru_cache(maxsize=1)
+def _duckdb_errors() -> tuple[type[Exception], ...]:
+    """Return DuckDB's error base, or nothing when DuckDB is not installed.
+
+    DuckDB reaches this module only through the HotStore substrate, where it
+    is an optional extra, so its exception type is resolved lazily.
+    """
+    try:
+        import duckdb  # ty: ignore[import-not-found]
+    except ImportError:
+        return ()
+    return (duckdb.Error,)
+
+
+def _backend_errors(*extra: type[Exception]) -> tuple[type[Exception], ...]:
+    """Exception types a storage backend call can raise, plus ``extra``.
+
+    Covers the pgvector path (asyncpg ``PostgresError``/``InterfaceError``,
+    adapter ``RuntimeError``/``ValueError``, connection ``OSError``) and the
+    DuckDB HotStore path (``duckdb.Error``, ``RuntimeError``, ``ValueError``).
+    ``extra`` adds the malformed-payload types a given call site can hit.
+    """
+    return (
+        RuntimeError,
+        OSError,
+        ValueError,
+        TypeError,
+        PostgresError,
+        InterfaceError,
+        *_duckdb_errors(),
+        *extra,
+    )
 
 
 class EmbeddingBackend(StrEnum):
@@ -245,7 +310,7 @@ class AkoshaEmbedder:
             self._available = True
             logger.info("akosha_embedding_service_available")
             return True
-        except Exception as e:  # MCP call_tool may surface any error; soft-fail to mark embedder unavailable  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as e:  # soft-fail: mark embedder unavailable
             logger.warning(f"akosha_embedding_service_unavailable: {e}")
             self._available = False
             return False
@@ -299,7 +364,7 @@ class AkoshaEmbedder:
             logger.warning(f"unexpected_akosha_response: {result}")
             return [0.0] * self._dimension
 
-        except Exception as e:  # MCP call_tool may surface any error; fall back to zero-vector placeholder  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as e:  # fall back to zero-vector placeholder
             logger.error(f"akosha_embedding_failed: {e}")
             return [0.0] * self._dimension
 
@@ -324,7 +389,7 @@ class AkoshaEmbedder:
                 return result
             return [[0.0] * self._dimension] * len(texts)
 
-        except Exception as e:  # MCP call_tool may surface any error; fall back to zero-vector placeholders  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as e:  # fall back to zero-vector placeholders
             logger.error(f"akosha_batch_embedding_failed: {e}")
             return [[0.0] * self._dimension] * len(texts)
 
@@ -680,7 +745,8 @@ class OtelIngester:
                     f"Successfully initialized fallback backend: {backend.value}"
                 )
                 return embedder
-            except Exception as e:  # backend factory may raise any error during init; try next fallback  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (ImportError, OSError, RuntimeError, ValueError) as e:
+                # Missing library or model load failure; try the next fallback.
                 logger.debug(f"Fallback backend {backend.value} unavailable: {e}")
                 continue
 
@@ -771,7 +837,9 @@ class OtelIngester:
 
         except ValidationError:
             raise
-        except Exception as e:  # per-trace soft-fail so one bad trace doesn't abort batch  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors(AttributeError, KeyError, ImportError) as e:
+            # Per-trace soft-fail: malformed spans or a backend failure on one
+            # trace must not abort the batch.
             logger.error(
                 f"Failed to ingest trace {trace_data.get('trace_id', 'unknown')}: {e}"
             )
@@ -834,7 +902,9 @@ class OtelIngester:
 
         except ValidationError:
             raise
-        except Exception as e:  # per-trace soft-fail so one bad trace doesn't abort batch  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors(AttributeError, KeyError, ImportError) as e:
+            # Per-trace soft-fail: malformed spans or a backend failure on one
+            # trace must not abort the batch.
             logger.error(
                 f"Failed to ingest trace {trace_data.get('trace_id', 'unknown')}: {e}"
             )
@@ -861,7 +931,9 @@ class OtelIngester:
             try:
                 await self.ingest_trace(trace)
                 success_count += 1
-            except Exception as e:  # batch driver collects per-trace errors; caller inspects errors list  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (ValidationError, RuntimeError) as e:
+                # Invalid trace or uninitialised backend; the caller inspects
+                # the returned errors list.
                 error_count += 1
                 error_msg = f"Trace {trace.get('trace_id', 'unknown')}: {e}"
                 errors.append(error_msg)
@@ -925,7 +997,8 @@ class OtelIngester:
             logger.info(f"Search for '{query}' returned {len(results)} results")
             return results
 
-        except Exception as e:  # search wrapper soft-fails; downstream callers handle empty results  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors(AttributeError, KeyError) as e:
+            # Search soft-fails; downstream callers handle empty results.
             logger.error(f"Search failed for query '{query}': {e}")
             return []
 
@@ -1057,7 +1130,8 @@ class OtelIngester:
                 "metadata": metadata,
             }
 
-        except Exception as e:  # read path returns None on any backend failure; caller handles missing trace  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors(IndexError) as e:
+            # Read path returns None on a backend failure; the caller handles it.
             logger.error(f"Failed to get trace {trace_id}: {e}")
             return None
 
@@ -1094,7 +1168,8 @@ class OtelIngester:
             logger.debug(f"Trace {trace_id} not found")
             return None
 
-        except Exception as e:  # read path returns None on any backend failure; caller handles missing trace  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors(AttributeError, KeyError) as e:
+            # Read path returns None on a backend failure; the caller handles it.
             logger.error(f"Failed to get trace {trace_id}: {e}")
             return None
 
@@ -1114,7 +1189,7 @@ class OtelIngester:
             self._embedding_cache.clear()
             logger.info(f"OTel ingester closed (storage={self._storage_type.value})")
 
-        except Exception as e:  # cleanup must not raise; log and continue  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _backend_errors() as e:  # cleanup must not raise; log and continue
             logger.error(f"Error closing OTel ingester: {e}")
 
     async def _get_embedding(self, content: str) -> list[float]:
@@ -1140,7 +1215,7 @@ class OtelIngester:
             if self._compressor and self._compressor.available:
                 try:
                     return self._compressor.decompress_batch([cached])[0]
-                except Exception as e:  # TurboQuant decompressor can fail on format drift; evict and re-embed  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _TURBOQUANT_ERRORS as e:  # format drift: evict, re-embed
                     # Cache entry is corrupt (e.g. bit-width changed after restart).
                     # Evict it and fall through to re-generate a fresh embedding.
                     logger.warning(
@@ -1167,7 +1242,7 @@ class OtelIngester:
                 self._embedding_cache[content] = self._compressor.compress_batch(
                     [embedding]
                 )[0]
-            except Exception as e:  # TurboQuant compress can fail on edge vectors; cache raw as fallback  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _TURBOQUANT_ERRORS as e:  # edge vector: cache raw instead
                 logger.warning(f"turboquant_compress_failed, caching raw: {e}")
                 self._embedding_cache[content] = embedding
         else:

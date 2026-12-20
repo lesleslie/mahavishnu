@@ -47,6 +47,7 @@ PROFILE = OpenAIModelProfile(
     supports_thinking=True,
     thinking_always_enabled=True,
     openai_chat_supports_max_reasoning_effort=True,
+    context_window=1_000_000,
 )
 """What every MiniMax model gets, merged over the OpenAI-compatible default."""
 
