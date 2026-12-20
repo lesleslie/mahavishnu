@@ -55,6 +55,24 @@ logger = logging.getLogger(__name__)
 # Type alias for compute function
 ComputeFn = Callable[[], Coroutine[Any, Any, list[list[float]]]]
 
+#: Failures of an L2 Redis operation that are not redis-py's own error
+#: hierarchy: socket/IO failures (``ConnectionError`` and ``TimeoutError``
+#: are ``OSError`` subclasses), a malformed JSON payload
+#: (``json.JSONDecodeError`` is a ``ValueError``), and a bad argument or key
+#: shape (``TypeError``). redis-py's ``RedisError`` (connect/auth/timeout,
+#: response errors) is added lazily by :func:`_l2_operation_errors` because
+#: redis is an optional dependency.
+_L2_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError, TypeError)
+
+
+def _l2_operation_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors an L2 Redis client call can raise."""
+    try:
+        from redis.exceptions import RedisError
+    except ImportError:  # pragma: no cover - redis absent, so no L2 client
+        return _L2_ERRORS
+    return (RedisError, *_L2_ERRORS)
+
 
 class CircuitState(Enum):
     """Circuit breaker states for Redis."""
@@ -382,7 +400,7 @@ class EmbeddingCache:
             self._l2_available = True
             logger.info("L2 Redis cache connected")
             return self._l2_client
-        except Exception as e:  # Redis client can fail on connect/auth/timeout; mark unavailable and continue without L2  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (ImportError, *_l2_operation_errors()) as e:  # connect/auth/timeout
             logger.warning(f"L2 Redis cache unavailable: {e}")
             self._l2_available = False
             return None
@@ -421,7 +439,7 @@ class EmbeddingCache:
                         self._metrics.record_l2_hit()
                         self._circuit_breaker.record_success()
                         return embedding
-                except Exception as e:  # L2 get can raise any Redis/JSON error; record circuit-breaker failure and fall through to compute  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _l2_operation_errors() as e:  # Redis or JSON error
                     logger.debug(f"L2 cache get failed: {e}")
                     self._circuit_breaker.record_failure()
 
@@ -459,7 +477,7 @@ class EmbeddingCache:
                         ex=ttl,
                     )
                     self._circuit_breaker.record_success()
-                except Exception as e:  # L2 set can raise any Redis/JSON error; record circuit-breaker failure and continue  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _l2_operation_errors() as e:  # Redis or JSON error
                     logger.debug(f"L2 cache set failed: {e}")
                     self._circuit_breaker.record_failure()
 
@@ -622,7 +640,7 @@ class EmbeddingCache:
                 self._circuit_breaker.record_success()
                 return len(keys)
             return 0
-        except Exception as e:  # L2 clear can raise any Redis error; record circuit-breaker failure and return 0  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _l2_operation_errors() as e:  # Redis error
             logger.warning(f"L2 cache clear failed: {e}")
             self._circuit_breaker.record_failure()
             return 0

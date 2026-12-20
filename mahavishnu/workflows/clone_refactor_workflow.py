@@ -41,6 +41,30 @@ def _git_commit_transient_retry_predicate(task: Any, run: Any, state: Any) -> bo
 
 logger = logging.getLogger(__name__)
 
+#: What post-commit metadata reads from ``_git_ops`` can raise: subprocess or
+#: path I/O (``OSError``), a non-zero git exit (``RuntimeError``), undecodable
+#: output or a bad path (``ValueError``), and a git timeout
+#: (``GitCommandTimeoutError`` is a ``GitCommitFailedError``).
+_GIT_METADATA_ERRORS: tuple[type[Exception], ...] = (
+    _git_ops.GitCommitFailedError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+#: Failures a consumer's git write can raise: git apply conflicts and commit
+#: failures (the typed ``_git_ops`` hierarchies), stash failures, subprocess
+#: I/O (``OSError``), a non-zero git exit (``RuntimeError``), and invalid
+#: diff/repo input or undecodable output (``ValueError``).
+_CONSUMER_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    _git_ops.GitApplyConflictError,
+    _git_ops.GitCommitFailedError,
+    _git_ops.StashPopFailedError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
 
 # ---- Dataclasses (REQ-CLONE-002) ------------------------------------------
 
@@ -193,7 +217,7 @@ async def write_canonical_symbol(
             return replace(
                 base, files_touched=tuple(files), working_tree_clean_after_commit=clean
             )
-        except Exception as meta_exc:  # metadata is best-effort; commit already landed  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _GIT_METADATA_ERRORS as meta_exc:  # commit already landed
             logger.warning(
                 "write_canonical_symbol: post-commit metadata failed (%s); continuing",
                 meta_exc,
@@ -275,7 +299,7 @@ async def write_replacement_diff(
             return replace(
                 base, files_touched=tuple(files), working_tree_clean_after_commit=clean
             )
-        except Exception as meta_exc:  # metadata is best-effort; commit already landed  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _GIT_METADATA_ERRORS as meta_exc:  # commit already landed
             logger.warning(
                 "write_replacement_diff: post-commit metadata failed (%s); continuing",
                 meta_exc,
@@ -500,7 +524,7 @@ async def run_clone_refactor_dag(
                 )
             try:
                 return await write_replacement_diff(refactor_job_id, repo, diff)
-            except Exception as exc:  # per-consumer failure is recorded, not raised  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CONSUMER_WRITE_ERRORS as exc:  # recorded, not raised
                 return RepoCommit(
                     repo=repo,
                     sha=None,
@@ -562,14 +586,7 @@ async def run_clone_refactor_dag(
         raise
     finally:
         # REQ-CLONE-009: release cluster claim regardless of outcome.
-        # SF-B3: wrap release in try/except so a release failure never
-        # shadows the original DAG exception (Python's finally semantics
-        # would otherwise replace the traceback).
-        try:
-            await release_cluster_claim(mcp_backend, cluster_id)
-        except Exception as release_exc:  # release is best-effort; original DAG exception wins  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-            logger.warning(
-                "release_cluster_claim failed for cluster_id=%s (%s); continuing",
-                cluster_id,
-                release_exc,
-            )
+        # release_cluster_claim catches and logs its own backend delete
+        # failures (SF-B3/SF-M6), so no expected exception can escape here
+        # and shadow the original DAG exception.
+        await release_cluster_claim(mcp_backend, cluster_id)

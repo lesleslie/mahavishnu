@@ -690,3 +690,194 @@ class TestRunCloneRefactorDAG:
         finally:
             _git_ops.stash_push = original_stash_push
             _git_ops.stash_pop = original_stash_pop
+
+    async def test_post_commit_metadata_failure_keeps_commit_record(
+        self, target_repo: Path, consumer_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """A typed metadata-read failure falls back to the partial record."""
+        from mahavishnu.workflows import _git_ops
+
+        original_diff_files = _git_ops.diff_files
+
+        async def failing_diff_files(*args, **kwargs):
+            raise RuntimeError("git diff-tree failed")
+
+        _git_ops.diff_files = failing_diff_files
+        try:
+            with patch(
+                "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+                new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+            ):
+                result = await run_clone_refactor_dag(
+                    refactor_job_id="job-013",
+                    cluster_id="cluster-1",
+                    mcp_backend=mock_backend,
+                    target_repo=str(target_repo),
+                    consumer_repos=[str(consumer_repo)],
+                    extracted_symbol="Foo",
+                    extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                    consuming_diffs={
+                        str(consumer_repo): CONSUMING_DIFF_FROM_FOO,
+                    },
+                )
+        finally:
+            _git_ops.diff_files = original_diff_files
+
+        assert result.status == "completed"
+        assert result.target_commit is not None
+        assert result.target_commit.files_touched == ()
+        assert result.target_commit.working_tree_clean_after_commit is False
+        assert result.consumer_commits[0].files_touched == ()
+        assert result.consumer_commits[0].working_tree_clean_after_commit is False
+
+    async def test_post_commit_metadata_unexpected_error_propagates(
+        self, target_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """An error outside the metadata set is a programming error."""
+        from mahavishnu.workflows import _git_ops
+
+        original_diff_files = _git_ops.diff_files
+
+        async def buggy_diff_files(*args, **kwargs):
+            raise ZeroDivisionError("bug")
+
+        _git_ops.diff_files = buggy_diff_files
+        try:
+            with patch(
+                "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+                new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+            ):
+                with pytest.raises(ZeroDivisionError, match="bug"):
+                    await run_clone_refactor_dag(
+                        refactor_job_id="job-014",
+                        cluster_id="cluster-1",
+                        mcp_backend=mock_backend,
+                        target_repo=str(target_repo),
+                        consumer_repos=[],
+                        extracted_symbol="Foo",
+                        extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                    )
+        finally:
+            _git_ops.diff_files = original_diff_files
+
+    async def test_consumer_runtime_error_is_recorded(
+        self, target_repo: Path, consumer_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """A typed git write failure is recorded on the consumer commit."""
+        from mahavishnu.workflows import _git_ops
+
+        original_apply = _git_ops.git_apply
+
+        async def failing_apply(repo_path, diff):
+            if str(repo_path) == str(consumer_repo):
+                raise RuntimeError("git apply blew up")
+            return await original_apply(repo_path, diff)
+
+        _git_ops.git_apply = failing_apply
+        try:
+            with patch(
+                "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+                new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+            ):
+                result = await run_clone_refactor_dag(
+                    refactor_job_id="job-015",
+                    cluster_id="cluster-1",
+                    mcp_backend=mock_backend,
+                    target_repo=str(target_repo),
+                    consumer_repos=[str(consumer_repo)],
+                    extracted_symbol="Foo",
+                    extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                    consuming_diffs={
+                        str(consumer_repo): CONSUMING_DIFF_FROM_FOO,
+                    },
+                )
+        finally:
+            _git_ops.git_apply = original_apply
+
+        assert result.status == "failed"
+        commit = result.consumer_commits[0]
+        assert commit.status == "failed"
+        assert commit.error_type == "RuntimeError"
+        assert "git apply blew up" in (commit.error_stderr or "")
+
+    async def test_consumer_unexpected_write_error_propagates(
+        self, target_repo: Path, consumer_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """An error outside the consumer git-write set is a programming error."""
+        from mahavishnu.workflows import _git_ops
+
+        original_apply = _git_ops.git_apply
+
+        async def buggy_apply(repo_path, diff):
+            if str(repo_path) == str(consumer_repo):
+                raise ZeroDivisionError("bug")
+            return await original_apply(repo_path, diff)
+
+        _git_ops.git_apply = buggy_apply
+        try:
+            with patch(
+                "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+                new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+            ):
+                with pytest.raises(ZeroDivisionError, match="bug"):
+                    await run_clone_refactor_dag(
+                        refactor_job_id="job-016",
+                        cluster_id="cluster-1",
+                        mcp_backend=mock_backend,
+                        target_repo=str(target_repo),
+                        consumer_repos=[str(consumer_repo)],
+                        extracted_symbol="Foo",
+                        extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                        consuming_diffs={
+                            str(consumer_repo): CONSUMING_DIFF_FROM_FOO,
+                        },
+                    )
+        finally:
+            _git_ops.git_apply = original_apply
+
+    async def test_release_backend_failure_does_not_break_dag(
+        self, target_repo: Path, consumer_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """A backend delete failure is swallowed by release_cluster_claim."""
+        mock_backend.delete = AsyncMock(side_effect=RuntimeError("delete boom"))
+
+        with patch(
+            "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+            new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+        ):
+            result = await run_clone_refactor_dag(
+                refactor_job_id="job-017",
+                cluster_id="cluster-1",
+                mcp_backend=mock_backend,
+                target_repo=str(target_repo),
+                consumer_repos=[str(consumer_repo)],
+                extracted_symbol="Foo",
+                extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                consuming_diffs={str(consumer_repo): CONSUMING_DIFF_FROM_FOO},
+            )
+
+        assert result.status == "completed"
+        mock_backend.delete.assert_called_with("cluster/v1/cluster-1/in_flight")
+
+    async def test_release_unexpected_error_propagates(
+        self, target_repo: Path, mock_backend: AsyncMock
+    ) -> None:
+        """An error outside release_cluster_claim's contract propagates."""
+        with patch(
+            "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
+            new=AsyncMock(return_value=[{"repo": str(target_repo)}]),
+        ):
+            with patch(
+                "mahavishnu.workflows.clone_refactor_workflow.release_cluster_claim",
+                new=AsyncMock(side_effect=ZeroDivisionError("release bug")),
+            ):
+                with pytest.raises(ZeroDivisionError, match="release bug"):
+                    await run_clone_refactor_dag(
+                        refactor_job_id="job-018",
+                        cluster_id="cluster-1",
+                        mcp_backend=mock_backend,
+                        target_repo=str(target_repo),
+                        consumer_repos=[],
+                        extracted_symbol="Foo",
+                        extraction_diff=EXTRACTION_DIFF_SIMPLE,
+                    )

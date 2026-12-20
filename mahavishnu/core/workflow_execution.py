@@ -15,13 +15,22 @@ import time
 from typing import Any
 import uuid
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from monitoring.metrics import (
     mahavishnu_repos_processed_total,
     mahavishnu_workflow_duration_seconds,
     mahavishnu_workflows_total,
 )
 
-from .errors import AdapterError, ExternalServiceError, ValidationError
+from .errors import (
+    AdapterError,
+    ExternalServiceError,
+    MahavishnuError,
+    ValidationError,
+)
 from .metrics_schema import AdapterType
 from .permissions import Permission
 from .repository_surface import validate_path
@@ -33,6 +42,33 @@ from .workflow.outcome_writer import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Failures the workflow's services and observer hooks can raise: the core
+#: error hierarchy, MCP client errors (``MCPServerError`` subclasses and the
+#: transport's ``MCPError``), HTTP/socket failures, malformed task/outcome/
+#: service records (``ValueError``/``TypeError``/``LookupError``/
+#: ``AttributeError``), session/setup ``RuntimeError``, and the
+#: ``ExceptionGroup`` an async transport surfaces. A programming error
+#: outside this set propagates.
+_WORKFLOW_SERVICE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+#: What ``record_workflow_outcome`` can raise: ``msgspec.convert`` validates
+#: the payload (``msgspec.ValidationError`` is a ``ValueError``) and rejects a
+#: bad argument shape (``TypeError``). ``substrate.put`` swallows its own
+#: write failures and returns ``False``.
+_OUTCOME_WRITE_ERRORS: tuple[type[Exception], ...] = (ValueError, TypeError)
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +124,7 @@ async def notify_workflow_completion(
     for hook in _WORKFLOW_COMPLETION_HOOKS[:]:
         try:
             await hook(workflow_id, status, outcome)
-        except Exception:  # workflow completion hook — broad catch isolates one observer's failure from the rest  # noqa: BLE001, RUF100
+        except _WORKFLOW_SERVICE_ERRORS:  # isolate one observer's failure
             logger.exception(
                 "workflow completion hook failed for workflow %s", workflow_id
             )
@@ -519,7 +555,7 @@ async def finalize_workflow_execution(
                 finished_at=finished_at,
                 metadata={"adapter": adapter_name, "task_type": task_type},
             )
-        except Exception as outcome_err:  # best-effort outcome persistence — broad catch logs failure without blocking workflow result return  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OUTCOME_WRITE_ERRORS as outcome_err:  # log, keep result
             logger.warning(
                 "record_workflow_outcome_failed",
                 extra={
@@ -661,7 +697,7 @@ async def _run_initialized_workflow(
             errors=errors,
             checkpoint_id=checkpoint_id,
         )
-    except Exception as exc:  # workflow execution wrapper — broad catch delegates to error handler which may re-raise or swallow per caller contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _WORKFLOW_SERVICE_ERRORS as exc:  # delegate to error handler
         # handle_workflow_execution_error normally re-raises after recording
         # the failure. If a caller substitutes an error handler that
         # swallows the exception (returning None), return None so callers
@@ -820,7 +856,7 @@ async def execute_workflow_with_fallback(
                 "repo_results": result,
                 "errors": [],
             }
-        except Exception as exc:  # fallback chain iteration — broad catch records adapter failure and continues to next candidate  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WORKFLOW_SERVICE_ERRORS as exc:  # record failure, try next
             errors.append((adapter_name.value, str(exc)))
             logger.warning("Adapter %s failed: %s", adapter_name.value, exc)
             continue

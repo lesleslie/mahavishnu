@@ -117,6 +117,43 @@ def _make_mock_app(overrides=None):
     return app
 
 
+class TestNotifyWorkflowCompletion:
+    """Completion hooks are isolated per observer."""
+
+    @pytest.mark.asyncio
+    async def test_expected_hook_error_is_isolated(self, monkeypatch) -> None:
+        """An observer failure is logged and the remaining hooks still run."""
+        calls: list[str] = []
+
+        async def failing_hook(workflow_id, status, outcome):
+            calls.append("failing")
+            raise OSError("observer unreachable")
+
+        async def succeeding_hook(workflow_id, status, outcome):
+            calls.append("succeeding")
+
+        monkeypatch.setattr(
+            we, "_WORKFLOW_COMPLETION_HOOKS", [failing_hook, succeeding_hook]
+        )
+        await we.notify_workflow_completion(
+            "wf_1", "completed", {"status": "completed"}
+        )
+        assert calls == ["failing", "succeeding"]
+
+    @pytest.mark.asyncio
+    async def test_unexpected_hook_error_propagates(self, monkeypatch) -> None:
+        """A programming error in a hook is not mistaken for an observer fault."""
+
+        async def buggy_hook(workflow_id, status, outcome):
+            raise ZeroDivisionError("programming bug")
+
+        monkeypatch.setattr(we, "_WORKFLOW_COMPLETION_HOOKS", [buggy_hook])
+        with pytest.raises(ZeroDivisionError):
+            await we.notify_workflow_completion(
+                "wf_1", "completed", {"status": "completed"}
+            )
+
+
 # ============================================================================
 # initialize_workflow_state Tests
 # ============================================================================
@@ -641,8 +678,8 @@ class TestFinalizeWorkflowExecution:
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """If record_workflow_outcome raises, finalize still returns normally (G6 contract)."""
-        fake_record = MagicMock(side_effect=RuntimeError("substrate failure"))
+        """If record_workflow_outcome raises a payload error, finalize returns (G6 contract)."""
+        fake_record = MagicMock(side_effect=ValueError("invalid outcome payload"))
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,
@@ -664,6 +701,33 @@ class TestFinalizeWorkflowExecution:
 
         assert result["workflow_id"] == "wf_xyz"
         assert result["status"] == "completed"
+
+    @pytest.mark.asyncio
+    async def test_record_workflow_outcome_unexpected_error_propagates(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An error outside msgspec validation is a programming error."""
+        fake_record = MagicMock(side_effect=RuntimeError("programming bug"))
+        monkeypatch.setattr(
+            "mahavishnu.core.workflow_execution.record_workflow_outcome",
+            fake_record,
+        )
+        app = _make_mock_app()
+        app.active_workflows.add("wf_xyz")
+
+        with pytest.raises(RuntimeError, match="programming bug"):
+            await finalize_workflow_execution(
+                app=app,
+                workflow_id="wf_xyz",
+                adapter_name="prefect",
+                task={"type": "check"},
+                validated_repos=["/repo/a"],
+                execution_time=1.0,
+                successful_results=[{"status": "ok"}],
+                errors=[],
+                checkpoint_id=None,
+            )
 
 
 # ============================================================================
@@ -978,6 +1042,28 @@ class TestWorkflowExecutionCoverageAdditions:
         assert len(result["errors"]) == 2
 
     @pytest.mark.asyncio
+    async def test_execute_workflow_with_fallback_unexpected_error_propagates(
+        self, monkeypatch
+    ):
+        """An error outside the service set is not swallowed by the fallback."""
+        app = _make_mock_app()
+        app._persist_workflow_start = MagicMock()
+        app._persist_workflow_end = MagicMock()
+        fake_router = MagicMock()
+        fake_router.generate_fallback_chain.return_value = [
+            AdapterType.AGNO,
+            AdapterType.PREFECT,
+        ]
+        monkeypatch.setattr(we, "TaskRouter", lambda: fake_router, raising=True)
+        app.execute_workflow_parallel = AsyncMock(
+            side_effect=ZeroDivisionError("programming bug")
+        )
+
+        with pytest.raises(ZeroDivisionError, match="programming bug"):
+            await execute_workflow_with_fallback(app, {"type": "ai_task"}, ["/repo/a"])
+        app._persist_workflow_end.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_execute_workflow_with_routing_switches_paths(self, monkeypatch):
         app = _make_mock_app()
         app.execute_workflow_with_fallback = AsyncMock(return_value={"success": True})
@@ -1089,6 +1175,49 @@ class TestWorkflowExecutionCoverageAdditions:
         assert result is None
         handle_error.assert_awaited_once()
 
+    @pytest.mark.asyncio
+    async def test_execute_workflow_parallel_unexpected_error_propagates(
+        self, monkeypatch
+    ):
+        """An error outside the service set bypasses the error handler."""
+        app = _make_mock_app()
+        app._prepare_execution = AsyncMock(return_value=(MagicMock(), ["/repo/a"]))
+
+        monkeypatch.setattr(
+            we,
+            "initialize_workflow_state",
+            AsyncMock(return_value="wf_123"),
+            raising=True,
+        )
+        monkeypatch.setattr(
+            we, "validate_pre_execution_qc", AsyncMock(return_value=None), raising=True
+        )
+        monkeypatch.setattr(
+            we,
+            "create_session_checkpoint",
+            AsyncMock(return_value="cp_123"),
+            raising=True,
+        )
+        monkeypatch.setattr(
+            we,
+            "execute_parallel_workflow",
+            AsyncMock(side_effect=ZeroDivisionError("programming bug")),
+            raising=True,
+        )
+        handle_error = AsyncMock(return_value=None)
+        monkeypatch.setattr(
+            we, "handle_workflow_execution_error", handle_error, raising=True
+        )
+
+        with pytest.raises(ZeroDivisionError, match="programming bug"):
+            await we.execute_workflow_parallel(
+                app=app,
+                task={"type": "check"},
+                adapter_name="prefect",
+                repos=["/repo/a"],
+            )
+        handle_error.assert_not_awaited()
+
 
 # ============================================================================
 # The fan-out is not multiplied by the scope
@@ -1119,6 +1248,7 @@ class TestTheWorkflowLaneDoesNotMultiplyTheFanOut:
         app = _make_mock_app()
         adapter = AsyncMock()
         adapter.execute = AsyncMock(return_value={"status": "ok"})
+
         # The circuit breaker forwards to the adapter, so the dispatched
         # task is observable.
         async def _forward(fn, *args, **kwargs):

@@ -15,6 +15,7 @@ as a block.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -36,7 +37,9 @@ from mahavishnu.core.merge_review_dispatcher import (
     _parse_pool_result,
     _pool_failure_message,
     build_review_prompt,
+    dispatch_review,
     dispatch_review_async,
+    ensure_review_pool,
     ensure_review_pool_async,
     parse_review_cost,
 )
@@ -503,6 +506,87 @@ class TestTheDispatchFailureKeepsItsReason:
         assert note.startswith(DISPATCH_FAILED_PREFIX)
         # A server that could not be reached is worth one more try.
         assert _is_retryable(note) is True
+
+    @pytest.mark.asyncio
+    async def test_a_cancelled_error_becomes_a_dispatch_failure(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """CancelledError from the MCP task group still fails the review."""
+
+        async def _cancelled(
+            url: str,
+            name: str,
+            arguments: dict[str, Any],
+            *,
+            read_timeout: float,
+        ) -> _CallResult:
+            raise asyncio.CancelledError
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _cancelled,
+        )
+
+        failure = await dispatch_review_async("python-pro", "review this")
+        note = _failure_note(failure)
+
+        assert note.startswith(DISPATCH_FAILED_PREFIX)
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_error_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error outside the MCP/HTTP set is a programming error."""
+
+        async def _buggy(
+            url: str,
+            name: str,
+            arguments: dict[str, Any],
+            *,
+            read_timeout: float,
+        ) -> _CallResult:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _buggy,
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await dispatch_review_async("python-pro", "review this")
+
+    def test_sync_wrapper_turns_nested_loop_into_failure(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``asyncio.run`` refusing a running loop still fails loud."""
+
+        def _nested_run(coro: Any, *args: Any, **kwargs: Any) -> Any:
+            coro.close()
+            raise RuntimeError("asyncio.run() cannot be called from a running loop")
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.asyncio.run", _nested_run
+        )
+
+        failure = dispatch_review("python-pro", "review this")
+        note = _failure_note(failure)
+
+        assert note.startswith(DISPATCH_FAILED_PREFIX)
+
+    def test_sync_wrapper_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error outside the asyncio.run set is a programming error."""
+
+        async def _buggy(*args: Any, **kwargs: Any) -> Any:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.dispatch_review_async", _buggy
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            dispatch_review("python-pro", "review this")
 
     @pytest.mark.asyncio
     async def test_a_refused_task_shape_is_not_retried(
@@ -1074,6 +1158,77 @@ class TestTheReviewPoolIsProvisioned:
         )
 
         assert await ensure_review_pool_async() is False
+
+    @pytest.mark.asyncio
+    async def test_a_client_construction_error_does_not_raise(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A bad URL (ValueError) is a provisioning failure, not a crash."""
+
+        def _bad_client(**kwargs: Any) -> Any:
+            raise ValueError("scheme 'ftp' is not allowed")
+
+        monkeypatch.setattr(
+            "mcp_common.clients.common_mcp_client.CommonMCPClient", _bad_client
+        )
+
+        assert await ensure_review_pool_async() is False
+
+    @pytest.mark.asyncio
+    async def test_an_unexpected_error_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error outside the MCP/HTTP set is a programming error."""
+
+        class _Buggy:
+            async def __aenter__(self) -> Self:
+                raise ZeroDivisionError("bug")
+
+            async def __aexit__(self, *exc_info: object) -> None:
+                return None
+
+            async def call_tool(
+                self, name: str, arguments: dict[str, Any]
+            ) -> _CallResult:
+                raise AssertionError("not reached")
+
+        monkeypatch.setattr(
+            "mcp_common.clients.common_mcp_client.CommonMCPClient",
+            lambda **kwargs: _Buggy(),
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await ensure_review_pool_async()
+
+    def test_sync_wrapper_turns_nested_loop_into_false(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``asyncio.run`` refusing a running loop is a provisioning failure."""
+
+        def _nested_run(coro: Any, *args: Any, **kwargs: Any) -> Any:
+            coro.close()
+            raise RuntimeError("asyncio.run() cannot be called from a running loop")
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.asyncio.run", _nested_run
+        )
+
+        assert ensure_review_pool() is False
+
+    def test_sync_wrapper_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error outside the asyncio.run set is a programming error."""
+
+        async def _buggy(**kwargs: Any) -> bool:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.ensure_review_pool_async", _buggy
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            ensure_review_pool()
 
 
 class TestTheProvisioningOutcomeIsChecked:

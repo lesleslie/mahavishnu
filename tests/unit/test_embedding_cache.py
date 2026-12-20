@@ -618,6 +618,54 @@ class TestEmbeddingCacheL2Enabled:
         assert cache._circuit_breaker.failure_count >= 1
 
     @pytest.mark.asyncio
+    async def test_get_l2_redis_error_recorded_as_failure(self) -> None:
+        """A redis-py RedisError is caught and recorded as a circuit failure."""
+        from redis.exceptions import RedisError
+
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        l2_client = MagicMock()
+        l2_client.get = AsyncMock(side_effect=RedisError("redis error"))
+        with patch.object(cache, "_get_l2_client", AsyncMock(return_value=l2_client)):
+            result = await cache.get("text")
+
+        assert result is None
+        assert cache._circuit_breaker.failure_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_get_l2_malformed_json_recorded_as_failure(self) -> None:
+        """Malformed cached JSON is caught and recorded as a circuit failure."""
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        l2_client = MagicMock()
+        l2_client.get = AsyncMock(return_value="not valid json")
+        with patch.object(cache, "_get_l2_client", AsyncMock(return_value=l2_client)):
+            result = await cache.get("text")
+
+        assert result is None
+        assert cache._circuit_breaker.failure_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_get_l2_unexpected_error_propagates(self) -> None:
+        """An error outside the Redis/JSON set is a programming error."""
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        l2_client = MagicMock()
+        l2_client.get = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        with patch.object(cache, "_get_l2_client", AsyncMock(return_value=l2_client)):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await cache.get("text")
+
+    @pytest.mark.asyncio
     async def test_get_l2_circuit_open_skips_redis(self) -> None:
         """If circuit is open, L2 calls are skipped."""
         config = EmbeddingCacheConfig(
@@ -665,6 +713,20 @@ class TestEmbeddingCacheL2Enabled:
 
         # L2 client was called with JSON + TTL
         assert l2_client.set.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_set_l2_unexpected_error_propagates(self) -> None:
+        """An error outside the Redis/JSON set is a programming error."""
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        l2_client = MagicMock()
+        l2_client.set = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        with patch.object(cache, "_get_l2_client", AsyncMock(return_value=l2_client)):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await cache.set("text", [0.1, 0.2])
 
     @pytest.mark.asyncio
     async def test_set_l2_circuit_open_skips_redis(self) -> None:
@@ -733,6 +795,56 @@ class TestEmbeddingCacheL2Enabled:
             client = await cache._get_l2_client()
             assert client is None
             assert cache._l2_available is False
+        finally:
+            del sys.modules["redis"]
+            del sys.modules["redis.asyncio"]
+
+    @pytest.mark.asyncio
+    async def test_l2_client_creation_invalid_url_marks_unavailable(self) -> None:
+        """A malformed Redis URL (ValueError) marks L2 unavailable."""
+        import sys
+        import types
+
+        config = EmbeddingCacheConfig(l2_enabled=True, l2_redis_url="not-a-redis-url")
+        cache = EmbeddingCache(config)
+
+        fake_redis = types.ModuleType("redis")
+        fake_asyncio = types.ModuleType("redis.asyncio")
+        fake_asyncio.from_url = MagicMock(
+            side_effect=ValueError("Redis URL must specify a scheme")
+        )
+        fake_redis.asyncio = fake_asyncio
+        sys.modules["redis"] = fake_redis
+        sys.modules["redis.asyncio"] = fake_asyncio
+        try:
+            client = await cache._get_l2_client()
+            assert client is None
+            assert cache._l2_available is False
+        finally:
+            del sys.modules["redis"]
+            del sys.modules["redis.asyncio"]
+
+    @pytest.mark.asyncio
+    async def test_l2_client_creation_unexpected_error_propagates(self) -> None:
+        """An error outside the connect set is a programming error."""
+        import sys
+        import types
+
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        fake_redis = types.ModuleType("redis")
+        fake_asyncio = types.ModuleType("redis.asyncio")
+        fake_asyncio.from_url = MagicMock(side_effect=ZeroDivisionError("bug"))
+        fake_redis.asyncio = fake_asyncio
+        sys.modules["redis"] = fake_redis
+        sys.modules["redis.asyncio"] = fake_asyncio
+        try:
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await cache._get_l2_client()
+            assert cache._l2_available is None
         finally:
             del sys.modules["redis"]
             del sys.modules["redis.asyncio"]
@@ -983,6 +1095,25 @@ class TestEmbeddingCacheClearL2:
             result = await cache.clear_l2()
         assert result == 0
         assert cache._circuit_breaker.failure_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_clear_l2_unexpected_error_propagates(self) -> None:
+        """An error outside the Redis set is a programming error."""
+        config = EmbeddingCacheConfig(
+            l2_enabled=True, l2_redis_url="redis://localhost:6379/0"
+        )
+        cache = EmbeddingCache(config)
+
+        async def buggy_iter(match: str):
+            raise ZeroDivisionError("bug")
+            yield
+
+        l2_client = MagicMock()
+        l2_client.scan_iter = buggy_iter
+        with patch.object(cache, "_get_l2_client", AsyncMock(return_value=l2_client)):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await cache.clear_l2()
+        assert cache._circuit_breaker.failure_count == 0
 
 
 class TestEmbeddingCacheClose:

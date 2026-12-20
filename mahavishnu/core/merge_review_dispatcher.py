@@ -43,6 +43,10 @@ import re
 import subprocess
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from ..pools.manager import CallerKind
 from . import merge_to_main
 
@@ -52,6 +56,40 @@ if TYPE_CHECKING:
     import threading
 
 logger = logging.getLogger(__name__)
+
+#: Failures an MCP client call (``CommonMCPClient`` or the raw streamable-HTTP
+#: session) can raise: typed MCP errors (``MCPServerError`` subclasses and the
+#: transport's ``MCPError``), HTTP/socket failures, session-setup
+#: ``RuntimeError``, malformed payloads (``ValueError``/``TypeError``/
+#: ``LookupError``/``AttributeError``), and the ``ExceptionGroup`` anyio
+#: raises when the task group fails to connect.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+#: The review-dispatch boundary also names ``CancelledError``: it is a
+#: ``BaseException``, so it is not covered by ``Exception`` and has to be
+#: listed explicitly for the anyio task-group unwinding the MCP client can
+#: raise while a connection fails.
+_DISPATCH_ERRORS: tuple[type[BaseException], ...] = (
+    *_MCP_CALL_ERRORS,
+    asyncio.CancelledError,
+)
+
+#: What the synchronous wrappers can raise: the async dispatcher's own failure
+#: set -- which already names ``RuntimeError`` for session setup, the MCP
+#: client's anyio task-group ``ExceptionGroup``, and the ``CancelledError``
+#: that loop shutdown can surface after the coroutine's own handler unwound.
+_SYNC_WRAPPER_ERRORS: tuple[type[BaseException], ...] = _DISPATCH_ERRORS
 
 #: How often an in-flight dispatch checks whether the round that asked
 #: for it has stopped waiting, in seconds.
@@ -465,7 +503,7 @@ async def ensure_review_pool_async(
                 REVIEW_POOL_NAME,
             )
             return True
-    except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
+    except _DISPATCH_ERRORS as exc:  # MCP/HTTP failure or cancellation
         logger.warning("could not provision a worktree-capable review pool: %r", exc)
         return False
 
@@ -481,7 +519,7 @@ def ensure_review_pool(
     """
     try:
         return asyncio.run(ensure_review_pool_async(mcp_url=mcp_url, timeout=timeout))
-    except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
+    except _SYNC_WRAPPER_ERRORS as exc:  # nested loop or loop shutdown
         logger.warning("could not provision a worktree-capable review pool: %r", exc)
         return False
 
@@ -1178,7 +1216,7 @@ async def dispatch_review_async(
             call_result = await _await_unless_cancelled(call, cancel)
             if call_result is _CANCELLED:
                 return _cancelled_failure(agent)
-    except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
+    except _DISPATCH_ERRORS as exc:  # MCP/HTTP failure or cancellation
         # Fail-loud: a blocked merge, not a crash. ``CancelledError`` is
         # a ``BaseException``, so it has to be named explicitly — the
         # MCP client's anyio task group raises it while unwinding a
@@ -1330,7 +1368,7 @@ def dispatch_review(
                 cancel=cancel,
             )
         )
-    except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001
+    except _SYNC_WRAPPER_ERRORS as exc:  # nested loop or loop shutdown
         logger.warning("review dispatch failed for agent %r: %r", agent, exc)
         # Same contract as the async core: the failure is returned as a
         # DispatchFailure, so the reason survives the parse instead of
