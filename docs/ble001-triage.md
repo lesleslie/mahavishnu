@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **732** across 185 files (642 with `, RUF100`; 90 plain).
-- Directive lines: 644 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **726** across 184 files (636 with `, RUF100`; 90 plain).
+- Directive lines: 638 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 732
+- Total sites: 726
 - Keep: 173
-- Refactor: 559
+- Refactor: 553
 - Delete: 0
 
 ## Triage sheet
@@ -188,7 +188,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/budget_watchdog.py` | 673 | Refactor | narrow: catch the typed errors of store.put, sm.record.to_dict; propagate the rest | fn=`_process_one_budget_record`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 693 | Refactor | narrow: catch the typed errors of span.__aexit__; propagate the rest | fn=`_close_otel_span`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 698 | Refactor | narrow: catch the typed errors of span.__exit__; propagate the rest | fn=`_close_otel_span`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/config.py` | 763 | Refactor | except ImportError: | fn=`_validate_auto_spawn_type`; handler=return; rationale: Config validator — registry import failures fall through to "accept the value", letting the call site surface a real error |
 | `mahavishnu/core/coordination/executor.py` | 160 | Refactor | narrow: catch the typed errors of self.\_simulate_execution, self.\_execute_via_pool; propagate the rest | fn=`execute_todo`; handler=log+return; rationale: todo execution — translate any failure to blocked + error dict # # # Update todo to blocked if execution failed |
 | `mahavishnu/core/coordination/executor.py` | 290 | Refactor | narrow: catch the typed errors of PoolSelector, self.pool_manager.route_task; propagate the rest | fn=`_execute_via_pool`; handler=return; rationale: pool dispatch — any failure surfaces as error dict, never raise |
 | `mahavishnu/core/coordination/manager.py` | 259 | Refactor | narrow: catch the typed errors of IssueStatus; propagate the rest | fn=`_normalize_issue_status`; handler=return; rationale: unknown legacy status falls back to PENDING; ValueError is the only realistic failure mode here |
@@ -626,11 +625,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/merge_tools.py` | 297 | Refactor | narrow: catch the typed errors of asyncio.to_thread; propagate the rest | fn=`run_merge_cycle`; handler=log+return; rationale: a pipeline that raises is reported as a result, not propagated: the caller gets the exit code, the stage list and the message. |
 | `mahavishnu/mcp/tools/otel_tools.py` | 113 | Refactor | narrow: catch the typed errors of errors.append, asyncio.to_thread; propagate the rest | fn=`_ingest_log_files`; handler=assign+log+log; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/otel_tools.py` | 138 | Refactor | narrow: catch the typed errors of \_stamp_system_id, ingester.ingest_batch; propagate the rest | fn=`_ingest_direct_traces`; handler=assign+log+log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/pool_tools.py` | 42 | Refactor | except ImportError: | fn=`<module>`; handler=assign; rationale: pragma: no cover - optional import for test patching # module-level import fallback for test patching |
-| `mahavishnu/mcp/tools/pool_tools.py` | 54 | Refactor | except ImportError: | fn=`<module>`; handler=assign+assign+assign+assign+assign; rationale: pragma: no cover - optional import for test patching # module-level defensive import fallback |
-| `mahavishnu/mcp/tools/pool_tools.py` | 72 | Refactor | except ImportError: | fn=`<module>`; handler=assign+assign+assign+assign+assign+assign; rationale: pragma: no cover - optional import for test patching # module-level defensive import fallback |
-| `mahavishnu/mcp/tools/pool_tools.py` | 98 | Refactor | except ImportError: | fn=`<module>`; handler=assign+assign+assign+assign+assign+assign+assign+assign+assign+assign; rationale: pragma: no cover - optional import for test patching # module-level defensive import fallback |
-| `mahavishnu/mcp/tools/pool_tools.py` | 117 | Refactor | except ImportError: | fn=`<module>`; handler=assign+assign+assign+assign+assign; rationale: pragma: no cover - optional import for test patching # module-level defensive import fallback |
 | `mahavishnu/mcp/tools/pool_tools.py` | 241 | Refactor | narrow: catch the typed errors of asyncio.create_subprocess_exec, proc.communicate; propagate the rest | fn=`_path_is_git_repo`; handler=return; rationale: subprocess probing helper — broad catch to return False on any failure |
 | `mahavishnu/mcp/tools/pool_tools.py` | 398 | Refactor | narrow: catch the typed errors of validator.validate_path; propagate the rest | fn=`_validate_repo_path`; handler=log+return; rationale: an unauthorized path is refused, not raised |
 | `mahavishnu/mcp/tools/pool_tools.py` | 636 | Refactor | narrow: catch the typed errors of coerce_caller_kind; propagate the rest | fn=`_coerce_caller_kind`; handler=return; rationale: no in-tree rationale |

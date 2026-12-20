@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 try:
     from mahavishnu.pools.memory_aggregator import MemoryAggregator
-except Exception:  # pragma: no cover - optional import for test patching  # module-level import fallback for test patching  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except ImportError:  # pragma: no cover - optional import for test patching  # module-level import fallback for test patching
     MemoryAggregator = None
 
 try:
@@ -51,7 +51,7 @@ try:
     from mahavishnu.core.errors import RateLimitError
     from mahavishnu.pools.base import PoolConfig as RuntimePoolConfig
     from mahavishnu.pools.manager import CallerKind, PoolSelector, coerce_caller_kind
-except Exception:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except ImportError:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback
     PoolSelector = None
     CallerKind = None
     RateLimitError = None
@@ -69,7 +69,7 @@ try:
         resolve_model_id,
     )
     from mahavishnu.core.rate_limit import _estimate_retry
-except Exception:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except ImportError:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback
     ConcurrencyGate = None
     TaskCategory = None
     classify_task = None
@@ -95,7 +95,7 @@ try:
         set_idempotency_breaker,
         set_idempotency_store,
     )
-except Exception:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except ImportError:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback
     IdempotencyCircuitOpen = None
     IdempotencyStoreUnavailable = None
     TaskEventType = None
@@ -114,7 +114,7 @@ try:
     from mahavishnu.core.errors import WorktreeError, WorktreeLockedError
     from mahavishnu.core.worktree_manager import WorktreeInfo, WorktreeManager
     from mahavishnu.core.worktree_options import WorktreeOptions
-except Exception:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except ImportError:  # pragma: no cover - optional import for test patching  # module-level defensive import fallback
     WorktreeError = None
     WorktreeLockedError = None
     WorktreeInfo = None
