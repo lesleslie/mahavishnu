@@ -19,7 +19,11 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
-from mahavishnu.core.repositories.base import BaseRepository, RepositoryError
+from mahavishnu.core.repositories.base import (
+    DB_ERRORS,
+    BaseRepository,
+    RepositoryError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -246,12 +250,12 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "create_run",
                 e,
                 {"task_id": str(data.task_id)},
-            )
+            ) from e
 
     async def get_run(self, run_id: UUID) -> TaskRunRead | None:
         """Get a task run by ID.
@@ -276,8 +280,8 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("get_run", e, {"run_id": str(run_id)})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error("get_run", e, {"run_id": str(run_id)}) from e
 
     async def update_run(self, run_id: UUID, data: TaskRunUpdate) -> TaskRunRead | None:
         """Update task run fields.
@@ -343,8 +347,8 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("update_run", e, {"run_id": str(run_id)})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error("update_run", e, {"run_id": str(run_id)}) from e
 
     async def list_runs_for_task(
         self,
@@ -377,12 +381,12 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
                 rows = await conn.fetch(query, task_id, limit, offset)
                 return [self._row_to_model(row) for row in rows]
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "list_runs_for_task",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     async def list_runs(self, filters: TaskRunFilter) -> list[TaskRunRead]:
         """List runs with optional filters.
@@ -450,8 +454,10 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
                 rows = await conn.fetch(query, *params)
                 return [self._row_to_model(row) for row in rows]
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("list_runs", e, {"filters": filters.model_dump()})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error(
+                "list_runs", e, {"filters": filters.model_dump()}
+            ) from e
 
     async def get_latest_run_for_task(self, task_id: UUID) -> TaskRunRead | None:
         """Get the most recent run for a task.
@@ -481,12 +487,12 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_latest_run_for_task",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     async def get_next_run_number(self, task_id: UUID) -> int:
         """Get the next run number for a task.
@@ -511,12 +517,12 @@ class TaskRunRepository(BaseRepository[TaskRunCreate, TaskRunRead, TaskRunUpdate
                 result = await conn.fetchval(query, task_id)
                 return result or 1
 
-        except Exception as e:  # Repository helper wraps any DB error into a RepositoryError via the shared handler  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_next_run_number",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     def _row_to_model(self, row: Any) -> TaskRunRead:
         """Convert database row to TaskRunRead model.

@@ -19,7 +19,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from mahavishnu.core.repositories.base import BaseRepository, RepositoryError
+from mahavishnu.core.repositories.base import (
+    DB_ERRORS,
+    BaseRepository,
+    RepositoryError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -257,10 +261,10 @@ class DocumentRepository(
                         details={"source_key": data.source_key},
                     )
                 return self._row_to_model(row)
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "create_document", e, {"source_key": data.source_key}
-            )
+            ) from e
 
     async def get_document(self, document_id: UUID) -> DocumentRead | None:
         """Get a document by ID."""
@@ -268,10 +272,10 @@ class DocumentRepository(
             async with self.connection() as conn:
                 row = await conn.fetchrow(_SELECT_BY_ID, document_id)
                 return self._row_to_model(row) if row is not None else None
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_document", e, {"document_id": str(document_id)}
-            )
+            ) from e
 
     async def get_document_by_key(
         self,
@@ -288,10 +292,10 @@ class DocumentRepository(
                 else:
                     row = await conn.fetchrow(_SELECT_BY_KEY, source_key)
                 return self._row_to_model(row) if row is not None else None
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_document_by_key", e, {"source_key": source_key}
-            )
+            ) from e
 
     async def update_document(
         self,
@@ -317,10 +321,10 @@ class DocumentRepository(
             async with self.transaction() as conn:
                 row = await conn.fetchrow(query, *params)
                 return self._row_to_model(row) if row is not None else None
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "update_document", e, {"document_id": str(document_id)}
-            )
+            ) from e
 
     async def delete_document(self, document_id: UUID) -> bool:
         """Delete a document."""
@@ -328,10 +332,10 @@ class DocumentRepository(
             async with self.transaction() as conn:
                 result = await conn.execute(_DELETE_BY_ID, document_id)
                 return result == "DELETE 1"
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "delete_document", e, {"document_id": str(document_id)}
-            )
+            ) from e
 
     async def search_documents(
         self,
@@ -360,8 +364,10 @@ class DocumentRepository(
                         )
                     )
                 return results
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("search_documents", e, {"query": query_text})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error(
+                "search_documents", e, {"query": query_text}
+            ) from e
 
     async def list_documents(
         self,
@@ -384,12 +390,12 @@ class DocumentRepository(
                 else:
                     rows = await conn.fetch(_LIST_ALL, limit, offset)
                 return [self._row_to_model(row) for row in rows]
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "list_documents",
                 e,
                 {"repository": repository, "source_type": source_type},
-            )
+            ) from e
 
     def _row_to_model(self, row: Any) -> DocumentRead:
         """Convert database row to DocumentRead model."""

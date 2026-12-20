@@ -13,9 +13,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from pydantic import ValidationError
 import pytest
 
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.repositories.base import RepositoryError
 from mahavishnu.core.repositories.documents import (
     DocumentCreate,
@@ -259,7 +261,7 @@ class TestCreateDocument:
     async def test_create_document_db_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-                raise RuntimeError("db down")
+                raise asyncpg.PostgresError("db down")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -296,7 +298,7 @@ class TestGetDocument:
     async def test_get_document_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-                raise RuntimeError("select failed")
+                raise asyncpg.PostgresError("select failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -342,7 +344,7 @@ class TestGetDocumentByKey:
     async def test_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-                raise RuntimeError("key lookup failed")
+                raise asyncpg.PostgresError("key lookup failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -416,7 +418,7 @@ class TestUpdateDocument:
             ),
         )
         assert result is not None
-        sql, params = conn.fetchrow_calls[0]
+        sql, _params = conn.fetchrow_calls[0]
         # All four fields plus document_id and now = 6 params
         assert sql.count("$") == 6
         assert "content = $2" in sql
@@ -459,7 +461,7 @@ class TestUpdateDocument:
     async def test_update_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-                raise RuntimeError("update failed")
+                raise asyncpg.PostgresError("update failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -484,7 +486,7 @@ class TestDeleteDocument:
     async def test_delete_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def execute(self, query: str, *args: Any) -> str:
-                raise RuntimeError("delete failed")
+                raise asyncpg.PostgresError("delete failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -558,7 +560,7 @@ class TestSearchDocuments:
     async def test_search_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
-                raise RuntimeError("search failed")
+                raise asyncpg.PostgresError("search failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -625,7 +627,7 @@ class TestListDocuments:
     async def test_list_exception_wrapped(self) -> None:
         class BoomConn(FakeConn):
             async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
-                raise RuntimeError("list failed")
+                raise asyncpg.PostgresError("list failed")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -720,7 +722,7 @@ class TestRepositoryErrorDetails:
     async def test_error_carries_details(self) -> None:
         class BoomConn(FakeConn):
             async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-                raise ValueError("bad value")
+                raise asyncpg.PostgresError("bad value")
 
         conn = BoomConn()
         repo = make_repo(conn)
@@ -736,3 +738,50 @@ class TestRepositoryErrorDetails:
         from mahavishnu.core.errors import MahavishnuError
 
         assert issubclass(RepositoryError, MahavishnuError)
+
+
+# ---------------------------------------------------------------------------
+# Narrowed catch: which failures are translated into RepositoryError
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+class TestDriverErrorBoundary:
+    @pytest.mark.parametrize(
+        "error",
+        [
+            asyncpg.PostgresError("pg"),
+            asyncpg.InterfaceError("iface"),
+            ConnectionResetError("reset"),
+            TimeoutError("acquire timed out"),
+            DatabaseError("Database pool not initialized"),
+        ],
+    )
+    async def test_driver_and_os_errors_wrapped(self, error: Exception) -> None:
+        class BoomConn(FakeConn):
+            async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
+                raise error
+
+        repo = make_repo(BoomConn())
+        with pytest.raises(RepositoryError) as exc:
+            await repo.get_document(uuid4())
+        assert exc.value.operation == "get_document"
+        assert exc.value.__cause__ is error
+
+    async def test_non_driver_error_propagates_unwrapped(self) -> None:
+        class BoomConn(FakeConn):
+            async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
+                raise RuntimeError("programming error")
+
+        repo = make_repo(BoomConn())
+        with pytest.raises(RuntimeError, match="programming error"):
+            await repo.get_document(uuid4())
+
+    async def test_deliberate_repository_error_not_rewrapped(self) -> None:
+        repo = make_repo(FakeConn(rows=[]))
+        data = DocumentCreate(source_type="repo", source_key="missing", content="x")
+        with pytest.raises(RepositoryError) as exc:
+            await repo.create_document(data)
+        # Raised as-is: its message is not nested inside a second wrapper.
+        assert str(exc.value).count("Failed to create document") == 1
+        assert "failed:" not in str(exc.value)

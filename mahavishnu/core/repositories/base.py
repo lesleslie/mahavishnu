@@ -21,8 +21,10 @@ from contextlib import asynccontextmanager
 import logging
 from typing import TYPE_CHECKING, Any, TypeVar
 
+import asyncpg
+
 from mahavishnu.core.database import Database, get_database
-from mahavishnu.core.errors import ErrorCode, MahavishnuError
+from mahavishnu.core.errors import DatabaseError, ErrorCode, MahavishnuError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
@@ -30,6 +32,16 @@ if TYPE_CHECKING:
     from asyncpg import Connection, Pool
 
 logger = logging.getLogger(__name__)
+
+# Failures the repositories translate into RepositoryError: asyncpg driver and
+# protocol errors, socket/timeout errors (TimeoutError is an OSError), and the
+# DatabaseError that Database raises when the pool cannot be created.
+DB_ERRORS = (
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    OSError,
+    DatabaseError,
+)
 
 # Generic type variables for repository patterns
 CreateModel = TypeVar("CreateModel")
@@ -245,6 +257,7 @@ class BaseRepository[CreateModel, ReadModel, UpdateModel](ABC):
 
 
 __all__ = [
+    "DB_ERRORS",
     "BaseRepository",
     "RepositoryError",
 ]

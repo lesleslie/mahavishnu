@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
+import asyncpg
 import pytest
 
 from mahavishnu.core.repositories.base import RepositoryError
@@ -262,7 +263,7 @@ async def test_create_task_row_none_raises() -> None:
 async def test_create_task_exception_wrapped() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("db down")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("db down")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError) as exc_info:
@@ -307,7 +308,7 @@ async def test_get_task_not_found() -> None:
 async def test_get_task_exception_wrapped() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("fail")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("fail")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -343,7 +344,7 @@ async def test_get_task_by_external_id_not_found() -> None:
 async def test_get_task_by_external_id_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("boom")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("boom")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -454,7 +455,7 @@ async def test_update_task_status_not_found() -> None:
 async def test_update_task_status_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("nope")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("nope")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -548,7 +549,7 @@ async def test_update_task_not_found() -> None:
 async def test_update_task_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("bad")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("bad")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -698,7 +699,7 @@ async def test_list_tasks_with_created_before_only() -> None:
 async def test_list_tasks_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetch.side_effect = RuntimeError("oops")
+    conn.fetch.side_effect = asyncpg.PostgresError("oops")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -793,7 +794,7 @@ async def test_add_dependency_row_none_raises() -> None:
 async def test_add_dependency_exception_wrapped() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetchrow.side_effect = RuntimeError("dup key")
+    conn.fetchrow.side_effect = asyncpg.PostgresError("dup key")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -845,7 +846,7 @@ async def test_get_dependencies_returns_list() -> None:
 async def test_get_dependencies_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.fetch.side_effect = RuntimeError("boom")
+    conn.fetch.side_effect = asyncpg.PostgresError("boom")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):
@@ -880,7 +881,7 @@ async def test_delete_task_not_found() -> None:
 async def test_delete_task_exception() -> None:
     repo = TaskRepository()
     conn = AsyncMock()
-    conn.execute.side_effect = RuntimeError("nope")
+    conn.execute.side_effect = asyncpg.PostgresError("nope")
     _patch_repo(repo, conn)
 
     with pytest.raises(RepositoryError):

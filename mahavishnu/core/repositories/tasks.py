@@ -21,7 +21,11 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
-from mahavishnu.core.repositories.base import BaseRepository, RepositoryError
+from mahavishnu.core.repositories.base import (
+    DB_ERRORS,
+    BaseRepository,
+    RepositoryError,
+)
 from mahavishnu.core.status import TaskStatus
 
 logger = logging.getLogger(__name__)
@@ -301,8 +305,8 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("create_task", e, {"title": data.title})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error("create_task", e, {"title": data.title}) from e
 
     async def get_task(self, task_id: UUID) -> TaskRead | None:
         """Get a task by ID.
@@ -327,8 +331,8 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("get_task", e, {"task_id": str(task_id)})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error("get_task", e, {"task_id": str(task_id)}) from e
 
     async def get_task_by_external_id(self, external_id: str) -> TaskRead | None:
         """Get a task by external ID.
@@ -353,12 +357,12 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_task_by_external_id",
                 e,
                 {"external_id": external_id},
-            )
+            ) from e
 
     async def update_task_status(
         self,
@@ -421,12 +425,12 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "update_task_status",
                 e,
                 {"task_id": str(task_id), "status": status.value},
-            )
+            ) from e
 
     async def update_task(self, task_id: UUID, data: TaskUpdate) -> TaskRead | None:
         """Update task fields.
@@ -498,12 +502,12 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
 
                 return self._row_to_model(row)
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "update_task",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     async def list_tasks(self, filters: TaskFilter) -> list[TaskRead]:
         """List tasks with optional filters.
@@ -566,8 +570,10 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
                 rows = await conn.fetch(query, *params)
                 return [self._row_to_model(row) for row in rows]
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("list_tasks", e, {"filters": filters.model_dump()})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error(
+                "list_tasks", e, {"filters": filters.model_dump()}
+            ) from e
 
     async def add_dependency(
         self,
@@ -624,7 +630,7 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
                     created_at=row["created_at"],
                 )
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "add_dependency",
                 e,
@@ -632,7 +638,7 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
                     "task_id": str(task_id),
                     "depends_on_task_id": str(depends_on_task_id),
                 },
-            )
+            ) from e
 
     async def get_dependencies(self, task_id: UUID) -> list[TaskDependencyRead]:
         """Get all dependencies for a task.
@@ -665,12 +671,12 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
                     for row in rows
                 ]
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_dependencies",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     async def delete_task(self, task_id: UUID) -> bool:
         """Delete a task.
@@ -691,12 +697,12 @@ class TaskRepository(BaseRepository[TaskCreate, TaskRead, TaskUpdate]):
                 result = await conn.execute(query, task_id)
                 return result == "DELETE 1"
 
-        except Exception as e:  # DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "delete_task",
                 e,
                 {"task_id": str(task_id)},
-            )
+            ) from e
 
     def _row_to_model(self, row: Any) -> TaskRead:
         """Convert database row to TaskRead model.

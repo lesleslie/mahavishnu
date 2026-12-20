@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **726** across 184 files (636 with `, RUF100`; 90 plain).
-- Directive lines: 638 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **694** across 179 files (604 with `, RUF100`; 90 plain).
+- Directive lines: 606 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 726
+- Total sites: 694
 - Keep: 173
-- Refactor: 553
+- Refactor: 521
 - Delete: 0
 
 ## Triage sheet
@@ -340,38 +340,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/production_readiness_standalone.py` | 515 | Keep | health_probe | fn=`_check_unit_tests`; handler=assign+assign+assign; rationale: pytest subprocess can fail on any error; map to WARN and continue checklist |
 | `mahavishnu/core/quality_gate_manager.py` | 358 | Refactor | narrow: catch the typed errors of datetime.now, self.\_crackerjack.run_quality_checks; propagate the rest | fn=`run_check`; handler=log+return; rationale: Quality check wraps any check-tool failure in a failed QualityCheckResult rather than propagating |
 | `mahavishnu/core/rate_limit_tools.py` | 113 | Refactor | narrow: catch the typed errors of key_func; propagate the rest | fn=`wrapper`; handler=log+assign; rationale: Rate-limit key extraction logs any callback error and falls back to default key |
-| `mahavishnu/core/repositories/documents.py` | 260 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`create_document`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 271 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_document`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 291 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_document_by_key`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 320 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`update_document`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 331 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`delete_document`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 363 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`search_documents`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/documents.py` | 387 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_documents`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/embeddings.py` | 156 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`store_embedding`; handler=raise; rationale: DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/embeddings.py` | 167 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_embedding`; handler=raise; rationale: DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/embeddings.py` | 194 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`search_similar`; handler=raise; rationale: DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/embeddings.py` | 205 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`delete_embedding`; handler=raise; rationale: DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/embeddings.py` | 224 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_embeddings`; handler=raise; rationale: DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/events.py` | 221 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`record_event`; handler=raise; rationale: translate any DB/driver error into RepositoryError |
-| `mahavishnu/core/repositories/events.py` | 235 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_events_for_task`; handler=raise; rationale: translate any DB/driver error into RepositoryError |
-| `mahavishnu/core/repositories/events.py` | 248 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_events_for_run`; handler=raise; rationale: translate any DB/driver error into RepositoryError |
-| `mahavishnu/core/repositories/events.py` | 270 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_events`; handler=raise; rationale: translate any DB/driver error into RepositoryError |
-| `mahavishnu/core/repositories/runs.py` | 249 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`create_run`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 279 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_run`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 346 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`update_run`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 380 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_runs_for_task`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 453 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_runs`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 484 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_latest_run_for_task`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/runs.py` | 514 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_next_run_number`; handler=raise; rationale: Repository helper wraps any DB error into a RepositoryError via the shared handler |
-| `mahavishnu/core/repositories/tasks.py` | 304 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`create_task`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 330 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_task`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 356 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_task_by_external_id`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 424 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`update_task_status`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 501 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`update_task`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 569 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`list_tasks`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 627 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`add_dependency`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 668 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`get_dependencies`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
-| `mahavishnu/core/repositories/tasks.py` | 694 | Refactor | raise RepositoryError from e: catch (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) | fn=`delete_task`; handler=raise; rationale: DB driver (asyncpg) can raise any library error; re-raise via typed RepositoryError |
 | `mahavishnu/core/repository_surface.py` | 200 | Refactor | narrow: catch the typed errors of asyncio.get_running_loop, concurrent.futures.ThreadPoolExecutor; propagate the rest | fn=`check_user_repo_permission`; handler=return; rationale: RBAC fail-open: deny-by-default would be a stronger posture, but compatibility wins here |
 | `mahavishnu/core/repository_surface.py` | 254 | Keep | health_probe | fn=`is_healthy`; handler=return; rationale: health probe — exception in any adapter means degraded, not fatal |
 | `mahavishnu/core/resilience.py` | 610 | Refactor | narrow: catch the typed errors of operation, time.time; propagate the rest | fn=`execute_with_resilience`; handler=assign+assign+expr+assign+return; rationale: resilience retry path — broad catch classifies any error and feeds retry decision |

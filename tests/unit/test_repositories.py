@@ -438,7 +438,7 @@ class TestTaskRepository:
 
     async def test_database_error_handling(self, mock_db):
         mock_conn, db = mock_db
-        mock_conn.fetchrow.side_effect = Exception("Connection refused")
+        mock_conn.fetchrow.side_effect = ConnectionRefusedError("Connection refused")
 
         with patch(
             "mahavishnu.core.repositories.tasks.TaskRepository._get_database",

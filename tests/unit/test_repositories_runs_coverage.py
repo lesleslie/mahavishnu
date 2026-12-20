@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import asyncpg
 import pytest
 
 from mahavishnu.core.repositories.base import RepositoryError
@@ -243,7 +244,7 @@ class TestCreateRun:
 
         @asynccontextmanager
         async def boom_txn():
-            raise RuntimeError("db down")
+            raise asyncpg.PostgresError("db down")
             yield  # pragma: no cover
 
         @asynccontextmanager
@@ -287,7 +288,7 @@ class TestGetRun:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("nope")
+            raise asyncpg.PostgresError("nope")
             yield  # pragma: no cover
 
         repo.connection = boom
@@ -388,7 +389,7 @@ class TestUpdateRun:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("nope")
+            raise asyncpg.PostgresError("nope")
             yield  # pragma: no cover
 
         repo.transaction = boom
@@ -425,7 +426,7 @@ class TestListRunsForTask:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("db err")
+            raise asyncpg.PostgresError("db err")
             yield  # pragma: no cover
 
         repo.connection = boom
@@ -534,7 +535,7 @@ class TestListRuns:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("err")
+            raise asyncpg.PostgresError("err")
             yield  # pragma: no cover
 
         repo.connection = boom
@@ -571,7 +572,7 @@ class TestGetLatestRunForTask:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("nope")
+            raise asyncpg.PostgresError("nope")
             yield  # pragma: no cover
 
         repo.connection = boom
@@ -614,7 +615,7 @@ class TestGetNextRunNumber:
 
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("err")
+            raise asyncpg.PostgresError("err")
             yield  # pragma: no cover
 
         repo.connection = boom

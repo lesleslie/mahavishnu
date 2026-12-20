@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import asyncpg
 import pytest
 
 from mahavishnu.core.repositories.base import RepositoryError
@@ -271,7 +272,7 @@ class TestCreateTask:
     async def test_create_task_db_error_wrapped(self, repo, sample_create):
         @asynccontextmanager
         async def boom():
-            raise RuntimeError("db down")
+            raise asyncpg.PostgresError("db down")
             yield  # unreachable, satisfies asyncgen-async
 
         repo.transaction = boom

@@ -18,7 +18,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from mahavishnu.core.repositories.base import BaseRepository, RepositoryError
+from mahavishnu.core.repositories.base import (
+    DB_ERRORS,
+    BaseRepository,
+    RepositoryError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -153,10 +157,10 @@ class EmbeddingRepository(
                         details={"document_id": str(data.document_id)},
                     )
                 return self._row_to_model(row)
-        except Exception as e:  # DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "store_embedding", e, {"document_id": str(data.document_id)}
-            )
+            ) from e
 
     async def get_embedding(self, document_id: UUID) -> EmbeddingRead | None:
         """Get an embedding by document ID."""
@@ -164,10 +168,10 @@ class EmbeddingRepository(
             async with self.connection() as conn:
                 row = await conn.fetchrow(_SELECT_BY_DOC, document_id)
                 return self._row_to_model(row) if row is not None else None
-        except Exception as e:  # DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_embedding", e, {"document_id": str(document_id)}
-            )
+            ) from e
 
     async def search_similar(
         self,
@@ -191,10 +195,10 @@ class EmbeddingRepository(
                     )
                     for row in rows
                 ]
-        except Exception as e:  # DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "search_similar", e, {"limit": limit, "threshold": similarity_threshold}
-            )
+            ) from e
 
     async def delete_embedding(self, document_id: UUID) -> bool:
         """Delete an embedding by document ID."""
@@ -202,10 +206,10 @@ class EmbeddingRepository(
             async with self.transaction() as conn:
                 result = await conn.execute(_DELETE_EMBEDDING, document_id)
                 return result == "DELETE 1"
-        except Exception as e:  # DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "delete_embedding", e, {"document_id": str(document_id)}
-            )
+            ) from e
 
     async def list_embeddings(
         self,
@@ -221,8 +225,10 @@ class EmbeddingRepository(
                 else:
                     rows = await conn.fetch(_LIST_ALL, limit, offset)
                 return [self._row_to_model(row) for row in rows]
-        except Exception as e:  # DB driver (asyncpg + pgvector) can raise any library error; re-raise via typed RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("list_embeddings", e, {"model_name": model_name})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error(
+                "list_embeddings", e, {"model_name": model_name}
+            ) from e
 
     def _row_to_model(self, row: Any) -> EmbeddingRead:
         """Convert database row to EmbeddingRead model."""

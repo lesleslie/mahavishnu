@@ -17,7 +17,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from mahavishnu.core.repositories.base import BaseRepository, RepositoryError
+from mahavishnu.core.repositories.base import (
+    DB_ERRORS,
+    BaseRepository,
+    RepositoryError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -218,8 +222,10 @@ class TaskEventRepository(
                         details={"task_id": str(data.task_id)},
                     )
                 return self._row_to_model(row)
-        except Exception as e:  # translate any DB/driver error into RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            raise self._handle_error("record_event", e, {"task_id": str(data.task_id)})
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
+            raise self._handle_error(
+                "record_event", e, {"task_id": str(data.task_id)}
+            ) from e
 
     async def get_events_for_task(
         self,
@@ -232,10 +238,10 @@ class TaskEventRepository(
             async with self.connection() as conn:
                 rows = await conn.fetch(_SELECT_BY_TASK, task_id, limit, offset)
                 return [self._row_to_model(row) for row in rows]
-        except Exception as e:  # translate any DB/driver error into RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_events_for_task", e, {"task_id": str(task_id)}
-            )
+            ) from e
 
     async def get_events_for_run(
         self, task_id: UUID, run_id: UUID
@@ -245,12 +251,12 @@ class TaskEventRepository(
             async with self.connection() as conn:
                 rows = await conn.fetch(_SELECT_BY_TASK_AND_RUN, task_id, run_id)
                 return [self._row_to_model(row) for row in rows]
-        except Exception as e:  # translate any DB/driver error into RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "get_events_for_run",
                 e,
                 {"task_id": str(task_id), "run_id": str(run_id)},
-            )
+            ) from e
 
     async def list_events(self, filters: TaskEventFilter) -> list[TaskEventRead]:
         """List events with optional filters."""
@@ -267,10 +273,10 @@ class TaskEventRepository(
             async with self.connection() as conn:
                 rows = await conn.fetch(query, *params)
                 return [self._row_to_model(row) for row in rows]
-        except Exception as e:  # translate any DB/driver error into RepositoryError  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except DB_ERRORS as e:  # DB driver errors → RepositoryError
             raise self._handle_error(
                 "list_events", e, {"filters": filters.model_dump()}
-            )
+            ) from e
 
     def _row_to_model(self, row: Any) -> TaskEventRead:
         """Convert database row to TaskEventRead model."""
