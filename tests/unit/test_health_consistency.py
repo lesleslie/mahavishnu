@@ -462,6 +462,7 @@ async def test_component_checks_name_their_producers(
     assert set(checks) == {
         "eval",
         "skills_signer",
+        "hook_bridge",
         "plan_index",
         "task_orphan_sweeper",
     }

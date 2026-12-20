@@ -20,6 +20,11 @@ import re
 import time
 from typing import TYPE_CHECKING, Any, Protocol
 
+from mahavishnu.mcp.hook_bridge_feed import (
+    HOOK_BRIDGE_FEED_NAME,
+    get_hook_bridge_feed_state,
+)
+
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -148,12 +153,29 @@ class CanonicalEnvelope:
     effort: str | None = None  # `{ level: low|medium|high|xhigh|max }` (Claude-only)
     timestamp: str | None = None  # ISO 8601; always set
     caller_session_id: str | None = None  # cross-correlation key per spec §4.8
+    transcript_path: str | None = None  # harness transcript file (Claude/Qwen)
+    prompt_id: str | None = None  # the user prompt a turn's events belong to
     raw: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
 # Normalisation + bus helpers
 # ---------------------------------------------------------------------------
+
+
+def _promoted_field(raw_dict: dict[str, Any], key: str) -> str | None:
+    """Return ``key`` from the payload's top level or its nested ``raw``.
+
+    A live entry carries ``transcript_path`` and ``prompt_id`` either at the
+    payload's top level or one level down inside a ``raw`` mapping. The first
+    non-None value wins, top level first; anything absent is ``None``.
+    """
+    nested = raw_dict.get("raw")
+    for source in (raw_dict, nested if isinstance(nested, dict) else {}):
+        value = source.get(key)
+        if value is not None:
+            return str(value)
+    return None
 
 
 def _normalize(harness: str, raw: dict[str, Any]) -> CanonicalEnvelope:
@@ -241,6 +263,8 @@ def _normalize(harness: str, raw: dict[str, Any]) -> CanonicalEnvelope:
         effort=effort_value,
         timestamp=raw_dict.get("timestamp") or datetime.now(UTC).isoformat(),
         caller_session_id=raw_dict.get("caller_session_id"),
+        transcript_path=_promoted_field(raw_dict, "transcript_path"),
+        prompt_id=_promoted_field(raw_dict, "prompt_id"),
         raw=raw_dict,
     )
 
@@ -269,18 +293,39 @@ def _publish(*, channel: str, envelope: CanonicalEnvelope) -> None:
     """
     import asyncio
 
+    def _on_background_publish_done(task: asyncio.Task[None]) -> None:
+        """Record the outcome of a publish scheduled on a running loop.
+
+        The scheduled branch of ``_drive`` returns before the publish
+        runs, so its real outcome is only known here.
+        """
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is None:
+            _record_publish_cycle()
+            return
+        logger.warning(
+            "hook_bridge: publish to channel=%r failed in background task",
+            channel,
+            exc_info=exc,
+        )
+        _record_publish_failure()
+
     def _drive(coro: object) -> None:
-        """Run ``coro`` to completion, or schedule-and-forget if a
-        loop is running. Errors propagate to the caller's except.
+        """Run ``coro`` to completion, or schedule it if a loop is
+        running. Synchronous errors propagate to the caller's except;
+        a scheduled publish records its own outcome when it finishes.
         """
         if not asyncio.iscoroutine(coro):
+            _record_publish_cycle()
             return
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
         if loop is not None:
-            loop.create_task(coro)
+            loop.create_task(coro).add_done_callback(_on_background_publish_done)
         else:
             # No loop running — drive the coroutine to completion
             # in a transient loop. Blocking briefly is acceptable;
@@ -288,6 +333,7 @@ def _publish(*, channel: str, envelope: CanonicalEnvelope) -> None:
             # (PreToolUse etc.) preserve their exit codes, not that
             # the bus publish be non-blocking on the caller.
             asyncio.run(coro)
+            _record_publish_cycle()
 
     async def _init_and_publish() -> None:
         """Single-coroutine init → publish → close.
@@ -407,23 +453,39 @@ def _publish(*, channel: str, envelope: CanonicalEnvelope) -> None:
                 "hook_bridge: publish to channel=%r failed; hook caller not blocked",
                 channel,
             )
-        # Track the failure on the bridge's own ComponentHealth
-        # feed when available; absent the feed (e.g. before the
-        # first MCP tool registers the feed), the tracking itself
-        # is no-op. Never block the hook hot path.
+        # Track the failure on the bridge's own health feed. Never
+        # block the hook hot path.
         try:
-            from mahavishnu.bodai_hook_bridge import _health_monitor
-
-            if _health_monitor is not None:
-                feed = _health_monitor.get_feed("hook_bridge_feed")
-                if feed is not None:
-                    feed.errors_total = getattr(feed, "errors_total", 0) + 1
-                    feed.publish_failures_total = (
-                        getattr(feed, "publish_failures_total", 0) + 1
-                    )
+            _record_publish_failure()
         except ImportError, AttributeError:
             pass
         return
+
+
+def _record_publish_failure() -> None:
+    """Count a failed bus publish on the bridge's ``hook_bridge_feed``.
+
+    An injected ``_health_monitor`` (the test hook) wins when it serves the
+    feed. Otherwise the production singleton the MCP lifespan installs
+    (:mod:`mahavishnu.mcp.hook_bridge_feed`) is used. Before either exists —
+    a hook process that never started the server — this is a no-op.
+    """
+    monitor = _health_monitor
+    feed = monitor.get_feed(HOOK_BRIDGE_FEED_NAME) if monitor is not None else None
+    if feed is not None:
+        feed.errors_total = getattr(feed, "errors_total", 0) + 1
+        feed.publish_failures_total = getattr(feed, "publish_failures_total", 0) + 1
+        return
+    state = get_hook_bridge_feed_state()
+    if state is not None:
+        state.record_publish_failure()
+
+
+def _record_publish_cycle() -> None:
+    """Count a publish that was handed to the bus on the production feed."""
+    state = get_hook_bridge_feed_state()
+    if state is not None:
+        state.record_cycle()
 
 
 def _channel_for(event: str) -> str:
@@ -828,11 +890,13 @@ def handle(
     return last_result
 
 
-# Optional health-monitor accessor used by ``_publish`` to increment
-# the bridge's own feed counters. Set by OneiricMCPServer at startup
-# via ``setattr(mahavishnu.bodai_hook_bridge, "_health_monitor", hm)``.
-# ``_publish`` already handles the unset case (ImportError catch
-# below) so module import is safe even without the monitor.
+# Optional health-monitor override used by ``_publish`` to increment the
+# bridge's own feed counters. Production does not set it: the MCP lifespan
+# installs ``mahavishnu.mcp.hook_bridge_feed``'s singleton, which
+# ``_record_publish_failure`` falls back to. A test (or an embedding host)
+# can still inject a monitor via
+# ``setattr(mahavishnu.bodai_hook_bridge, "_health_monitor", hm)``; a
+# monitor that serves ``hook_bridge_feed`` takes precedence.
 class _HealthMonitorLike(Protocol):
     """Duck-typed protocol describing what ``_health_monitor`` must provide.
 

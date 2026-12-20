@@ -150,6 +150,14 @@ def build_post_start_lifespan(server: Any) -> Any:
         except Exception as exc:  # MCP server init — degrading gracefully is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
             logger.error(f"Failed to initialize eval feed state: {exc}")
 
+        # hook-bridge feed (pure data, no HTTP dep). Installing it is what
+        # makes the bridge's errors_total / publish_failures_total real in
+        # this process. It is pure in-memory state (a dataclass and a lock),
+        # so unlike the signer feed there is nothing here to guard.
+        from .hook_bridge_feed import init_hook_bridge_feed_state
+
+        init_hook_bridge_feed_state()
+
         # sweeper spawn (Redis subscribe is fast; the run_forever()
         # body is the long-running part. Kept sync so the sweeper's
         # first health probe is live before the server starts serving.)

@@ -426,3 +426,100 @@ def test_rejected_tool_input_does_not_fall_back_to_args() -> None:
         )
     envelope = pub.call_args.kwargs["envelope"]
     assert envelope.tool_input is None
+
+
+# ---------------------------------------------------------------------------
+# transcript_path / prompt_id promotion
+# ---------------------------------------------------------------------------
+
+
+def test_top_level_payload_fields_reach_the_envelope() -> None:
+    """A live payload's ``transcript_path`` / ``prompt_id`` are promoted."""
+    from mahavishnu.bodai_hook_bridge import _normalize
+
+    env = _normalize(
+        "claude",
+        {
+            "hook_event_name": "UserPromptSubmit",
+            "session_id": "s1",
+            "transcript_path": "/tmp/t.jsonl",
+            "prompt_id": "p-1",
+        },
+    )
+    assert env.transcript_path == "/tmp/t.jsonl"
+    assert env.prompt_id == "p-1"
+
+
+def test_fields_nested_under_raw_are_promoted() -> None:
+    """The nested ``raw`` level is read too."""
+    from mahavishnu.bodai_hook_bridge import _normalize
+
+    env = _normalize(
+        "claude",
+        {
+            "hook_event_name": "PostToolUse",
+            "raw": {"transcript_path": "/tmp/n.jsonl", "prompt_id": "p-2"},
+        },
+    )
+    assert env.transcript_path == "/tmp/n.jsonl"
+    assert env.prompt_id == "p-2"
+
+
+def test_top_level_value_beats_nested_and_none_falls_through() -> None:
+    from mahavishnu.bodai_hook_bridge import _normalize
+
+    env = _normalize(
+        "claude",
+        {
+            "transcript_path": "/top.jsonl",
+            "prompt_id": None,
+            "raw": {"transcript_path": "/nested.jsonl", "prompt_id": "p-3"},
+        },
+    )
+    assert env.transcript_path == "/top.jsonl"
+    assert env.prompt_id == "p-3"
+
+
+def test_payload_without_the_fields_yields_none() -> None:
+    """Existing events without the fields still normalise."""
+    from mahavishnu.bodai_hook_bridge import _normalize
+
+    env = _normalize("claude", {"hook_event_name": "Stop", "session_id": "s"})
+    assert env.transcript_path is None
+    assert env.prompt_id is None
+    assert env.session_id == "s"
+    # A non-dict ``raw`` is ignored rather than raising.
+    assert _normalize("claude", {"raw": "x"}).prompt_id is None
+
+
+def test_promoted_fields_survive_the_bus_serialisation_path() -> None:
+    """``_publish`` sends ``envelope.__dict__``; it must carry the fields."""
+    import json
+
+    from mahavishnu.bodai_hook_bridge import _normalize
+
+    env = _normalize(
+        "claude",
+        {"transcript_path": "/tmp/t.jsonl", "prompt_id": "p-4"},
+    )
+    wire = json.loads(json.dumps(env.__dict__, default=str))
+    assert wire["transcript_path"] == "/tmp/t.jsonl"
+    assert wire["prompt_id"] == "p-4"
+    # Existing fields are unchanged.
+    assert {"event", "harness", "session_id", "cwd", "raw"} <= set(wire)
+
+
+def test_handle_publishes_the_promoted_fields() -> None:
+    with patch("mahavishnu.bodai_hook_bridge._publish") as pub:
+        handle(
+            "UserPromptSubmit",
+            harness="claude",
+            payload={
+                "hook_event_name": "UserPromptSubmit",
+                "transcript_path": "/tmp/t.jsonl",
+                "prompt_id": "p-5",
+            },
+        )
+    envelope = pub.call_args.kwargs["envelope"]
+    assert envelope.transcript_path == "/tmp/t.jsonl"
+    assert envelope.prompt_id == "p-5"

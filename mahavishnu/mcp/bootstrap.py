@@ -305,6 +305,7 @@ def _register_dispatch_specialist_tools(server: FastMCPServer) -> None:
 _COMPONENT_FEED_SOURCES: dict[str, str] = {
     "eval": "mahavishnu.mcp.eval_feed.record_eval_cycle",
     "skills_signer": "mahavishnu.mcp.signer_feed.init_signer_feed_state",
+    "hook_bridge": "mahavishnu.bodai_hook_bridge._publish",
     "plan_index": "mahavishnu.plan_index.cron_core.run_rebuild_cycle",
     "task_orphan_sweeper": (
         "mahavishnu.mcp.sweepers.task_orphan_sweeper.TaskOrphanSweeper"
@@ -332,6 +333,7 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
     the slow Akosha round-trips that complete the warm-up.
     """
     from mahavishnu.mcp.eval_feed import get_eval_feed_state
+    from mahavishnu.mcp.hook_bridge_feed import get_hook_bridge_feed_state
     from mahavishnu.mcp.signer_feed import get_signer_feed_state
     from mahavishnu.plan_index.health import get_plan_index_feed_state
 
@@ -370,6 +372,24 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
         checks["skills_signer"] = {
             **state.as_dict(),
             "source": _COMPONENT_FEED_SOURCES["skills_signer"],
+        }
+
+    # Hook-bridge feed (mcp-backend-wiring-discipline 4-signal contract).
+    # Telemetry, not a gate: the bridge's bus publish is non-blocking, so
+    # its failures show up in the counters and never in ``ok``. None means
+    # the lifespan has not installed the state yet — "warming up".
+    hook_bridge_state = get_hook_bridge_feed_state()
+    if hook_bridge_state is None:
+        checks["hook_bridge"] = {
+            "ok": True,
+            "status": "warming_up",
+            "feed": "hook_bridge_feed",
+            "source": _COMPONENT_FEED_SOURCES["hook_bridge"],
+        }
+    else:
+        checks["hook_bridge"] = {
+            **hook_bridge_state.as_dict(),
+            "source": _COMPONENT_FEED_SOURCES["hook_bridge"],
         }
 
     # Task 13 — plan_index feed (mcp-backend-wiring-discipline 4-signal

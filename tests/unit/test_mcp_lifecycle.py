@@ -131,10 +131,20 @@ async def test_lifespan_spawns_task_orphan_sweeper(
     # The lifespan takes the FastMCP server as a positional arg
     # (FastMCP's _lifespan_manager calls it via
     # ``await stack.enter_async_context(self._lifespan(self))``).
+    from mahavishnu.mcp.hook_bridge_feed import (
+        get_hook_bridge_feed_state,
+        reset_hook_bridge_feed_state,
+    )
+
+    reset_hook_bridge_feed_state()
     cm = lifespan(server)
     try:
         await cm.__aenter__()
+        # The lifespan registers the hook-bridge feed, so the bridge's
+        # errors_total / publish_failures_total counters are real here.
+        assert get_hook_bridge_feed_state() is not None
     finally:
+        reset_hook_bridge_feed_state()
         # Ensure the background task is cancelled and the lifespan
         # teardown runs, even on test failure.
         try:
