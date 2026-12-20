@@ -10,9 +10,11 @@ local providers stay direct.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import patch
 
+from mcp_common.exceptions import MCPServerError
+from oneiric.adapters.llm import AllProvidersExhaustedError, FallbackChain
 import pytest
 
 from mahavishnu.bifrost.cache_headers import (
@@ -23,7 +25,11 @@ from mahavishnu.core.model_routing import (
     MODELS_CONFIG_PATH_ENV,
     _reset_routing_cache,
 )
+from mahavishnu.core.status import WorkerStatus
+from mahavishnu.workers.base import WorkerResult
+import mahavishnu.workers.cloud_worker as cloud_worker_mod
 from mahavishnu.workers.cloud_worker import (
+    CloudWorker,
     CloudWorkerConfig,
     _build_fallback_chain,
     _resolve_minimax_endpoint,
@@ -507,3 +513,227 @@ class TestReasoningEffortPolicy:
         assert effort is None, "a model with no policy entry falls back to the default"
         assert "has no reasoning_effort entry" in caplog.text
         assert "MiniMax-M3.1-Flash-v2" in caplog.text
+
+
+def _running_worker() -> CloudWorker:
+    worker = CloudWorker(config=CloudWorkerConfig(), worker_id="cloud-test")
+    worker._status = WorkerStatus.RUNNING
+    return worker
+
+
+class _FakeChain:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+
+    async def execute(self, task: dict[str, Any]) -> dict[str, Any]:
+        if self.error is not None:
+            raise self.error
+        return {"content": "ok", "model": "m", "provider": "p", "usage": {}}
+
+
+class _RejectingLimiter:
+    async def check_and_record(self, model: str, user_id: str | None) -> bool:
+        return False
+
+
+class _FakeProvider:
+    def __init__(self, name: str, error: Exception | None = None) -> None:
+        self.name = name
+        self.error = error
+
+    async def health_check(self) -> bool:
+        if self.error is not None:
+            raise self.error
+        return True
+
+
+class _FakeHealthChain:
+    def __init__(self, providers: list[_FakeProvider]) -> None:
+        self._providers = providers
+
+
+class _FakeSessionBuddyClient:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> None:
+        self.calls.append((name, arguments))
+        if self.error is not None:
+            raise self.error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ImportError("openai missing"), OSError("socket down"), ValueError("bad config")],
+    ids=["import", "oserror", "value"],
+)
+@pytest.mark.asyncio
+async def test_execute_start_expected_errors_return_failed(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    worker = CloudWorker(config=CloudWorkerConfig(), worker_id="cloud-test")
+
+    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChain:
+        raise error
+
+    monkeypatch.setattr(cloud_worker_mod, "_build_fallback_chain", _broken_chain)
+    result = await worker.execute({"prompt": "hi"})
+    assert result.status is WorkerStatus.FAILED
+    assert "Worker failed to start" in (result.error or "")
+    assert str(error) in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_execute_start_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    worker = CloudWorker(config=CloudWorkerConfig(), worker_id="cloud-test")
+
+    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChain:
+        raise RuntimeError("unexpected start bug")
+
+    monkeypatch.setattr(cloud_worker_mod, "_build_fallback_chain", _broken_chain)
+    with pytest.raises(RuntimeError, match="unexpected start bug"):
+        await worker.execute({"prompt": "hi"})
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_metric_expected_error_is_best_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _BrokenMetrics:
+        def record_rate_limit_rejected(self, model: str) -> None:
+            raise ValueError("metric failed")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.routing_metrics.get_routing_metrics",
+        lambda: _BrokenMetrics(),
+    )
+    monkeypatch.setattr(
+        cloud_worker_mod, "get_rate_limiter", lambda: _RejectingLimiter()
+    )
+    worker = _running_worker()
+    worker._chain = cast("FallbackChain", _FakeChain())
+    result = await worker.execute({"prompt": "hi"})
+    assert result.status is WorkerStatus.FAILED
+    assert "Rate limit exceeded" in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_metric_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _BrokenMetrics:
+        def record_rate_limit_rejected(self, model: str) -> None:
+            raise KeyError("unexpected metric bug")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.routing_metrics.get_routing_metrics",
+        lambda: _BrokenMetrics(),
+    )
+    monkeypatch.setattr(
+        cloud_worker_mod, "get_rate_limiter", lambda: _RejectingLimiter()
+    )
+    worker = _running_worker()
+    worker._chain = cast("FallbackChain", _FakeChain())
+    with pytest.raises(KeyError, match="unexpected metric bug"):
+        await worker.execute({"prompt": "hi"})
+
+
+@pytest.mark.asyncio
+async def test_execute_chain_exhausted_error_returns_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cloud_worker_mod, "get_rate_limiter", lambda: None)
+    worker = _running_worker()
+    worker._chain = cast(
+        "FallbackChain", _FakeChain(AllProvidersExhaustedError("all down"))
+    )
+    result = await worker.execute({"prompt": "hi"})
+    assert result.status is WorkerStatus.FAILED
+    assert result.error == "all down"
+    assert result.duration_seconds >= 0.0
+
+
+@pytest.mark.asyncio
+async def test_execute_chain_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cloud_worker_mod, "get_rate_limiter", lambda: None)
+    worker = _running_worker()
+    worker._chain = cast(
+        "FallbackChain", _FakeChain(RuntimeError("unexpected chain bug"))
+    )
+    with pytest.raises(RuntimeError, match="unexpected chain bug"):
+        await worker.execute({"prompt": "hi"})
+
+
+@pytest.mark.asyncio
+async def test_health_check_provider_timeout_is_unhealthy() -> None:
+    worker = _running_worker()
+    worker._chain = cast(
+        "FallbackChain",
+        _FakeHealthChain(
+            [
+                _FakeProvider("minimax", TimeoutError("slow")),
+                _FakeProvider("llama_server"),
+            ]
+        ),
+    )
+    health = await worker.health_check()
+    assert health["details"]["providers"] == {
+        "minimax": False,
+        "llama_server": True,
+    }
+    assert health["healthy"] is True
+
+
+@pytest.mark.asyncio
+async def test_health_check_unexpected_provider_error_propagates() -> None:
+    worker = _running_worker()
+    worker._chain = cast(
+        "FallbackChain",
+        _FakeHealthChain([_FakeProvider("minimax", RuntimeError("probe bug"))]),
+    )
+    with pytest.raises(RuntimeError, match="probe bug"):
+        await worker.health_check()
+
+
+@pytest.mark.asyncio
+async def test_store_result_expected_error_is_logged() -> None:
+    client = _FakeSessionBuddyClient(MCPServerError("session buddy down"))
+    worker = CloudWorker(
+        config=CloudWorkerConfig(),
+        worker_id="cloud-test",
+        session_buddy_client=client,
+    )
+    result = WorkerResult(
+        worker_id="cloud-test",
+        status=WorkerStatus.COMPLETED,
+        output="ok",
+        duration_seconds=1.0,
+        metadata={"model": "MiniMax-M3", "provider": "minimax"},
+    )
+    await worker._store_result_in_session_buddy(result, {"prompt": "hi"})
+    assert len(client.calls) == 1
+    assert client.calls[0][0] == "store_memory"
+
+
+@pytest.mark.asyncio
+async def test_store_result_unexpected_error_propagates() -> None:
+    client = _FakeSessionBuddyClient(KeyError("unexpected storage bug"))
+    worker = CloudWorker(
+        config=CloudWorkerConfig(),
+        worker_id="cloud-test",
+        session_buddy_client=client,
+    )
+    result = WorkerResult(
+        worker_id="cloud-test",
+        status=WorkerStatus.COMPLETED,
+        output="ok",
+    )
+    with pytest.raises(KeyError, match="unexpected storage bug"):
+        await worker._store_result_in_session_buddy(result, {"prompt": "hi"})

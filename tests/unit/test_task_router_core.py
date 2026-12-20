@@ -14,6 +14,7 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
+from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.status import WorkflowStatus
 import mahavishnu.core.task_router as tr
 
@@ -601,3 +602,89 @@ async def test_execute_with_fallback_success_retry_exhausted_and_stats(
     stats = await router.get_adapter_statistics()
     assert stats["prefect"]["successes"] == 1
     assert stats["prefect"]["failures"] == 1
+
+
+def test_coerce_adapter_type_unexpected_error_propagates() -> None:
+    class _ExplodingEquality:
+        __hash__ = None
+
+        def __eq__(self, other: object) -> bool:
+            raise RuntimeError("equality exploded")
+
+    probe = _ExplodingEquality()
+    with pytest.raises(RuntimeError, match="equality exploded"):
+        tr.AdapterManager._coerce_adapter_type(probe)
+    with pytest.raises(RuntimeError, match="equality exploded"):
+        tr.TaskRouter._coerce_adapter_type(probe)
+
+
+@pytest.mark.asyncio
+async def test_capability_router_malformed_candidate_returns_error() -> None:
+    class _MalformedRegistry:
+        def list_active(self, domain: str) -> list[SimpleNamespace]:
+            return [SimpleNamespace(adapter_id="bad", capabilities=123, priority=1)]
+
+    router = tr.CapabilityRouter(registry=_MalformedRegistry())
+    result = await router.route(tr.TaskType.WORKFLOW)
+    assert result["success"] is False
+    assert "iterable" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_capability_router_unexpected_registry_error_propagates() -> None:
+    class _ExplodingRegistry:
+        def list_active(self, domain: str) -> list[object]:
+            raise ValueError("registry exploded")
+
+    router = tr.CapabilityRouter(registry=_ExplodingRegistry())
+    with pytest.raises(ValueError, match="registry exploded"):
+        await router.route(tr.TaskType.WORKFLOW)
+
+
+@pytest.mark.asyncio
+async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
+    manager = tr.AdapterManager()
+    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+
+    class _ConfigErrorAdapter(_AvailableAdapter):
+        async def get_health(self) -> dict[str, object]:
+            raise ConfigurationError("no terminal adapter")
+
+    class _ValueErrorAdapter(_AvailableAdapter):
+        async def get_health(self) -> dict[str, object]:
+            raise ValueError("unexpected probe bug")
+
+    await manager.register_adapter(
+        AdapterType.PREFECT, _ConfigErrorAdapter(AdapterType.PREFECT)
+    )
+    configured = await router._get_adapter_health(AdapterType.PREFECT)
+    assert configured["status"] == "error"
+    assert "no terminal adapter" in configured["error"]
+
+    await manager.register_adapter(
+        AdapterType.AGNO, _ValueErrorAdapter(AdapterType.AGNO)
+    )
+    with pytest.raises(ValueError, match="unexpected probe bug"):
+        await router._get_adapter_health(AdapterType.AGNO)
+
+
+@pytest.mark.asyncio
+async def test_execute_with_fallback_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = tr.AdapterManager()
+    await manager.register_adapter(
+        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT)
+    )
+    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+
+    async def _raise_value_error(*args, **kwargs):
+        raise ValueError("unexpected retry bug")
+
+    monkeypatch.setattr(tr, "retry_async", _raise_value_error)
+    with pytest.raises(ValueError, match="unexpected retry bug"):
+        await router.execute_with_fallback(
+            {"task_type": "workflow"},
+            preference_order=[AdapterType.PREFECT],
+            max_retries=1,
+        )

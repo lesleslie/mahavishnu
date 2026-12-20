@@ -17,7 +17,14 @@ import time
 from typing import Any
 
 import httpx2 as httpx
-from oneiric.adapters.llm import FallbackChain, LLMSettings
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+from oneiric.adapters.llm import (
+    AllProvidersExhaustedError,
+    FallbackChain,
+    LLMError,
+    LLMSettings,
+)
 
 from mahavishnu.core.status import WorkerStatus
 
@@ -42,6 +49,78 @@ from .base import BaseWorker, WorkerResult
 logger = logging.getLogger(__name__)
 
 MINIMAX_OPENAI_BASE_URL = "https://api.minimax.io/v1"
+
+
+def _openai_errors() -> tuple[type[Exception], ...]:
+    """Return the OpenAI client error base, or nothing when it is absent."""
+    try:
+        from openai import OpenAIError
+    except ImportError:
+        return ()
+    return (OpenAIError,)
+
+
+def _start_errors() -> tuple[type[Exception], ...]:
+    """Errors ``CloudWorker.start()`` can raise while building its chain.
+
+    Provider configuration is validated by pydantic (``ValidationError`` is
+    a ``ValueError`` subclass, including oneiric's ``BifrostLLMSettings``
+    and ``ProviderConfig`` guards), the optional ``openai`` SDK is imported
+    (``ImportError``), and its client is constructed (``OpenAIError``).
+    ``OSError`` covers TLS/CA-bundle and socket failures outside the
+    local-fallback probe's own ``httpx.HTTPError`` handling.
+    """
+    return (ImportError, OSError, ValueError, *_openai_errors())
+
+
+#: Failures of best-effort rate-limit metric emission: the lazy import
+#: (``ImportError``), malformed metric/label operations
+#: (``TypeError``/``ValueError``), missing or partially initialized
+#: instrument attributes (``AttributeError``), and a Prometheus runtime
+#: failure (``RuntimeError``). Metrics must never fail the request.
+_RATE_LIMIT_METRIC_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: ``FallbackChain.execute`` retries every provider internally and raises
+#: ``AllProvidersExhaustedError`` (the installed oneiric contract) once all
+#: tiers fail. Anything else is a bug and propagates.
+_CHAIN_EXECUTE_ERRORS: tuple[type[Exception], ...] = (AllProvidersExhaustedError,)
+
+
+def _provider_health_errors() -> tuple[type[Exception], ...]:
+    """Errors one provider's ``health_check()`` can escape with.
+
+    ``OpenAICompatibleProvider.health_check`` catches the built-in probe
+    failures itself (``OSError``, ``TimeoutError``, ``ValueError``,
+    ``TypeError``, ``AttributeError``, ``KeyError``, ``IndexError``,
+    ``RuntimeError``). What can escape is the provider's ``LLMError`` when
+    it has no configuration, ``ImportError`` if the optional ``openai``
+    package is absent, an OpenAI SDK error (``OpenAIError``) outside that
+    caught tuple, and the ``TimeoutError`` raised by our ``asyncio.wait_for``
+    guard around the probe.
+    """
+    return (ImportError, LLMError, TimeoutError, *_openai_errors())
+
+
+#: Failures a session-buddy ``call_tool`` round trip can raise: typed MCP
+#: client errors (``MCPServerError`` subclasses and the transport's
+#: ``MCPError``), HTTP/socket failures, session-setup ``RuntimeError``,
+#: malformed payloads, and the ``ExceptionGroup`` anyio raises when the
+#: streamable-HTTP task group fails to connect.
+_SESSION_BUDDY_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 @dataclass
@@ -339,7 +418,7 @@ class CloudWorker(BaseWorker):
         if self._status != WorkerStatus.RUNNING:
             try:
                 await self.start()
-            except Exception as e:  # worker start may fail at any credential/network step  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _start_errors() as e:  # chain build/config or SDK failure
                 logger.error("Cloud worker failed to start: %s", e)
                 return WorkerResult(
                     worker_id=self._worker_id,
@@ -397,7 +476,7 @@ class CloudWorker(BaseWorker):
                     from mahavishnu.core.routing_metrics import get_routing_metrics
 
                     get_routing_metrics().record_rate_limit_rejected(model_for_rate)
-                except Exception as e:  # metrics are best-effort; do not fail request on metric error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _RATE_LIMIT_METRIC_ERRORS as e:  # metrics are best-effort
                     logger.debug("Rate limit metric skipped: %s", e)
                 return WorkerResult(
                     worker_id=self._worker_id,
@@ -453,7 +532,7 @@ class CloudWorker(BaseWorker):
 
             return worker_result
 
-        except Exception as e:  # chain.execute may raise any provider/HTTP/timeout failure  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CHAIN_EXECUTE_ERRORS as e:  # all providers exhausted
             duration = time.time() - start_time
             logger.error("Cloud task failed (all providers exhausted): %s", e)
             return WorkerResult(
@@ -501,7 +580,7 @@ class CloudWorker(BaseWorker):
                 provider_health[provider.name] = await asyncio.wait_for(
                     provider.health_check(), timeout=5.0
                 )
-            except Exception:  # per-provider probe failed — treat as unhealthy for that provider only  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _provider_health_errors():  # probe timeout or SDK error
                 provider_health[provider.name] = False
 
         any_healthy = any(provider_health.values())
@@ -543,7 +622,7 @@ class CloudWorker(BaseWorker):
                 },
             )
             logger.debug("Stored result in Session-Buddy: %s", self._worker_id)
-        except Exception as e:  # storage is best-effort; task result still returned to caller  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SESSION_BUDDY_CALL_ERRORS as e:  # best-effort mirror
             logger.warning("Failed to store result in Session-Buddy: %s", e)
 
 

@@ -50,6 +50,7 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.resilience import RetryExhaustedError, RetryPolicy, retry_async
 from mahavishnu.core.routing_metrics import RoutingMetrics, get_routing_metrics
 from mahavishnu.core.status import WorkflowStatus
@@ -84,6 +85,39 @@ except ImportError:
     TASK_CAPABILITY_REQUIREMENTS: dict[Any, Any] = {}
 
 logger = logging.getLogger(__name__)
+
+#: ``AdapterType(value)`` raises ``ValueError`` for a value that matches no
+#: member (including unhashable values, which Python 3.14's enum lookup
+#: falls back to linear comparison for). The fallback below also tries
+#: member-value equality for probes whose equality only matches on a later
+#: call. Any other error is a bug and propagates.
+_ADAPTER_TYPE_ERRORS: tuple[type[Exception], ...] = (ValueError,)
+
+#: Failures of ``CapabilityRouter.route`` resolution: the injected registry
+#: raises ``RuntimeError`` when discovery fails, and malformed candidates
+#: (non-iterable capabilities, missing priority/adapter_id fields) raise
+#: ``TypeError``/``AttributeError``. Anything else propagates.
+_CAPABILITY_ROUTE_ERRORS: tuple[type[Exception], ...] = (
+    RuntimeError,
+    TypeError,
+    AttributeError,
+)
+
+#: Failures of ``adapter.get_health()``: shipped adapters turn their own
+#: probe failures into a status dict, but the worker adapter raises
+#: ``ConfigurationError`` (a ``MahavishnuError``) when no terminal adapter
+#: is available and ``RuntimeError`` when its manager config is missing.
+#: Any other exception is a bug in the adapter and propagates.
+_ADAPTER_HEALTH_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    RuntimeError,
+)
+
+#: Failures in the ``execute_with_fallback`` attempt body: ``retry_async``
+#: wraps adapter failures in ``RetryExhaustedError`` (caught just above), an
+#: unsuccessful adapter result is raised as ``RuntimeError``, and the
+#: metrics recorder raises ``RuntimeError`` when its counter is missing.
+_EXECUTE_FALLBACK_ERRORS: tuple[type[Exception], ...] = (RuntimeError,)
 
 
 class TaskType(StrEnum):
@@ -169,7 +203,7 @@ class AdapterManager:
             return adapter
         try:
             return AdapterType(adapter)
-        except Exception:  # task router — broad catch falls back to manual enum lookup when the value lookup raises  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ADAPTER_TYPE_ERRORS:
             for adapter_type in AdapterType:
                 if adapter_type.value == adapter:
                     return adapter_type
@@ -623,7 +657,7 @@ class CapabilityRouter:
                 cache_key,
             )
 
-        except Exception as e:  # task router — broad catch logs the routing failure and returns an error response  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CAPABILITY_ROUTE_ERRORS as e:  # registry/candidate failure
             logger.error(f"Capability routing failed: {e}")
             return {
                 "success": False,
@@ -767,7 +801,7 @@ class TaskRouter:
             return adapter
         try:
             return AdapterType(adapter)
-        except Exception:  # task router — broad catch falls back to manual enum lookup when the value lookup raises  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ADAPTER_TYPE_ERRORS:
             for adapter_type in AdapterType:
                 if adapter_type.value == adapter:
                     return adapter_type
@@ -1007,7 +1041,7 @@ class TaskRouter:
                 last_error = (
                     exc.last_exception if exc.last_exception is not None else exc
                 )
-            except Exception as exc:  # task router — broad catch captures the last failure for retry-attempt reporting  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _EXECUTE_FALLBACK_ERRORS as exc:  # unsuccessful result
                 last_error = exc
 
             self.adapter_registry.record_execution(adapter_type, success=False)
@@ -1074,7 +1108,7 @@ class TaskRouter:
                 "adapter_type": adapter_enum.value,
                 "status": "available_but_no_health_check",
             }
-        except Exception as e:  # task router — broad catch wraps any health-check error into a structured response  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ADAPTER_HEALTH_ERRORS as e:  # adapter probe failure
             return {
                 "adapter_type": adapter_enum.value,
                 "status": "error",
