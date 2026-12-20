@@ -615,7 +615,7 @@ def _patch_explored_group(module: ModuleType) -> None:
 
 
 def _patch_markdown_style(module: ModuleType) -> None:
-    """Paint Markdown borders, bullets and list numbers orange, and the prompt marker green."""
+    """Paint Markdown borders, bullets, numbers and inline code orange; prompt marker green."""
     from dataclasses import replace
 
     from rich.text import Text
@@ -630,6 +630,23 @@ def _patch_markdown_style(module: ModuleType) -> None:
         return replace(style, symbol=theme.color(EDIT_ORANGE))
 
     module.markdown_style = markdown_style
+
+    inline = getattr(getattr(module, "MarkdownRenderer", None), "_format_inline", None)
+    if callable(inline):
+
+        def _format_inline(self: Any, text: str) -> str:
+            formatted = inline(self, text)
+            colour = theme.sgr(EDIT_ORANGE)
+            enclosing = getattr(self, "_enclosing", "")
+            formatted = module._CODE_SPAN_SGR_RE.sub(
+                lambda code: f"{colour}{code[1]}\x1b[39m{enclosing}",
+                formatted,
+            )
+            if theme.current() is None and theme.light_background() is not None:
+                formatted = formatted.replace(theme.sgr(theme.MUTED), colour)
+            return formatted
+
+        module.MarkdownRenderer._format_inline = _format_inline
 
     def prompt_line(text: str) -> Any:
         background = theme.prompt_background()
