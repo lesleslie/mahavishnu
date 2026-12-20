@@ -29,6 +29,12 @@ from pathlib import Path
 import sqlite3
 from typing import TYPE_CHECKING, Any, cast
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
+from .errors import MahavishnuError
+
 _HEALTH_DB = Path(__file__).parent.parent.parent / "data" / "health.db"
 
 if TYPE_CHECKING:
@@ -39,6 +45,105 @@ if TYPE_CHECKING:
     from mahavishnu.core.routing_metrics import RoutingMetrics
 
 logger = logging.getLogger(__name__)
+
+#: ``Resolver.list_active`` reads its lock and active-candidate table; a
+#: partial/unconfigured resolver raises ``AttributeError`` and a duck-typed
+#: registry returning a non-iterable raises ``TypeError`` from ``list()``.
+_RESOLVER_LIST_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError)
+
+#: One adapter factory can fail on missing optional dependencies
+#: (``ImportError``), config or file reads (``OSError``, ``ValueError``,
+#: ``TypeError``, ``LookupError``, ``AttributeError``), loop/client setup or
+#: abstract handlers (``RuntimeError``) and project adapter errors
+#: (``MahavishnuError``). One provider's failure must not abort the walk.
+_FACTORY_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
+
+#: ``Gauge.labels`` raises ``ValueError`` for mismatched or missing label
+#: names/values, and the child gauge's ``set`` calls ``float(value)``.
+_PROMETHEUS_LABEL_ERRORS: tuple[type[Exception], ...] = (ValueError,)
+
+#: Broadcast failures: ``mcp_common.websocket`` unavailable (``ImportError``),
+#: Pydantic validation/serialisation (``ValueError`` subclasses), transport or
+#: loop failure (``OSError``/``RuntimeError``), and malformed duck-typed server
+#: objects (``TypeError``, ``LookupError``, ``AttributeError``).
+_WEBSOCKET_BROADCAST_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
+
+#: A pluggable alert handler (logging, webhook, or custom) can fail on its
+#: optional transport dependency (``ImportError``/``aiohttp``), network I/O
+#: (``OSError``), the base class's ``NotImplementedError`` (``RuntimeError``),
+#: or a malformed alert/handler shape (``TypeError``, ``ValueError``,
+#: ``LookupError``, ``AttributeError``).
+_ALERT_HANDLER_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
+
+#: Alert construction around the dataclass: the lazy import (``ImportError``),
+#: ``float()`` conversion of corrupted counters (``TypeError``/``ValueError``),
+#: and a malformed alert manager or state (``AttributeError``/``TypeError``).
+_ALERT_BUILD_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    TypeError,
+    ValueError,
+)
+
+#: Router preference invalidation: the lazy import (``ImportError``) and a
+#: malformed/uninitialised singleton or preference table (``AttributeError``,
+#: ``TypeError``).
+_ROUTER_PREFERENCE_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    TypeError,
+)
+
+#: Local SQLite fallback: directory creation or filesystem errors (``OSError``),
+#: every SQLite connect/cursor/execute/commit error (``sqlite3.Error``), and a
+#: health payload JSON cannot encode (``TypeError``/``ValueError``).
+_SQLITE_PERSIST_ERRORS: tuple[type[Exception], ...] = (
+    sqlite3.Error,
+    OSError,
+    TypeError,
+    ValueError,
+)
+
+#: MCP persistence round trip: typed client errors (``MCPServerError``
+#: subclasses), transport ``MCPError``, httpx2 failures, socket/OS errors,
+#: session setup (``RuntimeError``), anyio task groups (``ExceptionGroup``),
+#: invalid client URL or payload (``ValueError``/``TypeError``). ``ImportError``
+#: is handled by the SQLite-fallback branch.
+_MCP_PERSIST_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 @dataclass
@@ -285,7 +390,7 @@ class AdapterHealthMonitor:
                 # assignment (proved safe by the surrounding ``hasattr``).
                 list_active: Callable[[str], Any] = registry.list_active  # ty: ignore[invalid-assignment]
                 candidates = list(list_active("adapter"))
-            except Exception as exc:  # resolver may be unconfigured or throw on a domain key; treat as empty registry  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _RESOLVER_LIST_ERRORS as exc:  # empty registry on read failure
                 logger.warning(f"Resolver list_active failed: {exc}")
                 return {}
         elif isinstance(registry, dict):
@@ -306,7 +411,7 @@ class AdapterHealthMonitor:
                 continue
             try:
                 instance = factory()
-            except Exception as exc:  # a single adapter factory failure should not break the whole registry walk  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _FACTORY_ERRORS as exc:  # skip failing provider; keep walking
                 logger.debug(f"adapter-instantiation-error provider={provider}: {exc}")
                 continue
             adapters[provider] = instance
@@ -507,7 +612,7 @@ class AdapterHealthMonitor:
                 server="mahavishnu",
                 adapter=adapter_name,
             ).set(value)
-        except Exception as e:  # Prometheus registry may be detached/dupe; skip but don't break health flow  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PROMETHEUS_LABEL_ERRORS as e:  # label error; skip gauge update
             logger.debug(f"Failed to update health gauge for {adapter_name}: {e}")
 
     async def _broadcast_health_change(
@@ -543,7 +648,7 @@ class AdapterHealthMonitor:
                 )
                 await self.websocket_server.broadcast_to_room("global", event)
                 logger.debug(f"Broadcast health change for {adapter_name}")
-        except Exception as e:  # websocket server may be down; health change still recorded in storage  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WEBSOCKET_BROADCAST_ERRORS as e:  # broadcast failed; keep state
             logger.warning(f"Failed to broadcast health change: {e}")
 
     async def _trigger_health_alert(
@@ -587,13 +692,13 @@ class AdapterHealthMonitor:
             for handler in self.alert_manager.handlers:
                 try:
                     await handler.send_alert(alert)
-                except Exception as e:  # one bad alert handler must not stop other handlers from firing  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _ALERT_HANDLER_ERRORS as e:  # one handler failed; continue
                     logger.error(
                         f"Alert handler {handler.__class__.__name__} failed: {e}"
                     )
 
             logger.info(f"Triggered health alert for {adapter_name}")
-        except Exception as e:  # alert construction may fail (model validation); log and move on  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ALERT_BUILD_ERRORS as e:  # alert build failed; log and move on
             logger.error(f"Failed to trigger health alert: {e}")
 
     async def _update_router_preferences(
@@ -619,7 +724,7 @@ class AdapterHealthMonitor:
                 logger.info(
                     f"Cleared StatisticalRouter cache due to {adapter_name} health change"
                 )
-        except Exception as e:  # router singleton may be uninitialized; cache invalidation is advisory  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ROUTER_PREFERENCE_ERRORS as e:  # cache invalidation is advisory
             logger.debug(f"Failed to update router preferences: {e}")
 
     async def _persist_health_state(
@@ -673,9 +778,9 @@ class AdapterHealthMonitor:
                 conn.commit()
                 conn.close()
                 logger.debug(f"Persisted health state for {adapter_name} to SQLite")
-            except Exception as e:  # SQLite fallback persistence is best-effort; health state remains in memory either way  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _SQLITE_PERSIST_ERRORS as e:  # best-effort fallback; keep state
                 logger.debug(f"Failed to persist health state to SQLite: {e}")
-        except Exception as e:  # MCP persistence is best-effort; the in-memory state is the source of truth  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_PERSIST_ERRORS as e:  # best-effort; memory state is truth
             logger.debug(f"Failed to persist health state: {e}")
 
     async def start_periodic_checks(self, interval: int | None = None) -> None:

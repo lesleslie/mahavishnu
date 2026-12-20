@@ -25,6 +25,11 @@ from mahavishnu.core.health_integration import (
     initialize_health_monitor,
 )
 
+
+class _UnexpectedError(Exception):
+    """Error outside the narrowed catch sets; must propagate."""
+
+
 # ---------------------------------------------------------------------------
 # HealthIntegrationConfig
 # ---------------------------------------------------------------------------
@@ -206,6 +211,51 @@ class TestGetAdapters:
         monitor = AdapterHealthMonitor(registry="not_a_registry")
         assert monitor._get_adapters() == {}
 
+    def test_resolver_list_active_type_error_returns_empty(self, caplog):
+        import logging
+
+        registry = MagicMock()
+        registry.list_active = MagicMock(return_value=None)
+        monitor = AdapterHealthMonitor(registry=registry)
+        with caplog.at_level(logging.WARNING):
+            assert monitor._get_adapters() == {}
+        assert "Resolver list_active failed" in caplog.text
+
+    def test_resolver_list_active_attribute_error_returns_empty(self):
+        registry = MagicMock()
+        registry.list_active = MagicMock(side_effect=AttributeError("missing"))
+        monitor = AdapterHealthMonitor(registry=registry)
+        assert monitor._get_adapters() == {}
+
+    def test_resolver_list_active_unexpected_error_propagates(self):
+        registry = MagicMock()
+        registry.list_active = MagicMock(side_effect=_UnexpectedError("boom"))
+        monitor = AdapterHealthMonitor(registry=registry)
+        with pytest.raises(_UnexpectedError):
+            monitor._get_adapters()
+
+    def test_factory_failure_skips_provider(self):
+        good = MagicMock()
+        good.provider = "good"
+        good.factory = MagicMock(return_value="ok")
+        bad = MagicMock()
+        bad.provider = "bad"
+        bad.factory = MagicMock(side_effect=ValueError("bad config"))
+        registry = MagicMock()
+        registry.list_active = MagicMock(return_value=[bad, good])
+        monitor = AdapterHealthMonitor(registry=registry)
+        assert monitor._get_adapters() == {"good": "ok"}
+
+    def test_factory_unexpected_error_propagates(self):
+        candidate = MagicMock()
+        candidate.provider = "bad"
+        candidate.factory = MagicMock(side_effect=_UnexpectedError("boom"))
+        registry = MagicMock()
+        registry.list_active = MagicMock(return_value=[candidate])
+        monitor = AdapterHealthMonitor(registry=registry)
+        with pytest.raises(_UnexpectedError):
+            monitor._get_adapters()
+
 
 # ---------------------------------------------------------------------------
 # AdapterHealthMonitor.check_adapter_health
@@ -334,6 +384,22 @@ class TestUpdatePrometheusMetrics:
         # Should not raise
         monitor._update_prometheus_metrics("a", {"status": "healthy"}, MagicMock())
 
+    def test_gauge_value_error_is_skipped(self):
+        monitor = AdapterHealthMonitor(registry={})
+        mock_gauge = MagicMock()
+        mock_gauge.labels.return_value.set.side_effect = ValueError("bad labels")
+        monitor._health_gauge = mock_gauge
+        # Should not raise
+        monitor._update_prometheus_metrics("a", {"status": "healthy"}, MagicMock())
+
+    def test_gauge_unexpected_error_propagates(self):
+        monitor = AdapterHealthMonitor(registry={})
+        mock_gauge = MagicMock()
+        mock_gauge.labels.return_value.set.side_effect = _UnexpectedError("boom")
+        monitor._health_gauge = mock_gauge
+        with pytest.raises(_UnexpectedError):
+            monitor._update_prometheus_metrics("a", {"status": "healthy"}, MagicMock())
+
 
 # ---------------------------------------------------------------------------
 # AdapterHealthMonitor._handle_health_state_change
@@ -396,6 +462,94 @@ class TestHandleHealthStateChange:
         state = AdapterHealthState(adapter_name="a", is_healthy=True)
         # Recovery (healthy) should not trigger alert even with alert_manager
         await monitor._handle_health_state_change("a", False, state)
+
+    async def test_broadcast_error_is_logged_not_raised(self, caplog):
+        import logging
+
+        ws = MagicMock()
+        ws.broadcast_to_room = AsyncMock(side_effect=ConnectionError("down"))
+        cfg = HealthIntegrationConfig(
+            broadcast_changes=True,
+            persist_to_storage=False,
+            update_router_preferences=False,
+        )
+        monitor = AdapterHealthMonitor(registry={}, websocket_server=ws, config=cfg)
+        state = AdapterHealthState(adapter_name="a")
+        state.update({"status": "unhealthy"}, cfg)
+        with caplog.at_level(logging.WARNING):
+            await monitor._broadcast_health_change("a", state)
+        assert "Failed to broadcast health change" in caplog.text
+
+    async def test_broadcast_unexpected_error_propagates(self):
+        ws = MagicMock()
+        ws.broadcast_to_room = AsyncMock(side_effect=_UnexpectedError("boom"))
+        cfg = HealthIntegrationConfig(
+            broadcast_changes=True,
+            persist_to_storage=False,
+            update_router_preferences=False,
+        )
+        monitor = AdapterHealthMonitor(registry={}, websocket_server=ws, config=cfg)
+        state = AdapterHealthState(adapter_name="a")
+        state.update({"status": "unhealthy"}, cfg)
+        with pytest.raises(_UnexpectedError):
+            await monitor._broadcast_health_change("a", state)
+
+    async def test_alert_handler_failure_does_not_stop_others(self, caplog):
+        import logging
+
+        failing = MagicMock()
+        failing.send_alert = AsyncMock(side_effect=RuntimeError("down"))
+        working = MagicMock()
+        working.send_alert = AsyncMock()
+        alert_mgr = MagicMock()
+        alert_mgr.handlers = [failing, working]
+        monitor = AdapterHealthMonitor(registry={}, alert_manager=alert_mgr)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with caplog.at_level(logging.ERROR):
+            await monitor._trigger_health_alert("a", state)
+        working.send_alert.assert_awaited_once()
+        assert "failed" in caplog.text.lower()
+
+    async def test_alert_handler_unexpected_error_propagates(self):
+        handler = MagicMock()
+        handler.send_alert = AsyncMock(side_effect=_UnexpectedError("boom"))
+        alert_mgr = MagicMock()
+        alert_mgr.handlers = [handler]
+        monitor = AdapterHealthMonitor(registry={}, alert_manager=alert_mgr)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with pytest.raises(_UnexpectedError):
+            await monitor._trigger_health_alert("a", state)
+
+    async def test_alert_construction_error_is_logged(self, caplog):
+        import logging
+
+        alert_mgr = MagicMock()
+        alert_mgr.handlers = []
+        monitor = AdapterHealthMonitor(registry={}, alert_manager=alert_mgr)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with (
+            patch(
+                "mahavishnu.core.routing_alerts.Alert",
+                side_effect=TypeError("bad alert"),
+            ),
+            caplog.at_level(logging.ERROR),
+        ):
+            await monitor._trigger_health_alert("a", state)
+        assert "Failed to trigger health alert" in caplog.text
+
+    async def test_alert_construction_unexpected_error_propagates(self):
+        alert_mgr = MagicMock()
+        alert_mgr.handlers = []
+        monitor = AdapterHealthMonitor(registry={}, alert_manager=alert_mgr)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with (
+            patch(
+                "mahavishnu.core.routing_alerts.Alert",
+                side_effect=_UnexpectedError("boom"),
+            ),
+            pytest.raises(_UnexpectedError),
+        ):
+            await monitor._trigger_health_alert("a", state)
 
 
 # ---------------------------------------------------------------------------
@@ -602,6 +756,78 @@ class TestPersistHealthState:
             # Method doesn't check config flag itself — caller does
             await monitor._persist_health_state("test", state)
 
+    async def test_sqlite_error_is_logged_not_raised(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        import logging
+        import sqlite3
+
+        db_path = tmp_path / "health.db"
+        monkeypatch.setattr("mahavishnu.core.health_integration._HEALTH_DB", db_path)
+        cfg = HealthIntegrationConfig(persist_to_storage=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="test")
+        state.update({"status": "healthy"}, cfg)
+        with (
+            patch(
+                "mahavishnu.core.oneiric_client.get_mcp_client",
+                side_effect=ImportError("no client"),
+            ),
+            patch(
+                "mahavishnu.core.health_integration.sqlite3.connect",
+                side_effect=sqlite3.OperationalError("locked"),
+            ),
+            caplog.at_level(logging.DEBUG),
+        ):
+            await monitor._persist_health_state("test", state)
+        assert "Failed to persist health state to SQLite" in caplog.text
+
+    async def test_sqlite_unexpected_error_propagates(self, tmp_path, monkeypatch):
+        db_path = tmp_path / "health.db"
+        monkeypatch.setattr("mahavishnu.core.health_integration._HEALTH_DB", db_path)
+        cfg = HealthIntegrationConfig(persist_to_storage=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="test")
+        with (
+            patch(
+                "mahavishnu.core.oneiric_client.get_mcp_client",
+                side_effect=ImportError("no client"),
+            ),
+            patch(
+                "mahavishnu.core.health_integration.sqlite3.connect",
+                side_effect=_UnexpectedError("boom"),
+            ),
+            pytest.raises(_UnexpectedError),
+        ):
+            await monitor._persist_health_state("test", state)
+
+    async def test_mcp_put_error_is_logged_not_raised(self, caplog):
+        import logging
+
+        cfg = HealthIntegrationConfig(persist_to_storage=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="test")
+        client = MagicMock()
+        client.put = AsyncMock(side_effect=OSError("server down"))
+        with (
+            patch("mahavishnu.core.oneiric_client.get_mcp_client", return_value=client),
+            caplog.at_level(logging.DEBUG),
+        ):
+            await monitor._persist_health_state("test", state)
+        assert "Failed to persist health state" in caplog.text
+
+    async def test_mcp_put_unexpected_error_propagates(self):
+        cfg = HealthIntegrationConfig(persist_to_storage=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="test")
+        client = MagicMock()
+        client.put = AsyncMock(side_effect=_UnexpectedError("boom"))
+        with (
+            patch("mahavishnu.core.oneiric_client.get_mcp_client", return_value=client),
+            pytest.raises(_UnexpectedError),
+        ):
+            await monitor._persist_health_state("test", state)
+
 
 # ---------------------------------------------------------------------------
 # _update_router_preferences
@@ -633,3 +859,26 @@ class TestUpdateRouterPreferences:
         ):
             await monitor._update_router_preferences("a", state)
         # Should not raise
+
+    async def test_handles_malformed_router(self):
+        cfg = HealthIntegrationConfig(update_router_preferences=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with patch(
+            "mahavishnu.core.statistical_router.get_statistical_router",
+            return_value=object(),
+        ):
+            await monitor._update_router_preferences("a", state)
+
+    async def test_unexpected_router_error_propagates(self):
+        cfg = HealthIntegrationConfig(update_router_preferences=True)
+        monitor = AdapterHealthMonitor(registry={}, config=cfg)
+        state = AdapterHealthState(adapter_name="a", is_healthy=False)
+        with (
+            patch(
+                "mahavishnu.core.statistical_router.get_statistical_router",
+                side_effect=_UnexpectedError("boom"),
+            ),
+            pytest.raises(_UnexpectedError),
+        ):
+            await monitor._update_router_preferences("a", state)
