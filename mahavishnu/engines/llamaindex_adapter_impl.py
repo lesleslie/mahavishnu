@@ -92,6 +92,146 @@ try:
 except ImportError:
     OTEL_AVAILABLE = False
 
+#: Failures a llama-server HTTP probe can raise: ``_http_json_request``
+#: rejects a non-HTTP(S) URL (``ValueError``) or a non-object JSON body
+#: (``TypeError``), and transport or non-2xx status failures surface as
+#: ``httpx.HTTPError``.
+_HTTP_PROBE_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    ValueError,
+    TypeError,
+)
+
+#: Model auto-discovery indexes the returned ``data`` array, so a malformed
+#: payload raises ``KeyError`` or ``IndexError`` on top of the HTTP helper's
+#: errors. A failure keeps the configured model.
+_MODEL_DISCOVERY_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_PROBE_ERRORS,
+    KeyError,
+    IndexError,
+)
+
+#: Reading an existing OpenSearch mapping calls ``.get`` on each mapping
+#: value, so a non-object value raises ``AttributeError``. A failure falls
+#: back to probing the embedding model.
+_INDEX_MAPPING_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_PROBE_ERRORS,
+    AttributeError,
+)
+
+#: Probing the embedding model indexes ``data[0]["embedding"]`` and reads
+#: its length, so a malformed payload raises ``KeyError``/``IndexError`` and
+#: ``TypeError``. A failure falls back to 768.
+_EMBEDDING_PROBE_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_PROBE_ERRORS,
+    KeyError,
+    IndexError,
+)
+
+#: Reopening a persisted index builds a ``StorageContext`` and a
+#: ``VectorStoreIndex`` over the configured store: a missing import
+#: (``ImportError``), a store that does not store text (``ValueError``), or
+#: a store object missing attributes the constructors read
+#: (``AttributeError``/``TypeError``). The caller treats a failure as "no
+#: persisted index".
+_PERSISTED_INDEX_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    ValueError,
+    TypeError,
+    AttributeError,
+)
+
+
+def _opensearch_errors() -> tuple[type[Exception], ...]:
+    """Return OpenSearch's exception bases, or nothing when absent.
+
+    ``OpenSearchException`` covers transport and HTTP status errors;
+    ``ImproperlyConfigured`` is the pool's sibling error when no connection
+    can be selected. Resolved when a handler runs rather than at import:
+    the package can be imported or reloaded later, and exception classes
+    match by identity.
+    """
+    try:
+        from opensearchpy.exceptions import ImproperlyConfigured, OpenSearchException
+    except ImportError:
+        return ()
+    return (OpenSearchException, ImproperlyConfigured)
+
+
+def _openai_errors() -> tuple[type[Exception], ...]:
+    """Return the OpenAI client error base, or nothing when it is absent.
+
+    Resolved when a handler runs for the same reason as OpenSearch above.
+    """
+    try:
+        from openai import OpenAIError
+    except ImportError:
+        return ()
+    return (OpenAIError,)
+
+
+#: Building the OpenSearch vector store can fail on a missing extra or
+#: client package (``ImportError``), a malformed endpoint or version string
+#: (``ValueError``/``KeyError``/``AttributeError``), the client constructor
+#: (``TypeError``), a refused connection or socket error (``OSError``), or
+#: an OpenSearch transport error (``OpenSearchException``). The adapter then
+#: falls through to TurboVec.
+_VECTOR_STORE_BASE_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+)
+
+
+def _vector_store_errors() -> tuple[type[Exception], ...]:
+    """Return the vector-store fallback error set, resolving OpenSearch now."""
+    return (*_VECTOR_STORE_BASE_ERRORS, *_opensearch_errors())
+
+
+#: OTel instrumentation setup validates resource attributes and creates
+#: metric instruments: missing exporter/detector wiring raises
+#: ``ImportError`` or ``RuntimeError``, malformed setup raises
+#: ``ValueError``/``TypeError``/``AttributeError``. A failure falls back to
+#: the no-op MockTracer/MockMeter instrumentation.
+_OTEL_INIT_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    RuntimeError,
+)
+
+#: Failures the ingestion/query drivers record as span/metric errors and
+#: return as a structured failed result: filesystem and network I/O
+#: (``OSError``, ``httpx.HTTPError``), LlamaIndex payload/parse/validation
+#: errors (``ValueError``, ``TypeError``, ``KeyError``, ``IndexError``,
+#: ``AttributeError``, ``RuntimeError``), optional parser deps
+#: (``ImportError``), the llama-server client (``OpenAIError``) and the
+#: OpenSearch vector store (``OpenSearchException``).
+_DRIVER_BASE_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    ImportError,
+    httpx.HTTPError,
+)
+
+
+def _driver_errors() -> tuple[type[Exception], ...]:
+    """Return the driver error set, resolving OpenAI/OpenSearch now."""
+    return (
+        *_DRIVER_BASE_ERRORS,
+        *_openai_errors(),
+        *_opensearch_errors(),
+    )
+
 
 # Always define minimal fallback classes for graceful degradation
 # These are used when OpenTelemetry is not available OR when metrics are disabled
@@ -556,7 +696,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                         },
                     )
                     llama_server_model = discovered
-            except Exception as discovery_error:  # noqa: BLE001
+            except _MODEL_DISCOVERY_ERRORS as discovery_error:  # model probe degrades
                 logger.warning(
                     "llama_server model auto-discovery failed; using configured value",
                     extra={
@@ -698,7 +838,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                         extra={"index": index_name, "dimension": dimension},
                     )
                     return dimension
-        except Exception as mapping_error:  # noqa: BLE001
+        except _INDEX_MAPPING_ERRORS as mapping_error:  # fall back to probing
             logger.debug(
                 "no existing index mapping to read the embedding dimension from",
                 extra={"index": index_name, "error": str(mapping_error)},
@@ -726,7 +866,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                 extra={"model": model, "dimension": dimension},
             )
             return dimension
-        except Exception as probe_error:  # noqa: BLE001
+        except _EMBEDDING_PROBE_ERRORS as probe_error:  # fall back to 768
             logger.warning(
                 "could not determine the embedding dimension; using 768",
                 extra={"model": model, "error": str(probe_error)},
@@ -761,7 +901,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
             return VectorStoreIndex.from_vector_store(
                 vector_store, storage_context=storage_context
             )
-        except Exception as exc:  # noqa: BLE001, RUF100
+        except _PERSISTED_INDEX_ERRORS as exc:  # caller falls back to no index
             # A store that cannot be reopened is not fatal on its own --
             # the caller falls back to the "no index" error path.
             logger.debug("Could not open persisted vector store index: %s", exc)
@@ -814,7 +954,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
             )
             self.vector_store = OpensearchVectorStore(client=os_client)
             self._vector_backend = "opensearch"
-        except Exception as e:  # OpenSearch client connect/handshake may fail; fall through to TurboVec  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _vector_store_errors() as e:  # fall through to TurboVec
             logger.debug("OpenSearch vector store unavailable: %s", e)
             try:
                 from turbovec.integrations.llamaindex import (  # ty: ignore[import-not-found]
@@ -894,7 +1034,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
             else:
                 self._init_fallback_instrumentation()
 
-        except Exception as e:  # OTel SDK init can fail on missing exporter/setup; fall back to MockTracer/MockMeter  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_INIT_ERRORS as e:  # fall back to MockTracer/MockMeter
             print(f"Warning: Failed to initialize OpenTelemetry instrumentation: {e}")
             self._init_fallback_instrumentation()
 
@@ -1232,7 +1372,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                     "task_id": task_params.get("id", "unknown"),
                 }
 
-            except Exception as e:  # ingestion driver records span/metric error and re-raises as domain error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _driver_errors() as e:  # record error and return failure
                 error_msg = f"Ingestion failed: {e}"
 
                 # Record error in span
@@ -1557,7 +1697,7 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                     "task_id": task_params.get("id", "unknown"),
                 }
 
-            except Exception as e:  # query driver records span/metric error and re-raises as domain error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _driver_errors() as e:  # record error and return failure
                 error_msg = f"Query failed: {e}"
 
                 # Record error in span

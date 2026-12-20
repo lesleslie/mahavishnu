@@ -15,11 +15,13 @@ Tests cover:
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2 as httpx
 import pytest
 
 # Skip if prefect is not installed (optional dependency)
 prefect = pytest.importorskip("prefect", reason="prefect not installed")
 
+from mahavishnu.core.errors import ErrorCode, PrefectError
 from mahavishnu.engines.prefect_adapter_impl import (
     PrefectAdapter,
     process_repositories_flow,
@@ -550,11 +552,17 @@ async def test_adapter_execute_exception_handling(prefect_config, sample_repo_pa
     adapter = PrefectAdapter(config=prefect_config)
 
     # Mock Prefect client that raises exception
-    mock_client = AsyncMock()
-    mock_client.create_run.side_effect = Exception("Prefect connection failed")
+    mock_client = MagicMock()
+    mock_client.create_run = AsyncMock(
+        side_effect=httpx.ConnectError("Prefect connection failed")
+    )
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        return_value=MagicMock(
+            __aenter__=AsyncMock(return_value=mock_client),
+            __aexit__=AsyncMock(return_value=None),
+        ),
     ):
         result = await adapter.execute(
             task={"type": "code_sweep", "id": "test_exception"},
@@ -592,14 +600,17 @@ async def test_execute_retry_on_transient_failure(prefect_config, sample_repo_pa
         }
     ]
 
-    mock_client = AsyncMock()
+    mock_client = MagicMock()
     call_count = 0
 
     async def create_run_with_retry(*args, **kwargs):
         nonlocal call_count
         call_count += 1
         if call_count < 2:
-            raise Exception("Transient connection error")
+            raise PrefectError(
+                message="Transient connection error",
+                error_code=ErrorCode.PREFECT_CONNECTION_ERROR,
+            )
         return mock_flow_run
 
     mock_client.create_run = create_run_with_retry
@@ -610,15 +621,23 @@ async def test_execute_retry_on_transient_failure(prefect_config, sample_repo_pa
     adapter._wait_for_flow_run = AsyncMock(return_value=mock_flow_run)
     mock_client.api_url = "http://localhost:4200"
 
-    with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+    with (
+        patch(
+            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            return_value=MagicMock(
+                __aenter__=AsyncMock(return_value=mock_client),
+                __aexit__=AsyncMock(return_value=None),
+            ),
+        ),
+        patch("asyncio.sleep", new=AsyncMock()),
     ):
         result = await adapter.execute(
             task={"type": "code_sweep", "id": "test_retry"}, repos=[sample_repo_path]
         )
 
         # Should eventually succeed after retries
-        assert result["status"] in ["completed", "failed"]
+        assert result["status"] == "completed"
+        assert call_count == 2
 
 
 # ============================================================================

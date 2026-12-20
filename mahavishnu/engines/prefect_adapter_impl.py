@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import Mock
 
+from httpx import HTTPError as _HttpxError
 import httpx2 as httpx
 from mcp_common.code_graph import CodeGraphAnalyzer, FunctionNode
 from oneiric.adapters.metadata import AdapterMetadata
@@ -71,6 +72,7 @@ from prefect import flow, task
 from prefect.client.orchestration import get_client
 from prefect.exceptions import (
     ObjectNotFound,
+    PrefectException,
     PrefectHTTPStatusError,
 )
 from prefect.flow_runs import wait_for_flow_run as _wait_for_flow_run_module
@@ -97,6 +99,7 @@ from ..core.config import PrefectConfig, get_settings
 from ..core.errors import (
     ErrorCode,
     ErrorTemplates,
+    MahavishnuError,
     PrefectError,
 )
 from .prefect_models import (
@@ -124,6 +127,72 @@ try:
     from ..qc.checker import QualityControl as _QualityControlImpl
 except ImportError:  # pragma: no cover - optional dependency path
     _QualityControlImpl: type[QualityControl] | None = None
+
+#: Failures ``process_repository`` returns as a structured failed result: a
+#: malformed spec (``AttributeError``, ``TypeError``, ``KeyError``), the code
+#: graph analyzer reading the tree (``OSError`` and parse/schema errors as
+#: ``ValueError``/``TypeError``/``AttributeError``/``KeyError``), the optional
+#: QualityControl import (``ImportError``), and the Crackerjack quality-check
+#: integration (``MahavishnuError``).
+_PROCESS_REPOSITORY_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+    MahavishnuError,
+)
+
+#: Failures while closing the Prefect client or its compatibility HTTP client
+#: during teardown: transport errors from Prefect's ``httpx`` or the
+#: adapter's ``httpx2``, socket close errors (``OSError``), and a closed or
+#: missing event loop (``RuntimeError``).
+_SHUTDOWN_ERRORS: tuple[type[Exception], ...] = (
+    _HttpxError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+)
+
+#: Failures from ``get_client()`` when building a fresh Prefect client: an
+#: optional ephemeral-server import (``ImportError``), process/socket setup
+#: (``OSError``, ``RuntimeError``), Prefect settings/context errors
+#: (``PrefectException``), and invalid settings or client options
+#: (``ValueError``, ``TypeError``, ``KeyError``).
+_CLIENT_FACTORY_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    PrefectException,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+)
+
+#: Failures ``execute`` maps to a structured failed result: Prefect domain
+#: errors (``PrefectException`` subclasses such as ``ObjectNotFound`` and
+#: ``FailedRun``), HTTP transport/status errors from Prefect's ``httpx``
+#: (``PrefectHTTPStatusError``) or the adapter's ``httpx2``, socket and
+#: timeout failures (``OSError``), client lifecycle errors (``RuntimeError``),
+#: malformed responses or signatures (``ValueError``, ``TypeError``,
+#: ``KeyError``, ``IndexError``, ``AttributeError``), optional imports
+#: (``ImportError``) and anyio task-group failures (``ExceptionGroup``).
+_EXECUTE_ERRORS: tuple[type[Exception], ...] = (
+    PrefectException,
+    PrefectHTTPStatusError,
+    _HttpxError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    ImportError,
+    ExceptionGroup,
+)
 
 
 # =============================================================================
@@ -234,7 +303,7 @@ async def process_repository(
             "result": result,
             "task_id": task_spec.get("id", "unknown"),
         }
-    except Exception as e:  # Prefect task wrapper — broad catch to return structured failure result  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _PROCESS_REPOSITORY_ERRORS as e:  # return structured failure result
         return {
             "repo": repo_path,
             "status": "failed",
@@ -750,7 +819,7 @@ class PrefectAdapter(OrchestratorAdapter):
         if self._client_context is not None:
             try:
                 await self._client_context.__aexit__(None, None, None)
-            except Exception as e:  # adapter shutdown cleanup — broad catch to log warning during teardown  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _SHUTDOWN_ERRORS as e:  # log warning during teardown
                 logger.warning(f"Error closing Prefect client: {e}")
             finally:
                 self._client_context = None
@@ -760,7 +829,7 @@ class PrefectAdapter(OrchestratorAdapter):
             if callable(close_method):
                 try:
                     await close_method()
-                except Exception as e:  # adapter shutdown cleanup — broad catch to log warning during teardown  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _SHUTDOWN_ERRORS as e:  # log warning during teardown
                     logger.warning(f"Error closing Prefect client session: {e}")
 
         self._client = None
@@ -799,7 +868,7 @@ class PrefectAdapter(OrchestratorAdapter):
         with temporary_settings(settings_overrides):
             try:
                 client_factory = get_client()
-            except Exception as exc:  # client factory fallback — broad catch to log shim warning and use lightweight shim  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CLIENT_FACTORY_ERRORS as exc:  # log shim warning, use shim
                 logger.warning(
                     "Falling back to lightweight Prefect client shim: %s",
                     exc,
@@ -972,7 +1041,7 @@ class PrefectAdapter(OrchestratorAdapter):
         except PrefectError:
             # Re-raise PrefectError without wrapping
             raise
-        except Exception as exc:  # flow execute — broad catch to map any error to structured failure result (PrefectError already handled above)  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _EXECUTE_ERRORS as exc:  # map error to structured failure result
             error = _map_prefect_exception(exc, "execute", self.config.api_url)
             logger.error(
                 "Prefect flow execution failed",

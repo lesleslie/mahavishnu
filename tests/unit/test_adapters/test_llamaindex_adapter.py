@@ -761,6 +761,10 @@ async def test_get_health_handles_exception():
 # ============================================================================
 
 
+class _TransientIngestError(Exception):
+    """An unexpected failure used to exercise retry propagation."""
+
+
 @pytest.mark.asyncio
 async def test_ingest_retry_on_transient_failure(mock_config, sample_repo_path):
     """Test that ingestion retries on transient failures."""
@@ -773,23 +777,27 @@ async def test_ingest_retry_on_transient_failure(mock_config, sample_repo_path):
         nonlocal call_count
         call_count += 1
         if call_count < 2:
-            raise Exception("Transient error")
+            raise _TransientIngestError("Transient error")
         return []
 
     mock_reader = MagicMock()
     mock_reader.load_data = flaky_reader
 
-    with patch.object(
-        adapter_module,
-        "SimpleDirectoryReader",
-        return_value=mock_reader,
+    with (
+        patch.object(
+            adapter_module,
+            "SimpleDirectoryReader",
+            return_value=mock_reader,
+        ),
+        patch("asyncio.sleep", new=AsyncMock()),
     ):
         result = await adapter._ingest_repository(
             repo_path=sample_repo_path, task_params={"id": "test_retry"}
         )
 
-        # Should eventually complete or fail after retries
-        assert result is not None
+        # The uncaught transient error is retried and the second attempt succeeds
+        assert result["status"] == "completed"
+        assert call_count == 2
 
 
 # ============================================================================
@@ -1103,9 +1111,9 @@ class TestStructuredErrorInResponses:
         """Test that exception during ingestion includes structured error details."""
         adapter = LlamaIndexAdapter(config=mock_config)
 
-        # Mock reader that raises an exception
+        # Mock reader that raises a concrete read failure
         mock_reader = MagicMock()
-        mock_reader.load_data.side_effect = RuntimeError("Unexpected error")
+        mock_reader.load_data.side_effect = OSError("Unexpected error")
 
         with (
             patch.object(

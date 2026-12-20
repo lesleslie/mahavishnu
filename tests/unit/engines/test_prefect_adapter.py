@@ -543,7 +543,7 @@ class TestPrefectTasks:
         """Test process_repository handles exceptions gracefully."""
         with patch(
             "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer",
-            side_effect=Exception("Analysis failed"),
+            side_effect=OSError("Analysis failed"),
         ):
             result = await process_repository.fn(
                 "/test/repo", {"type": "code_sweep", "id": "test-2"}

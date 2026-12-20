@@ -11,8 +11,8 @@ Tests cover:
 8. Adapter conforms to OrchestratorAdapter interface
 """
 
-import inspect
 from datetime import UTC, datetime
+import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
@@ -732,7 +732,7 @@ class TestWorkflowExecution:
     ) -> None:
         """Test execute returns failed status on error."""
         mock_prefect_client.create_flow_run = AsyncMock(
-            side_effect=Exception("API error")
+            side_effect=httpx.ConnectError("API error")
         )
 
         with patch(
@@ -1614,7 +1614,7 @@ class TestPrefectTasksAndFlows:
         with patch(
             "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer"
         ) as mock_analyzer:
-            mock_analyzer.side_effect = Exception("Analysis failed")
+            mock_analyzer.side_effect = OSError("Analysis failed")
 
             result = await process_repository.fn(
                 "/test/repo", {"type": "code_sweep", "id": "test-123"}
@@ -1650,6 +1650,83 @@ class TestEntryPoint:
             "mahavishnu.engines.prefect_adapter_impl.PrefectAdapter"
         )
         assert "deploy_flows" in entry.capabilities
+
+
+class TestNarrowedExceptionBoundaries:
+    """The narrowed catches handle documented failures and propagate bugs."""
+
+    @pytest.mark.asyncio
+    async def test_execute_unexpected_error_propagates(
+        self,
+        prefect_adapter: PrefectAdapter,
+        mock_prefect_client: MagicMock,
+    ) -> None:
+        mock_prefect_client.create_flow_run = AsyncMock(
+            side_effect=NameError("a programming error")
+        )
+        with patch(
+            "mahavishnu.engines.prefect_adapter_impl.get_client"
+        ) as mock_get_client:
+            mock_get_client.return_value = MagicMock(
+                __aenter__=AsyncMock(return_value=mock_prefect_client),
+                __aexit__=AsyncMock(return_value=None),
+            )
+            await prefect_adapter.initialize()
+            with pytest.raises(NameError):
+                await prefect_adapter.execute(
+                    {"type": "code_sweep", "id": "test-unexpected"}, ["/repo1"]
+                )
+
+    @pytest.mark.asyncio
+    async def test_process_repository_unexpected_error_propagates(self) -> None:
+        with patch(
+            "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer"
+        ) as mock_analyzer:
+            mock_analyzer.side_effect = NameError("a programming error")
+            with pytest.raises(NameError):
+                await process_repository.fn(
+                    "/test/repo", {"type": "code_sweep", "id": "test-bug"}
+                )
+
+    @pytest.mark.asyncio
+    async def test_get_client_context_unexpected_error_propagates(
+        self, prefect_adapter: PrefectAdapter
+    ) -> None:
+        with patch(
+            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            side_effect=NameError("a programming error"),
+        ):
+            with pytest.raises(NameError):
+                async with prefect_adapter._get_client_context():
+                    pass
+
+    @pytest.mark.asyncio
+    async def test_shutdown_swallows_close_errors(
+        self, prefect_adapter: PrefectAdapter
+    ) -> None:
+        context = MagicMock()
+        context.__aexit__ = AsyncMock(side_effect=OSError("exit failed"))
+        prefect_adapter._client_context = context
+        client = MagicMock()
+        client.aclose = AsyncMock(side_effect=httpx.CloseError("close failed"))
+        prefect_adapter._client = client
+
+        await prefect_adapter.shutdown()
+
+        assert prefect_adapter._client_context is None
+        assert prefect_adapter._client is None
+        assert prefect_adapter._initialized is False
+
+    @pytest.mark.asyncio
+    async def test_shutdown_propagates_unexpected_close_error(
+        self, prefect_adapter: PrefectAdapter
+    ) -> None:
+        client = MagicMock()
+        client.aclose = AsyncMock(side_effect=NameError("a programming error"))
+        prefect_adapter._client = client
+
+        with pytest.raises(NameError):
+            await prefect_adapter.shutdown()
 
 
 if __name__ == "__main__":
