@@ -22,6 +22,7 @@ import pytest
 from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.repo_models import Repository
 from mahavishnu.core.worktree_coordination import WorktreeCoordinator
+from mahavishnu.core.worktree_providers.errors import WorktreeOperationError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -1484,7 +1485,7 @@ class TestWorktreeCoordinator:
                     "worktrees": [{"path": "/worktrees/repo1/main", "branch": "main"}],
                 }
             else:
-                raise RuntimeError("Failed to list worktrees")
+                raise WorktreeOperationError("Failed to list worktrees")
 
         mock_provider.list_worktrees = AsyncMock(side_effect=side_effect_list)
 
@@ -1499,6 +1500,160 @@ class TestWorktreeCoordinator:
         # Should succeed with only repo1 worktrees (repo2 error is logged but doesn't fail)
         assert result["success"] is True
         assert len(result["worktrees"]) == 1
+
+    def test_init_allow_list_falls_back_on_catalog_error(self):
+        """Repo catalog OSError falls back to the base allow-list."""
+        mock_repo_manager = MagicMock()
+        mock_repo_manager.filter.side_effect = OSError("catalog unavailable")
+
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        coordinator = WorktreeCoordinator(
+            repo_manager=mock_repo_manager,
+            coordination_manager=MagicMock(),
+            providers=[MockWorktreeProvider()],
+        )
+
+        assert coordinator.path_validator.allowed_roots
+
+    def test_init_unexpected_catalog_error_propagates(self):
+        """Unexpected repo catalog failures are not swallowed."""
+        mock_repo_manager = MagicMock()
+        mock_repo_manager.filter.side_effect = KeyError("catalog bug")
+
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        with pytest.raises(KeyError, match="catalog bug"):
+            WorktreeCoordinator(
+                repo_manager=mock_repo_manager,
+                coordination_manager=MagicMock(),
+                providers=[MockWorktreeProvider()],
+            )
+
+    @pytest.mark.asyncio
+    async def test_check_uncommitted_changes_git_errors(self):
+        """Expected git subprocess errors degrade; bugs propagate."""
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        coordinator = WorktreeCoordinator(
+            repo_manager=MagicMock(),
+            coordination_manager=MagicMock(),
+            providers=[MockWorktreeProvider()],
+        )
+        coordinator._execute_git_command = AsyncMock(
+            side_effect=RuntimeError("git failed")
+        )
+        assert await coordinator._check_uncommitted_changes("/tmp/wt") is False
+
+        coordinator._execute_git_command = AsyncMock(side_effect=ValueError("bug"))
+        with pytest.raises(ValueError, match="bug"):
+            await coordinator._check_uncommitted_changes("/tmp/wt")
+
+    @pytest.mark.asyncio
+    async def test_verify_is_worktree_typed_and_unexpected_errors(
+        self, tmp_path, mocker
+    ):
+        """Marker-check errors degrade; unexpected RuntimeError propagates."""
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        coordinator = WorktreeCoordinator(
+            repo_manager=MagicMock(),
+            coordination_manager=MagicMock(),
+            providers=[MockWorktreeProvider()],
+        )
+        worktree_path = tmp_path / "worktree"
+        worktree_path.mkdir()
+        (worktree_path / ".git").mkdir()
+
+        assert await coordinator._verify_is_worktree(str(worktree_path)) is False
+        assert await coordinator._verify_is_worktree(None) is False
+
+        mocker.patch("pathlib.Path.read_text", side_effect=RuntimeError("read bug"))
+        with pytest.raises(RuntimeError, match="read bug"):
+            await coordinator._verify_is_worktree(str(worktree_path))
+
+    @pytest.mark.asyncio
+    async def test_branch_helpers_git_errors(self):
+        """Branch probes degrade on git errors and propagate bugs."""
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        coordinator = WorktreeCoordinator(
+            repo_manager=MagicMock(),
+            coordination_manager=MagicMock(),
+            providers=[MockWorktreeProvider()],
+        )
+        coordinator._execute_git_command = AsyncMock(
+            side_effect=RuntimeError("git failed")
+        )
+        assert await coordinator._branch_exists("/tmp/repo", "main") is False
+        assert await coordinator._get_worktree_branch("/tmp/wt") == "unknown"
+
+        coordinator._execute_git_command = AsyncMock(side_effect=ValueError("bug"))
+        with pytest.raises(ValueError, match="bug"):
+            await coordinator._branch_exists("/tmp/repo", "main")
+        with pytest.raises(ValueError, match="bug"):
+            await coordinator._get_worktree_branch("/tmp/wt")
+
+    @pytest.mark.asyncio
+    async def test_list_worktrees_unexpected_provider_error_propagates(self):
+        """Unexpected per-repo provider failures are not swallowed."""
+        mock_repo_manager = MagicMock()
+        mock_repo_manager.list_repos.return_value = [
+            Repository(
+                name="repo-1",
+                package="repo1",
+                path="/tmp/repos/repo1",
+                nickname="repo1",
+                role="app",
+                tags=["test"],
+                description="Repo 1",
+            )
+        ]
+
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        mock_provider = MockWorktreeProvider()
+        mock_provider.list_worktrees = AsyncMock(
+            side_effect=RuntimeError("provider bug")
+        )
+        coordinator = WorktreeCoordinator(
+            repo_manager=mock_repo_manager,
+            coordination_manager=MagicMock(),
+            providers=[mock_provider],
+        )
+
+        with pytest.raises(RuntimeError, match="provider bug"):
+            await coordinator.list_worktrees()
+
+    @pytest.mark.asyncio
+    async def test_list_worktrees_oserror_per_repo_is_isolated(self):
+        """Subprocess OSError from a provider is logged and skipped."""
+        mock_repo_manager = MagicMock()
+        mock_repo_manager.list_repos.return_value = [
+            Repository(
+                name="repo-1",
+                package="repo1",
+                path="/tmp/repos/repo1",
+                nickname="repo1",
+                role="app",
+                tags=["test"],
+                description="Repo 1",
+            )
+        ]
+
+        from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
+
+        mock_provider = MockWorktreeProvider()
+        mock_provider.list_worktrees = AsyncMock(side_effect=OSError("git missing"))
+        coordinator = WorktreeCoordinator(
+            repo_manager=mock_repo_manager,
+            coordination_manager=MagicMock(),
+            providers=[mock_provider],
+        )
+
+        result = await coordinator.list_worktrees()
+        assert result["success"] is True
+        assert result["worktrees"] == []
 
 
 class TestPruneStaleMetadata:

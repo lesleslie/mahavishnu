@@ -20,6 +20,7 @@ import pytest
 
 from mahavishnu.core.repo_models import Repository
 from mahavishnu.core.worktree_coordination import WorktreeCoordinator
+from mahavishnu.core.worktree_providers.errors import WorktreeOperationError
 from mahavishnu.core.worktree_providers.mock import MockWorktreeProvider
 
 
@@ -590,7 +591,11 @@ class TestWorktreeWorkflowIntegration:
         # not exist on disk, so the branch read has to be stubbed the same
         # way the branch-existence check is.
         async def mock_worktree_branch(worktree_path):
-            return "active-branch" if "active-branch" in worktree_path else "deleted-branch"
+            return (
+                "active-branch"
+                if "active-branch" in worktree_path
+                else "deleted-branch"
+            )
 
         coordinator._get_worktree_branch = mock_worktree_branch
 
@@ -708,7 +713,7 @@ class TestWorktreeWorkflowIntegration:
         async def mock_list(repository_path):
             call_count[0] += 1
             if call_count[0] == 2:
-                raise RuntimeError("Repo 2 unavailable")
+                raise WorktreeOperationError("Repo 2 unavailable")
             return {
                 "success": True,
                 "worktrees": [

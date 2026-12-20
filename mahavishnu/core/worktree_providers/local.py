@@ -48,6 +48,25 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: ``shutil.which`` splits/encodes the executable name and probes PATH
+#: entries: a non-string or unencodable name/PATH raises
+#: ``TypeError``/``ValueError``, and a platform filesystem probe can
+#: surface ``OSError``.
+_WHICH_ERRORS: tuple[type[Exception], ...] = (OSError, TypeError, ValueError)
+
+#: ``_remove_worktree_via_git`` translates every git failure into
+#: ``WorktreeOperationError``; ``Path(handle.repo)`` raises ``TypeError``
+#: for a non-pathlike value.
+_REMOVE_HANDLE_ERRORS: tuple[type[Exception], ...] = (
+    TypeError,
+    WorktreeOperationError,
+)
+
+#: Health probes talk to Oneiric storage/cache adapters, which signal an
+#: unavailable client via ``LifecycleError`` (a ``RuntimeError`` subclass)
+#: and filesystem/network/timeout failures via ``OSError``.
+_HEALTH_PROBE_ERRORS: tuple[type[Exception], ...] = (OSError, RuntimeError)
+
 
 def _parse_worktree_porcelain(stdout: str) -> list[dict[str, Any]]:
     """Parse ``git worktree list --porcelain`` output.
@@ -275,7 +294,7 @@ class DirectGitWorktreeProvider(WorktreeProvider):
             import shutil
 
             return shutil.which(self._git_executable) is not None
-        except Exception:  # utility wrapper around git subprocess / storage_io call — broad catch isolates external failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WHICH_ERRORS:  # fail closed: no git binary on PATH means unhealthy
             return False
 
     async def create_worktree(
@@ -1073,7 +1092,7 @@ class LocalWorktreeProvider(WorktreeProvider):
                 handle.storage_ref.path,
                 force=True,
             )
-        except Exception as exc:  # utility wrapper around git subprocess / storage_io call — broad catch isolates external failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _REMOVE_HANDLE_ERRORS as exc:
             logger.debug(
                 "worktree-remove-handle-on-disk-cleanup-skipped",
                 extra={"handle_id": handle.handle_id, "error": str(exc)},
@@ -1240,7 +1259,7 @@ class LocalWorktreeProvider(WorktreeProvider):
         if self._storage is not None:
             try:
                 storage_ok = await self._storage.health()
-            except Exception:  # utility wrapper around git subprocess / storage_io call — broad catch isolates external failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _HEALTH_PROBE_ERRORS:  # probe failure marks storage unhealthy
                 storage_ok = False
             if not storage_ok:
                 report.healthy = False
@@ -1249,7 +1268,7 @@ class LocalWorktreeProvider(WorktreeProvider):
         if self._cache is not None:
             try:
                 cache_ok = await self._cache.health()
-            except Exception:  # utility wrapper around git subprocess / storage_io call — broad catch isolates external failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _HEALTH_PROBE_ERRORS:  # probe failure marks cache unhealthy
                 cache_ok = False
             if not cache_ok:
                 report.healthy = False

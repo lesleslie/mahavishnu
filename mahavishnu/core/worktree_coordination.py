@@ -26,7 +26,10 @@ from mahavishnu.core.paths import get_worktree_base_path
 
 from .worktree_audit import WorktreeAuditLogger
 from .worktree_backup import WorktreeBackupManager
-from .worktree_providers.errors import WorktreeToolNotAvailableError
+from .worktree_providers.errors import (
+    WorktreeOperationError,
+    WorktreeToolNotAvailableError,
+)
 from .worktree_providers.local import DirectGitWorktreeProvider, LocalWorktreeProvider
 from .worktree_providers.registry import WorktreeProviderRegistry
 from .worktree_providers.session_buddy import SessionBuddyWorktreeProvider
@@ -39,6 +42,48 @@ if TYPE_CHECKING:
     from .worktree_providers.base import WorktreeProvider
 
 logger = logging.getLogger(__name__)
+
+#: Failures while building the default worktree allow-list: the repo
+#: manager's ``filter()`` and ``list.append()`` are in-memory, while
+#: ``Path(repo.path)`` raises ``TypeError`` for a non-pathlike path and
+#: ``Path.resolve()`` raises ``OSError``, ``RuntimeError`` on a symlink
+#: loop, or ``ValueError`` for an embedded null byte.
+_ALLOW_LIST_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures of one ``git`` subprocess call: spawning or talking to the
+#: child raises ``OSError``, a non-zero exit raises ``RuntimeError`` per
+#: ``_execute_git_command``, and decoding non-UTF-8 output raises
+#: ``UnicodeDecodeError``.
+_GIT_COMMAND_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    UnicodeDecodeError,
+)
+
+#: Failures of the worktree-marker probe: ``Path()`` raises ``TypeError``
+#: for a non-pathlike value, and ``Path.exists()``/``Path.read_text()``
+#: raise ``OSError`` or ``ValueError`` (including ``UnicodeDecodeError``).
+_WORKTREE_MARKER_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    TypeError,
+    ValueError,
+)
+
+#: Per-repo listing failures: the registry raises
+#: ``ProviderUnavailableError`` (a ``WorktreeOperationError``), the ABC
+#: contract of ``WorktreeProvider.list_worktrees`` raises
+#: ``WorktreeOperationError``, and ``DirectGitWorktreeProvider``
+#: re-raises the subprocess ``OSError``/``UnicodeDecodeError`` unchanged.
+_LIST_WORKTREES_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    UnicodeDecodeError,
+    WorktreeOperationError,
+)
 
 # Workaround for missing `list_worktrees` / `create_worktree` /
 # `remove_worktree` tools on the Session-Buddy MCP server. The provider's
@@ -152,7 +197,7 @@ class WorktreeCoordinator:
                     repo_path = Path(repo.path).resolve()
                     allowed_worktree_roots.append(repo_path / ".worktrees")
                     allowed_worktree_roots.append(repo_path / ".claude" / "worktrees")
-            except Exception as e:  # worktree coordination — broad catch falls back to the base allow-list when the repo catalog is briefly unavailable  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _ALLOW_LIST_ERRORS as e:
                 # If the repo catalog is briefly unavailable, fall back
                 # to the base allow-list rather than failing to construct
                 # the coordinator. Per-repo subdirs are added on the next
@@ -665,7 +710,7 @@ class WorktreeCoordinator:
                             repository_path=Path(repo.path)
                         )
                         all_worktrees.extend(result.get("worktrees", []))
-                    except Exception as e:  # worktree coordination — broad catch logs the per-repo failure and continues the loop  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                    except _LIST_WORKTREES_ERRORS as e:
                         logger.warning(
                             f"Failed to list worktrees for {repo.nickname}: {e}"
                         )
@@ -1071,7 +1116,7 @@ class WorktreeCoordinator:
                 worktree_path, ["status", "--porcelain"]
             )
             return bool(result.strip())
-        except Exception as e:  # worktree coordination — broad catch wraps git status subprocess failures into False  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _GIT_COMMAND_ERRORS as e:
             logger.warning(f"Failed to check uncommitted changes: {e}")
             return False
 
@@ -1107,7 +1152,7 @@ class WorktreeCoordinator:
             content = git_file.read_text().strip()
             return content.startswith("gitdir:")
 
-        except Exception as e:  # worktree coordination — broad catch wraps worktree file read failures into False  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WORKTREE_MARKER_ERRORS as e:
             logger.warning(f"Failed to verify worktree: {e}")
             return False
 
@@ -1118,7 +1163,7 @@ class WorktreeCoordinator:
                 repo_path, ["branch", "--list", branch]
             )
             return bool(result.strip())
-        except Exception as e:  # worktree coordination — broad catch wraps git branch subprocess failures into False  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _GIT_COMMAND_ERRORS as e:
             logger.warning(f"Failed to check branch existence: {e}")
             return False
 
@@ -1129,7 +1174,7 @@ class WorktreeCoordinator:
                 worktree_path, ["branch", "--show-current"]
             )
             return result.strip()
-        except Exception as e:  # worktree coordination — broad catch wraps git branch subprocess failures into "unknown"  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _GIT_COMMAND_ERRORS as e:
             logger.warning(f"Failed to get worktree branch: {e}")
             return "unknown"
 

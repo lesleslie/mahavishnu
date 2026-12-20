@@ -524,21 +524,29 @@ class TestWorktreePathValidator:
         assert is_valid
         assert error is None
 
-    def test_validate_repository_path_exception_is_handled(
+    def test_validate_repository_path_unexpected_exception_propagates(
         self, tmp_path, mocker
     ) -> None:
-        """Test that repository validation exceptions are handled cleanly."""
+        """Unexpected validator failures propagate instead of being swallowed."""
         validator = WorktreePathValidator(allowed_roots=[tmp_path / "repos"])
         mocker.patch.object(
             validator, "_is_git_repository", side_effect=RuntimeError("repo boom")
         )
 
-        is_valid, error = validator.validate_repository_path(
-            str(tmp_path / "repos" / "repo"), user_id="test-user"
-        )
+        with pytest.raises(RuntimeError, match="repo boom"):
+            validator.validate_repository_path(
+                str(tmp_path / "repos" / "repo"), user_id="test-user"
+            )
+
+    def test_validate_repository_path_non_string_is_invalid(self, tmp_path) -> None:
+        """Non-string input fails the membership guard as an invalid path."""
+        validator = WorktreePathValidator(allowed_roots=[tmp_path / "repos"])
+
+        is_valid, error = validator.validate_repository_path(None, user_id="test-user")
 
         assert not is_valid
-        assert "repo boom" in error
+        assert error is not None
+        assert "NoneType" in error
 
     def test_validate_worktree_path_resolve_failure(self, tmp_path, mocker) -> None:
         """Test that path resolution failures are handled cleanly."""
@@ -556,6 +564,39 @@ class TestWorktreePathValidator:
         assert "path resolution failed" in error.lower()
         assert "boom" in error
 
+    def test_validate_worktree_path_resolve_symlink_loop(
+        self, tmp_path, mocker
+    ) -> None:
+        """A symlink-loop RuntimeError from resolve is treated as invalid."""
+        validator = WorktreePathValidator(allowed_roots=[tmp_path / "worktrees"])
+        mocker.patch(
+            "mahavishnu.core.worktree_validation.Path.resolve",
+            side_effect=RuntimeError("Symlink loop from 'a'"),
+        )
+
+        is_valid, error = validator.validate_worktree_path(
+            str(tmp_path / "worktrees" / "repo"), user_id="test-user"
+        )
+
+        assert not is_valid
+        assert error is not None
+        assert "path resolution failed" in error.lower()
+        assert "symlink loop" in error.lower()
+
+    def test_validate_worktree_path_unexpected_helper_error_propagates(
+        self, tmp_path, mocker
+    ) -> None:
+        """An unexpected helper error is not swallowed by a dead guard."""
+        validator = WorktreePathValidator(allowed_roots=[tmp_path / "worktrees"])
+        mocker.patch.object(
+            validator, "_has_shell_metacharacters", side_effect=RuntimeError("boom")
+        )
+
+        with pytest.raises(RuntimeError, match="boom"):
+            validator.validate_worktree_path(
+                str(tmp_path / "worktrees" / "repo"), user_id="test-user"
+            )
+
     def test_validate_repository_path_resolve_failure(self, tmp_path, mocker) -> None:
         """Test that repository path resolution failures are handled cleanly."""
         validator = WorktreePathValidator(allowed_roots=[tmp_path / "repos"])
@@ -572,13 +613,32 @@ class TestWorktreePathValidator:
         assert "repository path resolution failed" in error.lower()
         assert "boom" in error
 
+    def test_validate_repository_path_resolve_symlink_loop(
+        self, tmp_path, mocker
+    ) -> None:
+        """A symlink-loop RuntimeError from resolve is treated as invalid."""
+        validator = WorktreePathValidator(allowed_roots=[tmp_path / "repos"])
+        mocker.patch(
+            "mahavishnu.core.worktree_validation.Path.resolve",
+            side_effect=RuntimeError("Symlink loop from 'a'"),
+        )
+
+        is_valid, error = validator.validate_repository_path(
+            str(tmp_path / "repos" / "repo"), user_id="test-user"
+        )
+
+        assert not is_valid
+        assert error is not None
+        assert "repository path resolution failed" in error.lower()
+        assert "symlink loop" in error.lower()
+
     def test_log_security_rejection_audit_failure_is_ignored(
         self, tmp_path, mocker
     ) -> None:
         """Test that audit logger failures do not break validation logging."""
         validator = WorktreePathValidator(allowed_roots=[tmp_path / "worktrees"])
         mock_logger = mocker.Mock()
-        mock_logger.log.side_effect = RuntimeError("audit down")
+        mock_logger.log.side_effect = AttributeError("audit down")
         mocker.patch("mahavishnu.mcp.auth.get_audit_logger", return_value=mock_logger)
 
         is_valid, error = validator.validate_worktree_path(
@@ -587,6 +647,20 @@ class TestWorktreePathValidator:
 
         assert not is_valid
         assert "null bytes" in error.lower()
+
+    def test_log_security_rejection_unexpected_error_propagates(
+        self, tmp_path, mocker
+    ) -> None:
+        """Unexpected audit logger errors are no longer swallowed."""
+        validator = WorktreePathValidator(allowed_roots=[tmp_path / "worktrees"])
+        mock_logger = mocker.Mock()
+        mock_logger.log.side_effect = RuntimeError("audit down")
+        mocker.patch("mahavishnu.mcp.auth.get_audit_logger", return_value=mock_logger)
+
+        with pytest.raises(RuntimeError, match="audit down"):
+            validator.validate_worktree_path(
+                "/worktrees/repo\x00feature", user_id="test-user"
+            )
 
     # =========================================================================
     # Edge Cases

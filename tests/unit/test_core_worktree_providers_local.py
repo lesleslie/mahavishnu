@@ -89,10 +89,18 @@ class TestHealthCheck:
         with patch("shutil.which", return_value=None):
             assert p.health_check() is False
 
-    def test_health_check_swallows_exceptions(self):
+    def test_health_check_swallows_typed_exceptions(self):
         p = DirectGitWorktreeProvider()
-        with patch("shutil.which", side_effect=RuntimeError("nope")):
+        with patch("shutil.which", side_effect=ValueError("nope")):
             assert p.health_check() is False
+
+    def test_health_check_propagates_unexpected_exception(self):
+        p = DirectGitWorktreeProvider()
+        with (
+            patch("shutil.which", side_effect=RuntimeError("nope")),
+            pytest.raises(RuntimeError, match="nope"),
+        ):
+            p.health_check()
 
 
 # ============================== create_worktree ==============================

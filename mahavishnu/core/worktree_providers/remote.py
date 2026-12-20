@@ -40,6 +40,9 @@ import time
 from typing import TYPE_CHECKING, Any, Literal
 import uuid
 
+from oneiric.adapters.cache.redis import RedisError
+from oneiric.core.lifecycle import LifecycleError
+
 if TYPE_CHECKING:
     from mahavishnu.auth import Principal
     from mahavishnu.core.worktree_providers.cache import WorktreeCache
@@ -69,6 +72,7 @@ from mahavishnu.observability.metrics import (
 )
 
 from .base import WorktreeProvider
+from .errors import WorktreeOperationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -86,6 +90,38 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+#: Failures while setting up the on-disk worktree cleanup: malformed
+#: repo/branch components (``ValueError``), worktree-base resolution
+#: (``OSError``/``RuntimeError``/``ValueError``), a non-pathlike repo
+#: (``TypeError``), and a git removal failure (``WorktreeOperationError``).
+_REMOVE_SETUP_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    WorktreeOperationError,
+)
+
+#: Best-effort storage adapters signal an unavailable client/bucket as
+#: ``LifecycleError`` and underlying filesystem/network I/O as ``OSError``.
+_STORAGE_OP_ERRORS: tuple[type[Exception], ...] = (LifecycleError, OSError)
+
+#: The existence fallback also iterates an adapter-returned stream, which
+#: raises ``TypeError`` when the value is not callable/iterable.
+_STORAGE_STREAM_ERRORS: tuple[type[Exception], ...] = (
+    LifecycleError,
+    OSError,
+    TypeError,
+)
+
+#: Cache invalidation fails through Oneiric's ``LifecycleError``, a Redis
+#: client ``RedisError``, or underlying ``OSError``.
+_CACHE_INVALIDATE_ERRORS: tuple[type[Exception], ...] = (
+    LifecycleError,
+    OSError,
+    RedisError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -885,7 +921,7 @@ class RemoteWorktreeProvider(WorktreeProvider):
                 await _remove_worktree_via_git(
                     "git", Path(handle.repo), wt_path, force=True
                 )
-        except Exception as exc:  # best-effort on-disk cleanup — broad catch to log and continue with remote delete  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _REMOVE_SETUP_ERRORS as exc:
             logger.debug(
                 "worktree-remove-handle-on-disk-cleanup-skipped",
                 extra={"handle_id": handle.handle_id, "error": str(exc)},
@@ -905,7 +941,7 @@ class RemoteWorktreeProvider(WorktreeProvider):
                 result = delete(ref.key)
                 if asyncio.iscoroutine(result):
                     await result
-        except Exception as exc:  # best-effort remote storage delete — broad catch to log and proceed to cache invalidation  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _STORAGE_OP_ERRORS as exc:
             logger.warning(
                 "remote-storage-delete-failed",
                 extra={
@@ -918,7 +954,7 @@ class RemoteWorktreeProvider(WorktreeProvider):
         # 2. Invalidate cache entries for this handle.
         try:
             count = await self._cache.invalidate_handle(handle.handle_id)
-        except Exception as exc:  # best-effort cache invalidation — broad catch to log and treat as 0 invalidations  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CACHE_INVALIDATE_ERRORS as exc:
             logger.warning(
                 "remote-cache-invalidate-failed",
                 extra={"handle_id": handle.handle_id, "error": str(exc)},
@@ -986,7 +1022,7 @@ class RemoteWorktreeProvider(WorktreeProvider):
                 if asyncio.iscoroutine(result):
                     return bool(await result)
                 return bool(result)
-            except Exception as exc:  # best-effort exists probe — broad catch to treat failure as not-exists  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _STORAGE_OP_ERRORS as exc:
                 logger.warning(
                     "remote-exists-check-failed",
                     extra={"key": ref.key, "error": str(exc)},
@@ -1009,7 +1045,7 @@ class RemoteWorktreeProvider(WorktreeProvider):
                 if callable(close):
                     close()
             return bool(first)
-        except Exception:  # best-effort existence probe fallback — broad catch to return False on any error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _STORAGE_STREAM_ERRORS:
             return False
 
     async def lock(

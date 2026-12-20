@@ -11,6 +11,8 @@ Security Checks:
 - Audit logging for security rejections
 """
 
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 from typing import ClassVar
@@ -18,6 +20,24 @@ from typing import ClassVar
 from mahavishnu.core.paths import get_worktree_base_path
 
 logger = logging.getLogger(__name__)
+
+#: ``Path.resolve()`` failures: the OS refusing the lookup (``OSError``,
+#: including ``FileNotFoundError``/``PermissionError``) and a symlink
+#: loop (``RuntimeError`` in pathlib's documented contract).
+_PATH_RESOLVE_ERRORS: tuple[type[Exception], ...] = (OSError, RuntimeError)
+
+#: Failures of the best-effort security audit write: importing the
+#: audit logger module (``ImportError``), the logger lacking the callable
+#: method (``AttributeError``), a malformed call (``TypeError``), an
+#: invalid event value (``ValueError``), or a failed sink write
+#: (``OSError``).
+_AUDIT_LOG_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    TypeError,
+    ValueError,
+    OSError,
+)
 
 
 class WorktreePathValidator:
@@ -106,87 +126,83 @@ class WorktreePathValidator:
         Raises:
             ValidationError: If path is malicious (not just invalid)
         """
+        # Type guard: explicit None or non-string types are rejected
+        # with a clear "not iterable" message rather than relying on
+        # Python's "argument of type 'NoneType' is not a container or
+        # iterable" wording (which does not contain the substring
+        # "not iterable").
+        if not isinstance(worktree_path, str):
+            error = f"Path must be a string, not {type(worktree_path).__name__} (not iterable)"
+            self._log_security_rejection(
+                "type_error", repr(worktree_path), user_id, error
+            )
+            return False, error
+
+        # Check 1: Null byte prevention (CWE-170)
+        if "\x00" in worktree_path:
+            error = "Path contains null bytes (CWE-170)"
+            self._log_security_rejection("null_byte", worktree_path, user_id, error)
+            return False, error
+
+        # Check 2: Shell metacharacter detection (CWE-114)
+        if self._has_shell_metacharacters(worktree_path):
+            error = "Path contains shell metacharacters (CWE-114)"
+            self._log_security_rejection(
+                "shell_metachar", worktree_path, user_id, error
+            )
+            return False, error
+
+        # Check 3: Path traversal prevention (CWE-22)
+        path = Path(worktree_path)
+
+        # Check for dangerous components before resolution
+        for component in path.parts:
+            if component in self.DANGER_PATH_COMPONENTS:
+                error = f"Path contains dangerous component: {component} (CWE-22)"
+                self._log_security_rejection(
+                    "path_traversal", worktree_path, user_id, error
+                )
+                return False, error
+
+        # Resolve to absolute path
         try:
-            # Type guard: explicit None or non-string types are rejected
-            # with a clear "not iterable" message rather than relying on
-            # Python's "argument of type 'NoneType' is not a container or
-            # iterable" wording (which does not contain the substring
-            # "not iterable").
-            if not isinstance(worktree_path, str):
-                error = f"Path must be a string, not {type(worktree_path).__name__} (not iterable)"
+            resolved_path = path.resolve()
+        except _PATH_RESOLVE_ERRORS as e:
+            error = f"Path resolution failed: {e}"
+            logger.warning(f"Invalid path '{worktree_path}': {error}")
+            return False, error
+
+        # Check 4: Allowed root verification (defense in depth)
+        # Use Path.is_relative_to() for component-aware containment.
+        # str.startswith() lets ~/projects-evil match the prefix
+        # ~/projects; is_relative_to() requires path-component
+        # alignment so siblings with similar names are rejected.
+        if self.strict_mode:
+            is_allowed = any(
+                resolved_path.is_relative_to(root) for root in self.allowed_roots
+            )
+
+            if not is_allowed:
+                error = (
+                    f"Path outside allowed directories: {self.allowed_roots} (CWE-22)"
+                )
                 self._log_security_rejection(
-                    "type_error", repr(worktree_path), user_id, error
+                    "allowed_root", worktree_path, user_id, error
                 )
                 return False, error
 
-            # Check 1: Null byte prevention (CWE-170)
-            if "\x00" in worktree_path:
-                error = "Path contains null bytes (CWE-170)"
-                self._log_security_rejection("null_byte", worktree_path, user_id, error)
-                return False, error
+        # Check 5: Path normalization (detect escape attempts)
+        normalized = str(resolved_path)
+        if "../" in normalized or "~/" in normalized:
+            error = "Path contains escape sequences after resolution (CWE-22)"
+            self._log_security_rejection(
+                "escape_sequence", worktree_path, user_id, error
+            )
+            return False, error
 
-            # Check 2: Shell metacharacter detection (CWE-114)
-            if self._has_shell_metacharacters(worktree_path):
-                error = "Path contains shell metacharacters (CWE-114)"
-                self._log_security_rejection(
-                    "shell_metachar", worktree_path, user_id, error
-                )
-                return False, error
-
-            # Check 3: Path traversal prevention (CWE-22)
-            path = Path(worktree_path)
-
-            # Check for dangerous components before resolution
-            for component in path.parts:
-                if component in self.DANGER_PATH_COMPONENTS:
-                    error = f"Path contains dangerous component: {component} (CWE-22)"
-                    self._log_security_rejection(
-                        "path_traversal", worktree_path, user_id, error
-                    )
-                    return False, error
-
-            # Resolve to absolute path
-            try:
-                resolved_path = path.resolve()
-            except Exception as e:  # path.resolve() can raise OSError or symlink-loop RuntimeError; broad catch covers both  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-                error = f"Path resolution failed: {e}"
-                logger.warning(f"Invalid path '{worktree_path}': {error}")
-                return False, error
-
-            # Check 4: Allowed root verification (defense in depth)
-            # Use Path.is_relative_to() for component-aware containment.
-            # str.startswith() lets ~/projects-evil match the prefix
-            # ~/projects; is_relative_to() requires path-component
-            # alignment so siblings with similar names are rejected.
-            if self.strict_mode:
-                is_allowed = any(
-                    resolved_path.is_relative_to(root) for root in self.allowed_roots
-                )
-
-                if not is_allowed:
-                    error = f"Path outside allowed directories: {self.allowed_roots} (CWE-22)"
-                    self._log_security_rejection(
-                        "allowed_root", worktree_path, user_id, error
-                    )
-                    return False, error
-
-            # Check 5: Path normalization (detect escape attempts)
-            normalized = str(resolved_path)
-            if "../" in normalized or "~/" in normalized:
-                error = "Path contains escape sequences after resolution (CWE-22)"
-                self._log_security_rejection(
-                    "escape_sequence", worktree_path, user_id, error
-                )
-                return False, error
-
-            # All checks passed
-            logger.debug(f"Path validation passed: {worktree_path}")
-            return True, None
-
-        except Exception as e:  # validator guard — broad catch treats unknown failures as invalid paths  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            # Other exceptions are just invalid paths (not malicious)
-            logger.warning(f"Path validation error for '{worktree_path}': {e}")
-            return False, str(e)
+        # All checks passed
+        logger.debug(f"Path validation passed: {worktree_path}")
+        return True, None
 
     def _has_shell_metacharacters(self, path: str) -> bool:
         """Check if path contains shell metacharacters.
@@ -235,7 +251,7 @@ class WorktreePathValidator:
                 result="denied",
                 error=error_message,
             )
-        except Exception as e:  # best-effort audit logging — broad catch so logging failure never breaks validation flow  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _AUDIT_LOG_ERRORS as e:
             # Don't fail if audit logging fails
             logger.error(f"Failed to log security rejection to audit trail: {e}")
 
@@ -280,7 +296,7 @@ class WorktreePathValidator:
             path = Path(repository_path)
             try:
                 resolved_path = path.resolve()
-            except Exception as e:  # path.resolve() can raise OSError or symlink-loop RuntimeError; broad catch covers both  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PATH_RESOLVE_ERRORS as e:
                 error = f"Repository path resolution failed: {e}"
                 logger.warning(f"Invalid repository path '{repository_path}': {error}")
                 return False, error
@@ -292,7 +308,8 @@ class WorktreePathValidator:
             logger.debug(f"Repository path validation passed: {repository_path}")
             return True, None
 
-        except Exception as e:  # validator guard — broad catch treats unknown failures as invalid paths  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except TypeError as e:
+            # A non-string input is not iterable for the checks above.
             logger.warning(f"Repository path validation error: {e}")
             return False, str(e)
 

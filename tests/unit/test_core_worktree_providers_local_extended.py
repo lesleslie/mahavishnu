@@ -49,6 +49,7 @@ import pytest
 
 from mahavishnu.auth import Principal
 from mahavishnu.core.worktree_providers import local as local_mod
+from mahavishnu.core.worktree_providers.errors import WorktreeOperationError
 from mahavishnu.core.worktree_providers.local import (
     DirectGitWorktreeProvider,
     HealthReport,
@@ -743,7 +744,7 @@ class TestRemoveHandle:
         from mahavishnu.core.worktree_providers import local as local_mod_inner
 
         async def _exploding_remove(*_a, **_kw):
-            raise RuntimeError("disk gone")
+            raise WorktreeOperationError("disk gone")
 
         async def _fake_mcp_remove(*_a, **_kw):
             return None
@@ -763,6 +764,20 @@ class TestRemoveHandle:
         assert result is True
         # Cache still ran.
         assert cache.invalidate_calls == ["ghost"]
+
+    async def test_propagates_unexpected_git_cleanup_error(self, monkeypatch):
+        from mahavishnu.core.worktree_providers import local as local_mod_inner
+
+        async def _exploding_remove(*_a, **_kw):
+            raise RuntimeError("unexpected bug")
+
+        monkeypatch.setattr(
+            local_mod_inner, "_remove_worktree_via_git", _exploding_remove
+        )
+        provider = LocalWorktreeProvider(cache=_FakeCache())
+        handle = _handle(handle_id="ghost")
+        with pytest.raises(RuntimeError, match="unexpected bug"):
+            await provider.remove_handle(handle, caller=_principal())
 
     async def test_skips_cache_when_no_cache(self, monkeypatch):
         from mahavishnu.core.worktree_providers import local as local_mod_inner
@@ -967,6 +982,28 @@ class TestHealthFailurePaths:
         assert isinstance(report, HealthReport)
         assert report.healthy is True
         assert bool(report) is True
+
+    async def test_health_propagates_unexpected_storage_error(self, monkeypatch):
+        storage = _FakeStorage(capabilities=["stream"])
+
+        async def _broken_health() -> bool:
+            raise ValueError("storage bug")
+
+        monkeypatch.setattr(storage, "health", _broken_health)
+        provider = LocalWorktreeProvider(storage=storage)
+        with pytest.raises(ValueError, match="storage bug"):
+            await provider.health()
+
+    async def test_health_propagates_unexpected_cache_error(self, monkeypatch):
+        cache = _FakeCache()
+
+        async def _broken_health() -> bool:
+            raise ValueError("cache bug")
+
+        monkeypatch.setattr(cache, "health", _broken_health)
+        provider = LocalWorktreeProvider(cache=cache)
+        with pytest.raises(ValueError, match="cache bug"):
+            await provider.health()
 
 
 # ===========================================================================

@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from oneiric.core.lifecycle import LifecycleError
 import pytest
 
 from mahavishnu.auth import Principal
@@ -822,6 +823,190 @@ class TestRemoveHandle:
             {"h": handle.handle_id},
         )
         assert rows == []
+
+    async def test_remove_handle_skips_cleanup_on_invalid_component(
+        self, monkeypatch
+    ) -> None:
+        """A ValueError from path validation is logged and cleanup continues."""
+        storage = _FakeCloudStorage()
+        cache = _FakeCache()
+        provider = RemoteWorktreeProvider(storage=storage, cache=cache)
+        handle = _handle(handle_id="h-bad", repo="bad/repo")
+
+        result = await provider.remove_handle(handle, caller=_principal())
+
+        assert result is False
+        assert handle.storage_ref.key in storage.delete_calls
+        assert cache.invalidate_calls == [handle.handle_id]
+
+    async def test_remove_handle_propagates_unexpected_cleanup_error(
+        self, monkeypatch
+    ) -> None:
+        def _explode(*_args, **_kwargs):
+            raise KeyError("unexpected cleanup bug")
+
+        monkeypatch.setattr(remote_mod, "_validate_path_component", _explode)
+        provider = RemoteWorktreeProvider(
+            storage=_FakeCloudStorage(), cache=_FakeCache()
+        )
+        handle = _handle(handle_id="h-bug")
+
+        with pytest.raises(KeyError, match="unexpected cleanup bug"):
+            await provider.remove_handle(handle, caller=_principal())
+
+    async def test_remove_handle_storage_delete_lifecycle_error_continues(
+        self, monkeypatch
+    ) -> None:
+        """LifecycleError/OSError from storage.delete are logged and skipped."""
+        storage = _FakeCloudStorage()
+        cache = _FakeCache()
+
+        async def _failing_delete(_key: str) -> None:
+            raise LifecycleError("s3-client-not-initialized")
+
+        monkeypatch.setattr(storage, "delete", _failing_delete)
+        provider = RemoteWorktreeProvider(storage=storage, cache=cache)
+        handle = _handle(handle_id="h-del")
+
+        result = await provider.remove_handle(handle, caller=_principal())
+
+        assert result is False
+        assert cache.invalidate_calls == [handle.handle_id]
+
+    async def test_remove_handle_storage_delete_unexpected_error_propagates(
+        self, monkeypatch
+    ) -> None:
+        storage = _FakeCloudStorage()
+
+        async def _failing_delete(_key: str) -> None:
+            raise RuntimeError("storage bug")
+
+        monkeypatch.setattr(storage, "delete", _failing_delete)
+        provider = RemoteWorktreeProvider(storage=storage, cache=_FakeCache())
+        handle = _handle(handle_id="h-del-bug")
+
+        with pytest.raises(RuntimeError, match="storage bug"):
+            await provider.remove_handle(handle, caller=_principal())
+
+    async def test_remove_handle_cache_invalidate_expected_error_continues(
+        self, monkeypatch
+    ) -> None:
+        """A cache invalidation failure logs and proceeds with count 0."""
+        cache = _FakeCache()
+
+        async def _failing_invalidate(_handle_id: str) -> int:
+            raise LifecycleError("redis-client-not-initialized")
+
+        monkeypatch.setattr(cache, "invalidate_handle", _failing_invalidate)
+        provider = RemoteWorktreeProvider(storage=_FakeCloudStorage(), cache=cache)
+        handle = _handle(handle_id="h-cache")
+
+        result = await provider.remove_handle(handle, caller=_principal())
+
+        assert result is False
+
+    async def test_remove_handle_cache_invalidate_unexpected_error_propagates(
+        self, monkeypatch
+    ) -> None:
+        cache = _FakeCache()
+
+        async def _failing_invalidate(_handle_id: str) -> int:
+            raise RuntimeError("cache bug")
+
+        monkeypatch.setattr(cache, "invalidate_handle", _failing_invalidate)
+        provider = RemoteWorktreeProvider(storage=_FakeCloudStorage(), cache=cache)
+        handle = _handle(handle_id="h-cache-bug")
+
+        with pytest.raises(RuntimeError, match="cache bug"):
+            await provider.remove_handle(handle, caller=_principal())
+
+
+# ---------------------------------------------------------------------------
+# exists — best-effort probe boundaries
+# ---------------------------------------------------------------------------
+
+
+class TestExists:
+    """``exists`` degrades on adapter faults and propagates bugs."""
+
+    async def test_exists_returns_false_on_adapter_errors(self, monkeypatch) -> None:
+        storage = _FakeCloudStorage()
+        provider = RemoteWorktreeProvider(storage=storage, cache=_FakeCache())
+        handle = _handle(handle_id="h-exists")
+
+        async def _fail_lifecycle(_key: str) -> bool:
+            raise LifecycleError("s3-client-not-initialized")
+
+        monkeypatch.setattr(storage, "exists", _fail_lifecycle)
+        assert await provider.exists(handle) is False
+
+        async def _fail_oserror(_key: str) -> bool:
+            raise OSError("network down")
+
+        monkeypatch.setattr(storage, "exists", _fail_oserror)
+        assert await provider.exists(handle) is False
+
+    async def test_exists_propagates_unexpected_adapter_error(
+        self, monkeypatch
+    ) -> None:
+        storage = _FakeCloudStorage()
+        provider = RemoteWorktreeProvider(storage=storage, cache=_FakeCache())
+        handle = _handle(handle_id="h-exists-bug")
+
+        async def _fail_bug(_key: str) -> bool:
+            raise RuntimeError("exists bug")
+
+        monkeypatch.setattr(storage, "exists", _fail_bug)
+        with pytest.raises(RuntimeError, match="exists bug"):
+            await provider.exists(handle)
+
+    async def test_exists_fallback_handles_expected_errors(self, monkeypatch) -> None:
+        storage = _FakeCloudStorage()
+        monkeypatch.setattr(storage, "exists", None)
+        provider = RemoteWorktreeProvider(storage=storage, cache=_FakeCache())
+        handle = _handle(handle_id="h-fallback")
+
+        def _raise_lifecycle(_key: str):
+            raise LifecycleError("key missing")
+
+        monkeypatch.setattr(storage, "load_stream", _raise_lifecycle)
+        assert await provider.exists(handle) is False
+
+        def _return_none(_key: str) -> None:
+            return None
+
+        monkeypatch.setattr(storage, "load_stream", _return_none)
+        assert await provider.exists(handle) is False
+
+        def _reader_oserror():
+            raise OSError("stream read failed")
+            yield b""
+
+        def _load_stream_oserror(_key: str):
+            return _reader_oserror
+
+        monkeypatch.setattr(storage, "load_stream", _load_stream_oserror)
+        assert await provider.exists(handle) is False
+
+    async def test_exists_fallback_propagates_unexpected_error(
+        self, monkeypatch
+    ) -> None:
+        storage = _FakeCloudStorage()
+        monkeypatch.setattr(storage, "exists", None)
+
+        def _reader_bug():
+            raise RuntimeError("stream bug")
+            yield b""
+
+        def _load_stream_bug(_key: str):
+            return _reader_bug
+
+        monkeypatch.setattr(storage, "load_stream", _load_stream_bug)
+        provider = RemoteWorktreeProvider(storage=storage, cache=_FakeCache())
+        handle = _handle(handle_id="h-fallback-bug")
+
+        with pytest.raises(RuntimeError, match="stream bug"):
+            await provider.exists(handle)
 
 
 # ---------------------------------------------------------------------------
