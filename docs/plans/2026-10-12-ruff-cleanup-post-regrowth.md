@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 # `replaces:` is a project-local convention: the predecessor plan
@@ -25,19 +25,37 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 > the prior plan (`docs/plans/2026-07-29-ruff-cleanup-waves.md`) is
 > archived to `.archive/` and this plan is the active referent.
 
-> **Status update 2026-10-17:** Phase 0 (rule enablement) was effectively
-> a no-op — the 9 in-scope rule codes (`BLE001, RUF012, S110, DTZ001, PLW1510, ASYNC221, ASYNC230, PYI036, DTZ005`) were already present
-> in `[tool.ruff.lint] extend-select` at `pyproject.toml:281-299` by
-> the time work forked. The live 2026-10-17 re-measurement across the
-> 6 packages shows **427 findings total** (BLE001 178→170, ASYNC221
-> 72→80 vs the 2026-10-13 snapshot; others unchanged). Phase 1 BLE001
-> shipped in commit `745cb61d` (1 file fix in mahavishnu — the top-level
-> `__main__` boundary in `.claude/hooks/bodai-activity-subscriber.py:594`;
-> remaining 169 BLE001 findings live in 5 sibling repos: akosha,
-> session-buddy, oneiric, crackerjack, mcp-common). Phases 2-8 still
-> open. The plan's "Phantom baseline" paragraph below is now stale —
-> the 8 rules ARE checked on main; the "aspirational 0 baseline"
-> claim is no longer true.
+> **Status update 2026-12-19:** Phases 0 and 2-8 are complete; Phase 1
+> (BLE001) remains open and is owned by
+> `docs/plans/2026-10-15-ble001-triage-and-refactor.md` — that is why this
+> plan stays `status: partial`. Phases 3, 4, 7 and 8 closed with the last
+> four in-package findings on 2026-12-19: ASYNC230
+> `akosha/api/middleware.py` (`AuditLogger.log` now writes via
+> `asyncio.to_thread`), DTZ005 `akosha/ingestion/worker.py` (missing
+> timestamp default is now `datetime.now(UTC)`), PYI036
+> `akosha/mcp/tools/ecosystem_skills.py` (`__aexit__(*args: object)`), and
+> S110 `crackerjack/mcp/state.py` (the broad `except` logs at debug with
+> `exc_info=True`). Phase 2 RUF012 landed in all six repos on 2026-12-19.
+>
+> A package-scoped re-measurement on 2026-12-19 —
+> `ruff check <package> --select "RUF012,S110,DTZ001,PLW1510,ASYNC221,ASYNC230,PYI036,DTZ005"`
+> in each repo's package directory (mahavishnu, akosha, oneiric,
+> session-buddy, mcp-common, crackerjack) — reports **0 findings** for
+> Phases 2-8. Findings remain in dirs that command does not scope:
+> `.agents/`, `.claude/`, `.pax/`, `monitoring/` and `scripts/`.
+> The phase-specific test files named for Phases 4-6
+> (`tests/unit/test_ingesters_dt.py`,
+> `tests/integration/test_subprocess_callers.py`,
+> `tests/unit/test_async_event_loop.py`) do not exist; Phases 4-6 had
+> zero findings before this closeout. Regression tests for the last two
+> fixes are in `akosha/tests/unit/test_ingestion_worker.py` and
+> `crackerjack/tests/unit/mcp/test_state.py`.
+>
+> The 2026-10-17 note's figures (427 findings; Phases 2-8 then open) are
+> history. Phase 0 was a config no-op — the 9 in-scope rule codes were
+> already present in `[tool.ruff.lint] extend-select` — and the 8 rules
+> ARE checked on main; the "Phantom baseline" paragraph below is stale
+> for that reason.
 
 ## Why this plan exists
 
@@ -344,8 +362,9 @@ patterns to either:
 #### Integration Contract
 
 - **Triggered from**: developer running `ruff check --select S110`.
-- **Returns to / updates**: scattered files in `mahavishnu/automation/`,
-  `mahavishnu/workers/`, `oneiric/`.
+- **Returns to / updates**: `crackerjack/mcp/state.py` (the last S110
+  site; the 2026-10-17 sweep covered scattered files in
+  `mahavishnu/automation/`, `mahavishnu/workers/` and `oneiric/`).
 - **Demonstrable by**: ruff exit 0 + `pytest -q tests/integration/test_*workers*.py`.
 - **Rollback signal**: `git revert <phase-3-commit>`.
 - **Observability added**: new `logger.debug(...)` lines are
@@ -482,16 +501,15 @@ ______________________________________________________________________
 
 ### Phase 7 — ASYNC230 (6) + PYI036 (2): trivial fixes
 
-**Goal:** ASYNC230 = await-on-sync-detection misses in async helpers
-(typically `await time.sleep` was caught but its corresponding fix was
-not applied). PYI036 = extra-equals in stub assertions.
+**Goal:** ASYNC230 = a blocking `open()` call inside an async function
+(run it through `asyncio.to_thread` or an async file API). PYI036 =
+star-args in `__aexit__` annotated as `Any` instead of `object`.
 
 **Tasks:**
 
-- ASYNC230: remove redundant `await` on a regular function that
-  happens to live next to async helpers.
-- PYI036: use `assert X == Y, "message"`-style in `.pyi` files instead
-  of bare `==`.
+- ASYNC230: move the blocking open/write off the event loop, e.g.
+  `await asyncio.to_thread(_append_audit_line, ...)`.
+- PYI036: annotate `__aexit__(self, *args: object)`.
 
 **Exit criteria:**
 
@@ -500,8 +518,8 @@ not applied). PYI036 = extra-equals in stub assertions.
 #### Integration Contract
 
 - **Triggered from**: developer running `ruff check --select ASYNC230,PYI036`.
-- **Returns to / updates**: scattered files in `oneiric/`,
-  `mahavishnu/workers/`, `session-buddy/`.
+- **Returns to / updates**: `akosha/api/middleware.py` (ASYNC230),
+  `akosha/mcp/tools/ecosystem_skills.py` (PYI036).
 - **Demonstrable by**: ruff exit 0.
 - **Rollback signal**: `git revert <phase-7-commit>`.
 - **Observability added**: none.
@@ -510,8 +528,9 @@ ______________________________________________________________________
 
 ### Phase 8 — DTZ005 (1): `datetime.now(tz=...)` correction
 
-**Goal:** the single DTZ005 hit is `session-buddy/storage/migrations.py`
-where `datetime.now()` should be `datetime.now(UTC)`. Trivial fix.
+**Goal:** the remaining DTZ005 hit is `akosha/ingestion/worker.py`, where
+the missing-timestamp default `datetime.now()` should be
+`datetime.now(UTC)`. Trivial fix.
 
 **Exit criteria:**
 
@@ -520,8 +539,8 @@ where `datetime.now()` should be `datetime.now(UTC)`. Trivial fix.
 #### Integration Contract
 
 - **Triggered from**: developer running `ruff check --select DTZ005`.
-- **Returns to / updates**: `session-buddy/storage/migrations.py`.
-- **Demonstrable by**: ruff exit 0 + `pytest -q session-buddy/tests/test_migrations_dt.py`.
+- **Returns to / updates**: `akosha/ingestion/worker.py`.
+- **Demonstrable by**: ruff exit 0 + `pytest -q tests/unit/test_ingestion_worker.py`.
 - **Rollback signal**: `git revert <phase-8-commit>`.
 - **Observability added**: one tz flag in a logging line — negligible.
 
