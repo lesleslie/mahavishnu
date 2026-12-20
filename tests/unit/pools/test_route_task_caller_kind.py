@@ -20,6 +20,7 @@ arguments are inspectable; no real MCP is involved.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -41,7 +42,7 @@ class _StubPool:
 
     pool_id = "pool_test"
     config = MagicMock(min_workers=1, max_workers=2, pool_type="mahavishnu")
-    _workers: dict[str, str] = {"w1": "w1"}
+    _workers: ClassVar[dict[str, str]] = {"w1": "w1"}
 
     async def execute_task(self, task):
         return {"pool_id": self.pool_id, "status": "completed", "result": "ok"}

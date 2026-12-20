@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock
 
 import pytest
@@ -117,7 +117,7 @@ def _make_fake_server(**overrides: Any) -> _FakeServer:
 class _FakeConsumer:
     """Stand-in for ``EventBusConsumer``."""
 
-    created: list[_FakeConsumer] = []
+    created: ClassVar[list[_FakeConsumer]] = []
 
     def __init__(self, *, transport: Any, handler: Any) -> None:
         self.transport = transport

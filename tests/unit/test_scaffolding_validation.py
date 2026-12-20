@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 import yaml
@@ -136,7 +136,7 @@ class TestValidatePattern:
 
         # Build a fake library that has two patterns A and B with mutual deps.
         class FakeLib:
-            _file_paths: dict = {}
+            _file_paths: ClassVar[dict] = {}
 
             def __init__(self) -> None:
                 self._store: dict[str, Pattern] = {}
@@ -162,7 +162,7 @@ class TestValidatePattern:
         """Linear (non-circular) dependency chain should NOT report a cycle."""
 
         class FakeLib:
-            _file_paths: dict = {}
+            _file_paths: ClassVar[dict] = {}
 
             def __init__(self) -> None:
                 self._store: dict[str, Pattern] = {}
@@ -188,7 +188,7 @@ class TestValidatePattern:
         """A dep that has no further deps should not be flagged as a cycle."""
 
         class FakeLib:
-            _file_paths: dict = {}
+            _file_paths: ClassVar[dict] = {}
 
             def __init__(self) -> None:
                 self._store: dict[str, Pattern] = {}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, ClassVar
 
 import pytest
 import yaml
@@ -30,7 +30,7 @@ def _fake_library(store: dict[str, Pattern]) -> Any:
     """
 
     class FakeLib:
-        _file_paths: dict[str, Path | None] = {}
+        _file_paths: ClassVar[dict[str, Path | None]] = {}
 
         def __init__(self) -> None:
             self._store = store

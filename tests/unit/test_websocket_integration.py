@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -36,7 +36,7 @@ class _FakeServer:
 
 
 class _FakeConsumer:
-    created: list[_FakeConsumer] = []
+    created: ClassVar[list[_FakeConsumer]] = []
 
     def __init__(self, *, transport: Any, handler: Any) -> None:
         self.transport = transport
