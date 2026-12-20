@@ -297,7 +297,7 @@ class TestStartWebSocketServerBasic:
         assert result.auto_cert is True
 
     @pytest.mark.asyncio
-    async def test_returns_none_on_exception(
+    async def test_returns_none_on_expected_constructor_error(
         self,
         fake_server_cls: type[_FakeServer],
         fake_consumer_cls: type[_FakeConsumer],
@@ -305,7 +305,7 @@ class TestStartWebSocketServerBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         def boom(**kwargs: Any) -> _FakeServer:
-            raise RuntimeError("kaboom")
+            raise OSError("certificate missing")
 
         monkeypatch.setattr(integration, "MahavishnuWebSocketServer", boom)
         settings = _enabled_settings()
@@ -315,6 +315,24 @@ class TestStartWebSocketServerBasic:
         assert result is None
 
     @pytest.mark.asyncio
+    async def test_unexpected_constructor_error_propagates(
+        self,
+        fake_server_cls: type[_FakeServer],
+        fake_consumer_cls: type[_FakeConsumer],
+        tls_disabled: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def boom(**kwargs: Any) -> _FakeServer:
+            raise KeyError("unexpected")
+
+        monkeypatch.setattr(integration, "MahavishnuWebSocketServer", boom)
+        settings = _enabled_settings()
+        with pytest.raises(KeyError, match="unexpected"):
+            await integration.start_websocket_server(
+                pool_manager=object(), settings=settings
+            )
+
+    @pytest.mark.asyncio
     async def test_returns_none_when_start_raises(
         self,
         fake_server_cls: type[_FakeServer],
@@ -322,11 +340,11 @@ class TestStartWebSocketServerBasic:
         tls_disabled: None,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """If ``server.start()`` raises, the boundary handler returns None."""
+        """An expected ``server.start()`` failure returns None."""
 
         class _StartBoom(_FakeServer):
             async def start(self) -> None:
-                raise RuntimeError("start failed")
+                raise OSError("address already in use")
 
         _StartBoom.calls_started = []
         _StartBoom.calls_stage = []
@@ -340,6 +358,27 @@ class TestStartWebSocketServerBasic:
             pool_manager=object(), settings=settings
         )
         assert result is None
+
+    @pytest.mark.asyncio
+    async def test_unexpected_start_error_propagates(
+        self,
+        fake_server_cls: type[_FakeServer],
+        fake_consumer_cls: type[_FakeConsumer],
+        tls_disabled: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An unexpected ``server.start()`` error propagates."""
+
+        class _StartBoom(_FakeServer):
+            async def start(self) -> None:
+                raise KeyError("unexpected")
+
+        monkeypatch.setattr(integration, "MahavishnuWebSocketServer", _StartBoom)
+        settings = _enabled_settings()
+        with pytest.raises(KeyError, match="unexpected"):
+            await integration.start_websocket_server(
+                pool_manager=object(), settings=settings
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -805,6 +844,42 @@ class TestStartWebSocketServerEventTransport:
         for sub in consumer.handler.handlers:
             assert sub.dead_letter_handler is not None
 
+    @pytest.mark.asyncio
+    async def test_event_consumer_expected_error_returns_none(
+        self,
+        fake_server_cls: type[_FakeServer],
+        fake_consumer_cls: type[_FakeConsumer],
+        tls_disabled: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def boom(self: _FakeConsumer) -> None:
+            raise OSError("redis unreachable")
+
+        monkeypatch.setattr(_FakeConsumer, "start", boom)
+        settings = _enabled_settings()
+        result = await integration.start_websocket_server(
+            pool_manager=object(), settings=settings, event_transport=object()
+        )
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_event_consumer_unexpected_error_propagates(
+        self,
+        fake_server_cls: type[_FakeServer],
+        fake_consumer_cls: type[_FakeConsumer],
+        tls_disabled: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def boom(self: _FakeConsumer) -> None:
+            raise KeyError("unexpected")
+
+        monkeypatch.setattr(_FakeConsumer, "start", boom)
+        settings = _enabled_settings()
+        with pytest.raises(KeyError, match="unexpected"):
+            await integration.start_websocket_server(
+                pool_manager=object(), settings=settings, event_transport=object()
+            )
+
 
 # ---------------------------------------------------------------------------
 # stop_websocket_server
@@ -828,7 +903,7 @@ class TestStopWebSocketServer:
         assert server.is_running is False
 
     @pytest.mark.asyncio
-    async def test_stop_exception_is_swallowed(self) -> None:
+    async def test_stop_exception_propagates(self) -> None:
         class _StopBoom(_FakeServer):
             def __init__(self, **kwargs: Any) -> None:
                 super().__init__(**kwargs)
@@ -843,8 +918,8 @@ class TestStopWebSocketServer:
                 raise RuntimeError("stop failed")
 
         server = _StopBoom(pool_manager=object(), host="127.0.0.1", port=8690)
-        # Should not raise
-        await integration.stop_websocket_server(server)
+        with pytest.raises(RuntimeError, match="stop failed"):
+            await integration.stop_websocket_server(server)
 
 
 # ---------------------------------------------------------------------------
@@ -1009,16 +1084,25 @@ class TestBroadcastWorkflowEvent:
 
     @pytest.mark.asyncio
     async def test_broadcast_exception_returns_false(self) -> None:
-        """Server raising during broadcast must be swallowed and return False."""
+        """An expected broadcast error is swallowed and returns False."""
         server = _make_fake_server()
         server.is_running = True
-        server.broadcast_workflow_started = AsyncMock(
-            side_effect=RuntimeError("boom")
-        )
+        server.broadcast_workflow_started = AsyncMock(side_effect=ValueError("boom"))
         result = await integration.broadcast_workflow_event(
             server, "started", "wf-1", {}
         )
         assert result is False
+
+    @pytest.mark.asyncio
+    async def test_unexpected_broadcast_error_propagates(self) -> None:
+        """An unexpected broadcast error propagates."""
+        server = _make_fake_server()
+        server.is_running = True
+        server.broadcast_workflow_started = AsyncMock(
+            side_effect=RuntimeError("unexpected")
+        )
+        with pytest.raises(RuntimeError, match="unexpected"):
+            await integration.broadcast_workflow_event(server, "started", "wf-1", {})
 
 
 # ---------------------------------------------------------------------------
@@ -1095,13 +1179,23 @@ class TestBroadcastPoolEvent:
     async def test_broadcast_exception_returns_false(self) -> None:
         server = _make_fake_server()
         server.is_running = True
-        server.broadcast_pool_status_changed = AsyncMock(
-            side_effect=RuntimeError("boom")
-        )
+        server.broadcast_pool_status_changed = AsyncMock(side_effect=ValueError("boom"))
         result = await integration.broadcast_pool_event(
             server, "status_changed", "pool-1", {}
         )
         assert result is False
+
+    @pytest.mark.asyncio
+    async def test_unexpected_broadcast_error_propagates(self) -> None:
+        server = _make_fake_server()
+        server.is_running = True
+        server.broadcast_pool_status_changed = AsyncMock(
+            side_effect=RuntimeError("unexpected")
+        )
+        with pytest.raises(RuntimeError, match="unexpected"):
+            await integration.broadcast_pool_event(
+                server, "status_changed", "pool-1", {}
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1245,12 +1339,10 @@ class TestWebSocketBroadcasterHelper:
 
     @pytest.mark.asyncio
     async def test_broadcaster_propagates_exception_to_false(self) -> None:
-        """If the underlying server raises, the wrapper returns False."""
+        """If the underlying server raises an expected error, the wrapper returns False."""
         server = _make_fake_server()
         server.is_running = True
-        server.broadcast_workflow_failed = AsyncMock(
-            side_effect=RuntimeError("kaboom")
-        )
+        server.broadcast_workflow_failed = AsyncMock(side_effect=ValueError("kaboom"))
         b = integration.WebSocketBroadcaster(server)
         result = await b.workflow_failed("wf-1", "err")
         assert result is False

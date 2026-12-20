@@ -6,6 +6,7 @@ from contextlib import suppress
 import importlib.util
 from pathlib import Path
 import sys
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -525,7 +526,7 @@ class TestPublicMethodExceptionPaths:
         assert m._message_counter is not None
         # Replace the child with one that raises on inc
         bad_child = MagicMock()
-        bad_child.inc.side_effect = RuntimeError("boom")
+        bad_child.inc.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.inc_message("request")  # should not raise
 
@@ -535,7 +536,7 @@ class TestPublicMethodExceptionPaths:
         m = WebSocketMetrics("srv")
         m._initialize_metrics()
         bad_child = MagicMock()
-        bad_child.set.side_effect = RuntimeError("boom")
+        bad_child.set.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.set_connections(3)
 
@@ -545,7 +546,7 @@ class TestPublicMethodExceptionPaths:
         m = WebSocketMetrics("srv")
         m._initialize_metrics()
         bad_child = MagicMock()
-        bad_child.inc.side_effect = RuntimeError("boom")
+        bad_child.inc.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.adjust_connections(1)
 
@@ -556,7 +557,7 @@ class TestPublicMethodExceptionPaths:
         # Pre-create histogram so we can patch the child
         m._get_broadcast_histogram("chan")
         bad_child = MagicMock()
-        bad_child.observe.side_effect = RuntimeError("boom")
+        bad_child.observe.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.observe_broadcast("chan", 0.1)
 
@@ -566,7 +567,7 @@ class TestPublicMethodExceptionPaths:
         m = WebSocketMetrics("srv")
         m._initialize_metrics()
         bad_child = MagicMock()
-        bad_child.set.side_effect = RuntimeError("boom")
+        bad_child.set.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.set_subscriptions(2)
 
@@ -576,9 +577,34 @@ class TestPublicMethodExceptionPaths:
         m = WebSocketMetrics("srv")
         m.inc_error("connection")  # create the counter first
         bad_child = MagicMock()
-        bad_child.inc.side_effect = RuntimeError("boom")
+        bad_child.inc.side_effect = ValueError("boom")
         with patch.object(m, "_select_metric_child", return_value=bad_child):
             m.inc_error("connection")
+
+    @pytest.mark.parametrize(
+        ("method_name", "args"),
+        [
+            ("inc_message", ("request",)),
+            ("set_connections", (3,)),
+            ("adjust_connections", (1,)),
+            ("observe_broadcast", ("chan", 0.1)),
+            ("set_subscriptions", (2,)),
+            ("inc_error", ("connection",)),
+        ],
+    )
+    def test_public_methods_propagate_unexpected_errors(
+        self, method_name: str, args: tuple[Any, ...]
+    ) -> None:
+        """Only Prometheus validation errors are swallowed; bugs propagate."""
+        if not PROMETHEUS_AVAILABLE:
+            pytest.skip("prometheus_client not available")
+        m = WebSocketMetrics("srv")
+        m._initialize_metrics()
+        with patch.object(
+            m, "_select_metric_child", side_effect=RuntimeError("unexpected")
+        ):
+            with pytest.raises(RuntimeError, match="unexpected"):
+                getattr(m, method_name)(*args)
 
 
 # ---------------------------------------------------------------------------

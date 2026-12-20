@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from mcp_common.websocket import MessageType, WebSocketMessage, WebSocketProtocol
 from mcp_common.websocket.protocol import EventTypes
 import pytest
+from websockets.exceptions import ConnectionClosed
 
 # =============================================================================
 # Module-level Patches & Helpers
@@ -491,7 +492,7 @@ class TestOnMessage:
 
     @pytest.mark.asyncio
     async def test_rate_limit_error_send_failure_is_swallowed(self, mock_pool_manager):
-        """If the rate-limit error send fails, the exception is swallowed."""
+        """A closed peer during the rate-limit error send is swallowed."""
         from mahavishnu.websocket.rate_limiter import RateLimitResult
         from mahavishnu.websocket.server import MahavishnuWebSocketServer
 
@@ -499,7 +500,7 @@ class TestOnMessage:
         ws = _make_websocket()
         await server.on_connect(ws, "conn-1")
         server.connections["conn-1"] = ws
-        ws.send.side_effect = RuntimeError("send failed")
+        ws.send.side_effect = ConnectionClosed(None, None)
 
         with patch.object(
             server.rate_limiter,

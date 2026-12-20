@@ -235,7 +235,20 @@ class TestIncMessage:
         counter.inc.assert_called_with(2)
 
     def test_inc_message_swallows_metric_update_errors(self):
-        """A failure in the underlying inc() does not propagate."""
+        """An expected Prometheus validation error in inc() is swallowed."""
+        m = WebSocketMetrics("svc")
+        counter = MagicMock()
+        counter.labels.return_value = counter
+        counter.inc.side_effect = ValueError("boom")
+        m._message_counter = counter
+        m._metrics_initialized = True
+        m._enabled = True
+
+        # Should not raise
+        m.inc_message("request")
+
+    def test_inc_message_propagates_unexpected_errors(self):
+        """Only Prometheus validation errors are swallowed; bugs propagate."""
         m = WebSocketMetrics("svc")
         counter = MagicMock()
         counter.labels.return_value = counter
@@ -244,8 +257,8 @@ class TestIncMessage:
         m._metrics_initialized = True
         m._enabled = True
 
-        # Should not raise
-        m.inc_message("request")
+        with pytest.raises(RuntimeError, match="boom"):
+            m.inc_message("request")
 
 
 # =============================================================================
@@ -292,7 +305,20 @@ class TestConnectionMetrics:
         gauge_mock.labels.return_value.inc.assert_called_with(5)
 
     def test_set_connections_swallows_set_errors(self):
-        """Errors during .set() are silently dropped."""
+        """An expected Prometheus validation error during .set() is dropped."""
+        m = WebSocketMetrics("svc")
+        gauge = MagicMock()
+        gauge.labels.return_value = gauge
+        gauge.set.side_effect = ValueError("boom")
+        m._connection_gauge = gauge
+        m._metrics_initialized = True
+        m._enabled = True
+
+        # Should not raise
+        m.set_connections(0)
+
+    def test_set_connections_propagates_unexpected_errors(self):
+        """Only Prometheus validation errors are swallowed; bugs propagate."""
         m = WebSocketMetrics("svc")
         gauge = MagicMock()
         gauge.labels.return_value = gauge
@@ -301,8 +327,8 @@ class TestConnectionMetrics:
         m._metrics_initialized = True
         m._enabled = True
 
-        # Should not raise
-        m.set_connections(0)
+        with pytest.raises(RuntimeError, match="boom"):
+            m.set_connections(0)
 
 
 # =============================================================================
@@ -358,7 +384,19 @@ class TestBroadcastMetrics:
         histogram_mock.labels.return_value.observe.assert_called_with(0.5)
 
     def test_observe_broadcast_swallows_observe_errors(self):
-        """A broken histogram does not propagate errors."""
+        """An expected Prometheus validation error does not propagate."""
+        m = WebSocketMetrics("svc")
+        hist = MagicMock()
+        hist.labels.return_value = hist
+        hist.observe.side_effect = ValueError("boom")
+        m._broadcast_histogram = hist
+        m._enabled = True
+
+        # Should not raise
+        m.observe_broadcast("ch", 0.1)
+
+    def test_observe_broadcast_propagates_unexpected_errors(self):
+        """Only Prometheus validation errors are swallowed; bugs propagate."""
         m = WebSocketMetrics("svc")
         hist = MagicMock()
         hist.labels.return_value = hist
@@ -366,8 +404,8 @@ class TestBroadcastMetrics:
         m._broadcast_histogram = hist
         m._enabled = True
 
-        # Should not raise
-        m.observe_broadcast("ch", 0.1)
+        with pytest.raises(RuntimeError, match="boom"):
+            m.observe_broadcast("ch", 0.1)
 
 
 # =============================================================================

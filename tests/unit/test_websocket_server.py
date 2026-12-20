@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from mcp_common.websocket import MessageType, WebSocketMessage
 from mcp_common.websocket.protocol import WebSocketProtocol
 import pytest
+from websockets.exceptions import ConnectionClosed
 
+from mahavishnu.core.context import clear_app_context, set_app_context
 from mahavishnu.core.events.contract import create_event_envelope
 from mahavishnu.websocket.rate_limiter import RateLimitResult
 from mahavishnu.websocket.server import (
     MahavishnuWebSocketServer,
     _get_explicit_attribute,
+    broadcast_event,
 )
 
 # ---------------------------------------------------------------------------
@@ -561,7 +565,7 @@ class TestSendRateLimitError:
     async def test_handles_send_failure_gracefully(self, caplog):
         server = _make_server()
         ws = _make_websocket()
-        ws.send.side_effect = RuntimeError("connection closed")
+        ws.send.side_effect = ConnectionClosed(None, None)
         msg = _make_message()
         rate_result = RateLimitResult(allowed=False, limited=True, retry_after=0.1)
 
@@ -570,6 +574,17 @@ class TestSendRateLimitError:
         assert any(
             "Failed to send rate limit error" in r.message for r in caplog.records
         )
+
+    @pytest.mark.asyncio
+    async def test_unexpected_send_error_propagates(self):
+        server = _make_server()
+        ws = _make_websocket()
+        ws.send.side_effect = RuntimeError("bug")
+        msg = _make_message()
+        rate_result = RateLimitResult(allowed=False, limited=True, retry_after=0.1)
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await server._send_rate_limit_error(ws, msg, rate_result)
 
 
 # ===========================================================================
@@ -1785,3 +1800,51 @@ class TestBroadcastRoutingDecision:
         )
         call_args = server.broadcast_to_room.call_args
         assert call_args[0][0] == "adapters"
+
+
+# ===========================================================================
+# broadcast_event
+# ===========================================================================
+
+
+class TestBroadcastEvent:
+    """Tests for the module-level broadcast_event helper."""
+
+    @pytest.mark.asyncio
+    async def test_no_app_context_is_noop(self):
+        clear_app_context()
+        try:
+            await broadcast_event(
+                "worker.availability_changed", {"a": 1}, room="adapters"
+            )
+        finally:
+            clear_app_context()
+
+    @pytest.mark.asyncio
+    async def test_app_without_server_is_noop(self):
+        clear_app_context()
+        set_app_context(app=SimpleNamespace())
+        try:
+            await broadcast_event(
+                "worker.availability_changed", {"a": 1}, room="adapters"
+            )
+        finally:
+            clear_app_context()
+
+    @pytest.mark.asyncio
+    async def test_broadcasts_to_room_when_server_in_context(self):
+        server = MagicMock()
+        server.broadcast_to_room = AsyncMock()
+        clear_app_context()
+        set_app_context(app=SimpleNamespace(websocket_server=server))
+        try:
+            await broadcast_event(
+                "worker.availability_changed", {"a": 1}, room="adapters"
+            )
+        finally:
+            clear_app_context()
+        server.broadcast_to_room.assert_awaited_once()
+        room, event = server.broadcast_to_room.call_args.args
+        assert room == "adapters"
+        assert event.event == "worker.availability_changed"
+        assert event.data["a"] == 1

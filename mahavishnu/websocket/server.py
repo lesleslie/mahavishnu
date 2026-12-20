@@ -26,6 +26,7 @@ from mcp_common.websocket import (
 
 # Import EventTypes from protocol module
 from mcp_common.websocket.protocol import EventTypes
+from websockets.exceptions import WebSocketException
 
 from mahavishnu.core.events.transport import WebSocketEventHandler
 
@@ -46,6 +47,12 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from mahavishnu.core.events.canonical import OneiricEventPublisherProtocol
     from mahavishnu.core.events.envelope import EventEnvelope
+
+#: Failures of a best-effort send to a client: ``websockets`` raises
+#: ``ConnectionClosed`` (and its other protocol errors, all
+#: ``WebSocketException``) when the peer is gone, and ``TypeError`` is its
+#: documented error for a payload it cannot send. Anything else propagates.
+_SEND_ERRORS: tuple[type[Exception], ...] = (TypeError, WebSocketException)
 
 
 def _get_explicit_attribute(obj: Any, name: str, default: Any = None) -> Any:
@@ -366,7 +373,7 @@ class MahavishnuWebSocketServer(WebSocketServer):
 
         try:
             await websocket.send(WebSocketProtocol.encode(error))
-        except Exception as e:  # best-effort send to rate-limited client — broad catch so debug-log doesn't mask or break disconnect handling  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SEND_ERRORS as e:  # best-effort send to rate-limited client
             logger.debug(f"Failed to send rate limit error: {e}")
 
     async def _handle_request(self, websocket: Any, message: WebSocketMessage) -> None:
@@ -517,6 +524,9 @@ class MahavishnuWebSocketServer(WebSocketServer):
         Returns:
             Pool status dictionary
         """
+        # The pool manager and pool objects are duck-typed; a property read
+        # may raise any exception and the WS query contract is to return a
+        # structured error envelope instead of failing the request.
         try:
             if (
                 hasattr(self.pool_manager, "pools")
@@ -530,7 +540,7 @@ class MahavishnuWebSocketServer(WebSocketServer):
                 }
             else:
                 return {"pool_id": pool_id, "status": "not_found"}
-        except Exception as e:  # status query — broad catch to return structured error envelope over WS  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as e:  # noqa: BLE001, RUF100  # health_probe: pool status query returns structured error envelope
             logger.error(f"Error getting pool status: {e}")
             return {"pool_id": pool_id, "status": "error", "error": str(e)}
 
@@ -543,18 +553,14 @@ class MahavishnuWebSocketServer(WebSocketServer):
         Returns:
             Workflow status dictionary
         """
-        try:
-            # Query workflow status from pool manager or storage
-            # This is a placeholder - implementation depends on workflow tracking
-            return {
-                "workflow_id": workflow_id,
-                "status": "running",  # Placeholder
-                "stages_completed": 0,
-                "total_stages": 10,
-            }
-        except Exception as e:  # status query — broad catch to return structured error envelope over WS  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-            logger.error(f"Error getting workflow status: {e}")
-            return {"workflow_id": workflow_id, "status": "error", "error": str(e)}
+        # Query workflow status from pool manager or storage
+        # This is a placeholder - implementation depends on workflow tracking
+        return {
+            "workflow_id": workflow_id,
+            "status": "running",  # Placeholder
+            "stages_completed": 0,
+            "total_stages": 10,
+        }
 
     def get_rate_limit_stats(self, connection_id: str | None = None) -> dict[str, Any]:
         """Get rate limiting statistics.
@@ -1179,12 +1185,9 @@ async def broadcast_event(
     helper safe to call from non-server contexts (e.g. capability probes
     during CLI startup) without raising.
     """
-    try:
-        from mahavishnu.core.context import get_app_from_context
+    from mahavishnu.core.context import get_app_from_context
 
-        app = get_app_from_context()
-    except Exception:  # best-effort context lookup — broad catch so non-server contexts fall back to no-op broadcast  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-        app = None
+    app = get_app_from_context()
     server = getattr(app, "websocket_server", None) if app is not None else None
     if server is None:
         logger.debug(

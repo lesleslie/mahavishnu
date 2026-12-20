@@ -9,6 +9,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
+from mcp_common.exceptions import ServerConfigurationError
+from websockets.exceptions import WebSocketException
+
 from mahavishnu.core.events.transport import (
     CompositeEventEnvelopeHandler,
     DLQEventHandler,
@@ -28,6 +31,36 @@ if TYPE_CHECKING:
     from ..core.dead_letter_queue import DeadLetterQueue
 
 logger = logging.getLogger(__name__)
+
+#: Failures that ``start_websocket_server`` degrades to ``None``:
+#: ``ImportError`` when ``websockets`` (``WebSocketServer.__init__``) or PyJWT
+#: (``get_authenticator``) is not installed; ``OSError`` for certificate files,
+#: ``websockets.serve`` binding the host/port, or the event-transport adapter's
+#: connection errors; ``RuntimeError`` when SSL-context setup fails in
+#: ``WebSocketServer._initialize_ssl_context``; ``ServerConfigurationError``
+#: when ``server.start()`` refuses ``require_auth`` without an authenticator;
+#: and ``TypeError``/``ValueError`` for malformed host/port/TLS arguments or
+#: event payloads replayed by ``_start_event_consumer``. Anything else
+#: propagates.
+_START_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    ServerConfigurationError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures of a workflow/pool broadcast: pydantic rejects a malformed event
+#: payload (``ValidationError``/``PydanticSerializationError``, both
+#: ``ValueError``), a wrong payload type raises ``TypeError``, and a peer
+#: sending/closing error can surface as ``WebSocketException`` from
+#: ``websockets.send`` inside ``broadcast_to_room``. Anything else propagates.
+_BROADCAST_ERRORS: tuple[type[Exception], ...] = (
+    TypeError,
+    ValueError,
+    WebSocketException,
+)
 
 
 def _tls_enabled_from_env(raw: object) -> bool | None:
@@ -207,7 +240,7 @@ async def start_websocket_server(
 
         return server
 
-    except Exception as e:  # websocket integration — broad catch wraps server start failure into None return for graceful degradation  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _START_ERRORS as e:  # constructor, start or event-consumer setup failed
         logger.error(f"Failed to start WebSocket server: {e}")
         return None
 
@@ -223,11 +256,8 @@ async def stop_websocket_server(
     if server is None:
         return
 
-    try:
-        await server.stop()
-        logger.info("WebSocket server stopped")
-    except Exception as e:  # websocket integration — broad catch logs server stop failure but does not re-raise during shutdown  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-        logger.error(f"Error stopping WebSocket server: {e}")
+    await server.stop()
+    logger.info("WebSocket server stopped")
 
 
 def get_websocket_status(server: MahavishnuWebSocketServer | None) -> dict:
@@ -303,7 +333,7 @@ async def broadcast_workflow_event(
 
         return True
 
-    except Exception as e:  # websocket integration — broad catch logs broadcast failure and returns False  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _BROADCAST_ERRORS as e:  # broadcast or payload-encoding failure
         logger.error(f"Error broadcasting workflow event: {e}")
         return False
 
@@ -343,7 +373,7 @@ async def broadcast_pool_event(
 
         return True
 
-    except Exception as e:  # websocket integration — broad catch logs broadcast failure and returns False  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _BROADCAST_ERRORS as e:  # broadcast or payload-encoding failure
         logger.error(f"Error broadcasting pool event: {e}")
         return False
 

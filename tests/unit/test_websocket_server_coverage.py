@@ -31,6 +31,7 @@ except ImportError:
     pass
 
 from mcp_common.websocket import MessageType, WebSocketMessage
+from websockets.exceptions import ConnectionClosed
 
 from mahavishnu.websocket.rate_limiter import RateLimitResult
 from mahavishnu.websocket.server import (
@@ -332,10 +333,10 @@ async def test_on_message_rate_limited_sends_error() -> None:
 
 
 async def test_on_message_rate_limit_send_failure_swallowed() -> None:
-    """If websocket.send raises during the rate-limit error, exception is logged."""
+    """A closed peer during the rate-limit error send is swallowed and logged."""
     server = _make_server()
     ws = MagicMock()
-    ws.send = AsyncMock(side_effect=RuntimeError("boom"))
+    ws.send = AsyncMock(side_effect=ConnectionClosed(None, None))
     server.connections["c1"] = ws
     server._connection_ids[ws] = "c1"
     limited = RateLimitResult(limited=True, retry_after=0.1, tokens_remaining=0.0)
@@ -584,17 +585,16 @@ async def test_handle_event_envelope_passthrough() -> None:
     bh.assert_awaited_once_with(envelope)
 
 
-async def test_get_workflow_status_exception_caught() -> None:
-    """Internal exception in workflow status lookup is caught and error returned.
-
-    Since the current implementation always returns a placeholder dict without
-    raising, this test simply asserts the function never raises and returns
-    the expected placeholder structure.
-    """
+async def test_get_workflow_status_returns_literal_placeholder() -> None:
+    """_get_workflow_status returns the literal placeholder payload."""
     server = _make_server()
     out = await server._get_workflow_status("wf-1")
-    assert out["workflow_id"] == "wf-1"
-    assert "status" in out
+    assert out == {
+        "workflow_id": "wf-1",
+        "status": "running",
+        "stages_completed": 0,
+        "total_stages": 10,
+    }
 
 
 # ---------------------------------------------------------------------------

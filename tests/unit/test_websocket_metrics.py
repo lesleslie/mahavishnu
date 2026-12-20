@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -85,7 +86,7 @@ def _unregister_custom_collectors() -> None:
         if "websocket" in name.lower():
             try:
                 REGISTRY.unregister(collector)
-            except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100, S110
                 pass
 
 
@@ -347,7 +348,7 @@ class TestIncMessage:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("boom"),
+            side_effect=ValueError("boom"),
         ):
             # Should not raise
             metrics.inc_message("event")
@@ -404,7 +405,7 @@ class TestSetConnections:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("fail"),
+            side_effect=ValueError("fail"),
         ):
             metrics.set_connections(10)  # should not raise
 
@@ -444,7 +445,7 @@ class TestAdjustConnections:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("fail"),
+            side_effect=ValueError("fail"),
         ):
             metrics.adjust_connections(1)  # should not raise
 
@@ -503,7 +504,7 @@ class TestObserveBroadcast:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("fail"),
+            side_effect=ValueError("fail"),
         ):
             metrics.observe_broadcast("ch", 1.0)  # should not raise
 
@@ -561,7 +562,7 @@ class TestSetSubscriptions:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("fail"),
+            side_effect=ValueError("fail"),
         ):
             metrics.set_subscriptions(3)  # should not raise
 
@@ -622,7 +623,7 @@ class TestIncError:
         with patch.object(
             metrics,
             "_select_metric_child",
-            side_effect=RuntimeError("fail"),
+            side_effect=ValueError("fail"),
         ):
             metrics.inc_error("auth")  # should not raise
 
@@ -1030,3 +1031,25 @@ class TestIntegrationScenarios:
         assert isinstance(m2, WebSocketMetrics)
         # m2 should be a fresh instance (not the old one with state)
         assert m2._metrics_initialized is False
+
+
+@pytest.mark.parametrize(
+    ("method_name", "args"),
+    [
+        ("inc_message", ("request",)),
+        ("set_connections", (1,)),
+        ("adjust_connections", (1,)),
+        ("observe_broadcast", ("pool:local", 0.1)),
+        ("set_subscriptions", (1,)),
+        ("inc_error", ("connection",)),
+    ],
+)
+def test_unexpected_metric_error_propagates(
+    metrics: WebSocketMetrics, method_name: str, args: tuple[Any, ...]
+) -> None:
+    """Only Prometheus validation errors are best-effort; bugs propagate."""
+    with patch.object(
+        metrics, "_select_metric_child", side_effect=RuntimeError("unexpected")
+    ):
+        with pytest.raises(RuntimeError, match="unexpected"):
+            getattr(metrics, method_name)(*args)
