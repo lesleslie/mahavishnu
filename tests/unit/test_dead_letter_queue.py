@@ -15,6 +15,7 @@ import importlib
 import sys
 import types
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -411,7 +412,7 @@ class TestRetryProcessor:
     async def test_retry_processor_failure(self, dlq):
         """Test retry processor with failed retry."""
         # Create a mock callback that fails
-        callback = AsyncMock(side_effect=Exception("Retry failed"))
+        callback = AsyncMock(side_effect=RuntimeError("Retry failed"))
 
         # Enqueue a task ready for immediate retry
         await dlq.enqueue(
@@ -455,7 +456,7 @@ class TestRetryProcessor:
     async def test_retry_processor_exhausted(self, dlq):
         """Test retry processor when retries are exhausted."""
         # Create a mock callback that always fails
-        callback = AsyncMock(side_effect=Exception("Always fails"))
+        callback = AsyncMock(side_effect=RuntimeError("Always fails"))
         observability = SimpleNamespace(log_info=Mock(), log_error=Mock())
         dlq._observability = observability
 
@@ -569,7 +570,7 @@ class TestRetryProcessor:
     @pytest.mark.asyncio
     async def test_manual_retry_failure(self, dlq):
         """Test manual retry failure branch."""
-        callback = AsyncMock(side_effect=Exception("manual retry failed"))
+        callback = AsyncMock(side_effect=RuntimeError("manual retry failed"))
 
         await dlq.enqueue(
             task_id="wf_123",
@@ -653,15 +654,17 @@ class TestPersistence:
         assert call_args[1]["index"] == "mahavishnu_dlq"
 
     @pytest.mark.asyncio
-    async def test_update_and_persist_error_branches(self):
+    async def test_update_and_persist_error_branches(self, caplog):
         """Test persistence error branches."""
+        opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
+        os_error = opensearch_exceptions.OpenSearchException
         monkeypatch = pytest.MonkeyPatch()
         monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
         mock_client = AsyncMock()
-        mock_client.index.side_effect = Exception("index failed")
-        mock_client.update.side_effect = Exception("update failed")
-        mock_client.delete.side_effect = Exception("delete failed")
-        mock_client.delete_by_query.side_effect = Exception("delete by query failed")
+        mock_client.index.side_effect = os_error("index failed")
+        mock_client.update.side_effect = os_error("update failed")
+        mock_client.delete.side_effect = os_error("delete failed")
+        mock_client.delete_by_query.side_effect = os_error("delete by query failed")
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
         task = FailedTask(
             task_id="wf_123",
@@ -672,13 +675,20 @@ class TestPersistence:
         )
 
         try:
-            await dlq.enqueue(
-                task_id="wf_123a", task={"type": "test"}, repos=["/path"], error="x"
-            )
-            await dlq._update_task_persistence(task)
-            await dlq._remove_from_persistence("wf_123")
-            cleared = await dlq.clear_all()
+            with caplog.at_level("ERROR", logger="mahavishnu.core.dead_letter_queue"):
+                await dlq.enqueue(
+                    task_id="wf_123a",
+                    task={"type": "test"},
+                    repos=["/path"],
+                    error="x",
+                )
+                await dlq._update_task_persistence(task)
+                await dlq._remove_from_persistence("wf_123")
+                cleared = await dlq.clear_all()
             assert cleared >= 0
+            assert "Failed to update task in OpenSearch" in caplog.text
+            assert "Failed to remove task from OpenSearch" in caplog.text
+            assert "Failed to clear OpenSearch index" in caplog.text
         finally:
             monkeypatch.undo()
 
@@ -703,3 +713,133 @@ class TestPersistence:
         call_args = mock_client.delete.call_args
         assert call_args[1]["id"] == "wf_123"
         assert call_args[1]["index"] == "mahavishnu_dlq"
+
+
+# ---------------------------------------------------------------------------
+# BLE001 narrowing: expected errors degrade; unexpected errors propagate
+# ---------------------------------------------------------------------------
+
+
+class TestRetryCallbackExceptionBoundaries:
+    """Retry callbacks only absorb the documented error set."""
+
+    @pytest.mark.asyncio
+    async def test_process_ready_tasks_expected_error_increments_retry(self):
+        dlq = DeadLetterQueue(max_size=100)
+        await dlq.enqueue(
+            task_id="wf_123",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            max_retries=3,
+        )
+        callback = AsyncMock(side_effect=RuntimeError("retry failed"))
+
+        await dlq._process_ready_tasks(callback)
+
+        task = await dlq.get_task("wf_123")
+        assert task is not None
+        assert task.retry_count == 1
+        assert task.status == DeadLetterStatus.PENDING
+        assert dlq._stats["retry_failed"] == 1
+
+    @pytest.mark.asyncio
+    async def test_process_ready_tasks_unexpected_error_propagates(self):
+        dlq = DeadLetterQueue(max_size=100)
+        await dlq.enqueue(
+            task_id="wf_123",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            max_retries=3,
+        )
+        callback = AsyncMock(side_effect=ZeroDivisionError("programming error"))
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq._process_ready_tasks(callback)
+
+        task = await dlq.get_task("wf_123")
+        assert task is not None
+        assert task.retry_count == 0
+        assert task.status == DeadLetterStatus.RETRYING
+
+    @pytest.mark.asyncio
+    async def test_manual_retry_propagates_unexpected_error(self):
+        dlq = DeadLetterQueue(max_size=100)
+        await dlq.enqueue(
+            task_id="wf_123",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="Test error",
+        )
+        callback = AsyncMock(side_effect=ZeroDivisionError("programming error"))
+        await dlq.start_retry_processor(callback, check_interval_seconds=100)
+        try:
+            with pytest.raises(ZeroDivisionError):
+                await dlq.retry_task("wf_123")
+        finally:
+            await dlq.stop_retry_processor()
+
+        task = await dlq.get_task("wf_123")
+        assert task is not None
+        assert task.retry_count == 0
+
+
+class TestPersistenceExceptionBoundaries:
+    """OpenSearch persistence absorbs driver errors, not programming errors."""
+
+    @staticmethod
+    def _task() -> FailedTask:
+        return FailedTask(
+            task_id="wf_123",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="Test error",
+            failed_at=datetime.now(UTC),
+        )
+
+    @pytest.mark.asyncio
+    async def test_update_serialization_error_is_logged(self, monkeypatch, caplog):
+        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
+        task: Any = self._task()
+        task.failed_at = "not-a-datetime"
+
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dead_letter_queue"):
+            await dlq._update_task_persistence(task)
+
+        assert "Failed to update task in OpenSearch" in caplog.text
+        mock_client.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_update_unexpected_error_propagates(self, monkeypatch):
+        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        mock_client.update.side_effect = ZeroDivisionError("programming error")
+        dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq._update_task_persistence(self._task())
+
+    @pytest.mark.asyncio
+    async def test_remove_unexpected_error_propagates(self, monkeypatch):
+        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        mock_client.delete.side_effect = ZeroDivisionError("programming error")
+        dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq._remove_from_persistence("wf_123")
+
+    @pytest.mark.asyncio
+    async def test_clear_all_unexpected_error_propagates(self, monkeypatch):
+        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        mock_client.delete_by_query.side_effect = ZeroDivisionError("programming error")
+        dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq.clear_all()

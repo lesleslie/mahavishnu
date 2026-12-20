@@ -43,9 +43,11 @@ from enum import StrEnum
 import logging
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+
 # Imported here for the fail-closed helper. See followup
 # ``docs/followups/2026-06-29-dlq-silent-fallback.md`` for the opt-in flag.
-from mahavishnu.core.errors import ExternalServiceError
+from mahavishnu.core.errors import ExternalServiceError, MahavishnuError
 from mahavishnu.core.opensearch_constants import OPENSEARCH_AVAILABLE
 from mahavishnu.core.status import DeadLetterStatus
 
@@ -59,6 +61,53 @@ if TYPE_CHECKING:
         from opensearchpy import AsyncOpenSearch
     except ImportError:
         AsyncOpenSearch = Any
+
+
+#: Failures of a pluggable retry callback (the production callback runs a
+#: workflow, whose ``execute_workflow`` raises ``AdapterError`` /
+#: ``ValidationError`` / ``ExternalServiceError`` — all ``MahavishnuError``):
+#: network/IO failures (``httpx.HTTPError``/``OSError``), runtime and
+#: malformed-payload errors (``RuntimeError``/``ValueError``/``TypeError``),
+#: lookup and attribute errors. Anything else is a programming error and
+#: propagates to the retry loop's own background-task guard.
+_CALLBACK_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+#: Failures serializing a ``FailedTask`` for persistence: a corrupted record
+#: with a non-datetime timestamp or non-enum policy/status raises
+#: ``AttributeError`` or ``TypeError``/``ValueError``.
+_TASK_SERIALIZE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    ValueError,
+)
+
+
+def _opensearch_errors() -> tuple[type[Exception], ...]:
+    """Return OpenSearch's exception bases, or nothing when absent.
+
+    ``OpenSearchException`` covers transport and HTTP status errors and
+    response serialization; ``ImproperlyConfigured`` is the client's error
+    when no connection can be selected. Resolved when a handler runs rather
+    than at import: the package is optional and exception classes match by
+    identity.
+    """
+    try:
+        from opensearchpy.exceptions import (
+            ImproperlyConfigured,
+            OpenSearchException,
+        )
+    except ImportError:
+        return ()
+    return (OpenSearchException, ImproperlyConfigured)
 
 
 class RetryPolicy(StrEnum):
@@ -525,7 +574,10 @@ class DeadLetterQueue:
                     id=failed_task.task_id,
                     body={"doc": failed_task.to_dict()},
                 )
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (
+                *_opensearch_errors(),
+                *_TASK_SERIALIZE_ERRORS,
+            ) as e:  # best-effort persistence update
                 self._logger.error(f"Failed to update task in OpenSearch: {e}")
 
     async def start_retry_processor(
@@ -653,7 +705,7 @@ class DeadLetterQueue:
                 # Remove from OpenSearch
                 await self._remove_from_persistence(failed_task.task_id)
 
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CALLBACK_ERRORS as e:  # retry failed - update error info
                 # Retry failed again - increment retry count
                 async with self._lock:
                     if failed_task in self._queue:
@@ -717,7 +769,7 @@ class DeadLetterQueue:
         if self._opensearch and OPENSEARCH_AVAILABLE:
             try:
                 await self._opensearch.delete(index="mahavishnu_dlq", id=task_id)
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _opensearch_errors() as e:  # best-effort persistence delete
                 self._logger.error(f"Failed to remove task from OpenSearch: {e}")
 
     async def retry_task(self, task_id: str) -> dict[str, Any]:
@@ -778,9 +830,7 @@ class DeadLetterQueue:
                 "message": "Task successfully retried",
             }
 
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _CALLBACK_ERRORS as e:  # retry failed - update error info
             # Failed - update error info
             async with self._lock:
                 if failed_task in self._queue:
@@ -937,7 +987,7 @@ class DeadLetterQueue:
                         index="mahavishnu_dlq",
                         body={"query": {"match_all": {}}},
                     )
-                except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _opensearch_errors() as e:  # best-effort index clear
                     self._logger.error(f"Failed to clear OpenSearch index: {e}")
 
             self._logger.warning(f"Cleared {count} tasks from dead letter queue")

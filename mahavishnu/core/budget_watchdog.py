@@ -59,14 +59,78 @@ import logging
 from typing import Any, Protocol
 import uuid
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from .budget import (
     BudgetRecord,
     BudgetState,
     BudgetStateMachine,
     BudgetUsage,
 )
+from .errors import MahavishnuError
 
 logger = logging.getLogger(__name__)
+
+#: Failures a ``BudgetStore`` call can raise: :class:`MCPBudgetStore`
+#: delegates to ``MCPClient.kv_get``/``kv_list``/``put`` → ``CommonMCPClient``
+#: (typed MCP errors ``MCPServerError``/``MCPError``, ``httpx`` transport
+#: failures, socket/timeout ``OSError``, session-setup ``RuntimeError``,
+#: malformed payload ``ValueError``, and the ``ExceptionGroup`` anyio raises
+#: when the streamable-HTTP task group fails), and the in-memory/test doubles
+#: simulate substrate outages with ``RuntimeError``. Anything else propagates.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+#: Failures in a pluggable usage source: the production source polls the
+#: worker manager for tokens/turns and can raise core errors
+#: (``MahavishnuError``), transient I/O errors, or malformed-record
+#: lookup/type/attribute errors. Anything else is a programming error.
+_USAGE_SOURCE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+#: Failures serializing a ``BudgetRecord`` via ``to_dict``: a corrupted
+#: record with a non-enum state/dimension or non-datetime timestamp raises
+#: ``AttributeError``/``TypeError``/``ValueError``.
+_RECORD_SERIALIZE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures persisting a record: the store call (``_MCP_CALL_ERRORS``) and
+#: the serialization that builds its value.
+_PERSIST_ERRORS: tuple[type[Exception], ...] = (
+    *_MCP_CALL_ERRORS,
+    *_RECORD_SERIALIZE_ERRORS,
+)
+
+#: Failures closing an OTel span (``__aexit__``/``__exit__``): SDK span
+#: lifecycle errors raise ``RuntimeError``/``TypeError``/``ValueError``,
+#: missing attributes raise ``AttributeError``, and span export can raise
+#: ``OSError``. Same set as ``observability._OTEL_SPAN_ERRORS``.
+_OTEL_SPAN_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -459,9 +523,9 @@ async def run_watchdog_cycle(
        the record to ``EXCEEDED`` and increment counters.
     5. Release the lease and return.
 
-    MCP unavailability surfaces as ``MCPConnectionError`` from
-    :class:`MCPBudgetStore` — and as ``Exception`` from the generic
-    protocol — and is caught at the **highest** level so the cycle
+    MCP unavailability surfaces as the ``_MCP_CALL_ERRORS`` set from
+    :class:`MCPBudgetStore` (and as ``RuntimeError`` from the in-memory
+    doubles), and is caught at the **highest** level so the cycle
     returns with ``mcp_unavailable=True`` and the outer loop can
     log + continue (fail-open).
     """
@@ -556,9 +620,7 @@ async def _acquire_lease_or_failopen(
         acquired = await store.try_acquire_lease(
             lease_key, holder, ttl_seconds=lease_ttl_seconds
         )
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ) as exc:
+    except _MCP_CALL_ERRORS as exc:  # fail-open: MCP substrate unavailable
         metrics.skipped_mcp_unavailable += 1
         logger.warning("budget.mcp_unavailable while acquiring lease: %s", exc)
         return False, True
@@ -579,9 +641,7 @@ async def _list_budget_keys_or_failopen(
     """
     try:
         keys = await store.list_keys(prefix)
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ) as exc:
+    except _MCP_CALL_ERRORS as exc:  # fail-open: MCP substrate unavailable
         metrics.skipped_mcp_unavailable += 1
         logger.warning("budget.mcp_unavailable while listing records: %s", exc)
         return None, True
@@ -636,9 +696,7 @@ async def _process_one_budget_record(
     """
     try:
         raw = await store.get(f"{record_prefix}{key}")
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ) as exc:
+    except _MCP_CALL_ERRORS as exc:  # fail-open: MCP substrate unavailable
         logger.warning("budget.mcp_unavailable fetching %s: %s", key, exc)
         return False
     if not isinstance(raw, dict):
@@ -649,9 +707,7 @@ async def _process_one_budget_record(
         return False
     try:
         usage = await usage_source(sm.record.workflow_id)
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ) as exc:
+    except _USAGE_SOURCE_ERRORS as exc:  # fail-open: usage source hiccup
         logger.warning(
             "budget.usage_source failed for %s: %s", sm.record.workflow_id, exc
         )
@@ -669,9 +725,7 @@ async def _process_one_budget_record(
             f"{record_prefix}{sm.record.workflow_id}.json",
             sm.record.to_dict(),
         )
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ) as exc:
+    except _PERSIST_ERRORS as exc:  # fail-open: store or serialization failed
         logger.warning(
             "budget.mcp_unavailable persisting %s: %s", sm.record.workflow_id, exc
         )
@@ -682,20 +736,20 @@ async def _close_otel_span(span: Any) -> None:
     """Close the OTel span if it implements a context manager.
 
     The null emitter returns ``None`` (no-op). Real SDKs may return an
-    async or sync context manager; we try both shapes and swallow
-    errors so emission never breaks the cycle.
+    async or sync context manager; we try both shapes and swallow SDK
+    lifecycle errors so emission never breaks the cycle.
     """
     if span is None:
         return
     if hasattr(span, "__aexit__"):
         try:
             await span.__aexit__(None, None, None)
-        except Exception as exc:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_SPAN_ERRORS as exc:  # best-effort span close
             logger.debug("budget.otel_aexit_failed: %s", exc)
     elif hasattr(span, "__exit__"):
         try:
             span.__exit__(None, None, None)
-        except Exception as exc:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _OTEL_SPAN_ERRORS as exc:  # best-effort span close
             logger.debug("budget.otel_exit_failed: %s", exc)
 
 
