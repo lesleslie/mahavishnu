@@ -58,6 +58,7 @@ import httpx2 as httpx
 import typer
 
 from mahavishnu.core.async_patterns import run_sync
+from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -144,7 +145,8 @@ async def _best_effort_reap(adapter, session_ids: list[str]) -> None:
     for sid in session_ids:
         try:
             await adapter.close_session(sid)
-        except Exception as exc:  # CLI entry point — reap failures must never break the calling exception path  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # tmux cancel / session-not-found
+        except (MahavishnuError, OSError, RuntimeError) as exc:
             typer.echo(f"  reap failed for {sid}: {exc}")
 
 
@@ -277,7 +279,7 @@ def _check_prefect_preconditions(
 
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -293,7 +295,7 @@ def _check_prefect_preconditions(
             failures.append(
                 f"Prefect server returned HTTP {resp.status_code} at {health_url}"
             )
-    except Exception as exc:  # CLI entry point — HTTP probe failure surfaces as a precondition failure, not a stack trace  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure
         failures.append(f"Prefect server unreachable at {health_url}: {exc}")
 
     work_pool = getattr(prefect_cfg, "work_pool", None)
@@ -329,7 +331,7 @@ def _check_prefect_work_pool(
             json={"work_pool_names": [work_pool]},
             timeout=timeout,
         )
-    except Exception as exc:  # CLI entry point — HTTP probe failure surfaces as a precondition failure, not a stack trace  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — injected POST probe may raise any transport error; surfaces as a failure line
         return [
             f"Prefect work-pool lookup failed at {api_url}/work_pools/filter: {exc}"
         ]
@@ -342,7 +344,7 @@ def _check_prefect_work_pool(
         ]
     try:
         pools = resp.json()
-    except Exception:  # CLI entry point — a non-JSON body means the probe cannot answer the question  # noqa: BLE001, RUF100
+    except Exception:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — a non-JSON body means the work-pool probe cannot answer; skip the check
         return []
     if not pools:
         return [
@@ -515,9 +517,11 @@ async def _collect_flow_results(state: Any, is_completed: bool) -> list[Any]:
     """
     if not is_completed:
         return []
+    from prefect.exceptions import PrefectException
+
     try:
         fetched = await state.aresult(raise_on_failure=False)
-    except Exception:  # a missing result must not fail the demo  # noqa: BLE001, RUF100
+    except PrefectException, OSError, ValueError:  # missing/unreadable stored result
         fetched = None
     if isinstance(fetched, list):
         return fetched
@@ -803,7 +807,7 @@ def _check_agno_preconditions(
 
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -904,13 +908,13 @@ async def _run_agno_demo(
     adapter = AgnoAdapter(config=settings)
     try:
         await adapter.initialize()
-    except Exception:  # shutdown is best-effort on init failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # shutdown the adapter on init failure, then re-raise
         await _best_effort_agno_shutdown(adapter)
         raise
 
     try:
         result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # shutdown is best-effort on execute failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # shutdown the adapter on execute failure, then re-raise
         await _best_effort_agno_shutdown(adapter)
         raise
 
@@ -934,7 +938,8 @@ async def _best_effort_agno_shutdown(adapter: Any) -> None:
     """Best-effort shutdown — called from the exception path."""
     try:
         await adapter.shutdown()
-    except Exception as exc:  # CLI entry point — shutdown errors must never mask the original failure  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    # team/MCP teardown failures
+    except (MahavishnuError, OSError, RuntimeError) as exc:
         typer.echo(f"[warning] adapter shutdown failed: {exc}", err=True)
 
 
@@ -1072,7 +1077,7 @@ def _check_llamaindex_preconditions(
 
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -1086,7 +1091,7 @@ def _check_llamaindex_preconditions(
                 f"llama_server returned HTTP {resp.status_code} at "
                 f"{llama_url}/v1/models (is the server running?)"
             )
-    except Exception as exc:  # CLI entry point — HTTP probe failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure
         failures.append(
             f"llama_server unreachable at {llama_url}/v1/models: {exc}. "
             "Start the llama.cpp server with `--embedding` enabled."
@@ -1126,13 +1131,13 @@ async def _run_llamaindex_demo(
     adapter = LlamaIndexAdapter(config=settings)
     try:
         await adapter.initialize()
-    except Exception:  # cleanup is best-effort on init failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # clean up the adapter on init failure, then re-raise
         await _best_effort_llamaindex_cleanup(adapter)
         raise
 
     try:
         result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # cleanup is best-effort on execute failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # clean up the adapter on execute failure, then re-raise
         await _best_effort_llamaindex_cleanup(adapter)
         raise
 
@@ -1157,7 +1162,8 @@ async def _best_effort_llamaindex_cleanup(adapter: Any) -> None:
     """Best-effort cleanup — called from the exception path."""
     try:
         await adapter.cleanup()
-    except Exception as exc:  # CLI entry point — cleanup errors must never mask the original failure  # noqa: BLE001, RUF100
+    # cleanup only clears in-memory state
+    except (OSError, RuntimeError) as exc:
         typer.echo(f"[warning] adapter cleanup failed: {exc}", err=True)
 
 
@@ -1301,7 +1307,7 @@ def _check_pydantic_ai_preconditions(
 
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -1321,9 +1327,7 @@ def _check_pydantic_ai_preconditions(
     try:
         resp = http_probe(llama_url.rstrip("/") + "/v1/models", timeout=timeout)
         llama_reachable = resp.status_code == 200
-    except (  # CLI entry point — HTTP probe failure surfaces as "not reachable"
-        Exception  # noqa: BLE001, RUF100
-    ):
+    except Exception:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — an erroring probe means llama_server is not reachable
         llama_reachable = False
 
     cloud_keys = {
@@ -1431,13 +1435,13 @@ async def _run_pydantic_ai_demo(
     )
     try:
         await adapter.initialize()
-    except Exception:  # cleanup is best-effort on init failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # shut down the adapter on init failure, then re-raise
         await _best_effort_pydantic_ai_shutdown(adapter)
         raise
 
     try:
         result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # cleanup is best-effort on execute failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # shut down the adapter on execute failure, then re-raise
         await _best_effort_pydantic_ai_shutdown(adapter)
         raise
 
@@ -1544,7 +1548,8 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
                             "OPENAI_BASE_URL": llama_url.rstrip("/") + "/v1",
                         },
                     )
-    except Exception as _exc:  # CLI entry point — llama_server probe failure is non-fatal, fall through to the no-provider error  # noqa: BLE001, S110, RUF100
+    # probe/JSON shape
+    except httpx.HTTPError, httpx.InvalidURL, ValueError, AttributeError:
         pass
 
     raise PydanticAIAdapterError(
@@ -1556,7 +1561,8 @@ async def _best_effort_pydantic_ai_shutdown(adapter: Any) -> None:
     """Best-effort shutdown — called from the exception path."""
     try:
         await adapter.shutdown()
-    except Exception as exc:  # CLI entry point — shutdown errors must never mask the original failure  # noqa: BLE001, RUF100
+    # MCP server teardown is already isolated
+    except (OSError, RuntimeError) as exc:
         typer.echo(f"[warning] adapter shutdown failed: {exc}", err=True)
 
 
@@ -1846,7 +1852,7 @@ def _check_crow_preconditions(
     failures: list[str] = []
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -1877,7 +1883,7 @@ def _check_crow_preconditions(
                 "`crow-mcp --transport streamable-http --host 127.0.0.1 "
                 "--port 8693 &`)"
             )
-    except Exception as exc:  # CLI entry point — HTTP probe failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure
         failures.append(
             f"crow-mcp unreachable at {url}: {exc}. "
             "Start it with: `crow-mcp --transport streamable-http "
@@ -1926,7 +1932,7 @@ async def _run_crow_demo(
         await adapter.send_command(session_id, ack_command)
         post_ack = await adapter.capture_output(session_id)
         typer.echo(f"\n--- post-ACK output ---\n{post_ack}")
-    except Exception:  # cleanup is best-effort on failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # close the session on failure, then re-raise
         await _best_effort_crow_close(adapter, session_ids)
         raise
 
@@ -1964,7 +1970,8 @@ async def _best_effort_crow_close(adapter: Any, session_ids: list[str]) -> None:
     for sid in session_ids:
         try:
             await adapter.close_session(sid)
-        except Exception as exc:  # CLI entry point — cleanup errors must never mask the original failure  # noqa: BLE001, RUF100
+        # crow close_session raises SessionNotFoundError
+        except MahavishnuError as exc:
             typer.echo(f"[warning] crow close_session({sid}) failed: {exc}", err=True)
 
 
@@ -2137,7 +2144,7 @@ def _check_hatchet_preconditions(
 
     try:
         settings = settings_getter()
-    except Exception as exc:  # CLI entry point — settings load failure surfaces as a precondition failure  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace
         failures.append(f"could not load settings: {exc}")
         return failures
 
@@ -2210,7 +2217,7 @@ async def _run_hatchet_demo(
     adapter = HatchetAdapterImpl(config=hatchet_cfg)
     try:
         await adapter.initialize()
-    except Exception:  # cleanup is best-effort on init failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # clean up the adapter on init failure, then re-raise
         await _best_effort_hatchet_cleanup(adapter)
         raise
 
@@ -2219,7 +2226,7 @@ async def _run_hatchet_demo(
 
     try:
         result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # cleanup is best-effort on execute failure — never mask the original error  # noqa: BLE001, RUF100
+    except Exception:  # clean up the adapter on execute failure, then re-raise
         await _best_effort_hatchet_cleanup(adapter)
         raise
 
@@ -2275,7 +2282,8 @@ async def _best_effort_hatchet_cleanup(adapter: Any) -> None:
     """Best-effort cleanup — called from the exception path."""
     try:
         await adapter.cleanup()
-    except Exception as exc:  # CLI entry point — cleanup errors must never mask the original failure  # noqa: BLE001, RUF100
+    # client close errors are logged by the adapter
+    except (OSError, RuntimeError) as exc:
         typer.echo(f"[warning] adapter cleanup failed: {exc}", err=True)
 
 
@@ -2701,7 +2709,7 @@ def _default_http_probe(url: str, timeout_s: float) -> bool:
         with httpx.Client(timeout=timeout_s) as client:
             response = client.get(url, headers={"Accept": "text/event-stream"})
         return response.status_code < 500
-    except Exception:  # CLI entry point — probe failures must yield a precondition failure, not crash the demo  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception:  # noqa: BLE001, RUF100  # cli_top_level: CLI entry point — probe failure of any kind means unreachable; return False, not a crash
         return False
 
 

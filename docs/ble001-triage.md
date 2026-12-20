@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **648** across 177 files (576 with `, RUF100`; 72 plain).
-- Directive lines: 578 on the `except` line, 70 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **631** across 177 files (559 with `, RUF100`; 72 plain).
+- Directive lines: 562 on the `except` line, 69 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 648
+- Total sites: 631
 - Keep: 173
-- Refactor: 475
+- Refactor: 458
 - Delete: 0
 
 ## Triage sheet
@@ -96,36 +96,19 @@ it is quoted in the Notes column.
 | `mahavishnu/cli/backup_cli.py` | 74 | Keep | cli_top_level | fn=`_restore`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/config_validator.py` | 389 | Refactor | narrow: catch the typed errors of \_resolve_runtime_settings; propagate the rest | fn=`run_validation`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/cli/config_validator.py` | 571 | Refactor | narrow: catch the typed errors of get_router().\_settings.model_dump, get_router; propagate the rest | fn=`_bifrost_schema_dump`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/cli/demo_cli.py` | 147 | Refactor | narrow: catch the typed errors of adapter.close_session; propagate the rest | fn=`_best_effort_reap`; handler=log; rationale: CLI entry point — reap failures must never break the calling exception path |
-| `mahavishnu/cli/demo_cli.py` | 280 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
-| `mahavishnu/cli/demo_cli.py` | 296 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log; rationale: CLI entry point — HTTP probe failure surfaces as a precondition failure, not a stack trace |
-| `mahavishnu/cli/demo_cli.py` | 332 | Keep | cli_top_level | fn=`_check_prefect_work_pool`; handler=return; rationale: CLI entry point — HTTP probe failure surfaces as a precondition failure, not a stack trace |
-| `mahavishnu/cli/demo_cli.py` | 345 | Keep | cli_top_level | fn=`_check_prefect_work_pool`; handler=return; rationale: CLI entry point — a non-JSON body means the probe cannot answer the question |
-| `mahavishnu/cli/demo_cli.py` | 520 | Refactor | narrow: catch the typed errors of state.aresult; propagate the rest | fn=`_collect_flow_results`; handler=assign; rationale: a missing result must not fail the demo |
-| `mahavishnu/cli/demo_cli.py` | 806 | Keep | cli_top_level | fn=`_check_agno_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 907 | Refactor | narrow: catch the typed errors of adapter.initialize; propagate the rest | fn=`_run_agno_demo`; handler=expr+raise; rationale: shutdown is best-effort on init failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 913 | Refactor | narrow: catch the typed errors of adapter.execute; propagate the rest | fn=`_run_agno_demo`; handler=expr+raise; rationale: shutdown is best-effort on execute failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 937 | Refactor | narrow: catch the typed errors of adapter.shutdown; propagate the rest | fn=`_best_effort_agno_shutdown`; handler=log; rationale: CLI entry point — shutdown errors must never mask the original failure |
-| `mahavishnu/cli/demo_cli.py` | 1075 | Keep | cli_top_level | fn=`_check_llamaindex_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 1089 | Keep | cli_top_level | fn=`_check_llamaindex_preconditions`; handler=log; rationale: CLI entry point — HTTP probe failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 1129 | Refactor | narrow: catch the typed errors of adapter.initialize; propagate the rest | fn=`_run_llamaindex_demo`; handler=expr+raise; rationale: cleanup is best-effort on init failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 1135 | Refactor | narrow: catch the typed errors of adapter.execute; propagate the rest | fn=`_run_llamaindex_demo`; handler=expr+raise; rationale: cleanup is best-effort on execute failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 1160 | Refactor | narrow: catch the typed errors of adapter.cleanup; propagate the rest | fn=`_best_effort_llamaindex_cleanup`; handler=log; rationale: CLI entry point — cleanup errors must never mask the original failure |
-| `mahavishnu/cli/demo_cli.py` | 1304 | Keep | cli_top_level | fn=`_check_pydantic_ai_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 1325 | Keep | cli_top_level | fn=`_check_pydantic_ai_preconditions`; handler=assign; rationale: CLI entry point — HTTP probe failure surfaces as "not reachable" |
-| `mahavishnu/cli/demo_cli.py` | 1434 | Refactor | narrow: catch the typed errors of adapter.initialize; propagate the rest | fn=`_run_pydantic_ai_demo`; handler=expr+raise; rationale: cleanup is best-effort on init failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 1440 | Refactor | narrow: catch the typed errors of adapter.execute; propagate the rest | fn=`_run_pydantic_ai_demo`; handler=expr+raise; rationale: cleanup is best-effort on execute failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 1547 | Refactor | narrow: catch the typed errors of resp.json, data.get; propagate the rest | fn=`_resolve_demo_pydantic_ai_model_config`; handler=pass; rationale: CLI entry point — llama_server probe failure is non-fatal, fall through to the no-provider error # , S110, RUF100 |
-| `mahavishnu/cli/demo_cli.py` | 1559 | Refactor | narrow: catch the typed errors of adapter.shutdown; propagate the rest | fn=`_best_effort_pydantic_ai_shutdown`; handler=log; rationale: CLI entry point — shutdown errors must never mask the original failure |
-| `mahavishnu/cli/demo_cli.py` | 1849 | Keep | cli_top_level | fn=`_check_crow_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 1880 | Keep | cli_top_level | fn=`_check_crow_preconditions`; handler=log; rationale: CLI entry point — HTTP probe failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 1929 | Refactor | narrow: catch the typed errors of typer.echo, adapter.capture_output; propagate the rest | fn=`_run_crow_demo`; handler=expr+raise; rationale: cleanup is best-effort on failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 1967 | Refactor | narrow: catch the typed errors of adapter.close_session; propagate the rest | fn=`_best_effort_crow_close`; handler=log; rationale: CLI entry point — cleanup errors must never mask the original failure |
-| `mahavishnu/cli/demo_cli.py` | 2140 | Keep | cli_top_level | fn=`_check_hatchet_preconditions`; handler=log+return; rationale: CLI entry point — settings load failure surfaces as a precondition failure |
-| `mahavishnu/cli/demo_cli.py` | 2213 | Refactor | narrow: catch the typed errors of adapter.initialize; propagate the rest | fn=`_run_hatchet_demo`; handler=expr+raise; rationale: cleanup is best-effort on init failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 2222 | Refactor | narrow: catch the typed errors of adapter.execute; propagate the rest | fn=`_run_hatchet_demo`; handler=expr+raise; rationale: cleanup is best-effort on execute failure — never mask the original error |
-| `mahavishnu/cli/demo_cli.py` | 2278 | Refactor | narrow: catch the typed errors of adapter.cleanup; propagate the rest | fn=`_best_effort_hatchet_cleanup`; handler=log; rationale: CLI entry point — cleanup errors must never mask the original failure |
-| `mahavishnu/cli/demo_cli.py` | 2704 | Keep | cli_top_level | fn=`_default_http_probe`; handler=return; rationale: CLI entry point — probe failures must yield a precondition failure, not crash the demo |
+| `mahavishnu/cli/demo_cli.py` | 282 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 298 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log; rationale: cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure |
+| `mahavishnu/cli/demo_cli.py` | 334 | Keep | cli_top_level | fn=`_check_prefect_work_pool`; handler=return; rationale: cli_top_level: CLI entry point — injected POST probe may raise any transport error; surfaces as a failure line |
+| `mahavishnu/cli/demo_cli.py` | 347 | Keep | cli_top_level | fn=`_check_prefect_work_pool`; handler=return; rationale: cli_top_level: CLI entry point — a non-JSON body means the work-pool probe cannot answer; skip the check |
+| `mahavishnu/cli/demo_cli.py` | 810 | Keep | cli_top_level | fn=`_check_agno_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 1080 | Keep | cli_top_level | fn=`_check_llamaindex_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 1094 | Keep | cli_top_level | fn=`_check_llamaindex_preconditions`; handler=log; rationale: cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure |
+| `mahavishnu/cli/demo_cli.py` | 1310 | Keep | cli_top_level | fn=`_check_pydantic_ai_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 1330 | Keep | cli_top_level | fn=`_check_pydantic_ai_preconditions`; handler=assign; rationale: cli_top_level: CLI entry point — an erroring probe means llama_server is not reachable |
+| `mahavishnu/cli/demo_cli.py` | 1855 | Keep | cli_top_level | fn=`_check_crow_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 1886 | Keep | cli_top_level | fn=`_check_crow_preconditions`; handler=log; rationale: cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure |
+| `mahavishnu/cli/demo_cli.py` | 2147 | Keep | cli_top_level | fn=`_check_hatchet_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
+| `mahavishnu/cli/demo_cli.py` | 2712 | Keep | cli_top_level | fn=`_default_http_probe`; handler=return; rationale: cli_top_level: CLI entry point — probe failure of any kind means unreachable; return False, not a crash |
 | `mahavishnu/cli/executions_cli.py` | 287 | Keep | background_task | fn=`_watch_new_events`; handler=augassign+log+if; rationale: no in-tree rationale |
 | `mahavishnu/cli/launchd_cli.py` | 228 | Keep | cli_top_level | fn=`status_prefect`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/cli/metrics_cli.py` | 77 | Refactor | narrow: catch the typed errors of yaml.safe_load, data.get; propagate the rest | fn=`_resolve_postgres_dsn`; handler=return; rationale: no in-tree rationale |

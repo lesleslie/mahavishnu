@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx2 as httpx
+import pytest
 from typer.testing import CliRunner
 
 from mahavishnu.cli import demo_cli
@@ -586,3 +587,146 @@ def test_pool_runpod_public_sends_an_openai_shaped_payload(monkeypatch) -> None:
     )
 
     assert captured["task"] == {"messages": [{"role": "user", "content": "hello"}]}
+
+
+# ============================================================================
+# Best-effort handlers — typed errors are swallowed, anything else propagates
+# ============================================================================
+
+
+def _failing(exc: BaseException) -> AsyncMock:
+    return AsyncMock(side_effect=exc)
+
+
+def test_best_effort_reap_swallows_a_runtime_error_and_continues(capsys) -> None:
+    adapter = SimpleNamespace(close_session=_failing(RuntimeError("tmux gone")))
+
+    asyncio.run(demo_cli._best_effort_reap(adapter, ["a", "b"]))
+
+    assert adapter.close_session.await_count == 2
+    assert "reap failed for a" in capsys.readouterr().out
+
+
+def test_best_effort_reap_propagates_an_unexpected_error() -> None:
+    adapter = SimpleNamespace(close_session=_failing(KeyError("bug")))
+
+    with pytest.raises(KeyError):
+        asyncio.run(demo_cli._best_effort_reap(adapter, ["a"]))
+
+
+def test_best_effort_crow_close_swallows_session_not_found(capsys) -> None:
+    from mahavishnu.terminal.adapters.base import SessionNotFoundError
+
+    adapter = SimpleNamespace(
+        close_session=_failing(SessionNotFoundError(message="gone"))
+    )
+
+    asyncio.run(demo_cli._best_effort_crow_close(adapter, ["s1"]))
+
+    assert "close_session(s1) failed" in capsys.readouterr().err
+
+
+def test_best_effort_crow_close_propagates_an_unexpected_error() -> None:
+    adapter = SimpleNamespace(close_session=_failing(KeyError("bug")))
+
+    with pytest.raises(KeyError):
+        asyncio.run(demo_cli._best_effort_crow_close(adapter, ["s1"]))
+
+
+@pytest.mark.parametrize(
+    ("helper", "method"),
+    [
+        (demo_cli._best_effort_agno_shutdown, "shutdown"),
+        (demo_cli._best_effort_llamaindex_cleanup, "cleanup"),
+        (demo_cli._best_effort_pydantic_ai_shutdown, "shutdown"),
+        (demo_cli._best_effort_hatchet_cleanup, "cleanup"),
+    ],
+)
+def test_best_effort_adapter_teardown_swallows_os_errors_only(
+    helper, method, capsys
+) -> None:
+    adapter = SimpleNamespace(**{method: _failing(OSError("socket closed"))})
+    asyncio.run(helper(adapter))
+    assert "failed: socket closed" in capsys.readouterr().err
+
+    adapter = SimpleNamespace(**{method: _failing(KeyError("bug"))})
+    with pytest.raises(KeyError):
+        asyncio.run(helper(adapter))
+
+
+def test_collect_flow_results_treats_a_missing_result_as_empty() -> None:
+    from prefect.exceptions import MissingResult
+
+    state = SimpleNamespace(aresult=_failing(MissingResult("not persisted")))
+
+    assert asyncio.run(demo_cli._collect_flow_results(state, True)) == []
+
+
+def test_collect_flow_results_propagates_an_unexpected_error() -> None:
+    state = SimpleNamespace(aresult=_failing(KeyError("bug")))
+
+    with pytest.raises(KeyError):
+        asyncio.run(demo_cli._collect_flow_results(state, True))
+
+
+def test_collect_flow_results_skips_an_unfinished_run() -> None:
+    state = SimpleNamespace(aresult=_failing(KeyError("must not be called")))
+
+    assert asyncio.run(demo_cli._collect_flow_results(state, False)) == []
+
+
+def _no_cloud_keys(monkeypatch) -> None:
+    for name in ("MINIMAX_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        demo_cli,
+        "_default_settings_getter",
+        lambda: SimpleNamespace(llama_server_url="http://llama.invalid:1"),
+    )
+
+
+def test_pydantic_ai_model_config_falls_through_when_llama_probe_fails(
+    monkeypatch,
+) -> None:
+    from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAIAdapterError
+
+    _no_cloud_keys(monkeypatch)
+
+    def refuse(url, timeout):
+        raise httpx.ConnectError("no server")
+
+    monkeypatch.setattr(demo_cli.httpx, "get", refuse)
+
+    with pytest.raises(PydanticAIAdapterError, match="No LLM provider"):
+        demo_cli._resolve_demo_pydantic_ai_model_config()
+
+
+def test_pydantic_ai_model_config_falls_through_on_a_malformed_models_body(
+    monkeypatch,
+) -> None:
+    from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAIAdapterError
+
+    _no_cloud_keys(monkeypatch)
+    # ``data.get`` raises AttributeError when the body is a JSON list.
+    monkeypatch.setattr(
+        demo_cli.httpx,
+        "get",
+        lambda url, timeout: MagicMock(status_code=200, json=list),
+    )
+
+    with pytest.raises(PydanticAIAdapterError, match="No LLM provider"):
+        demo_cli._resolve_demo_pydantic_ai_model_config()
+
+
+def test_pydantic_ai_model_config_propagates_an_unexpected_probe_error(
+    monkeypatch,
+) -> None:
+    _no_cloud_keys(monkeypatch)
+
+    def explode(url, timeout):
+        raise KeyError("bug")
+
+    monkeypatch.setattr(demo_cli.httpx, "get", explode)
+
+    with pytest.raises(KeyError):
+        demo_cli._resolve_demo_pydantic_ai_model_config()
