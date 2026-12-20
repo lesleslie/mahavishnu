@@ -285,7 +285,7 @@ also affects the `embeddings:` block in `mahavishnu.yaml`).
 **Tasks:** per key, decide. The ones with an obvious intended consumer are
 `caller_quota` (values disagree with the code by 60× — decide which is
 right, then make the other one read it), `task_orphan_sweeper` (pass the
-five values through `mcp/lifecycle.py:129`), `bifrost.route_qwen_code`
+five values through `mcp/lifecycle.py:159-166`), `bifrost.route_qwen_code`
 (**drop the key** — settled 2026-11-29: `BifrostConfig` is deleted and the
 gateway is retired, so there is nothing to revive; the `bifrost:` block
 goes with it), and `worker_contract`

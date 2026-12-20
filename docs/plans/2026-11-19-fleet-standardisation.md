@@ -761,18 +761,12 @@ blocker for an installed fleet.
   additive), a declared `settings_model` (it is honoured), and a
   declared model outside the allowlist (it is refused).
 
-- [x] **BLOCKER 1a — the release and the pin bump.** ~~The repair is merged
-  in oneiric's local `main` (`a86014a`, `7f980f3`), and in no release.
-  `origin/main` and the newest tag, `v0.39.2`, both predate it, and
-  `v0.39.2:oneiric/core/lifecycle.py` carries no `_settings_resolvers`.
-  Mahavishnu resolves `oneiric` 0.39.2 from PyPI rather than from a
-  local checkout (`uv.lock`), so an installed fleet still gets a
-  `LifecycleManager` that calls `factory()` with no arguments, and
-  `use("vector", provider="pgvector")` still raises the `LifecycleError`
-  above.~~ — **Done (verified 2026-12-19):** `oneiric` `v0.42.0` is
-  published, locked and installed (`uv.lock:4110-4112`), `pyproject.toml`
-  requires `oneiric>=0.40.0`, and the installed
-  `oneiric/core/lifecycle.py:165,184,391` carries `_settings_resolvers`.
+- [x] **BLOCKER 1a — the release and the pin bump.** **Done (verified
+  2026-12-19):** oneiric `v0.42.0` is published, locked, and installed
+  (`uv.lock:4110-4112`); `pyproject.toml` requires `oneiric>=0.40.0`; and
+  the installed `oneiric/core/lifecycle.py:165,184,391` carries
+  `_settings_resolvers`. The earlier blocker premise (repair in no
+  release; `v0.39.2` newest) is historical.
 
 - [x] ~~**BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
   Bifrost.** `adapters/embedding/openai.py:98-106` passes no

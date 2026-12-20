@@ -23,6 +23,10 @@ requirements:
 > adds `REQ-MERGEREV-002`, `REQ-MERGEREV-003` and `REQ-MERGEREV-004` to this
 > plan's frontmatter when it lands; do not start them from this plan.
 > Phase 4 remains its own work.
+> **Note (2026-12-19):** `REQ-MERGEREV-001` is listed in §4.8 for Phase 1
+> tasks 1-4 but has no `# req:` marker in the tree, so the frontmatter
+> declares only `REQ-MERGEREV-006`; add the marker and declaration together
+> when covering that work.
 
 ## 1. Outcome
 

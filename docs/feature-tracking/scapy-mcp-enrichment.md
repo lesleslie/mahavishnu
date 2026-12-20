@@ -20,7 +20,7 @@ role: canonical
 - [ ] **wired** (entry-point exists; integration contract executed end-to-end)
 - [ ] **adopted** (in active use by ≥1 user/workflow/agent)
 
-> Filed per `wire-up-contract.md` after L6 B2 finding in `docs/adr/0016-multi-agent-review.md`. The Flowscape plan (`docs/plans/2026-08-31-flowscape.md` rev 5) ships the `EnrichmentRegistry` plumbing but with `enrichment.scapy_mcp_enabled = false` default, so the production code path does not exercise the hook. Per the contract, this is `built, not wired` — adoption requires flipping the default AND proving an end-to-end smoke check.
+> Filed per `wire-up-contract.md` after L6 B2 finding in `docs/adr/0016-multi-agent-review.md`. The Flowscape plan (`docs/plans/.archive/2026-08-31-flowscape.md` rev 5) ships the `EnrichmentRegistry` plumbing but with `enrichment.scapy_mcp_enabled = false` default, so the production code path does not exercise the hook. Per the contract, this is `built, not wired` — adoption requires flipping the default AND proving an end-to-end smoke check.
 
 ## Wiring checklist
 
@@ -33,7 +33,7 @@ role: canonical
 
 ## Built (yes/no)
 
-yes — code merged to `docs/plans/2026-08-31-flowscape.md` rev 5 and `docs/specs/2026-08-31-flowscape-design.md` rev 3 (2026-09-06). Hook scaffolding specified; the scapy-mcp server plan (`docs/plans/2026-09-06-scapy-mcp.md`, now archived at `docs/plans/.archive/` with `status: shipped`) has landed.
+yes — code merged to `docs/plans/.archive/2026-08-31-flowscape.md` rev 5 and `docs/specs/.archive/2026-08-31-flowscape-design.md` rev 3 (2026-09-06). Hook scaffolding specified; the scapy-mcp server plan (`docs/plans/.archive/2026-09-06-scapy-mcp.md`, `status: shipped`) has landed.
 
 ## Wired (yes/no)
 
@@ -87,10 +87,10 @@ path exercises it.
 
 ## Related
 
-- Plan: `docs/plans/2026-08-31-flowscape.md` (revision 5, 2026-09-06)
-- Spec: `docs/specs/2026-08-31-flowscape-design.md` (revision 3, 2026-09-06)
+- Plan: `docs/plans/.archive/2026-08-31-flowscape.md` (revision 5, 2026-09-06)
+- Spec: `docs/specs/.archive/2026-08-31-flowscape-design.md` (revision 3, 2026-09-06)
 - ADR: `docs/adr/0016-scapy-mcp-integration.md` (companion review at `docs/adr/0016-multi-agent-review.md`)
-- Sibling plans: `docs/plans/2026-09-06-scapy-mcp.md`, `docs/plans/2026-09-06-registry-manifest-migration.md`, `docs/plans/2026-09-06-port-bodai-reconciliation.md`
+- Sibling plans: `docs/plans/.archive/2026-09-06-scapy-mcp.md`, `docs/plans/.archive/2026-09-06-registry-manifest-migration.md`, `docs/plans/.archive/2026-09-06-port-bodai-reconciliation.md`
 - Precedent: `docs/adr/0015-multi-agent-review.md` (multi-agent review pattern)
 - Policy: `docs/decisions/wire-up-contract.md` (built/wired/adopted states)
 - Policy: `docs/decisions/mcp-backend-wiring-discipline.md` (§3 feed observability requirements)
