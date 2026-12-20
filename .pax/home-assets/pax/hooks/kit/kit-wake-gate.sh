@@ -16,6 +16,14 @@
 # Fails open on anything it cannot read: a broken hook must never brick a
 # session. KIT_WAKE_GATE=0 in the environment disarms it.
 #
+# A window that cannot wake (19 December 2026, a beta tester's report: Claude in
+# VS Code with no working Kit server, every tool refused for good, another
+# server's too): refused twice and still not woken ten seconds after the first
+# refusal, a session is taken to have no Kit and the gate steps aside for the
+# rest of it. The second refusal says so, so the person learns Kit is not
+# connected there. _kit_state.wake_refusal holds the rule and its reasons, for
+# this gate and the repository's own (scripts/hooks/pretool__require_wake.py).
+#
 # Kit not running (12 and 14 October 2026, Beta B's reports, where a quit Kit
 # had every session calling wake one to three times, each failing): the gate
 # stands down, quickly and silently. Not running is anything but a connection
@@ -67,6 +75,12 @@ name = tool[4:].strip() if tool.lower().startswith("mcp:") else tool
 bare = re.split(r"__|/|:", name)[-1] or name
 is_mcp = tool.startswith("mcp__") or "/" in tool or ":" in tool
 if is_mcp and bare in ("wake", "kit_onboard"):
+    try:
+        sys.path.insert(0, hooks_dir)
+        import _kit_state
+        _kit_state.forget_wake_refusal(sid)
+    except Exception:
+        pass
     try:
         os.makedirs(stamp_dir, exist_ok=True)
         with open(stamp, "w") as f:
@@ -148,6 +162,14 @@ if os.path.exists(stamp):
     sys.exit(0)
 if not kit_answers():
     sys.exit(0)
+try:
+    import _kit_state
+    verdict = _kit_state.wake_refusal(sid)
+    again = _kit_state.STILL_NOT_WOKEN if verdict == "again" else ""
+except Exception:
+    verdict, again = "aside", ""  # cannot count refusals: never trap the session
+if verdict == "aside":
+    sys.exit(0)
 # How to call wake says what the server says (13 October 2026, Beta B's
 # report): the gate read "with no arguments" while the wake result says to
 # reuse its kit_session_id on later wakes. A host can start a new session id
@@ -158,7 +180,7 @@ sys.stderr.write(
     "wake without one. If your host has not listed it (Cursor may show only "
     "mcp_auth), call it by name anyway: the tool exists even when its schema is "
     "not advertised. wake returns who Kit is, the current context, and the "
-    "contract that names the moment for every other tool.\n"
+    "contract that names the moment for every other tool." + again + "\n"
 )
 sys.exit(2)
 PYEOF
