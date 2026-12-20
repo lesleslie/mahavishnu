@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
@@ -1140,37 +1140,43 @@ sometimes engages — it is what the running server uses.
   (`docs/specs/2026-10-14-decision-adapter-category-design.md:596-598`)
   — would silently drop HNSW indexing.**
 
-- [ ] **Fix `ef_search`.** `SET LOCAL hnsw.ef_search = $1` (`:238`) is
-  rejected by PostgreSQL — `SET` is a utility statement and takes no
-  bind parameters — and it runs on a different pooled connection from
-  the query (`:236` vs `:259`). The portable form is
-  `SELECT set_config('hnsw.ef_search', $1, true)` on the same
-  connection inside an explicit transaction. The configured value has
-  **never** reached a query.
+- [x] **Fix `ef_search`.** *(Done 2026-12-20, mahavishnu `0d312685c`:)*
+  `SET LOCAL hnsw.ef_search = $1` (`:238`) was rejected by PostgreSQL —
+  `SET` is a utility statement and takes no bind parameters — and ran on
+  a different pooled connection from the query (`:236` vs `:259`). Now
+  `SELECT set_config('hnsw.ef_search', $1, true)` runs on the query's
+  connection inside one explicit transaction. The configured value has
+  **never** reached a query before this.
 
 - [ ] **Add a real-Postgres integration test for that path.** The
   `AsyncMock` harness structurally cannot catch a SQL syntax error —
-  which is why the bug survived.
+  which is why the bug survived. *(Still open 2026-12-20: the repo has
+  no real-Postgres integration-test pattern or skip convention; the
+  mock tests now pin the SQL text, parameter, connection and call order.)*
 
-- [ ] **Fix the JSONB decode.** asyncpg returns JSONB as `str`;
+- [x] **Fix the JSONB decode.** *(Done 2026-12-20, mahavishnu
+  `0d312685c`:)* asyncpg returns JSONB as `str`;
   `register_vector` registers no jsonb codec. `otel_ingester.py:986`
-  does `result["metadata"].get(...)` on a `str` and raises
+  did `result["metadata"].get(...)` on a `str` and raised
   `AttributeError`, which the MCP tool's broad `except Exception`
-  swallows into an empty result list. The GET path at `:1073-1078`
-  already works around it.
+  swallowed into an empty result list. The pgvector adapter now decodes
+  str metadata in its read paths, and `_search_pgvector` decodes
+  defensively.
 
-- [ ] **Make the MCP tool path honour `storage_type`.**
-  `mahavishnu/mcp/tools/otel_tools.py:166,381,421` construct
+- [x] **Make the MCP tool path honour `storage_type`.** *(Done
+  2026-12-20, mahavishnu `0d312685c`:)*
+  `mahavishnu/mcp/tools/otel_tools.py:166,381,421` constructed
   `OtelIngester(...)` without `storage_type` or `pgvector_dsn`, so the
-  server always uses DuckDB regardless of the XDG
-  `otel_ingester.storage_type: postgresql`. Only
-  `create_otel_ingester()` reads the config, and it has **no
-  production caller** — only tests and examples.
+  server always used DuckDB regardless of the XDG
+  `otel_ingester.storage_type: postgresql`. All three sites now forward
+  the config's `storage_type` and `pg_url`.
 
-- [ ] **Stop reporting a hardcoded backend.**
-  `mahavishnu/mcp/tools/otel_tools.py:203` and the default at `:36`
-  return the literal `"duckdb_hotstore"`. Read
-  `ingester.storage_type` instead.
+- [x] **Stop reporting a hardcoded backend.** *(Done 2026-12-20,
+  mahavishnu `0d312685c`:)* `mahavishnu/mcp/tools/otel_tools.py:203` and
+  the default at `:36` returned the literal `"duckdb_hotstore"`; the
+  envelopes now derive the label from the configured storage type.
+  *(Follow-up noted: `mahavishnu_otel_ingester_stats` still probes the
+  DuckDB store regardless of `storage_type`.)*
 
 - [ ] **Fix the live `mahavishnu_hybrid_search` break.**
   `mahavishnu/core/database.py:74-83` defaults `ssl_mode="prefer"` and
