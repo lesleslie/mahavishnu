@@ -93,6 +93,8 @@ def _make_mock_app(
     hot_store_path: str = "/tmp/test_mcp_otel.duckdb",
     turboquant_bits: int | None = 4,
     similarity_threshold: float = 0.7,
+    storage_type: str = "duckdb",
+    pg_url: str | None = None,
 ) -> MagicMock:
     """Build a mock MahavishnuApp with otel_ingester config."""
     otel_cfg = SimpleNamespace(
@@ -101,6 +103,8 @@ def _make_mock_app(
         cache_size=100,
         similarity_threshold=similarity_threshold,
         turboquant_bits=turboquant_bits,
+        storage_type=storage_type,
+        pg_url=pg_url,
     )
     app = MagicMock()
     app.config.otel_ingester = otel_cfg
@@ -196,7 +200,9 @@ class TestIngestOtelTracesMixed:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert result["traces_ingested"] == 1
         assert result["files_processed"] == 1
 
@@ -211,7 +217,9 @@ class TestIngestOtelTracesMixed:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         # The list contains 3 non-dict items, but the code only sets system_id
         # for dicts. ingest_batch is still called with all 3 items.
         assert result["traces_ingested"] == 3
@@ -227,7 +235,9 @@ class TestIngestOtelTracesMixed:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](trace_data=[{"span": "x"}])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
         assert result["traces_ingested"] == 0
         assert any("ingest failed" in e for e in result["errors"])
         assert result["status"] == "warning"
@@ -247,7 +257,9 @@ class TestIngestOtelTracesMixed:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert any("file ingest failed" in e for e in result["errors"])
 
     @pytest.mark.asyncio
@@ -260,7 +272,9 @@ class TestIngestOtelTracesMixed:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert any("Failed to process" in e for e in result["errors"])
 
 
@@ -303,6 +317,19 @@ class TestSearchOtelTracesThreshold:
         # The ingester should be constructed with similarity_threshold=0.5
         call_kwargs = ingester_cls.call_args.kwargs
         assert call_kwargs["similarity_threshold"] == 0.5
+
+    @pytest.mark.asyncio
+    async def test_storage_config_forwarded_to_ingester(self) -> None:
+        app = _make_mock_app(storage_type="postgresql", pg_url="postgresql://h/db")
+        tools = _register(app=app)
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=_make_mock_ingester(),
+        ) as ingester_cls:
+            await tools["mahavishnu_search_otel_traces"]("query")
+        call_kwargs = ingester_cls.call_args.kwargs
+        assert call_kwargs["storage_type"] == "postgresql"
+        assert call_kwargs["pgvector_dsn"] == "postgresql://h/db"
 
     @pytest.mark.asyncio
     async def test_returns_empty_list_on_unexpected_error(self) -> None:

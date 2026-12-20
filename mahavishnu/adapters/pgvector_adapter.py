@@ -37,6 +37,21 @@ logger = logging.getLogger(__name__)
 SAFE_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+def _decode_metadata(value: Any) -> dict[str, Any]:
+    """Return JSONB ``metadata`` as a dict.
+
+    asyncpg hands JSONB back as ``str`` unless a codec is registered, so decode it
+    here. NULL, empty, malformed, or non-object values become ``{}``.
+    """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value) if value else None
+        except json.JSONDecodeError:
+            logger.warning("pgvector-metadata-decode-failed")
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
 class IndexType(StrEnum):
     """Vector index types for pgvector."""
 
@@ -231,12 +246,6 @@ class PgvectorAdapter:
         operator = self._distance_operator()
         params: list[Any] = []
 
-        # Set ef_search for HNSW queries if specified
-        if ef_search is not None and self._settings.index_type == IndexType.HNSW:
-            async with self._connection() as conn:
-                # Parameterized: ef_search is passed as a $1 placeholder.
-                await conn.execute("SET LOCAL hnsw.ef_search = $1", ef_search)
-
         # Build query
         select_fields = (
             f"id, metadata, {'embedding' if include_vectors else 'NULL'} AS embedding, "
@@ -256,14 +265,26 @@ class PgvectorAdapter:
         params.append(limit)
         sql_parts.append(f"ORDER BY distance ASC LIMIT {limit_param}")
 
+        sql = "\n".join(sql_parts)
         async with self._connection() as conn:
-            records = await conn.fetch("\n".join(sql_parts), *params)
+            if ef_search is not None and self._settings.index_type == IndexType.HNSW:
+                # SET is a utility statement and cannot take bind parameters, and
+                # the setting is per-connection: set it transaction-locally on the
+                # same connection that runs the search.
+                async with conn.transaction():
+                    await conn.fetchval(
+                        "SELECT set_config('hnsw.ef_search', $1, true)",
+                        str(ef_search),
+                    )
+                    records = await conn.fetch(sql, *params)
+            else:
+                records = await conn.fetch(sql, *params)
 
         return [
             {
                 "id": record["id"],
                 "score": float(record["distance"]),
-                "metadata": record["metadata"] or {},
+                "metadata": _decode_metadata(record["metadata"]),
                 "vector": record["embedding"] if include_vectors else None,
             }
             for record in records
@@ -350,7 +371,7 @@ class PgvectorAdapter:
         return [
             {
                 "id": record["id"],
-                "metadata": record["metadata"] or {},
+                "metadata": _decode_metadata(record["metadata"]),
                 "vector": record["embedding"] if include_vectors else [],
             }
             for record in records

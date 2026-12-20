@@ -698,6 +698,37 @@ class TestSearchTraces:
         assert results[0]["similarity"] == pytest.approx(0.95)
 
     @pytest.mark.asyncio
+    async def test_search_pgvector_accepts_json_string_metadata(self) -> None:
+        """Metadata that arrives as a JSON string is decoded, not swallowed."""
+        ingester = _make_ingester(
+            storage_type=StorageType.POSTGRESQL,
+            pgvector_dsn="postgresql://u:p@localhost/db",
+            preferred_backend="text_only",
+        )
+        adapter = MagicMock()
+        adapter.search = AsyncMock(
+            return_value=[
+                {
+                    "id": "a",
+                    "score": 0.05,
+                    "metadata": '{"content": "alpha", "timestamp": "2024-01-01"}',
+                }
+            ]
+        )
+        ingester._pgvector_adapter = adapter
+        _attach_embedder(ingester)
+
+        results = await ingester.search_traces("q", limit=10, threshold=0.7)
+
+        assert len(results) == 1
+        assert results[0]["content"] == "alpha"
+        assert results[0]["timestamp"] == "2024-01-01"
+        assert results[0]["metadata"] == {
+            "content": "alpha",
+            "timestamp": "2024-01-01",
+        }
+
+    @pytest.mark.asyncio
     async def test_search_pgvector_passes_filter_for_system_id(self) -> None:
         """A non-None system_id is passed as a filter_expr to the adapter."""
         ingester = _make_ingester(

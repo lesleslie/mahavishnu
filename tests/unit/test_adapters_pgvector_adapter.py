@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import json
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -48,6 +48,11 @@ def mock_conn() -> AsyncMock:
     conn.fetch = AsyncMock(return_value=[])
     conn.fetchval = AsyncMock(return_value=0)
     conn.fetchrow = AsyncMock(return_value={"id": "rec-1"})
+    # ``conn.transaction()`` is a sync call returning an async context manager.
+    txn = MagicMock()
+    txn.__aenter__ = AsyncMock(return_value=None)
+    txn.__aexit__ = AsyncMock(return_value=False)
+    conn.transaction = MagicMock(return_value=txn)
     return conn
 
 
@@ -299,6 +304,74 @@ class TestPublicAPI:
         assert results[1]["metadata"] == {}  # None coerced to empty dict
         assert results[0]["vector"] is None
 
+    async def test_search_decodes_json_string_metadata(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        # asyncpg returns JSONB as str when no codec is registered.
+        mock_conn.fetch.return_value = [
+            {"id": "a", "metadata": '{"k": "v"}', "embedding": None, "distance": 0.1},
+            {"id": "b", "metadata": "", "embedding": None, "distance": 0.2},
+            {"id": "c", "metadata": "not json", "embedding": None, "distance": 0.3},
+            {"id": "d", "metadata": "[1, 2]", "embedding": None, "distance": 0.4},
+        ]
+
+        results = await adapter_with_mock_conn.search("traces", [0.1], limit=4)
+
+        assert results[0]["metadata"] == {"k": "v"}
+        assert [r["metadata"] for r in results[1:]] == [{}, {}, {}]
+
+    async def test_search_ef_search_uses_set_config_on_query_connection(
+        self, settings: PgvectorSettings, mock_conn: AsyncMock
+    ):
+        settings.index_type = IndexType.HNSW
+        adapter = PgvectorAdapter(settings)
+        acquired: list[AsyncMock] = []
+
+        @asynccontextmanager
+        async def _fake_connection() -> Any:
+            acquired.append(mock_conn)
+            yield mock_conn
+
+        adapter._connection = _fake_connection
+        calls = MagicMock()
+        calls.attach_mock(mock_conn.fetchval, "set_config")
+        calls.attach_mock(mock_conn.fetch, "fetch")
+
+        await adapter.search("traces", [0.1, 0.2], limit=3, ef_search=80)
+
+        # One connection serves both the setting and the query.
+        assert len(acquired) == 1
+        mock_conn.transaction.assert_called_once_with()
+        set_config_sql = "SELECT set_config('hnsw.ef_search', $1, true)"
+        assert calls.mock_calls[0] == call.set_config(set_config_sql, "80")
+        assert calls.mock_calls[1][0] == "fetch"
+        # No bind-parameter SET remains anywhere.
+        for method in (mock_conn.execute, mock_conn.fetchval, mock_conn.fetch):
+            for recorded in method.call_args_list:
+                assert "SET LOCAL" not in recorded.args[0]
+
+    async def test_search_without_ef_search_skips_set_config(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        await adapter_with_mock_conn.search("traces", [0.1], limit=3)
+        mock_conn.fetchval.assert_not_called()
+        mock_conn.transaction.assert_not_called()
+
+    async def test_search_ef_search_ignored_for_non_hnsw_index(
+        self, settings: PgvectorSettings, mock_conn: AsyncMock
+    ):
+        settings.index_type = IndexType.IVFFLAT
+        adapter = PgvectorAdapter(settings)
+
+        @asynccontextmanager
+        async def _fake_connection() -> Any:
+            yield mock_conn
+
+        adapter._connection = _fake_connection
+        await adapter.search("traces", [0.1], limit=3, ef_search=80)
+        mock_conn.fetchval.assert_not_called()
+        mock_conn.fetch.assert_awaited_once()
+
     async def test_search_with_filter_expr(
         self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
     ):
@@ -397,6 +470,13 @@ class TestPublicAPI:
         docs = await adapter_with_mock_conn.get("c", ["a", "b"])
         assert docs[0] == {"id": "a", "metadata": {"k": 1}, "vector": []}
         assert docs[1]["metadata"] == {}
+
+    async def test_get_decodes_json_string_metadata(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        mock_conn.fetch.return_value = [{"id": "a", "metadata": '{"k": 1}'}]
+        docs = await adapter_with_mock_conn.get("c", ["a"])
+        assert docs[0]["metadata"] == {"k": 1}
 
     async def test_count_without_filter(
         self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock

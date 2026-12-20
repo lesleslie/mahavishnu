@@ -980,12 +980,19 @@ class OtelIngester:
             # Convert distance to similarity (cosine distance = 1 - similarity)
             similarity = 1 - result["score"]
             if similarity >= threshold:
+                metadata = result["metadata"]
+                # The adapter decodes JSONB; stay defensive for other adapters
+                if isinstance(metadata, str):
+                    import json
+
+                    metadata = json.loads(metadata) if metadata else {}
+
                 formatted.append(
                     {
                         "conversation_id": result["id"],
-                        "content": result["metadata"].get("content", ""),
-                        "timestamp": result["metadata"].get("timestamp", ""),
-                        "metadata": result["metadata"],
+                        "content": metadata.get("content", ""),
+                        "timestamp": metadata.get("timestamp", ""),
+                        "metadata": metadata,
                         "similarity": similarity,
                     }
                 )

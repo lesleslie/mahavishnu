@@ -30,13 +30,17 @@ def _make_mock_server() -> MagicMock:
     return server
 
 
-def _make_mock_app() -> MagicMock:
+def _make_mock_app(
+    storage_type: str = "duckdb", pg_url: str | None = None
+) -> MagicMock:
     otel_cfg = SimpleNamespace(
         hot_store_path="/tmp/test.duckdb",
         embedding_model="nomic-embed-text",
         cache_size=100,
         similarity_threshold=0.7,
         turboquant_bits=8,
+        storage_type=storage_type,
+        pg_url=pg_url,
     )
     app = MagicMock()
     app.config.otel_ingester = otel_cfg
@@ -85,7 +89,9 @@ class TestIngestOtelTracesImportError:
                 side_effect=ImportError("OtelIngester missing"),
             ),
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](trace_data=[{"span": "x"}])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
         assert result["status"] == "error"
 
     @pytest.mark.asyncio
@@ -104,7 +110,9 @@ class TestIngestOtelTracesImportError:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](trace_data=[{"span": "x"}])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
         assert result["status"] == "error"
         assert "db unavailable" in result["error"]
 
@@ -171,7 +179,9 @@ class TestIngestOtelTracesLogFiles:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=["/no/such/file.json"])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=["/no/such/file.json"]
+            )
         assert any("File not found" in e for e in result["errors"])
 
     @pytest.mark.asyncio
@@ -187,7 +197,9 @@ class TestIngestOtelTracesLogFiles:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert result["files_processed"] == 1
         assert result["traces_ingested"] == 2
 
@@ -206,7 +218,9 @@ class TestIngestOtelTracesLogFiles:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert result["traces_ingested"] == 1
 
     @pytest.mark.asyncio
@@ -222,7 +236,9 @@ class TestIngestOtelTracesLogFiles:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_ingest_otel_traces"](log_files=[str(log_file)])
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                log_files=[str(log_file)]
+            )
         assert any("Invalid format" in e for e in result["errors"])
 
 
@@ -269,7 +285,9 @@ class TestSearchOtelTraces:
             "mahavishnu.ingesters.otel_ingester.OtelIngester",
             return_value=mock_ingester,
         ):
-            result = await tools["mahavishnu_search_otel_traces"]("error traces", limit=5)
+            result = await tools["mahavishnu_search_otel_traces"](
+                "error traces", limit=5
+            )
         assert result == [{"trace_id": "abc"}]
 
 
@@ -361,3 +379,114 @@ class TestOtelIngesterStats:
             result = await tools["mahavishnu_otel_ingester_stats"]()
         assert result["status"] == "healthy"
         assert result["storage_backend"] == "duckdb_hotstore"
+
+    @pytest.mark.asyncio
+    async def test_postgresql_config_reports_pgvector_backend(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+        mock_store = MagicMock()
+        mock_store.initialize = AsyncMock()
+        mock_store.close = AsyncMock()
+        with patch(
+            "oneiric.adapters.vector.hot_store.HotStore", return_value=mock_store
+        ):
+            result = await tools["mahavishnu_otel_ingester_stats"]()
+        assert result["storage_backend"] == "postgresql_pgvector"
+
+    @pytest.mark.asyncio
+    async def test_error_envelope_reports_configured_backend(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+        mock_store = MagicMock()
+        mock_store.initialize = AsyncMock(side_effect=RuntimeError("store fail"))
+        with patch(
+            "oneiric.adapters.vector.hot_store.HotStore", return_value=mock_store
+        ):
+            result = await tools["mahavishnu_otel_ingester_stats"]()
+        assert result["status"] == "error"
+        assert result["storage_backend"] == "postgresql_pgvector"
+
+
+# ---------------------------------------------------------------------------
+# storage_type / pg_url forwarding and the reported backend
+# ---------------------------------------------------------------------------
+
+_PG_URL = "postgresql://user:pw@localhost:5432/mahavishnu"
+
+
+def _ready_ingester() -> MagicMock:
+    ingester = MagicMock()
+    ingester.initialize = AsyncMock()
+    ingester.ingest_batch = AsyncMock()
+    ingester.search_traces = AsyncMock(return_value=[])
+    ingester.get_trace_by_id = AsyncMock(return_value=None)
+    ingester.close = AsyncMock()
+    return ingester
+
+
+class TestStorageConfigForwarding:
+    @pytest.mark.asyncio
+    async def test_ingest_forwards_storage_config_and_reports_backend(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", _PG_URL))
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=_ready_ingester(),
+        ) as cls:
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
+        assert cls.call_args.kwargs["storage_type"] == "postgresql"
+        assert cls.call_args.kwargs["pgvector_dsn"] == _PG_URL
+        assert result["storage_backend"] == "postgresql_pgvector"
+
+    @pytest.mark.asyncio
+    async def test_ingest_default_config_reports_duckdb(self) -> None:
+        tools = _register()
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=_ready_ingester(),
+        ) as cls:
+            result = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
+        assert cls.call_args.kwargs["storage_type"] == "duckdb"
+        assert cls.call_args.kwargs["pgvector_dsn"] is None
+        assert result["storage_backend"] == "duckdb_hotstore"
+
+    @pytest.mark.asyncio
+    async def test_ingest_error_envelopes_report_configured_backend(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", _PG_URL))
+        no_input = await tools["mahavishnu_ingest_otel_traces"]()
+        assert no_input["storage_backend"] == "postgresql_pgvector"
+
+        ingester = _ready_ingester()
+        ingester.initialize = AsyncMock(side_effect=RuntimeError("db down"))
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=ingester,
+        ):
+            failed = await tools["mahavishnu_ingest_otel_traces"](
+                trace_data=[{"span": "x"}]
+            )
+        assert failed["status"] == "error"
+        assert failed["storage_backend"] == "postgresql_pgvector"
+
+    @pytest.mark.asyncio
+    async def test_search_forwards_storage_config(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", _PG_URL))
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=_ready_ingester(),
+        ) as cls:
+            await tools["mahavishnu_search_otel_traces"]("q")
+        assert cls.call_args.kwargs["storage_type"] == "postgresql"
+        assert cls.call_args.kwargs["pgvector_dsn"] == _PG_URL
+
+    @pytest.mark.asyncio
+    async def test_get_trace_forwards_storage_config(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", _PG_URL))
+        with patch(
+            "mahavishnu.ingesters.otel_ingester.OtelIngester",
+            return_value=_ready_ingester(),
+        ) as cls:
+            await tools["mahavishnu_get_otel_trace"]("abc")
+        assert cls.call_args.kwargs["storage_type"] == "postgresql"
+        assert cls.call_args.kwargs["pgvector_dsn"] == _PG_URL

@@ -29,11 +29,37 @@ logger = getLogger(__name__)
 _INVALID_TRACES = object()
 
 
+# Envelope labels for the backends ``otel_ingester.storage_type`` can select.
+_STORAGE_BACKEND_LABELS = {
+    "duckdb": "duckdb_hotstore",
+    "postgresql": "postgresql_pgvector",
+}
+
+
+def _configured_storage_type(app: Any) -> str:
+    """Return the app config's ``otel_ingester.storage_type`` as a plain string."""
+    return str(app.config.otel_ingester.storage_type)
+
+
+def _storage_backend_label(app: Any) -> str:
+    """Name the storage backend the configured ``storage_type`` selects."""
+    storage_type = _configured_storage_type(app)
+    return _STORAGE_BACKEND_LABELS.get(storage_type, storage_type)
+
+
+def _storage_kwargs(app: Any) -> dict[str, Any]:
+    """OtelIngester kwargs that select the configured storage backend."""
+    return {
+        "storage_type": _configured_storage_type(app),
+        "pgvector_dsn": app.config.otel_ingester.pg_url,
+    }
+
+
 def _ingest_error_result(
     system_id: str,
     error: str,
     errors: list[str],
-    storage_backend: str = "duckdb_hotstore",
+    storage_backend: str,
 ) -> dict[str, Any]:
     """Build the error envelope the ingestion tool returns on failure."""
     return {
@@ -159,6 +185,7 @@ async def _ingest_otel_traces(
                 system_id,
                 "Either log_files or trace_data must be provided",
                 ["No input data provided"],
+                storage_backend=_storage_backend_label(app),
             )
 
         # Initialize ingester — OtelIngester creates HotStore internally
@@ -168,6 +195,7 @@ async def _ingest_otel_traces(
             cache_size=app.config.otel_ingester.cache_size,
             turboquant_bits=app.config.otel_ingester.turboquant_bits,
             duckdb_path=app.config.otel_ingester.hot_store_path,
+            **_storage_kwargs(app),
         )
         await ingester.initialize()
 
@@ -200,7 +228,7 @@ async def _ingest_otel_traces(
             "files_processed": files_processed,
             "errors": errors,
             "system_id": system_id,
-            "storage_backend": "duckdb_hotstore",
+            "storage_backend": _storage_backend_label(app),
         }
 
     except ImportError as e:
@@ -218,6 +246,7 @@ async def _ingest_otel_traces(
             system_id,
             f"Unexpected error: {e!s}",
             [str(e)],
+            storage_backend=_storage_backend_label(app),
         )
 
 
@@ -382,6 +411,7 @@ def register_otel_tools(server, app, mcp_client):
                 embedding_model=app.config.otel_ingester.embedding_model,
                 turboquant_bits=app.config.otel_ingester.turboquant_bits,
                 similarity_threshold=resolved_threshold,
+                **_storage_kwargs(app),
             )
             await ingester.initialize()
 
@@ -420,6 +450,7 @@ def register_otel_tools(server, app, mcp_client):
             # Initialize ingester
             ingester = OtelIngester(
                 turboquant_bits=app.config.otel_ingester.turboquant_bits,
+                **_storage_kwargs(app),
             )
             await ingester.initialize()
 
@@ -590,7 +621,7 @@ def register_otel_tools(server, app, mcp_client):
             # Note: DuckDB doesn't expose count directly without SQL query
             tq_bits = app.config.otel_ingester.turboquant_bits
             stats = {
-                "storage_backend": "duckdb_hotstore",
+                "storage_backend": _storage_backend_label(app),
                 "hot_store_path": app.config.otel_ingester.hot_store_path,
                 "embedding_model": app.config.otel_ingester.embedding_model,
                 "cache_size": app.config.otel_ingester.cache_size,
@@ -619,7 +650,7 @@ def register_otel_tools(server, app, mcp_client):
         ) as e:  # MCP tool error handler — broad catch is the documented contract
             logger.exception("Error getting ingester stats")
             return {
-                "storage_backend": "duckdb_hotstore",
+                "storage_backend": _storage_backend_label(app),
                 "status": "error",
                 "error": str(e),
             }
