@@ -412,6 +412,23 @@ class TestPollOnceErrorPaths:
         assert result["errors"] == []
 
     @pytest.mark.asyncio
+    async def test_poll_once_propagates_unexpected_error(
+        self, poller_config: MahavishnuSettings
+    ) -> None:
+        """An exception outside the MCP/conversion error set must propagate."""
+        poller = SessionBuddyPoller(config=poller_config)
+        poller._mcp = MagicMock()
+        with (
+            patch.object(
+                poller,
+                "_call_mcp_tool",
+                new=AsyncMock(side_effect=ZeroDivisionError("unexpected")),
+            ),
+            pytest.raises(ZeroDivisionError, match="unexpected"),
+        ):
+            await poller.poll_once()
+
+    @pytest.mark.asyncio
     async def test_poll_once_handles_non_dict_payload(
         self, poller_config: MahavishnuSettings
     ) -> None:
@@ -615,15 +632,27 @@ class TestRecordError:
     def test_record_error_swallows_observability_failure(
         self, poller_config: MahavishnuSettings
     ) -> None:
-        """_record_error must not raise if observability is broken."""
+        """_record_error must not raise on an expected observability failure."""
         poller = SessionBuddyPoller(config=poller_config)
         broken = MagicMock()
-        broken.meter.create_counter.side_effect = RuntimeError("otel broken")
+        broken.meter.create_counter.side_effect = TypeError("otel broken")
         poller.observability = broken
 
         # Should not raise.
         poller._record_error("x")
         assert poller._errors == 1
+
+    def test_record_error_propagates_unexpected_failure(
+        self, poller_config: MahavishnuSettings
+    ) -> None:
+        """An exception outside the observability error set must propagate."""
+        poller = SessionBuddyPoller(config=poller_config)
+        broken = MagicMock()
+        broken.meter.create_counter.side_effect = RuntimeError("unexpected")
+        poller.observability = broken
+
+        with pytest.raises(RuntimeError, match="unexpected"):
+            poller._record_error("x")
 
 
 class TestRecordMetrics:
@@ -676,7 +705,7 @@ class TestRecordMetrics:
         poller = SessionBuddyPoller(config=poller_config)
         meter = MagicMock()
         meter.create_counter.side_effect = [
-            RuntimeError("boom"),
+            TypeError("boom"),
             MagicMock(),  # second call works
         ]
         meter.create_up_down_counter.return_value = MagicMock()
@@ -692,6 +721,38 @@ class TestRecordMetrics:
         # Should not raise.
         await poller._record_metrics("test", metrics)
         assert meter.create_counter.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_record_metrics_swallows_malformed_metric_dict(
+        self, poller_config: MahavishnuSettings
+    ) -> None:
+        """A metric dict missing a required key is logged and skipped."""
+        poller = SessionBuddyPoller(config=poller_config)
+        meter = MagicMock()
+        poller.observability = MagicMock()
+        poller.observability.meter = meter
+
+        await poller._record_metrics("test", [{"type": "counter", "value": 1}])
+
+        meter.create_counter.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_record_metrics_propagates_unexpected_failure(
+        self, poller_config: MahavishnuSettings
+    ) -> None:
+        """An exception outside the OTel recording error set must propagate."""
+        poller = SessionBuddyPoller(config=poller_config)
+        meter = MagicMock()
+        meter.create_counter.side_effect = RuntimeError("unexpected")
+        poller.observability = MagicMock()
+        poller.observability.meter = meter
+
+        metrics = [
+            {"name": "broken", "type": "counter", "value": 1, "attributes": {}},
+        ]
+
+        with pytest.raises(RuntimeError, match="unexpected"):
+            await poller._record_metrics("test", metrics)
 
 
 class TestPollingLoop:

@@ -21,6 +21,8 @@ from datetime import UTC, datetime
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 
@@ -32,12 +34,55 @@ from monitoring.metrics import (
     bodai_bridge_polls_total,
 )
 
-from ..core.resilience import RetryPolicy, retry_async
+from ..core.resilience import RetryExhaustedError, RetryPolicy, retry_async
 
 if TYPE_CHECKING:
     from ..core.config import MahavishnuSettings
 
 logger = logging.getLogger(__name__)
+
+#: Failures of one Session-Buddy MCP round trip: the typed MCP errors
+#: (``MCPServerError`` and the transport's ``MCPError``), the
+#: ``RetryExhaustedError`` ``retry_async`` raises after retrying
+#: ``MCPServerError``, HTTP/socket failures (``httpx.HTTPError``/``OSError``),
+#: session-setup ``RuntimeError``, malformed response ``ValueError``, and the
+#: ``ExceptionGroup`` anyio raises when streamable HTTP fails to connect.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    RetryExhaustedError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+#: Failures of one poll step: the MCP round trip above, plus malformed
+#: payload shapes (``KeyError``/``TypeError``/``AttributeError``) from
+#: ``_convert_to_otel``; unexpected errors propagate.
+_POLL_TOOL_ERRORS: tuple[type[Exception], ...] = (
+    *_MCP_CALL_ERRORS,
+    KeyError,
+    TypeError,
+    AttributeError,
+)
+
+#: Failures of recording one OTel metric: a malformed metric dict
+#: (``KeyError``/``TypeError``/``AttributeError``), the fallback
+#: ``MockMeter`` rejecting the ``description`` kwarg or a non-numeric
+#: payload value reaching ``add``/``record`` (``TypeError``), and a missing
+#: observability meter (``AttributeError``).
+_OTEL_RECORD_ERRORS: tuple[type[Exception], ...] = (
+    KeyError,
+    TypeError,
+    AttributeError,
+)
+
+#: Failures of recording the poll-error counter: the fallback ``MockMeter``
+#: rejecting the ``description`` kwarg (``TypeError``) and a missing
+#: observability meter or instrument (``AttributeError``).
+_ERROR_COUNTER_ERRORS: tuple[type[Exception], ...] = (TypeError, AttributeError)
 
 
 @dataclass
@@ -280,7 +325,7 @@ class SessionBuddyPoller:
                 # Reset consecutive failures on success
                 self._consecutive_failures = 0
 
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _POLL_TOOL_ERRORS as e:
                 error_msg = f"Failed to poll {tool_name}: {e}"
                 self.logger.warning(error_msg)
                 results["errors"].append(error_msg)
@@ -593,7 +638,7 @@ class SessionBuddyPoller:
 
                 self.logger.debug(f"Recorded OTel metric: {metric_name} = {value}")
 
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _OTEL_RECORD_ERRORS as e:
                 self.logger.warning(
                     f"Failed to record metric {metric.get('name')}: {e}"
                 )
@@ -620,7 +665,7 @@ class SessionBuddyPoller:
                     description="Total polling errors",
                 )
                 error_counter.add(1, {"source": "session_buddy_poller"})
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _ERROR_COUNTER_ERRORS as e:
                 logger.debug("Metric recording skipped: %s", e)
 
     async def _open_circuit_breaker(self) -> None:

@@ -1,5 +1,7 @@
 """Session Buddy integration for Mahavishnu with code graph analysis."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
@@ -61,10 +63,29 @@ except ImportError:  # pragma: no cover - exercised only on minimal installs
                 setattr(self, key, value)
 
 
+#: Failures of the code-graph analyzer pipeline: a missing repository path
+#: (``FileNotFoundError``, an ``OSError``), filesystem/path errors from
+#: ``Path.rglob`` and ``relative_to`` (``OSError``/``ValueError``), and a
+#: function the analyzer cannot find (``ValueError`` from
+#: ``get_function_context``).
+_CODE_GRAPH_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError)
+
+#: Failures of loading or parsing a source file for its docstring:
+#: ``OSError`` from ``open``/``read``, a decode error
+#: (``UnicodeDecodeError``, a ``ValueError`` subclass), and
+#: ``SyntaxError``/``ValueError`` from ``ast.parse``.
+_DOCSTRING_ERRORS: tuple[type[Exception], ...] = (OSError, SyntaxError, ValueError)
+
+#: Failures of constructing a ``ProjectMessage``: pydantic raises
+#: ``ValidationError`` (a ``ValueError`` subclass) for a field that fails
+#: validation, and a malformed constructor call raises ``TypeError``.
+_PROJECT_MESSAGE_ERRORS: tuple[type[Exception], ...] = (ValueError, TypeError)
+
+
 class SessionBuddyIntegration:
     """Integration with Session Buddy for development session tracking and quality metrics."""
 
-    def __init__(self, app):
+    def __init__(self, app: Any) -> None:
         self.app = app
         self.session_buddy_client = None
         self.code_graph_analyzer = CodeGraphAnalyzer(Path())
@@ -140,7 +161,7 @@ class SessionBuddyIntegration:
                 "classes_extracted": len(code_context["classes"]),
                 "imports_extracted": len(code_context["imports"]),
             }
-        except Exception as e:  # Integration helper — wraps the code-graph analyzer pipeline and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CODE_GRAPH_ERRORS as e:
             self.logger.error(f"Error integrating code graph: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -160,7 +181,7 @@ class SessionBuddyIntegration:
                 "related_files": related_files,
                 "count": len(related_files),
             }
-        except Exception as e:  # Integration helper — wraps the related-files lookup and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CODE_GRAPH_ERRORS as e:
             self.logger.error(f"Error getting related code: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -181,7 +202,7 @@ class SessionBuddyIntegration:
                 "function_name": function_name,
                 "context": context,
             }
-        except Exception as e:  # Integration helper — wraps the function-context lookup and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CODE_GRAPH_ERRORS as e:
             self.logger.error(f"Error getting function context: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -219,7 +240,7 @@ class SessionBuddyIntegration:
                 "documentation_items": len(documentation),
                 "indexed": False,  # dead stub removed; push is in core.code_index.indexer
             }
-        except Exception as e:  # Integration helper — wraps docstring extraction and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CODE_GRAPH_ERRORS as e:
             self.logger.error(f"Error indexing documentation: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -250,7 +271,7 @@ class SessionBuddyIntegration:
                     return docstring
 
             return None
-        except Exception:  # Utility — AST/file read errors mean "no docstring available", silent return is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _DOCSTRING_ERRORS:
             return None
 
     async def search_documentation(self, query: str) -> dict[str, Any]:
@@ -263,7 +284,7 @@ class SessionBuddyIntegration:
             # This would normally be a call to Session Buddy's search API
             # For now, return an empty result
             return {"status": "success", "query": query, "results": [], "count": 0}
-        except Exception as e:  # Integration helper — wraps the documentation search and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool
             self.logger.error(f"Error searching documentation: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -301,7 +322,7 @@ class SessionBuddyIntegration:
                 "message_id": project_message.id,  # ty: ignore[missing-attribute, missing-union-attribute]
                 "sent": True,
             }
-        except Exception as e:  # Integration helper — wraps project message dispatch and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PROJECT_MESSAGE_ERRORS as e:
             self.logger.error(f"Error sending project message: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -313,7 +334,7 @@ class SessionBuddyIntegration:
             self.logger.info(f"Listing messages for project: {project}")
 
             return {"status": "success", "project": project, "messages": [], "count": 0}
-        except Exception as e:  # Integration helper — wraps project message listing and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool
             self.logger.error(f"Error listing project messages: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -321,7 +342,7 @@ class SessionBuddyIntegration:
 class SessionBuddyManager:
     """Manager for Session Buddy integration features."""
 
-    def __init__(self, app):
+    def __init__(self, app: Any) -> None:
         self.app = app
         self.integration = SessionBuddyIntegration(app)
 
@@ -377,5 +398,5 @@ class SessionBuddyManager:
                 "enhanced_context": results,
                 "repo_path": repo_path,
             }
-        except Exception as e:  # Integration helper — wraps the enhanced-context aggregator and surfaces failures as a status payload  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CODE_GRAPH_ERRORS as e:
             return {"status": "error", "error": str(e)}

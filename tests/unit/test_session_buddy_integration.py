@@ -19,7 +19,7 @@ from pathlib import Path
 import sys
 import textwrap
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -247,15 +247,41 @@ async def test_integrate_code_graph_returns_error_dict_on_exception(
     integration: SessionBuddyIntegration,
     patched_code_graph_analyzer,
 ) -> None:
-    """Analyzer raising must not propagate — the integration returns an error dict."""
+    """A missing repository must not propagate — the integration returns an error dict."""
     analyzer = MagicMock()
-    analyzer.analyze_repository = AsyncMock(side_effect=RuntimeError("boom"))
+    analyzer.analyze_repository = AsyncMock(side_effect=FileNotFoundError("boom"))
     patched_code_graph_analyzer.return_value = analyzer
 
     result = await integration.integrate_code_graph("/repo")
 
     assert result["status"] == "error"
     assert "boom" in result["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method_name,kwargs",
+    [
+        ("integrate_code_graph", {}),
+        ("get_related_code", {"file_path": "src/main.py"}),
+        ("get_function_context", {"function_name": "foo"}),
+        ("index_documentation", {}),
+    ],
+    ids=["code-graph", "related-code", "function-context", "documentation"],
+)
+async def test_analyzer_methods_propagate_unexpected_errors(
+    integration: SessionBuddyIntegration,
+    patched_code_graph_analyzer,
+    method_name: str,
+    kwargs: dict[str, Any],
+) -> None:
+    """A non-analyzer exception must propagate instead of becoming a payload."""
+    analyzer = MagicMock()
+    analyzer.analyze_repository = AsyncMock(side_effect=RuntimeError("unexpected"))
+    patched_code_graph_analyzer.return_value = analyzer
+
+    with pytest.raises(RuntimeError, match="unexpected"):
+        await getattr(integration, method_name)("/repo", **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -285,11 +311,15 @@ async def test_get_related_code_success_returns_file_list(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "method_name,kwargs,error_substring",
+    "method_name,kwargs,error",
     [
-        ("get_related_code", {"file_path": "src/main.py"}, "disk gone"),
-        ("get_function_context", {"function_name": "foo"}, "Function not found"),
-        ("index_documentation", {}, "boom"),
+        ("get_related_code", {"file_path": "src/main.py"}, OSError("disk gone")),
+        (
+            "get_function_context",
+            {"function_name": "foo"},
+            ValueError("Function not found"),
+        ),
+        ("index_documentation", {}, OSError("boom")),
     ],
     ids=["related-code", "function-context", "documentation"],
 )
@@ -297,19 +327,19 @@ async def test_analyzer_methods_return_error_dict_on_failure(
     integration: SessionBuddyIntegration,
     patched_code_graph_analyzer,
     method_name: str,
-    kwargs: dict,
-    error_substring: str,
+    kwargs: dict[str, Any],
+    error: Exception,
 ) -> None:
-    """All three analyzer-driven methods must swallow exceptions into an error dict."""
+    """All three analyzer-driven methods must swallow expected errors into a dict."""
     analyzer = MagicMock()
-    analyzer.analyze_repository = AsyncMock(side_effect=RuntimeError(error_substring))
+    analyzer.analyze_repository = AsyncMock(side_effect=error)
     patched_code_graph_analyzer.return_value = analyzer
 
     method = getattr(integration, method_name)
     result = await method("/repo", **kwargs)
 
     assert result["status"] == "error"
-    assert error_substring in result["error"]
+    assert str(error) in result["error"]
 
 
 # ---------------------------------------------------------------------------
@@ -387,8 +417,27 @@ def test_extract_docstring_from_file_finds_symbol_or_returns_none(
 
 def test_extract_docstring_from_file_returns_none_on_invalid_path() -> None:
     integration = SessionBuddyIntegration(app=Mock())
-    # File does not exist; the helper swallows the error.
+    # File does not exist; the helper swallows the expected file error.
     assert integration._extract_docstring_from_file("/no/such/file.py", "x") is None
+
+
+def test_extract_docstring_from_file_returns_none_on_syntax_error(
+    tmp_path: Path,
+) -> None:
+    integration = SessionBuddyIntegration(app=Mock())
+    broken = tmp_path / "broken.py"
+    broken.write_text("def broken(:\n")
+
+    assert integration._extract_docstring_from_file(str(broken), "broken") is None
+
+
+def test_extract_docstring_from_file_propagates_unexpected_error() -> None:
+    integration = SessionBuddyIntegration(app=Mock())
+    with (
+        patch("builtins.open", side_effect=RuntimeError("unstable")),
+        pytest.raises(RuntimeError, match="unstable"),
+    ):
+        integration._extract_docstring_from_file("/tmp/whatever.py", "x")
 
 
 @pytest.mark.asyncio
@@ -514,17 +563,32 @@ async def test_send_project_message_success(
 async def test_send_project_message_error_returns_error_dict(
     integration: SessionBuddyIntegration,
 ) -> None:
-    # Break the logger to exercise the error branch.
-    integration.logger = Mock()
-    integration.logger.info = Mock(side_effect=RuntimeError("logging down"))
+    # An invalid priority fails ProjectMessage validation (a ValueError).
     result = await integration.send_project_message(
         from_project="src",
         to_project="dst",
         subject="x",
         message="y",
+        priority=cast("Priority", "not-a-priority"),
     )
     assert result["status"] == "error"
-    assert "logging down" in result["error"]
+    assert "not-a-priority" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_send_project_message_propagates_unexpected_error(
+    integration: SessionBuddyIntegration,
+) -> None:
+    integration.logger = Mock()
+    integration.logger.info = Mock(side_effect=RuntimeError("logging down"))
+
+    with pytest.raises(RuntimeError, match="logging down"):
+        await integration.send_project_message(
+            from_project="src",
+            to_project="dst",
+            subject="x",
+            message="y",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -566,7 +630,7 @@ async def test_manager_process_repository_for_session_buddy_partial(
     # would succeed. Both calls go through the same analyzer mock, so configure
     # side_effect with two values to mimic that.
     analyzer.analyze_repository = AsyncMock(
-        side_effect=[RuntimeError("graph fail"), None]
+        side_effect=[FileNotFoundError("graph fail"), None]
     )
     analyzer.nodes = {}
     patched_code_graph_analyzer.return_value = analyzer
@@ -615,3 +679,39 @@ async def test_manager_get_enhanced_context_handles_empty_inputs(
     assert result["status"] == "success"
     assert result["enhanced_context"] == {}
     assert result["repo_path"] == "/repo"
+
+
+@pytest.mark.asyncio
+async def test_manager_get_enhanced_context_returns_error_on_expected_failure(
+    patched_code_graph_analyzer,
+) -> None:
+    """An expected integration failure surfaces as an error status payload."""
+    manager = SessionBuddyManager(app=Mock())
+    with patch.object(
+        manager.integration,
+        "get_function_context",
+        new=AsyncMock(side_effect=FileNotFoundError("repo gone")),
+    ):
+        result = await manager.get_enhanced_context(
+            "/repo", {"function_name": "do_work"}
+        )
+
+    assert result["status"] == "error"
+    assert "repo gone" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_manager_get_enhanced_context_propagates_unexpected_error(
+    patched_code_graph_analyzer,
+) -> None:
+    """A non-expected integration failure must propagate."""
+    manager = SessionBuddyManager(app=Mock())
+    with (
+        patch.object(
+            manager.integration,
+            "get_function_context",
+            new=AsyncMock(side_effect=RuntimeError("unexpected")),
+        ),
+        pytest.raises(RuntimeError, match="unexpected"),
+    ):
+        await manager.get_enhanced_context("/repo", {"function_name": "do_work"})
