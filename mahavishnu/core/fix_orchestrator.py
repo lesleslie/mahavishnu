@@ -9,12 +9,66 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
+from .app import MahavishnuApp
+from .errors import MahavishnuError
+
 if TYPE_CHECKING:
     from mahavishnu.core.approval_manager import ApprovalManager
     from mahavishnu.core.coordination.manager import CoordinationManager
     from mahavishnu.pools.manager import PoolManager
 
-from .app import MahavishnuApp
+#: Failures of an optional Session-Buddy/Akosha MCP call used for checkpoint
+#: and coordination-memory bookkeeping: core domain errors
+#: (``MahavishnuError`` covers ``ExternalServiceError`` and core
+#: ``TimeoutError``), the MCP client's typed errors (``MCPServerError``,
+#: ``MCPError``), HTTP/socket failures (``httpx.HTTPError``/``OSError``),
+#: session-setup ``RuntimeError``, the anyio ``ExceptionGroup`` when the
+#: streamable-HTTP session cannot connect, and malformed payload/coercion
+#: failures (``ValueError``/``TypeError``). Anything else is a bug in the
+#: fix flow and propagates.
+_MEMORY_SERVICE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    ExceptionGroup,
+)
+
+#: Coordination-memory helpers also degrade when the issue object or the
+#: stored search result is malformed: missing attributes (``AttributeError``)
+#: or a non-sized result set (``TypeError``, already in the base tuple).
+_COORDINATION_MEMORY_ERRORS: tuple[type[Exception], ...] = (
+    *_MEMORY_SERVICE_ERRORS,
+    AttributeError,
+)
+
+#: Failures of one pool execution: pool-manager validation (``ValueError``
+#: for an unknown pool/worker, ``RuntimeError`` when a pool cannot honour the
+#: task or has no workers), adapter domain errors (``MahavishnuError`` covers
+#: ``PiUnavailable``, ``EvalEngineError`` and ``QueueingModelError``), the MCP
+#: transport's typed errors from Session-Buddy-backed pools
+#: (``MCPServerError``, ``MCPError``), HTTP/socket/subprocess failures
+#: (``httpx.HTTPError``, ``OSError``), and anyio task-group failures
+#: (``ExceptionGroup``). Anything else is a bug in the orchestrator and
+#: propagates.
+_POOL_EXECUTION_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 
 async def _await_if_needed(value: Any) -> Any:
@@ -276,7 +330,7 @@ class FixOrchestrator:
                     },
                 )
             return checkpoint_id
-        except Exception as exc:  # Checkpoint recording logs and degrades gracefully so the fix flow can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MEMORY_SERVICE_ERRORS as exc:  # checkpoint failure degrades
             trace.append(f"Session checkpoint degraded: {exc}")
             return None
 
@@ -298,7 +352,7 @@ class FixOrchestrator:
                 )
             )
             trace.append("Coordination memory recorded execution start")
-        except Exception as exc:  # Coordination memory logging degrades gracefully so the fix flow can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _COORDINATION_MEMORY_ERRORS as exc:  # logging degrades
             trace.append(f"Coordination memory degraded: {exc}")
 
     async def _record_coord_close(
@@ -325,7 +379,7 @@ class FixOrchestrator:
                 )
             )
             trace.append("Coordination memory recorded fix validation")
-        except Exception as exc:  # Coordination memory search/index degrades gracefully so the fix flow can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _COORDINATION_MEMORY_ERRORS as exc:  # indexing degrades
             trace.append(f"Coordination memory search/index degraded: {exc}")
 
         try:
@@ -339,7 +393,7 @@ class FixOrchestrator:
             trace.append(
                 f"Coordination memory search returned {len(search_results)} result(s)"
             )
-        except Exception as exc:  # Coordination memory search degrades gracefully so the fix flow can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _COORDINATION_MEMORY_ERRORS as exc:  # search degrades
             trace.append(f"Coordination memory search degraded: {exc}")
 
     async def _complete_checkpoint(
@@ -363,7 +417,7 @@ class FixOrchestrator:
                 )
             )
             trace.append("Session checkpoint marked completed")
-        except Exception as exc:  # Checkpoint completion degrades gracefully so the fix flow can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MEMORY_SERVICE_ERRORS as exc:  # completion degrades
             trace.append(f"Session checkpoint completion degraded: {exc}")
 
     async def execute_fix(
@@ -428,7 +482,7 @@ class FixOrchestrator:
                     "files": task.affected_files,
                 },
             )
-        except Exception as e:  # Fix orchestrator wraps any pool-execution failure into a FixResult rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _POOL_EXECUTION_ERRORS as e:  # wrap into FixResult
             return FixResult(success=False, stage="execution", error_message=str(e))
 
         if not execution_result.get("success", False):

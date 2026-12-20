@@ -1,7 +1,12 @@
 """Tests for the fix orchestrator."""
 
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp_common.exceptions import MCPServerError
 import pytest
 
 from mahavishnu.core.fix_orchestrator import (
@@ -427,3 +432,261 @@ class TestFixOrchestrator:
         assert result.stage == "tests"
         assert result.quality_gates is not None
         assert result.quality_gates.errors == ["3 tests failed"]
+
+
+class _FakeCheckpointService:
+    """Checkpoint double that raises a configured error per method."""
+
+    def __init__(
+        self,
+        *,
+        create_error: Exception | None = None,
+        update_error: Exception | None = None,
+    ) -> None:
+        self.create_error = create_error
+        self.update_error = update_error
+
+    async def create_checkpoint(self, session_id: str, state: dict[str, Any]) -> str:
+        if self.create_error is not None:
+            raise self.create_error
+        return "checkpoint-1"
+
+    async def update_checkpoint(
+        self,
+        checkpoint_id: str,
+        status: str,
+        result: dict[str, Any] | None = None,
+    ) -> bool:
+        if self.update_error is not None:
+            raise self.update_error
+        return True
+
+
+class _FakeCoordinationMemory:
+    """Coordination-memory double that raises configured errors."""
+
+    def __init__(
+        self,
+        *,
+        store_error: Exception | None = None,
+        search_error: Exception | None = None,
+        search_result: list[dict[str, Any]] | None = None,
+    ) -> None:
+        self.store_error = store_error
+        self.search_error = search_error
+        self.search_result = search_result or []
+
+    async def store_issue_event(
+        self,
+        event_type: str,
+        issue: Any,
+        changes: dict[str, Any] | None = None,
+    ) -> None:
+        if self.store_error is not None:
+            raise self.store_error
+
+    async def search_coordination_history(
+        self,
+        query: str,
+        entity_type: str | None = None,
+        repo: str | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        if self.search_error is not None:
+            raise self.search_error
+        return self.search_result
+
+
+def _orchestrator(**kwargs: Any) -> FixOrchestrator:
+    defaults: dict[str, Any] = {
+        "pool_manager": MagicMock(),
+        "coordination_manager": MagicMock(),
+        "approval_manager": MagicMock(),
+    }
+    defaults.update(kwargs)
+    return FixOrchestrator(**defaults)
+
+
+class TestNarrowedExceptionBoundaries:
+    """Side-channel bookkeeping degrades on expected errors only."""
+
+    @pytest.mark.asyncio
+    async def test_init_checkpoint_degrades_on_expected_error(self) -> None:
+        orchestrator = _orchestrator(
+            session_checkpoint=_FakeCheckpointService(
+                create_error=MCPServerError("checkpoint store down")
+            )
+        )
+        trace: list[str] = []
+
+        result = await orchestrator._init_checkpoint(
+            FixTask("MHV-100", "python", "fix"), "pool-1", "corr-1", trace
+        )
+
+        assert result is None
+        assert trace == ["Session checkpoint degraded: checkpoint store down"]
+
+    @pytest.mark.asyncio
+    async def test_init_checkpoint_propagates_unexpected_error(self) -> None:
+        orchestrator = _orchestrator(
+            session_checkpoint=_FakeCheckpointService(
+                create_error=ZeroDivisionError("bug")
+            )
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator._init_checkpoint(
+                FixTask("MHV-101", "python", "fix"), "pool-1", "corr-1", []
+            )
+
+    @pytest.mark.asyncio
+    async def test_record_coord_start_degrades_on_expected_error(self) -> None:
+        orchestrator = _orchestrator(
+            coordination_memory=_FakeCoordinationMemory(
+                store_error=OSError("memory unreachable")
+            )
+        )
+        trace: list[str] = []
+
+        await orchestrator._record_coord_start(
+            SimpleNamespace(id="MHV-102"), "corr-1", "pool-1", trace
+        )
+
+        assert trace == ["Coordination memory degraded: memory unreachable"]
+
+    @pytest.mark.asyncio
+    async def test_record_coord_start_propagates_unexpected_error(self) -> None:
+        orchestrator = _orchestrator(
+            coordination_memory=_FakeCoordinationMemory(
+                store_error=ZeroDivisionError("bug")
+            )
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator._record_coord_start(
+                SimpleNamespace(id="MHV-103"), "corr-1", "pool-1", []
+            )
+
+    @pytest.mark.asyncio
+    async def test_record_coord_close_degrades_on_expected_errors(self) -> None:
+        orchestrator = _orchestrator(
+            coordination_memory=_FakeCoordinationMemory(
+                store_error=AttributeError("malformed issue"),
+                search_error=MCPServerError("search down"),
+            )
+        )
+        trace: list[str] = []
+
+        await orchestrator._record_coord_close(
+            SimpleNamespace(id="MHV-104", repos=["mahavishnu"]),
+            "corr-1",
+            "pool-1",
+            {},
+            trace,
+        )
+
+        assert trace == [
+            "Coordination memory search/index degraded: malformed issue",
+            "Coordination memory search degraded: search down",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_record_coord_close_propagates_store_unexpected_error(self) -> None:
+        orchestrator = _orchestrator(
+            coordination_memory=_FakeCoordinationMemory(
+                store_error=ZeroDivisionError("bug")
+            )
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator._record_coord_close(
+                SimpleNamespace(id="MHV-105", repos=["mahavishnu"]),
+                "corr-1",
+                "pool-1",
+                {},
+                [],
+            )
+
+    @pytest.mark.asyncio
+    async def test_record_coord_close_propagates_search_unexpected_error(self) -> None:
+        orchestrator = _orchestrator(
+            coordination_memory=_FakeCoordinationMemory(
+                search_error=ZeroDivisionError("bug")
+            )
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator._record_coord_close(
+                SimpleNamespace(id="MHV-106", repos=["mahavishnu"]),
+                "corr-1",
+                "pool-1",
+                {},
+                [],
+            )
+
+    @pytest.mark.asyncio
+    async def test_complete_checkpoint_degrades_on_expected_error(self) -> None:
+        orchestrator = _orchestrator(
+            session_checkpoint=_FakeCheckpointService(
+                update_error=RuntimeError("checkpoint update failed")
+            )
+        )
+        trace: list[str] = []
+        quality = QualityGateResult(
+            fast_hooks=True, tests=True, comprehensive=True, coverage=90.0
+        )
+
+        await orchestrator._complete_checkpoint("cp-1", quality, {}, trace)
+
+        assert trace == [
+            "Session checkpoint completion degraded: checkpoint update failed"
+        ]
+
+    @pytest.mark.asyncio
+    async def test_complete_checkpoint_propagates_unexpected_error(self) -> None:
+        orchestrator = _orchestrator(
+            session_checkpoint=_FakeCheckpointService(
+                update_error=ZeroDivisionError("bug")
+            )
+        )
+        quality = QualityGateResult(
+            fast_hooks=True, tests=True, comprehensive=True, coverage=90.0
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator._complete_checkpoint("cp-1", quality, {}, [])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ValueError("Pool not found: pool-1"),
+            RuntimeError("No workers available in pool"),
+            MCPServerError("session-buddy pool down"),
+        ],
+    )
+    async def test_execute_fix_wraps_expected_pool_error(
+        self, error: Exception
+    ) -> None:
+        pool_manager = MagicMock()
+        pool_manager.execute_on_pool = AsyncMock(side_effect=error)
+        orchestrator = _orchestrator(pool_manager=pool_manager)
+
+        result = await orchestrator.execute_fix(
+            "pool-1", FixTask("MHV-107", "python", "fix")
+        )
+
+        assert result.success is False
+        assert result.stage == "execution"
+        assert result.error_message == str(error)
+
+    @pytest.mark.asyncio
+    async def test_execute_fix_propagates_unexpected_pool_error(self) -> None:
+        pool_manager = MagicMock()
+        pool_manager.execute_on_pool = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        orchestrator = _orchestrator(pool_manager=pool_manager)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await orchestrator.execute_fix(
+                "pool-1", FixTask("MHV-108", "python", "fix")
+            )
