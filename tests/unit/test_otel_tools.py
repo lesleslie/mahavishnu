@@ -381,28 +381,79 @@ class TestOtelIngesterStats:
         assert result["storage_backend"] == "duckdb_hotstore"
 
     @pytest.mark.asyncio
-    async def test_postgresql_config_reports_pgvector_backend(self) -> None:
-        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+    async def test_duckdb_config_probes_store_and_closes_it(self) -> None:
+        tools = _register()
         mock_store = MagicMock()
         mock_store.initialize = AsyncMock()
         mock_store.close = AsyncMock()
         with patch(
             "oneiric.adapters.vector.hot_store.HotStore", return_value=mock_store
-        ):
+        ) as factory:
             result = await tools["mahavishnu_otel_ingester_stats"]()
-        assert result["storage_backend"] == "postgresql_pgvector"
+        factory.assert_called_once_with(database_path="/tmp/test.duckdb")
+        mock_store.initialize.assert_awaited_once()
+        mock_store.close.assert_awaited_once()
+        assert result["status"] == "healthy"
+        assert result["hot_store_path"] == "/tmp/test.duckdb"
 
     @pytest.mark.asyncio
-    async def test_error_envelope_reports_configured_backend(self) -> None:
-        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+    async def test_duckdb_probe_failure_still_closes_store(self) -> None:
+        tools = _register()
         mock_store = MagicMock()
         mock_store.initialize = AsyncMock(side_effect=RuntimeError("store fail"))
+        mock_store.close = AsyncMock()
         with patch(
             "oneiric.adapters.vector.hot_store.HotStore", return_value=mock_store
         ):
             result = await tools["mahavishnu_otel_ingester_stats"]()
+        mock_store.close.assert_awaited_once()
+        assert result["status"] == "error"
+        assert result["storage_backend"] == "duckdb_hotstore"
+
+    @pytest.mark.asyncio
+    async def test_postgresql_config_does_not_probe_duckdb(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+        with patch("oneiric.adapters.vector.hot_store.HotStore") as factory:
+            result = await tools["mahavishnu_otel_ingester_stats"]()
+        factory.assert_not_called()
+        assert result["storage_backend"] == "postgresql_pgvector"
+        assert result["status"] == "not_probed"
+        assert result["hot_store_path"] is None
+        assert result["embedding_model"] == "nomic-embed-text"
+        assert result["cache_size"] == 100
+        assert result["similarity_threshold"] == 0.7
+        assert result["turboquant_bits"] == 8
+        assert result["turboquant_compression"] is True
+        assert result["total_traces"] == "unknown"
+        assert result["traces_by_system"] == {}
+
+    @pytest.mark.asyncio
+    async def test_postgresql_config_does_not_import_hot_store(self) -> None:
+        tools = _register(app=_make_mock_app("postgresql", "postgresql://h/db"))
+        # A broken substrate import must not matter when DuckDB is not in use.
+        with patch.dict("sys.modules", {"oneiric.adapters.vector.hot_store": None}):
+            result = await tools["mahavishnu_otel_ingester_stats"]()
+        assert result["status"] == "not_probed"
+        assert result["storage_backend"] == "postgresql_pgvector"
+
+    @pytest.mark.asyncio
+    async def test_error_envelope_reports_configured_backend(self) -> None:
+        app = _make_mock_app("postgresql", "postgresql://h/db")
+
+        def _boom(self) -> int:
+            raise RuntimeError("config fail")
+
+        # A config whose attribute access fails exercises the broad handler.
+        app.config.otel_ingester = type(
+            "BrokenOtelConfig",
+            (),
+            {"storage_type": "postgresql", "turboquant_bits": property(_boom)},
+        )()
+        tools = _register(app=app)
+        result = await tools["mahavishnu_otel_ingester_stats"]()
         assert result["status"] == "error"
         assert result["storage_backend"] == "postgresql_pgvector"
+        assert "config fail" in result["error"]
 
 
 # ---------------------------------------------------------------------------

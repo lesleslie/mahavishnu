@@ -596,45 +596,54 @@ def register_otel_tools(server, app, mcp_client):
 
     @server.tool()
     async def mahavishnu_otel_ingester_stats() -> dict[str, Any]:
-        """Get statistics about the OTel trace ingester."""
+        """Get statistics about the OTel trace ingester.
+
+        Only the DuckDB backend is probed. For any other configured
+        ``storage_type`` (PostgreSQL) no store is opened and ``status`` is
+        ``"not_probed"``: the configuration is reported, health is not claimed.
+        """
         try:
-            from oneiric.adapters.vector.hot_store import HotStore
-
-            # ``HotStore`` is the substrate *Protocol* (ADR 017), i.e. a typing
-            # contract rather than a concrete backend. This probe only opens
-            # and closes a store handle to confirm the configured DuckDB path
-            # is reachable; the reported statistics themselves come from
-            # configuration. The class is therefore resolved through an
-            # ``Any``-typed alias: the module attribute is looked up at call
-            # time (so an installed concrete implementation or a test double
-            # is honoured) while the protocol instantiation itself is not
-            # statically checked.
-            store_factory: Any = HotStore
-
-            # Initialize HotStore to query statistics
-            hot_store = store_factory(
-                database_path=app.config.otel_ingester.hot_store_path
-            )
-            await hot_store.initialize()
+            otel_config = app.config.otel_ingester
+            probe_duckdb = _configured_storage_type(app) == "duckdb"
 
             # Query total traces (basic implementation)
             # Note: DuckDB doesn't expose count directly without SQL query
-            tq_bits = app.config.otel_ingester.turboquant_bits
+            tq_bits = otel_config.turboquant_bits
             stats = {
                 "storage_backend": _storage_backend_label(app),
-                "hot_store_path": app.config.otel_ingester.hot_store_path,
-                "embedding_model": app.config.otel_ingester.embedding_model,
-                "cache_size": app.config.otel_ingester.cache_size,
-                "similarity_threshold": app.config.otel_ingester.similarity_threshold,
+                # The DuckDB file path is meaningless for other backends.
+                "hot_store_path": otel_config.hot_store_path if probe_duckdb else None,
+                "embedding_model": otel_config.embedding_model,
+                "cache_size": otel_config.cache_size,
+                "similarity_threshold": otel_config.similarity_threshold,
                 "turboquant_bits": tq_bits,
                 "turboquant_compression": tq_bits is not None,
-                "status": "healthy",
+                "status": "not_probed",
                 # Would need to add SQL query to HotStore for exact counts
                 "total_traces": "unknown",
                 "traces_by_system": {},
             }
 
-            await hot_store.close()
+            if probe_duckdb:
+                from oneiric.adapters.vector.hot_store import HotStore
+
+                # ``HotStore`` is the substrate *Protocol* (ADR 017), i.e. a
+                # typing contract rather than a concrete backend. This probe
+                # only opens and closes a store handle to confirm the
+                # configured DuckDB path is reachable; the reported statistics
+                # themselves come from configuration. The class is therefore
+                # resolved through an ``Any``-typed alias: the module
+                # attribute is looked up at call time (so an installed
+                # concrete implementation or a test double is honoured) while
+                # the protocol instantiation itself is not statically checked.
+                store_factory: Any = HotStore
+
+                hot_store = store_factory(database_path=otel_config.hot_store_path)
+                try:
+                    await hot_store.initialize()
+                    stats["status"] = "healthy"
+                finally:
+                    await hot_store.close()
 
             logger.info("Retrieved OTel ingester statistics")
             return stats
