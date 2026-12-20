@@ -636,7 +636,7 @@ class TestBackupAndRecoveryCLI:
             cli.backup_manager,
             "create_backup",
             new_callable=AsyncMock,
-            side_effect=Exception("Backup failed"),
+            side_effect=OSError("Backup failed"),
         ):
             result = await cli.create_backup()
 
@@ -809,3 +809,193 @@ class TestEdgeCases:
         assert backup_info.status == "completed"
 
         Path(backup_info.location).unlink(missing_ok=True)
+
+
+class TestNarrowedExceptionBoundaries:
+    """The handlers catch the typed failures their bodies raise, no more."""
+
+    @pytest.fixture
+    def mock_app(self):
+        """Create mock MahavishnuApp instance."""
+        app = MagicMock()
+        app.config = MagicMock()
+        app.config.backup_directory = tempfile.mkdtemp()
+        app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        return app
+
+    @pytest.fixture
+    def manager(self, mock_app):
+        """Create BackupManager instance with mock app."""
+        return BackupManager(mock_app)
+
+    @pytest.mark.asyncio
+    async def test_backup_workflows_swallows_unencodable_state(
+        self, manager, mock_app, tmp_path
+    ):
+        """A state the JSON dump cannot encode is logged, not raised."""
+        mock_app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[{(1, 2): "tuple keys are not JSON keys"}]
+        )
+
+        await manager._backup_workflows(tmp_path)
+
+    @pytest.mark.asyncio
+    async def test_backup_workflows_propagates_unexpected_errors(
+        self, manager, mock_app, tmp_path
+    ):
+        """A bug in the state manager is not swallowed as a storage error."""
+        mock_app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=RuntimeError("bug")
+        )
+
+        with pytest.raises(RuntimeError):
+            await manager._backup_workflows(tmp_path)
+
+    @pytest.mark.asyncio
+    async def test_create_backup_survives_workflow_backup_failure(
+        self, manager, mock_app
+    ):
+        """A failing workflow dump does not stop the archive being made."""
+        mock_app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=OSError("disk gone")
+        )
+
+        info = await manager.create_backup()
+
+        assert info.status == "completed"
+
+    @pytest.mark.asyncio
+    async def test_list_backups_skips_unreadable_file(self, manager):
+        """A backup file that cannot be stat'ed is skipped, the rest listed."""
+        good = manager.backup_dir / "backup_20250101_000000_000001.tar.gz"
+        bad = manager.backup_dir / "backup_20250101_000000_000002.tar.gz"
+        good.write_bytes(b"x")
+        bad.write_bytes(b"x")
+        real_stat = Path.stat
+
+        def flaky_stat(self, *args, **kwargs):
+            if self.name == bad.name:
+                raise PermissionError("denied")
+            return real_stat(self, *args, **kwargs)
+
+        with patch.object(Path, "stat", flaky_stat):
+            backups = await manager.list_backups()
+
+        assert [b.backup_id for b in backups] == [good.name.removesuffix(".tar.gz")]
+
+    @pytest.mark.asyncio
+    async def test_get_backup_info_returns_none_for_non_gzip_archive(self, manager):
+        """An archive that is not a gzip tarball degrades to ``None``."""
+        (manager.backup_dir / "backup_corrupt.tar.gz").write_bytes(b"not a tarball")
+
+        assert await manager.get_backup_info("backup_corrupt") is None
+
+    @pytest.mark.asyncio
+    async def test_get_backup_info_returns_none_for_truncated_archive(self, manager):
+        """A truncated gzip stream degrades to ``None`` rather than raising."""
+        info = await manager.create_backup()
+        archive = Path(info.location)
+        archive.write_bytes(archive.read_bytes()[:40])
+
+        assert await manager.get_backup_info(info.backup_id) is None
+
+    @pytest.mark.asyncio
+    async def test_cleanup_tolerates_malformed_retention_schedule(self, manager):
+        """A schedule missing a key is logged; backups are left in place."""
+        archive = manager.backup_dir / "backup_20250101_000000_000001.tar.gz"
+        archive.write_bytes(b"x")
+        manager.backup_schedule = {}
+
+        await manager._cleanup_old_backups()
+
+        assert archive.exists()
+
+    @pytest.mark.asyncio
+    async def test_cleanup_propagates_unexpected_errors(self, manager):
+        """An unexpected error type is not swallowed by the cleanup."""
+        with (
+            patch.object(Path, "glob", side_effect=RuntimeError("bug")),
+            pytest.raises(RuntimeError),
+        ):
+            await manager._cleanup_old_backups()
+
+    @pytest.mark.asyncio
+    async def test_disaster_recovery_reports_corrupt_archive_as_fail(self, mock_app):
+        """A corrupt archive makes recovery report ``fail`` instead of raising."""
+        recovery = DisasterRecoveryManager(mock_app)
+        archive = recovery.backup_manager.backup_dir / "backup_bad.tar.gz"
+        archive.write_bytes(b"not a tarball")
+
+        result = await recovery.initiate_disaster_recovery("backup_bad")
+
+        assert result["status"] == "fail"
+        assert "error" in result
+
+    @pytest.mark.asyncio
+    async def test_disaster_recovery_propagates_unexpected_errors(self, mock_app):
+        """An unexpected error type is not converted into a ``fail`` result."""
+        recovery = DisasterRecoveryManager(mock_app)
+
+        with (
+            patch.object(
+                recovery.backup_manager,
+                "restore_backup",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("bug"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            await recovery.initiate_disaster_recovery("backup_x")
+
+    @pytest.mark.asyncio
+    async def test_integrity_check_counts_invalid_id_as_failed(self, mock_app):
+        """A listed backup whose id is refused fails the integrity check."""
+        recovery = DisasterRecoveryManager(mock_app)
+        bad = BackupInfo(
+            backup_id="backup.with.dots",
+            timestamp=datetime.now(UTC),
+            size_bytes=1,
+            location="x",
+            status="available",
+            files_backed_up=0,
+            checksum="",
+        )
+
+        with patch.object(
+            recovery.backup_manager,
+            "list_backups",
+            new_callable=AsyncMock,
+            return_value=[bad],
+        ):
+            results = await recovery.run_disaster_recovery_check()
+
+        assert results["checks"]["backup_integrity"]["status"] == "fail"
+        assert results["checks"]["backup_integrity"]["failed"] == 1
+
+    @pytest.mark.asyncio
+    async def test_cli_wrapper_propagates_unexpected_errors(self, mock_app):
+        """The CLI wrapper returns an error dict for typed failures only."""
+        cli = BackupAndRecoveryCLI(mock_app)
+
+        with (
+            patch.object(
+                cli.backup_manager,
+                "create_backup",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("bug"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            await cli.create_backup()
+
+    @pytest.mark.asyncio
+    async def test_cli_restore_reports_invalid_id_as_error(self, mock_app):
+        """A refused backup id comes back as an error dict, not a traceback."""
+        cli = BackupAndRecoveryCLI(mock_app)
+
+        result = await cli.restore_backup("../etc/passwd")
+
+        assert result["status"] == "error"
+        assert "Invalid backup id" in result["error"]

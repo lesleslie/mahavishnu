@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **678** across 178 files (588 with `, RUF100`; 90 plain).
-- Directive lines: 590 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **663** across 177 files (579 with `, RUF100`; 84 plain).
+- Directive lines: 581 on the `except` line, 82 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 678
+- Total sites: 663
 - Keep: 173
-- Refactor: 505
+- Refactor: 490
 - Delete: 0
 
 ## Triage sheet
@@ -150,21 +150,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/app.py` | 590 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_budget_watchdog`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/app.py` | 594 | Refactor | except TimeoutError: | fn=`stop_budget_watchdog`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/approval_manager.py` | 352 | Refactor | narrow: catch the typed errors of self.\_dict_to_request; propagate the rest | fn=`restore_from_mcp_entries`; handler=log; rationale: per-entry restoration — broad catch to skip malformed records and continue restoring the rest |
-| `mahavishnu/core/backup_recovery.py` | 77 | Refactor | narrow: catch the typed errors of self.\_backup_config; propagate the rest | fn=`create_backup`; handler=log; rationale: helper call may raise any storage/IO error |
-| `mahavishnu/core/backup_recovery.py` | 85 | Refactor | narrow: catch the typed errors of self.\_backup_workflows; propagate the rest | fn=`create_backup`; handler=log; rationale: helper call may raise any storage/IO error |
-| `mahavishnu/core/backup_recovery.py` | 159 | Refactor | except OSError: | fn=`_backup_config`; handler=log; rationale: shutil.copy2 raises various file/shutil errors |
-| `mahavishnu/core/backup_recovery.py` | 175 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.list_workflows; propagate the rest | fn=`_backup_workflows`; handler=log; rationale: JSON dump + async state may raise any storage/IO error |
-| `mahavishnu/core/backup_recovery.py` | 289 | Refactor | except OSError: | fn=`_cleanup_old_backups`; handler=log+continue; rationale: Path.unlink may raise file/permission errors |
-| `mahavishnu/core/backup_recovery.py` | 310 | Refactor | narrow: catch the typed errors of self.backup_dir.glob, backup_files.sort; propagate the rest | fn=`_cleanup_old_backups`; handler=log; rationale: cleanup iteration may raise any storage/IO error |
-| `mahavishnu/core/backup_recovery.py` | 436 | Refactor | narrow: catch the typed errors of datetime.fromtimestamp, BackupInfo; propagate the rest | fn=`list_backups`; handler=log; rationale: stat/parse of individual backup file may fail in many ways |
-| `mahavishnu/core/backup_recovery.py` | 491 | Refactor | narrow: catch the typed errors of datetime.fromtimestamp, tempfile.TemporaryDirectory; propagate the rest | fn=`get_backup_info`; handler=log+return; rationale: backup metadata may be missing or corrupt; graceful degradation |
-| `mahavishnu/core/backup_recovery.py` | 534 | Refactor | narrow: catch the typed errors of self.backup_manager.get_backup_info; propagate the rest | fn=`run_disaster_recovery_check`; handler=augassign+assign; rationale: integrity check probes a backup file that may be corrupt/missing |
-| `mahavishnu/core/backup_recovery.py` | 598 | Refactor | narrow: catch the typed errors of self.backup_manager.list_backups, self.backup_manager.restore_backup; propagate the rest | fn=`initiate_disaster_recovery`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/core/backup_recovery.py` | 665 | Refactor | narrow: catch the typed errors of self.backup_manager.create_backup, backup_info.timestamp.isoformat; propagate the rest | fn=`create_backup`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/backup_recovery.py` | 687 | Refactor | narrow: catch the typed errors of self.backup_manager.list_backups, b.timestamp.isoformat; propagate the rest | fn=`list_backups`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/backup_recovery.py` | 700 | Refactor | narrow: catch the typed errors of self.backup_manager.restore_backup; propagate the rest | fn=`restore_backup`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/backup_recovery.py` | 710 | Refactor | narrow: catch the typed errors of self.recovery_manager.run_disaster_recovery_check; propagate the rest | fn=`run_disaster_recovery_check`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/backup_recovery.py` | 720 | Refactor | narrow: catch the typed errors of self.recovery_manager.get_recovery_procedures; propagate the rest | fn=`get_recovery_procedures`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 560 | Refactor | narrow: catch the typed errors of store.try_acquire_lease; propagate the rest | fn=`_acquire_lease_or_failopen`; handler=augassign+log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 583 | Refactor | narrow: catch the typed errors of store.list_keys; propagate the rest | fn=`_list_budget_keys_or_failopen`; handler=augassign+log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 640 | Refactor | narrow: catch the typed errors of store.get; propagate the rest | fn=`_process_one_budget_record`; handler=log+return; rationale: no in-tree rationale |

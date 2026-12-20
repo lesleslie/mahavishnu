@@ -1,5 +1,7 @@
 """Backup and disaster recovery system for Mahavishnu."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -12,6 +14,44 @@ import shutil
 import tarfile
 import tempfile
 from typing import Any
+
+from .errors import MahavishnuError
+
+#: Failures of a single file on disk: the OS refusing the read, stat or
+#: write (``OSError`` covers ``shutil.Error``, ``gzip.BadGzipFile`` and the
+#: ``FileNotFoundError``/``PermissionError`` family), a file name or
+#: timestamp that does not parse, and a timestamp outside what
+#: ``datetime.fromtimestamp`` can represent.
+_FILE_ERRORS = (OSError, ValueError, OverflowError)
+
+#: A backup archive that is corrupt or truncated: ``TarError`` is what
+#: ``tarfile`` raises for a bad member or header, ``EOFError`` is what the
+#: gzip layer raises for a truncated stream (a damaged one raises
+#: ``gzip.BadGzipFile``, an ``OSError``), and ``json.JSONDecodeError`` is
+#: a ``ValueError``.
+_ARCHIVE_ERRORS = (*_FILE_ERRORS, EOFError, tarfile.TarError)
+
+#: What creating or restoring a backup can fail with: the archive errors,
+#: a workflow record that is not shaped as the state manager expects
+#: (``TypeError``/``AttributeError``), and an application-level failure
+#: reported by the state manager (``MahavishnuError``).
+_RECOVERY_ERRORS = (
+    *_ARCHIVE_ERRORS,
+    TypeError,
+    AttributeError,
+    MahavishnuError,
+)
+
+#: What backing up workflow state can fail with: the state manager's own
+#: errors, the JSON dump (``TypeError`` for a key it cannot encode,
+#: ``ValueError`` for a circular structure) and the write to disk.
+_WORKFLOW_BACKUP_ERRORS = (OSError, TypeError, ValueError, MahavishnuError)
+
+#: What retention cleanup can fail with: the directory scan and ``stat``
+#: (``OSError``), a file name with too few ``_`` parts (``IndexError``)
+#: and a retention schedule missing a key or holding a non-integer count
+#: (``KeyError``/``TypeError``).
+_CLEANUP_ERRORS = (OSError, IndexError, KeyError, TypeError)
 
 
 @dataclass
@@ -74,7 +114,7 @@ class BackupManager:
                 config_backup.mkdir()
                 try:
                     await self._backup_config(config_backup)
-                except Exception as e:  # helper call may raise any storage/IO error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except OSError as e:  # the helper copies files; it logs its own OSError
                     self.logger.warning(f"Failed to back up config files: {e}")
 
                 # Backup workflow states
@@ -82,7 +122,7 @@ class BackupManager:
                 workflow_backup.mkdir()
                 try:
                     await self._backup_workflows(workflow_backup)
-                except Exception as e:  # helper call may raise any storage/IO error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _WORKFLOW_BACKUP_ERRORS as e:  # state read or JSON write failed
                     self.logger.warning(f"Failed to back up workflows: {e}")
 
                 # Backup any other important data
@@ -156,7 +196,7 @@ class BackupManager:
                     dest_path = backup_dir / source_path.name
                     shutil.copy2(source_path, dest_path)
 
-        except Exception as e:  # shutil.copy2 raises various file/shutil errors  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except OSError as e:  # shutil.copy2 errors (shutil.Error) subclass OSError
             self.logger.warning(f"Failed to backup config: {e}")
 
     async def _backup_workflows(self, backup_dir: Path) -> None:
@@ -172,7 +212,7 @@ class BackupManager:
             with workflows_file.open("w") as f:
                 json.dump(all_workflows, f, indent=2, default=str)
 
-        except Exception as e:  # JSON dump + async state may raise any storage/IO error  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WORKFLOW_BACKUP_ERRORS as e:  # state read, JSON dump or file write
             self.logger.warning(f"Failed to backup workflows: {e}")
 
     async def _calculate_checksum(self, file_path: Path) -> str:
@@ -286,7 +326,7 @@ class BackupManager:
                 try:
                     backup_file.unlink()
                     self.logger.info(f"Deleted old backup: {backup_file.name}")
-                except Exception as e:  # Path.unlink may raise file/permission errors  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except OSError as e:  # Path.unlink: permission or filesystem error
                     self.logger.warning(
                         f"Failed to delete backup {backup_file.name}: {e}"
                     )
@@ -307,7 +347,7 @@ class BackupManager:
                         f"Failed to delete checksum sidecar {sidecar.name}: {e}"
                     )
 
-        except Exception as e:  # cleanup iteration may raise any storage/IO error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CLEANUP_ERRORS as e:  # directory scan, stat, filename or schedule
             self.logger.warning(f"Failed to cleanup old backups: {e}")
 
     async def restore_backup(self, backup_id: str) -> bool:
@@ -433,7 +473,7 @@ class BackupManager:
 
                 backups.append(backup_info)
 
-            except Exception as e:  # stat/parse of individual backup file may fail in many ways  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _FILE_ERRORS as e:  # stat, mtime conversion or sidecar read
                 self.logger.warning(
                     f"Failed to read backup info for {backup_file}: {e}"
                 )
@@ -488,7 +528,7 @@ class BackupManager:
                 # archive as the backup's own.
                 checksum=self._recorded_checksum(backup_path),
             )
-        except Exception as e:  # backup metadata may be missing or corrupt; graceful degradation  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ARCHIVE_ERRORS as e:  # metadata missing or corrupt; degrade to None
             self.logger.warning(f"Failed to get backup info for {backup_id}: {e}")
             return None
 
@@ -531,7 +571,9 @@ class DisasterRecoveryManager:
                 else:
                     integrity_check["failed"] += 1
                     integrity_check["status"] = "fail"
-            except Exception:  # integrity check probes a backup file that may be corrupt/missing  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            # An unreadable file (OSError) or an id get_backup_info refuses
+            # (ValueError) counts as a failed integrity check.
+            except OSError, ValueError:
                 integrity_check["failed"] += 1
                 integrity_check["status"] = "fail"
 
@@ -594,9 +636,7 @@ class DisasterRecoveryManager:
                     "error": f"Failed to restore from backup {backup_id}",
                 }
 
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _RECOVERY_ERRORS as e:
             self.logger.error(f"Disaster recovery failed: {e}")
             return {"status": "fail", "error": str(e)}
 
@@ -661,9 +701,7 @@ class BackupAndRecoveryCLI:
                 "size_mb": round(backup_info.size_bytes / (1024 * 1024), 2),
                 "timestamp": backup_info.timestamp.isoformat(),
             }
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _RECOVERY_ERRORS as e:
             return {"status": "error", "error": str(e)}
 
     async def list_backups(self) -> dict[str, Any]:
@@ -683,9 +721,7 @@ class BackupAndRecoveryCLI:
                 ],
                 "total_count": len(backups),
             }
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _FILE_ERRORS as e:
             return {"status": "error", "error": str(e)}
 
     async def restore_backup(self, backup_id: str) -> dict[str, Any]:
@@ -696,9 +732,7 @@ class BackupAndRecoveryCLI:
                 "status": "success" if success else "error",
                 "message": f"Restore {'completed' if success else 'failed'} for backup {backup_id}",
             }
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _RECOVERY_ERRORS as e:
             return {"status": "error", "error": str(e)}
 
     async def run_disaster_recovery_check(self) -> dict[str, Any]:
@@ -706,9 +740,7 @@ class BackupAndRecoveryCLI:
         try:
             results = await self.recovery_manager.run_disaster_recovery_check()
             return {"status": results["status"], "results": results}
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _FILE_ERRORS as e:
             return {"status": "error", "error": str(e)}
 
     async def get_recovery_procedures(self) -> dict[str, Any]:
@@ -716,7 +748,5 @@ class BackupAndRecoveryCLI:
         try:
             procedures = await self.recovery_manager.get_recovery_procedures()
             return {"status": "success", "procedures": procedures}
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _FILE_ERRORS as e:
             return {"status": "error", "error": str(e)}
