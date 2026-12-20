@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from agno.exceptions import AgnoError as AgnoSdkError
 from agno.models.base import Model
 from oneiric.core.logging import get_logger
 
@@ -35,6 +36,13 @@ if TYPE_CHECKING:
     from agno.models.base import ModelResponse
 
 logger = get_logger(__name__)
+
+#: A provider failure that should fall through to the next model in the
+#: chain: Agno's provider models translate SDK/transport errors into
+#: ``agno.exceptions.AgnoError`` subclasses (``ModelProviderError``,
+#: ``ModelAuthenticationError``, ``ModelRateLimitError``,
+#: ``ContextWindowExceededError``).
+_PROVIDER_ERRORS: tuple[type[Exception], ...] = (AgnoSdkError,)
 
 
 @dataclass
@@ -101,7 +109,7 @@ class FallbackModel(Model):
         for model in self._require_models():
             try:
                 response = model.invoke(*args, **kwargs)
-            except Exception as exc:  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS as exc:
                 last_error = exc
                 logger.warning(
                     "Agno failover: provider %s failed (%s); trying the next provider",
@@ -133,7 +141,7 @@ class FallbackModel(Model):
         for model in self._require_models():
             try:
                 response = await model.ainvoke(*args, **kwargs)
-            except Exception as exc:  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS as exc:
                 last_error = exc
                 logger.warning(
                     "Agno failover: provider %s failed (%s); trying the next provider",
@@ -176,7 +184,7 @@ class FallbackModel(Model):
                 # uninteresting) answer, not a failure.
                 self._active = model
                 return
-            except Exception as exc:  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS as exc:
                 last_error = exc
                 logger.warning(
                     "Agno failover: provider %s failed to start streaming (%s); "
@@ -217,7 +225,7 @@ class FallbackModel(Model):
             except StopAsyncIteration:
                 self._active = model
                 return
-            except Exception as exc:  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS as exc:
                 last_error = exc
                 logger.warning(
                     "Agno failover: provider %s failed to start streaming (%s); "

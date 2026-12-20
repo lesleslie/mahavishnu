@@ -34,8 +34,10 @@ import logging
 import re
 from typing import Any
 
+from agno.exceptions import AgnoError as AgnoSdkError
 from pydantic import BaseModel, Field
 
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.engines.agno_teams.config import (
     MemberConfig,
     TeamConfig,
@@ -43,6 +45,18 @@ from mahavishnu.engines.agno_teams.config import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Failures handled by returning the safe default parse: model-factory
+#: errors (``MahavishnuError`` subclasses), Agno provider errors
+#: (``agno.exceptions.AgnoError`` subclasses), and malformed response
+#: content (``ValueError`` from pydantic's ``ParsedGoal`` validation,
+#: ``AttributeError`` when content is not text).
+_LLM_PARSE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    AgnoSdkError,
+    ValueError,
+    AttributeError,
+)
 
 
 # ============================================================================
@@ -675,7 +689,7 @@ CONFIDENCE: <0.0-1.0>"""
             )
             return self._parse_llm_response(goal, content)
 
-        except Exception as e:  # LLM fallback — broad catch to return safe defaults when provider response is malformed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _LLM_PARSE_ERRORS as e:
             logger.warning(f"LLM parsing failed: {e}")
             return ParsedGoal(
                 intent="analyze",

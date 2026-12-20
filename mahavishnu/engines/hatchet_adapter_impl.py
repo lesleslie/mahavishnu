@@ -8,6 +8,7 @@ primitives via event key "mahavishnu.approval.<run_id>".
 from __future__ import annotations
 
 import asyncio
+from functools import lru_cache
 import logging
 import os
 from typing import Any
@@ -29,6 +30,32 @@ from mahavishnu.core.config import HatchetConfig
 logger = logging.getLogger(__name__)
 
 _APPROVAL_EVENT_PREFIX = "mahavishnu.approval"
+
+
+@lru_cache(maxsize=1)
+def _hatchet_sdk_errors() -> tuple[type[Exception], ...]:
+    """Return Hatchet's REST error base, or nothing when the SDK is absent.
+
+    ``hatchet-sdk`` is an optional dependency group, so its generated REST
+    exception type is resolved lazily.
+    """
+    try:
+        from hatchet_sdk.clients.rest.exceptions import OpenApiException
+    except ImportError:
+        return ()
+    return (OpenApiException,)
+
+
+def _hatchet_errors(*extra: type[Exception]) -> tuple[type[Exception], ...]:
+    """Exception types a Hatchet SDK call can raise, plus ``extra``.
+
+    Hatchet's REST client wraps HTTP failures in ``OpenApiException``
+    subclasses (``ApiException``, ``RestTransportError``), request and
+    response models validate with pydantic (``ValueError``), and socket
+    failures can surface as ``OSError``. ``extra`` adds call-site-specific
+    wait/close errors.
+    """
+    return (*_hatchet_sdk_errors(), OSError, ValueError, *extra)
 
 
 def _hatchet_run_output(run_result: object) -> str:
@@ -213,7 +240,7 @@ class HatchetAdapterImpl(OrchestratorAdapter):
                 result = closer()
                 if asyncio.iscoroutine(result):
                     await result
-            except Exception as exc:  # engine adapter wrapping third-party Hatchet client call — broad catch isolates external failures from adapter caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _hatchet_errors() as exc:
                 logger.warning("Error closing Hatchet client: %s", exc)
             finally:
                 self._client = None
@@ -287,7 +314,7 @@ class HatchetAdapterImpl(OrchestratorAdapter):
                 "error": f"Hatchet workflow timed out after {timeout}s",
                 "output": "",
             }
-        except Exception as exc:  # engine adapter wrapping third-party Hatchet client call — broad catch isolates external failures from adapter caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _hatchet_errors() as exc:
             logger.error("Hatchet execute failed: %s", exc)
             return {"status": "error", "error": str(exc), "output": ""}
 
@@ -311,7 +338,7 @@ class HatchetAdapterImpl(OrchestratorAdapter):
                     "namespace": self._config.namespace,
                 },
             }
-        except Exception as exc:  # engine adapter wrapping third-party Hatchet client call — broad catch isolates external failures from adapter caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _hatchet_errors(TimeoutError) as exc:
             return {
                 "status": "unhealthy",
                 "details": {"error": str(exc)},

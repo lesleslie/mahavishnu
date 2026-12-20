@@ -89,6 +89,20 @@ else:
 
 logger = logging.getLogger(__name__)
 
+#: Provider model construction failures that walk to the next provider: the
+#: Agno model constructors reject bad configuration with a pydantic
+#: ``ValueError`` or a ``TypeError``.
+_MODEL_BUILD_ERRORS: tuple[type[Exception], ...] = (TypeError, ValueError)
+
+#: MCP tools are optional: a missing import or an ``MCPTools`` config
+#: rejected by its own validation (``ValueError``) degrades to no MCP tools.
+_MCP_TOOLS_ERRORS: tuple[type[Exception], ...] = (ImportError, ValueError)
+
+#: Best-effort close of the adapter's httpx client: transport failures
+#: (``httpx.HTTPError``, including ``CloseError``) and socket/OS close
+#: errors (``OSError``) are logged, never fatal.
+_CLIENT_CLOSE_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, OSError)
+
 
 # ============================================================================
 # Bifrost routing helpers (oneiric.router integration)
@@ -460,7 +474,7 @@ class LLMProviderFactory:
                 continue
             # A provider-side failure must not abort the chain — the next
             # provider in the chain gets its turn.
-            except Exception as e:  # noqa: BLE001, RUF100
+            except _MODEL_BUILD_ERRORS as e:
                 last_error = AgnoError(
                     f"Failed to create LLM model: {e}",
                     error_code=ErrorCode.AGNO_LLM_PROVIDER_ERROR,
@@ -975,7 +989,7 @@ class MCPToolsRegistry:
                 f"transport={self.config.mcp_transport}"
             )
 
-        except Exception as e:  # MCP tools are optional — degrade silently  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_TOOLS_ERRORS as e:  # MCP tools are optional — degrade silently
             logger.warning(f"Failed to initialize MCP tools: {e}")
             # Don't raise - MCP tools are optional
             self._initialized = True
@@ -2331,12 +2345,14 @@ Use available tools to complete the task and provide a summary."""
 
         if self._client is not None:
             close_method = getattr(self._client, "aclose", None)
-            if callable(close_method):
-                try:
+            # Shutdown cleanup is best-effort, never fatal.
+            try:
+                if callable(close_method):
                     await close_method()
-                except Exception as e:  # shutdown cleanup — best-effort, never fatal  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-                    logger.warning(f"Error closing Agno client session: {e}")
-        self._client = None
+            except _CLIENT_CLOSE_ERRORS as e:
+                logger.warning(f"Error closing Agno client session: {e}")
+            finally:
+                self._client = None
 
         logger.info("AgnoAdapter shutdown complete")
 

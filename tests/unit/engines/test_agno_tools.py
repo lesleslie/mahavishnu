@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import tempfile
+from unittest.mock import patch
 
 import pytest
 
@@ -448,6 +449,25 @@ class TestAnalyzeCode:
 
         assert any(i["type"] == "syntax_error" for i in result["issues"])
 
+    def test_analyze_code_invalid_utf8_records_parse_error(
+        self, temp_dir: Path
+    ) -> None:
+        """An undecodable file is recorded as a parse_error, not raised."""
+        bad_file = temp_dir / "binary.py"
+        bad_file.write_bytes(b"\xff\xfe\x00")
+
+        result = _analyze_code_impl(str(bad_file))
+
+        assert any(i["type"] == "parse_error" for i in result["issues"])
+
+    def test_analyze_code_unexpected_error_propagates(
+        self, sample_python_file: Path
+    ) -> None:
+        """An unexpected read failure is a bug and must propagate."""
+        with patch.object(Path, "read_text", side_effect=RuntimeError("bug")):
+            with pytest.raises(RuntimeError, match="bug"):
+                _analyze_code_impl(str(sample_python_file))
+
 
 class TestSearchCode:
     """Tests for search_code implementation."""
@@ -486,6 +506,23 @@ class TestSearchCode:
 
         assert len(results_lower) == len(results_upper)
         assert len(results_lower) > 0
+
+    def test_search_code_skips_undecodable_file(self, temp_dir: Path) -> None:
+        """One bad file is skipped so the other matches still return."""
+        (temp_dir / "good.py").write_text("needle = 1\n")
+        (temp_dir / "bad.py").write_bytes(b"\xff\xfe\x00")
+
+        results = _search_code_impl("needle", str(temp_dir))
+
+        assert len(results) == 1
+        assert results[0]["file"] == "good.py"
+
+    def test_search_code_propagates_unexpected_error(self, temp_dir: Path) -> None:
+        """An unexpected read failure is a bug and must propagate."""
+        (temp_dir / "good.py").write_text("needle = 1\n")
+        with patch.object(Path, "read_text", side_effect=RuntimeError("bug")):
+            with pytest.raises(RuntimeError, match="bug"):
+                _search_code_impl("needle", str(temp_dir))
 
 
 class TestGetFunctionSignature:

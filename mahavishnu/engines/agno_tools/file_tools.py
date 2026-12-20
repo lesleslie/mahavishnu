@@ -33,6 +33,17 @@ PROJECTS_ROOT = (
 
 logger = logging.getLogger(__name__)
 
+#: Loading allowed roots can fail on a missing config module
+#: (``ImportError``), unreadable config/path (``OSError``), pydantic
+#: validation or settings errors (``ValueError``), or an unresolvable home
+#: / symlink loop (``RuntimeError``).
+_ALLOWED_DIR_CONFIG_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    ValueError,
+    RuntimeError,
+)
+
 # Security constraints
 MAX_FILE_SIZE_MB = 10
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
@@ -154,7 +165,7 @@ def _get_allowed_base_dirs() -> list[Path]:
                 ]
             )
             return list(dict.fromkeys(allowed))
-    except Exception:  # settings/config load can fail at import time; fall back to defaults  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _ALLOWED_DIR_CONFIG_ERRORS:
         logger.debug(
             "Could not load allowed_repo_paths from configuration, using defaults"
         )

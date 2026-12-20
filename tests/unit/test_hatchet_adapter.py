@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 
 import pytest
 
@@ -56,6 +57,13 @@ from unittest.mock import AsyncMock, MagicMock
 from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
 
 
+def _openapi_exception(message: str) -> Exception:
+    pytest.importorskip("hatchet_sdk")
+    from hatchet_sdk.clients.rest.exceptions import OpenApiException
+
+    return OpenApiException(message)
+
+
 @pytest.fixture()
 def mock_hatchet_client():
     client = MagicMock()
@@ -65,6 +73,8 @@ def mock_hatchet_client():
     client.close = AsyncMock()
     client.rest = MagicMock()
     client.rest.workflow_list = AsyncMock(return_value=[])
+    client.workflows = MagicMock()
+    client.workflows.aio_list = AsyncMock(return_value=[])
     client.event = MagicMock()
     client.event.push = AsyncMock()
     return client
@@ -151,6 +161,85 @@ async def test_hatchet_execute_timeout(hatchet_adapter, mock_hatchet_client):
         {"prompt": "run agent loop", "timeout": 0.01}, repos=[]
     )
     assert result["status"] == "timeout"
+
+
+@pytest.mark.asyncio
+async def test_hatchet_execute_returns_error_on_sdk_failure(
+    hatchet_adapter, mock_hatchet_client
+):
+    mock_hatchet_client.run = AsyncMock(side_effect=_openapi_exception("sdk down"))
+    hatchet_adapter._client = mock_hatchet_client
+
+    result = await hatchet_adapter.execute({"prompt": "run agent loop"}, repos=[])
+
+    assert result["status"] == "error"
+    assert "sdk down" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_hatchet_execute_propagates_unexpected_error(
+    hatchet_adapter, mock_hatchet_client
+):
+    mock_hatchet_client.run = AsyncMock(side_effect=RuntimeError("bug"))
+    hatchet_adapter._client = mock_hatchet_client
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await hatchet_adapter.execute({"prompt": "run agent loop"}, repos=[])
+
+
+@pytest.mark.asyncio
+async def test_hatchet_get_health_reports_sdk_failure(
+    hatchet_adapter, mock_hatchet_client
+):
+    mock_hatchet_client.workflows = MagicMock()
+    mock_hatchet_client.workflows.aio_list = AsyncMock(
+        side_effect=_openapi_exception("sdk down")
+    )
+    hatchet_adapter._client = mock_hatchet_client
+
+    health = await hatchet_adapter.get_health()
+
+    assert health["status"] == "unhealthy"
+    assert "sdk down" in health["details"]["error"]
+
+
+@pytest.mark.asyncio
+async def test_hatchet_get_health_propagates_unexpected_error(
+    hatchet_adapter, mock_hatchet_client
+):
+    mock_hatchet_client.workflows = MagicMock()
+    mock_hatchet_client.workflows.aio_list = AsyncMock(side_effect=RuntimeError("bug"))
+    hatchet_adapter._client = mock_hatchet_client
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await hatchet_adapter.get_health()
+
+
+@pytest.mark.asyncio
+async def test_hatchet_cleanup_logs_close_failure(
+    hatchet_adapter, mock_hatchet_client, caplog
+):
+    mock_hatchet_client.close = AsyncMock(side_effect=OSError("close failed"))
+    hatchet_adapter._client = mock_hatchet_client
+
+    with caplog.at_level(logging.WARNING):
+        await hatchet_adapter.cleanup()
+
+    assert "Error closing Hatchet client" in caplog.text
+    assert hatchet_adapter._client is None
+
+
+@pytest.mark.asyncio
+async def test_hatchet_cleanup_propagates_unexpected_error(
+    hatchet_adapter, mock_hatchet_client
+):
+    mock_hatchet_client.close = AsyncMock(side_effect=RuntimeError("bug"))
+    hatchet_adapter._client = mock_hatchet_client
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await hatchet_adapter.cleanup()
+
+    assert hatchet_adapter._client is None
 
 
 def test_initialize_adapters_skips_hatchet_when_disabled():

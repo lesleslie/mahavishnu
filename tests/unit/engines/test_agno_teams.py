@@ -456,6 +456,48 @@ team:
             await team_manager.run_team("nonexistent_team", "Test task")
 
     @pytest.mark.asyncio
+    async def test_run_team_typed_failure_returns_error_result(
+        self,
+        team_manager: AgentTeamManager,
+        team_config: TeamConfig,
+    ) -> None:
+        """A typed team-run failure is wrapped in TeamRunResult."""
+        with (
+            patch("agno.agent.Agent") as mock_agent_cls,
+            patch("agno.team.Team") as mock_team_cls,
+        ):
+            mock_agent_cls.return_value = MagicMock()
+            mock_team = MagicMock()
+            mock_team.arun = AsyncMock(side_effect=ValueError("bad task"))
+            mock_team_cls.return_value = mock_team
+
+            team_id = await team_manager.create_team(team_config)
+            result = await team_manager.run_team(team_id, "Test task")
+
+            assert result.success is False
+            assert result.error == "bad task"
+
+    @pytest.mark.asyncio
+    async def test_run_team_propagates_unexpected_error(
+        self,
+        team_manager: AgentTeamManager,
+        team_config: TeamConfig,
+    ) -> None:
+        """An unexpected team.arun failure is a bug and must propagate."""
+        with (
+            patch("agno.agent.Agent") as mock_agent_cls,
+            patch("agno.team.Team") as mock_team_cls,
+        ):
+            mock_agent_cls.return_value = MagicMock()
+            mock_team = MagicMock()
+            mock_team.arun = AsyncMock(side_effect=RuntimeError("bug"))
+            mock_team_cls.return_value = mock_team
+
+            team_id = await team_manager.create_team(team_config)
+            with pytest.raises(RuntimeError, match="bug"):
+                await team_manager.run_team(team_id, "Test task")
+
+    @pytest.mark.asyncio
     async def test_get_team(
         self,
         team_manager: AgentTeamManager,

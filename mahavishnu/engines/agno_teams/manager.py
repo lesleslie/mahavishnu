@@ -22,6 +22,15 @@ import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from agno.exceptions import (
+    AgentRunException,
+    InputCheckError,
+    OutputCheckError,
+    RunNotContinuableError,
+)
+from agno.exceptions import (
+    AgnoError as AgnoSdkError,
+)
 import yaml
 
 from mahavishnu.core.errors import AgnoError, ErrorCode
@@ -45,6 +54,19 @@ def _load_yaml(path: Path) -> Any:
 
 
 logger = logging.getLogger(__name__)
+
+#: What a team run can fail with outside Agno's internal run handler:
+#: Agno's typed run/validation exceptions and invalid task or run-option
+#: values (``ValueError``/``TypeError``).
+_TEAM_RUN_ERRORS: tuple[type[Exception], ...] = (
+    AgnoSdkError,
+    AgentRunException,
+    InputCheckError,
+    OutputCheckError,
+    RunNotContinuableError,
+    ValueError,
+    TypeError,
+)
 
 
 @dataclass
@@ -330,7 +352,7 @@ class AgentTeamManager:
             self._run_history[team_id].append(result)
             return result
 
-        except Exception as e:  # Team run wraps any execution failure in a TeamRunResult rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _TEAM_RUN_ERRORS as e:
             latency_ms = (time.monotonic() - start_time) * 1000
             logger.error(f"Team run failed: team={config.name}, error={e}")
 

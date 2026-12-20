@@ -30,12 +30,19 @@ from mahavishnu.core.capabilities import (
 from mahavishnu.core.conductor import _EMIT_NODE_DISPATCH
 from mahavishnu.core.conductor_types import NodeHandle, NodeSpec
 from mahavishnu.core.envelopes import write_envelope
+from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
     from mahavishnu.core.adapters.base import OrchestratorAdapter
     from mahavishnu.core.mcp_adapter import MCPClient
 
 logger = logging.getLogger(__name__)
+
+#: Typed failures an engine adapter's ``execute`` raises as part of its
+#: contract: ``PrefectError``, ``AgnoError``, ``PydanticAIAdapterError``,
+#: ``AdapterInitializationError`` and the LlamaIndex adapter errors are all
+#: ``MahavishnuError`` subclasses.
+_ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (MahavishnuError,)
 
 
 # Registry of live OrchestratorAdapter instances — populated by ``register()``.
@@ -113,7 +120,7 @@ async def _dispatch_with_envelope(
     repos_list = list(spec.repos)
     try:
         response = await adapter.execute(task=task, repos=repos_list)
-    except Exception as exc:  # Engine dispatch wraps any adapter exception in a failed CapabilityEnvelope rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _ADAPTER_EXECUTE_ERRORS as exc:
         envelope_id = _new_envelope_id()
         envelope = CapabilityEnvelope(
             envelope_id=envelope_id,

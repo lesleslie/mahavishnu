@@ -555,7 +555,7 @@ class TestMCPToolsRegistry:
         registry = MCPToolsRegistry(agno_tools_config)
 
         with patch("agno.tools.mcp.MCPTools") as mock_mcp:
-            mock_mcp.side_effect = Exception("Connection failed")
+            mock_mcp.side_effect = ValueError("Connection failed")
 
             # Should not raise
             await registry.initialize()

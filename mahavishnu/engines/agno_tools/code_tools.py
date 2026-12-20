@@ -23,6 +23,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Reading/parsing one Python file can fail on an unreadable or undecodable
+#: file (``OSError``; ``UnicodeDecodeError`` is a ``ValueError``),
+#: ``ast.parse`` rejecting the source with ``ValueError``, or a source too
+#: deeply nested for the parser (``RecursionError``).
+_ANALYZE_FILE_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    ValueError,
+    RecursionError,
+)
+
+#: Searching a file can hit the same read/decode failures and a path that
+#: cannot be expressed relative to the search root (``ValueError``).
+_SEARCH_FILE_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError)
+
 
 def _get_python_files(repo_path: Path) -> list[Path]:
     """Get all Python files in a repository.
@@ -229,7 +243,7 @@ def _analyze_python_file(file_path: Path) -> dict[str, Any]:
 
     except SyntaxError as e:
         _record_syntax_error(file_path, e, result)
-    except Exception as e:  # Analyzer records any non-syntax parse failure as a parse_error issue and continues with the next file  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _ANALYZE_FILE_ERRORS as e:
         _record_parse_error(file_path, e, result)
 
     return result
@@ -366,7 +380,7 @@ def _search_code_impl(query: str, repo_path: str) -> list[dict[str, Any]]:
                         }
                     )
 
-        except Exception as e:  # Search loop logs and skips unparsable files so one bad file doesn't fail the whole query  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SEARCH_FILE_ERRORS as e:
             logger.debug(f"Error reading {py_file}: {e}")
             continue
 

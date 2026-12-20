@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
+from agno.exceptions import ModelProviderError
 import pytest
 
 from mahavishnu.engines.goal_team_factory import (
@@ -39,7 +40,7 @@ def factory_no_llm() -> GoalDrivenTeamFactory:
 def factory_with_failing_llm() -> GoalDrivenTeamFactory:
     mock_llm_factory = MagicMock()
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(side_effect=RuntimeError("boom"))
+    mock_model.ainvoke = AsyncMock(side_effect=ModelProviderError("boom"))
     mock_llm_factory.create_model = MagicMock(return_value=mock_model)
     return GoalDrivenTeamFactory(llm_factory=mock_llm_factory)
 
@@ -80,3 +81,33 @@ async def test_llm_parse_swallows_exception(
     assert result.skills == ["quality"]
     assert result.confidence == 0.3
     assert result.metadata.get("error") == "boom"
+
+
+@pytest.mark.asyncio
+async def test_llm_parse_propagates_unexpected_error(
+    factory_with_failing_llm: GoalDrivenTeamFactory,
+) -> None:
+    """A non-LLM bug is not hidden by the fallback parse."""
+    mock_model = MagicMock()
+    mock_model.ainvoke = AsyncMock(side_effect=RuntimeError("bug"))
+    factory = GoalDrivenTeamFactory(llm_factory=MagicMock())
+    factory.llm_factory.create_model = MagicMock(return_value=mock_model)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await factory._llm_parse("any goal")
+
+
+@pytest.mark.asyncio
+async def test_llm_parse_handles_malformed_response_content() -> None:
+    """A response without text content still falls back to the safe defaults."""
+    mock_model = MagicMock()
+    mock_response = MagicMock()
+    mock_response.content = None
+    mock_model.ainvoke = AsyncMock(return_value=mock_response)
+    factory = GoalDrivenTeamFactory(llm_factory=MagicMock())
+    factory.llm_factory.create_model = MagicMock(return_value=mock_model)
+
+    result = await factory._llm_parse("any goal")
+
+    assert result.intent == "analyze"
+    assert result.domain == "general"

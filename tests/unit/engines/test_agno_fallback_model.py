@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from agno.exceptions import ModelProviderError
 from agno.models.base import Model, ModelResponse
 import pytest
 
@@ -73,7 +74,7 @@ def test_invoke_uses_the_primary_provider() -> None:
 
 def test_invoke_falls_back_when_the_primary_raises() -> None:
     """A primary failure mid-loop falls through to the next provider."""
-    primary = _FakeModel(id="primary", error=RuntimeError("boom"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("boom"))
     secondary = _FakeModel(id="secondary")
 
     model = FallbackModel(models=[primary, secondary])
@@ -87,13 +88,25 @@ def test_invoke_falls_back_when_the_primary_raises() -> None:
 
 def test_invoke_raises_the_last_error_when_every_provider_fails() -> None:
     """Nothing is swallowed — the final provider's error propagates."""
-    primary = _FakeModel(id="primary", error=RuntimeError("first"))
-    secondary = _FakeModel(id="secondary", error=RuntimeError("second"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("first"))
+    secondary = _FakeModel(id="secondary", error=ModelProviderError("second"))
 
     model = FallbackModel(models=[primary, secondary])
 
-    with pytest.raises(RuntimeError, match="second"):
+    with pytest.raises(ModelProviderError, match="second"):
         model.invoke()
+
+
+def test_invoke_propagates_unexpected_error() -> None:
+    """A non-provider exception is a bug and must not be swallowed."""
+    primary = _FakeModel(id="primary", error=RuntimeError("bug"))
+    secondary = _FakeModel(id="secondary")
+
+    model = FallbackModel(models=[primary, secondary])
+
+    with pytest.raises(RuntimeError, match="bug"):
+        model.invoke()
+    assert secondary.calls == 0
 
 
 def test_invoke_without_providers_raises() -> None:
@@ -110,7 +123,7 @@ def test_invoke_without_providers_raises() -> None:
 @pytest.mark.asyncio
 async def test_ainvoke_falls_back_when_the_primary_raises() -> None:
     """The async path fails over the same way."""
-    primary = _FakeModel(id="primary", error=RuntimeError("boom"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("boom"))
     secondary = _FakeModel(id="secondary")
 
     model = FallbackModel(models=[primary, secondary])
@@ -123,13 +136,26 @@ async def test_ainvoke_falls_back_when_the_primary_raises() -> None:
 
 @pytest.mark.asyncio
 async def test_ainvoke_raises_the_last_error_when_every_provider_fails() -> None:
-    primary = _FakeModel(id="primary", error=RuntimeError("first"))
-    secondary = _FakeModel(id="secondary", error=RuntimeError("second"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("first"))
+    secondary = _FakeModel(id="secondary", error=ModelProviderError("second"))
 
     model = FallbackModel(models=[primary, secondary])
 
-    with pytest.raises(RuntimeError, match="second"):
+    with pytest.raises(ModelProviderError, match="second"):
         await model.ainvoke()
+
+
+@pytest.mark.asyncio
+async def test_ainvoke_propagates_unexpected_error() -> None:
+    """The async path does not swallow non-provider exceptions either."""
+    primary = _FakeModel(id="primary", error=RuntimeError("bug"))
+    secondary = _FakeModel(id="secondary")
+
+    model = FallbackModel(models=[primary, secondary])
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await model.ainvoke()
+    assert secondary.calls == 0
 
 
 # --- streaming ------------------------------------------------------------
@@ -137,7 +163,7 @@ async def test_ainvoke_raises_the_last_error_when_every_provider_fails() -> None
 
 def test_invoke_stream_falls_back_when_the_primary_fails_to_start() -> None:
     """A provider that fails before yielding is skipped."""
-    primary = _FakeModel(id="primary", error=RuntimeError("boom"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("boom"))
     secondary = _FakeModel(id="secondary")
 
     model = FallbackModel(models=[primary, secondary])
@@ -162,7 +188,7 @@ def test_invoke_stream_uses_the_primary_when_it_starts() -> None:
 
 @pytest.mark.asyncio
 async def test_ainvoke_stream_falls_back_when_the_primary_fails_to_start() -> None:
-    primary = _FakeModel(id="primary", error=RuntimeError("boom"))
+    primary = _FakeModel(id="primary", error=ModelProviderError("boom"))
     secondary = _FakeModel(id="secondary")
 
     model = FallbackModel(models=[primary, secondary])
@@ -170,6 +196,31 @@ async def test_ainvoke_stream_falls_back_when_the_primary_fails_to_start() -> No
     chunks = [chunk async for chunk in model.ainvoke_stream()]
 
     assert [c.content for c in chunks] == ["secondary-chunk"]
+
+
+def test_invoke_stream_propagates_unexpected_error() -> None:
+    """Non-provider errors while starting a stream propagate."""
+    primary = _FakeModel(id="primary", error=RuntimeError("bug"))
+    secondary = _FakeModel(id="secondary")
+
+    model = FallbackModel(models=[primary, secondary])
+
+    with pytest.raises(RuntimeError, match="bug"):
+        list(model.invoke_stream())
+    assert secondary.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_ainvoke_stream_propagates_unexpected_error() -> None:
+    """Non-provider errors while starting an async stream propagate."""
+    primary = _FakeModel(id="primary", error=RuntimeError("bug"))
+    secondary = _FakeModel(id="secondary")
+
+    model = FallbackModel(models=[primary, secondary])
+
+    with pytest.raises(RuntimeError, match="bug"):
+        [chunk async for chunk in model.ainvoke_stream()]
+    assert secondary.calls == 0
 
 
 # --- integration with Agno ------------------------------------------------

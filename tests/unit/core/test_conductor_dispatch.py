@@ -22,18 +22,16 @@ import pytest
 
 from mahavishnu.core.adapters.base import OrchestratorAdapter
 from mahavishnu.core.capabilities import (
-    CapabilityEnvelope,
     DAGNode,
-    EnvelopeId,
     TraceId,
     TypeSchema,
 )
 from mahavishnu.core.conductor import (
     _dispatch_dag_waves,
-    _EMIT_NODE_DISPATCH,
     emit_node,
 )
-from mahavishnu.core.conductor_types import NodeHandle, NodeSpec
+from mahavishnu.core.conductor_types import NodeSpec
+from mahavishnu.core.errors import AgnoError
 from mahavishnu.engines import emit_node_dispatch
 
 pytestmark = pytest.mark.unit
@@ -295,7 +293,7 @@ async def test_emit_node_persists_failed_envelope_on_adapter_exception(
     fake_mcp: _FakeMCPClient,
 ) -> None:
     """An adapter ``execute()`` exception still persists a ``status='failed'`` envelope."""
-    adapters["prefect"].execute.side_effect = RuntimeError("kaboom")
+    adapters["prefect"].execute.side_effect = AgnoError("kaboom")
     _register(adapters)
     eid = await emit_node(
         node=_make_node("prefect"),
@@ -304,7 +302,25 @@ async def test_emit_node_persists_failed_envelope_on_adapter_exception(
         prompt="x",
     )
     persisted = json.loads(fake_mcp.store[f"envelopes/{'0' * 32}/{eid}"].decode())
-    assert persisted["io_out"]["error"] == "kaboom"
+    assert "kaboom" in persisted["io_out"]["error"]
+
+
+async def test_emit_node_propagates_unexpected_adapter_exception(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """A non-typed adapter bug propagates instead of becoming an envelope."""
+    adapters["prefect"].execute.side_effect = RuntimeError("bug")
+    _register(adapters)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await emit_node(
+            node=_make_node("prefect"),
+            trace_id=TraceId("0" * 32),
+            mcp=fake_mcp,
+            prompt="x",
+        )
+    assert fake_mcp.store == {}
 
 
 # ---------------------------------------------------------------------------

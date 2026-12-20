@@ -102,7 +102,7 @@ def _fail_on_gather(*coros, **_kwargs):
         close = getattr(coro, "close", None)
         if callable(close):
             close()
-    raise Exception("Gather failed")
+    raise RuntimeError("Gather failed")
 
 
 class _ConfigWithBothBlocks:
@@ -881,9 +881,21 @@ class TestLLMProviderFactory:
         factory = LLMProviderFactory(config)
 
         with patch(
-            "agno.models.openai.like.OpenAIChat", side_effect=Exception("Unknown error")
+            "agno.models.openai.like.OpenAIChat",
+            side_effect=ValueError("Unknown error"),
         ):
             with pytest.raises(AgnoError, match="Failed to create LLM model"):
+                factory.create_model()
+
+    def test_unexpected_model_creation_error_propagates(self) -> None:
+        """A bug outside the provider's typed failure set is not swallowed."""
+        config = ImplAgnoLLMConfig(provider=LLMProvider.LLAMA_SERVER)
+        factory = LLMProviderFactory(config)
+
+        with patch(
+            "agno.models.openai.like.OpenAIChat", side_effect=RuntimeError("bug")
+        ):
+            with pytest.raises(RuntimeError, match="bug"):
                 factory.create_model()
 
 
@@ -1214,13 +1226,24 @@ class TestMCPToolsRegistry:
         registry = MCPToolsRegistry(tools_config)
 
         with patch(
-            "agno.tools.mcp.MCPTools", side_effect=Exception("Connection refused")
+            "agno.tools.mcp.MCPTools", side_effect=ValueError("Connection refused")
         ):
             # Should not raise - just logs warning
             await registry.initialize()
 
             assert registry._initialized is True
             assert registry._mcp_tools is None
+
+    @pytest.mark.asyncio
+    async def test_initialize_propagates_unexpected_error(
+        self, tools_config: ImplAgnoToolsConfig
+    ) -> None:
+        """An unexpected MCPTools failure is a bug and must propagate."""
+        registry = MCPToolsRegistry(tools_config)
+
+        with patch("agno.tools.mcp.MCPTools", side_effect=RuntimeError("bug")):
+            with pytest.raises(RuntimeError, match="bug"):
+                await registry.initialize()
 
     @pytest.mark.asyncio
     async def test_initialize_idempotent(
@@ -2289,6 +2312,35 @@ class TestAgnoAdapterShutdown:
         await adapter.cleanup()
 
         assert adapter._initialized is False
+
+    @pytest.mark.asyncio
+    async def test_shutdown_logs_client_close_error(
+        self, mock_settings: MagicMock
+    ) -> None:
+        """A typed client-close failure is best-effort and clears the client."""
+        adapter = AgnoAdapter(mock_settings)
+        client = MagicMock()
+        client.aclose = AsyncMock(side_effect=OSError("close failed"))
+        adapter._client = client
+
+        await adapter.shutdown()
+
+        assert adapter._client is None
+
+    @pytest.mark.asyncio
+    async def test_shutdown_propagates_unexpected_close_error(
+        self, mock_settings: MagicMock
+    ) -> None:
+        """An unexpected close failure propagates while the client is cleared."""
+        adapter = AgnoAdapter(mock_settings)
+        client = MagicMock()
+        client.aclose = AsyncMock(side_effect=RuntimeError("bug"))
+        adapter._client = client
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await adapter.shutdown()
+
+        assert adapter._client is None
 
 
 # ============================================================================

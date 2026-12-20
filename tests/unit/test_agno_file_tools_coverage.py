@@ -159,6 +159,44 @@ def test_get_allowed_base_dirs_fallback_when_allowed_repo_paths_empty() -> None:
     assert len(result) >= 2
 
 
+@pytest.mark.unit
+def test_get_allowed_base_dirs_fallback_when_settings_invalid() -> None:
+    """Pydantic validation failures fall back to the default roots."""
+    with patch(
+        "mahavishnu.core.config.MahavishnuSettings",
+        side_effect=ValueError("bad config"),
+    ):
+        result = _get_allowed_base_dirs()
+
+    assert len(result) >= 2
+    assert all(isinstance(p, Path) for p in result)
+
+
+@pytest.mark.unit
+def test_get_allowed_base_dirs_fallback_when_home_unresolvable() -> None:
+    """An unresolvable home path falls back to the default roots."""
+    with (
+        patch("mahavishnu.core.config.MahavishnuSettings") as settings_cls,
+        patch.object(Path, "expanduser", side_effect=RuntimeError("no home")),
+    ):
+        settings_cls.return_value.allowed_repo_paths = ["~/repo"]
+        result = _get_allowed_base_dirs()
+
+    assert len(result) >= 2
+    assert all(isinstance(p, Path) for p in result)
+
+
+@pytest.mark.unit
+def test_get_allowed_base_dirs_propagates_unexpected_error() -> None:
+    """An unexpected settings failure is a bug and must propagate."""
+    with patch(
+        "mahavishnu.core.config.MahavishnuSettings",
+        side_effect=TypeError("bug"),
+    ):
+        with pytest.raises(TypeError, match="bug"):
+            _get_allowed_base_dirs()
+
+
 # ---------------------------------------------------------------------------
 # _validate_path_within_allowed
 # ---------------------------------------------------------------------------
