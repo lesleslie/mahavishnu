@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from pathlib import Path
 from typing import Any, NoReturn
 import uuid
@@ -40,6 +41,9 @@ from .cli.index_cli import add_index_commands
 
 # Import content ingestion CLI
 from .cli.ingestion_cli import add_ingestion_commands
+
+# Import MCP registry CLI group
+from .cli.mcp_cli import mcp_app
 
 # Import metrics CLI
 from .cli.metrics_cli import add_metrics_commands
@@ -81,6 +85,7 @@ from .cli.team_cli import add_team_commands
 from .cli.worktree_cli import worktree_app
 from .core.app import MahavishnuApp
 from .core.async_patterns import run_sync
+from .core.errors import MahavishnuError
 from .core.health import HealthResponse, HealthStatus, ReadyResponse
 from .core.metrics_schema import TaskType
 from .core.subscription_auth import MultiAuthHandler
@@ -115,6 +120,7 @@ app.name = app.info.name  # ty: ignore[missing-attribute]
 app.main = app.__call__  # ty: ignore[missing-attribute]
 DEFAULT_MCP_HOST = "127.0.0.1"
 DEFAULT_MCP_PORT = 8680
+logger = logging.getLogger(__name__)
 
 
 def _resolve_crow_mcp_client(config: Any) -> Any:
@@ -681,8 +687,8 @@ async def _async_sweep(tag: str, adapter: str):
     return result
 
 
-# MCP server management
-mcp_app = typer.Typer(help="MCP server lifecycle management")
+# MCP server management (group defined in cli/mcp_cli.py; lifecycle
+# commands below and registry list/profile/status commands share it)
 app.add_typer(mcp_app, name="mcp")
 
 # Ecosystem management
@@ -772,33 +778,47 @@ def mcp_status() -> None:
     """Check MCP server status."""
 
     async def _status():
+        from .cli.mcp_cli import echo_registry_status
         from .mcp.server_core import FastMCPServer
 
-        maha_app = MahavishnuApp()
-        # FastMCPServer instantiation for side effects (initialization)
-        _ = FastMCPServer(app=maha_app)
+        try:
+            maha_app = MahavishnuApp()
+            # FastMCPServer instantiation for side effects (initialization)
+            _ = FastMCPServer(app=maha_app)
 
-        # Check if terminal management is enabled
-        terminal_status = "enabled" if maha_app.config.terminal.enabled else "disabled"
-        typer.echo(f"Terminal Management: {terminal_status}")
+            # Check if terminal management is enabled
+            terminal_status = (
+                "enabled" if maha_app.config.terminal.enabled else "disabled"
+            )
+            typer.echo(f"Terminal Management: {terminal_status}")
 
-        if maha_app.config.terminal.enabled:
-            typer.echo(
-                f"  Max concurrent sessions: {maha_app.config.terminal.max_concurrent_sessions}"
-            )
-            typer.echo(
-                f"  Default dimensions: {maha_app.config.terminal.default_columns}x{maha_app.config.terminal.default_rows}"
-            )
-            typer.echo(
-                f"  Adapter preference: {maha_app.config.terminal.adapter_preference}"
-            )
+            if maha_app.config.terminal.enabled:
+                typer.echo(
+                    f"  Max concurrent sessions: {maha_app.config.terminal.max_concurrent_sessions}"
+                )
+                typer.echo(
+                    f"  Default dimensions: {maha_app.config.terminal.default_columns}x{maha_app.config.terminal.default_rows}"
+                )
+                typer.echo(
+                    f"  Adapter preference: {maha_app.config.terminal.adapter_preference}"
+                )
 
-        # Note: We can't check if the server is actually running without
-        # connecting to it, but we can show the configuration status
-        typer.echo(
-            f"Server will bind to: {DEFAULT_MCP_HOST}:{DEFAULT_MCP_PORT} (configurable)"
-        )
-        typer.echo("\nTo start the server, run: mahavishnu mcp start")
+            # Note: We can't check if the server is actually running without
+            # connecting to it, but we can show the configuration status
+            typer.echo(
+                f"Server will bind to: {DEFAULT_MCP_HOST}:{DEFAULT_MCP_PORT} (configurable)"
+            )
+            typer.echo("\nTo start the server, run: mahavishnu mcp start")
+        except MahavishnuError as exc:
+            logger.warning(
+                "Legacy MCP server status unavailable: %s",
+                exc,
+            )
+            typer.echo(f"Legacy MCP server status unavailable: {exc}", err=True)
+
+        # Registry health table (read-only; appended to the legacy block so
+        # existing status consumers keep their output).
+        await echo_registry_status()
 
     run_sync(_status())
 

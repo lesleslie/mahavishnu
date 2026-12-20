@@ -1,0 +1,16 @@
+# Named MCP profiles. Every member must exist in config/mcp/servers.yaml.
+profiles:
+  bodai-full:
+    description: All five Bodai MCP servers.
+    servers:
+      - mahavishnu
+      - session-buddy
+      - crackerjack
+      - akosha
+      - oneiric
+  web-dev:
+    description: Browser and web tooling for frontend work.
+    servers:
+      - chrome-devtools
+      - playwright
+      - fetch

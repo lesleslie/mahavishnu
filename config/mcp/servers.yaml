@@ -1,0 +1,139 @@
+# Authoritative MCP server registry. See config/mcp/README.md.
+# Every entry must keep its config-entry name so `mcp__<server>__<tool>`
+# names remain stable across profiles.
+servers:
+  # --- Bodai servers -------------------------------------------------------
+  - name: akosha
+    transport: http
+    url: http://localhost:8682/mcp
+    enabled_by_default: true
+    health:
+      url: http://localhost:8682/health
+      expect_status: 200
+    env:
+      AKOSHA_TOOL_PROFILE: full
+  - name: crackerjack
+    transport: http
+    url: http://localhost:8676/mcp
+    enabled_by_default: true
+    health:
+      url: http://localhost:8676/health
+      expect_status: 200
+    env:
+      CRACKERJACK_TOOL_PROFILE: full
+  - name: mahavishnu
+    transport: http
+    url: http://localhost:8680/mcp
+    enabled_by_default: true
+    health:
+      url: http://localhost:8680/health
+      expect_status: 200
+    env:
+      MAHAVISHNU_TOOL_PROFILE: full
+  - name: oneiric
+    transport: http
+    url: http://localhost:8681/mcp
+    enabled_by_default: true
+    health:
+      url: http://localhost:8681/health
+      expect_status: 200
+  - name: session-buddy
+    transport: http
+    url: http://localhost:8678/mcp
+    enabled_by_default: true
+    health:
+      url: http://localhost:8678/health
+      expect_status: 200
+    env:
+      SESSION_BUDDY_TOOL_PROFILE: full
+  # --- Non-Bodai servers from .mcp.json ------------------------------------
+  - name: chart-antv
+    transport: http
+    url: http://localhost:3036/mcp
+    enabled_by_default: true
+  - name: crow
+    transport: stdio
+    command: crow-mcp
+    enabled_by_default: true
+  - name: css
+    transport: http
+    url: http://localhost:3050/mcp
+    enabled_by_default: true
+  - name: excalidraw
+    transport: http
+    url: http://localhost:3032/mcp
+    enabled_by_default: true
+  - name: grafana
+    transport: http
+    url: http://127.0.0.1:3035/mcp
+    enabled_by_default: true
+  - name: graphics
+    transport: http
+    url: http://localhost:3040/mcp
+    enabled_by_default: true
+  - name: langsmith
+    transport: http
+    url: http://localhost:3048/mcp
+    enabled_by_default: true
+  - name: mailgun-mcp
+    transport: http
+    url: http://127.0.0.1:3039/mcp
+    enabled_by_default: true
+  - name: minimax-coding-plan
+    transport: stdio
+    command: uvx
+    args:
+      - --python
+      - "3.14"
+      - --no-build
+      - --from
+      - minimax-coding-plan-mcp
+      - --with
+      - mcp<2
+      - minimax-coding-plan-mcp
+      - -y
+    env:
+      MINIMAX_API_HOST: https://api.minimax.io
+      MINIMAX_API_KEY: "${MINIMAX_API_KEY}"
+    enabled_by_default: true
+  - name: neo4j
+    transport: http
+    url: http://localhost:3045/mcp
+    enabled_by_default: true
+  - name: penpot-api
+    transport: http
+    url: http://localhost:3051/mcp
+    enabled_by_default: true
+  - name: pycharm
+    transport: http
+    url: http://127.0.0.1:64462/stream
+    headers:
+      IJ_MCP_SERVER_PROJECT_PATH: "${CLAUDE_PROJECT_DIR:-.}"
+    enabled_by_default: true
+  - name: tavily
+    transport: stdio
+    command: npx
+    args:
+      - -y
+      - tavily-mcp@latest
+    env:
+      TAVILY_API_KEY: "${TAVILY_API_KEY}"
+    enabled_by_default: true
+  # --- Web-dev profile servers ---------------------------------------------
+  - name: chrome-devtools
+    transport: stdio
+    command: chrome-devtools-mcp
+    enabled_by_default: true
+  - name: playwright
+    transport: stdio
+    command: npx
+    args:
+      - -y
+      - "@playwright/mcp@latest"
+    enabled_by_default: true
+  - name: fetch
+    transport: stdio
+    command: uvx
+    args:
+      - mcp-server-fetch
+    enabled_by_default: true
