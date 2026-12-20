@@ -1,27 +1,65 @@
 {
-  "penny-spin": {
-    "frames": ["○", "◔", "◑", "◕", "●", "◕", "◑", "◔"],
-    "interval": 0.09,
-    "description": "a spinning penny"
-  },
-  "penny-roll": {
-    "frames": ["○    ", " ○   ", "  ○  ", "   ○ ", "    ○", "   ○ ", "  ○  ", " ○   "],
-    "interval": 0.07,
-    "description": "a penny rolling back and forth"
+  "bar-wave": {
+    "description": "a wave rolling along a bar",
+    "frames": [
+      "▁▃▅▇█▇▅▃",
+      "▃▅▇█▇▅▃▁",
+      "▅▇█▇▅▃▁▃",
+      "▇█▇▅▃▁▃▅",
+      "█▇▅▃▁▃▅▇",
+      "▇▅▃▁▃▅▇█",
+      "▅▃▁▃▅▇█▇",
+      "▃▁▃▅▇█▇▅"
+    ],
+    "interval": 0.08
   },
   "coin-toss": {
-    "frames": ["( 🪙    )", "(  🪙   )", "(   🪙  )", "(    🪙 )", "(   🪙  )", "(  🪙   )"],
-    "interval": 0.07,
-    "description": "a tossed penny bouncing"
+    "description": "a tossed penny bouncing",
+    "frames": [
+      "( 🪙    )",
+      "(  🪙   )",
+      "(   🪙  )",
+      "(    🪙 )",
+      "(   🪙  )",
+      "(  🪙   )"
+    ],
+    "interval": 0.07
   },
-  "bar-wave": {
-    "frames": ["▁▃▅▇█▇▅▃", "▃▅▇█▇▅▃▁", "▅▇█▇▅▃▁▃", "▇█▇▅▃▁▃▅", "█▇▅▃▁▃▅▇", "▇▅▃▁▃▅▇█", "▅▃▁▃▅▇█▇", "▃▁▃▅▇█▇▅"],
-    "interval": 0.08,
-    "description": "a wave rolling along a bar"
+  "penny-roll": {
+    "description": "a penny rolling back and forth",
+    "frames": [
+      "○    ",
+      " ○   ",
+      "  ○  ",
+      "   ○ ",
+      "    ○",
+      "   ○ ",
+      "  ○  ",
+      " ○   "
+    ],
+    "interval": 0.07
+  },
+  "penny-spin": {
+    "description": "a spinning penny",
+    "frames": [
+      "○",
+      "◔",
+      "◑",
+      "◕",
+      "●",
+      "◕",
+      "◑",
+      "◔"
+    ],
+    "interval": 0.09
   },
   "typing-pulse": {
-    "frames": ["·", "··", "···"],
-    "interval": 0.25,
-    "description": "a typing pulse"
+    "description": "a typing pulse",
+    "frames": [
+      "·",
+      "··",
+      "···"
+    ],
+    "interval": 0.25
   }
 }

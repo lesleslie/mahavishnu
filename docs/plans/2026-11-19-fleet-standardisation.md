@@ -1175,15 +1175,23 @@ sometimes engages — it is what the running server uses.
   mahavishnu `0d312685c`:)* `mahavishnu/mcp/tools/otel_tools.py:203` and
   the default at `:36` returned the literal `"duckdb_hotstore"`; the
   envelopes now derive the label from the configured storage type.
-  *(Follow-up noted: `mahavishnu_otel_ingester_stats` still probes the
-  DuckDB store regardless of `storage_type`.)*
+  *(Follow-up resolved 2026-12-20, mahavishnu `975284994`:
+  `mahavishnu_otel_ingester_stats` now probes DuckDB only when the
+  configured `storage_type` is duckdb; for postgresql it returns
+  `status: "not_probed"`, `hot_store_path: None` and
+  `storage_backend: "postgresql_pgvector"` without importing or opening
+  `HotStore`.)*
 
-- [ ] **Fix the live `mahavishnu_hybrid_search` break.**
+- [x] **Fix the live `mahavishnu_hybrid_search` break.** *(Done
+  2026-12-20, mahavishnu `50f8bce34`:)*
   `mahavishnu/core/database.py:74-83` defaults `ssl_mode="prefer"` and
-  `_get_ssl_config()` (`:238-248`) returns `None` for `"prefer"`, but
-  the DSN handling still attempts an SSL upgrade that Homebrew
-  Postgres rejects — the tool errors live with
-  `[MHV-002] Unexpected database error: PostgreSQL server at     "localhost:5432" rejected SSL upgrade`.
+  `_get_ssl_config()` (`:238-253`) returned `True` for `"prefer"`, which
+  asyncpg 0.32 treats as required verified TLS; against a local
+  non-TLS Postgres the tool errored with
+  `[MHV-002] Unexpected database error: PostgreSQL server at "localhost:5432" rejected SSL upgrade`.
+  `"prefer"` now returns asyncpg's `"prefer"` mode (try TLS, fall back to
+  a plain connection); `"disable"`/`"require"` unchanged. Tests cover all
+  three modes and the pool-connect kwarg.
 
 - [ ] **Re-embed the live pgvector table.** In the `mahavishnu` database,
   `public.vectors_otel_traces` holds **7 rows, all 384-dim**, with the
@@ -1193,22 +1201,29 @@ sometimes engages — it is what the running server uses.
   and are from a manual run, not a live feed. A 1024 move needs a new
   column or table plus a re-embed; the rows cannot be reused.
 
-- [ ] **Promote `transcript_path` and `prompt_id` to the top level of the
-  hook payload.** `mahavishnu/bodai_hook_bridge.py:159-187`
-  (`_normalize`) — both are already present on every live entry but
-  **one level down inside `raw`**, and no consumer reads them there.
-  `raw.prompt` (the user's prompt text) and `raw.tool_response` are
-  also flowing and unread. This is the cheapest path to an Akosha
-  conversation corpus.
+- [x] **Promote `transcript_path` and `prompt_id` to the top level of the
+  hook payload.** *(Done 2026-12-20, mahavishnu `86da55807`:)*
+  `CanonicalEnvelope` now carries `transcript_path` and `prompt_id` at
+  the top level, populated by `_normalize` from the payload top level or
+  nested `raw` (first non-None wins). `raw.prompt` and `raw.tool_response`
+  remain unread (follow-up).
 
-- [ ] **Register the `hook_bridge_feed`.** The name at
-  `bodai_hook_bridge.py:360` appears nowhere else; `_health_monitor`
-  (`:706`) is set only by tests. The bridge's `errors_total` and
-  `publish_failures_total` are a permanent no-op.
+- [x] **Register the `hook_bridge_feed`.** *(Done 2026-12-20, mahavishnu
+  `86da55807`:)* the repo has no named health-monitor registry, so the
+  bridge follows the other feeds: `mahavishnu/mcp/hook_bridge_feed.py`
+  module-singleton state installed in the MCP post-start lifespan and
+  reported by `/health` as `checks.hook_bridge`; `_publish` records
+  cycles/failures (running-loop publishes via a task done-callback). An
+  injected `_health_monitor` still takes precedence. *(Known limitation:
+  hook subprocesses do not see the server's feed state; cross-process
+  persistence is a follow-up design decision.)*
 
-- [ ] Delete the dead `HNSWIndexConfig` (`core/config.py:1001-1044`), the
-  third pgvector implementation in `core/vector_search.py`, and the
-  0-byte `scripts/setup_otel_storage.sh` (referenced by three docs).
+- [x] **Delete the dead `HNSWIndexConfig`, `core/vector_search.py` and
+  `scripts/setup_otel_storage.sh`.** *(Done 2026-12-20, mahavishnu
+  `47c0ed87f`:)* removed `HNSWIndexConfig`, `OTelStorageConfig.hnsw` and
+  its export/tests; deleted `core/vector_search.py` (+ its tests and
+  orphan-baseline entry); deleted the 0-byte script and repointed the
+  three observability docs and example to first-use schema creation.
 
 ### 3.4 Akosha
 

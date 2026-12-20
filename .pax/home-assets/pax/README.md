@@ -74,8 +74,7 @@ those changes must live here.
   `_penny_header = True` and takes a `dot_style`; the `StreamRenderer._render_with_plugins`
   wrapper swaps its static line for a live block keyed by the call's id, so
   `run_code` and summarised `shell` headers pulse and settle like Pax's own.
-- Outcome: `StreamRenderer._render_result` calls `_settle_call(tool_call_id,
-  failed=...)`; a non-zero shell `exit_code` also settles the dot red; an aborted
+- Outcome: `StreamRenderer._render_result` calls `_settle_call(tool_call_id, failed=...)`; a non-zero shell `exit_code` also settles the dot red; an aborted
   run settles remaining dots `cancelled`; an error is never overwritten by a
   later success. A failure inside an `Explored` group turns the group's dot red.
 - Caveat: a header row that has scrolled into the terminal's own scrollback keeps
@@ -146,7 +145,5 @@ print("ok:", len(pl.PATCHES), "patched modules")
 PY
 ```
 
-For rendering checks, build a real `PromptSurface(output=io.StringIO(),
-size=lambda: (100, 40))` and a `Console(file=surface, force_terminal=True,
-color_system="truecolor", width=100)`, apply the patch functions directly, then
+For rendering checks, build a real `PromptSurface(output=io.StringIO(), size=lambda: (100, 40))` and a `Console(file=surface, force_terminal=True, color_system="truecolor", width=100)`, apply the patch functions directly, then
 drive `ToolOutput` / `ExploredGroup` and inspect `MarkdownBlock.rows(width=100)`.
