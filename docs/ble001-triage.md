@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **694** across 179 files (604 with `, RUF100`; 90 plain).
-- Directive lines: 606 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **678** across 178 files (588 with `, RUF100`; 90 plain).
+- Directive lines: 590 on the `except` line, 88 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 694
+- Total sites: 678
 - Keep: 173
-- Refactor: 521
+- Refactor: 505
 - Delete: 0
 
 ## Triage sheet
@@ -165,22 +165,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/backup_recovery.py` | 700 | Refactor | narrow: catch the typed errors of self.backup_manager.restore_backup; propagate the rest | fn=`restore_backup`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/backup_recovery.py` | 710 | Refactor | narrow: catch the typed errors of self.recovery_manager.run_disaster_recovery_check; propagate the rest | fn=`run_disaster_recovery_check`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/backup_recovery.py` | 720 | Refactor | narrow: catch the typed errors of self.recovery_manager.get_recovery_procedures; propagate the rest | fn=`get_recovery_procedures`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/bootstrap.py` | 118 | Refactor | narrow: catch the typed errors of os.environ.get, structlog.configure; propagate the rest | fn=`configure_logging`; handler=log; rationale: logging setup — never block startup on it |
-| `mahavishnu/core/bootstrap.py` | 370 | Refactor | narrow: catch the typed errors of asyncio.run, client.put; propagate the rest | fn=`_register_component_endpoint`; handler=log; rationale: bootstrap init — broad catch keeps MCP registration failures non-fatal |
-| `mahavishnu/core/bootstrap.py` | 723 | Refactor | narrow: catch the typed errors of CoordinationMemory, SessionBuddyMemoryClient; propagate the rest | fn=`_init_coordination_memory`; handler=return; rationale: bootstrap init — broad catch returns None to keep app bootable |
-| `mahavishnu/core/bootstrap.py` | 733 | Refactor | narrow: catch the typed errors of RepositoryMessenger; propagate the rest | fn=`_init_repository_messenger`; handler=return; rationale: bootstrap init — broad catch returns None to keep app bootable |
-| `mahavishnu/core/bootstrap.py` | 777 | Refactor | narrow: catch the typed errors of get_routing_metrics; propagate the rest | fn=`_init_routing_metrics`; handler=log; rationale: bootstrap init — broad catch keeps the app running without metrics |
-| `mahavishnu/core/bootstrap.py` | 801 | Refactor | narrow: catch the typed errors of \_validate_path(app.config.repos_path).expanduser, \_validate_path; propagate the rest | fn=`_init_worktree_coordinator`; handler=log; rationale: bootstrap init — broad catch keeps the app running without coordinator |
-| `mahavishnu/core/bootstrap.py` | 821 | Refactor | narrow: catch the typed errors of SessionBuddyPoller; propagate the rest | fn=`_init_session_buddy_poller`; handler=log+return; rationale: bootstrap init — broad catch keeps the app running without the poller |
-| `mahavishnu/core/bootstrap.py` | 918 | Refactor | narrow: catch the typed errors of \_mcp_init_terminal_manager; propagate the rest | fn=`init_terminal_manager`; handler=log+return; rationale: bootstrap init — broad catch keeps the app running without terminal manager |
-| `mahavishnu/core/bootstrap.py` | 972 | Refactor | narrow: catch the typed errors of rbac_manager.create_user_sync; propagate the rest | fn=`_register_internal_service_user`; handler=log; rationale: RBAC bootstrap — a missing principal must not stop the app |
-| `mahavishnu/core/bootstrap.py` | 995 | Refactor | narrow: catch the typed errors of rbac_manager.create_user_sync; propagate the rest | fn=`_register_plan_reader_user`; handler=log; rationale: RBAC bootstrap — a missing principal must not stop the app |
-| `mahavishnu/core/bootstrap.py` | 1018 | Refactor | narrow: catch the typed errors of read_principals; propagate the rest | fn=`_register_declared_principals`; handler=log+return; rationale: RBAC bootstrap — a bad file must not stop the app |
-| `mahavishnu/core/bootstrap.py` | 1043 | Refactor | narrow: catch the typed errors of rbac_manager.create_user_sync; propagate the rest | fn=`_register_declared_principals`; handler=log; rationale: RBAC bootstrap — a missing principal must not stop the app |
-| `mahavishnu/core/bootstrap.py` | 1111 | Refactor | narrow: catch the typed errors of MemoryAggregator; propagate the rest | fn=`init_memory_aggregator`; handler=log+return; rationale: bootstrap init — broad catch keeps the app running without memory aggregator |
-| `mahavishnu/core/bootstrap.py` | 1134 | Refactor | narrow: catch the typed errors of LearningPipelineService; propagate the rest | fn=`init_learning_pipeline`; handler=log+return; rationale: bootstrap init — broad catch keeps the app running without learning pipeline |
-| `mahavishnu/core/bootstrap.py` | 1155 | Refactor | narrow: catch the typed errors of app.\_mcp_state.recover_workflows, value.get; propagate the rest | fn=`recover_workflow_state_from_mcp`; handler=log; rationale: bootstrap recovery — broad catch means "no in-flight workflows to recover" is silent |
-| `mahavishnu/core/bootstrap.py` | 1170 | Refactor | narrow: catch the typed errors of app.\_mcp_state.list_prefix, app.approval_manager.restore_from_mcp_entries; propagate the rest | fn=`recover_approvals_from_mcp`; handler=log; rationale: bootstrap recovery — broad catch means "no pending approvals" is silent |
 | `mahavishnu/core/budget_watchdog.py` | 560 | Refactor | narrow: catch the typed errors of store.try_acquire_lease; propagate the rest | fn=`_acquire_lease_or_failopen`; handler=augassign+log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 583 | Refactor | narrow: catch the typed errors of store.list_keys; propagate the rest | fn=`_list_budget_keys_or_failopen`; handler=augassign+log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/budget_watchdog.py` | 640 | Refactor | narrow: catch the typed errors of store.get; propagate the rest | fn=`_process_one_budget_record`; handler=log+return; rationale: no in-tree rationale |

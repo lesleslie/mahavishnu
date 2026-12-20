@@ -319,9 +319,22 @@ class TestBootstrapRegistration:
             users: ClassVar[dict[str, Any]] = {}
 
             def create_user_sync(self, *args: Any, **kwargs: Any) -> Any:
-                raise RuntimeError("boom")
+                raise ValueError("boom")
 
         _register_plan_reader_user(_Broken())
+
+    def test_an_unexpected_registration_failure_propagates(self) -> None:
+        """Only an invalid principal is swallowed; a defect still surfaces."""
+        from mahavishnu.core.bootstrap import _register_plan_reader_user
+
+        class _Defective:
+            users: ClassVar[dict[str, Any]] = {}
+
+            def create_user_sync(self, *args: Any, **kwargs: Any) -> Any:
+                raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            _register_plan_reader_user(_Defective())
 
 
 # =============================================================================

@@ -198,4 +198,8 @@ def test_live_sheet_covers_every_directive_and_is_current() -> None:
     assert generator.render(sites) == doc
     assert "| File | Line | Triage | Contract name / Refactor | Notes |" in doc
     assert "TODO" not in doc
-    assert len(doc.splitlines()) >= 753
+    # No absolute line-count floor: it went stale whenever a Phase 2 slice removed
+    # site rows. ``render(sites) == doc`` proves the sheet is current; the row
+    # count is tied to the live sites instead.
+    site_rows = [line for line in doc.splitlines() if line.startswith("| `mahavishnu/")]
+    assert len(site_rows) == len(sites)

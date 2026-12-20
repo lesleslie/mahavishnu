@@ -840,11 +840,11 @@ class TestBootstrapDeepHelpers:
 
         class BoomMemory:
             def __init__(self, *args, **kwargs):
-                raise RuntimeError("boom")
+                raise ValueError("boom")
 
         class BoomPipeline:
             def __init__(self, *args, **kwargs):
-                raise RuntimeError("boom")
+                raise ImportError("boom")
 
         fake_memory_module.MemoryAggregator = BoomMemory
         fake_learning_module.LearningPipelineService = BoomPipeline
@@ -1093,13 +1093,25 @@ class TestBootstrapDeepHelpers:
                 self.args = args
                 self.kwargs = kwargs
 
-        class _Boom:
+        # Each fake raises the failure type its real constructor can produce,
+        # which is what the bootstrap helper's narrowed ``except`` degrades on.
+        class _BoomImport:
             def __init__(self, *args, **kwargs):
-                raise RuntimeError("boom")
+                raise ImportError("boom")
+
+        class _BoomValue:
+            def __init__(self, *args, **kwargs):
+                raise ValueError("boom")
+
+        class _BoomOS:
+            def __init__(self, *args, **kwargs):
+                raise OSError("boom")
 
         install("mahavishnu.qc.checker", QualityControl=_NoOp)
         install("mahavishnu.session.checkpoint", SessionBuddy=_NoOp)
-        install("mahavishnu.messaging.repository_messenger", RepositoryMessenger=_Boom)
+        install(
+            "mahavishnu.messaging.repository_messenger", RepositoryMessenger=_BoomImport
+        )
         install("mahavishnu.core.approval_manager", ApprovalManager=_NoOp)
         install(
             "mahavishnu.core.backup_recovery",
@@ -1109,12 +1121,12 @@ class TestBootstrapDeepHelpers:
         install("mahavishnu.core.coordination.manager", CoordinationManager=_NoOp)
         install(
             "mahavishnu.core.coordination.memory",
-            CoordinationMemory=_Boom,
+            CoordinationMemory=_BoomValue,
             SessionBuddyMemoryClient=_NoOp,
         )
         install("mahavishnu.core.monitoring", MonitoringService=_NoOp)
         install("mahavishnu.core.opensearch_integration", OpenSearchIntegration=_NoOp)
-        install("mahavishnu.core.repo_manager", RepositoryManager=_Boom)
+        install("mahavishnu.core.repo_manager", RepositoryManager=_BoomOS)
         install(
             "mahavishnu.core.resilience",
             ErrorRecoveryManager=_NoOp,
@@ -1132,7 +1144,8 @@ class TestBootstrapDeepHelpers:
             MCPStateConfig=_NoOp,
         )
         install(
-            "mahavishnu.integrations.session_buddy_poller", SessionBuddyPoller=_Boom
+            "mahavishnu.integrations.session_buddy_poller",
+            SessionBuddyPoller=_BoomValue,
         )
 
         monkeypatch.setitem(sys.modules, "mahavishnu.core.routing_metrics", None)

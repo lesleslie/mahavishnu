@@ -115,7 +115,8 @@ def configure_logging(config: MahavishnuSettings | None = None) -> None:
             for handler in root.handlers:
                 if handler.level > level:
                     handler.setLevel(level)
-    except Exception as exc:  # logging setup — never block startup on it  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (ImportError, ValueError, TypeError) as exc:
+        # Never block startup on logging setup.
         logger.warning("Failed to configure logging: %s", exc)
 
 
@@ -354,6 +355,9 @@ def _register_component_endpoint(
         )
     except RuntimeError:
         # No running event loop — sync fallback using client directly
+        import httpx2 as httpx
+        from mcp_common.exceptions import MCPServerError
+
         from .mcp_adapter import MCPClient
 
         client = MCPClient(base_url=mcp_state._client._base_url, internal=True)  # ty: ignore[missing-attribute]
@@ -367,7 +371,14 @@ def _register_component_endpoint(
                 key,
                 mcp_url,
             )
-        except Exception as exc:  # bootstrap init — broad catch keeps MCP registration failures non-fatal  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            MCPServerError,
+            httpx.HTTPError,
+            OSError,
+            RuntimeError,
+            ValueError,
+        ) as exc:
+            # MCP registration failures are non-fatal
             logger.warning(
                 "Phase 0: failed to register %s endpoint to MCP: %s",
                 component_name,
@@ -720,7 +731,7 @@ def _init_coordination_memory(app: Any) -> Any:
             SessionBuddyMemoryClient(app.config.pools.session_buddy_url),
             akosha_url=app.config.pools.akosha_url,
         )
-    except Exception:  # bootstrap init — broad catch returns None to keep app bootable  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ValueError:  # invalid Session-Buddy/Akosha URL — app stays bootable
         return None
 
 
@@ -730,7 +741,7 @@ def _init_repository_messenger(app: Any) -> Any:
         from ..messaging.repository_messenger import RepositoryMessenger
 
         return RepositoryMessenger(app)
-    except Exception:  # bootstrap init — broad catch returns None to keep app bootable  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ImportError:  # messenger module unavailable — app stays bootable
         return None
 
 
@@ -774,7 +785,7 @@ def _init_routing_metrics(app: Any) -> None:
         logger.warning(
             "Routing metrics module not available, skipping metrics initialization"
         )
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without metrics  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (ValueError, RuntimeError) as exc:  # app runs without metrics
         logger.error("Failed to initialize routing metrics: %s", exc)
 
 
@@ -798,7 +809,7 @@ def _init_worktree_coordinator(app: Any) -> None:
         app.repository_manager = RepositoryManager(repos_path)
         app.coordination_manager = CoordinationManager(str(repos_path))
         logger.info("WorktreeCoordinator components initialized")
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without coordinator  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (ConfigurationError, OSError, ValueError) as exc:  # app runs without it
         logger.warning("Failed to initialize WorktreeCoordinator: %s", exc)
 
 
@@ -818,7 +829,7 @@ def _init_session_buddy_poller(app: Any) -> Any:
             app.config.session_buddy_polling.interval_seconds,
         )
         return poller
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without the poller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (AttributeError, TypeError, ValueError) as exc:  # malformed polling config
         logger.warning("Failed to initialize Session-Buddy poller: %s", exc)
         return None
 
@@ -915,7 +926,7 @@ def init_terminal_manager(app: Any) -> Any:
         from ..mcp.bootstrap import init_terminal_manager as _mcp_init_terminal_manager
 
         return _mcp_init_terminal_manager(app)
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without terminal manager  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ImportError as exc:  # the MCP init itself already degrades to ``None``
         logger.warning("Failed to initialize terminal manager: %s", exc)
         return None
 
@@ -969,7 +980,7 @@ def _register_internal_service_user(rbac_manager: Any) -> None:
         rbac_manager.create_user_sync(
             INTERNAL_SERVICE_USER_ID, roles=["internal_service"]
         )
-    except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ValueError as exc:  # invalid principal — must not stop the app
         logger.warning("Could not register the internal service principal: %s", exc)
 
 
@@ -992,7 +1003,7 @@ def _register_plan_reader_user(rbac_manager: Any) -> None:
         return
     try:
         rbac_manager.create_user_sync(PLAN_READER_USER_ID, roles=["plan_reader"])
-    except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ValueError as exc:  # invalid principal — must not stop the app
         logger.warning("Could not register the plan reader principal: %s", exc)
 
 
@@ -1015,7 +1026,8 @@ def _register_declared_principals(rbac_manager: Any) -> None:
 
     try:
         principals = read_principals()
-    except Exception as exc:  # RBAC bootstrap — a bad file must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (ConfigurationError, OSError, ValueError) as exc:
+        # A bad file (including a non-UTF-8 one) must not stop the app.
         logger.warning("Could not read the declared principals: %s", exc)
         return
 
@@ -1040,7 +1052,7 @@ def _register_declared_principals(rbac_manager: Any) -> None:
                 principal.user_id,
                 ", ".join(principal.roles),
             )
-        except Exception as exc:  # RBAC bootstrap — a missing principal must not stop the app  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except ValueError as exc:  # invalid principal — must not stop the app
             logger.warning(
                 "Could not register the declared principal %s: %s",
                 principal.user_id,
@@ -1108,7 +1120,7 @@ def init_memory_aggregator(app: Any) -> Any:
             app.config.pools.memory_sync_interval,
         )
         return memory_aggregator
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without memory aggregator  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (ImportError, ValueError) as exc:  # app runs without the aggregator
         logger.warning("Failed to initialize memory aggregator: %s", exc)
         return None
 
@@ -1131,7 +1143,7 @@ def init_learning_pipeline(app: Any) -> Any:
             app.config.learning.max_evidence_per_cycle,
         )
         return pipeline
-    except Exception as exc:  # bootstrap init — broad catch keeps the app running without learning pipeline  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except ImportError as exc:  # learning pipeline unavailable — app keeps running
         logger.warning("Failed to initialize learning pipeline: %s", exc)
         return None
 
@@ -1152,7 +1164,7 @@ async def recover_workflow_state_from_mcp(app: Any) -> None:
                 recovered += 1
         if recovered:
             logger.info("Recovered %d in-flight workflows from MCP", recovered)
-    except Exception as exc:  # bootstrap recovery — broad catch means "no in-flight workflows to recover" is silent  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (OSError, RuntimeError, ValueError) as exc:  # no workflows to recover
         logger.debug("MCP workflow recovery skipped: %s", exc)
 
 
@@ -1167,5 +1179,5 @@ async def recover_approvals_from_mcp(app: Any) -> None:
         restored = app.approval_manager.restore_from_mcp_entries(entries)
         if restored:
             logger.info("Recovered %d pending approvals from MCP", restored)
-    except Exception as exc:  # bootstrap recovery — broad catch means "no pending approvals" is silent  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (OSError, RuntimeError, ValueError) as exc:  # no approvals to recover
         logger.debug("MCP approval recovery skipped: %s", exc)
