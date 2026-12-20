@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **414** across 150 files (357 with `, RUF100`; 57 plain).
-- Directive lines: 352 on the `except` line, 62 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **369** across 134 files (314 with `, RUF100`; 55 plain).
+- Directive lines: 313 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 414
+- Total sites: 369
 - Keep: 173
-- Refactor: 241
+- Refactor: 196
 - Delete: 0
 
 ## Triage sheet
@@ -149,7 +149,7 @@ it is quoted in the Notes column.
 | `mahavishnu/core/dependency_waiter.py` | 69 | Refactor | narrow: catch the typed errors of UnifiedConfig.validate, report.get_errors; propagate the rest | fn=`wait_for_dependencies`; handler=log; rationale: unified_config may be unimported (oneiric dep missing); skip silently per optional-config contract |
 | `mahavishnu/core/deployment_manager.py` | 306 | Refactor | narrow: catch the typed errors of self.\_deploy_to_inactive, DeploymentResult; propagate the rest | fn=`deploy`; handler=log+return; rationale: Deployment manager wraps any failure in a FAILED result rather than propagating |
 | `mahavishnu/core/deployment_manager.py` | 366 | Refactor | narrow: catch the typed errors of self.\_switch_traffic, DeploymentResult; propagate the rest | fn=`rollback`; handler=log+return; rationale: Rollback manager wraps any failure in a FAILED result rather than propagating |
-| `mahavishnu/core/ecosystem_status.py` | 775 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
+| `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
 | `mahavishnu/core/embeddings_oneiric.py` | 218 | Refactor | narrow: catch the typed errors of merged.update, cls.\_read_yaml_section; propagate the rest | fn=`load`; handler=log; rationale: Layered config loader skips missing/unreadable YAML files and falls through to the next layer |
 | `mahavishnu/core/eval/engine.py` | 380 | Refactor | narrow: catch the typed errors of self.\_model_backend.complete; propagate the rest | fn=`_run_one_case`; handler=log+log+assign+expr+return; rationale: the backend may raise anything Same discipline as the run-failure path: the exception's text is untrusted, so the failure is *classified* rather than attached. `logger.exception` would attach the raw message and the raw traceback to the log record; the operator still gets the detail, redacted, at debug level. |
 | `mahavishnu/core/eval/engine.py` | 429 | Refactor | narrow: catch the typed errors of scorer.score; propagate the rest | fn=`_score_case`; handler=log+log+assign+continue; rationale: a scorer may raise anything Same discipline as the run-failure path: classify the failure, and redact the message before it is persisted. |
@@ -259,18 +259,8 @@ it is quoted in the Notes column.
 | `mahavishnu/engines/prefect_adapter_impl.py` | 1130 | Keep | health_probe | fn=`get_health`; handler=log+return; rationale: health check — broad catch to report any error as unhealthy |
 | `mahavishnu/factories.py` | 183 | Refactor | narrow: catch the typed errors of MahavishnuSettings, \_resolve_bridge_from_env; propagate the rest | fn=`_wire_eventbridge_publisher`; handler=log; rationale: EventBridge is opt-in feature; server runs without publisher |
 | `mahavishnu/factories.py` | 212 | Refactor | narrow: catch the typed errors of importlib.import_module, factory; propagate the rest | fn=`_resolve_bridge_from_env`; handler=return; rationale: opt-in factory hook — invalid env var implies no bridge configured |
-| `mahavishnu/jot/drain.py` | 516 | Refactor | narrow: catch the typed errors of parse_events, log_path; propagate the rest | fn=`_auto_retry_after`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/jot/drain.py` | 660 | Refactor | narrow: catch the typed errors of \_mcp_get_workflow_status; propagate the rest | fn=`_reconcile_if_in_flight`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/jot/drain.py` | 736 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/jot/drain.py` | 747 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/jot/drain.py` | 848 | Refactor | narrow: catch the typed errors of parse_events, log_path; propagate the rest | fn=`drain_plan`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/jot/drain.py` | 1114 | Refactor | narrow: catch the typed errors of embeddings.embed; propagate the rest | fn=`_semantic_score`; handler=assign+return; rationale: best-effort embeddings probe — broad catch marks surface degraded and returns 0.0 |
-| `mahavishnu/jot/drain.py` | 1266 | Refactor | narrow: catch the typed errors of parse_events, log_path; propagate the rest | fn=`surface_relevant`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/auth.py` | 71 | Refactor | narrow: catch the typed errors of identity_mode; propagate the rest | fn=`resolve_identity_mode`; handler=log+return; rationale: MCP tool error handler — a security decision must not raise The mode could not be determined. Any failure to read it — a malformed settings file, an unknown mode, a config error — lands here, and the answer is the same: the gate does not know which channel is live, so it denies. |
-| `mahavishnu/mcp/auth.py` | 109 | Refactor | narrow: catch the typed errors of get_context; propagate the rest | fn=`verified_principal`; handler=return; rationale: MCP tool error handler — no active context |
-| `mahavishnu/mcp/auth.py` | 115 | Refactor | narrow: catch the typed errors of ctx.get_state; propagate the rest | fn=`verified_principal`; handler=return; rationale: MCP tool error handler — state read failed |
-| `mahavishnu/mcp/auth.py` | 161 | Refactor | narrow: catch the typed errors of get_context; propagate the rest | fn=`resolved_user_id`; handler=return; rationale: MCP tool error handler — no active context |
-| `mahavishnu/mcp/auth.py` | 167 | Refactor | narrow: catch the typed errors of ctx.get_state; propagate the rest | fn=`resolved_user_id`; handler=return; rationale: MCP tool error handler — state read failed |
+| `mahavishnu/jot/drain.py` | 744 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log+continue; rationale: no in-tree rationale |
+| `mahavishnu/jot/drain.py` | 755 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/mcp/crow/raw_jsonrpc.py` | 190 | Refactor | narrow: catch the typed errors of msg.get, self.\_pending.pop; propagate the rest | fn=`_read_loop`; handler=log; rationale: MCP substrate reader loop — broad catch to log loop crash without teardown (CancelledError re-raised above) |
 | `mahavishnu/mcp/crow/raw_jsonrpc.py` | 266 | Refactor | narrow: catch the typed errors of asyncio.shield; propagate the rest | fn=`aclose`; handler=log; rationale: crow-mcp reader shutdown — broad catch ensures pending cleanup runs on cancellation |
 | `mahavishnu/mcp/crow/raw_jsonrpc.py` | 277 | Refactor | narrow: catch the typed errors of proc.stdin.close; propagate the rest | fn=`aclose`; handler=log; rationale: best-effort subprocess teardown — broad catch so stdin close failure doesn't prevent SIGKILL reap below |
@@ -279,14 +269,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/crow/tools/web_extract.py` | 248 | Refactor | narrow: catch the typed errors of client.get; propagate the rest | fn=`web_extract`; handler=return; rationale: MCP tool error handler — HTTP fetch failures are surfaced as a structured ExtractResult with the captured error |
 | `mahavishnu/mcp/crow/tools/web_tools.py` | 106 | Refactor | narrow: catch the typed errors of parser.feed, parser.close; propagate the rest | fn=`_extract_text`; handler=return; rationale: Best-effort: fall back to a stripped raw string. |
 | `mahavishnu/mcp/crow/tools/web_tools.py` | 216 | Refactor | narrow: catch the typed errors of web_fetch, BatchItem; propagate the rest | fn=`fetch_one`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/fleet_auth.py` | 130 | Refactor | narrow: catch the typed errors of get_context; propagate the rest | fn=`fleet_credential_verified`; handler=return; rationale: MCP tool error handler — no active context |
-| `mahavishnu/mcp/fleet_auth.py` | 135 | Refactor | narrow: catch the typed errors of ctx.get_state; propagate the rest | fn=`fleet_credential_verified`; handler=return; rationale: MCP tool error handler — state read failed |
-| `mahavishnu/mcp/identity.py` | 191 | Refactor | narrow: catch the typed errors of read_principals; propagate the rest | fn=`_declared_principals`; handler=log+return; rationale: a bad policy file must not stop the server |
-| `mahavishnu/mcp/identity.py` | 463 | Refactor | narrow: catch the typed errors of get_context; propagate the rest | fn=`read_identity_mode`; handler=return; rationale: MCP tool error handler — no active context |
-| `mahavishnu/mcp/identity.py` | 467 | Refactor | narrow: catch the typed errors of ctx.get_state; propagate the rest | fn=`read_identity_mode`; handler=return; rationale: MCP tool error handler — state read failed |
-| `mahavishnu/mcp/internal_auth.py` | 152 | Refactor | narrow: catch the typed errors of get_http_request; propagate the rest | fn=`request_headers`; handler=return; rationale: MCP tool error handler — no HTTP request in scope |
-| `mahavishnu/mcp/internal_auth.py` | 173 | Refactor | narrow: catch the typed errors of get_context; propagate the rest | fn=`internal_principal_verified`; handler=return; rationale: MCP tool error handler — no active context |
-| `mahavishnu/mcp/internal_auth.py` | 178 | Refactor | narrow: catch the typed errors of ctx.get_state; propagate the rest | fn=`internal_principal_verified`; handler=return; rationale: MCP tool error handler — state read failed |
 | `mahavishnu/mcp/lifecycle.py` | 120 | Keep | background_task | fn=`start_change_point_tick_loop`; handler=log; rationale: background task init — keep server alive on any failure |
 | `mahavishnu/mcp/lifecycle.py` | 182 | Refactor | narrow: catch the typed errors of init_eval_feed_state; propagate the rest | fn=`_lifespan`; handler=log; rationale: background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup |
 | `mahavishnu/mcp/lifecycle.py` | 217 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background task init — keep server alive on any failure |
@@ -321,27 +303,11 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/server_core.py` | 1508 | Refactor | narrow: catch the typed errors of self.app.observability.flush_metrics; propagate the rest | fn=`mahavishnu_flush_metrics`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/server_core.py` | 1562 | Refactor | narrow: catch the typed errors of adapter.get_health; propagate the rest | fn=`mahavishnu_list_adapters`; handler=assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/server_core.py` | 1694 | Refactor | narrow: catch the typed errors of server.list_tools; propagate the rest | fn=`discover_tools`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` | 223 | Refactor | narrow: catch the typed errors of self.\_stream_group.init; propagate the rest | fn=`init`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` | 234 | Refactor | narrow: catch the typed errors of self.\_stream_group.cleanup; propagate the rest | fn=`cleanup`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` | 406 | Refactor | narrow: catch the typed errors of \_tracer.start_as_current_span, span.set_attribute; propagate the rest | fn=`_handle_entries`; handler=augassign+log+log+continue; rationale: A TRANSIENT failure — session-buddy unreachable, a timeout, a dropped connection. The handoff is not lost: leave the entry pending and it is reclaimed and retried once it has been idle long enough. Acking it would drop the recovery permanently, which is the one thing this sweeper exists to prevent. |
-| `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` | 462 | Refactor | narrow: catch the typed errors of self.\_stream_group.reclaim, self.\_stream_group.prune_consumers; propagate the rest | fn=`_run_hygiene`; handler=augassign+assign+log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/sweepers/task_orphan_sweeper.py` | 519 | Refactor | narrow: catch the typed errors of self.\_stream_group.read; propagate the rest | fn=`_run_once`; handler=augassign+augassign+log+expr+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/audit_health_tool.py` | 213 | Refactor | narrow: catch the typed errors of client.get; propagate the rest | fn=`audit_one_repo`; handler=return; rationale: non-httpx transport error (DNS, connection-refused); surface as a partial-fleet row, never raise |
-| `mahavishnu/mcp/tools/audit_health_tool.py` | 232 | Refactor | narrow: catch the typed errors of response.json; propagate the rest | fn=`audit_one_repo`; handler=assign; rationale: body is not valid JSON; treat as no status (silent-degraded stays False) |
-| `mahavishnu/mcp/tools/bodai_activity_tools.py` | 167 | Refactor | narrow: catch the typed errors of \_read_bodai_events_since; propagate the rest | fn=`collect_bodai_activity`; handler=log+return; rationale: the bus is an observability channel, not a dependency: a caller must never see an exception because Redis was down. Any failure reads as "no activity". |
 | `mahavishnu/mcp/tools/budget_tools.py` | 73 | Keep | mcp_tool_handler | fn=`budget_enforce_tool`; handler=log+assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/budget_tools.py` | 95 | Keep | mcp_tool_handler | fn=`budget_enforce_tool`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/clone_claims.py` | 114 | Refactor | narrow: catch the typed errors of mcp_backend.delete; propagate the rest | fn=`release_cluster_claim`; handler=log; rationale: best-effort MCP state cleanup — broad catch isolates transient backend failures from release path |
-| `mahavishnu/mcp/tools/clone_tools.py` | 545 | Refactor | narrow: catch the typed errors of mcp_backend.list_prefix; propagate the rest | fn=`clone_refactor_status`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/git_analytics.py` | 117 | Keep | mcp_tool_handler | fn=`mahavishnu_get_git_velocity_dashboard`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/git_analytics.py` | 188 | Keep | mcp_tool_handler | fn=`mahavishnu_get_repository_health`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/git_analytics.py` | 341 | Keep | mcp_tool_handler | fn=`mahavishnu_get_cross_project_patterns`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/git_analytics.py` | 365 | Refactor | narrow: catch the typed errors of SessionBuddyIntegration, cast; propagate the rest | fn=`_query_session_buddy_metrics`; handler=return; rationale: Session-Buddy might not be available or configured |
-| `mahavishnu/mcp/tools/git_analytics.py` | 387 | Refactor | narrow: catch the typed errors of SessionBuddyIntegration, cast; propagate the rest | fn=`_query_session_buddy_patterns`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/git_analytics.py` | 408 | Refactor | narrow: catch the typed errors of SessionBuddyIntegration, cast; propagate the rest | fn=`_query_quality_patterns`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/merge_tools.py` | 297 | Refactor | narrow: catch the typed errors of asyncio.to_thread; propagate the rest | fn=`run_merge_cycle`; handler=log+return; rationale: a pipeline that raises is reported as a result, not propagated: the caller gets the exit code, the stage list and the message. |
-| `mahavishnu/mcp/tools/otel_tools.py` | 139 | Refactor | narrow: catch the typed errors of errors.append, asyncio.to_thread; propagate the rest | fn=`_ingest_log_files`; handler=assign+log+log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/otel_tools.py` | 164 | Refactor | narrow: catch the typed errors of \_stamp_system_id, ingester.ingest_batch; propagate the rest | fn=`_ingest_direct_traces`; handler=assign+log+log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/git_analytics.py` | 141 | Keep | mcp_tool_handler | fn=`mahavishnu_get_git_velocity_dashboard`; handler=return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/git_analytics.py` | 212 | Keep | mcp_tool_handler | fn=`mahavishnu_get_repository_health`; handler=return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/git_analytics.py` | 365 | Keep | mcp_tool_handler | fn=`mahavishnu_get_cross_project_patterns`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/pool_tools.py` | 241 | Refactor | narrow: catch the typed errors of asyncio.create_subprocess_exec, proc.communicate; propagate the rest | fn=`_path_is_git_repo`; handler=return; rationale: subprocess probing helper — broad catch to return False on any failure |
 | `mahavishnu/mcp/tools/pool_tools.py` | 398 | Refactor | narrow: catch the typed errors of validator.validate_path; propagate the rest | fn=`_validate_repo_path`; handler=log+return; rationale: an unauthorized path is refused, not raised |
 | `mahavishnu/mcp/tools/pool_tools.py` | 636 | Refactor | narrow: catch the typed errors of coerce_caller_kind; propagate the rest | fn=`_coerce_caller_kind`; handler=return; rationale: no in-tree rationale |
@@ -359,8 +325,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/pool_tools.py` | 1789 | Keep | mcp_tool_handler | fn=`mahavishnu_pool_health`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/pool_tools.py` | 1867 | Keep | mcp_tool_handler | fn=`mahavishnu_pool_search_memory`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/pool_tools.py` | 2040 | Refactor | narrow: catch the typed errors of \_lookup_idempotency, \_acquire_concurrency_slot; propagate the rest | fn=`mahavishnu_pool_route_execute`; handler=if+assign+if+return; rationale: If idempotency is wired, mark the record FAILED so a future retry does not return stale PENDING. Best-effort — a DB hiccup here must not mask the original dispatch error. |
-| `mahavishnu/mcp/tools/primitive_tools.py` | 55 | Refactor | narrow: catch the typed errors of server.list_tools; propagate the rest | fn=`_fetch_tools`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/profiles.py` | 401 | Refactor | narrow: catch the typed errors of get_settings; propagate the rest | fn=`settings_yaml_loader`; handler=return; rationale: MCP tool profile fallback returns None on any settings load failure |
 | `mahavishnu/mcp/tools/pycharm_tools.py` | 132 | Keep | mcp_tool_handler | fn=`pycharm_health`; handler=assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/pycharm_tools.py` | 134 | Keep | mcp_tool_handler | fn=`pycharm_health`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/pycharm_tools.py` | 184 | Keep | mcp_tool_handler | fn=`mahavishnu_pycharm_run_diagnostics`; handler=log; rationale: no in-tree rationale |
@@ -377,12 +341,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/repository_messaging_tools.py` | 231 | Keep | mcp_tool_handler | fn=`mahavishnu_notify_repository_changes`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/repository_messaging_tools.py` | 255 | Keep | mcp_tool_handler | fn=`mahavishnu_notify_workflow_status`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/repository_messaging_tools.py` | 277 | Keep | mcp_tool_handler | fn=`mahavishnu_send_quality_alert`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/search_tools.py` | 145 | Refactor | narrow: catch the typed errors of CommonMCPClient, sources.append; propagate the rest | fn=`_fan_out_akosha`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/search_tools.py` | 194 | Refactor | narrow: catch the typed errors of CommonMCPClient, \_extract_sb_components; propagate the rest | fn=`_fan_out_session_buddy`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/search_tools.py` | 254 | Refactor | narrow: catch the typed errors of \_get_websocket_server, WebSocketMessage; propagate the rest | fn=`_broadcast_cross_repo_result`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/self_improvement_tools.py` | 197 | Refactor | narrow: catch the typed errors of self.app.coordination_manager.create_issue, finding.get; propagate the rest | fn=`review_and_fix`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/self_improvement_tools.py` | 276 | Refactor | narrow: catch the typed errors of self.app.approval_manager.create_request, request.to_dict; propagate the rest | fn=`request_approval`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/self_improvement_tools.py` | 360 | Refactor | narrow: catch the typed errors of self.app.approval_manager.respond; propagate the rest | fn=`respond_to_approval`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 77 | Keep | mcp_tool_handler | fn=`mahavishnu_index_code_graph`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 104 | Keep | mcp_tool_handler | fn=`mahavishnu_get_function_context`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 131 | Keep | mcp_tool_handler | fn=`mahavishnu_find_related_code`; handler=return; rationale: no in-tree rationale |
@@ -392,20 +350,17 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 252 | Keep | mcp_tool_handler | fn=`mahavishnu_list_project_messages`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 324 | Keep | mcp_tool_handler | fn=`track_channel_session`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 373 | Keep | mcp_tool_handler | fn=`get_channel_sessions`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/tasks_handoff.py` | 365 | Refactor | narrow: catch the typed errors of adapter.enqueue; propagate the rest | fn=`_publish_task_event`; handler=log; rationale: best-effort event publish — broad catch so a fire-and-forget audit event never blocks the caller |
-| `mahavishnu/mcp/tools/tasks_handoff.py` | 680 | Refactor | narrow: catch the typed errors of \_write_outcome_to_task; propagate the rest | fn=`write_back_workflow_outcome`; handler=log+return; rationale: outcome write-back — broad catch keeps a session-buddy outage from failing the workflow |
 | `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 129 | Refactor | keep the broad catch: import-gate failures are not only ImportError | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: gate contract — an import-time failure must skip the tool, never kill the server |
 | `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 140 | Refactor | keep the broad catch: import-gate failures are not only ImportError | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: gate contract — same contract for mahavishnu's own inline copies |
 | `mahavishnu/mcp/tools/terminal_tools.py` | 330 | Keep | mcp_tool_handler | fn=`mahavishnu_terminal_switch_adapter`; handler=return; rationale: MCP tool error handler — adapter switch failures surface as a structured error envelope, not a stack trace |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 106 | Refactor | narrow: catch the typed errors of usages.append; propagate the rest | fn=`_collect_symbol_usages`; handler=log+continue; rationale: per-file read may fail with any IO/decoding error; skip silently |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 189 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_parse`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 252 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_extract_symbols`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 303 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_find_usages`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 351 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_query`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 409 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_batch_analyze`; handler=log; rationale: per-file parse may raise any IO/parser error; recorded and skipped |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 434 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_batch_analyze`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 453 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_cache_stats`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/treesitter_tools.py` | 469 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_clear_cache`; handler=return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 195 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_parse`; handler=log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 258 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_extract_symbols`; handler=log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 309 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_find_usages`; handler=log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 357 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_query`; handler=log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 415 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_batch_analyze`; handler=log; rationale: per-file parse may raise any IO/parser error; recorded and skipped |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 440 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_batch_analyze`; handler=log+return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 459 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_cache_stats`; handler=return; rationale: no in-tree rationale |
+| `mahavishnu/mcp/tools/treesitter_tools.py` | 475 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_clear_cache`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/worker_contract_tools.py` | 432 | Keep | mcp_tool_handler | fn=`mahavishnu_worker_status`; handler=assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/worker_tools.py` | 213 | Keep | mcp_tool_handler | fn=`worker_close`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/worktree_tools.py` | 147 | Keep | mcp_tool_handler | fn=`worktree_manage`; handler=return; rationale: no in-tree rationale |
