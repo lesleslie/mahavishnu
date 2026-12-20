@@ -67,6 +67,9 @@ import os
 import time
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
 from opentelemetry import trace
 from pydantic import BaseModel, ValidationError
 
@@ -89,6 +92,48 @@ _HANDSHAKE_COMPLETED_CHANNEL = "task.handoff_completed"
 #: Prefix shared by every consumer this sweeper registers. Used to
 #: recognise its own past consumers — and only its own — when pruning.
 _CONSUMER_PREFIX = "mahavishnu-"
+
+#: Failures of a Redis stream-group call outside coredis's own error
+#: hierarchy: socket/IO failures (builtin ``ConnectionError`` and
+#: ``TimeoutError`` are ``OSError`` subclasses), an uninitialised or
+#: closed client (``RuntimeError``), and malformed reply parsing
+#: (``ValueError``/``TypeError``). coredis's ``RedisError`` hierarchy is
+#: added lazily by :func:`_stream_operation_errors` because coredis is an
+#: optional dependency (the ``cache`` group).
+_STREAM_CALL_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+)
+
+
+def _stream_operation_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors a Redis stream-group call can raise."""
+    try:
+        from coredis.exceptions import RedisError
+    except ImportError:  # pragma: no cover - coredis absent, so no client
+        return _STREAM_CALL_ERRORS
+    return (RedisError, *_STREAM_CALL_ERRORS)
+
+
+#: Failures of the session-buddy MCP call and stream emit while recovering
+#: one orphan: typed MCP errors (``MCPServerError``, ``MCPError``), httpx
+#: transport failures, the anyio ``ExceptionGroup`` when the streamable-
+#: HTTP session fails, and ``RuntimeError`` (which covers the client's
+#: ``SessionBuddyToolError`` and an uninitialised stream client). The
+#: stream's Redis errors are added by :func:`_recovery_errors`.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    ExceptionGroup,
+)
+
+
+def _recovery_errors() -> tuple[type[Exception], ...]:
+    """Return the concrete errors one orphan recovery attempt can raise."""
+    return (*_MCP_CALL_ERRORS, *_stream_operation_errors())
 
 
 class TaskHandoffOrphan(BaseModel):
@@ -220,7 +265,7 @@ class TaskOrphanSweeper:
             return
         try:
             await self._stream_group.init()
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (ImportError, *_stream_operation_errors()) as exc:  # degrade
             logger.warning(
                 "task_orphan_sweeper: init failed (degraded to no-op): %s",
                 exc,
@@ -231,7 +276,7 @@ class TaskOrphanSweeper:
     async def cleanup(self) -> None:
         try:
             await self._stream_group.cleanup()
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _stream_operation_errors() as exc:  # best-effort teardown
             logger.warning("task_orphan_sweeper: cleanup failed: %s", exc)
 
     async def health(self) -> bool:
@@ -403,7 +448,7 @@ class TaskOrphanSweeper:
                 )
                 await self._stream_group.ack([entry["message_id"]])
                 continue
-            except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _recovery_errors() as exc:  # transient failure; leave pending
                 # A TRANSIENT failure — session-buddy unreachable, a
                 # timeout, a dropped connection. The handoff is not
                 # lost: leave the entry pending and it is reclaimed and
@@ -459,7 +504,7 @@ class TaskOrphanSweeper:
                 stale_after_ms=self._prune_stale_after_ms,
             )
             state = await self._stream_group.group_state()
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _stream_operation_errors() as exc:
             self._consecutive_hygiene_failures += 1
             self._group_state_ok = False
             logger.warning(
@@ -516,7 +561,7 @@ class TaskOrphanSweeper:
             # Reset the failure streak on any successful read — even one
             # that returns zero entries.
             self._consecutive_read_failures = 0
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _stream_operation_errors() as exc:
             self.errors_total += 1
             self._consecutive_read_failures += 1
             logger.warning(

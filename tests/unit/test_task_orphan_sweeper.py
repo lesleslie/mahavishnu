@@ -771,3 +771,154 @@ class TestThePruneReportsDestroyedMessages:
 
         assert sweeper.destroyed_messages_total == 3
         assert state["destroyed_messages_total"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Narrowed catch boundaries: transient failures degrade, bugs propagate
+# ---------------------------------------------------------------------------
+
+
+class TestNarrowedCatchBoundaries:
+    def test_stream_operation_errors_includes_coredis_error(self) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import (
+            _stream_operation_errors,
+        )
+
+        coredis_exceptions = pytest.importorskip("coredis.exceptions")
+        assert coredis_exceptions.RedisError in _stream_operation_errors()
+
+    def test_stream_operation_errors_without_coredis(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import sys
+
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import (
+            _STREAM_CALL_ERRORS,
+            _stream_operation_errors,
+        )
+
+        monkeypatch.setitem(sys.modules, "coredis.exceptions", None)
+        assert _stream_operation_errors() == _STREAM_CALL_ERRORS
+
+    async def test_init_swallows_coredis_connection_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        coredis_exceptions = pytest.importorskip("coredis.exceptions")
+        sweeper = TaskOrphanSweeper()
+
+        async def boom() -> None:
+            raise coredis_exceptions.ConnectionError("redis down")
+
+        monkeypatch.setattr(sweeper._stream_group, "init", boom)
+        await sweeper.init()
+
+    async def test_init_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        sweeper = TaskOrphanSweeper()
+
+        async def boom() -> None:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(sweeper._stream_group, "init", boom)
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await sweeper.init()
+
+    async def test_cleanup_swallows_connection_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        sweeper = TaskOrphanSweeper()
+
+        async def boom() -> None:
+            raise ConnectionError("redis down")
+
+        monkeypatch.setattr(sweeper._stream_group, "cleanup", boom)
+        await sweeper.cleanup()
+
+    async def test_cleanup_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        sweeper = TaskOrphanSweeper()
+
+        async def boom() -> None:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(sweeper._stream_group, "cleanup", boom)
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await sweeper.cleanup()
+
+    async def test_read_propagates_unexpected_error(self) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        class _BuggyRead(_FakeStreamGroup):
+            async def read(self, *, count: int, block_ms: int) -> list[dict[str, Any]]:
+                raise ZeroDivisionError("bug")
+
+        sweeper = TaskOrphanSweeper(stream_group=_BuggyRead())
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await sweeper._run_once()
+
+    async def test_hygiene_swallows_coredis_connection_error(self) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        coredis_exceptions = pytest.importorskip("coredis.exceptions")
+
+        class _CoredisDown(_FakeStreamGroup):
+            async def reclaim(self, **kwargs: Any) -> Any:
+                raise coredis_exceptions.ConnectionError("redis down")
+
+        sweeper = TaskOrphanSweeper(stream_group=_CoredisDown())
+        await sweeper._run_hygiene()
+        assert sweeper._consecutive_hygiene_failures == 1
+
+    async def test_hygiene_propagates_unexpected_error(self) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        class _BuggyHygiene(_FakeStreamGroup):
+            async def reclaim(self, **kwargs: Any) -> Any:
+                raise ZeroDivisionError("bug")
+
+        sweeper = TaskOrphanSweeper(stream_group=_BuggyHygiene())
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await sweeper._run_hygiene()
+
+    async def test_recovery_swallows_typed_mcp_error(self) -> None:
+        from mcp_common.exceptions import MCPServerError
+
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        class _RefusedSB(_FakeSB):
+            async def tasks_get(self, task_id: str) -> dict[str, Any]:
+                raise MCPServerError("session-buddy unavailable")
+
+        fake = _FakeStreamGroup(entries=[_orphan_entry()])
+        sweeper = TaskOrphanSweeper(
+            session_buddy_client=_RefusedSB(), stream_group=fake
+        )
+
+        await sweeper._run_once()
+
+        assert fake.acked == []
+        assert sweeper.errors_total == 1
+
+    async def test_recovery_propagates_unexpected_error(self) -> None:
+        from mahavishnu.mcp.sweepers.task_orphan_sweeper import TaskOrphanSweeper
+
+        class _BuggySB(_FakeSB):
+            async def tasks_get(self, task_id: str) -> dict[str, Any]:
+                raise ZeroDivisionError("bug")
+
+        fake = _FakeStreamGroup(entries=[_orphan_entry()])
+        sweeper = TaskOrphanSweeper(session_buddy_client=_BuggySB(), stream_group=fake)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await sweeper._run_once()
+        assert fake.acked == []
