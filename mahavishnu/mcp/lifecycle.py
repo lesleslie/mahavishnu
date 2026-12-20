@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from oneiric.core.logging import get_logger
 
+from ..plan_index.errors import PlanIndexError
 from .bootstrap import register_profile_tools as _register_profile_tools_helper
 from .sweepers.task_orphan_sweeper import TaskOrphanSweeper
 from .tools.profiles import PROFILE_REGISTRATIONS, get_active_profile
@@ -16,6 +17,37 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from mahavishnu.core.config import TaskOrphanSweeperSettings
+
+#: Stopping the change-point tick loop: a partial server may lack the
+#: lifecycle method (``AttributeError``), and closing a pre-fix coroutine
+#: handle inside the observability manager can raise ``RuntimeError``.
+_CHANGE_POINT_STOP_ERRORS: tuple[type[Exception], ...] = (AttributeError, RuntimeError)
+
+#: What starting the skills-signer feed can raise: the persisted keypair
+#: read/write (``OSError``), an invalid or non-ed25519 PEM (``ValueError``),
+#: and cryptography's ``TypeError`` for an encrypted key given no password.
+_SIGNER_INIT_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError, TypeError)
+
+#: What the plan-index background init can raise: resolving the MCP URL from
+#: a malformed config (``AttributeError``), constructing the KV client or
+#: parsing stored counters (``ValueError``), ``Path.cwd()`` (``OSError``),
+#: the rebuild lock (``PlanIndexError``), and task start (``RuntimeError``).
+_PLAN_INDEX_ERRORS: tuple[type[Exception], ...] = (
+    PlanIndexError,
+    AttributeError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+#: Best-effort teardown of a background resource or duck-typed server
+#: attribute: a missing close/stop method (``AttributeError``), closing a
+#: transport or pool (``OSError``), or a closed event loop (``RuntimeError``).
+_TEARDOWN_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+)
 
 logger = get_logger(__name__)
 
@@ -98,7 +130,7 @@ async def stop_change_point_tick_loop(server: Any) -> None:
     try:
         await app.stop_change_point_tick_loop()
         logger.info("change-point tick loop stopped")
-    except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _CHANGE_POINT_STOP_ERRORS as exc:  # missing hook or coroutine close race
         logger.warning(f"Error stopping change-point tick loop: {exc}")
 
 
@@ -135,7 +167,7 @@ def build_post_start_lifespan(server: Any) -> Any:
 
         try:
             init_signer_feed_state()
-        except Exception as exc:  # MCP server init — degrading gracefully is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SIGNER_INIT_ERRORS as exc:  # keypair read or parse failed
             logger.error(f"Failed to initialize skills_signer feed state: {exc}")
             # Don't crash the server — /health reports skills_signer
             # as degraded with the error message.
@@ -147,7 +179,7 @@ def build_post_start_lifespan(server: Any) -> Any:
 
         try:
             init_eval_feed_state()
-        except Exception as exc:  # MCP server init — degrading gracefully is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup
             logger.error(f"Failed to initialize eval feed state: {exc}")
 
         # hook-bridge feed (pure data, no HTTP dep). Installing it is what
@@ -233,7 +265,7 @@ def build_post_start_lifespan(server: Any) -> Any:
                     f"errors={outcome.errors} entities={outcome.entities_count} "
                     f"(repo_root={repo_root or '<none — empty cycle>'})"
                 )
-            except Exception as exc:  # plan_index background init — degradable subsystem per contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PLAN_INDEX_ERRORS as exc:  # config, KV client, lock or cycle failed
                 logger.error(f"Failed to start plan_index subsystem: {exc}")
                 # Don't crash — /health reports plan_index degraded.
 
@@ -261,14 +293,14 @@ def build_post_start_lifespan(server: Any) -> Any:
                 await sweeper_task
             except asyncio.CancelledError:
                 pass
-            except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues
                 logger.warning(f"Error awaiting task_orphan_sweeper task: {exc}")
         sweeper = getattr(server, "_task_orphan_sweeper", None)
         if sweeper is not None:
             try:
                 await sweeper.cleanup()
                 logger.info("task_orphan_sweeper stopped")
-            except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _TEARDOWN_ERRORS as exc:  # sweeper teardown failed
                 logger.warning(f"Error stopping task_orphan_sweeper: {exc}")
 
         # plan_index init task (may have completed by now or may still
@@ -280,7 +312,7 @@ def build_post_start_lifespan(server: Any) -> Any:
                 await plan_index_init_task
             except asyncio.CancelledError:
                 pass
-            except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits the plan-index init task; any escaped failure is logged so shutdown continues
                 logger.warning(f"Error cancelling plan_index_init task: {exc}")
 
         runner = getattr(server, "_plan_index_runner", None)
@@ -288,7 +320,7 @@ def build_post_start_lifespan(server: Any) -> Any:
             try:
                 await runner.stop()
                 logger.info("plan_index runner stopped")
-            except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PLAN_INDEX_ERRORS as exc:  # loop surfaced a rebuild-cycle failure
                 logger.warning(f"Error stopping plan_index runner: {exc}")
 
         # change-point tick loop — cancel it so the task does not outlive
@@ -299,7 +331,7 @@ def build_post_start_lifespan(server: Any) -> Any:
 
         try:
             reset_signer_feed_state()
-        except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown
             logger.warning(f"Error resetting signer_feed_state: {exc}")
 
     return _lifespan
@@ -431,14 +463,14 @@ async def stop_server(server: Any) -> None:
             await sweeper_task
         except asyncio.CancelledError:
             pass
-        except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues
             logger.warning(f"Error awaiting task_orphan_sweeper task: {exc}")
     sweeper = getattr(server, "_task_orphan_sweeper", None)
     if sweeper is not None:
         try:
             await sweeper.cleanup()
             logger.info("task_orphan_sweeper stopped")
-        except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _TEARDOWN_ERRORS as exc:  # sweeper teardown failed
             logger.warning(f"Error stopping task_orphan_sweeper: {exc}")
 
     # Phase 3 — stop the plan_index rebuild loop so the periodic task
@@ -449,7 +481,7 @@ async def stop_server(server: Any) -> None:
         try:
             await runner.stop()
             logger.info("plan_index runner stopped")
-        except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PLAN_INDEX_ERRORS as exc:  # loop surfaced a rebuild-cycle failure
             logger.warning(f"Error stopping plan_index runner: {exc}")
 
     # Phase 1.5 — clear the skills_signer feed state singleton so
@@ -463,7 +495,7 @@ async def stop_server(server: Any) -> None:
         try:
             await server.mcp_client._client.stop()
             logger.info("Stopped embedded MCP client")
-        except Exception as exc:  # teardown — non-fatal, just log  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _TEARDOWN_ERRORS as exc:  # embedded client teardown failed
             logger.warning(f"Error stopping embedded MCP client: {exc}")
 
 

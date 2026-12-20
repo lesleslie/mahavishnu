@@ -330,7 +330,9 @@ class TestToolExecutionSuccess:
             )
         )
 
-        result = await server.server.call_tool("mahavishnu_list_repos", {"tag": "python"})
+        result = await server.server.call_tool(
+            "mahavishnu_list_repos", {"tag": "python"}
+        )
 
         assert result is not None
         assert hasattr(result, "content")
@@ -342,7 +344,9 @@ class TestToolExecutionSuccess:
             return_value=["/repo1", "/repo2", "/repo3", "/repo4", "/repo5"]
         )
 
-        result = await server.server.call_tool("mahavishnu_list_repos", {"limit": 2, "offset": 1})
+        result = await server.server.call_tool(
+            "mahavishnu_list_repos", {"limit": 2, "offset": 1}
+        )
 
         assert result is not None
         assert hasattr(result, "content")
@@ -534,7 +538,9 @@ class TestToolExecutionSuccess:
 
         server.app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
 
-        result = await server.server.call_tool("mahavishnu_list_workflows", {"status": "running"})
+        result = await server.server.call_tool(
+            "mahavishnu_list_workflows", {"status": "running"}
+        )
 
         # Should not raise error for valid status
         assert result is not None
@@ -598,7 +604,9 @@ class TestToolExecutionSuccess:
             return_value=[MagicMock(timestamp=datetime.now(UTC))]
         )
 
-        result = await server.server.call_tool("mahavishnu_get_observability_metrics", {})
+        result = await server.server.call_tool(
+            "mahavishnu_get_observability_metrics", {}
+        )
 
         assert result is not None
         assert hasattr(result, "content")
@@ -608,7 +616,9 @@ class TestToolExecutionSuccess:
         """Test getting metrics when observability not initialized."""
         server.app.observability = None
 
-        result = await server.server.call_tool("mahavishnu_get_observability_metrics", {})
+        result = await server.server.call_tool(
+            "mahavishnu_get_observability_metrics", {}
+        )
 
         assert result is not None
         assert hasattr(result, "content")
@@ -679,7 +689,8 @@ class TestToolExecutionErrors:
         )
 
         result = await server.server.call_tool(
-            "mahavishnu_trigger_workflow", {"adapter": "agno", "task_type": "test", "params": {}}
+            "mahavishnu_trigger_workflow",
+            {"adapter": "agno", "task_type": "test", "params": {}},
         )
 
         assert result is not None
@@ -782,7 +793,9 @@ class TestServerLifecycle:
         """Test server stop handles cleanup errors gracefully."""
         # Inject a fake mcp_client whose _client.stop raises.
         server.mcp_client = MagicMock()
-        server.mcp_client._client.stop = AsyncMock(side_effect=Exception("Stop failed"))
+        server.mcp_client._client.stop = AsyncMock(
+            side_effect=RuntimeError("Stop failed")
+        )
 
         # Should not raise exception
         await server.stop()

@@ -13,6 +13,7 @@ from mahavishnu.mcp.lifecycle import (
     build_post_start_lifespan,
     register_worktree_tools,
     start_server,
+    stop_change_point_tick_loop,
     stop_server,
 )
 
@@ -420,3 +421,312 @@ async def test_start_server_none_uvicorn_config_uses_default(
         port=3000,
         uvicorn_config={"timeout_graceful_shutdown": 30},
     )
+
+
+# ============================================================================
+# Narrowed BLE001 boundaries — typed errors degrade, anything else propagates
+# ============================================================================
+
+
+def _lifespan_server() -> SimpleNamespace:
+    return SimpleNamespace(
+        app=SimpleNamespace(
+            config=SimpleNamespace(pools_enabled=False),
+            start_change_point_tick_loop=AsyncMock(),
+            stop_change_point_tick_loop=AsyncMock(),
+        ),
+        server=SimpleNamespace(),
+    )
+
+
+def _stub_lifespan_background(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    async def _idle_loop() -> None:
+        await asyncio.sleep(0)
+
+    sweeper = SimpleNamespace(
+        init=AsyncMock(),
+        cleanup=AsyncMock(),
+        run_forever=_idle_loop,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.mcp.lifecycle.TaskOrphanSweeper",
+        lambda **_kwargs: sweeper,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.mcp.lifecycle.get_session_buddy_client",
+        Mock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.mcp.lifecycle._load_sweeper_settings",
+        Mock(return_value=TaskOrphanSweeperSettings(enabled=False)),
+    )
+    monkeypatch.setattr("mahavishnu.mcp.signer_feed.init_signer_feed_state", Mock())
+    monkeypatch.setattr("mahavishnu.mcp.eval_feed.init_eval_feed_state", Mock())
+    monkeypatch.setattr("mahavishnu.mcp.signer_feed.reset_signer_feed_state", Mock())
+    return sweeper
+
+
+@pytest.mark.asyncio
+async def test_stop_change_point_loop_swallows_a_typed_stop_error() -> None:
+    from structlog.testing import capture_logs
+
+    app = SimpleNamespace(
+        stop_change_point_tick_loop=AsyncMock(
+            side_effect=RuntimeError("coroutine already running")
+        )
+    )
+
+    with capture_logs() as logs:
+        await stop_change_point_tick_loop(SimpleNamespace(app=app))
+
+    assert any(
+        "Error stopping change-point tick loop" in entry.get("event", "")
+        for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_stop_change_point_loop_propagates_an_unexpected_error() -> None:
+    app = SimpleNamespace(
+        stop_change_point_tick_loop=AsyncMock(side_effect=KeyError("bug"))
+    )
+
+    with pytest.raises(KeyError):
+        await stop_change_point_tick_loop(SimpleNamespace(app=app))
+
+
+@pytest.mark.asyncio
+async def test_lifespan_logs_a_typed_signer_init_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.mcp.signer_feed.init_signer_feed_state",
+        Mock(side_effect=OSError("permission denied")),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=ValueError("bad mcp url")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+
+    with capture_logs() as logs:
+        await cm.__aenter__()
+        await server._plan_index_init_task
+        await cm.__aexit__(None, None, None)
+
+    assert any(
+        "Failed to initialize skills_signer feed state" in entry.get("event", "")
+        for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_lifespan_propagates_an_unexpected_signer_init_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.mcp.signer_feed.init_signer_feed_state",
+        Mock(side_effect=KeyError("bug")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+
+    with pytest.raises(KeyError):
+        await cm.__aenter__()
+
+
+@pytest.mark.asyncio
+async def test_lifespan_logs_a_typed_eval_init_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.mcp.eval_feed.init_eval_feed_state",
+        Mock(side_effect=RuntimeError("eval feed boom")),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=ValueError("bad mcp url")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+
+    with capture_logs() as logs:
+        await cm.__aenter__()
+        await server._plan_index_init_task
+        await cm.__aexit__(None, None, None)
+
+    assert any(
+        "Failed to initialize eval feed state" in entry.get("event", "")
+        for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_lifespan_plan_index_init_swallows_a_typed_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=ValueError("bad mcp url")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+
+    with capture_logs() as logs:
+        await cm.__aenter__()
+        await server._plan_index_init_task
+        await cm.__aexit__(None, None, None)
+
+    assert any(
+        "Failed to start plan_index subsystem" in entry.get("event", "")
+        for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_lifespan_plan_index_init_propagates_an_unexpected_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=KeyError("bug")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+
+    await cm.__aenter__()
+    with pytest.raises(KeyError):
+        await server._plan_index_init_task
+    await cm.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_lifespan_runner_stop_swallows_a_typed_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=ValueError("bad mcp url")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+    await cm.__aenter__()
+    await server._plan_index_init_task
+    server._plan_index_runner = SimpleNamespace(
+        stop=AsyncMock(side_effect=ValueError("rebuild locked"))
+    )
+
+    with capture_logs() as logs:
+        await cm.__aexit__(None, None, None)
+
+    assert any(
+        "Error stopping plan_index runner" in entry.get("event", "") for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_lifespan_reset_signer_feed_error_is_logged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    _stub_lifespan_background(monkeypatch)
+    monkeypatch.setattr(
+        "mahavishnu.mcp.signer_feed.reset_signer_feed_state",
+        Mock(side_effect=RuntimeError("reset boom")),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.bootstrap.resolve_mcp_url",
+        Mock(side_effect=ValueError("bad mcp url")),
+    )
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+    await cm.__aenter__()
+    await server._plan_index_init_task
+
+    with capture_logs() as logs:
+        await cm.__aexit__(None, None, None)
+
+    assert any(
+        "Error resetting signer_feed_state" in entry.get("event", "") for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_stop_server_runner_stop_swallows_a_typed_error() -> None:
+    from structlog.testing import capture_logs
+
+    server = SimpleNamespace(
+        _plan_index_runner=SimpleNamespace(
+            stop=AsyncMock(side_effect=ValueError("rebuild locked"))
+        )
+    )
+
+    with capture_logs() as logs:
+        await stop_server(server)
+
+    assert any(
+        "Error stopping plan_index runner" in entry.get("event", "") for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_stop_server_runner_stop_propagates_an_unexpected_error() -> None:
+    server = SimpleNamespace(
+        _plan_index_runner=SimpleNamespace(stop=AsyncMock(side_effect=KeyError("bug")))
+    )
+
+    with pytest.raises(KeyError):
+        await stop_server(server)
+
+
+@pytest.mark.asyncio
+async def test_stop_server_sweeper_cleanup_swallows_a_typed_error() -> None:
+    from structlog.testing import capture_logs
+
+    sweeper = SimpleNamespace(
+        cleanup=AsyncMock(side_effect=OSError("connection closed"))
+    )
+    server = SimpleNamespace(_task_orphan_sweeper=sweeper)
+
+    with capture_logs() as logs:
+        await stop_server(server)
+
+    assert any(
+        "Error stopping task_orphan_sweeper" in entry.get("event", "") for entry in logs
+    )
+
+
+@pytest.mark.asyncio
+async def test_stop_server_sweeper_cleanup_propagates_an_unexpected_error() -> None:
+    sweeper = SimpleNamespace(cleanup=AsyncMock(side_effect=KeyError("bug")))
+    server = SimpleNamespace(_task_orphan_sweeper=sweeper)
+
+    with pytest.raises(KeyError):
+        await stop_server(server)
+
+
+@pytest.mark.asyncio
+async def test_stop_server_client_stop_propagates_an_unexpected_error() -> None:
+    client = SimpleNamespace(
+        _client=SimpleNamespace(stop=AsyncMock(side_effect=KeyError("bug")))
+    )
+    server = SimpleNamespace(mcp_client=client)
+
+    with pytest.raises(KeyError):
+        await stop_server(server)
