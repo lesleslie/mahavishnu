@@ -174,6 +174,64 @@ def test_handler_without_a_noqa_is_ignored(tmp_path: Path) -> None:
     assert generator.collect_sites(tmp_path / "mahavishnu") == []
 
 
+def test_server_core_tool_handler_is_kept_but_other_sites_are_not(
+    tmp_path: Path,
+) -> None:
+    generator = _load_generator()
+    _write(
+        tmp_path,
+        "mahavishnu/mcp/server_core.py",
+        "from __future__ import annotations\n"
+        "\n"
+        "def register() -> None:\n"
+        "    @server.tool()\n"
+        "    async def mahavishnu_demo_tool() -> dict[str, object]:\n"
+        "        try:\n"
+        "            return await compute()\n"
+        "        except Exception:  # noqa: BLE001\n"
+        "            return {'status': 'error'}\n"
+        "\n"
+        "    def _helper() -> int:\n"
+        "        try:\n"
+        "            return compute_sync()\n"
+        "        except Exception:  # noqa: BLE001\n"
+        "            return 0\n"
+        "\n"
+        "try:\n"
+        "    VERSION = lookup()\n"
+        "except Exception:  # noqa: BLE001\n"
+        "    VERSION = 'unknown'\n",
+    )
+
+    by_function = {
+        site.function: generator.classify(site)
+        for site in generator.collect_sites(tmp_path / "mahavishnu")
+    }
+
+    assert by_function["mahavishnu_demo_tool"] == ("Keep", "mcp_tool_handler")
+    assert by_function["_helper"][0] == "Refactor"
+    assert by_function["<module>"][0] == "Refactor"
+
+
+def test_live_server_core_tool_handlers_are_kept_under_the_contract() -> None:
+    generator = _load_generator()
+    sites = generator.collect_sites(REPO_ROOT / "mahavishnu")
+    core_sites = [
+        site for site in sites if site.file == "mahavishnu/mcp/server_core.py"
+    ]
+    tool_sites = [site for site in core_sites if site.tool_handler]
+
+    assert tool_sites
+    assert all(
+        generator.classify(site) == ("Keep", "mcp_tool_handler") for site in tool_sites
+    )
+    assert all(
+        generator.classify(site) != ("Keep", "mcp_tool_handler")
+        for site in core_sites
+        if not site.tool_handler
+    )
+
+
 def test_live_sheet_covers_every_directive_and_is_current() -> None:
     generator = _load_generator()
     package_root = REPO_ROOT / "mahavishnu"

@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **369** across 134 files (314 with `, RUF100`; 55 plain).
-- Directive lines: 313 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **368** across 134 files (313 with `, RUF100`; 55 plain).
+- Directive lines: 312 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -24,7 +24,7 @@ or **Delete**.
   error is the documented contract. A handler documented as best-effort,
   cleanup, teardown or an internal fallback is never Keep:
   - `cli_top_level` — CLI command boundary in `_main_cli.py` or `cli/`; 48 sites
-  - `mcp_tool_handler` — public MCP tool function in `mcp/tools/`; 51 sites
+  - `mcp_tool_handler` — public MCP tool function in `mcp/tools/` or `@server.tool()` handler in `mcp/server_core.py`; 75 sites
   - `tui_handler` — TUI handler module in `tui/`; 17 sites
   - `health_probe` — health check / production-readiness isolation; 39 sites
   - `background_task` — handler inside a loop body or documented background task; 18 sites
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 369
-- Keep: 173
-- Refactor: 196
+- Total sites: 368
+- Keep: 197
+- Refactor: 171
 - Delete: 0
 
 ## Triage sheet
@@ -278,31 +278,30 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/lifecycle.py` | 466 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_server`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
 | `mahavishnu/mcp/middleware/auth_context.py` | 216 | Refactor | narrow: catch the typed errors of extract_auth_from_request; propagate the rest | fn=`on_call_tool`; handler=assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/protocols/message_bus.py` | 170 | Refactor | narrow: catch the typed errors of asyncio.create_task, subscriber; propagate the rest | fn=`publish`; handler=log; rationale: message bus — per-subscriber failure must not block other subscribers |
-| `mahavishnu/mcp/server_core.py` | 56 | Refactor | narrow: catch the typed errors of version; propagate the rest | fn=`<module>`; handler=assign; rationale: Package metadata lookup fallback — version() raises a variety of distribution-missing errors |
-| `mahavishnu/mcp/server_core.py` | 511 | Refactor | narrow: catch the typed errors of self.app.get_repos; propagate the rest | fn=`mahavishnu_list_repos`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 739 | Refactor | narrow: catch the typed errors of ADAPTER_TASK_TYPES.get, ValueError; propagate the rest | fn=`mahavishnu_trigger_workflow`; handler=assign+with+return; rationale: Create a workflow ID for the error case. The suffix is the BOUNDED routing type, for the same reason as the timeout branch's. |
-| `mahavishnu/mcp/server_core.py` | 821 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.get, asyncio.get_event_loop().time; propagate the rest | fn=`mahavishnu_get_workflow_status`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 899 | Refactor | narrow: catch the typed errors of self.app.rbac_manager.check_permission, WorkflowStatus; propagate the rest | fn=`mahavishnu_list_workflows`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 937 | Refactor | narrow: catch the typed errors of self.app.rbac_manager.check_permission, self.app.workflow_state_manager.update; propagate the rest | fn=`mahavishnu_cancel_workflow`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 989 | Refactor | narrow: catch the typed errors of Permission, self.app.rbac_manager.check_permission; propagate the rest | fn=`mahavishnu_check_permission`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1041 | Refactor | narrow: catch the typed errors of self.app.observability.get_performance_metrics, self.app.observability.get_logs; propagate the rest | fn=`mahavishnu_get_observability_metrics`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1083 | Refactor | narrow: catch the typed errors of self.app.opensearch_integration.search_logs; propagate the rest | fn=`mahavishnu_search_logs`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1126 | Refactor | narrow: catch the typed errors of self.app.opensearch_integration.search_workflows; propagate the rest | fn=`mahavishnu_search_workflows`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1153 | Refactor | narrow: catch the typed errors of self.app.opensearch_integration.get_workflow_stats; propagate the rest | fn=`mahavishnu_get_workflow_statistics`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1179 | Refactor | narrow: catch the typed errors of self.app.opensearch_integration.get_log_stats; propagate the rest | fn=`mahavishnu_get_log_statistics`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1205 | Refactor | narrow: catch the typed errors of self.app.error_recovery_manager.get_recovery_metrics; propagate the rest | fn=`mahavishnu_get_recovery_metrics`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1245 | Refactor | narrow: catch the typed errors of BackupManager, backup_manager.create_backup; propagate the rest | fn=`mahavishnu_create_backup`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1286 | Refactor | narrow: catch the typed errors of BackupManager, backup_manager.list_backups; propagate the rest | fn=`mahavishnu_list_backups`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1308 | Refactor | narrow: catch the typed errors of BackupManager, backup_manager.restore_backup; propagate the rest | fn=`mahavishnu_restore_backup`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1322 | Refactor | narrow: catch the typed errors of DisasterRecoveryManager, dr_manager.run_disaster_recovery_check; propagate the rest | fn=`mahavishnu_run_disaster_recovery_check`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1335 | Refactor | narrow: catch the typed errors of self.app.error_recovery_manager.monitor_and_heal_workflows; propagate the rest | fn=`mahavishnu_heal_workflows`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1370 | Refactor | narrow: catch the typed errors of EcosystemStatusService, build_service_configs; propagate the rest | fn=`mahavishnu_get_monitoring_dashboard`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1422 | Refactor | narrow: catch the typed errors of self.app.monitoring_service.alert_manager.get_active_alerts, alert.timestamp.isoformat; propagate the rest | fn=`mahavishnu_get_active_alerts`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1445 | Refactor | narrow: catch the typed errors of self.app.monitoring_service.acknowledge_alert; propagate the rest | fn=`mahavishnu_acknowledge_alert`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1489 | Refactor | narrow: catch the typed errors of AlertSeverity, self.app.monitoring_service.alert_manager.trigger_alert; propagate the rest | fn=`mahavishnu_trigger_test_alert`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1508 | Refactor | narrow: catch the typed errors of self.app.observability.flush_metrics; propagate the rest | fn=`mahavishnu_flush_metrics`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1562 | Refactor | narrow: catch the typed errors of adapter.get_health; propagate the rest | fn=`mahavishnu_list_adapters`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/mcp/server_core.py` | 1694 | Refactor | narrow: catch the typed errors of server.list_tools; propagate the rest | fn=`discover_tools`; handler=assign; rationale: no in-tree rationale |
+| `mahavishnu/mcp/server_core.py` | 511 | Keep | mcp_tool_handler | fn=`mahavishnu_list_repos`; handler=return; rationale: mcp_tool_handler: registry read failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 739 | Keep | mcp_tool_handler | fn=`mahavishnu_trigger_workflow`; handler=assign+with+return; rationale: mcp_tool_handler: dispatch failures are returned as an error payload Create a workflow ID for the error case. The suffix is the BOUNDED routing type, for the same reason as the timeout branch's. |
+| `mahavishnu/mcp/server_core.py` | 821 | Keep | mcp_tool_handler | fn=`mahavishnu_get_workflow_status`; handler=return; rationale: mcp_tool_handler: state lookup failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 899 | Keep | mcp_tool_handler | fn=`mahavishnu_list_workflows`; handler=return; rationale: mcp_tool_handler: workflow list failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 937 | Keep | mcp_tool_handler | fn=`mahavishnu_cancel_workflow`; handler=return; rationale: mcp_tool_handler: cancel failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 989 | Keep | mcp_tool_handler | fn=`mahavishnu_check_permission`; handler=return; rationale: mcp_tool_handler: permission check failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1041 | Keep | mcp_tool_handler | fn=`mahavishnu_get_observability_metrics`; handler=return; rationale: mcp_tool_handler: observability failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1083 | Keep | mcp_tool_handler | fn=`mahavishnu_search_logs`; handler=return; rationale: mcp_tool_handler: log search failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1126 | Keep | mcp_tool_handler | fn=`mahavishnu_search_workflows`; handler=return; rationale: mcp_tool_handler: workflow search failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1153 | Keep | mcp_tool_handler | fn=`mahavishnu_get_workflow_statistics`; handler=return; rationale: mcp_tool_handler: workflow stats failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1179 | Keep | mcp_tool_handler | fn=`mahavishnu_get_log_statistics`; handler=return; rationale: mcp_tool_handler: log stats failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1205 | Keep | mcp_tool_handler | fn=`mahavishnu_get_recovery_metrics`; handler=return; rationale: mcp_tool_handler: recovery metrics failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1245 | Keep | mcp_tool_handler | fn=`mahavishnu_create_backup`; handler=return; rationale: mcp_tool_handler: backup creation failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1286 | Keep | mcp_tool_handler | fn=`mahavishnu_list_backups`; handler=return; rationale: mcp_tool_handler: backup listing failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1308 | Keep | mcp_tool_handler | fn=`mahavishnu_restore_backup`; handler=return; rationale: mcp_tool_handler: backup restore failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1322 | Keep | mcp_tool_handler | fn=`mahavishnu_run_disaster_recovery_check`; handler=return; rationale: mcp_tool_handler: disaster recovery check failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1335 | Keep | mcp_tool_handler | fn=`mahavishnu_heal_workflows`; handler=return; rationale: mcp_tool_handler: healing trigger failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1370 | Keep | mcp_tool_handler | fn=`mahavishnu_get_monitoring_dashboard`; handler=return; rationale: mcp_tool_handler: monitoring dashboard failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1422 | Keep | mcp_tool_handler | fn=`mahavishnu_get_active_alerts`; handler=return; rationale: mcp_tool_handler: alert query failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1445 | Keep | mcp_tool_handler | fn=`mahavishnu_acknowledge_alert`; handler=return; rationale: mcp_tool_handler: alert acknowledge failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1489 | Keep | mcp_tool_handler | fn=`mahavishnu_trigger_test_alert`; handler=return; rationale: mcp_tool_handler: test alert failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1508 | Keep | mcp_tool_handler | fn=`mahavishnu_flush_metrics`; handler=return; rationale: mcp_tool_handler: metrics flush failures are returned as an error payload |
+| `mahavishnu/mcp/server_core.py` | 1562 | Keep | mcp_tool_handler | fn=`mahavishnu_list_adapters`; handler=assign; rationale: mcp_tool_handler: per-adapter health probe failures are reported in the adapters map |
+| `mahavishnu/mcp/server_core.py` | 1694 | Keep | mcp_tool_handler | fn=`discover_tools`; handler=assign; rationale: mcp_tool_handler: tool listing failures report an empty loaded-tool set |
 | `mahavishnu/mcp/tools/budget_tools.py` | 73 | Keep | mcp_tool_handler | fn=`budget_enforce_tool`; handler=log+assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/budget_tools.py` | 95 | Keep | mcp_tool_handler | fn=`budget_enforce_tool`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/git_analytics.py` | 141 | Keep | mcp_tool_handler | fn=`mahavishnu_get_git_velocity_dashboard`; handler=return; rationale: no in-tree rationale |

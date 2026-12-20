@@ -16,7 +16,8 @@ tracked document with the bytes the generator would write.
 
 Keep — the handler sits at one of the plan's five top-level boundaries:
 ``cli_top_level`` (CLI command boundary in ``_main_cli.py`` or ``cli/``),
-``mcp_tool_handler`` (public MCP tool function in ``mcp/tools/``),
+``mcp_tool_handler`` (public MCP tool function in ``mcp/tools/``, or a
+``@server.tool()`` handler in ``mcp/server_core.py``),
 ``tui_handler`` (a handler module in ``tui/``), ``health_probe`` (health
 check / production-readiness isolation), ``background_task`` (a handler
 inside a loop body, or documented background work).
@@ -80,7 +81,10 @@ _GENERIC_TAILS: Final[tuple[str, ...]] = (
 #: The five Keep contract names from the plan's Phase 1.
 KEEP_CONTRACTS: Final[dict[str, str]] = {
     "cli_top_level": "CLI command boundary in `_main_cli.py` or `cli/`",
-    "mcp_tool_handler": "public MCP tool function in `mcp/tools/`",
+    "mcp_tool_handler": (
+        "public MCP tool function in `mcp/tools/` or `@server.tool()` handler "
+        "in `mcp/server_core.py`"
+    ),
     "tui_handler": "TUI handler module in `tui/`",
     "health_probe": "health check / production-readiness isolation",
     "background_task": "handler inside a loop body or documented background task",
@@ -655,7 +659,10 @@ def _keep_contract(site: Site) -> str | None:
         return "cli_top_level"
     if site.file.startswith("mahavishnu/cli/") and _is_cli_boundary(site):
         return "cli_top_level"
-    if site.file.startswith("mahavishnu/mcp/tools/") and site.tool_handler:
+    if site.tool_handler and (
+        site.file.startswith("mahavishnu/mcp/tools/")
+        or site.file == "mahavishnu/mcp/server_core.py"
+    ):
         return "mcp_tool_handler"
     if site.file.startswith("mahavishnu/tui/"):
         return "tui_handler"

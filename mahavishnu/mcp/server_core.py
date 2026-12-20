@@ -6,7 +6,7 @@ import asyncio
 from contextlib import suppress
 from datetime import UTC, datetime
 from functools import wraps
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import inspect
 from logging import getLogger
 import time
@@ -53,7 +53,7 @@ logger = getLogger(__name__)
 # Get version from package metadata
 try:
     __version__ = version("mahavishnu")
-except Exception:  # Package metadata lookup fallback — version() raises a variety of distribution-missing errors  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+except PackageNotFoundError:  # Package metadata absent (running from a checkout)
     __version__ = "0.0.0-unknown"
 
 
@@ -508,7 +508,7 @@ class FastMCPServer:
                     "filtered_count": len(repos),
                     "tag": tag,
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: registry read failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to list repositories: {e}",
@@ -736,7 +736,7 @@ class FastMCPServer:
                         {"error": "Operation timed out", "type": "TimeoutError"}
                     ],
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: dispatch failures are returned as an error payload
                 # Create a workflow ID for the error case. The suffix is the
                 # BOUNDED routing type, for the same reason as the timeout
                 # branch's.
@@ -818,7 +818,7 @@ class FastMCPServer:
                     "errors_count": len(workflow_state.get("errors", [])),
                     "execution_time": workflow_state.get("execution_time_seconds"),
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: state lookup failures are returned as an error payload
                 return {
                     "workflow_id": workflow_id,
                     "status": "error",
@@ -896,7 +896,7 @@ class FastMCPServer:
                     "offset": offset,
                     "status_filter": status,
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: workflow list failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to list workflows: {e}",
@@ -934,7 +934,7 @@ class FastMCPServer:
                     "status": "cancelled",
                     "message": f"Workflow {workflow_id} has been cancelled",
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: cancel failures are returned as an error payload
                 return {
                     "workflow_id": workflow_id,
                     "status": "error",
@@ -986,7 +986,7 @@ class FastMCPServer:
                     "permission": permission,
                     "has_permission": has_permission,
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: permission check failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to check permission: {e}",
@@ -1038,7 +1038,7 @@ class FastMCPServer:
                     ],
                     "timestamp": datetime.now(UTC).isoformat(),
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: observability failures are returned as an error payload
                 return {
                     "error": f"Failed to get observability metrics: {e}",
                     "metrics": {},
@@ -1080,7 +1080,7 @@ class FastMCPServer:
                         "size": size,
                     },
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: log search failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to search logs: {e}",
@@ -1123,7 +1123,7 @@ class FastMCPServer:
                         "size": size,
                     },
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: workflow search failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to search workflows: {e}",
@@ -1150,7 +1150,7 @@ class FastMCPServer:
                 stats = await self.app.opensearch_integration.get_workflow_stats()
 
                 return {"status": "success", "statistics": stats}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: workflow stats failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to get workflow statistics: {e}",
@@ -1176,7 +1176,7 @@ class FastMCPServer:
                 stats = await self.app.opensearch_integration.get_log_stats()
 
                 return {"status": "success", "statistics": stats}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: log stats failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to get log statistics: {e}",
@@ -1202,7 +1202,7 @@ class FastMCPServer:
                 metrics = await self.app.error_recovery_manager.get_recovery_metrics()
 
                 return {"status": "success", "metrics": metrics}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: recovery metrics failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to get recovery metrics: {e}",
@@ -1242,7 +1242,7 @@ class FastMCPServer:
                     "timestamp": backup_info.timestamp.isoformat(),
                     "message": f"Backup {backup_info.backup_id} created successfully",
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: backup creation failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to create backup: {e}"}
 
         @server.tool()
@@ -1283,7 +1283,7 @@ class FastMCPServer:
                     ],
                     "total_count": len(backups),
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: backup listing failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to list backups: {e}",
@@ -1305,7 +1305,7 @@ class FastMCPServer:
                     "backup_id": backup_id,
                     "message": f"Restore {'completed' if success else 'failed'} for backup {backup_id}",
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: backup restore failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to restore backup: {e}"}
 
         @server.tool()
@@ -1319,7 +1319,7 @@ class FastMCPServer:
                 results = await dr_manager.run_disaster_recovery_check()
 
                 return {"status": "success", "results": results}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: disaster recovery check failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to run disaster recovery check: {e}",
@@ -1332,7 +1332,7 @@ class FastMCPServer:
                 await self.app.error_recovery_manager.monitor_and_heal_workflows()
 
                 return {"status": "success", "message": "Healing process initiated"}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: healing trigger failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to initiate healing: {e}"}
 
         @server.tool()
@@ -1367,7 +1367,7 @@ class FastMCPServer:
                     "status": "success",
                     "ecosystem_status": report.model_dump(mode="json"),
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: monitoring dashboard failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to get monitoring dashboard: {e}",
@@ -1419,7 +1419,7 @@ class FastMCPServer:
                     ],
                     "count": len(active_alerts),
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: alert query failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to get active alerts: {e}"}
 
         @server.tool()
@@ -1442,7 +1442,7 @@ class FastMCPServer:
                     "status": "success" if success else "error",
                     "message": f"Alert {alert_id} {'acknowledged' if success else 'failed to acknowledge'} by {user}",
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: alert acknowledge failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to acknowledge alert: {e}"}
 
         @server.tool()
@@ -1486,7 +1486,7 @@ class FastMCPServer:
                     "alert_id": alert.id,
                     "message": f"Test alert created with ID: {alert.id}",
                 }
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: test alert failures are returned as an error payload
                 return {
                     "status": "error",
                     "error": f"Failed to trigger test alert: {e}",
@@ -1505,7 +1505,7 @@ class FastMCPServer:
                 await self.app.observability.flush_metrics()
 
                 return {"status": "success", "message": "Metrics flushed successfully"}
-            except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: metrics flush failures are returned as an error payload
                 return {"status": "error", "error": f"Failed to flush metrics: {e}"}
 
         @server.tool()
@@ -1559,7 +1559,7 @@ class FastMCPServer:
                         ]
 
                     adapters_info[name] = adapter_details
-                except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: per-adapter health probe failures are reported in the adapters map
                     adapters_info[name] = {
                         "enabled": True,
                         "health": {"status": "unhealthy", "error": str(e)},
@@ -1691,7 +1691,7 @@ class FastMCPServer:
             # broken by FastMCP 3.x and returned stale data.
             try:
                 registered_names = {t.name for t in await server.list_tools()}
-            except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # noqa: BLE001, RUF100  # mcp_tool_handler: tool listing failures report an empty loaded-tool set
                 registered_names = set()
 
             # All known tools from the version registry

@@ -7,9 +7,11 @@ HTTP health endpoint registration, lifecycle, and tool-registration metrics.
 from __future__ import annotations
 
 import asyncio
+from importlib import metadata
+import importlib.util
 import json
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1143,3 +1145,31 @@ class TestTheRequestContractClaimIsNotStale:
         ]
 
         assert offenders == []
+
+
+def _exec_server_core_with_patched_version(side_effect: BaseException) -> ModuleType:
+    """Execute a fresh copy of server_core with metadata.version patched."""
+    from mahavishnu.mcp import server_core
+
+    spec = importlib.util.spec_from_file_location(
+        "mahavishnu.mcp._server_core_version_probe", server_core.__file__
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    fresh = importlib.util.module_from_spec(spec)
+    with patch("importlib.metadata.version", side_effect=side_effect):
+        spec.loader.exec_module(fresh)
+    return fresh
+
+
+def test_module_version_falls_back_when_package_metadata_is_absent() -> None:
+    fresh = _exec_server_core_with_patched_version(metadata.PackageNotFoundError)
+
+    assert fresh.__version__ == "0.0.0-unknown"
+
+
+def test_module_version_lookup_does_not_swallow_unexpected_errors() -> None:
+    with pytest.raises(RuntimeError, match="metadata backend exploded"):
+        _exec_server_core_with_patched_version(
+            RuntimeError("metadata backend exploded")
+        )
