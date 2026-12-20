@@ -60,13 +60,19 @@ EDIT_ORANGE = "#FF9E2E"
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
-STARTUP_BUDGET = 0.35
+# A healthy component can be slow when several sessions probe at once:
+# Akosha's /health takes ~150-230ms alone and over 2s at five concurrent
+# starts. At 0.35s that read as "down" whenever sessions overlapped, so
+# the budget must clear the slowest healthy response with headroom.
+STARTUP_BUDGET = 3.0
 STAR_SECONDS = 5.0
 STAR_PAUSE = 0.35
 STAR_INTERVAL = 0.1
 STAR_DENSITY = 0.05
 STAR_COLOURS = (HIGHLIGHT, ACCENT, "#9A9086")
-SPLASH_PATH = Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
+SPLASH_PATH = (
+    Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
+)
 SPLASH_CHROME_ROWS = 10
 REPORT_BUDGET = 7.0
 STYLES = {
@@ -107,7 +113,14 @@ CORE_COMPONENTS = (
     ("Akosha", "akosha", "http://127.0.0.1:8682", "AKOSHA_HEALTH_URL"),
     ("Crackerjack", "crackerjack", "http://127.0.0.1:8676", "CRACKERJACK_HEALTH_URL"),
     ("Oneiric", "oneiric", "http://127.0.0.1:8681", "ONEIRIC_HEALTH_URL"),
+    (
+        "Bodai-Kit",
+        "bodai-kit",
+        "http://127.0.0.1:8111",
+        "BODAI_KIT_HEALTH_URL",
+    ),
 )
+HEALTH_ONLY_COMPONENTS = frozenset({"bodai-kit"})
 AUTH_ENV = {"mahavishnu": "MAHAVISHNU_OPERATOR_CREDENTIAL"}
 MCP_INITIALIZE = {
     "jsonrpc": "2.0",
@@ -155,7 +168,7 @@ def _workspace_text(workspace: str) -> Text:
 
         muted_style = theme.color(theme.MUTED)
         name_style = theme.color(EDIT_ORANGE)
-    except (ImportError, AttributeError):
+    except ImportError, AttributeError:
         muted_style = "dim"
         name_style = EDIT_ORANGE
     text = Text(no_wrap=True, overflow="ellipsis")
@@ -170,7 +183,7 @@ def _hint_text() -> Text:
 
         command_style = theme.color(SHELL_VIOLET)
         muted_style = theme.color(theme.MUTED)
-    except (ImportError, AttributeError):
+    except ImportError, AttributeError:
         command_style = SHELL_VIOLET
         muted_style = "dim"
     hint = Text()
@@ -191,7 +204,7 @@ async def _health(client: httpx.AsyncClient, url: str) -> str:
             if response.status_code not in (200, 503):
                 return "unavailable"
             data = response.json()
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+    except httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError:
         return "unavailable"
     if not isinstance(data, dict):
         return "unknown"
@@ -225,7 +238,7 @@ async def _mcp(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> 
             response = await client.post(url, json=MCP_INITIALIZE, headers=headers)
             session_id = response.headers.get("mcp-session-id")
             status = _mcp_status(response)
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+    except httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError:
         return "unavailable"
     if session_id:
         try:
@@ -233,7 +246,7 @@ async def _mcp(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> 
                 await client.delete(
                     url, headers={**headers, "Mcp-Session-Id": session_id}
                 )
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+        except httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError:
             pass
     return status
 
@@ -244,10 +257,14 @@ async def _component_health(
     base_url: str,
     health_env: str,
 ) -> tuple[str, str]:
-    health_url = (os.environ.get(health_env) or f"{base_url.rstrip('/')}/health").rstrip(
-        "/"
-    )
+    health_url = (
+        os.environ.get(health_env) or f"{base_url.rstrip('/')}/health"
+    ).rstrip("/")
     mcp_base = health_url.removesuffix("/health")
+    if key in HEALTH_ONLY_COMPONENTS:
+        # The Kit serves MCP over stdio, so its HTTP surface exposes health
+        # only; probing an HTTP MCP endpoint would report a false failure.
+        return "n/a", await _health(client, health_url)
     mcp, health = await asyncio.gather(
         _mcp(client, f"{mcp_base}/mcp", _mcp_headers(key)),
         _health(client, health_url),
@@ -267,6 +284,15 @@ async def _startup_health() -> list[tuple[str, str]]:
         )
 
 
+def _pending_statuses() -> list[list[str]]:
+    return [
+        ["n/a", "checking"]
+        if key in HEALTH_ONLY_COMPONENTS
+        else ["checking", "checking"]
+        for _name, key, _url, _env in CORE_COMPONENTS
+    ]
+
+
 def _pick_wordmark(console: Console) -> tuple[str, int]:
     if console.height >= 20:
         columns = console.width - 2 * BANNER_PADDING
@@ -284,10 +310,13 @@ def _load_welcome_splash() -> tuple[list[str], int, int, float] | None:
         or os.environ.get("PENNY_SPLASH_VIDEO") == "0"
     ):
         return None
-    path = Path(os.environ.get("PENNY_SPLASH_FRAMES", SPLASH_PATH)).expanduser()
+    source = os.environ.get("PENNY_WELCOME_FRAMES") or os.environ.get(
+        "PENNY_SPLASH_FRAMES"
+    )
+    path = Path(source or SPLASH_PATH).expanduser()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(data, dict):
         return None
@@ -324,9 +353,7 @@ def _column_groups(count: int, columns: int) -> list[list[int]]:
     return groups
 
 
-def _snapshot_grid(
-    statuses: Sequence[Sequence[str]], groups: list[list[int]]
-) -> Table:
+def _snapshot_grid(statuses: Sequence[Sequence[str]], groups: list[list[int]]) -> Table:
     status_width = max(
         (len(_status_label(status)) for pair in statuses for status in pair),
         default=2,
@@ -536,15 +563,11 @@ def _star_heading(
         heading.append(line, style=f"bold {WORDMARK}")
         if len(line) < width:
             heading.append(" " * (width - len(line)))
-        heading.append_text(
-            _star_segment(row_cells, left + width, right, elapsed)
-        )
+        heading.append_text(_star_segment(row_cells, left + width, right, elapsed))
     return heading
 
 
-def _store_statuses(
-    pending: list[list[str]], results: list[tuple[str, str]]
-) -> None:
+def _store_statuses(pending: list[list[str]], results: list[tuple[str, str]]) -> None:
     for slot, (mcp, health) in zip(pending, results, strict=True):
         slot[0], slot[1] = mcp, health
 
@@ -558,7 +581,7 @@ def _apply_health(
         results = health.result()
     except asyncio.CancelledError:
         raise
-    except (httpx.HTTPError, OSError, TimeoutError, ValueError):
+    except httpx.HTTPError, OSError, TimeoutError, ValueError:
         results = [("unavailable", "unavailable") for _ in pending]
     _store_statuses(pending, results)
 
@@ -573,7 +596,7 @@ async def _finish_health(
         results = await health
     except asyncio.CancelledError:
         raise
-    except (httpx.HTTPError, OSError, TimeoutError, ValueError):
+    except httpx.HTTPError, OSError, TimeoutError, ValueError:
         results = [("unavailable", "unavailable") for _ in pending]
     _store_statuses(pending, results)
 
@@ -611,7 +634,7 @@ async def _show_welcome(
 ) -> None:
     wordmark, width = _pick_wordmark(console)
     left = max(0, (console.width - (width or len(wordmark))) // 2)
-    pending = [["checking", "checking"] for _ in CORE_COMPONENTS]
+    pending = _pending_statuses()
 
     def welcome(*, sweep: tuple[int, int] | None = None) -> Group:
         return _welcome(
@@ -634,9 +657,7 @@ async def _show_welcome(
         and splash[1] <= console.width
         and splash[2] + SPLASH_CHROME_ROWS <= console.height
     ):
-        await _play_splash(
-            console, splash, video_frame, welcome, health, pending
-        )
+        await _play_splash(console, splash, video_frame, welcome, health, pending)
         return
     if console.no_color or not console.color_system or not width:
         await _finish_health(health, pending)
@@ -655,9 +676,7 @@ async def _show_welcome(
             await asyncio.sleep(SWEEP_INTERVAL)
             _apply_health(health, pending)
             start = left + frame * width // SWEEP_FRAMES
-            live.update(
-                welcome(sweep=(start, start + sweep_width)), refresh=True
-            )
+            live.update(welcome(sweep=(start, start + sweep_width)), refresh=True)
         await asyncio.sleep(SWEEP_INTERVAL)
         await _finish_health(health, pending)
         live.update(welcome(), refresh=True)
@@ -777,11 +796,7 @@ class Penny(Plugin):
         console = self.host.console
         console.print(
             Panel(
-                Group(
-                    *(
-                        _row(labels.get(key, key), services[key]) for key in ordered
-                    )
-                ),
+                Group(*(_row(labels.get(key, key), services[key]) for key in ordered)),
                 title=Text("Bodai ecosystem · fleet health", style="bold"),
                 title_align="left",
                 box=box.ROUNDED,

@@ -88,6 +88,8 @@ class TestStateMapping:
         ("status", "reachable", "expected"),
         [
             (CanonicalStatus.OK, True, BannerState.ALIVE),
+            (CanonicalStatus.WARMING_UP, True, BannerState.WARMING_UP),
+            (CanonicalStatus.WARMING_UP, False, BannerState.UNREACHABLE),
             (CanonicalStatus.DEGRADED, True, BannerState.DEGRADED),
             (CanonicalStatus.UNHEALTHY, True, BannerState.DEGRADED),
             (CanonicalStatus.UNKNOWN, True, BannerState.WARMING_UP),
@@ -116,6 +118,7 @@ class TestStateMapping:
         """
         assert state_for("unknown", reachable=False) is BannerState.UNREACHABLE
         assert state_for("unknown", reachable=True) is BannerState.WARMING_UP
+        assert state_for("warming_up", reachable=True) is BannerState.WARMING_UP
         assert state_for("ok", reachable=True) is BannerState.ALIVE
         assert state_for("degraded", reachable=True) is BannerState.DEGRADED
         assert state_for("unhealthy", reachable=True) is BannerState.DEGRADED
@@ -148,12 +151,16 @@ class TestStateMapping:
         assert "akosha UNREACHABLE" in banner
 
     def test_a_component_that_is_still_warming_up_is_not_unreachable(self) -> None:
-        """``unknown`` from a component that DID answer is warming up.
+        """Oneiric's ``warming_up`` is its own canonical state, not unknown."""
+        banner = render_banner(
+            _fleet(oneiric=_service(CanonicalStatus.WARMING_UP, reachable=True)),
+            order=_ORDER,
+        )
+        assert "oneiric warming up" in banner
+        assert "UNREACHABLE" not in banner
 
-        Oneiric answers ``warming_up``, which is outside the canonical
-        vocabulary, so it arrives as ``unknown`` -- and it answered, so
-        it is not down.
-        """
+    def test_an_unknown_but_reachable_component_still_reads_warming_up(self) -> None:
+        """An older report's ``unknown`` from a component that answered is up."""
         banner = render_banner(
             _fleet(oneiric=_service(CanonicalStatus.UNKNOWN, reachable=True)),
             order=_ORDER,
@@ -482,6 +489,12 @@ class TestCoercion:
         assert status.version is None
         fragment = render_component_fragment("oneiric", status)
         assert fragment == "oneiric warming up"
+
+    def test_a_warming_up_json_entry_keeps_its_status(self) -> None:
+        """The canonical warming_up status reaches the banner fragment."""
+        status = coerce_service_status({"status": "warming_up", "reachable": True})
+        assert status.status is CanonicalStatus.WARMING_UP
+        assert render_component_fragment("oneiric", status) == "oneiric warming up"
 
     def test_a_model_instance_passes_through_unchanged(self) -> None:
         """A model instance is already the shape the renderer wants."""

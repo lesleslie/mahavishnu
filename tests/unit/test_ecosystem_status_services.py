@@ -210,6 +210,12 @@ class TestServicesConfig:
         block = raw.get("services", {}).get("endpoints", {})
         assert block == DEFAULT_FLEET_SERVICES
 
+    def test_bodai_kit_is_the_last_required_fleet_member(self, repo_settings) -> None:
+        endpoint = repo_settings.fleet_services.endpoints["bodai-kit"]
+        assert endpoint.url == "http://localhost:8111"
+        assert endpoint.required is True
+        assert list(repo_settings.fleet_services.endpoints)[-1] == "bodai-kit"
+
     def test_an_unusable_endpoint_does_not_break_the_load(self) -> None:
         """One bad endpoint is dropped, the rest of the block survives."""
         settings = MahavishnuSettings(
@@ -274,9 +280,7 @@ class TestSharedBuilder:
         configs = build_service_configs(settings)
         assert set(configs) == {"configured"}
 
-    def test_it_reads_the_shared_settings_when_given_none(
-        self, repo_settings
-    ) -> None:
+    def test_it_reads_the_shared_settings_when_given_none(self, repo_settings) -> None:
         assert build_service_configs() == build_service_configs(repo_settings)
 
 
@@ -297,9 +301,7 @@ class TestReportShape:
             {"status": "healthy", "version": "1.2.3", "latency_ms": 42},
         )
         configs = build_service_configs(MahavishnuSettings())
-        report = await EcosystemStatusService(
-            service_configs=configs
-        ).generate_report()
+        report = await EcosystemStatusService(service_configs=configs).generate_report()
 
         assert set(report.services) == set(DEFAULT_FLEET_SERVICES)
         for name, service in report.services.items():
@@ -346,9 +348,7 @@ class TestFailureReasons:
     ) -> None:
         import httpx2 as httpx
 
-        _install_fake_client(
-            monkeypatch, error=httpx.TimeoutException("timed out")
-        )
+        _install_fake_client(monkeypatch, error=httpx.TimeoutException("timed out"))
 
         report = await EcosystemStatusService(
             service_configs={"slow": {"url": "http://host:1234", "timeout_s": 3}}
@@ -375,10 +375,10 @@ class TestFailureReasons:
         assert service.error is not None
         assert "unrecognised response" in service.error
 
-    async def test_a_status_outside_the_vocabulary_is_named(
+    async def test_a_warming_up_component_keeps_its_canonical_status(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A component that is warming up is not silently healthy."""
+        """Oneiric's warming_up is part of the vocabulary, not a failure."""
         _fake_health_client(monkeypatch, {"status": "warming_up"})
         report = await EcosystemStatusService(
             service_configs={"warming": {"url": "http://host:1234"}}
@@ -386,9 +386,23 @@ class TestFailureReasons:
 
         service = report.services["warming"]
         assert service.reachable is True
+        assert service.status is CanonicalStatus.WARMING_UP
+        assert service.error is None
+
+    async def test_a_status_outside_the_vocabulary_is_named(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A status nobody defined is unknown, and its value is named."""
+        _fake_health_client(monkeypatch, {"status": "something_weird"})
+        report = await EcosystemStatusService(
+            service_configs={"odd": {"url": "http://host:1234"}}
+        ).generate_report()
+
+        service = report.services["odd"]
+        assert service.reachable is True
         assert service.status is CanonicalStatus.UNKNOWN
         assert service.error is not None
-        assert "warming_up" in service.error
+        assert "something_weird" in service.error
 
     async def test_an_unreachable_required_service_does_not_read_as_ok(
         self,
@@ -415,9 +429,7 @@ class TestFailureReasons:
 class TestEnvOverrides:
     """An env var named after either field must not crash the load."""
 
-    def _load_with(
-        self, monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
-    ) -> Any:
+    def _load_with(self, monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> Any:
         for key, value in env.items():
             monkeypatch.setenv(key, value)
         reset_settings()
@@ -436,9 +448,7 @@ class TestEnvOverrides:
         )
         assert settings.fleet_services.endpoints["probe"].url == "http://probe:1111"
 
-    def test_the_services_spelling_loads(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_the_services_spelling_loads(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The public spelling configures the same endpoint."""
         settings = self._load_with(
             monkeypatch,
@@ -469,9 +479,7 @@ class TestReachableAndStatusCode:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The component answered: it is up, not unreachable."""
-        _install_fake_client(
-            monkeypatch, ValueError("not json"), status_code=503
-        )
+        _install_fake_client(monkeypatch, ValueError("not json"), status_code=503)
         report = await EcosystemStatusService(
             service_configs={"a": {"url": "http://host:1234"}}
         ).generate_report()
@@ -486,9 +494,7 @@ class TestReachableAndStatusCode:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The status code is a floor: the body cannot talk it up."""
-        _install_fake_client(
-            monkeypatch, {"status": "healthy"}, status_code=503
-        )
+        _install_fake_client(monkeypatch, {"status": "healthy"}, status_code=503)
         report = await EcosystemStatusService(
             service_configs={"a": {"url": "http://host:1234"}}
         ).generate_report()
@@ -503,9 +509,7 @@ class TestReachableAndStatusCode:
     async def test_a_200_without_a_status_is_reachable_and_degraded(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        _install_fake_client(
-            monkeypatch, {"detail": "no status here"}, status_code=200
-        )
+        _install_fake_client(monkeypatch, {"detail": "no status here"}, status_code=200)
         report = await EcosystemStatusService(
             service_configs={"a": {"url": "http://host:1234"}}
         ).generate_report()
@@ -875,13 +879,13 @@ class TestTheProbeFetchesOnlyTheConfiguredUrl:
         This needs a real client: a fake cannot follow or refuse to
         follow, so it cannot tell the two behaviours apart.
         """
-        import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import threading
 
         hits: list[str] = []
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 hits.append(self.path)
                 if self.path.endswith("/health"):
                     self.send_response(302)

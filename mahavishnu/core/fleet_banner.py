@@ -10,9 +10,9 @@ module:
 
 - The **canonical** vocabulary
   (:class:`mahavishnu.core.ecosystem_status.CanonicalStatus`) is
-  ``ok`` / ``degraded`` / ``unhealthy`` / ``unknown`` / ``disabled``. It
-  is what the ecosystem status report speaks, and it is shared by every
-  operator-facing surface.
+  ``ok`` / ``warming_up`` / ``degraded`` / ``unhealthy`` / ``unknown`` /
+  ``disabled``. It is what the ecosystem status report speaks, and it
+  is shared by every operator-facing surface.
 - The **banner** vocabulary is what a person reads at session start:
   ``alive``, ``warming up``, ``DEGRADED``, ``partially up``,
   ``UNREACHABLE``.
@@ -21,9 +21,9 @@ The mapping between them is explicit -- in :data:`STATE_BY_CANONICAL`
 and :func:`state_for` -- because a banner that guesses is a banner that
 lies. The one thing the canonical vocabulary cannot express on its own
 is *reachability*: ``unknown`` means "this component answered but did
-not say it was healthy" for a component that is still warming up, and
-"this component did not answer at all" for one that is down. The banner
-tells those two apart, and it is the only place they differ.
+not give a recognised status" for a component that is still warming
+up, and "this component did not answer at all" for one that is down.
+The banner tells those two apart, and it is the only place they differ.
 
 The banner is ONE line. Claude Code labels every line of a multi-line
 payload separately, so a line per component would render as five
@@ -78,6 +78,7 @@ DISPLAY_NAMES: dict[str, str] = {
     "akosha": "Akosha",
     "crackerjack": "Crackerjack",
     "oneiric": "Oneiric",
+    "bodai-kit": "Bodai-Kit",
 }
 
 #: The order the banner renders the fleet's components in.
@@ -95,6 +96,7 @@ COMPONENT_ORDER: tuple[str, ...] = (
     "akosha",
     "crackerjack",
     "oneiric",
+    "bodai-kit",
 )
 
 
@@ -110,9 +112,12 @@ class BannerState(StrEnum):
 
 #: The canonical status to banner state mapping.
 #:
-#: ``UNKNOWN`` is the interesting entry: it is the catch-all for a
-#: component whose health document says something outside the canonical
-#: vocabulary -- ``warming_up``, for instance -- and it is also the
+#: ``WARMING_UP`` is the explicit warming state Oneiric's ``/health``
+#: reports before its feeds are populated; it maps straight to the
+#: banner's ``warming up`` word.
+#:
+#: ``UNKNOWN`` is the catch-all for a component whose health document
+#: says something outside the canonical vocabulary, and it is also the
 #: status a component that did not answer carries. The two are told
 #: apart by reachability, not by the status alone, so this table maps
 #: ``UNKNOWN`` to :attr:`BannerState.WARMING_UP` and
@@ -123,6 +128,7 @@ class BannerState(StrEnum):
 #: answered, so it is not unreachable.
 STATE_BY_CANONICAL: dict[CanonicalStatus, BannerState] = {
     CanonicalStatus.OK: BannerState.ALIVE,
+    CanonicalStatus.WARMING_UP: BannerState.WARMING_UP,
     CanonicalStatus.DEGRADED: BannerState.DEGRADED,
     CanonicalStatus.UNHEALTHY: BannerState.DEGRADED,
     CanonicalStatus.UNKNOWN: BannerState.WARMING_UP,
@@ -161,7 +167,10 @@ def state_for(status: CanonicalStatus | str, *, reachable: bool) -> BannerState:
         The banner word for the component.
     """
     resolved = _canonical_status(status)
-    if resolved is CanonicalStatus.UNKNOWN and not reachable:
+    if not reachable and resolved in (
+        CanonicalStatus.UNKNOWN,
+        CanonicalStatus.WARMING_UP,
+    ):
         return BannerState.UNREACHABLE
     return STATE_BY_CANONICAL.get(resolved, BannerState.WARMING_UP)
 

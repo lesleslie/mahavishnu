@@ -59,7 +59,14 @@ class TestCanonicalStatus:
         from mahavishnu.core.ecosystem_status import CanonicalStatus
 
         values = {s.value for s in CanonicalStatus}
-        assert values == {"ok", "degraded", "unhealthy", "unknown", "disabled"}
+        assert values == {
+            "ok",
+            "warming_up",
+            "degraded",
+            "unhealthy",
+            "unknown",
+            "disabled",
+        }
 
     def test_severity_ordering(self):
         from mahavishnu.core.ecosystem_status import STATUS_SEVERITY, CanonicalStatus
@@ -68,6 +75,7 @@ class TestCanonicalStatus:
             CanonicalStatus.DISABLED,
             CanonicalStatus.UNKNOWN,
             CanonicalStatus.OK,
+            CanonicalStatus.WARMING_UP,
             CanonicalStatus.DEGRADED,
             CanonicalStatus.UNHEALTHY,
         ]
@@ -80,6 +88,7 @@ class TestNormalizeStatus:
         from mahavishnu.core.ecosystem_status import CanonicalStatus, normalize_status
 
         assert normalize_status("healthy") == CanonicalStatus.OK
+        assert normalize_status("warming_up") == CanonicalStatus.WARMING_UP
         assert normalize_status("degraded") == CanonicalStatus.DEGRADED
         assert normalize_status("unhealthy") == CanonicalStatus.UNHEALTHY
         assert normalize_status("error") == CanonicalStatus.UNHEALTHY

@@ -30,6 +30,9 @@ class TestNormalizeStatus:
     def test_ok_to_ok(self):
         assert normalize_status("ok") == CanonicalStatus.OK
 
+    def test_warming_up_stays(self):
+        assert normalize_status("warming_up") == CanonicalStatus.WARMING_UP
+
     def test_degraded_stays(self):
         assert normalize_status("degraded") == CanonicalStatus.DEGRADED
 
@@ -61,6 +64,12 @@ class TestAggregateStatuses:
         assert (
             aggregate_statuses([CanonicalStatus.OK, CanonicalStatus.DEGRADED])
             == CanonicalStatus.DEGRADED
+        )
+
+    def test_one_warming_up(self):
+        assert (
+            aggregate_statuses([CanonicalStatus.OK, CanonicalStatus.WARMING_UP])
+            == CanonicalStatus.WARMING_UP
         )
 
     def test_one_unhealthy(self):
@@ -139,6 +148,20 @@ class TestAggregateWithOptional:
         )
         assert result == CanonicalStatus.DEGRADED
 
+    def test_required_warming_up_returns_warming_up(self):
+        result = aggregate_with_optional(
+            required=[CanonicalStatus.WARMING_UP],
+            optional=[CanonicalStatus.OK],
+        )
+        assert result == CanonicalStatus.WARMING_UP
+
+    def test_optional_warming_up_keeps_ok(self):
+        result = aggregate_with_optional(
+            required=[CanonicalStatus.OK],
+            optional=[CanonicalStatus.WARMING_UP],
+        )
+        assert result == CanonicalStatus.OK
+
 
 class TestValidTransitions:
     def test_ok_to_degraded(self):
@@ -164,6 +187,14 @@ class TestValidTransitions:
         assert (
             is_valid_transition(CanonicalStatus.UNKNOWN, CanonicalStatus.UNHEALTHY)
             is True
+        )
+
+    def test_warming_up_transitions(self):
+        assert (
+            is_valid_transition(CanonicalStatus.WARMING_UP, CanonicalStatus.OK) is True
+        )
+        assert (
+            is_valid_transition(CanonicalStatus.OK, CanonicalStatus.WARMING_UP) is True
         )
 
 

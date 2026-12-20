@@ -57,6 +57,7 @@ class CanonicalStatus(StrEnum):
     """Single canonical status vocabulary for all operator-facing surfaces."""
 
     OK = "ok"
+    WARMING_UP = "warming_up"
     DEGRADED = "degraded"
     UNHEALTHY = "unhealthy"
     UNKNOWN = "unknown"
@@ -205,6 +206,7 @@ def get_routing_buffer() -> RoutingDecisionBuffer:
 ADAPTER_STATUS_MAP: dict[str, CanonicalStatus] = {
     "healthy": CanonicalStatus.OK,
     "ok": CanonicalStatus.OK,
+    "warming_up": CanonicalStatus.WARMING_UP,
     "degraded": CanonicalStatus.DEGRADED,
     "unhealthy": CanonicalStatus.UNHEALTHY,
     "error": CanonicalStatus.UNHEALTHY,
@@ -217,35 +219,51 @@ STATUS_SEVERITY: dict[CanonicalStatus, int] = {
     CanonicalStatus.DISABLED: 0,
     CanonicalStatus.UNKNOWN: 1,
     CanonicalStatus.OK: 2,
-    CanonicalStatus.DEGRADED: 3,
-    CanonicalStatus.UNHEALTHY: 4,
+    CanonicalStatus.WARMING_UP: 3,
+    CanonicalStatus.DEGRADED: 4,
+    CanonicalStatus.UNHEALTHY: 5,
 }
 
 # Valid status transitions. Any transition not in this set is logged as suspicious.
 VALID_TRANSITIONS: dict[CanonicalStatus, set[CanonicalStatus]] = {
     CanonicalStatus.OK: {
+        CanonicalStatus.WARMING_UP,
         CanonicalStatus.DEGRADED,
+        CanonicalStatus.UNKNOWN,
+        CanonicalStatus.DISABLED,
+    },
+    CanonicalStatus.WARMING_UP: {
+        CanonicalStatus.OK,
+        CanonicalStatus.DEGRADED,
+        CanonicalStatus.UNHEALTHY,
         CanonicalStatus.UNKNOWN,
         CanonicalStatus.DISABLED,
     },
     CanonicalStatus.DEGRADED: {
         CanonicalStatus.OK,
+        CanonicalStatus.WARMING_UP,
         CanonicalStatus.UNHEALTHY,
         CanonicalStatus.UNKNOWN,
         CanonicalStatus.DISABLED,
     },
     CanonicalStatus.UNHEALTHY: {
+        CanonicalStatus.WARMING_UP,
         CanonicalStatus.DEGRADED,
         CanonicalStatus.UNKNOWN,
         CanonicalStatus.DISABLED,
     },
     CanonicalStatus.UNKNOWN: {
         CanonicalStatus.OK,
+        CanonicalStatus.WARMING_UP,
         CanonicalStatus.DEGRADED,
         CanonicalStatus.UNHEALTHY,
         CanonicalStatus.DISABLED,
     },
-    CanonicalStatus.DISABLED: {CanonicalStatus.OK, CanonicalStatus.UNKNOWN},
+    CanonicalStatus.DISABLED: {
+        CanonicalStatus.OK,
+        CanonicalStatus.WARMING_UP,
+        CanonicalStatus.UNKNOWN,
+    },
 }
 
 
@@ -281,6 +299,8 @@ def aggregate_with_optional(
     """Aggregate statuses with required vs optional semantics.
 
     Required unhealthy -> overall unhealthy.
+    Required degraded -> overall degraded.
+    Required warming up -> overall warming up.
     Optional unhealthy -> overall degraded (not unhealthy).
     """
     required_overall = aggregate_statuses(required) if required else CanonicalStatus.OK
@@ -290,6 +310,8 @@ def aggregate_with_optional(
         return CanonicalStatus.UNHEALTHY
     if required_overall == CanonicalStatus.DEGRADED:
         return CanonicalStatus.DEGRADED
+    if required_overall == CanonicalStatus.WARMING_UP:
+        return CanonicalStatus.WARMING_UP
 
     # Required is OK or UNKNOWN -- check optional
     if optional_overall == CanonicalStatus.UNHEALTHY:
@@ -900,9 +922,8 @@ class EcosystemStatusService:
         A service that did not answer counts as a failure, not as a
         footnote: a required component that is unreachable makes the
         fleet unhealthy, an optional one degrades it. Neither may read
-        as "ok". A disabled service is not counted, and a reachable
-        service whose status is outside the canonical vocabulary (a
-        component that is still warming up) does not drag the fleet down.
+        as "ok". A disabled service is not counted, and an optional
+        service that is still warming up does not drag the fleet down.
         """
         active = [
             service

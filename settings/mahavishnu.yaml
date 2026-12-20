@@ -414,6 +414,10 @@ services:
       url: "http://localhost:8681"
       required: false  # Optional foundation layer
       timeout_s: 5
+    bodai-kit:
+      url: "http://localhost:8111"
+      required: true  # Essential operator continuity layer; third-party, but the fleet is incomplete without it
+      timeout_s: 5
 
 # Ultracode Phase 3 — caller-kind quota for `pool_route_execute`.
 # See: docs/plans/2026-07-11-ultracode-integration-wiring.md §Phase 3

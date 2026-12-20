@@ -3152,6 +3152,11 @@ DEFAULT_FLEET_SERVICES: dict[str, dict[str, Any]] = {
         "required": False,
         "timeout_s": 5.0,
     },
+    "bodai-kit": {
+        "url": "http://localhost:8111",
+        "required": True,
+        "timeout_s": 5.0,
+    },
 }
 
 
