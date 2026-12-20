@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **663** across 177 files (579 with `, RUF100`; 84 plain).
-- Directive lines: 581 on the `except` line, 82 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **648** across 177 files (576 with `, RUF100`; 72 plain).
+- Directive lines: 578 on the `except` line, 70 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 663
+- Total sites: 648
 - Keep: 173
-- Refactor: 490
+- Refactor: 475
 - Delete: 0
 
 ## Triage sheet
@@ -238,22 +238,7 @@ it is quoted in the Notes column.
 | `mahavishnu/core/merge_to_main.py` | 4811 | Refactor | narrow: catch the typed errors of scan_gate_formatter_drift; propagate the rest | fn=`_run_formatter_drift_preflight`; handler=log+return; rationale: a probe must not mask a merge |
 | `mahavishnu/core/metrics_collector.py` | 332 | Refactor | narrow: catch the typed errors of result.get, self.storage_client.batch_write; propagate the rest | fn=`_flush_batch`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/migrator.py` | 554 | Refactor | narrow: catch the typed errors of self.\_postgres.fetchval; propagate the rest | fn=`_validate_row_counts`; handler=assign; rationale: table may not exist in PostgreSQL yet; record 0 and let the mismatch counter flag it |
-| `mahavishnu/core/monitoring.py` | 365 | Refactor | narrow: catch the typed errors of handler; propagate the rest | fn=`trigger_alert`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 397 | Refactor | narrow: catch the typed errors of channel.send_notification; propagate the rest | fn=`_send_notifications`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 418 | Refactor | narrow: catch the typed errors of RuntimeError, app.error_recovery_manager.monitor_and_heal_workflows; propagate the rest | fn=`_handle_workflow_failure`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 449 | Refactor | narrow: catch the typed errors of BackupManager, backup_manager.create_backup; propagate the rest | fn=`_handle_backup_failure`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 469 | Keep | background_task | fn=`_monitoring_loop`; handler=log+try; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 506 | Refactor | narrow: catch the typed errors of RuntimeError, app.adapters.items; propagate the rest | fn=`_check_system_health`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 550 | Refactor | narrow: catch the typed errors of RuntimeError, app.workflow_state_manager.list_workflows; propagate the rest | fn=`_check_workflow_health`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 590 | Refactor | narrow: catch the typed errors of psutil.virtual_memory, self.trigger_alert; propagate the rest | fn=`_check_resource_usage`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 627 | Refactor | narrow: catch the typed errors of BackupManager, backup_manager.list_backups; propagate the rest | fn=`_check_backup_status`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 693 | Refactor | narrow: catch the typed errors of MIMEMultipart, alert.timestamp.isoformat; propagate the rest | fn=`send_notification`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 756 | Refactor | narrow: catch the typed errors of alert.timestamp.isoformat, asyncio.to_thread; propagate the rest | fn=`send_notification`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 813 | Refactor | narrow: catch the typed errors of alert.timestamp.isoformat, asyncio.to_thread; propagate the rest | fn=`send_notification`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 976 | Refactor | narrow: catch the typed errors of check_func, asyncio.iscoroutine; propagate the rest | fn=`run_check`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 1060 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.list_workflows; propagate the rest | fn=`_get_workflow_counts`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 1074 | Refactor | narrow: catch the typed errors of adapter.get_health, result.get; propagate the rest | fn=`_get_adapter_health`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/core/monitoring.py` | 1162 | Refactor | narrow: catch the typed errors of self.alert_manager.acknowledge_alert; propagate the rest | fn=`acknowledge_alert`; handler=return; rationale: no in-tree rationale |
+| `mahavishnu/core/monitoring.py` | 492 | Keep | background_task | fn=`_monitoring_loop`; handler=log+try; rationale: background_task: a failed check must not kill the loop; it backs off and retries |
 | `mahavishnu/core/multi_repo_coordinator.py` | 384 | Refactor | narrow: catch the typed errors of self.task_store.get, self.task_store.update; propagate the rest | fn=`execute_step`; handler=assign+assign+log+return; rationale: task store update may raise any library error; mark step failed and let caller decide |
 | `mahavishnu/core/multi_repo_coordinator.py` | 443 | Refactor | narrow: catch the typed errors of self.task_store.get, self.task_store.update; propagate the rest | fn=`rollback_plan`; handler=log; rationale: rollback failures should not abort the rest of the rollback loop |
 | `mahavishnu/core/multi_repo_coordinator.py` | 488 | Refactor | narrow: catch the typed errors of self.task_store.list, TaskListFilter; propagate the rest | fn=`get_sync_states`; handler=log; rationale: one repository sync probe must not break the rest of the query |

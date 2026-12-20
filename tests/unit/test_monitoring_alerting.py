@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import smtplib
 from unittest.mock import ANY, AsyncMock, MagicMock, Mock, patch
 
 import pytest
+import requests
 
 from mahavishnu.core.monitoring import (
     Alert,
@@ -13,6 +15,7 @@ from mahavishnu.core.monitoring import (
     AlertRule,
     AlertSeverity,
     AlertType,
+    ComponentHealthChecker,
     EmailNotificationChannel,
     MonitoringDashboard,
     MonitoringService,
@@ -419,6 +422,43 @@ class TestAlertManagerTrigger:
         assert alert is not None  # didn't raise
 
     @pytest.mark.asyncio
+    async def test_trigger_alert_unexpected_handler_error_propagates(self):
+        mgr = AlertManager()
+        bad_handler = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        mgr.register_handler(AlertType.WORKFLOW_FAILURE, bad_handler)
+        with pytest.raises(ZeroDivisionError):
+            await mgr.trigger_alert(
+                AlertSeverity.HIGH, AlertType.WORKFLOW_FAILURE, "fail", "desc"
+            )
+
+    @pytest.mark.asyncio
+    async def test_notification_channel_error_does_not_skip_other_channels(self):
+        mgr = AlertManager()
+        bad = AsyncMock()
+        bad.name = "bad"
+        bad.send_notification.side_effect = OSError("down")
+        good = AsyncMock()
+        good.name = "good"
+        mgr.register_notification_channel(bad)
+        mgr.register_notification_channel(good)
+        await mgr.trigger_alert(
+            AlertSeverity.HIGH, AlertType.WORKFLOW_FAILURE, "fail", "desc"
+        )
+        good.send_notification.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_notification_channel_unexpected_error_propagates(self):
+        mgr = AlertManager()
+        bad = AsyncMock()
+        bad.name = "bad"
+        bad.send_notification.side_effect = ZeroDivisionError("bug")
+        mgr.register_notification_channel(bad)
+        with pytest.raises(ZeroDivisionError):
+            await mgr.trigger_alert(
+                AlertSeverity.HIGH, AlertType.WORKFLOW_FAILURE, "fail", "desc"
+            )
+
+    @pytest.mark.asyncio
     async def test_trigger_alert_sends_notifications(self):
         mgr = AlertManager()
         ch = AsyncMock()
@@ -587,9 +627,30 @@ class TestEmailNotificationChannel:
 
         with patch(
             "mahavishnu.core.monitoring.smtplib.SMTP",
-            side_effect=Exception("smtp fail"),
+            side_effect=smtplib.SMTPException("smtp fail"),
         ):
             await ch.send_notification(alert)  # should not raise
+        ch.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_send_notification_unexpected_error_propagates(self):
+        ch = EmailNotificationChannel(
+            smtp_server="smtp.test.com",
+            smtp_port=587,
+            username="from@test.com",
+            password="secret",
+            recipients=["to@test.com"],
+        )
+        alert = _make_alert(title="t")
+
+        with (
+            patch(
+                "mahavishnu.core.monitoring.smtplib.SMTP",
+                side_effect=ZeroDivisionError("bug"),
+            ),
+            pytest.raises(ZeroDivisionError),
+        ):
+            await ch.send_notification(alert)
 
 
 # ---------------------------------------------------------------------------
@@ -666,9 +727,23 @@ class TestSlackNotificationChannel:
         alert = _make_alert()
         with patch(
             "mahavishnu.core.monitoring.requests.post",
-            side_effect=Exception("net fail"),
+            side_effect=requests.ConnectionError("net fail"),
         ):
             await ch.send_notification(alert)  # no raise
+        ch.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_slack_unexpected_error_propagates(self):
+        ch = SlackNotificationChannel(webhook_url="https://hooks.slack.com/xxx")
+        alert = _make_alert()
+        with (
+            patch(
+                "mahavishnu.core.monitoring.requests.post",
+                side_effect=ZeroDivisionError("bug"),
+            ),
+            pytest.raises(ZeroDivisionError),
+        ):
+            await ch.send_notification(alert)
 
 
 # ---------------------------------------------------------------------------
@@ -677,6 +752,31 @@ class TestSlackNotificationChannel:
 
 
 class TestPagerDutyNotificationChannel:
+    @pytest.mark.asyncio
+    async def test_pagerduty_request_error_handled(self):
+        ch = PagerDutyNotificationChannel("integration_key_123")
+        ch.logger = MagicMock()
+        alert = _make_alert(severity=AlertSeverity.HIGH)
+        with patch(
+            "mahavishnu.core.monitoring.requests.post",
+            side_effect=requests.Timeout("slow"),
+        ):
+            await ch.send_notification(alert)  # no raise
+        ch.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_pagerduty_unexpected_error_propagates(self):
+        ch = PagerDutyNotificationChannel("integration_key_123")
+        alert = _make_alert(severity=AlertSeverity.HIGH)
+        with (
+            patch(
+                "mahavishnu.core.monitoring.requests.post",
+                side_effect=ZeroDivisionError("bug"),
+            ),
+            pytest.raises(ZeroDivisionError),
+        ):
+            await ch.send_notification(alert)
+
     @pytest.mark.asyncio
     async def test_send_notification_posts_event(self):
         ch = PagerDutyNotificationChannel("integration_key_123")
@@ -852,3 +952,183 @@ class TestMonitoringService:
         assert "metrics" in data
         assert "recent_alerts" in data
         assert "timestamp" in data
+
+
+# ---------------------------------------------------------------------------
+# Narrowed exception boundaries (health checks, probes, dashboard)
+# ---------------------------------------------------------------------------
+
+
+class TestAlertManagerChecks:
+    @pytest.mark.asyncio
+    async def test_system_health_adapter_error_logged(self):
+        app = Mock()
+        adapter = AsyncMock()
+        adapter.get_health.side_effect = ConnectionError("down")
+        app.adapters = {"a": adapter}
+        mgr = AlertManager(app)
+        mgr.logger = MagicMock()
+        await mgr._check_system_health()
+        mgr.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_system_health_unexpected_error_propagates(self):
+        app = Mock()
+        adapter = AsyncMock()
+        adapter.get_health.side_effect = ZeroDivisionError("bug")
+        app.adapters = {"a": adapter}
+        mgr = AlertManager(app)
+        with pytest.raises(ZeroDivisionError):
+            await mgr._check_system_health()
+
+    @pytest.mark.asyncio
+    async def test_system_health_without_app_logs_runtime_error(self):
+        mgr = AlertManager()
+        mgr.logger = MagicMock()
+        await mgr._check_system_health()
+        mgr.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_workflow_health_state_error_logged(self):
+        app = Mock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=OSError("disk")
+        )
+        mgr = AlertManager(app)
+        mgr.logger = MagicMock()
+        await mgr._check_workflow_health()
+        mgr.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_resource_usage_psutil_error_logged(self):
+        mgr = AlertManager(Mock())
+        mgr.logger = MagicMock()
+        with patch("psutil.virtual_memory", side_effect=RuntimeError("no mem")):
+            await mgr._check_resource_usage()
+        mgr.logger.error.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_backup_status_list_error_logged(self):
+        mgr = AlertManager(Mock())
+        mgr.logger = MagicMock()
+        with patch("mahavishnu.core.backup_recovery.BackupManager") as manager_cls:
+            manager_cls.return_value.list_backups = AsyncMock(
+                side_effect=OSError("no dir")
+            )
+            await mgr._check_backup_status()
+        mgr.logger.error.assert_called_once_with("Error checking backup status: no dir")
+
+    @pytest.mark.asyncio
+    async def test_backup_failure_retry_error_logged(self):
+        mgr = AlertManager(Mock())
+        mgr.logger = MagicMock()
+        alert = _make_alert(type=AlertType.BACKUP_FAILURE)
+        with patch("mahavishnu.core.backup_recovery.BackupManager") as manager_cls:
+            manager_cls.return_value.create_backup = AsyncMock(
+                side_effect=OSError("disk full")
+            )
+            await mgr._handle_backup_failure(alert)
+        mgr.logger.error.assert_called_with("Failed to retry backup: disk full")
+
+    @pytest.mark.asyncio
+    async def test_backup_failure_retry_unexpected_error_propagates(self):
+        mgr = AlertManager(Mock())
+        alert = _make_alert(type=AlertType.BACKUP_FAILURE)
+        with (
+            patch("mahavishnu.core.backup_recovery.BackupManager") as manager_cls,
+            pytest.raises(ZeroDivisionError),
+        ):
+            manager_cls.return_value.create_backup = AsyncMock(
+                side_effect=ZeroDivisionError("bug")
+            )
+            await mgr._handle_backup_failure(alert)
+
+    @pytest.mark.asyncio
+    async def test_workflow_failure_heal_error_logged(self):
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=RuntimeError("heal failed")
+        )
+        mgr = AlertManager(app)
+        mgr.logger = MagicMock()
+        alert = _make_alert(details={"workflow_id": "wf-1"})
+        await mgr._handle_workflow_failure(alert)
+        mgr.logger.error.assert_called_with("Failed to auto-heal workflow: heal failed")
+
+    @pytest.mark.asyncio
+    async def test_monitoring_loop_survives_unexpected_check_error(self):
+        mgr = AlertManager(Mock())
+        mgr.logger = MagicMock()
+        mgr._check_system_health = AsyncMock(side_effect=ZeroDivisionError("bug"))
+
+        async def _stop(awaitable, *_args, **_kwargs):
+            awaitable.close()
+            mgr._shutdown_event.set()
+            raise TimeoutError
+
+        with patch("mahavishnu.core.monitoring.asyncio.wait_for", _stop):
+            await mgr._monitoring_loop()
+        mgr.logger.error.assert_called_once()
+
+
+class TestComponentHealthCheckerBoundary:
+    @pytest.mark.asyncio
+    async def test_probe_error_reports_unhealthy(self):
+        checker = ComponentHealthChecker()
+
+        def probe():
+            raise ConnectionError("refused")
+
+        checker.register_check("db", probe)
+        result = await checker.run_check("db")
+        assert not result.healthy
+        assert result.message == "refused"
+
+    @pytest.mark.asyncio
+    async def test_probe_unexpected_error_propagates(self):
+        checker = ComponentHealthChecker()
+
+        def probe():
+            raise ZeroDivisionError("bug")
+
+        checker.register_check("db", probe)
+        with pytest.raises(ZeroDivisionError):
+            await checker.run_check("db")
+
+
+class TestDashboardBoundary:
+    @pytest.mark.asyncio
+    async def test_workflow_counts_error_counts_zero(self):
+        app = Mock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=OSError("disk")
+        )
+        counts = await MonitoringDashboard(app)._get_workflow_counts()
+        assert counts
+        assert set(counts.values()) == {0}
+
+    @pytest.mark.asyncio
+    async def test_adapter_health_error_reports_error(self):
+        app = Mock()
+        adapter = AsyncMock()
+        adapter.get_health.side_effect = ConnectionError("down")
+        app.adapters = {"a": adapter}
+        health = await MonitoringDashboard(app)._get_adapter_health()
+        assert health == {"a": "error"}
+
+    @pytest.mark.asyncio
+    async def test_adapter_health_unexpected_error_propagates(self):
+        app = Mock()
+        adapter = AsyncMock()
+        adapter.get_health.side_effect = ZeroDivisionError("bug")
+        app.adapters = {"a": adapter}
+        with pytest.raises(ZeroDivisionError):
+            await MonitoringDashboard(app)._get_adapter_health()
+
+    @pytest.mark.asyncio
+    async def test_service_acknowledge_returns_false_on_attribute_error(self):
+        svc = MonitoringService(Mock())
+        svc.alert_manager.acknowledge_alert = AsyncMock(
+            side_effect=AttributeError("bad alert")
+        )
+        assert await svc.acknowledge_alert("x", "alice") is False

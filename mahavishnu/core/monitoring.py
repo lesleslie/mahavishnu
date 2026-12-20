@@ -12,16 +12,38 @@ from enum import Enum
 import json
 import logging
 import smtplib
+import tarfile
 import time
 from typing import TYPE_CHECKING, Any, cast
 
 import requests
 
 from ..core.status import HealthStatus as ComponentHealthStatus
+from .errors import MahavishnuError
 from .status import WorkflowStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
+
+# Failures a pluggable callback (alert handler, notification channel, health
+# probe, adapter ``get_health``) or the app services behind it can raise: core
+# errors, I/O and network errors (``smtplib.SMTPException`` and
+# ``requests.RequestException`` are ``OSError`` subclasses), bad payloads, and
+# missing attributes or keys. Anything else is a programming error and
+# propagates to the monitoring loop's own guard.
+_CALLBACK_ERRORS = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+# Failures while building or delivering one notification: transport errors
+# (SMTP, HTTP), un-serialisable payloads, and malformed alerts.
+_NOTIFY_ERRORS = (OSError, ValueError, TypeError, LookupError, AttributeError)
 
 # ---------------------------------------------------------------------------
 # Dashboard configuration (merged from dashboard_config.py)
@@ -362,7 +384,7 @@ class AlertManager:
             for handler in self.alert_handlers[alert_type]:
                 try:
                     await handler(alert)
-                except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _CALLBACK_ERRORS as e:  # one bad handler must not skip the rest
                     self.logger.error(f"Error in alert handler: {e}")
 
         # Send notifications
@@ -394,7 +416,7 @@ class AlertManager:
         for channel in self.notification_channels:
             try:
                 await channel.send_notification(alert)
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _CALLBACK_ERRORS as e:  # one bad channel must not skip the rest
                 self.logger.error(
                     f"Failed to send notification via {channel.name}: {e}"
                 )
@@ -415,7 +437,7 @@ class AlertManager:
                         msg = "Cannot heal workflows: app not initialized"
                         raise RuntimeError(msg)
                     await app.error_recovery_manager.monitor_and_heal_workflows()
-                except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except (RuntimeError, AttributeError) as e:  # app unset or no manager
                     self.logger.error(f"Failed to auto-heal workflow: {e}")
 
     async def _handle_system_health(self, alert: Alert):
@@ -446,8 +468,9 @@ class AlertManager:
             backup_manager = BackupManager(self.app)
             await backup_manager.create_backup("full")
         except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+            *_CALLBACK_ERRORS,
+            tarfile.TarError,
+        ) as e:  # backup retry is best-effort
             self.logger.error(f"Failed to retry backup: {e}")
 
     async def _monitoring_loop(self):
@@ -466,7 +489,7 @@ class AlertManager:
                     break  # Shutdown signaled
                 except TimeoutError:
                     pass  # Normal timeout, continue loop
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception as e:  # noqa: BLE001, RUF100  # background_task: a failed check must not kill the loop; it backs off and retries
                 self.logger.error(f"Error in monitoring loop: {e}")
                 # Wait longer if there's an error (with shutdown check)
                 try:
@@ -502,9 +525,7 @@ class AlertManager:
                     description=f"The following adapters are not healthy: {', '.join(unhealthy_adapters)}",
                     details={"unhealthy_adapters": unhealthy_adapters},
                 )
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _CALLBACK_ERRORS as e:  # adapter probe or alert dispatch failed
             self.logger.error(f"Error checking system health: {e}")
 
     async def _check_workflow_health(self):
@@ -546,9 +567,7 @@ class AlertManager:
                     except ValueError:
                         # If we can't parse the date, skip this workflow
                         continue
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _CALLBACK_ERRORS as e:  # state read or alert dispatch failed
             self.logger.error(f"Error checking workflow health: {e}")
 
     async def _check_resource_usage(self):
@@ -586,9 +605,7 @@ class AlertManager:
                         "available_gb": round(disk_usage.free / (1024**3), 2),
                     },
                 )
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except (ImportError, *_CALLBACK_ERRORS) as e:  # psutil missing or failing
             self.logger.error(f"Error checking resource usage: {e}")
 
     async def _check_backup_status(self):
@@ -623,9 +640,7 @@ class AlertManager:
                             "backup_age_hours": age.total_seconds() / 3600,
                         },
                     )
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _CALLBACK_ERRORS as e:  # backup listing or alert dispatch failed
             self.logger.error(f"Error checking backup status: {e}")
 
 
@@ -689,9 +704,7 @@ This is an automated message from the Mahavishnu monitoring system.
             server.quit()
 
             self.logger.info(f"Email notification sent for alert {alert.id}")
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _NOTIFY_ERRORS as e:  # SMTP/socket failure or malformed alert
             self.logger.error(f"Failed to send email notification: {e}")
 
 
@@ -752,9 +765,7 @@ class SlackNotificationChannel(NotificationChannel):
                 )
             else:
                 self.logger.info(f"Slack notification sent for alert {alert.id}")
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _NOTIFY_ERRORS as e:  # HTTP failure or malformed alert
             self.logger.error(f"Failed to send Slack notification: {e}")
 
 
@@ -809,9 +820,7 @@ class PagerDutyNotificationChannel(NotificationChannel):
                 )
             else:
                 self.logger.info(f"PagerDuty notification sent for alert {alert.id}")
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _NOTIFY_ERRORS as e:  # HTTP failure or unmapped severity
             self.logger.error(f"Failed to send PagerDuty notification: {e}")
 
 
@@ -972,9 +981,7 @@ class ComponentHealthChecker:
                 coro = cast("Coroutine[Any, Any, ComponentHealthResult]", result)
                 result = await coro
             return result
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _CALLBACK_ERRORS as e:  # a failing probe reports UNHEALTHY
             return ComponentHealthResult(
                 component=name,
                 status=ComponentHealthStatus.UNHEALTHY,
@@ -1056,9 +1063,7 @@ class MonitoringDashboard:
                     status=status, limit=1
                 )
                 counts[status.value] = len(workflows)
-            except (
-                Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-            ):
+            except _CALLBACK_ERRORS:  # an unreadable status counts as zero
                 counts[status.value] = 0
 
         return counts
@@ -1070,9 +1075,7 @@ class MonitoringDashboard:
             try:
                 result = await adapter.get_health()
                 health[name] = result.get("status", "unknown")
-            except (
-                Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-            ):
+            except _CALLBACK_ERRORS:  # a failing adapter probe reports "error"
                 health[name] = "error"
 
         return health
@@ -1158,7 +1161,5 @@ class MonitoringService:
         try:
             await self.alert_manager.acknowledge_alert(alert_id, user)
             return True
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ):
+        except AttributeError, TypeError, ValueError, RuntimeError:
             return False
