@@ -17,11 +17,11 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 144
+- Corpus documents: 146
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 109 (closed status: 100, kind out of scope: 6, role out of scope: 3)
 - Needs evidence: 0
-- Ranked plans: 35
+- Ranked plans: 37
 - Bundles: 4
 
 ## How to read this index
@@ -78,9 +78,11 @@ A document from the feature-tracking store carries that store's own status, whic
 | 30 | [Readability and Technical Depth Metric Re-specification](2026-12-05-readability-and-depth-metric-respecification.md) | draft | single-repo implementation | local worker + repo checkout | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 31 | [One Host Integration Per Surface, Hosted In mcp-common](2026-12-14-host-integration-consolidation.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | held (execution_hold) | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 32 | [Run one workflow stage on demand — pilot](2026-12-14-workflow-stage-on-demand-pilot.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 33 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 34 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 35 | [Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good](2026-11-20-fleet-memory-retrieval-quality.md) | draft | single-repo implementation | local worker + repo checkout | bundle-19c53cd957ec | low | 2 | not declared | [dependency-respecting] blocked by 2 pending plans: Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended, Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline — it cannot start until they ship; Priority: low | blocked_by:[Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline](2026-11-22-fleet-green-baseline-repair.md), blocked_by:[Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended](2026-11-19-fleet-standardisation.md), blocker:pending:docs/plans/2026-11-19-fleet-standardisation.md, blocker:pending:docs/plans/2026-11-22-fleet-green-baseline-repair.md, bundle:bundle-19c53cd957ec, priority:low |
+| 33 | [Pax Constellation Layout Implementation](2026-12-20-pax-constellation-layout.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 34 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 35 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 36 | [Pax Constellation Layout](../specs/2026-12-20-pax-constellation-layout-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 37 | [Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good](2026-11-20-fleet-memory-retrieval-quality.md) | draft | single-repo implementation | local worker + repo checkout | bundle-19c53cd957ec | low | 2 | not declared | [dependency-respecting] blocked by 2 pending plans: Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended, Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline — it cannot start until they ship; Priority: low | blocked_by:[Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline](2026-11-22-fleet-green-baseline-repair.md), blocked_by:[Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended](2026-11-19-fleet-standardisation.md), blocker:pending:docs/plans/2026-11-19-fleet-standardisation.md, blocker:pending:docs/plans/2026-11-22-fleet-green-baseline-repair.md, bundle:bundle-19c53cd957ec, priority:low |
 
 ## Bundles
 
