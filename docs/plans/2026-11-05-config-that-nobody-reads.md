@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-05
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-19
 superseded_by:
 topic: config-that-nobody-reads
 title: "Config that nobody reads — a settings/ sweep for the dead-knob pattern"
@@ -354,7 +354,7 @@ reason. Fix the fields documented but non-existent —
 
 - [ ] `mahavishnu/core/config.py` — warn on dropped top-level and sub-keys
 - [ ] `mahavishnu/core/config.py` — remove fields whose keys are deleted
-- [ ] `mahavishnu/mcp/lifecycle.py` — pass the `task_orphan_sweeper` values
+- [x] `mahavishnu/mcp/lifecycle.py` — pass the `task_orphan_sweeper` values — **done (verified 2026-12-19):** `_load_sweeper_settings()` is read and all five values reach `TaskOrphanSweeper` (`mahavishnu/mcp/lifecycle.py:159-166`).
 - [ ] `mahavishnu/core/embeddings_oneiric.py` — fix the top-level parse, or
   leave the file deleted
 - [ ] `mahavishnu/cli/team_cli.py` — accept a YAML team config, or leave the

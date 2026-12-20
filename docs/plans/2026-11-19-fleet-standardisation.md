@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-19
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
@@ -627,11 +627,16 @@ spans.
   constraint (`akosha/tests/_support/spans_ddl.py`), and the query
   filters `outcome IN ('success', 'error')`.
 
-- [ ] **mcp-common → release → every server picks it up.** This is the
+- [x] **mcp-common → release → every server picks it up.** This is the
   single change that makes `mcp_tool_call_feed` populate for
   mahavishnu, akosha, session-buddy and crackerjack at once.
-  — **The release is the operator's.** Three commits are on mcp-common's
-  local `main` (`ccb7bd7c`, `cad33c28`, `e78b293`); none is pushed.
+  — **Done (verified 2026-12-19):** `mcp-common` `v0.37.3` — which
+  contains the three commits (`ccb7bd7c`, `cad33c28`, `e78b293`) — is
+  locked in this repo (`uv.lock:3656-3657`) and in akosha, session-buddy
+  and crackerjack (`uv.lock`); the operator's local mahavishnu lock and
+  venv carry `0.37.4`. The installed
+  `mcp_common/server/telemetry.py:284-285,314` sets `task_class`, the
+  resolved `selector` and `outcome`.
 
 - [ ] **Mahavishnu's `tool_enrichment_enabled` must NOT be turned on
   yet** (`mahavishnu/core/config.py:1627`) — this item's direction was
@@ -756,7 +761,7 @@ blocker for an installed fleet.
   additive), a declared `settings_model` (it is honoured), and a
   declared model outside the allowlist (it is refused).
 
-- [ ] **BLOCKER 1a — the release and the pin bump.** The repair is merged
+- [x] **BLOCKER 1a — the release and the pin bump.** ~~The repair is merged
   in oneiric's local `main` (`a86014a`, `7f980f3`), and in no release.
   `origin/main` and the newest tag, `v0.39.2`, both predate it, and
   `v0.39.2:oneiric/core/lifecycle.py` carries no `_settings_resolvers`.
@@ -764,9 +769,10 @@ blocker for an installed fleet.
   local checkout (`uv.lock`), so an installed fleet still gets a
   `LifecycleManager` that calls `factory()` with no arguments, and
   `use("vector", provider="pgvector")` still raises the `LifecycleError`
-  above. The release and the pin bump are the operator's; until both
-  land, the demonstrable-by above holds against oneiric's own tree and
-  not against the installed dependency.
+  above.~~ — **Done (verified 2026-12-19):** `oneiric` `v0.42.0` is
+  published, locked and installed (`uv.lock:4110-4112`), `pyproject.toml`
+  requires `oneiric>=0.40.0`, and the installed
+  `oneiric/core/lifecycle.py:165,184,391` carries `_settings_resolvers`.
 
 - [x] ~~**BLOCKER 2 — the OpenAI embedding adapter cannot authenticate to
   Bifrost.** `adapters/embedding/openai.py:98-106` passes no

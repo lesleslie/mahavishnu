@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-07
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 related:
@@ -59,6 +59,15 @@ related_plans:
 > surrounding Outcome, Goals, findings, requirement table, validation matrix
 > and exit criteria are conditioned to match. Phases 1-4 and 6 are unaffected
 > and stay live.
+>
+> **2026-12-19 — Pax-only focus.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
+> narrows forward work to Pydantic AI and Pax and forbids new compatibility
+> shims for other harnesses. **REQ-MCP-005** (multi-harness config writing
+> across Claude Code, Codex, Qwen, Gemini, Goose, OpenCode) is therefore
+> **paused / not authorised as written** until the operator re-scopes it;
+> the MCP profile-groups requirements (REQ-MCP-001 through REQ-MCP-004,
+> REQ-MCP-006, REQ-MCP-007, REQ-MCP-009) are unaffected. Do not implement
+> other-harness writers from this plan.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,

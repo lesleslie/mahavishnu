@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-06
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on:
   - docs/decisions/2026-12-06-pydantic-ai-posture.md
@@ -27,6 +27,12 @@ and each requirement id is minted with its phase. Phases 1, 2, 4 and 6 wait
 on nothing; starting one is the operator's word.
 **Spec:** `docs/decisions/2026-12-06-pydantic-ai-posture.md`. This plan argues
 from it; an executor reads both.
+
+> **2026-12-19 — Pax-only focus.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
+> supersedes the 2026-12-06 posture for future work (Agno is no longer a
+> standing target). Re-evaluate each phase's framing against the Pax-only
+> decision before starting; the `blocks_on` entry remains the posture
+> record the plan argues from.
 
 **Goal:** the fleet's first Pydantic AI code outside mahavishnu lands where it
 removes a silent failure, the record stops contradicting the tree, and the

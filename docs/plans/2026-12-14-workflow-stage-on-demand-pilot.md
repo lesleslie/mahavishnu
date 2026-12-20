@@ -3,7 +3,7 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-12-14
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 topic: control-plane-consolidation
@@ -14,6 +14,12 @@ related:
 ---
 
 # Run one workflow stage on demand — pilot
+
+> **2026-12-19 review note:** the governing worker-surface decision,
+> `docs/decisions/2026-12-14-pax-only-worker-surfaces.md`, keeps Pax as the
+> fleet's only coding-agent harness. This pilot's findings still name the
+> `pi-then-local` demo (`mahavishnu/cli/demo_cli.py:4130`); re-evaluate
+> whether the on-demand stage target is Pax before implementing.
 
 ## Goal
 

@@ -3,7 +3,7 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-11-20
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-19
 topic: fleet-memory-retrieval
 plan_kind: implementation
 blocks_on:
@@ -35,6 +35,12 @@ requirements:
 # Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good
 
 **Date:** 2026-11-20 · **Status:** draft · **Role:** implementation · **Owner:** unassigned
+
+> **2026-12-19 — Pax-only focus.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
+> narrows forward work to Pydantic AI and Pax. **REQ-FLEETMEM-005**
+> (multi-harness capture coverage for Codex and Cursor) conflicts with that
+> direction and is paused / not authorised until the operator re-scopes it;
+> the other requirements are unaffected.
 
 **Purpose:** the fleet spine (`2026-11-19-fleet-standardisation.md`) fixes
 what the fleet *stores* — one embedding model at one width, a corpus that

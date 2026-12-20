@@ -6,10 +6,15 @@ topic: fresh-session-handoff
 date: 2026-12-19
 last_reviewed: 2026-12-19
 owner: operator
+authorization: operator_required
 scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos, and the two Session-Buddy storage bugs
 ---
 
 # Fresh-session prompt — two follow-ups from the 2026-12-19 session
+
+> **Status note (2026-12-19):** Task 1 landed in `ff9a8c7c1`
+> (`merge: feat/gate-format-drift-preflight -> main`). Task 2 (2a–2c)
+> remains, and the pushes in Task 2a await the operator's decision.
 
 Copy everything below this line into the new session.
 

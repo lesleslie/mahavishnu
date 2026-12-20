@@ -1,9 +1,9 @@
 ---
-status: active
+status: partial
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-11-21
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 topic: merge-review
@@ -14,6 +14,15 @@ requirements:
 ---
 
 # Merge Review Convergence — stop paying for reviews the code does not need
+
+> **Status: partial (reviewed 2026-12-19).** Phase 1 tasks 01, 02 and
+> 05-11 are marked LANDED in §4.6 (03-04 are confirmation/decision steps).
+> Phases 2 and 3 are sequenced as
+> Phase B4 of
+> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`, which
+> adds `REQ-MERGEREV-002`, `REQ-MERGEREV-003` and `REQ-MERGEREV-004` to this
+> plan's frontmatter when it lands; do not start them from this plan.
+> Phase 4 remains its own work.
 
 ## 1. Outcome
 

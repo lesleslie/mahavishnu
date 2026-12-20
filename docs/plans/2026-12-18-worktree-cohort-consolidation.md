@@ -3,7 +3,7 @@ status: active
 role: canonical
 topic: worktree-cohort-consolidation
 date: 2026-12-18
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 owner: operator
 scope: mahavishnu — the co-located worktree cohort, and the pre-push consolidation gate that reads it
 ---
@@ -15,6 +15,17 @@ scope: mahavishnu — the co-located worktree cohort, and the pre-push consolida
 > **Status: active.** Nothing here has been executed. The inventory and
 > the gate defect are measured and recorded; the sixteen dispositions
 > are proposed, not decided.
+>
+> **2026-12-19 note — re-scan before executing this plan.** The
+> 2026-12-18 inventory is stale: several branches listed in §5 have since
+> merged into local `main` (e.g. `chore/plan-index-status-sync`,
+> `feat/review-economics`, `docs/task17-retire-clai`,
+> `docs/pax-only-direction`, `fix/execution-index-honest-ranking`,
+> `fix/fleetstd-oneiric-floor`), and the pre-push gate passed at
+> `3f586d12a` with zero hold-backs
+> (`docs/plans/2026-12-19-fresh-session-handoff.md`). Run
+> `git worktree list` and `git log origin/main..main` before acting on
+> the table.
 
 ## 1. Outcome
 

@@ -1,10 +1,10 @@
 ---
-status: active
-role: implementation
+status: complete
+role: superseded
 kind: spec
 date: 2026-11-27
-last_reviewed: 2026-12-05
-superseded_by:
+last_reviewed: 2026-12-19
+superseded_by: docs/plans/2026-11-28-native-llm-routing-service-implementation.md
 blocks_on: []
 topic: llm-routing
 title: "Native LLM routing service and Pydantic AI migration — design"

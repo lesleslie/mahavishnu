@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-11
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 topic: pax-adoption
@@ -1070,6 +1070,10 @@ that reaches (c) and (d).
 
 **Goal:** an unchanged tree is not re-reviewed, and a re-review answers
 the findings it is answering.
+
+**Ownership (2026-12-19):** `docs/plans/2026-11-21-merge-review-convergence.md`
+is marked `partial` and defers Phases 2-3 to this phase; this is the single
+owner of that work.
 
 Implement Phase 2 and Phase 3 of
 `docs/plans/2026-11-21-merge-review-convergence.md` as that plan

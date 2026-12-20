@@ -2,7 +2,7 @@
 name: scapy-mcp-enrichment
 status: built
 date: 2026-09-06
-last_reviewed: 2026-09-06
+last_reviewed: 2026-12-19
 owner: mahavishnu-orchestrator
 role: canonical
 ---
@@ -60,7 +60,7 @@ scapy-mcp enrichment metadata merges into the `FlowEdge` proto published over th
 
 ## Blocker
 
-Five BLOCKERs from the 6-agent review of ADR 0016 must close before state transitions to `wired`. Four are deferred to a v2 revision (GDPR reframe, timeout batching math, phantom APIs/types, observability/SLO/rollback); one is closed by this file (built-not-wired declaration). The scapy-mcp server itself (`docs/plans/2026-09-06-scapy-mcp.md`) is also not yet built — it's a sibling dependency on the critical path.
+Five BLOCKERs from the 6-agent review of ADR 0016 must close before state transitions to `wired`. Four are deferred to a v2 revision (GDPR reframe, timeout batching math, phantom APIs/types, observability/SLO/rollback); one is closed by this file (built-not-wired declaration). The scapy-mcp server itself is built: `docs/plans/.archive/2026-09-06-scapy-mcp.md` is `status: shipped` (corrected 2026-12-19 — the earlier claim it was not yet built was stale; its registration is in `settings/ecosystem.yaml`).
 
 ## Next action
 

@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
 topic: fleet-green-baseline
@@ -1427,18 +1427,15 @@ the plan and the spec together, as that row requires, and it sits in the
   it is not a separate cleanup, and the earlier end-state — correcting the
   route's prose and documenting the template — was withdrawn on
   2026-12-18 because the file is retired rather than maintained.
-  **Done (2026-12-18).** The first end-state: the route's description now
-  matches its own array — it names GPT-6 Luna behind the Anthropic-native
-  provider, and the reason it gives for the first entry stays specific to
-  the chat-completions-only `minimax-openai` provider. `config/bifrost/README.md`
-  is back, and it says what the template is for now that nothing reads it:
-  it is the seed `mahavishnu bifrost rebootstrap` copies into
-  `~/.config/bifrost/config.json`, it is not the gateway's live
-  configuration (that is SQLite), and no gateway is running on this host.
-  `tests/unit/test_bifrost_config_template.py` carries the drift guard: a
-  rule whose description claims the fallback stays on one provider must
-  name the others in its array. The test fails against the old
-  description.
+  **Not done (verified 2026-12-19).** The withdrawn end-state did not
+  land: `config/bifrost/README.md` is absent, the route description at
+  `config/bifrost/config.template.json:265` still says "The fallback stays
+  on the Anthropic-native provider" beside its `fallbacks` array
+  (`:267-270`, which also names `openai/gpt-6-luna`), and
+  `tests/unit/test_bifrost_config_template.py` carries no
+  description↔array drift guard. The item stays open until Phase 2 of
+  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`
+  deletes the template with both copiers and the six content readers.
 
 ### 4.34 The two final fixes are committed and verified
 

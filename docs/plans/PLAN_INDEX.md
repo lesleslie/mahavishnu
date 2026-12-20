@@ -86,7 +86,7 @@ This section is generated from the owner and supporting plan frontmatter. It is 
 | Golden workflow provenance | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | `partial` | [`docs/plans/2026-10-30-task-workflow-backlink.md`](2026-10-30-task-workflow-backlink.md) (complete)<br>[`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active)<br>[`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) (active)<br>[`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) (complete) | workflow ID, trace ID, task/worker link, MCP profile, exposed tools, resolved route/provider, final status and exit code, evidence locations, namespace label, and component commits |
 | MCP fleet contract | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | `complete` | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active)<br>[`docs/plans/2026-10-12-mcp-common-test-backfill.md`](2026-10-12-mcp-common-test-backfill.md) (partial) | unique names, non-empty descriptions, matching parameters, profile membership, and no retired aggregation path |
 | Observability read path | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | `complete` | [`docs/specs/2026-10-19-bodai-substrate-otel-v7.md`](../../docs/specs/2026-10-19-bodai-substrate-otel-v7.md) (complete)<br>[`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) (partial) | ingestion readiness, bounded query latency, page/time limits, and proof reads do not stall ingestion |
-| Configuration and LLM egress truth | [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | `active` | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) (active)<br>[`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) (active)<br>[`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active) | live configuration readback, resolved provider/route, cache/fallback evidence, and no dead knobs |
+| Configuration and LLM egress truth | [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | `active` | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) (active)<br>[`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) (complete)<br>[`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active) | live configuration readback, resolved provider/route, cache/fallback evidence, and no dead knobs |
 
 Runtime verification details remain in the owner plan's validation matrix; a track is not complete merely because its supporting documents are active.
 
@@ -335,7 +335,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  |  | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
+| [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-19 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `active` | `canonical` |  |  | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
 | [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `draft` | `implementation` |  | held (execution_hold) | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
@@ -379,7 +379,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `complete` | `implementation` |  |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
-| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `active` | `canonical` |  |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
+| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-21-prune-squash-merged-detection.md`](2026-11-21-prune-squash-merged-detection.md) | 2026-11-21 | `complete` | `implementation` |  |  | `worktree-prune` | Prune sweep recognises squash-merged branches and every worktree git knows about |
 | [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `complete` | `canonical` |  |  | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
 | [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` |  |  | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
@@ -434,11 +434,11 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | `complete` | `canonical` | `spec` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
-| [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `active` | `implementation` | `spec` |  | `llm-routing` | Native LLM routing service and Pydantic AI migration |
+| [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `complete` | `superseded` | `spec` |  | `llm-routing` | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `complete` | `superseded` | `spec` |  | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
 | [`docs/specs/2026-11-23-execution-index-design.md`](../../docs/specs/2026-11-23-execution-index-design.md) | 2026-11-23 | `complete` | `canonical` | `spec` |  | `execution-index` | Execution Index — Advisory ranking for active and partial plans |
 | [`docs/specs/2026-11-20-fleet-session-start-status-banners-design.md`](../../docs/specs/2026-11-20-fleet-session-start-status-banners-design.md) | 2026-11-20 | `complete` | `canonical` | `spec` |  | `fleet-session-status` | Fleet SessionStart Status Banners |
-| [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `active` | `implementation` | `spec` |  | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
+| [`docs/specs/2026-10-30-task-workflow-backlink-design.md`](../../docs/specs/2026-10-30-task-workflow-backlink-design.md) | 2026-10-30 | `complete` | `implementation` | `spec` |  | `task-workflow-backlink` | Task → Workflow Back-Link Contract (design) |
 | [`docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md`](../../docs/specs/2026-10-20-bifrost-anthropic-baseurl-cutover-design.md) | 2026-10-20 | `complete` | `superseded` | `spec` |  | `bifrost-anthropic-baseurl-cutover` | Bifrost ↔ Claude Code ANTHROPIC_BASE_URL cutover — Spec v0.1 |
 | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | 2026-10-20 | `complete` | `canonical` | `spec` |  | `substrate-otel` | Bodai OTel Substrate — Read Path |
 | [`docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md`](../../docs/specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | 2026-10-19 | `draft` | `canonical` | `spec` |  | `event-sourced-otel` | Bodai Event-Sourced OTel Architecture |
@@ -650,10 +650,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 4 | 89 | 4 | 2 | 31 | **130** |
-| `implementation` | 9 | 16 | 3 | 6 | 51 | **85** |
+| `canonical` | 4 | 88 | 5 | 2 | 31 | **130** |
+| `implementation` | 9 | 14 | 3 | 6 | 52 | **84** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
-| `superseded` | · | · | 1 | · | 28 | **29** |
+| `superseded` | · | · | 1 | · | 29 | **30** |
 
-| **Total** | **13** | **105** | **8** | **8** | **145** | **279** |
+| **Total** | **13** | **102** | **9** | **8** | **147** | **279** |
