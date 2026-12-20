@@ -14,12 +14,43 @@ import uuid
 
 from pydantic import BaseModel, Field
 
+from mahavishnu.core.errors import MahavishnuError
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable
 
     from mahavishnu.core.config import MahavishnuSettings
 
 logger = logging.getLogger(__name__)
+
+#: Failures a pluggable status provider can raise: the adapter, workflow,
+#: recovery and alert providers and the payloads they return. Covers core
+#: ``MahavishnuError`` subclasses, I/O and network failures (``OSError``
+#: covers ``TimeoutError``), provider runtime errors (the worker adapter
+#: raises ``RuntimeError`` when its manager is unavailable), malformed
+#: payloads (``ValueError`` covers pydantic ``ValidationError``) and
+#: missing attributes or keys. Anything else is a bug in the report path
+#: and propagates.
+_PROVIDER_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+#: Failures one service probe can raise outside its own HTTP handling: an
+#: unparsable timeout or malformed service config
+#: (``ValueError``/``TypeError``/``AttributeError``), or a response whose
+#: status or body cannot be read as a health document (``ValueError``,
+#: which covers pydantic ``ValidationError``).
+_PROBE_ERRORS: tuple[type[Exception], ...] = (
+    ValueError,
+    TypeError,
+    AttributeError,
+)
 
 
 class CanonicalStatus(StrEnum):
@@ -653,7 +684,7 @@ class EcosystemStatusService:
                 )
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - one component's failure is that component's verdict
+            except _PROBE_ERRORS as exc:  # one component's failure is its verdict
                 results[name] = self._probe_failed(name, exc)
 
         probes = [asyncio.create_task(_probe_and_publish(name)) for name in names]
@@ -791,7 +822,7 @@ class EcosystemStatusService:
         code_text = "unknown" if http_status is None else str(http_status)
         try:
             body = resp.json()
-        except Exception:  # a health endpoint that answers with something else is not a health document  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except ValueError:  # JSONDecodeError/UnicodeDecodeError are ValueError
             return self._unreadable(
                 name, required, f"unrecognised response: HTTP {code_text}, not JSON"
             )
@@ -908,7 +939,7 @@ class EcosystemStatusService:
                     last_check=datetime.now(UTC),
                     preference_score=health.get("preference_score"),
                 )
-            except Exception:  # adapter.get_health may raise any error; report UNKNOWN  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS:  # adapter.get_health failed; report UNKNOWN
                 adapters[name] = AdapterStatus(
                     status=CanonicalStatus.UNKNOWN,
                     last_check=datetime.now(UTC),
@@ -928,7 +959,7 @@ class EcosystemStatusService:
                 failed_count=failed,
                 recent_count=len(workflows),
             )
-        except Exception:  # workflow provider may be unconfigured or throw; return empty summary  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PROVIDER_ERRORS:  # provider unavailable or malformed; empty summary
             return WorkflowSummary()
 
     async def _collect_recovery(self) -> RecoverySummary:
@@ -940,7 +971,7 @@ class EcosystemStatusService:
             if isinstance(summary, RecoverySummary):
                 return summary
             return RecoverySummary.model_validate(summary)
-        except Exception:  # recovery provider returns dict or model; both can fail any validation error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PROVIDER_ERRORS:  # provider or summary validation failed
             return RecoverySummary()
 
     async def _collect_alerts(self) -> AlertSummary:
@@ -972,7 +1003,7 @@ class EcosystemStatusService:
                 by_severity=by_severity,
                 top_alerts=top,
             )
-        except Exception:  # alert provider may be unconfigured or throw; return empty summary  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PROVIDER_ERRORS:  # provider unavailable or malformed; empty summary
             return AlertSummary()
 
     async def _collect_capabilities(self) -> dict[str, CapabilityStatus]:
@@ -1032,7 +1063,7 @@ class EcosystemStatusService:
                         cap_statuses[cap], 0
                     ):
                         cap_statuses[cap] = adapter_status
-            except Exception as e:  # single adapter capability probe must not break the whole inventory walk  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PROVIDER_ERRORS as e:  # one adapter probe must not end the walk
                 logger.debug("Adapter capability status skipped: %s", e)
 
         result: dict[str, CapabilityStatus] = {}

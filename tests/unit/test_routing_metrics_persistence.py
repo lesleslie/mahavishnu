@@ -9,6 +9,7 @@ import runpy
 import sys
 from unittest.mock import AsyncMock, MagicMock
 
+import asyncpg
 import pytest
 
 from mahavishnu.core.metrics_schema import (
@@ -140,6 +141,16 @@ class _FakePool:
 
     async def close(self) -> None:
         self.closed = True
+
+
+def _fail_connection(fake_pool: _FakePool, method: str, error: Exception) -> None:
+    """Make the next acquired connection raise ``error`` from ``method``."""
+    bad_conn = AsyncMock()
+    setattr(bad_conn, method, AsyncMock(side_effect=error))
+    bad_acquire = MagicMock()
+    bad_acquire.__aenter__ = AsyncMock(return_value=bad_conn)
+    bad_acquire.__aexit__ = AsyncMock(return_value=None)
+    fake_pool.acquire = MagicMock(return_value=bad_acquire)
 
 
 @pytest.fixture
@@ -349,7 +360,7 @@ class TestRoutingMetricsPersistence:
         persistence._pending_executions.append(record)
 
         bad_conn = AsyncMock()
-        bad_conn.executemany = AsyncMock(side_effect=RuntimeError("boom"))
+        bad_conn.executemany = AsyncMock(side_effect=asyncpg.PostgresError("boom"))
         bad_acquire = MagicMock()
         bad_acquire.__aenter__ = AsyncMock(return_value=bad_conn)
         bad_acquire.__aexit__ = AsyncMock(return_value=None)
@@ -525,11 +536,15 @@ class TestRoutingMetricsPersistence:
         assert await persistence.get_execution("missing") is None
 
         bad_conn = AsyncMock()
-        bad_conn.fetchrow = AsyncMock(side_effect=RuntimeError("fetchrow boom"))
-        bad_conn.fetch = AsyncMock(side_effect=RuntimeError("fetch boom"))
-        bad_conn.execute = AsyncMock(side_effect=RuntimeError("execute boom"))
-        bad_conn.fetchval = AsyncMock(side_effect=RuntimeError("health boom"))
-        bad_conn.executemany = AsyncMock(side_effect=RuntimeError("batch boom"))
+        bad_conn.fetchrow = AsyncMock(
+            side_effect=asyncpg.PostgresError("fetchrow boom")
+        )
+        bad_conn.fetch = AsyncMock(side_effect=asyncpg.PostgresError("fetch boom"))
+        bad_conn.execute = AsyncMock(side_effect=asyncpg.PostgresError("execute boom"))
+        bad_conn.fetchval = AsyncMock(side_effect=asyncpg.PostgresError("health boom"))
+        bad_conn.executemany = AsyncMock(
+            side_effect=asyncpg.PostgresError("batch boom")
+        )
 
         bad_acquire = MagicMock()
         bad_acquire.__aenter__ = AsyncMock(return_value=bad_conn)
@@ -618,6 +633,177 @@ class TestRoutingMetricsPersistence:
 
         with pytest.raises(ImportError):
             namespace["RoutingMetricsPersistence"](dsn="postgresql://test")
+
+
+class TestNarrowedExceptionBoundaries:
+    """The persistence catches DB and data errors, not programming bugs."""
+
+    @pytest.mark.asyncio
+    async def test_pool_timeout_requeues_executions(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        """A pool acquire timeout is an OSError and requeues the batch."""
+        persistence._pool = fake_pool
+        persistence._pending_executions.append(
+            ExecutionRecord(
+                execution_id="timeout-exec",
+                adapter=AdapterType.AGNO,
+                task_type=TaskType.AI_TASK,
+                start_timestamp=datetime.now(UTC).timestamp(),
+                status=ExecutionStatus.SUCCESS,
+                latency_ms=1,
+            )
+        )
+        fake_pool.acquire = MagicMock(side_effect=TimeoutError("pool timeout"))
+        assert await persistence._flush_executions() == 0
+        assert len(persistence._pending_executions) == 1
+
+    @pytest.mark.asyncio
+    async def test_malformed_row_degrades_to_none(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        """A row with an unknown adapter is unreadable, not a crash."""
+        persistence._pool = fake_pool
+        fake_pool.execution_records["bad-row"] = {
+            "execution_id": "bad-row",
+            "adapter": "not-an-adapter",
+        }
+        assert await persistence.get_execution("bad-row") is None
+
+    @pytest.mark.asyncio
+    async def test_bad_stats_date_is_logged_not_raised(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        """An unparsable stat date is a ValueError and is logged."""
+        persistence._pool = fake_pool
+        await persistence.write_adapter_stats(
+            AdapterStats(
+                adapter=AdapterType.PREFECT,
+                date="not-a-date",
+                success_rate=0.5,
+                total_executions=1,
+                sample_size=1,
+            )
+        )
+
+    @pytest.mark.asyncio
+    async def test_flush_executions_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        persistence._pending_executions.append(
+            ExecutionRecord(
+                execution_id="bug-exec",
+                adapter=AdapterType.AGNO,
+                task_type=TaskType.AI_TASK,
+                start_timestamp=datetime.now(UTC).timestamp(),
+                status=ExecutionStatus.SUCCESS,
+                latency_ms=1,
+            )
+        )
+        _fail_connection(fake_pool, "executemany", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence._flush_executions()
+
+    @pytest.mark.asyncio
+    async def test_get_execution_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        _fail_connection(fake_pool, "fetchrow", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence.get_execution("x")
+
+    @pytest.mark.asyncio
+    async def test_get_recent_executions_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        _fail_connection(fake_pool, "fetch", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence.get_recent_executions()
+
+    @pytest.mark.asyncio
+    async def test_write_adapter_stats_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        _fail_connection(fake_pool, "execute", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence.write_adapter_stats(
+                AdapterStats(
+                    adapter=AdapterType.PREFECT,
+                    date="2026-04-02",
+                    success_rate=0.5,
+                    total_executions=1,
+                    sample_size=1,
+                )
+            )
+
+    @pytest.mark.asyncio
+    async def test_get_adapter_stats_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        _fail_connection(fake_pool, "fetch", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence.get_adapter_stats(AdapterType.PREFECT)
+
+    @pytest.mark.asyncio
+    async def test_flush_decisions_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        persistence._pending_decisions.append(
+            RoutingDecision(
+                decision_id="bug-decision",
+                task_type=TaskType.WORKFLOW,
+                selected_adapter=AdapterType.PREFECT,
+                alternative_adapters=[],
+                reasoning="bug",
+                adapter_scores={AdapterType.PREFECT: 1.0},
+            )
+        )
+        _fail_connection(fake_pool, "executemany", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence._flush_decisions()
+
+    @pytest.mark.asyncio
+    async def test_flush_costs_propagates_unexpected_error(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        persistence._pending_costs.append(
+            CostTracking(
+                execution_id="bug-cost",
+                adapter=AdapterType.AGNO,
+                task_type=TaskType.AI_TASK,
+                cost_usd=0.01,
+                budget_type="daily",
+            )
+        )
+        _fail_connection(fake_pool, "executemany", ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence._flush_costs()
+
+    @pytest.mark.asyncio
+    async def test_unexpected_pool_acquire_error_propagates(
+        self, persistence: RoutingMetricsPersistence, fake_pool: _FakePool
+    ) -> None:
+        persistence._pool = fake_pool
+        persistence._pending_executions.append(
+            ExecutionRecord(
+                execution_id="pool-bug",
+                adapter=AdapterType.AGNO,
+                task_type=TaskType.AI_TASK,
+                start_timestamp=datetime.now(UTC).timestamp(),
+                status=ExecutionStatus.SUCCESS,
+                latency_ms=1,
+            )
+        )
+        fake_pool.acquire = MagicMock(side_effect=ZeroDivisionError("bug"))
+        with pytest.raises(ZeroDivisionError):
+            await persistence._flush_executions()
 
 
 # Test fixture for PostgreSQL DSN

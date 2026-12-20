@@ -12,6 +12,7 @@ from mahavishnu.core.ecosystem_status import (
     CanonicalStatus,
     EcosystemStatusReport,
     EcosystemStatusService,
+    RecoverySummary,
     SectionError,
     ServiceStatus,
     WorkflowSummary,
@@ -432,7 +433,7 @@ class TestEcosystemStatusServiceCollectionBranches:
 
         class BadAdapter:
             async def get_health(self):
-                raise RuntimeError("adapter down")
+                raise OSError("adapter down")
 
         svc = EcosystemStatusService(
             adapters={"good": GoodAdapter(), "bad": BadAdapter()}
@@ -531,15 +532,15 @@ class TestEcosystemStatusServiceCollectionBranches:
 
         class FailingWorkflowProvider:
             async def list_workflows(self, limit):
-                raise RuntimeError("workflow store unavailable")
+                raise OSError("workflow store unavailable")
 
         class FailingRecoveryProvider:
             async def get_recovery_summary(self):
-                raise RuntimeError("recovery store unavailable")
+                raise OSError("recovery store unavailable")
 
         class FailingAlertProvider:
             def get_active_alerts_sync(self):
-                raise RuntimeError("alerts unavailable")
+                raise OSError("alerts unavailable")
 
         svc = EcosystemStatusService(
             workflow_provider=FailingWorkflowProvider(),
@@ -571,7 +572,7 @@ class TestEcosystemStatusServiceCollectionBranches:
 
         class FailingAdapter:
             async def get_health(self):
-                raise RuntimeError("boom")
+                raise OSError("boom")
 
         svc = EcosystemStatusService(
             adapters={
@@ -910,3 +911,161 @@ def test_adapter_resolution_result_to_dict():
     d = result.to_dict()
     assert d["adapter_name"] == "prefect"
     assert "adapter" not in d  # adapter instance excluded
+
+
+class TestNarrowedExceptionBoundaries:
+    """The collectors catch provider and payload failures, not bugs."""
+
+    @pytest.mark.asyncio
+    async def test_collect_adapters_malformed_health_reports_unknown(self):
+        class MalformedAdapter:
+            async def get_health(self):
+                return None
+
+        svc = EcosystemStatusService(adapters={"bad": MalformedAdapter()})
+        result = await svc._collect_adapters()
+        assert result["bad"].status == CanonicalStatus.UNKNOWN
+
+    @pytest.mark.asyncio
+    async def test_collect_adapters_runtime_error_reports_unknown(self):
+        """The worker adapter raises RuntimeError when unconfigured."""
+
+        class UnconfiguredWorker:
+            async def get_health(self):
+                raise RuntimeError("Worker manager configuration is unavailable")
+
+        svc = EcosystemStatusService(adapters={"worker": UnconfiguredWorker()})
+        result = await svc._collect_adapters()
+        assert result["worker"].status == CanonicalStatus.UNKNOWN
+
+    @pytest.mark.asyncio
+    async def test_collect_adapters_unexpected_error_propagates(self):
+        class BuggyAdapter:
+            async def get_health(self):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService(adapters={"bug": BuggyAdapter()})
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_adapters()
+
+    @pytest.mark.asyncio
+    async def test_collect_workflows_malformed_entry_returns_empty(self):
+        class Provider:
+            async def list_workflows(self, limit):
+                return [None]
+
+        svc = EcosystemStatusService(workflow_provider=Provider())
+        assert await svc._collect_workflows() == WorkflowSummary()
+
+    @pytest.mark.asyncio
+    async def test_collect_workflows_unexpected_error_propagates(self):
+        class Provider:
+            async def list_workflows(self, limit):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService(workflow_provider=Provider())
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_workflows()
+
+    @pytest.mark.asyncio
+    async def test_collect_recovery_invalid_summary_returns_empty(self):
+        class Provider:
+            async def get_recovery_summary(self):
+                return {"recovered_workflows": "not-an-integer"}
+
+        svc = EcosystemStatusService(recovery_provider=Provider())
+        assert await svc._collect_recovery() == RecoverySummary()
+
+    @pytest.mark.asyncio
+    async def test_collect_recovery_unexpected_error_propagates(self):
+        class Provider:
+            async def get_recovery_summary(self):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService(recovery_provider=Provider())
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_recovery()
+
+    @pytest.mark.asyncio
+    async def test_collect_alerts_malformed_alert_returns_empty(self):
+        class Provider:
+            def get_active_alerts_sync(self):
+                return [object()]
+
+        svc = EcosystemStatusService(alert_provider=Provider())
+        assert await svc._collect_alerts() == AlertSummary()
+
+    @pytest.mark.asyncio
+    async def test_collect_alerts_unexpected_error_propagates(self):
+        class Provider:
+            def get_active_alerts_sync(self):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService(alert_provider=Provider())
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_alerts()
+
+    @pytest.mark.asyncio
+    async def test_collect_capabilities_malformed_health_skips_adapter(self):
+        class MalformedAdapter:
+            async def get_health(self):
+                return None
+
+        svc = EcosystemStatusService(adapters={"bad": MalformedAdapter()})
+        assert await svc._collect_capabilities() == {}
+
+    @pytest.mark.asyncio
+    async def test_collect_capabilities_unexpected_error_propagates(self):
+        class BuggyAdapter:
+            async def get_health(self):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService(adapters={"bug": BuggyAdapter()})
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_capabilities()
+
+    @pytest.mark.asyncio
+    async def test_probe_bad_timeout_config_reports_failed(self):
+        svc = EcosystemStatusService(
+            service_configs={"s": {"url": "http://s:1", "timeout_s": "bad"}}
+        )
+        result = await svc._collect_services()
+        assert result["s"].status == CanonicalStatus.UNKNOWN
+        assert result["s"].error is not None
+        assert "probe failed" in result["s"].error
+
+    @pytest.mark.asyncio
+    async def test_probe_unexpected_error_propagates(self):
+        svc = EcosystemStatusService(service_configs={"s": {"url": "http://s:1"}})
+
+        async def broken(name, cfg):
+            raise ZeroDivisionError("bug")
+
+        svc._probe_service = broken
+        with pytest.raises(ZeroDivisionError):
+            await svc._collect_services()
+
+    def test_service_status_value_error_is_unreadable(self):
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                raise ValueError("not json")
+
+        svc = EcosystemStatusService()
+        status = svc._service_status("s", False, Resp())
+        assert status.status == CanonicalStatus.DEGRADED
+        assert status.reachable is True
+        assert status.error is not None
+        assert "not JSON" in status.error
+
+    def test_service_status_unexpected_json_error_propagates(self):
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                raise ZeroDivisionError("bug")
+
+        svc = EcosystemStatusService()
+        with pytest.raises(ZeroDivisionError):
+            svc._service_status("s", False, Resp())
