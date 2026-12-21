@@ -3,12 +3,30 @@
 This script validates that OpenSearch can be integrated properly.
 """
 
+from __future__ import annotations
+
 import asyncio
 import time
 
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.storage.storage_context import StorageContext
 from llama_index.vector_stores.opensearch import OpensearchVectorStore
+from opensearchpy.exceptions import OpenSearchException
+
+#: Known failures the prototype surfaces to the operator instead of raising:
+#: OpenSearch client/transport errors (``OpenSearchException``), optional
+#: dependency imports, stdlib I/O/runtime/shape errors. Unexpected errors
+#: propagate.
+_PROTOTYPE_ERRORS: tuple[type[Exception], ...] = (
+    OpenSearchException,
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 async def test_opensearch_connection():
@@ -69,7 +87,7 @@ async def test_opensearch_connection():
 
         return True
 
-    except Exception as e:  # prototype smoke test prints any error and returns False; never raises  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _PROTOTYPE_ERRORS as e:  # report known failures and return False
         print(f"❌ OpenSearch prototype failed: {e}")
         print("\n💡 To fix:")
         print("   1. Install OpenSearch: brew install opensearch")

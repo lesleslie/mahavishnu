@@ -15,6 +15,16 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures from fetching/formatting a workflow in the magic: event-loop
+#: runtime errors, malformed workflow payloads, or missing attributes/keys.
+_WORKFLOW_MAGIC_ERRORS: tuple[type[Exception], ...] = (
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
 
 @magics_class
 class MahavishnuMagics(Magics):
@@ -86,5 +96,5 @@ class MahavishnuMagics(Magics):
                 print(f"Workflow not found: {workflow_id}")
                 return
             self.workflow_formatter.format_workflow_detail(workflow)
-        except Exception as e:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WORKFLOW_MAGIC_ERRORS as e:  # report the lookup/formatting failure
             print(f"Error fetching workflow: {e}")

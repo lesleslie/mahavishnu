@@ -386,7 +386,7 @@ async def run_validation(
     if static_report.valid:
         try:
             settings, runtime_settings_source = _resolve_runtime_settings(config_dir)
-        except Exception as exc:  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (OSError, yaml.YAMLError, ValueError) as exc:  # settings load error
             runtime_validations.append(
                 ValidationResult(
                     valid=False,
@@ -567,9 +567,7 @@ def _bifrost_schema_dump() -> dict[str, object]:
     """
     try:
         return get_router()._settings.model_dump()
-    except (  # CLI entry point — broad catch is the documented contract
-        Exception  # noqa: BLE001, RUF100
-    ) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:  # settings load failure
         return {"_error": f"settings load failed: {exc}"}
 
 

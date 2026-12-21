@@ -81,6 +81,16 @@ _DOCSTRING_ERRORS: tuple[type[Exception], ...] = (OSError, SyntaxError, ValueErr
 #: validation, and a malformed constructor call raises ``TypeError``.
 _PROJECT_MESSAGE_ERRORS: tuple[type[Exception], ...] = (ValueError, TypeError)
 
+#: Standard logging failure modes while emitting a best-effort info line
+#: (matches ``core/state_backends/mcp.py``'s ``_LOG_EMIT_ERRORS``).
+_LOG_EMIT_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+    RuntimeError,
+)
+
 
 class SessionBuddyIntegration:
     """Integration with Session Buddy for development session tracking and quality metrics."""
@@ -284,7 +294,7 @@ class SessionBuddyIntegration:
             # This would normally be a call to Session Buddy's search API
             # For now, return an empty result
             return {"status": "success", "query": query, "results": [], "count": 0}
-        except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool
+        except _LOG_EMIT_ERRORS as e:  # logger failure returns error status payload
             self.logger.error(f"Error searching documentation: {e}")
             return {"status": "error", "error": str(e)}
 
@@ -334,7 +344,7 @@ class SessionBuddyIntegration:
             self.logger.info(f"Listing messages for project: {project}")
 
             return {"status": "success", "project": project, "messages": [], "count": 0}
-        except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool
+        except _LOG_EMIT_ERRORS as e:  # logger failure returns error status payload
             self.logger.error(f"Error listing project messages: {e}")
             return {"status": "error", "error": str(e)}
 

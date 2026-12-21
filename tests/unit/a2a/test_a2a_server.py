@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from starlette.testclient import TestClient
 
-from mahavishnu.a2a.server import build_a2a_router
+from mahavishnu.a2a.server import _get_version, build_a2a_router
 from mahavishnu.core.config import A2ASettings
 from mahavishnu.core.status import WorkerStatus
 from mahavishnu.workers.base import WorkerResult
@@ -119,3 +119,24 @@ def test_tasks_send_worker_failure() -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"]["state"] == "failed"
+
+
+@pytest.mark.unit
+def test_get_version_falls_back_when_metadata_missing() -> None:
+    from importlib import metadata
+
+    with patch.object(
+        metadata,
+        "version",
+        side_effect=metadata.PackageNotFoundError("mahavishnu"),
+    ):
+        assert _get_version() == "0.0.0"
+
+
+@pytest.mark.unit
+def test_get_version_propagates_unexpected_error() -> None:
+    from importlib import metadata
+
+    with patch.object(metadata, "version", side_effect=ZeroDivisionError("bug")):
+        with pytest.raises(ZeroDivisionError):
+            _get_version()

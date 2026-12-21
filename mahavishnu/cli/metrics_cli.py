@@ -25,6 +25,7 @@ from oneiric.core.logging import get_logger
 from rich.console import Console
 from rich.table import Table
 import typer
+from yaml import YAMLError  # PyYAML is a required dependency (pyproject.toml)
 
 from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
@@ -74,8 +75,11 @@ def _resolve_postgres_dsn(explicit_dsn: str | None) -> str | None:
         if isinstance(dsn, str) and dsn.strip():
             return dsn.strip()
     except (
-        Exception  # noqa: BLE001  # CLI entry point — broad catch is the documented contract
-    ):
+        OSError,
+        YAMLError,
+        ValueError,
+        AttributeError,
+    ):  # malformed settings
         return None
 
     return None
@@ -1082,9 +1086,11 @@ def _resolve_mcp_url(explicit_url: str | None) -> str:
                 port = mcp.get("port", 8680)
                 scheme = "https" if mcp.get("use_tls") else "http"
                 return f"{scheme}://{host}:{port}".rstrip("/")
-        except (  # CLI entry point — broad catch is the documented contract
-            Exception  # noqa: BLE001, RUF100
-        ) as e:
+        except (
+            OSError,
+            YAMLError,
+            ValueError,
+        ) as e:  # unreadable settings
             logger.debug("MCP URL resolution skipped: %s", e)
 
     return DEFAULT_SUBSTRATE_MCP_URL

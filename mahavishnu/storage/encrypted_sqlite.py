@@ -16,6 +16,8 @@ Architecture:
 - Graceful degradation if encryption unavailable (with warning)
 """
 
+from __future__ import annotations
+
 import asyncio
 import base64
 import logging
@@ -34,6 +36,21 @@ logger = logging.getLogger(__name__)
 
 class EncryptionKeyError(Exception):
     """Raised when encryption key is invalid or missing."""
+
+
+#: Failures of file encryption: filesystem I/O and the Fernet encrypt step
+#: rejecting non-bytes or malformed input.
+_ENCRYPT_ERRORS: tuple[type[Exception], ...] = (OSError, TypeError, ValueError)
+
+#: Failures while verifying an encrypted database: key/decryption errors,
+#: filesystem I/O, malformed inputs, and SQLite open/integrity errors.
+_VERIFY_ERRORS: tuple[type[Exception], ...] = (
+    EncryptionKeyError,
+    OSError,
+    ValueError,
+    TypeError,
+    sqlite3.Error,
+)
 
 
 class EncryptedSQLite:
@@ -219,7 +236,7 @@ class EncryptedSQLite:
             logger.debug("Database encrypted successfully")
             return True
 
-        except Exception as e:  # Storage helper logs and returns False for any encryption failure  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ENCRYPT_ERRORS as e:  # log and report encryption failure
             logger.error(f"Encryption failed: {e}")
             return False
 
@@ -691,6 +708,6 @@ async def verify_encrypted_database(
         await db.close()
         return is_valid
 
-    except Exception as e:  # Verification helper swallows any error and reports invalid  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _VERIFY_ERRORS as e:  # verification failure reports invalid
         logger.error(f"Encrypted database verification failed: {e}")
         return False

@@ -297,3 +297,93 @@ class TestDistillWorkflowsPerCandidateIsolation:
         rows = c.execute("SELECT COUNT(*) FROM distilled_workflows").fetchone()
         assert rows is not None
         assert rows[0] == 2
+
+    def test_provenance_lookup_error_skips_candidate(
+        self,
+        seeded_conn: Callable[..., duckdb.DuckDBPyConnection],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        c = seeded_conn(workflow_sessions=[("s1", 5), ("s2", 5), ("s3", 5)])
+        from mahavishnu.distill import distiller
+
+        original = distiller._find_session_run_record
+
+        def shim(conn: duckdb.DuckDBPyConnection, session_id: str) -> dict[str, Any]:
+            if session_id == "s1":
+                raise RuntimeError("provenance lookup failed")
+            return original(conn, session_id)
+
+        monkeypatch.setattr(distiller, "_find_session_run_record", shim)
+
+        ids = distill_workflows(c, evidence_threshold=3)
+
+        assert len(ids) == 2
+
+    def test_insert_error_skips_candidate(
+        self,
+        seeded_conn: Callable[..., duckdb.DuckDBPyConnection],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        c = seeded_conn(workflow_sessions=[("s1", 5), ("s2", 5), ("s3", 5)])
+        from mahavishnu.distill import distiller
+
+        original = distiller._insert_distilled_row
+        calls = 0
+
+        def shim(conn: duckdb.DuckDBPyConnection, **kwargs: Any) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("insert failed")
+            original(conn, **kwargs)
+
+        monkeypatch.setattr(distiller, "_insert_distilled_row", shim)
+
+        ids = distill_workflows(c, evidence_threshold=3)
+
+        assert len(ids) == 2
+
+    def test_unexpected_provenance_error_propagates(
+        self,
+        seeded_conn: Callable[..., duckdb.DuckDBPyConnection],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        c = seeded_conn(workflow_sessions=[("s1", 5)])
+        from mahavishnu.distill import distiller
+
+        def bug(conn: duckdb.DuckDBPyConnection, session_id: str) -> dict[str, Any]:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(distiller, "_find_session_run_record", bug)
+        with pytest.raises(ZeroDivisionError):
+            distill_workflows(c, evidence_threshold=3)
+
+    def test_unexpected_synthesis_error_propagates(
+        self,
+        seeded_conn: Callable[..., duckdb.DuckDBPyConnection],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        c = seeded_conn(workflow_sessions=[("s1", 5)])
+        from mahavishnu.distill import distiller
+
+        def bug(conn: duckdb.DuckDBPyConnection, session_id: str) -> dict[str, Any]:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(distiller, "_synthesize_candidate", bug)
+        with pytest.raises(ZeroDivisionError):
+            distill_workflows(c, evidence_threshold=3)
+
+    def test_unexpected_insert_error_propagates(
+        self,
+        seeded_conn: Callable[..., duckdb.DuckDBPyConnection],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        c = seeded_conn(workflow_sessions=[("s1", 5)])
+        from mahavishnu.distill import distiller
+
+        def bug(conn: duckdb.DuckDBPyConnection, **kwargs: Any) -> None:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(distiller, "_insert_distilled_row", bug)
+        with pytest.raises(ZeroDivisionError):
+            distill_workflows(c, evidence_threshold=3)

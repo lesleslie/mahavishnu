@@ -11,8 +11,8 @@ llama-index objects so the test never touches a real OpenSearch cluster.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import importlib
+import inspect
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -138,3 +138,46 @@ def test_module_uses_expected_vector_store_constructor(
     assert captured["index_name"] == "test-index"
     # Prototype comment notes "Standard for text-embedding-ada-002".
     assert captured["dim"] == 1536
+
+
+def test_connection_routine_returns_false_on_opensearch_client_error(
+    opensearch_proto,
+) -> None:
+    """A real opensearchpy connection failure is reported, not raised."""
+    from opensearchpy.exceptions import (
+        ConnectionError as OpenSearchConnectionError,
+    )
+
+    with patch.object(
+        opensearch_proto,
+        "OpensearchVectorStore",
+        side_effect=OpenSearchConnectionError(
+            "N/A", "connection refused", OSError("refused")
+        ),
+    ):
+        result = asyncio.run(opensearch_proto.test_opensearch_connection())
+
+    assert result is False
+
+
+def test_connection_routine_returns_false_on_import_error(opensearch_proto) -> None:
+    """An ImportError from an optional client dependency returns False."""
+    with patch.object(
+        opensearch_proto,
+        "OpensearchVectorStore",
+        side_effect=ImportError("missing optional dep"),
+    ):
+        result = asyncio.run(opensearch_proto.test_opensearch_connection())
+
+    assert result is False
+
+
+def test_connection_routine_propagates_unexpected_error(opensearch_proto) -> None:
+    """Errors outside the prototype's known failure set still propagate."""
+    with patch.object(
+        opensearch_proto,
+        "OpensearchVectorStore",
+        side_effect=ZeroDivisionError("bug"),
+    ):
+        with pytest.raises(ZeroDivisionError):
+            asyncio.run(opensearch_proto.test_opensearch_connection())

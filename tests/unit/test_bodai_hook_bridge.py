@@ -44,8 +44,8 @@ def test_handle_pool_bootstrap_emits_telemetry_only() -> None:
     assert "pool_bootstrap" in call_args.args[0]
 
 
-def test_handle_pool_bootstrap_returns_zero_on_unexpected_exception() -> None:
-    """If the handler raises unexpectedly, it must still return 0."""
+def test_handle_pool_bootstrap_returns_zero_on_logging_exception() -> None:
+    """A caught logging failure is reported via stderr and returns 0."""
     env = _make_env()
     with patch("mahavishnu.bodai_hook_bridge.logger") as mock_logger:
         mock_logger.info.side_effect = RuntimeError("logging broken")

@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **243** across 76 files (198 with `, RUF100`; 45 plain).
-- Directive lines: 195 on the `except` line, 48 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **212** across 61 files (169 with `, RUF100`; 43 plain).
+- Directive lines: 167 on the `except` line, 45 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 243
+- Total sites: 212
 - Keep: 198
-- Refactor: 45
+- Refactor: 14
 - Delete: 0
 
 ## Triage sheet
@@ -76,21 +76,12 @@ it is quoted in the Notes column.
 | `mahavishnu/_main_cli.py` | 2654 | Keep | cli_top_level | fn=`_close`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/_main_cli.py` | 2682 | Keep | cli_top_level | fn=`_close_all`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/_main_cli.py` | 2720 | Keep | cli_top_level | fn=`_health`; handler=log+raise; rationale: no in-tree rationale |
-| `mahavishnu/a2a/server.py` | 75 | Refactor | narrow: catch the typed errors of version; propagate the rest | fn=`_get_version`; handler=return; rationale: Utility — package metadata lookup falls back to "0.0.0" when distribution metadata is missing or unparsable |
-| `mahavishnu/acp/observability.py` | 63 | Refactor | narrow: catch the typed errors of trace.get_tracer; propagate the rest | fn=`get_session_tracer`; handler=return; rationale: Provider not configured or other init issue — treat as no-op. |
-| `mahavishnu/acp/observability.py` | 87 | Refactor | narrow: catch the typed errors of trace.get_tracer_provider; propagate the rest | fn=`is_otel_active`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/adapters/pgvector_adapter.py` | 212 | Keep | health_probe | fn=`health`; handler=log+return; rationale: pgvector health probe soft-fails to False on any DB connect/auth error |
-| `mahavishnu/agents/mahavishnu_agent.py` | 346 | Refactor | narrow: catch the typed errors of get_pool_manager, pool_mgr.list_pools; propagate the rest | fn=`get_pool_status`; handler=log+return; rationale: Agent tool entry point translates any pool-status failure into a typed PoolStatusResult |
-| `mahavishnu/agents/mahavishnu_agent.py` | 384 | Refactor | narrow: catch the typed errors of TaskType, RoutingStrategy; propagate the rest | fn=`get_routing_info`; handler=log+return; rationale: Agent tool entry point translates any routing-info failure into a typed RoutingInfoResult |
-| `mahavishnu/bodai_hook_bridge.py` | 571 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`handle_pool_bootstrap`; handler=import+log+log; rationale: hook bridge — SessionStart must always return 0 # # Use stderr (not logger) to avoid a logging failure cascading into another try/except. SessionStart must always return 0. |
-| `mahavishnu/cli/approval_cli.py` | 88 | Refactor | narrow: catch the typed errors of JWTManager(get_settings()).verify_token, JWTManager; propagate the rest | fn=`_verify_caller`; handler=log+return; rationale: — a bad token is a refusal, not a crash The exception *type* only — the message can carry the token. |
-| `mahavishnu/cli/approval_cli.py` | 170 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
-| `mahavishnu/cli/approval_cli.py` | 185 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
+| `mahavishnu/cli/approval_cli.py` | 175 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
+| `mahavishnu/cli/approval_cli.py` | 190 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
 | `mahavishnu/cli/auth_cli.py` | 108 | Keep | cli_top_level | fn=`status`; handler=log+raise; rationale: an operator command reports, it does not traceback |
 | `mahavishnu/cli/backup_cli.py` | 24 | Keep | cli_top_level | fn=`_create`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/backup_cli.py` | 74 | Keep | cli_top_level | fn=`_restore`; handler=log+raise; rationale: no in-tree rationale |
-| `mahavishnu/cli/config_validator.py` | 389 | Refactor | narrow: catch the typed errors of \_resolve_runtime_settings; propagate the rest | fn=`run_validation`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/cli/config_validator.py` | 571 | Refactor | narrow: catch the typed errors of get_router().\_settings.model_dump, get_router; propagate the rest | fn=`_bifrost_schema_dump`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/cli/demo_cli.py` | 282 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log+return; rationale: cli_top_level: CLI entry point — settings load failure surfaces as a precondition failure, not a stack trace |
 | `mahavishnu/cli/demo_cli.py` | 298 | Keep | cli_top_level | fn=`_check_prefect_preconditions`; handler=log; rationale: cli_top_level: CLI entry point — injected HTTP probe may raise any transport error; surfaces as a precondition failure |
 | `mahavishnu/cli/demo_cli.py` | 334 | Keep | cli_top_level | fn=`_check_prefect_work_pool`; handler=return; rationale: cli_top_level: CLI entry point — injected POST probe may raise any transport error; surfaces as a failure line |
@@ -106,20 +97,16 @@ it is quoted in the Notes column.
 | `mahavishnu/cli/demo_cli.py` | 2712 | Keep | cli_top_level | fn=`_default_http_probe`; handler=return; rationale: cli_top_level: CLI entry point — probe failure of any kind means unreachable; return False, not a crash |
 | `mahavishnu/cli/executions_cli.py` | 287 | Keep | background_task | fn=`_watch_new_events`; handler=augassign+log+if; rationale: no in-tree rationale |
 | `mahavishnu/cli/launchd_cli.py` | 228 | Keep | cli_top_level | fn=`status_prefect`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 77 | Refactor | narrow: catch the typed errors of yaml.safe_load, data.get; propagate the rest | fn=`_resolve_postgres_dsn`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 509 | Keep | cli_top_level | fn=`collect_metrics`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 557 | Keep | cli_top_level | fn=`generate_report`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 744 | Keep | cli_top_level | fn=`show_history`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 802 | Keep | cli_top_level | fn=`generate_dashboard`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 1086 | Refactor | narrow: catch the typed errors of yaml.safe_load, data.get; propagate the rest | fn=`_resolve_mcp_url`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/cli/metrics_cli.py` | 1613 | Keep | cli_top_level | fn=`show_bodai_events`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/cli/monitoring_cli.py` | 223 | Keep | cli_top_level | fn=`trigger_test_alert`; handler=log+raise; rationale: CLI entry point — alert trigger failures surface as exit-code 1 with a friendly message |
-| `mahavishnu/cli/monitoring_cli.py` | 264 | Refactor | narrow: catch the typed errors of MahavishnuApp, app_instance.get_metrics; propagate the rest | fn=`_print_rich_dashboard`; handler=log+return; rationale: CLI entry point — Rich fallback prints a structured error block rather than stack-tracing when app init fails |
+| `mahavishnu/cli/metrics_cli.py` | 513 | Keep | cli_top_level | fn=`collect_metrics`; handler=log+log; rationale: no in-tree rationale |
+| `mahavishnu/cli/metrics_cli.py` | 561 | Keep | cli_top_level | fn=`generate_report`; handler=log+log; rationale: no in-tree rationale |
+| `mahavishnu/cli/metrics_cli.py` | 748 | Keep | cli_top_level | fn=`show_history`; handler=log; rationale: no in-tree rationale |
+| `mahavishnu/cli/metrics_cli.py` | 806 | Keep | cli_top_level | fn=`generate_dashboard`; handler=log+log; rationale: no in-tree rationale |
+| `mahavishnu/cli/metrics_cli.py` | 1619 | Keep | cli_top_level | fn=`show_bodai_events`; handler=log+continue; rationale: no in-tree rationale |
+| `mahavishnu/cli/monitoring_cli.py` | 237 | Keep | cli_top_level | fn=`trigger_test_alert`; handler=log+raise; rationale: CLI entry point — alert trigger failures surface as exit-code 1 with a friendly message |
 | `mahavishnu/cli/quality_cli.py` | 70 | Keep | cli_top_level | fn=`quality_check`; handler=log+log+return; rationale: no in-tree rationale |
 | `mahavishnu/cli/team_cli.py` | 407 | Keep | cli_top_level | fn=`_create`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/team_cli.py` | 454 | Keep | cli_top_level | fn=`_parse`; handler=log+raise; rationale: no in-tree rationale |
-| `mahavishnu/cli/worktree_cli.py` | 426 | Keep | cli_top_level | fn=`_scan_prune_candidates`; handler=if+log; rationale: no in-tree rationale |
-| `mahavishnu/cli/worktree_cli.py` | 668 | Refactor | narrow: catch the typed errors of coordinator.prune_stale_metadata; propagate the rest | fn=`_prune_stale_metadata_for_repos`; handler=log+continue; rationale: no in-tree rationale |
+| `mahavishnu/cli/worktree_cli.py` | 437 | Keep | cli_top_level | fn=`_scan_prune_candidates`; handler=if+log; rationale: no in-tree rationale |
 | `mahavishnu/core/app.py` | 605 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
 | `mahavishnu/core/app.py` | 609 | Refactor | except TimeoutError: | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
 | `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
@@ -165,16 +152,9 @@ it is quoted in the Notes column.
 | `mahavishnu/core/worktree_providers/remote.py` | 1110 | Keep | health_probe | fn=`health`; handler=assign; rationale: health probe — broad catch to mark storage unhealthy on any error |
 | `mahavishnu/core/worktree_providers/remote.py` | 1118 | Keep | health_probe | fn=`health`; handler=assign; rationale: health probe — broad catch to mark cache unhealthy on any error |
 | `mahavishnu/core/worktree_providers/session_buddy.py` | 412 | Keep | health_probe | fn=`health_check`; handler=log+assign+assign+return; rationale: health probe — exception means unreachable, return False |
-| `mahavishnu/distill/discovery.py` | 135 | Refactor | narrow: catch the typed errors of spec.loader.exec_module; propagate the rest | fn=`discover_workflows`; handler=log+continue; rationale: discovery is best-effort enumeration — broad catch skips broken modules and lets publish-time QC flag them # # Module failed to import. Skip silently — publish-time QC will surface this. We deliberately do not raise: discovery is best-effort enumeration, not a gate. |
-| `mahavishnu/distill/distiller.py` | 215 | Refactor | narrow: catch the typed errors of \_find_session_run_record; propagate the rest | fn=`distill_workflows`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/distill/distiller.py` | 258 | Refactor | narrow: catch the typed errors of \_synthesize_candidate; propagate the rest | fn=`distill_workflows`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/distill/distiller.py` | 276 | Refactor | narrow: catch the typed errors of \_insert_distilled_row, inserted_ids.append; propagate the rest | fn=`distill_workflows`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/distill/reporter.py` | 79 | Refactor | narrow: catch the typed errors of report_run; propagate the rest | fn=`safe_report_run`; handler=log+return; rationale: telemetry write must never block the workflow run; swallow and log per documented contract |
 | `mahavishnu/engines/agno_adapter_impl.py` | 2302 | Keep | health_probe | fn=`get_health`; handler=return; rationale: health probe — degrade, don't fail |
 | `mahavishnu/engines/llamaindex_adapter_impl.py` | 1888 | Keep | health_probe | fn=`get_health`; handler=return; rationale: health check soft-fails to unhealthy with the raw error message |
 | `mahavishnu/engines/prefect_adapter_impl.py` | 1130 | Keep | health_probe | fn=`get_health`; handler=log+return; rationale: health check — broad catch to report any error as unhealthy |
-| `mahavishnu/factories.py` | 183 | Refactor | narrow: catch the typed errors of MahavishnuSettings, \_resolve_bridge_from_env; propagate the rest | fn=`_wire_eventbridge_publisher`; handler=log; rationale: EventBridge is opt-in feature; server runs without publisher |
-| `mahavishnu/factories.py` | 212 | Refactor | narrow: catch the typed errors of importlib.import_module, factory; propagate the rest | fn=`_resolve_bridge_from_env`; handler=return; rationale: opt-in factory hook — invalid env var implies no bridge configured |
 | `mahavishnu/jot/drain.py` | 744 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log+continue; rationale: no in-tree rationale |
 | `mahavishnu/jot/drain.py` | 755 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/mcp/lifecycle.py` | 120 | Keep | background_task | fn=`start_change_point_tick_loop`; handler=log; rationale: background task init — keep server alive on any failure |
@@ -262,20 +242,9 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/worker_contract_tools.py` | 432 | Keep | mcp_tool_handler | fn=`mahavishnu_worker_status`; handler=assign; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/worker_tools.py` | 213 | Keep | mcp_tool_handler | fn=`worker_close`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/worktree_tools.py` | 147 | Keep | mcp_tool_handler | fn=`worktree_manage`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/messaging/repository_messenger.py` | 156 | Refactor | narrow: catch the typed errors of callback; propagate the rest | fn=`_notify_subscribers`; handler=log; rationale: subscriber callbacks are user code; one bad subscriber must not block the rest |
-| `mahavishnu/messaging/repository_messenger.py` | 164 | Refactor | narrow: catch the typed errors of callback; propagate the rest | fn=`_notify_subscribers`; handler=log; rationale: subscriber callbacks are user code; one bad subscriber must not block the rest |
 | `mahavishnu/pools/memory_aggregator.py` | 492 | Keep | background_task | fn=`sync_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/pools/websocket/broadcaster.py` | 538 | Keep | background_task | fn=`flush_buffer`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/prototypes/opensearch_test.py` | 72 | Refactor | narrow: catch the typed errors of OpensearchVectorStore, Document; propagate the rest | fn=`test_opensearch_connection`; handler=log+log+log+log+log+log+return; rationale: prototype smoke test prints any error and returns False; never raises |
-| `mahavishnu/session_buddy/integration.py` | 287 | Refactor | propagate (delete the try/except) | fn=`search_documentation`; handler=log+return; rationale: mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool |
-| `mahavishnu/session_buddy/integration.py` | 337 | Refactor | propagate (delete the try/except) | fn=`list_project_messages`; handler=log+return; rationale: mcp_tool_handler: logger-only stub body has no derivable narrow set; failures return a status payload to the MCP tool |
 | `mahavishnu/settle/merge.py` | 511 | Refactor | narrow: catch the typed errors of \_merge_fallback_counter.add, \_mark_fallback_callback; propagate the rest | fn=`_runtime_fallback`; handler=log; rationale: observability side-effects must never block merge decision |
-| `mahavishnu/shell/magics.py` | 89 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.get, self.workflow_formatter.format_workflow_detail; propagate the rest | fn=`workflow`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/storage/encrypted_sqlite.py` | 222 | Refactor | narrow: catch the typed errors of f.read, self.\_fernet.encrypt; propagate the rest | fn=`_encrypt_database`; handler=log+return; rationale: Storage helper logs and returns False for any encryption failure |
-| `mahavishnu/storage/encrypted_sqlite.py` | 694 | Refactor | narrow: catch the typed errors of EncryptedSQLite, db.connect; propagate the rest | fn=`verify_encrypted_database`; handler=log+return; rationale: Verification helper swallows any error and reports invalid |
-| `mahavishnu/terminal/manager.py` | 261 | Refactor | narrow: catch the typed errors of self.\_migrate_sessions; propagate the rest | fn=`switch_adapter`; handler=log+log; rationale: terminal manager — broad catch logs migration failure and continues with the adapter switch |
-| `mahavishnu/terminal/manager.py` | 278 | Refactor | narrow: catch the typed errors of self.\_session_migration_callback; propagate the rest | fn=`switch_adapter`; handler=log; rationale: terminal manager — broad catch logs migration callback failure but does not abort the switch |
-| `mahavishnu/terminal/manager.py` | 324 | Refactor | narrow: catch the typed errors of new_adapter.launch_session; propagate the rest | fn=`_migrate_sessions`; handler=log; rationale: terminal manager — broad catch logs per-session migration failure and continues the loop |
 | `mahavishnu/testing/load_test.py` | 333 | Keep | background_task | fn=`_user_session`; handler=log+log; rationale: Load test captures every per-request failure as a synthetic error result so one bad call doesn't break the synthetic-user session |
 | `mahavishnu/tui/app.py` | 91 | Keep | tui_handler | fn=`_get_report`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/tui/app.py` | 244 | Keep | tui_handler | fn=`fetch_skill_drafts`; handler=log; rationale: no in-tree rationale |

@@ -252,3 +252,18 @@ class TestSafeReportRun:
         )
         assert safe_report_run(conn, run) is True
         assert _row_count(conn) == 1
+
+    def test_unexpected_error_propagates(self, conn: duckdb.DuckDBPyConnection) -> None:
+        class BuggyConn:
+            def execute(self, sql: str, params: list | None = None) -> None:
+                raise ZeroDivisionError("bug")
+
+        run = WorkflowRun(
+            workflow_id="wf-bug",
+            repo_path="/tmp/r",
+            adapter="prefect",
+            task_type="code_review",
+            started_at=datetime(2026, 6, 26, 12, 0, tzinfo=UTC),
+        )
+        with pytest.raises(ZeroDivisionError):
+            safe_report_run(BuggyConn(), run)

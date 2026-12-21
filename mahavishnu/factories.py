@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from oneiric.core.logging import get_logger
 
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.pools import PoolManager
 from mahavishnu.websocket import MahavishnuWebSocketServer
 
@@ -42,6 +43,21 @@ if TYPE_CHECKING:
     from mahavishnu.terminal import TerminalManager
 
 logger = get_logger(__name__)
+
+#: Failures while wiring the optional EventBridge publisher or resolving its
+#: operator-supplied factory: missing dependencies, settings validation,
+#: invalid env syntax, a broken server hook, or a factory that raises one of
+#: these types. Unexpected programming errors propagate.
+_EVENTBRIDGE_WIRING_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 # Singleton instances
 _pool_manager: PoolManager | None = None
@@ -155,8 +171,10 @@ def _wire_eventbridge_publisher(server: MahavishnuWebSocketServer) -> None:
     resolver returns None and the existing publisher (if any) is
     cleared so a previously-wired bridge stops emitting.
 
-    Failure modes are caught and logged at WARNING -- wiring must
-    never fail WebSocketServer construction.
+    Known wiring failures (missing imports, settings validation, and the
+    optional bridge factory's caught errors) are logged at WARNING so
+    EventBridge wiring degrades without a publisher; unexpected errors
+    propagate to the caller.
     """
     try:
         from mahavishnu.core.config import MahavishnuSettings
@@ -180,7 +198,9 @@ def _wire_eventbridge_publisher(server: MahavishnuWebSocketServer) -> None:
             logger.debug(
                 "EventBridge publisher not wired (opt-out or runtime unavailable)"
             )
-    except Exception as exc:  # EventBridge is opt-in feature; server runs without publisher  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (
+        _EVENTBRIDGE_WIRING_ERRORS
+    ) as exc:  # optional wiring; continue without publisher
         logger.warning(
             "EventBridge wiring failed (%s); continuing without publisher",
             exc,
@@ -193,7 +213,8 @@ def _resolve_bridge_from_env(settings: Any) -> Any | None:
     Operators can wire a Oneiric EventBridge by setting
     ``MAHAVISHNU_EVENTBRIDGE_BRIDGE`` to a fully-qualified factory
     callable. This function reads that env var (if any) and invokes
-    the factory. Returns None when no factory is configured.
+    the factory. Returns None when no factory is configured or a caught
+    resolution/factory failure occurs; unexpected errors propagate.
 
     The actual Oneiric runtime initialization is deferred -- this is
     the seam where production code will pass a real ``EventBridge``.
@@ -209,7 +230,7 @@ def _resolve_bridge_from_env(settings: Any) -> Any | None:
 
         factory = getattr(importlib.import_module(module_name), attr)
         return factory(settings)
-    except Exception:  # opt-in factory hook — invalid env var implies no bridge configured  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _EVENTBRIDGE_WIRING_ERRORS:  # invalid env / caught factory error: no bridge
         return None
 
 

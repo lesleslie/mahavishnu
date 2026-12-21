@@ -6,12 +6,16 @@ mocking MahavishnuApp and WorktreeCoordinator to avoid filesystem
 and git operations.
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from typer.testing import CliRunner
 
-from mahavishnu.cli.worktree_cli import worktree_app
+from mahavishnu.cli.worktree_cli import (
+    _prune_stale_metadata_for_repos,
+    worktree_app,
+)
 
 runner = CliRunner()
 
@@ -759,3 +763,32 @@ class TestScanResolveReposPath:
         )
 
         assert worktree_cli._scan_resolve_repos_path() is None
+
+
+class TestPruneStaleMetadataErrors:
+    @pytest.mark.asyncio
+    async def test_error_for_one_repo_skips_it_and_continues(self, capsys):
+        coordinator = MagicMock()
+        coordinator.prune_stale_metadata = AsyncMock(
+            side_effect=[OSError("boom"), {"removed_count": 1}]
+        )
+        repos = [
+            SimpleNamespace(nickname="bad", name="bad-repo"),
+            SimpleNamespace(nickname="good", name="good-repo"),
+        ]
+
+        results = await _prune_stale_metadata_for_repos(coordinator, repos, False)
+
+        assert results == [{"removed_count": 1}]
+        assert "Error pruning stale metadata for bad: boom" in capsys.readouterr().err
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_propagates(self):
+        coordinator = MagicMock()
+        coordinator.prune_stale_metadata = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        repos = [SimpleNamespace(nickname="repo", name="repo")]
+
+        with pytest.raises(ZeroDivisionError):
+            await _prune_stale_metadata_for_repos(coordinator, repos, False)

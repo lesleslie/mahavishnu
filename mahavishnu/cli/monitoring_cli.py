@@ -10,9 +10,23 @@ import typer
 from mahavishnu.core.async_patterns import run_sync
 
 from ..core.app import MahavishnuApp
+from ..core.errors import MahavishnuError
 from ..tui import TUI_AVAILABLE, FallbackRichFormatter, get_console
 
 app = typer.Typer(help="Monitoring and alerting commands for Mahavishnu")
+
+#: Failures while initializing the app or reading metrics for the Rich
+#: dashboard: core/config errors, lazy imports, I/O, and malformed payloads.
+_DASHBOARD_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 @app.command("get-dashboard")
@@ -261,7 +275,7 @@ def _print_rich_dashboard() -> None:
     try:
         app_instance = MahavishnuApp()
         metrics = run_sync(app_instance.get_metrics())
-    except Exception as e:  # CLI entry point — Rich fallback prints a structured error block rather than stack-tracing when app init fails  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _DASHBOARD_ERRORS as e:  # print structured error block, not traceback
         formatter.format_dict({"error": str(e)}, title="Monitor Error")
         return
 

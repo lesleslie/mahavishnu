@@ -188,6 +188,19 @@ class TestResolvePostgresDsn:
 
         assert result is None
 
+    def test_invalid_yaml_returns_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A YAML parse error is swallowed like an unreadable file."""
+        settings_dir = tmp_path / "settings"
+        settings_dir.mkdir()
+        (settings_dir / "mahavishnu.yaml").write_text("persistence: [::\n")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", raising=False)
+        monkeypatch.delenv("MAHAVISHNU_POSTGRES_DSN", raising=False)
+
+        assert _resolve_postgres_dsn(None) is None
+
     def test_yaml_non_dict_top_level(self, tmp_path: Path) -> None:
         """If safe_load returns a non-dict (e.g., a string), returns None."""
         mock_yaml = MagicMock()
@@ -646,6 +659,17 @@ class TestOverrideUrlGuard:
         monkeypatch.chdir(tmp_path)
         assert _resolve_mcp_url(None) == "http://localhost:8680/mcp"
 
+    def test_mcp_url_ignores_invalid_yaml(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """A YAML parse error falls back to the built-in default URL."""
+        settings_dir = tmp_path / "settings"
+        settings_dir.mkdir()
+        (settings_dir / "mahavishnu.yaml").write_text("health: [::\n")
+        monkeypatch.delenv("MAHAVISHNU_MCP_URL", raising=False)
+        monkeypatch.chdir(tmp_path)
+        assert _resolve_mcp_url(None) == "http://localhost:8680/mcp"
+
 
 # ---------------------------------------------------------------------------
 # Pinned fetch
@@ -798,3 +822,26 @@ class TestPinnedFetch:
             server.shutdown()
             server.server_close()
         assert body == f"Host: localhost:{port}"
+
+
+def test_resolve_postgres_dsn_propagates_unexpected_error(monkeypatch) -> None:
+    monkeypatch.delenv("MAHAVISHNU_PERSISTENCE__POSTGRES_URL", raising=False)
+    monkeypatch.delenv("MAHAVISHNU_POSTGRES_DSN", raising=False)
+    with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.open.side_effect = ZeroDivisionError("bug")
+        mock_path_cls.return_value = mock_path
+        with pytest.raises(ZeroDivisionError):
+            _resolve_postgres_dsn(None)
+
+
+def test_resolve_mcp_url_propagates_unexpected_error(monkeypatch) -> None:
+    monkeypatch.delenv("MAHAVISHNU_MCP_URL", raising=False)
+    with patch("mahavishnu.cli.metrics_cli.Path") as mock_path_cls:
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.open.side_effect = ZeroDivisionError("bug")
+        mock_path_cls.return_value = mock_path
+        with pytest.raises(ZeroDivisionError):
+            _resolve_mcp_url(None)

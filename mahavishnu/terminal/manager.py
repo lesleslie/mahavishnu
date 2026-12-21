@@ -11,6 +11,7 @@ import warnings
 
 from oneiric.adapters.llm.bifrost import RouteKind, get_router
 
+from ..core.errors import MahavishnuError
 from ..workers.pax_launch import PAX_DATABASE_ENV, PAX_HOME_ENV, PAX_WORKER_TYPE
 from .config import TerminalSettings
 
@@ -20,6 +21,24 @@ if TYPE_CHECKING:
     from .adapters.base import TerminalAdapter
 
 logger = getLogger(__name__)
+
+#: Failures while switching adapters / migrating sessions: terminal/domain
+#: errors, I/O, runtime/validation/type/malformed-session errors.
+_MIGRATION_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+#: Failures from a user-supplied migration callback.
+_MIGRATION_CALLBACK_ERRORS: tuple[type[Exception], ...] = (
+    *_MIGRATION_ERRORS,
+    ExceptionGroup,
+)
 
 #: The server variables a Pax worker may inherit (security finding 6).
 #:
@@ -258,7 +277,7 @@ class TerminalManager:
         if migrate_sessions:
             try:
                 await self._migrate_sessions(old_adapter, new_adapter)
-            except Exception as e:  # terminal manager — broad catch logs migration failure and continues with the adapter switch  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _MIGRATION_ERRORS as e:  # log caught migration failure; continue
                 logger.warning(f"Session migration failed: {e}")
                 logger.info(
                     "Continuing with adapter switch (existing sessions orphaned)"
@@ -275,7 +294,9 @@ class TerminalManager:
                 await self._session_migration_callback(
                     old_adapter_name, new_adapter_name
                 )
-            except Exception as e:  # terminal manager — broad catch logs migration callback failure but does not abort the switch  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (
+                _MIGRATION_CALLBACK_ERRORS
+            ) as e:  # log caught callback failure; unexpected propagate
                 logger.warning(f"Migration callback failed: {e}")
 
     async def _migrate_sessions(
@@ -321,7 +342,7 @@ class TerminalManager:
                 )
                 logger.info(f"Migrated session {session_id} → {new_session_id}")
 
-            except Exception as e:  # terminal manager — broad catch logs per-session migration failure and continues the loop  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _MIGRATION_ERRORS as e:  # log caught per-session failure; continue
                 logger.warning(f"Failed to migrate session {session_id}: {e}")
 
         logger.info("Session migration complete")

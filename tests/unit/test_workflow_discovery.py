@@ -181,6 +181,44 @@ class TestDiscoverWorkflowsDecorator:
         results = discover_workflows(fake_repo_root)
         assert all(r["workflow_id"] != "broken" for r in results)
 
+    def test_module_with_missing_dependency_is_skipped(
+        self, fake_repo_root: Path
+    ) -> None:
+        """A missing import in a workflow module skips just that module."""
+        from mahavishnu.distill.discovery import discover_workflows
+
+        _make_module(
+            fake_repo_root / "mahavishnu" / "workflows" / "missing_dep.py",
+            "import no_such_module_xyz\n",
+        )
+
+        results = discover_workflows(fake_repo_root)
+        assert all(r["workflow_id"] != "missing_dep" for r in results)
+
+    def test_module_raising_at_import_is_skipped(self, fake_repo_root: Path) -> None:
+        """An exception raised by module-level code skips just that module."""
+        from mahavishnu.distill.discovery import discover_workflows
+
+        _make_module(
+            fake_repo_root / "mahavishnu" / "workflows" / "runtime_boom.py",
+            "raise RuntimeError('module failed')\n",
+        )
+
+        results = discover_workflows(fake_repo_root)
+        assert all(r["workflow_id"] != "runtime_boom" for r in results)
+
+    def test_module_unexpected_error_propagates(self, fake_repo_root: Path) -> None:
+        """A programming bug at module import is not silently swallowed."""
+        from mahavishnu.distill.discovery import discover_workflows
+
+        _make_module(
+            fake_repo_root / "mahavishnu" / "workflows" / "zero_boom.py",
+            "raise ZeroDivisionError('bug')\n",
+        )
+
+        with pytest.raises(ZeroDivisionError):
+            discover_workflows(fake_repo_root)
+
 
 # ---------------------------------------------------------------------------
 # WorkflowSpec + decorator unit tests

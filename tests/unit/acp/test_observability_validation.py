@@ -27,7 +27,9 @@ from typing import Any
 
 import pytest
 
+from mahavishnu.acp import observability
 from mahavishnu.acp.observability import (
+    get_session_tracer,
     is_otel_active,
     session_span,
 )
@@ -139,7 +141,7 @@ class TestObservabilityValidation:
             pytest.skip(
                 "opentelemetry-api/sdk not installed — cannot validate span attributes"
             )
-        tracer, exporter = setup
+        _tracer, exporter = setup
         assert is_otel_active(), "in-memory provider should be active"
 
         async def execute_fn(payload: dict[str, Any]) -> dict[str, Any]:
@@ -182,7 +184,7 @@ class TestObservabilityValidation:
         )
         span = session_spans[0]
         # Map attribute keys (OTel may coerce camelCase → snake_case).
-        attrs = {k: v for k, v in span.attributes.items()}
+        attrs = dict(span.attributes.items())
         assert attrs["session.id"] == sid
         assert attrs["session.stop_reason"] == "completed"
         assert attrs["session.status"] == "ok"
@@ -301,3 +303,53 @@ class TestObservabilityValidation:
         except ImportError:
             # OTel not installed → definitely not active.
             assert is_otel_active() is False
+
+    def test_get_session_tracer_returns_none_on_provider_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if not observability._OTEL_AVAILABLE:
+            pytest.skip("opentelemetry not installed")
+
+        def boom(*args: Any, **kwargs: Any) -> Any:
+            raise RuntimeError("provider broken")
+
+        monkeypatch.setattr(observability.trace, "get_tracer", boom)
+        assert get_session_tracer() is None
+
+    def test_is_otel_active_returns_false_on_provider_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if not observability._OTEL_AVAILABLE:
+            pytest.skip("opentelemetry not installed")
+
+        def boom() -> Any:
+            raise RuntimeError("provider broken")
+
+        monkeypatch.setattr(observability.trace, "get_tracer_provider", boom)
+        assert is_otel_active() is False
+
+    def test_get_session_tracer_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if not observability._OTEL_AVAILABLE:
+            pytest.skip("opentelemetry not installed")
+
+        def bug(*args: Any, **kwargs: Any) -> Any:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(observability.trace, "get_tracer", bug)
+        with pytest.raises(ZeroDivisionError):
+            get_session_tracer()
+
+    def test_is_otel_active_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if not observability._OTEL_AVAILABLE:
+            pytest.skip("opentelemetry not installed")
+
+        def bug() -> Any:
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(observability.trace, "get_tracer_provider", bug)
+        with pytest.raises(ZeroDivisionError):
+            is_otel_active()

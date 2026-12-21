@@ -357,3 +357,50 @@ async def test_send_quality_alert(mock_app):
     assert "severity" in result
     assert result["alert_type"] == "security_vulnerability"
     assert result["severity"] == "high"
+
+
+@pytest.mark.asyncio
+async def test_bad_subscriber_does_not_block_remaining_subscribers(mock_app):
+    """A failing subscriber is isolated; later direct and wildcard ones still run."""
+    messenger = RepositoryMessenger(mock_app)
+    seen: list[RepositoryMessage] = []
+
+    async def bad(message):
+        raise RuntimeError("subscriber broken")
+
+    async def good(message):
+        seen.append(message)
+
+    messenger.subscribe("repo_a", bad)
+    messenger.subscribe("repo_a", good)
+    messenger.subscribe("*", bad)
+    messenger.subscribe("*", good)
+
+    message = await messenger.send_message(
+        sender_repo="repo_b",
+        receiver_repo="repo_a",
+        message_type=MessageType.WORKFLOW_STATUS_UPDATE,
+        content={"status": "ok"},
+    )
+
+    assert message is not None
+    assert len(seen) == 2
+
+
+@pytest.mark.asyncio
+async def test_unexpected_subscriber_error_propagates(mock_app):
+    """Errors outside the callback failure set are programming bugs and surface."""
+    messenger = RepositoryMessenger(mock_app)
+
+    async def buggy(message):
+        raise ZeroDivisionError("bug")
+
+    messenger.subscribe("repo_a", buggy)
+
+    with pytest.raises(ZeroDivisionError):
+        await messenger.send_message(
+            sender_repo="repo_b",
+            receiver_repo="repo_a",
+            message_type=MessageType.WORKFLOW_STATUS_UPDATE,
+            content={"status": "ok"},
+        )

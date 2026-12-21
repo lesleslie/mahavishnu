@@ -35,6 +35,7 @@ import msgspec
 from oneiric.core.logging import get_logger
 
 # req: REQ-SUBSTR-001
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.models.persistence import ApprovalLog
 from mahavishnu.mcp.tools._workflow_id_guard import validate_approval_id
 
@@ -85,7 +86,11 @@ def _verify_caller(token: str | None) -> str | None:
         from mahavishnu.core.permissions import JWTManager
 
         payload = JWTManager(get_settings()).verify_token(token)
-    except Exception as exc:  # noqa: BLE001 — a bad token is a refusal, not a crash
+    except (
+        ImportError,
+        MahavishnuError,
+        ValueError,
+    ) as exc:  # bad token/settings: refusal, not crash
         # The exception *type* only — the message can carry the token.
         logger.warning(
             "approval_list_skipped",

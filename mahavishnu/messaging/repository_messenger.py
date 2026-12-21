@@ -8,11 +8,26 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from ..core.errors import MahavishnuError
 from ..core.events.contract import EventPublisherProtocol, create_event_envelope
 from ..session_buddy.auth import CrossProjectAuth
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+#: Failures from subscriber callbacks (user code): core/config errors, I/O,
+#: runtime/validation/type/malformed-data errors, and async task-group
+#: failures. One bad subscriber must not block the rest.
+_SUBSCRIBER_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
 
 
 class MessageType(Enum):
@@ -147,13 +162,15 @@ class RepositoryMessenger:
             raise
 
     async def _notify_subscribers(self, message: RepositoryMessage):
-        """Notify subscribers of a new message."""
+        """Notify subscribers, logging caught callback failures per subscriber."""
         # Notify the receiver's subscribers
         if message.receiver_repo in self.subscribers:
             for callback in self.subscribers[message.receiver_repo]:
                 try:
                     await callback(message)
-                except Exception as e:  # subscriber callbacks are user code; one bad subscriber must not block the rest  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except (
+                    _SUBSCRIBER_ERRORS
+                ) as e:  # log caught callback failure and continue
                     self.logger.error(f"Error in subscriber callback: {e}")
 
         # Also notify wildcard subscribers (those interested in all messages)
@@ -161,7 +178,9 @@ class RepositoryMessenger:
             for callback in self.subscribers["*"]:
                 try:
                     await callback(message)
-                except Exception as e:  # subscriber callbacks are user code; one bad subscriber must not block the rest  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except (
+                    _SUBSCRIBER_ERRORS
+                ) as e:  # log caught callback failure and continue
                     self.logger.error(f"Error in wildcard subscriber callback: {e}")
 
     async def _publish_canonical_event(self, message: RepositoryMessage) -> None:

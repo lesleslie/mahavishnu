@@ -10,7 +10,7 @@ Comprehensive test coverage for:
 """
 
 from datetime import timedelta
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -894,3 +894,97 @@ class TestTerminalManagementEdgeCases:
         # Should still work with extreme values
         session_ids = await manager.launch_sessions("echo test", count=50)
         assert len(session_ids) == 50
+
+
+class TestTerminalManagerMigrationFailures:
+    @pytest.mark.asyncio
+    async def test_switch_adapter_continues_when_migration_fails(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        adapter2.adapter_name = "mock2"
+        manager = TerminalManager(adapter1)
+        manager._migrate_sessions = AsyncMock(side_effect=RuntimeError("boom"))
+
+        await manager.switch_adapter(adapter2, migrate_sessions=True)
+
+        assert manager.adapter is adapter2
+
+    @pytest.mark.asyncio
+    async def test_switch_adapter_continues_when_callback_fails(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        adapter2.adapter_name = "mock2"
+        manager = TerminalManager(adapter1)
+
+        async def bad_callback(old_name, new_name):
+            raise RuntimeError("callback failed")
+
+        manager.set_migration_callback(bad_callback)
+
+        await manager.switch_adapter(adapter2, migrate_sessions=False)
+
+        assert manager.adapter is adapter2
+
+    @pytest.mark.asyncio
+    async def test_migrate_sessions_continues_after_one_failure(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        manager = TerminalManager(adapter1)
+        await manager.launch_sessions("echo one", count=2)
+        original_launch = adapter2.launch_session
+        calls = 0
+
+        async def flaky_launch(command, columns=80, rows=24, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("one failed")
+            return await original_launch(command, columns=columns, rows=rows, **kwargs)
+
+        adapter2.launch_session = flaky_launch
+
+        await manager._migrate_sessions(adapter1, adapter2)
+
+        assert calls == 2
+        assert len(await adapter2.list_sessions()) == 1
+
+    @pytest.mark.asyncio
+    async def test_switch_adapter_propagates_unexpected_migration_error(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        adapter2.adapter_name = "mock2"
+        manager = TerminalManager(adapter1)
+        manager._migrate_sessions = AsyncMock(side_effect=ZeroDivisionError("bug"))
+
+        with pytest.raises(ZeroDivisionError):
+            await manager.switch_adapter(adapter2, migrate_sessions=True)
+
+    @pytest.mark.asyncio
+    async def test_switch_adapter_propagates_unexpected_callback_error(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        adapter2.adapter_name = "mock2"
+        manager = TerminalManager(adapter1)
+
+        async def buggy_callback(old_name, new_name):
+            raise ZeroDivisionError("bug")
+
+        manager.set_migration_callback(buggy_callback)
+
+        with pytest.raises(ZeroDivisionError):
+            await manager.switch_adapter(adapter2, migrate_sessions=False)
+
+    @pytest.mark.asyncio
+    async def test_migrate_sessions_propagates_unexpected_launch_error(self):
+        adapter1 = MockTerminalAdapter()
+        adapter2 = MockTerminalAdapter()
+        manager = TerminalManager(adapter1)
+        await manager.launch_sessions("echo one", count=1)
+
+        async def buggy_launch(command, columns=80, rows=24, **kwargs):
+            raise ZeroDivisionError("bug")
+
+        adapter2.launch_session = buggy_launch
+
+        with pytest.raises(ZeroDivisionError):
+            await manager._migrate_sessions(adapter1, adapter2)

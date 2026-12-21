@@ -23,7 +23,24 @@ from typing import Any
 
 from oneiric.core.logging import get_logger
 
+from mahavishnu.core.errors import MahavishnuError
+
 logger = get_logger(__name__)
+
+#: Module-import failures skipped during discovery: syntax errors, missing
+#: dependencies, unreadable files, and exceptions raised while module-level
+#: workflow definitions register themselves.
+_DISCOVERY_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    SyntaxError,
+    OSError,
+    MahavishnuError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 # ---------------------------------------------------------------------------
 # Discovery configuration — central path constants
@@ -115,9 +132,11 @@ def discover_workflows(repo_root: Path) -> list[dict[str, Any]]:
             "module_name":  "<unique synthetic name for importlib>",
         }
 
-    Modules that fail to import (syntax errors, missing dependencies) are
-    skipped silently; the publish-time lint/QC step is the canonical
-    surface for surfacing those errors.
+    Modules whose import raises a caught discovery error (syntax errors,
+    missing dependencies, unreadable files, or workflow-registration
+    failures) are logged and skipped; unexpected programming errors
+    propagate. The publish-time lint/QC step is the canonical surface for
+    surfacing broken modules.
     """
     results: list[dict[str, Any]] = []
 
@@ -132,10 +151,10 @@ def discover_workflows(repo_root: Path) -> list[dict[str, Any]]:
         module = importlib.util.module_from_spec(spec)
         try:
             spec.loader.exec_module(module)
-        except Exception as e:  # discovery is best-effort enumeration — broad catch skips broken modules and lets publish-time QC flag them  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
-            # Module failed to import. Skip silently — publish-time QC will
-            # surface this. We deliberately do not raise: discovery is
-            # best-effort enumeration, not a gate.
+        except _DISCOVERY_ERRORS as e:  # best-effort enumeration: skip broken module
+            # Caught module import failure. Skip silently — publish-time QC
+            # will surface this. Discovery is best-effort enumeration, not a
+            # gate; unexpected programming errors still propagate.
             logger.debug("Module discovery skipped: %s", e)
             continue
 

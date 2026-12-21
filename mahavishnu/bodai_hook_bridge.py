@@ -27,6 +27,19 @@ from mahavishnu.mcp.hook_bridge_feed import (
 
 logger = logging.getLogger(__name__)
 
+#: Standard logging failure modes while emitting a best-effort audit record
+#: (mirrors ``core/state_backends/mcp.py``'s ``_LOG_EMIT_ERRORS``): malformed
+#: record extras (``KeyError``/``TypeError``), bad values (``ValueError``),
+#: missing logger attributes (``AttributeError``), or a broken handler
+#: (``RuntimeError``).
+_LOG_EMIT_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+    RuntimeError,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -560,15 +573,16 @@ def handle_pool_bootstrap(env: CanonicalEnvelope) -> int:
 
     CRITICAL: This handler must return 0 on every code path —
     SessionStart hooks that fail block the entire harness from
-    starting. All exceptions are caught and logged; the user sees
-    the error via stderr but session start proceeds.
+    starting. Logging failures are caught and written to stderr;
+    the bridge's ``handle`` dispatcher also isolates any other
+    handler exception per handler so session start proceeds.
     """
     try:
         logger.info(
             "pool_bootstrap event observed",
             extra={"harness": env.harness, "session_id": env.session_id},
         )
-    except Exception as exc:  # hook bridge — SessionStart must always return 0  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _LOG_EMIT_ERRORS as exc:  # logging failure must not block SessionStart
         # Use stderr (not logger) to avoid a logging failure cascading
         # into another try/except. SessionStart must always return 0.
         import sys

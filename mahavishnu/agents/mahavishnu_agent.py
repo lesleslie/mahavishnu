@@ -36,10 +36,36 @@ from pydantic import BaseModel, Field
 
 from mahavishnu.core.app import MahavishnuApp
 from mahavishnu.core.config import MahavishnuSettings
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.metrics_schema import TaskType
 from mahavishnu.core.routing import RoutingStrategy, TaskRouter
 
 logger = logging.getLogger(__name__)
+
+#: Failures from building the pool manager or listing pools: lazy imports
+#: (``ImportError``), settings/configuration errors (``MahavishnuError``,
+#: ``ValueError``), I/O (``OSError``), and malformed pool records.
+_POOL_STATUS_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
+#: Failures from validating task-type/strategy inputs and reading routing
+#: details: unknown enum values (``ValueError``), missing router state
+#: (``AttributeError``/``LookupError``), or malformed routing payloads.
+_ROUTING_INFO_ERRORS: tuple[type[Exception], ...] = (
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    RuntimeError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +369,9 @@ class MahavishnuAgent:
                 active_workers=active_workers,
             )
 
-        except Exception as e:  # Agent tool entry point translates any pool-status failure into a typed PoolStatusResult  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            _POOL_STATUS_ERRORS
+        ) as e:  # translate pool-status failures into a typed result
             logger.warning("get_pool_status failed: %s", e)
             return PoolStatusResult(error=str(e))
 
@@ -381,7 +409,9 @@ class MahavishnuAgent:
                 adapter_scores={a.value: s for a, s in scores.items()},
             )
 
-        except Exception as e:  # Agent tool entry point translates any routing-info failure into a typed RoutingInfoResult  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            _ROUTING_INFO_ERRORS
+        ) as e:  # translate routing-info failures into a typed result
             logger.warning("get_routing_info failed: %s", e)
             return RoutingInfoResult(
                 task_type=task_type,

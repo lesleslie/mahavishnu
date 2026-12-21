@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import logging
+import sqlite3
 from typing import TYPE_CHECKING, Any, Protocol
 
 from mahavishnu.distill.schema import WORKFLOW_RUN_STATUSES
@@ -10,6 +12,30 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _duckdb_errors() -> tuple[type[Exception], ...]:
+    """Return DuckDB's error base, or nothing when DuckDB is not installed."""
+    try:
+        import duckdb  # ty: ignore[import-not-found]
+    except ImportError:
+        return ()
+    return (duckdb.Error,)
+
+
+def _distill_storage_errors() -> tuple[type[Exception], ...]:
+    """Failures of distill storage I/O: DB client, payload shape, runtime."""
+    return (
+        sqlite3.Error,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        AttributeError,
+        *_duckdb_errors(),
+    )
 
 
 class _ConnLike(Protocol):
@@ -76,7 +102,7 @@ def report_run(conn: _ConnLike, run: WorkflowRun) -> bool:
 def safe_report_run(conn: _ConnLike, run: WorkflowRun) -> bool:
     try:
         return report_run(conn, run)
-    except Exception as exc:  # telemetry write must never block the workflow run; swallow and log per documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _distill_storage_errors() as exc:  # caught telemetry failure: do not block
         logger.warning(
             "mahavishnu.distill.reporter: telemetry failed; workflow run NOT blocked",
             extra={

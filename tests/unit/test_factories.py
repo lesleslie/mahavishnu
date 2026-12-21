@@ -16,6 +16,8 @@ Each factory is exercised for:
 
 from __future__ import annotations
 
+import sys
+from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
@@ -455,3 +457,98 @@ class TestPublicAPI:
             "initialize_websocket_server",
             "reset_all_factories",
         }
+
+
+# ============================================================================
+# EventBridge optional wiring
+# ============================================================================
+
+
+class TestEventBridgeWiring:
+    def test_resolve_bridge_returns_none_without_env(self, monkeypatch):
+        monkeypatch.delenv("MAHAVISHNU_EVENTBRIDGE_BRIDGE", raising=False)
+        assert factories._resolve_bridge_from_env(object()) is None
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "no_dot",
+            "missing.module.attr",
+            "mahavishnu.factories.no_such_attr",
+        ],
+    )
+    def test_resolve_bridge_returns_none_for_invalid_env(self, monkeypatch, value):
+        monkeypatch.setenv("MAHAVISHNU_EVENTBRIDGE_BRIDGE", value)
+        assert factories._resolve_bridge_from_env(object()) is None
+
+    def test_resolve_bridge_invokes_factory(self, monkeypatch):
+        module = ModuleType("fake_bridge_factory_mod")
+        sentinel = object()
+        seen = []
+
+        def make_bridge(settings):
+            seen.append(settings)
+            return sentinel
+
+        module.make_bridge = make_bridge
+        monkeypatch.setitem(sys.modules, "fake_bridge_factory_mod", module)
+        monkeypatch.setenv(
+            "MAHAVISHNU_EVENTBRIDGE_BRIDGE",
+            "fake_bridge_factory_mod.make_bridge",
+        )
+        settings = object()
+
+        assert factories._resolve_bridge_from_env(settings) is sentinel
+        assert seen == [settings]
+
+    def test_resolve_bridge_swallows_factory_error(self, monkeypatch):
+        module = ModuleType("fake_bridge_factory_fail")
+
+        def fail(settings):
+            raise RuntimeError("factory failed")
+
+        module.make_bridge = fail
+        monkeypatch.setitem(sys.modules, "fake_bridge_factory_fail", module)
+        monkeypatch.setenv(
+            "MAHAVISHNU_EVENTBRIDGE_BRIDGE",
+            "fake_bridge_factory_fail.make_bridge",
+        )
+
+        assert factories._resolve_bridge_from_env(object()) is None
+
+    def test_wire_eventbridge_publisher_swallows_settings_error(self, monkeypatch):
+        monkeypatch.setattr(
+            "mahavishnu.core.config.MahavishnuSettings",
+            MagicMock(side_effect=ValueError("bad settings")),
+        )
+        server = MagicMock()
+
+        factories._wire_eventbridge_publisher(server)
+
+        server.set_eventbridge_publisher.assert_not_called()
+
+    def test_resolve_bridge_propagates_unexpected_factory_error(self, monkeypatch):
+        module = ModuleType("fake_bridge_factory_bug")
+
+        def bug(settings):
+            raise ZeroDivisionError("bug")
+
+        module.make_bridge = bug
+        monkeypatch.setitem(sys.modules, "fake_bridge_factory_bug", module)
+        monkeypatch.setenv(
+            "MAHAVISHNU_EVENTBRIDGE_BRIDGE",
+            "fake_bridge_factory_bug.make_bridge",
+        )
+
+        with pytest.raises(ZeroDivisionError):
+            factories._resolve_bridge_from_env(object())
+
+    def test_wire_eventbridge_publisher_propagates_unexpected_error(self, monkeypatch):
+        monkeypatch.setattr(
+            "mahavishnu.core.config.MahavishnuSettings",
+            MagicMock(side_effect=ZeroDivisionError("bug")),
+        )
+        server = MagicMock()
+
+        with pytest.raises(ZeroDivisionError):
+            factories._wire_eventbridge_publisher(server)

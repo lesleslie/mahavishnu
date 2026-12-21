@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -513,3 +514,22 @@ class TestVerifyEncryptedDatabase:
         # This is a latent design quirk worth documenting.
         result = await verify_encrypted_database(tmp_path / "missing.db", VALID_KEY)
         assert result is True
+
+
+class TestEncryptDatabaseErrors:
+    def test_encrypt_error_returns_false(self, db_path):
+        db = EncryptedSQLite(db_path, encryption_key=VALID_KEY)
+        db.db_path.write_bytes(b"plaintext")
+        db._fernet = MagicMock()
+        db._fernet.encrypt.side_effect = OSError("disk full")
+
+        assert db._encrypt_database() is False
+
+    def test_unexpected_encrypt_error_propagates(self, db_path):
+        db = EncryptedSQLite(db_path, encryption_key=VALID_KEY)
+        db.db_path.write_bytes(b"plaintext")
+        db._fernet = MagicMock()
+        db._fernet.encrypt.side_effect = ZeroDivisionError("bug")
+
+        with pytest.raises(ZeroDivisionError):
+            db._encrypt_database()

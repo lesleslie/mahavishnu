@@ -14,6 +14,7 @@ from mahavishnu.core.async_patterns import run_sync
 
 from ..core.app import MahavishnuApp
 from ..core.config import MahavishnuSettings
+from ..core.errors import MahavishnuError
 from ..core.worktree_prune_merged import (
     WorktreePruner,
     WorktreePruneResult,
@@ -33,6 +34,16 @@ __all__ = [
 ]
 
 worktree_app = typer.Typer(help="Manage git worktrees across the ecosystem")
+
+#: Failures while pruning one repo's worktree metadata: config lookup
+#: (``MahavishnuError``), filesystem/subprocess I/O (``OSError``), and
+#: malformed paths or process results (``RuntimeError``/``ValueError``).
+_PRUNE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
 
 
 def _run_async(coro):
@@ -665,7 +676,7 @@ async def _prune_stale_metadata_for_repos(
                 repo_info.nickname,
                 dry_run=dry_run,
             )
-        except Exception as exc:  # CLI entry point — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PRUNE_ERRORS as exc:  # report this repo and continue sweep
             typer.echo(
                 f"Error pruning stale metadata for {repo_info.nickname}: {exc}",
                 err=True,

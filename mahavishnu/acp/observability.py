@@ -48,6 +48,19 @@ except ImportError as exc:  # pragma: no cover — exercised when OTel missing
     StatusCode = None
     Tracer = None
 
+#: Failures while resolving the configured OTel tracer/provider: a missing
+#: SDK (``ImportError``), an unloadable entry point (``StopIteration``,
+#: ``AttributeError``, ``TypeError``), or a provider rejecting config
+#: (``ValueError``/``RuntimeError``).
+_OTEL_CONFIG_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    TypeError,
+    ValueError,
+    RuntimeError,
+    StopIteration,
+)
+
 
 def get_session_tracer() -> Any:
     """Return the ACP session tracer, or ``None`` if OTel isn't configured.
@@ -60,7 +73,7 @@ def get_session_tracer() -> Any:
         return None
     try:
         return trace.get_tracer("mahavishnu.acp.session")
-    except Exception:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_CONFIG_ERRORS:  # provider not configured or init issue — no-op
         # Provider not configured or other init issue — treat as no-op.
         return None
 
@@ -84,7 +97,7 @@ def is_otel_active() -> bool:
         )
 
         return isinstance(provider, TracerProvider)
-    except Exception:  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _OTEL_CONFIG_ERRORS:  # provider not configured or init issue
         return False
 
 
